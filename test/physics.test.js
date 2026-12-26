@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS } from '../src/cars.js';
+import { CARS as BASE, DEFAULT_MODS, fit, horsepower, STOCK } from '../src/cars.js';
 import { Vehicle, STEP } from '../src/vehicle.js';
 import { World } from '../src/world.js';
 
+const full = { engine: 2, exhaust: true, wing: true, wide: true, lowered: true, wheels: true };
+const CARS = BASE.flatMap(c => [{ ...fit(c, STOCK), name: c.name + ' standard' }, { ...fit(c, full), name: c.name + ' modified' }]);
 const MPH = 2.23694, idle = { steer: 0, throttle: 0, brake: 0, handbrake: false };
 // Endless flat tarmac, so figures do not depend on the track.
 const flat = () => ({
@@ -27,7 +29,7 @@ for (const spec of CARS) test(spec.name, async t => {
     const z = b.pos.z; run(b, 10, { brake: 1 }, () => b.speed < .7);
     const stop = Math.abs(b.pos.z - z) * 3.281;
     t.diagnostic(`0-60 ${t60.toFixed(2)}s, top ${top.toFixed(0)} mph in gear ${gear}, 70-0 ${stop.toFixed(0)} ft, sideways ${c.pos.x.toFixed(2)} m`);
-    assert.ok(t60 > 2 && t60 < 4.5); assert.ok(top > 165 && top < 240); assert.ok(stop < 180 && stop > 90);
+    assert.ok(t60 > 2 && t60 < 4.7); assert.ok(top > 165 && top < 250); assert.ok(stop < 180 && stop > 90);
     assert.ok(Math.abs(c.pos.x) < 1);
   });
   await t.test('full steering at speed corners without spinning', () => {
@@ -77,4 +79,18 @@ test('laps the whole track', t => {
   }, t => { const q = w.road(c.pos.x, c.pos.z); worst = Math.max(worst, Math.abs(q.lat)); if (t > 20 && last > w.n - 20 && q.i < 20) laps++; last = q.i; return laps > 0; });
   t.diagnostic(`${(w.length / 1609).toFixed(2)} miles in ${time.toFixed(0)} s, widest ${worst.toFixed(1)} m from centre`);
   assert.equal(laps, 1); assert.ok(worst < 9.6);
+});
+
+test('parts change how each car drives', t => {
+  const corner = (c, realism = .5) => { const v = new Vehicle(c, flat()); v.tune.realism = realism; run(v, 40, { throttle: 1 }, () => v.speed * MPH > 80); let g = 0, roll = 0, n = 0; run(v, 2.5, { steer: 1, throttle: .4 }, t => { if (t > 1.5) { n++; g += (Math.abs(v.ang.y) * v.vel.length() / 9.81 - g) / n; } // steady grip, not the turn-in spike
+    roll = Math.max(roll, Math.acos(v.up.y)); }); return { g, roll }; };
+  const quick = c => { const v = new Vehicle(c, flat()); return run(v, 30, { throttle: 1 }, () => v.speed * MPH > 120); };
+  for (const base of BASE) {
+    const stock = fit(base, STOCK), built = fit(base, full), a = corner(stock), b = corner(built);
+    t.diagnostic(`${base.id}: ${horsepower(stock)} to ${horsepower(built)} hp, 0-120 ${quick(stock).toFixed(1)} to ${quick(built).toFixed(1)} s, ${a.g.toFixed(2)} to ${b.g.toFixed(2)} g, roll ${deg(a.roll).toFixed(1)} to ${deg(b.roll).toFixed(1)} deg`);
+    assert.ok(quick(built) < quick(stock)); assert.ok(b.g > a.g); assert.ok(b.roll < a.roll);
+    assert.ok(corner(stock, 0).g > corner(stock, 1).g, 'realism lowers grip');
+    for (const id of ['exhaust', 'wing', 'wide', 'lowered', 'wheels']) assert.notDeepEqual({ ...fit(base, { ...STOCK, [id]: true }), mods: 0 }, { ...stock, mods: 0 });
+  }
+  assert.ok(DEFAULT_MODS.m4.wing);
 });

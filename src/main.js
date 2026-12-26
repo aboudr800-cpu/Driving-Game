@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { CameraRig } from './camera.js';
-import { CARS } from './cars.js';
+import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS } from './cars.js';
 import { CarModel } from './carModel.js';
 import { CONTROL_LIST, Input } from './input.js';
 import { buildScene, Effects } from './scene.js';
@@ -13,9 +13,13 @@ const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
   distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, ...DEFAULT_TUNE,
 };
-const set = { ...DEFAULTS };
+const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch { /* same */ } };
+
+// Each car starts in a random colour from its own list.
+const paints = Object.fromEntries(CARS.map(c => [c.id, c.paints[Math.floor(Math.random() * c.paints.length)]]));
+function fitted(id) { const base = CARS.find(c => c.id === id) ?? CARS[0]; return { ...fit(base, set.mods[base.id]), paint: paints[base.id] }; }
 
 const canvas = $('view');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -25,7 +29,7 @@ const camera = new T.PerspectiveCamera(60, 1, .08, 12000);
 
 const world = new World(), stage = buildScene(renderer, world), { scene } = stage;
 const effects = new Effects(scene, world), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
-const car = new Vehicle(CARS.find(c => c.id === set.car) ?? CARS[0], world, set);
+const car = new Vehicle(fitted(set.car), world, set);
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 let model, playing = false, muted = false;
 
@@ -41,20 +45,38 @@ function resize() {
 addEventListener('resize', resize);
 
 function setCar(id) {
-  const spec = CARS.find(c => c.id === id) ?? CARS[0], here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
+  const spec = fitted(id), here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { scene.remove(model.group); model.dispose(); }
   car.setSpec(spec); car.place(here); model = new CarModel(spec); scene.add(model.group);
   sound.setCar(spec); set.car = spec.id; save(); rig.fresh = true;
   document.querySelectorAll('#cars button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === spec.id));
+  drawGarage();
+}
+
+function drawGarage() {
+  const s = car.spec, m = s.mods;
+  $('garage').innerHTML = `<p id="figures">${horsepower(s)} hp, ${Math.round(s.mass * 2.2046).toLocaleString('en-US')} lb</p>`
+    + `<label class="row">Engine<select id="g-engine">${ENGINES.map((e, i) => `<option value="${i}"${i === m.engine ? ' selected' : ''}>${e}</option>`).join('')}</select></label>`
+    + MODS.map(([id, label, note]) => `<label class="part"><input type="checkbox" id="g-${id}"${m[id] ? ' checked' : ''}><span>${label}<small>${note}</small></span></label>`).join('')
+    + `<label class="row">Color<input type="color" id="g-paint" value="#${s.paint.toString(16).padStart(6, '0')}"></label><button id="g-random">Random color</button>`;
 }
 
 // Menu.
+function paintCar(hex) { paints[car.spec.id] = car.spec.paint = hex; model.setPaint(hex); }
+$('garage').oninput = e => { if (e.target.id === 'g-paint') paintCar(parseInt(e.target.value.slice(1), 16)); };
+$('garage').onchange = e => {
+  const id = e.target.id.slice(2), m = set.mods[car.spec.id];
+  if (id === 'paint') return;
+  m[id] = id === 'engine' ? +e.target.value : e.target.checked;
+  setCar(car.spec.id); $(e.target.id)?.focus();
+};
+$('garage').onclick = e => { if (e.target.id === 'g-random') { paintCar(Math.floor(Math.random() * 0xffffff)); drawGarage(); $('g-random').focus(); } };
 $('cars').innerHTML = CARS.map(c => `<button data-id="${c.id}"><b>${c.name}</b><small>${c.note}</small></button>`).join('');
 $('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id); };
 $('keys').innerHTML = CONTROL_LIST.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
 const FIELDS = [
-  ['Handling'], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
+  ['Handling'], ['realism', 'Realism', 0, 1, .05], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
@@ -90,7 +112,7 @@ const ACTIONS = {
   menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, reset: () => { car.reset(); effects.resetCones(); rig.fresh = true; },
   up: () => { if (!playing) play(true); else if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
-  car: () => { setCar(CARS[(CARS.indexOf(car.spec) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
+  car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
 };
 
 let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin = 0;

@@ -21,14 +21,14 @@ function bar(a, b, r, mat) {
 }
 
 function wheel(spec, side) {
-  const g = new T.Group(), R = spec.wheelRadius, w = .27;
-  const tyre = new T.MeshStandardMaterial({ color: 0x141414, roughness: .95 }), rim = new T.MeshStandardMaterial({ color: 0x55585c, metalness: .9, roughness: .3, side: T.DoubleSide });
+  const forged = spec.mods.wheels, g = new T.Group(), R = spec.wheelRadius, w = spec.mods.wide ? .31 : .27;
+  const tyre = new T.MeshStandardMaterial({ color: 0x141414, roughness: .95 }), rim = new T.MeshStandardMaterial({ color: forged ? 0x8a6a3a : 0x55585c, metalness: .9, roughness: .3, side: T.DoubleSide });
   const profile = [[R * .73, -w / 2], [R * .95, -w / 2], [R, -w * .36], [R, w * .36], [R * .95, w / 2], [R * .73, w / 2]].map(p => new T.Vector2(...p));
   const t = mesh(new T.LatheGeometry(profile, 40), tyre); t.rotation.z = Math.PI / 2;
   const barrel = mesh(new T.CylinderGeometry(R * .74, R * .74, w * .94, 36, 1, true), rim); barrel.rotation.z = Math.PI / 2;
   g.add(t, barrel);
-  for (let i = 0; i < 10; i++) {
-    const s = mesh(new T.BoxGeometry(.03, R * .72, .032), rim), a = i / 10 * Math.PI * 2 + (i % 2) * .16;
+  for (let i = 0; i < (forged ? 14 : 10); i++) {
+    const s = mesh(new T.BoxGeometry(forged ? .02 : .034, R * .72, .032), rim), a = forged ? i / 14 * Math.PI * 2 : i / 10 * Math.PI * 2 + (i % 2) * .16;
     s.position.set(side * w * .4, Math.cos(a) * R * .37, Math.sin(a) * R * .37); s.rotation.x = a; g.add(s);
   }
   const hub = mesh(new T.CylinderGeometry(.06, .06, .05, 20), rim); hub.rotation.z = Math.PI / 2; hub.position.x = side * w * .42; g.add(hub);
@@ -41,8 +41,9 @@ export class CarModel {
   constructor(spec) {
     const s = SHAPES[spec.id], root = this.group = new T.Group(), shell = new T.Group(); root.add(shell);
     const mid = spec.wheelbase * (spec.frontWeight - .5); // body middle, relative to the centre of mass
-    shell.position.set(0, -spec.cgHeight, mid);
-    const paint = this.paint = new T.MeshPhysicalMaterial({ color: spec.paint, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .04 });
+    shell.position.set(0, -spec.cgHeight - spec.drop, mid);
+    const { mods } = spec;
+    const paint = this.paint = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .04 });
     const black = new T.MeshStandardMaterial({ color: 0x101113, roughness: .6 }), trim = new T.MeshStandardMaterial({ color: 0x1b1c1f, roughness: .85 });
     const glass = new T.MeshPhysicalMaterial({ color: 0x0b1013, metalness: 0, roughness: .03, transparent: true, opacity: .72, side: T.DoubleSide, depthWrite: false });
     const W = spec.width, half = W / 2, wb = spec.wheelbase / 2, arch = spec.wheelRadius * 1.13, base = .17;
@@ -61,7 +62,7 @@ export class CarModel {
     // Hood, tail and floor between the two sides, leaving the cabin open.
     const inner = W - skin * 2 + .06, panel = (a, b) => { const p = i => new T.Vector3(i, 0, 0); const h = inner / 2;
       return quad(p(-h).setY(a[1]).setZ(a[0]), p(h).setY(a[1]).setZ(a[0]), p(h).setY(b[1]).setZ(b[0]), p(-h).setY(b[1]).setZ(b[0]), paint2); };
-    const paint2 = paint.clone(); paint2.side = T.DoubleSide;
+    const paint2 = paint.clone(); paint2.side = T.DoubleSide; this.paint2 = paint2;
     const lift = ps => ps.map(([x, y]) => [x, y + .03]);
     for (const ps of [lift(s.hood), lift(s.tail)]) for (let i = 1; i < ps.length; i++) shell.add(panel(ps[i - 1], ps[i]));
     shell.add(box(inner, .04, 4.4, black, 0, base + .03, 0));
@@ -80,7 +81,14 @@ export class CarModel {
     shell.add(pane(P(-bw, belt0, r0), P(bw, belt0, r0), P(tw, ry, r1), P(-tw, ry, r1)));
     shell.add(pane(P(-tw, ry, r2), P(tw, ry, r2), P(bw, belt1, r3), P(-bw, belt1, r3)));
     shell.add(box(tw * 2 + .04, .045, r2 - r1 + .06, paint, 0, ry + .015, (r1 + r2) / 2));
-    if (s.wing) { shell.add(box(W * .86, .03, .34, black, 0, s.wing, 2.2)); for (const x of [-.55, .55]) shell.add(box(.04, .26, .2, black, x, s.wing - .13, 2.16)); }
+    if (mods.wing) {
+      const y = Math.max(s.wing ?? 0, s.tail[1][1]) + .2, carbon = new T.MeshPhysicalMaterial({ color: 0x17181a, roughness: .35, clearcoat: 1 });
+      shell.add(box(W * .92, .03, .36, carbon, 0, y, 2.16)); for (const x of [-1, 1]) shell.add(box(.03, .24, .42, carbon, x * W * .46, y, 2.16), box(.03, y - s.tail[1][1] + .06, .16, carbon, x * .5, (y + s.tail[1][1]) / 2, 2.1));
+    } else if (s.wing) { shell.add(box(W * .86, .03, .34, black, 0, s.wing, 2.2)); for (const x of [-.55, .55]) shell.add(box(.04, .26, .2, black, x, s.wing - .13, 2.16)); }
+
+    if (mods.wide) for (const z of [-wb, wb]) for (const x of [-1, 1]) { // arch flares
+      const f = mesh(new T.TorusGeometry(arch + .015, .045, 8, 24, Math.PI), black); f.rotation.y = Math.PI / 2; f.position.set(x * (half - .01), spec.wheelRadius, z); shell.add(f);
+    }
 
     // Lights, bumpers, exhausts.
     const white = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfeaff, emissiveIntensity: 1.6 });
@@ -112,6 +120,7 @@ export class CarModel {
     this.wheels = [0, 1, 2, 3].map(i => { const g = new T.Group(), w = wheel(spec, i % 2 ? 1 : -1); g.add(w); g.userData.spin = w; root.add(g); return g; });
   }
 
+  setPaint(hex) { this.paint.color.set(hex); this.paint2.color.set(hex); }
   setInside(on) { this.inside.visible = on; for (const g of this.glass) g.visible = !on; }
 
   update(car, brake) {

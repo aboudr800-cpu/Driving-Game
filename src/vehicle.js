@@ -6,9 +6,10 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 export const STEP = 1 / 240;
 const G = 9.81, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const PEAK_LONG = .11, PEAK_LAT = .15, SLIDE_GRIP = .84;
+const mix = (a, b, t) => a + (b - a) * t;
 const SLOW = 3; // m/s: below this, slip is damped so a parked car stays still
 
-export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1 };
+export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1, realism: .5 };
 
 // Fraction of peak grip for a normalised slip (1 = peak). Falls off gently, so slides are catchable.
 export const tyreCurve = r => r < 1 ? 1.5 * r - .5 * r ** 3 : SLIDE_GRIP + (1 - SLIDE_GRIP) / (1 + (.45 * (r - 1)) ** 2);
@@ -113,13 +114,13 @@ export class Vehicle {
     const ab = Math.abs(this.beta);
     if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || ab > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
     else if (ab < .1 || gas < .1 && !hand || v < 5) this.drifting = Math.max(0, this.drifting - dt * 2.5);
-    const drift = this.drifting;
+    const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
-    const mu = s.grip * tune.grip, limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * 1.15, 0, s.steerLock);
-    const counter = this.assists ? this.beta * (.45 + .4 * drift) * tune.drift : 0;
+    const mu = s.grip * tune.grip * mix(1, .82, real), limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * mix(1.15, 1.5, real), 0, s.steerLock);
+    const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift : 0;
     const target = clamp(input.steer * limit + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
-    const rate = (4.2 + 3 * drift) * tune.steering * dt;
+    const rate = (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
 
     // Suspension.
@@ -189,7 +190,7 @@ export class Vehicle {
       let torque = drive * share + (share ? (mate.omega0 - w.omega0) * s.diffLock * .2 : 0);
       let stop = brake * brakeTotal * (w.front ? .31 : .19);
       if (hand && !w.front) stop += brakeTotal * .8;
-      const inertia = 1.6 + share * .06 * ratio * ratio;
+      const inertia = s.wheelInertia + share * .06 * ratio * ratio;
       let stiffness = 0, Fx = 0;
       if (w.grounded && w.load > 0) {
         _f.copy(this.fwd).multiplyScalar(Math.cos(w.steer)).addScaledVector(this.right, Math.sin(w.steer));
@@ -202,7 +203,7 @@ export class Vehicle {
         let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 : s.rearGrip);
         if (!w.front) grip *= 1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift);
         const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
-        Fx = n * a; const Fy = n * b;
+        Fx = n * a * mix(1, 1.14, real); const Fy = n * b;
         stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
         w.slipLong = Math.abs(sl); w.slip = rho;
         w.slide = rho > 1.25 ? Math.min(1, (rho - 1.25) * .5) * Math.min(1, Math.hypot(vs, w.omega * R - vl) / 4) : 0;
@@ -210,7 +211,7 @@ export class Vehicle {
         _p.copy(w.contact);
         this.apply(_v.copy(w.normal).multiplyScalar(w.load), _p);
         this.apply(_v.copy(_f).multiplyScalar(Fx), _p);
-        _p.addScaledVector(this.up, s.cgHeight * .3);
+        _p.addScaledVector(this.up, s.cgHeight * mix(.3, .1, real));
         this.apply(_v.copy(_r).multiplyScalar(Fy), _p);
       } else { w.slip = w.slide = 0; w.slipLong = 0; }
       if (this.assists && brake > 0 && !hand && v > 4 && w.slip > 1.15 && w.omega * R < vF) stop *= .25; // ABS
@@ -225,14 +226,17 @@ export class Vehicle {
 
     // Air drag and downforce.
     this.force.addScaledVector(this.vel, -.6 * s.dragArea * v - s.mass * .012 * G / Math.max(v, 1) * (grounded / 4));
-    if (grounded > 2) this.force.addScaledVector(this.up, -down);
+    if (grounded > 2) {
+      this.force.addScaledVector(this.up, -down);
+      if (s.rearDownforce) this.apply(_v.copy(this.up).multiplyScalar(-s.rearDownforce * v * v), _p.copy(this.pos).addScaledVector(this.fwd, -this.wheels[2].z));
+    }
 
     // Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.
     if (this.assists && grounded > 1 && v > 4) {
       const want = clamp(-vF / s.wheelbase * Math.tan(input.steer * limit), -mu * G / v, mu * G / v);
       const over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0;
-      let help = -over * (3.2 * (1 - drift) + .7 * drift);
-      if (ab > .5) help += -Math.sign(this.beta) * (ab - .5) * 16 * tune.drift - yawRate * 1.2;
+      let help = -over * (mix(3.2, 1.3, real) * (1 - drift) + mix(.7, .45, real) * drift);
+      if (ab > .5) help += -Math.sign(this.beta) * (ab - .5) * mix(16, 11, real) * tune.drift - yawRate * 1.2;
       this.torque.addScaledVector(this.up, help * this.inertia.y);
     }
     if (grounded === 0) { // level out gently in the air

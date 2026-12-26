@@ -69,9 +69,12 @@ export class Sound {
     const w = [clamp(1 - (r - .18) / .32), 0, clamp((r - .5) / .4)]; w[1] = clamp(1 - w[0] - w[2]);
     this.engine.forEach((e, i) => {
       set(e.src.playbackRate, rpm / e.ref * wob, .015);
-      set(e.out.gain, Math.sqrt(w[i]) * (.42 + .4 * this.load) * (.95 + .4 * r));
+      set(e.out.gain, Math.sqrt(w[i]) * (.42 + .4 * this.load) * (.95 + .4 * r) * spec.sound.loud);
       set(e.tone.frequency, (500 + 2600 * r + 7500 * this.load * (.35 + r)) * spec.sound.bright);
     });
+    // Crackles from the exhaust when lifting off at high revs.
+    if (throttle > .5) this.hot = 1; else this.hot = Math.max(0, (this.hot ?? 0) - .012);
+    if (spec.sound.pops && throttle < .05 && this.hot > .1 && r > .4 && Math.random() < .16 * this.hot) this.pop(r);
     set(this.intake.g.gain, .1 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, spec.id === 'trackhawk' ? rpm * .42 : 900 + rpm * .8);
     set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .05, .08);
@@ -81,6 +84,13 @@ export class Sound {
     set(this.skid.g.gain, slide * .5, .05); set(this.skid2.g.gain, slide * slide * .28, .05);
     set(this.skid.f.frequency, 760 + Math.min(420, v * 9) + Math.sin(t * 23) * 25);
     set(this.dirt.g.gain, off ? Math.min(.6, v * .03) : 0);
+  }
+
+  pop(r) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + Math.random() * .03;
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 260 + Math.random() * 900; f.Q.value = 1.1;
+    g.gain.setValueAtTime((.35 + Math.random() * .7) * (.5 + r * .6), t); g.gain.exponentialRampToValueAtTime(.001, t + .05 + Math.random() * .05);
+    s.connect(f).connect(g).connect(this.cabin); s.start(t, Math.random() * 2, .12);
   }
 
   hit(force) {

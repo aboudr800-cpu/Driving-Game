@@ -11,7 +11,7 @@ npm run build   # one self-contained file: dist/index.html
 
 ## Where things are
 
-- `src/cars.js`: handling figures for each car
+- `src/cars.js`: handling figures for each car, and the optional parts
 - `src/vehicle.js`: car physics (suspension, tyres, engine, gearbox, driving assists)
 - `src/world.js`: track shape, shared by the physics and the graphics
 - `src/scene.js`, `src/carModel.js`: graphics; the car bodies are stand-ins
@@ -19,7 +19,7 @@ npm run build   # one self-contained file: dist/index.html
 
 ## Planned
 
-1. Car physics (this version)
+1. Car physics and optional parts (this version)
 2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo, adjustable traffic
 3. Real car models and dashes, with YouTube on the dash screen
 4. Private rooms for 4 to 5 players, proximity voice, headset channels, hearing nearby players' music

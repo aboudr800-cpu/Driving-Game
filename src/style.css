@@ -35,3 +35,11 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 input { accent-color: var(--go); width: 100%; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
 th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid #ffffff1a; vertical-align: top; }
+#garage button { padding: 0 16px; }
+#figures { font-weight: 600; margin: 6px 0; }
+#garage .row { display: grid; grid-template-columns: 1fr 190px; align-items: center; min-height: 52px; }
+#garage select { padding: 0 10px; background: #2c3136; }
+#garage [type=color] { height: 44px; padding: 4px; border: 0; border-radius: 6px; background: #2c3136; cursor: pointer; }
+.part { display: grid; grid-template-columns: 22px 1fr; gap: 12px; align-items: center; min-height: 52px; cursor: pointer; }
+.part input { width: 20px; height: 20px; }
+.part small { display: block; font-size: 14px; opacity: .8; line-height: 1.35; }

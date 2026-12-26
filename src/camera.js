@@ -42,7 +42,7 @@ export class CameraRig {
     } else {
       const e = car.spec.eye;
       if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else v.set(0, car.spec.height * .86, -.75);
-      v.y -= car.spec.cgHeight; v.applyQuaternion(body.quaternion);
+      v.y -= car.spec.cgHeight + car.spec.drop; v.applyQuaternion(body.quaternion);
       cam.position.copy(body.position).add(v);
       cam.quaternion.copy(body.quaternion)
         .multiply(q.setFromAxisAngle(Y, -lx + (input.back ? Math.PI : 0) + (name === 'cockpit' ? car.beta * -.35 : 0)))
