@@ -1,4 +1,5 @@
 // Cars made from the detailed models in src/models (built by tools/build_cars.py, credited in CREDITS.md).
+import { shiftLights } from './shift.js';
 import * as T from 'three';
 import { lit } from './lights.js';
 import { STEP } from './vehicle.js';
@@ -162,6 +163,12 @@ export class RealCar {
     if (mods.wing && spec.id === 'trackhawk') { // a blade over the roof's edge
       const a = box(1.24, .016, .2, 0, 1.7, 2.05); a.rotation.x = .1; for (const x of [-.45, .45]) box(.014, .09, .13, x, 1.665, 2.02);
     }
+    // The SVJ's shift lights: ten lamps on each side of the wheel's top, filling from the ends towards the middle as the revs climb.
+    if (spec.id === 'svj') { const x = this.rim.children.find(x => x.material === this.mats.SVJLOGO_67); if (x) {
+      const g = x.geometry = this.own(x.geometry.clone()), at = g.attributes.position; g.computeBoundingBox(); const half = [...Array(at.count).keys()].map(i => Math.abs(at.getX(i) - (g.boundingBox.min.x + g.boundingBox.max.x) / 2));
+      const quads = new Map(); for (let i = 0; i < g.index.count; i += 6) { const v = [...new Set(Array.from({ length: 6 }, (_, k) => g.index.getX(i + k)))]; quads.set(v, v.reduce((a, k) => a + half[k], 0) / v.length); }
+      const rank = [...quads].sort((a, b) => b[1] - a[1]); g.setAttribute('color', new T.BufferAttribute(new Float32Array(at.count * 3), 3)); this.shift = { at: g.attributes.color, lamps: rank.map(([v], i) => [v, i >> 1]), time: 0, was: '' };
+      x.material = this.extra(new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })); x.castShadow = false; } }
     if (mods.wing && spec.id === 'mclaren') { // a taller lip along the back of its own wing
       const a = box(1.36, .012, .07, 0, .945, 2.13); a.rotation.x = .5;
     }
@@ -226,6 +233,8 @@ export class RealCar {
       g.rotation.y = -(w.prevSteer + (w.steer - w.prevSteer) * k); g.userData.spin.rotation.x = -(w.spin - w.omega * STEP * (1 - k)) * g.userData.ratio;
     });
     this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn += (car.steer * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
+    if (this.shift) { const l = this.shift, { lit: n, flash } = shiftLights(car.rpm, car.spec.redline); l.time = flash ? (l.time + dt) % .12 : 0; const on = flash ? l.time < .07 ? 10 : 0 : n, now = `${on} ${this.dim.toFixed(2)}`;
+      if (now !== l.was) { l.was = now; for (const [v, i] of l.lamps) for (const k of v) { const c = i < on ? i < 4 ? [.05, 1, .12] : i < 8 ? [1, .5, .01] : [1, .015, .01] : [.008, .008, .009], b = i < on ? 1.9 * this.dim : 1; l.at.setXYZ(k, c[0] * b, c[1] * b, c[2] * b); } l.at.needsUpdate = true; } }
     for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);
   }
 
