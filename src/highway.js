@@ -1,0 +1,363 @@
+// Builds the highway around the car as it drives: road, barriers, tunnels, bridges, hills, forest and signs.
+// Scenery pieces and photo textures come from src/scenery/kit.bin (built by tools/build_kit.py, credited in CREDITS.md).
+import * as T from 'three';
+import { read } from './realCar.js';
+import { CHUNK, EDGE, HALF_ROAD, LANES, MEDIAN, noise, RAIL, smooth, STEP_M } from './world.js';
+import KIT from './scenery/kit.bin?inline';
+
+export const loadKit = () => read(KIT);
+const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240; // pieces each way, detailed pieces each way, metres
+export const LAMP_GAP = 12, BORE = 8.15; // tunnel lights every 12 m; each bore's middle is this far from the centre line
+const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
+export const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+// Adds code to a standard material. Each entry is [stage, marker, replacement]; "@" in the replacement stands for the marker itself.
+function patch(m, key, edits, uniforms = {}) {
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); for (const [stage, mark, code] of edits) { const k = stage === 'v' ? 'vertexShader' : 'fragmentShader', tag = `#include <${mark}>`; s[k] = s[k].replace(tag, code.replace('@', tag)); } };
+  m.customProgramCacheKey = () => key; return m;
+}
+
+// Light from the rows of lamps on both walls of a tunnel, worked out exactly for every pixel.
+// p is across the bore, up, and along; n is the way the surface faces in the same terms.
+const LAMPLIGHT = `
+vec3 lampColor(float kind) { return kind > 1.5 ? vec3(1., .62, .27) : vec3(.93, .97, 1.); }
+float lamplight(vec3 p, vec3 n) {
+  float e = .05, base = floor(p.z / ${LAMP_GAP}.) * ${LAMP_GAP}. + 6.;
+  for (int k = -1; k <= 1; k++) for (int s = -1; s <= 1; s += 2) {
+    vec3 d = vec3(float(s) * 6.35, 5.35, base + float(k) * ${LAMP_GAP}.) - p; float r = dot(d, d), l = sqrt(r); d /= l;
+    e += max(0., dot(n, d) * .85 + .15) * (.3 + .7 * max(0., dot(vec2(-d.x, -d.y), vec2(-.55 * float(s), -.83)))) / (r + .6) * smoothstep(19., 11., l);
+  }
+  return e;
+}`;
+
+const tex = (c, srgb = true) => { const t = c.isTexture ? c : new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
+
+export class Highway {
+  constructor(scene, world, kit, env) {
+    Object.assign(this, { scene, world, kit, chunks: new Map(), queue: [], shadows: true, pic: (n, srgb) => tex(kit.textures[kit.names[n]], srgb) });
+    this.materials(env); this.pieces(); this.root = new T.Group(); scene.add(this.root);
+    this.far(); this.rest();
+  }
+
+  materials(env) {
+    const std = o => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: .55, ...o }), pic = this.pic, u = v => ({ value: v });
+    // Hills: grass, forest floor, trees from above and rock, chosen by steepness, distance and what grows there.
+    const landU = { grass: u(pic('grass')), floorT: u(pic('floor')), rock: u(pic('rock')), rockN: u(pic('rock_n', false)), canopy: u(pic('canopy')), street: u(pic('asphalt')) };
+    const land = (key, extra) => patch(std({ roughness: 1, side: T.DoubleSide }), key, [
+      ['v', 'common', '@\nattribute vec3 mask; varying vec3 vMask, vP, vN;'], ['v', 'begin_vertex', '@\nvMask = mask; vP = position; vN = normal;'],
+      ['f', 'common', '@\nvarying vec3 vMask, vP, vN; uniform sampler2D grass, floorT, rock, rockN, canopy, street; vec3 triW; float rockK;\nvec3 tri(sampler2D t, float s) { return texture2D(t, vP.zy / s).rgb * triW.x + texture2D(t, vP.xz / s).rgb * triW.y + texture2D(t, vP.xy / s).rgb * triW.z; }'],
+      ['f', 'map_fragment', `${extra}
+        vec3 N = normalize(vN); triW = pow(abs(N), vec3(5.)); triW /= triW.x + triW.y + triW.z; float seen = length(vViewPosition);
+        vec3 wide = texture2D(grass, vP.xz / 60.).rgb, g = texture2D(grass, vP.zx / 6.).rgb; float patchy = wide.g * 2.4;
+        g = mix(g, wide, smoothstep(40., 260., seen) * .7) * vec3(.5, .62, .33) * (.6 + .45 * patchy);
+        vec3 under = texture2D(floorT, vP.xz / 5.).rgb * vec3(.42, .45, .3); float leafy = texture2D(canopy, vP.xz / 80. + .37).g;
+        vec3 above = mix(texture2D(canopy, vP.xz / 40.).rgb, texture2D(canopy, vP.zx / 120.).rgb, .4) * vec3(1.5, 1.75, 1.2) * (.7 + 2.5 * leafy);
+        vec3 wood = mix(under, above, smoothstep(160., 380., seen)); vec3 c = mix(g, wood, smoothstep(.35, .65, vMask.x + (patchy - .8) * .3));
+        rockK = smoothstep(.3, .48, 1. - abs(N.y) + (patchy - .8) * .25); if (vMask.z > .5) rockK = 1.;
+        if (rockK > .01) c = mix(c, mix(tri(rock, 18.), tri(rock, 70.), smoothstep(100., 700., seen) * .6) * vec3(.62, .66, .6), rockK);
+        c = mix(c, texture2D(street, vP.xz / 12.).rgb * (.35 + .25 * wide.g), smoothstep(.4, .6, vMask.y)); diffuseColor.rgb *= c;`],
+      ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
+      ['f', 'normal_fragment_maps', '@\nif (rockK > .01 && seen < 500.) { vec3 t = tri(rockN, 18.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
+    ], { ...landU, eye: this.eye = u(new T.Vector3()) });
+    this.land = land('land', ''); this.farLand = land('farland', `if (vMask.z < ${FAR_CUT}. && distance(vP.xz, eye.xz) < ${FAR_NEAR}.) discard;`.replace('vMask.z', 'vMask.z * 1000.'));
+    // The far mesh uses mask.z for its distance to the road, so rock there comes from steepness alone.
+    const compile = this.farLand.onBeforeCompile; this.farLand.onBeforeCompile = s => { compile(s); s.fragmentShader = s.fragmentShader.replace('if (vMask.z > .5) rockK = 1.;', '').replace('uniform sampler2D grass', 'uniform vec3 eye; uniform sampler2D grass'); };
+
+    // Road surface. Lines are drawn from real distances, so they stay sharp at any range.
+    const ao = pic('asphalt'), an = pic('asphalt_n', false);
+    const paint = `
+      float across = vRoad.x, along = vRoad.y, side = abs(across), fx = fwidth(across) + .003, blur = smoothstep(30., 200., length(vViewPosition));
+      vec3 base = texture2D(asphaltT, vec2(across, along) / 6.).rgb; base = mix(base, texture2D(asphaltT, vec2(along, across) / 48.).rgb, .35 + .4 * blur) * vec3(.37, .355, .335);
+      float lane = min(min(abs(side - ${LANES[0]}), abs(side - ${LANES[1]})), abs(side - ${LANES[2]})); base *= 1. - .13 * smoothstep(.45, .1, abs(lane - .82)) + .05 * smoothstep(.3, 0., lane);
+      float worn = texture2D(asphaltT, vec2(across, along) / 3.).g, dash = step(fract(along / 24.), .3334);
+      #define LINE(at, w) clamp((w * .5 - abs(side - at)) / fx + .5, 0., 1.) * min(1., w / fx)
+      float white = LINE(1.35, .2) + LINE(12.25, .2) + (LINE(5., .15) + LINE(8.6, .15)) * dash; white = clamp(white, 0., 1.) * smoothstep(.12, .42, worn + .12);
+      white *= step(.5, vRoad.z);
+      base = mix(base, vec3(.72, .72, .69), white * .92); diffuseColor.rgb *= base;`;
+    this.road = patch(std({ roughness: .86, normalMap: an, normalScale: new T.Vector2(.55, .55), side: T.DoubleSide }), 'road', [
+      ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore;'],
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT;${LAMPLIGHT}`], ['f', 'map_fragment', paint],
+      ['f', 'roughnessmap_fragment', 'float roughnessFactor = roughness - white * .25;'],
+      ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + vec3(.7, .8, 1.) * vBore.y);
+        reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + vec3(.5) * vBore.y * .1; }`],
+    ], { asphaltT: u(ao) });
+
+    // Tunnel lining: tiled lower walls, bare concrete above.
+    this.lining = patch(std({ side: T.DoubleSide, roughness: .6 }), 'lining', [
+      ['v', 'common', '@\nattribute vec4 at; attribute vec4 face; varying vec4 vAt, vFace;'], ['v', 'begin_vertex', '@\nvAt = at; vFace = face;'],
+      ['f', 'common', `@\nvarying vec4 vAt, vFace; uniform sampler2D concreteT;${LAMPLIGHT}`],
+      ['f', 'map_fragment', `float x = vAt.x, h = vAt.y, z = vAt.z, girth = vAt.w; vec3 raw = texture2D(concreteT, vec2(z, girth) / 4.).rgb * vec3(.72, .72, .7) * (.8 + .4 * texture2D(concreteT, vec2(girth, z) / 24.).g);
+        vec2 g = vec2(z / 1.5, h / .75), f = abs(fract(g) - .5), w = fwidth(g) + .001; float gap = max(smoothstep(.5 - w.x - .012, .5, f.x), smoothstep(.5 - w.y - .02, .5, f.y)) * exp(-w.x * 6.);
+        vec3 tile = vec3(.78, .79, .75) * (.93 + .07 * fract(sin(dot(floor(g + .5), vec2(12.9, 78.2))) * 437.5)) * (1. - gap * .5) * mix(.55, 1., smoothstep(0., 1.4, h)); // grime near the road
+        float low = step(h, 3.05) ; vec3 c = mix(raw, tile, low); c = mix(c, vec3(.75, .5, .03), step(abs(h - 3.12), .07)); c = mix(c, vec3(.05), step(h, .28) * .8);
+        float ring = abs(fract(z / 12.) - .5) * 12.; c *= 1. - .5 * smoothstep(.06, .0, 6. - ring) * (1. - low); diffuseColor.rgb *= c;`],
+      ['f', 'aomap_fragment', `@\n{ float e = lamplight(vec3(x, h, z), vec3(vFace.xy, 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.directSpecular *= .3; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vFace.z) * (e * 8. + .09) + vec3(.7, .8, 1.) * vFace.w); reflectedLight.indirectSpecular = lampColor(vFace.z) * e * .1 * low; }`],
+    ], { concreteT: u(pic('concrete')) });
+    this.lining.shadowSide = T.DoubleSide;
+
+    const con = pic('concrete'), cn = pic('concrete_n', false);
+    this.concrete = std({ map: con, normalMap: cn, color: 0xc9c9c4, roughness: .95, side: T.DoubleSide });
+    this.steel = std({ color: 0xaab0b3, metalness: .7, roughness: .42, side: T.DoubleSide });
+    this.panel = std({ color: 0xcfe0e4, transparent: true, opacity: .32, roughness: .15, metalness: .1, side: T.DoubleSide, depthWrite: false });
+    this.kitMats = Object.fromEntries(Object.entries(this.kit.mats).map(([k, d]) => {
+      const m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }), t = this.kit.textures; if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false);
+      if (d.glow) m.emissive = new T.Color(...d.glow);
+      patch(m, 'kit', [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']]);
+      return [k, m];
+    }));
+    this.tunnelMats = Object.fromEntries(Object.entries(this.kitMats).map(([k, m]) => { const c = m.clone(); c.envMapIntensity = .12; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return [k, c]; }));
+
+    // Trees: photographed slices. Light wraps around the whole crown instead of catching the flat cards.
+    const leafy = (map, far) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .5, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : 'tree', [
+      ...(far ? [['v', 'begin_vertex', '@\n{ vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vec2 d = normalize(cameraPosition.xz - c.xz); mat3 im = mat3(instanceMatrix); float s2 = dot(im[0], im[0]); transformed.xz = (transpose(im) * vec3(d.y, 0., -d.x)).xz * position.x / sqrt(s2); }']] : []),
+      ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'],
+      ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
+      ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * .22; }\n@'],
+    ]);
+    this.trees = Object.entries(this.kit.trees).map(([name, { tall, wide }]) => {
+      const map = pic(name), quad = (list) => { const p = [], n = [], uv = [], ix = []; list.forEach(([a, panel], q) => { for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const px = Math.sin(a) * x * wide / 2, pz = -Math.cos(a) * x * wide / 2, l = Math.hypot(px, wide * .5 * (.35 + y), pz); if (list.length > 1) p.push(px, y * tall, pz); else p.push(x * wide / 2, y * tall, 0); n.push(px / l, wide * .5 * (.35 + y) / l, pz / l); uv.push((panel + (x + 1) / 2) / 4, 1 - y); } ix.push(...[0, 1, 2, 0, 2, 3].map(k => k + q * 4)); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g; };
+      const far = quad([[0, 3]]); far.setAttribute('normal', new T.Float32BufferAttribute([0, .45, 0, 0, .45, 0, 0, .75, 0, 0, .75, 0], 3)); map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
+      return { name, tall, near: quad([0, 1, 2].map(k => [k * Math.PI / 3 + Math.PI / 2, k])), far, matNear: leafy(map), matFar: leafy(map, true) };
+    });
+  }
+
+  // Kit pieces by name, each a list of [geometry, material name].
+  pieces() { this.kitParts = {}; for (const p of this.kit.parts) (this.kitParts[p.group] ??= []).push([p.geo, p.mat]); }
+
+  // A point beside the road: `lat` metres right of the middle, `up` metres above the surface, leaning with the road.
+  spot(i, lat, up, o = this.origin, out = new T.Vector3()) {
+    const w = this.world, f = Math.floor(i), t = i - f, j = w.at(f), p = w.pts[j], d = w.dir[j], b = w.bank[j], side = lat - up * b;
+    out.set(p.x - d.z * side - o.x, p.y + lat * b + up - o.y, p.z + d.x * side - o.z);
+    if (t) { const k = w.at(f + 1), q = w.pts[k], e = w.dir[k]; out.x += t * (q.x - p.x - (e.z - d.z) * side); out.y += t * (q.y - p.y + lat * (w.bank[k] - b)); out.z += t * (q.z - p.z + (e.x - d.x) * side); }
+    return out;
+  }
+
+  // Where to stand a kit piece. turn = 1 faces it back along the road.
+  stand(i, lat, up, { turn = 0, scale = 1, lean = true, sy = scale, sx = scale } = {}) {
+    const j = this.world.at(Math.floor(i)), d = this.world.dir[j], b = lean ? this.world.bank[j] : 0, m = new T.Matrix4();
+    const X = new T.Vector3(-d.z, b, d.x).normalize(), Z = new T.Vector3(-d.x, 0, -d.z), Y = new T.Vector3().crossVectors(Z, X); if (turn) { X.negate(); Z.negate(); }
+    return m.makeBasis(X.multiplyScalar(sx), Y.multiplyScalar(sy), Z.multiplyScalar(scale)).setPosition(this.spot(i, lat, up));
+  }
+
+  instanced(group, name, list, { shadow = true, mats = this.kitMats } = {}) {
+    if (!list.length) return;
+    let first; for (const [geo, mat] of this.kitParts[name]) { const m = new T.InstancedMesh(geo, mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
+  }
+
+  geometry(arrays, idx) { const g = new T.BufferGeometry(); for (const [k, [a, n]] of Object.entries(arrays)) g.setAttribute(k, new T.Float32BufferAttribute(a, n)); g.setIndex(idx); if (!arrays.normal) g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
+
+  mesh(group, geo, mat, { cast = false, receive = true } = {}) { const m = new T.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = receive; group.add(m); (group.userData.own ??= []).push(geo); return m; }
+
+  // Sweeps a cross-section, given as [lat, up] points, along road points a to b.
+  sweep(a, b, prof, step = 2, tile = 3) {
+    const pos = [], uv = [], ix = [], n = prof.length, v = new T.Vector3(); let girth = [0], rows = 0; for (let k = 1; k < n; k++) girth.push(girth[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
+    for (let i = a; ; i = Math.min(b, i + step)) { prof.forEach(([lat, up], k) => { this.spot(i, lat, up, this.origin, v); pos.push(v.x, v.y, v.z); uv.push(((i - a) * STEP_M) / tile, girth[k] / tile); }); rows++; if (i === b) break; }
+    const P = [], U = [], q = (r, k) => (r * n + k);
+    for (let r = 0; r < rows - 1; r++) for (let k = 0; k < n - 1; k++) { const base = P.length / 3; for (const j of [q(r, k), q(r, k + 1), q(r + 1, k), q(r + 1, k + 1)]) { P.push(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]); U.push(uv[j * 2], uv[j * 2 + 1]); } ix.push(base, base + 1, base + 2, base + 1, base + 3, base + 2); }
+    return { position: P, uv: U, index: ix }; // each face has its own corners, so edges stay crisp
+  }
+  sweeps(group, list, mat, opt) {
+    if (!list.length) return; const P = [], U = [], I = []; for (const s of list) { const base = P.length / 3; for (const v of s.position) P.push(v); for (const v of s.uv) U.push(v); for (const v of s.index) I.push(v + base); }
+    return this.mesh(group, this.geometry({ position: [P, 3], uv: [U, 2] }, I), mat, opt);
+  }
+
+  tunnelAt(i) { for (const [k, t] of this.world.tunnels.entries()) { const j = i < t.from ? i + this.world.n : i; if (j >= t.from && j <= t.to) return { k, t, near: Math.min(j - t.from, t.to - j) * STEP_M, color: k % 3 === 1 ? 2 : 1 }; } return null; }
+
+  // What lies at the side of the road, as a height above sea level.
+  ground(i, lat, kind) {
+    const w = this.world, j = w.at(i), p = w.pts[j], d = w.dir[j], b = w.bank[j], x = p.x - d.z * lat, z = p.z + d.x * lat;
+    if (!kind && Math.abs(lat) < RAIL) return p.y + lat * b - .3;
+    let h = w.beside(x, z, lat, p.y, b, kind); if (w.inPad(x, z, w.pad.r + 3)) h = Math.min(h, w.pad.y - .35); return h;
+  }
+
+  forest(x, z, h) { const m = smooth(4200, 2600, z); return m <= 0 ? 0 : smooth(.27, .42, noise(x / 420 + 50, z / 420) * .6 + noise(x / 110, z / 110 + 30) * .4 + smooth(4100, 3000, z) * .3) * smooth(4200, 3300, z); }
+  urban(x, z) { return smooth(3500, 3900, z + 500 * (noise(x / 900, z / 900) - .5)) * smooth(6930, 6890, z); }
+
+  // One 192 m piece. Written in steps, so building it never holds up a frame.
+  *build(c) {
+    const w = this.world, a0 = c * CHUNK, b0 = a0 + CHUNK, mid = w.pts[w.at(a0 + CHUNK / 2)], rnd = random(c * 7919 + 13);
+    const origin = this.origin = new T.Vector3(Math.round(mid.x / SNAP) * SNAP, 0, Math.round(mid.z / SNAP) * SNAP), group = new T.Group(); group.position.copy(origin); group.userData = { own: [], lods: [], c };
+    const use = () => { this.origin = origin; }, runs = [], kindAt = i => w.kind[w.at(i)];
+    for (let i = a0; i < b0;) { let e = i; while (e < b0 && kindAt(e) === kindAt(i)) e++; runs.push([i, e, kindAt(i)]); i = e; }
+
+    // Road surface.
+    { const P = [], N = [], U = [], R = [], B = [], I = [], lats = [-HALF_ROAD - .2, -MEDIAN, MEDIAN, HALF_ROAD + .2], v = new T.Vector3();
+      for (const [a, b, kind] of runs) for (let i = a; ; i = Math.min(b, i + 2)) {
+        const first = i === a, base = P.length / 3, t = kind === 1 ? this.tunnelAt(w.at(i)) : null;
+        for (const e of lats) { const l = kind === 1 && Math.abs(e) > 15 ? Math.sign(e) * 15.95 : e; this.spot(i, l, 0, origin, v); P.push(v.x, v.y, v.z); N.push(0, 1, 0); U.push(l / 6, (i - a0) * STEP_M / 6); R.push(l, (i - a0) * STEP_M, 1); B.push(t ? t.color : 0, t ? .55 * Math.exp(-t.near / 11) : 0); }
+        if (!first) for (const k of [0, 1, 2]) I.push(base + k, base + k - 4, base + k + 1, base + k + 1, base + k - 4, base + k - 3);
+        if (i === b) break;
+      }
+      this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], uv: [U, 2], road: [R, 3], bore: [B, 2] }, I), this.road); }
+    yield; use();
+
+    // Barriers, bridge edges and tunnel lining.
+    const conc = [], steel = [], glass = [], post = [], fans = [], lights = [], phones = [], exits = [], portals = [], piers = [], columns = [], lamps = [], stripes = [], cliffs = [], rocks = [];
+    const jersey = [[-MEDIAN, 0], [-.3, .09], [-.15, .36], [-.1, 1.02], [.1, 1.02], [.15, .36], [.3, .09], [MEDIAN, 0]], beam = [[0, .42], [.075, .5], [0, .58], [.075, .68], [0, .76]];
+    const padOpen = (i, s) => { if (s < 0) return false; const v = this.spot(i, RAIL, 0, { x: 0, y: 0, z: 0 }); return w.inPad(v.x, v.z, w.pad.r - .5); };
+    for (const [a, b, kind] of runs) {
+      conc.push(this.sweep(a, b, kind === 1 ? [[-MEDIAN, 0], [-MEDIAN, .3], [MEDIAN, .3], [MEDIAN, 0]] : jersey));
+      for (const s of [-1, 1]) {
+        if (kind === 0) {
+          let from = -1; for (let i = a; i <= b; i++) { const open = i === b || padOpen(i, s) || padOpen(i + 1, s); if (!open && from < 0) from = i; if (open && from >= 0) { steel.push(this.sweep(from, i, beam.map(([o, h]) => [s * (RAIL + .05 - o), h]), 2)); from = -1; } if (!open) post.push(this.stand(i, s * (RAIL + .12), -.05, { turn: s < 0 })); }
+        } else if (kind === 2) {
+          conc.push(this.sweep(a, b, [[s * RAIL, 0], [s * (RAIL + .02), .95], [s * (RAIL + .3), .95], [s * (RAIL + .3), -.5], [s * (RAIL - .4), -.75], [s * 11.4, -.95], [s * 11.2, -2.4], [s * 4, -2.4], [s * 3.8, -.95], [0, -.95]]));
+          const q = w.pts[w.at((a + b) >> 1)]; if (this.urban(q.x, q.z) > .5 && noise(c * .37 + s * 9, 4) > .47) { glass.push(this.sweep(a, b, [[s * (RAIL + .16), .95], [s * (RAIL + .16), 3.1], [s * (RAIL - .35), 3.7]], 2)); for (let i = a; i < b; i++) steel.push(this.rib(i, s)); }
+        }
+      }
+      if (kind === 2) for (let i = Math.ceil(a / 12) * 12; i < b; i += 12) if (i > a + 1) { const top = w.pts[w.at(i)].y - 2.4, low = this.ground(i, 0, 2); if (top - 3.4 > low - 1) { piers.push(this.stand(i, 0, -2.4)); columns.push(this.stand(i, 0, -5.7, { lean: false, sy: -(top - 3.3 - low + 3), sx: 1 })); } }
+      if (kind === 1) this.bore(group, a, b, a0, { fans, lights, phones, exits });
+      yield; use();
+    }
+    // Portals and cut faces where the road changes from ground to tunnel or bridge.
+    for (let i = a0; i < b0; i++) { const A = kindAt(i - 1), B = kindAt(i); if (A === B) continue; if (A === 1 || B === 1) { portals.push(this.stand(i, 0, 0, { turn: A === 1 })); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) stripes.push(this.stand(i + (B === 1 ? -1 : 1) * (.6 + k * .45), s * (RAIL - .4), 0, { turn: 0 }).multiply(new T.Matrix4().makeRotationY(Math.PI / 2))); } this.face(group, i, A, B); }
+
+    // Lamps over the median: all through the city, and near tunnel mouths and the rest area.
+    for (let i = a0 + 6; i < b0; i += 12) if (kindAt(i) !== 1) { const p = w.pts[w.at(i)], mouth = w.tunnels.some(t => Math.min(Math.abs(i - t.from), Math.abs(i - t.to)) < 45); if (this.urban(p.x, p.z) > .4 || mouth || Math.min(w.at(i - w.start), w.at(w.start - i)) < 60) lamps.push(this.stand(i, 0, .9)); }
+
+    this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); this.sweeps(group, glass, this.panel, { receive: false });
+    this.instanced(group, 'post', post, { shadow: false }); this.instanced(group, 'portal', portals); this.instanced(group, 'pier', piers); this.instanced(group, 'column', columns); this.instanced(group, 'lamp', lamps); this.instanced(group, 'stripes', stripes);
+    const T_ = { shadow: false, mats: this.tunnelMats }; this.instanced(group, 'fan', fans, T_); this.instanced(group, 'light', lights, T_); this.instanced(group, 'phone', phones, T_); this.instanced(group, 'exit', exits, T_);
+    yield; use();
+    this.signs(group, c, a0); yield; use();
+
+    // Hills beside the road, and the forest on them. Deep inside a tunnel nothing outside can be seen.
+    const deep = runs.length === 1 && runs[0][2] === 1 && Math.min(this.tunnelAt(w.at(a0)).near, this.tunnelAt(w.at(b0 - 1)).near) > 500; group.userData.deep = deep;
+    if (!deep) {
+      const lats = [RAIL + .1, 18, 22, 28, 36, 46, 58, EDGE, 90, 112, 138, 168, 202, 240, 284, 330, WIDE], all = [...lats.map(l => -l).reverse(), ...lats], cover = [...lats.map(l => -l).reverse(), 0, ...lats];
+      for (const [a, b, kind] of runs) for (const L of kind ? [cover] : [all.slice(0, lats.length), all.slice(lats.length)]) {
+        const rows = [a - 2]; for (let i = a; ; i = Math.min(b, i + 2)) { rows.push(i); if (i === b) break; } rows.push(b + 2);
+        const n = L.length, V = []; let count = 0;
+        for (const i of rows) { const j = w.at(i), p = w.pts[j], d = w.dir[j]; for (const l of L) V.push([p.x - d.z * l - origin.x, this.ground(i, l, kind) - (Math.abs(l) === WIDE ? 14 : 0), p.z + d.x * l - origin.z]); if (++count % 6 === 0) { yield; use(); } }
+        const P = [], N = [], M = [], I = [], m = rows.length;
+        for (let r = 1; r < m - 1; r++) for (let k = 0; k < n; k++) {
+          const q = V[r * n + k], u = V[r * n + Math.max(0, k - 1)], e = V[r * n + Math.min(n - 1, k + 1)], f = V[(r + 1) * n + k], g = V[(r - 1) * n + k]; const ex = e[0] - u[0], ey = e[1] - u[1], ez = e[2] - u[2], fx = f[0] - g[0], fy = f[1] - g[1], fz = f[2] - g[2];
+          let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(...q); N.push(nx / l, ny / l, nz / l);
+          const x = q[0] + origin.x, z = q[2] + origin.z; M.push(this.forest(x, z) * (kind === 1 ? 1 : smooth(20, 40, Math.abs(L[k]))), this.urban(x, z), 0);
+          if (r < m - 2 && k < n - 1) { const s = (r - 1) * n + k; I.push(s, s + n, s + 1, s + 1, s + n, s + n + 1); }
+        }
+        this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], mask: [M, 3] }, I), this.land, { cast: kind === 1 });
+        yield; use();
+      }
+      const lists = this.trees.map(() => []), up = new T.Vector3(0, 1, 0), qt = new T.Quaternion();
+      const idx = Object.fromEntries(this.trees.map((t, k) => [t.name, k]));
+      for (let k = 0; k < 2600; k++) {
+        const f = rnd() * CHUNK, i = a0 + Math.floor(f), kind = kindAt(i), least = kind === 1 && kindAt(i - 2) === 1 && kindAt(i + 2) === 1 ? 0 : RAIL + 5, l = (k < 1500 ? least + rnd() ** 1.3 * (150 - least) : 130 + rnd() * 235) * (rnd() < .5 ? -1 : 1); if (k % 100 === 99) { yield; use(); }
+        const j = w.at(i), p = w.pts[j], d = w.dir[j], t = (f % 1) * STEP_M, x = p.x - d.z * l + d.x * t, z = p.z + d.x * l + d.z * t; if (w.inPad(x, z, w.pad.r + 7)) continue;
+        const wood = this.forest(x, z), town = this.urban(x, z); if (town > .3) continue;
+        const pick = rnd(), edge = kind !== 1 && Math.abs(l) < 24; if (!edge && pick > wood * .97 + .018) continue;
+        const h = this.ground(i, l, kind), slope = Math.abs(this.ground(i, l + 3, kind) - h) / 3; if (slope > 1.1 || h < 1) continue;
+        if (kind === 2 && Math.abs(l) < 34 && h > p.y - 24) continue;
+        const r = rnd(), kindOf = edge ? 'bush0' : r < .42 ? 'fir0' : r < .72 ? 'fir1' : r < .93 ? 'young0' : 'small0', s = edge ? 1.5 + rnd() * 2 : kindOf === 'young0' ? .7 + rnd() * .9 : kindOf === 'small0' ? 1.3 + rnd() * 1 : .75 + rnd() * .6;
+        if (edge && rnd() > .5) continue;
+        lists[idx[kindOf]].push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - .25, z - origin.z), qt.setFromAxisAngle(up, rnd() * 6.3), new T.Vector3(s, s, s)));
+        if (slope > .55 && Math.abs(l) > 26 && Math.abs(l) < 60 && rnd() < .12) cliffs.push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - 2.5, z - origin.z), qt.setFromAxisAngle(up, Math.atan2(-d.x, -d.z) + (l > 0 ? -1 : 1) * Math.PI / 2 + rnd() - .5), new T.Vector3(3 + rnd() * 2, 2.5 + rnd() * 2, 3)));
+        else if (rnd() < .02) rocks.push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - .3, z - origin.z), qt.setFromAxisAngle(up, rnd() * 6), new T.Vector3(2, 2 + rnd() * 2, 2.4)));
+      }
+      for (const [k, t] of this.trees.entries()) { yield; use(); if (!lists[k].length) continue; const near = new T.InstancedMesh(t.near, t.matNear, lists[k].length), far = new T.InstancedMesh(t.far, t.matFar, lists[k].length); lists[k].forEach((m, q) => near.setMatrixAt(q, m)); far.instanceMatrix = near.instanceMatrix; near.computeBoundingSphere(); far.boundingSphere = near.boundingSphere; near.castShadow = this.shadows; near.userData.tree = true; near.receiveShadow = true; group.add(near, far); group.userData.lods.push([near, far]); }
+      yield; use();
+      this.instanced(group, 'cliff', cliffs); this.instanced(group, 'boulder', rocks);
+    }
+    return group;
+  }
+
+  // Steel frame between the clear panels on city bridges.
+  rib(i, s) { const v = new T.Vector3(), P = [], U = [], pr = [[RAIL + .1, .9], [RAIL + .1, 3.12], [RAIL - .42, 3.74], [RAIL - .38, 3.8], [RAIL + .22, 3.16], [RAIL + .22, .9]], d = this.world.dir[this.world.at(i)], ix = [];
+    for (const z of [-.06, .06]) for (const [l, h] of pr) { this.spot(i, s * l, h, this.origin, v); P.push(v.x + d.x * z, v.y, v.z + d.z * z); U.push(0, 0); }
+    for (let k = 0; k < 5; k++) ix.push(k, k + 1, k + 6, k + 1, k + 7, k + 6); return { position: P, uv: U, index: ix }; }
+
+  // Both tubes of a tunnel, from road point a to b, with lights, fans, emergency phones and exit signs.
+  bore(group, a, b, a0, { fans, lights, phones, exits }) {
+    const prof = [[-7.75, 0], [-7.75, 1.6], [-7.75, 3.2]]; for (let k = 1; k <= 18; k++) { const t = Math.PI * k / 18; prof.push([-Math.cos(t) * 7.75, 3.2 + Math.sin(t) * 4.6]); } prof.push([7.75, 1.6], [7.75, 0]);
+    const nor = prof.map(([x, y]) => { if (y <= 3.2) return [-Math.sign(x), 0]; const u = x / 7.75 ** 2, v = (y - 3.2) / 4.6 ** 2, l = Math.hypot(u, v); return [-u / l, -v / l]; }), girth = [0]; for (let k = 1; k < prof.length; k++) girth.push(girth[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
+    const P = [], N = [], A = [], F = [], I = [], n = prof.length, v = new T.Vector3(), w = this.world;
+    for (const s of [-1, 1]) for (let i = a; ; i = Math.min(b, i + 2)) {
+      const base = P.length / 3, t = this.tunnelAt(w.at(i)), d = w.dir[w.at(i)];
+      prof.forEach(([x, y], k) => { this.spot(i, s * (BORE + x), y, this.origin, v); P.push(v.x, v.y, v.z); N.push(-d.z * nor[k][0] * s, nor[k][1], d.x * nor[k][0] * s); A.push(x, y, (i - a0) * STEP_M, girth[k]); F.push(nor[k][0], nor[k][1], t.color, .5 * Math.exp(-t.near / 9)); });
+      if (i > a) for (let k = 0; k < n - 1; k++) { const q = base + k; I.push(q, q + 1, q - n, q + 1, q + 1 - n, q - n); }
+      if (i === b) break;
+    }
+    this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], at: [A, 4], face: [F, 4] }, I), this.lining, { cast: true });
+    for (let k = 0; k < 16; k++) { const i = a0 + (6 + k * LAMP_GAP) / STEP_M; if (i < a || i >= b) continue; for (const s of [-1, 1]) for (const u of [-1, 1]) lights.push(this.stand(i, s * (BORE + u * 6.45), 5.5).multiply(new T.Matrix4().makeRotationZ(-u * .75))); }
+    for (const s of [-1, 1]) {
+      if (a <= a0 + 24 && b > a0 + 24 && this.tunnelAt(w.at(a0 + 24)).near > 60) { for (const u of [-1.7, 1.7]) fans.push(this.stand(a0 + 24, s * (BORE + u), 6.35)); }
+      if (a <= a0 + 10 && b > a0 + 10) phones.push(this.stand(a0 + 10, s * (BORE + 7.66), 0, { turn: s < 0 }));
+      if (a <= a0 + 34 && b > a0 + 34) exits.push(this.stand(a0 + 34, s * (BORE + 7.68), 0, { turn: s < 0 }));
+    }
+  }
+
+  // Vertical rock or bank where the land steps up to a tunnel or down under a bridge.
+  face(group, i, A, B) {
+    const lats = []; for (let l = -EDGE - 6; l <= EDGE + 6; l += 3) lats.push(l); lats.push(-22.01, -21.99, 21.99, 22.01); lats.sort((a, b) => a - b);
+    const P = [], N = [], M = [], I = [], j = this.world.at(i), d = this.world.dir[j], y = this.world.pts[j].y, o = this.origin, wall = (lo, hi) => {
+      const base = P.length / 3; lats.forEach((l, k) => { const p = this.world.pts[j], x = p.x - d.z * l - o.x, z = p.z + d.x * l - o.z; P.push(x, lo[k], z, x, Math.max(lo[k], hi[k]), z); for (let q = 0; q < 2; q++) { N.push(A === 1 || B === 2 ? d.x : -d.x, .05, A === 1 || B === 2 ? d.z : -d.z); M.push(0, 0, 1); } if (k) { const s = base + k * 2; I.push(s - 2, s - 1, s, s - 1, s + 1, s); } }); };
+    const ha = lats.map(l => this.ground(i, l, A)), hb = lats.map(l => this.ground(i, l, B)), lo = ha.map((v, k) => Math.min(v, hb[k]) - .5), hi = ha.map((v, k) => Math.max(v, hb[k]) + .05);
+    if (A === 1 || B === 1) { wall(lo, hi.map((v, k) => Math.abs(lats[k]) < 22 ? Math.min(v, y - .4) : v)); wall(lo.map((v, k) => Math.abs(lats[k]) < 22 ? Math.max(v, y + 12.6) : v), hi); } else wall(lo, hi);
+    this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], mask: [M, 3] }, I), this.land);
+  }
+
+  // Green overhead signs, tunnel name plates and distance posts.
+  signs(group, c, a0) {
+    const w = this.world, board = (draw, wide, tall, i, lat, up, turn, wx = 1024) => {
+      const cv = canvas(wx, Math.round(wx * tall / wide), draw), t = tex(cv), m = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .12, roughness: .45 }), g = new T.PlaneGeometry(wide, tall), mesh = new T.Mesh(g, m); m.envMapIntensity = .3; mesh.applyMatrix4(this.stand(i, lat, up, { turn })); mesh.receiveShadow = true; group.add(mesh); group.userData.own.push(g, t, m);
+      const back = new T.Mesh(g, this.steel); back.matrixAutoUpdate = false; back.matrix.copy(mesh.matrix).multiply(new T.Matrix4().makeRotationY(Math.PI)).multiply(new T.Matrix4().makeTranslation(0, 0, .03)); back.castShadow = true; group.add(back); };
+    const F = (x, size, weight = 600) => { x.font = `${weight} ${size}px "Yu Gothic UI","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP","IPAGothic",system-ui,sans-serif`; };
+    const green = lines => (x, W, H) => { x.fillStyle = '#0a6b43'; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.roundRect(13, 13, W - 26, H - 26, 26); x.stroke(); x.fillStyle = '#fff'; x.textAlign = 'left'; const row = (H - 50) / lines.length; lines.forEach(([jp, en, km], k) => { const y = 25 + row * k; F(x, row * .5, 700); x.fillText(jp, 60, y + row * .52); F(x, row * .25); x.fillText(en, 62, y + row * .84); if (km) { x.textAlign = 'right'; F(x, row * .52, 700); x.fillText(km, W - 60, y + row * .62); x.textAlign = 'left'; } }); };
+    const last = w.n / CHUNK, frac = c / last, mi = i => Math.max(1, Math.round(i * CHUNK * STEP_M / 1609)), CITY = [0, last], PASS = .5 * last;
+    if (c % 13 === 4 && !w.kind[w.at(a0 + 20)] === !w.kind[w.at(a0 + 28)] && w.kind[w.at(a0 + 24)] !== 1) for (const s of [1, -1]) {
+      const i = a0 + 24; this.instanced(group, 'gantry', [this.stand(i, s > 0 ? 0 : -17.3, 0)]);
+      const city = s > 0 ? mi(CITY[1] - c) : mi(c), pass = s > 0 ? mi(c < PASS ? PASS - c : last - c + PASS) : mi(c > PASS ? c - PASS : c + PASS);
+      const rows = [['新東都', 'Shin-Toto', `${city} mi`], ['白峰峠', 'Shiramine Pass', `${pass} mi`]].sort((p, q) => parseInt(p[2]) - parseInt(q[2]));
+      board(green(rows), 6.4, 3, i, s * 6.2, 6.9, s < 0); board(green([[frac > .2 && frac < .8 ? '山岳環状線' : '湾岸環状線', frac > .2 && frac < .8 ? 'Mountain Loop' : 'Bayside Loop', 'C2']]), 3.6, 1.7, i, s * 12.4, 6.9, s < 0, 768);
+    }
+    for (let i = a0; i < a0 + CHUNK; i++) for (const [k, t] of w.tunnels.entries()) for (const s of [1, -1]) if (i === (s > 0 ? t.from - 14 : t.to + 14) && w.kind[w.at(i)] !== 1) {
+      const [jp, en] = NAMES[k % NAMES.length]; board((x, W, H) => { x.fillStyle = '#0a6b43'; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(14, 14, W - 28, H - 28); x.fillStyle = '#fff'; x.textAlign = 'center'; F(x, H * .3, 700); x.fillText(jp + 'トンネル', W / 2, H * .4); F(x, H * .15); x.fillText(`${en} Tunnel`, W / 2, H * .6); F(x, H * .2, 700); x.fillText(`${((t.to - t.from) * STEP_M / 1609).toFixed(1)} mi`, W / 2, H * .86); }, 3.6, 2.3, i, s * (RAIL + 2.4), 3.6, s < 0, 768);
+      this.instanced(group, 'column', [-1.2, 1.2].map(o => this.stand(i, s * (RAIL + 2.4 + o), 2.6, { sx: .018, sy: -5, scale: .05, lean: false })), {});
+    }
+  }
+
+  // The rest area where everyone starts.
+  rest() {
+    const w = this.world, p = w.pad, i = w.start, d = w.dir[i], o = this.origin = new T.Vector3(Math.round(p.x / SNAP) * SNAP, 0, Math.round(p.z / SNAP) * SNAP), group = new T.Group(); group.position.copy(o); group.userData = { own: [] };
+    const P = [], N = [], U = [], R = [], B = [], I = [], ring = 96, rows = [0, 20, 40, 60, p.r + .4];
+    for (const r of rows) for (let k = 0; k <= ring; k++) { const a = k / ring * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, along = (x - p.x) * d.x + (z - p.z) * d.z; P.push(x - o.x, p.y - .012, z - o.z); N.push(0, 1, 0); U.push((x - o.x) / 6, (z - o.z) / 6); R.push(40 + (x - p.x) * -d.z + (z - p.z) * d.x + 100, along, 0); B.push(0, 0); }
+    for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < ring; k++) { const a = r * (ring + 1) + k, b = a + ring + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
+    this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], uv: [U, 2], road: [R, 3], bore: [B, 2] }, I), this.road);
+    const lines = [], white = new T.MeshStandardMaterial({ color: 0xc9c9c2, roughness: .7, envMap: this.concrete.envMap, envMapIntensity: .55 }), bar = (lat, along, wide, long) => { const x = p.x - d.z * lat + d.x * along, z = p.z + d.x * lat + d.z * along; lines.push(new T.Matrix4().makeRotationY(Math.atan2(-d.x, -d.z)).setPosition(x - o.x, p.y + .004, z - o.z).multiply(new T.Matrix4().makeScale(wide, 1, long))); };
+    for (let k = -9; k <= 9; k++) bar(58, k * 3.4, .12, 5.6); bar(60.8, 0, .12, 0); bar(60.8, 0, .12, 61.3);
+    const flat = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), white, lines.length); lines.forEach((m, k) => flat.setMatrixAt(k, m)); flat.receiveShadow = true; group.add(flat);
+    // Guardrail around it, open where it meets the road.
+    const beam = [[0, .42], [.075, .5], [0, .58], [.075, .68], [0, .76]], pos = [], ix = [], posts = []; let run = 0;
+    for (let k = 0; k <= 160; k++) { const a = k / 160 * Math.PI * 2, x = p.x + Math.cos(a) * p.r, z = p.z + Math.sin(a) * p.r, on = !(w.road(x, z).lat < RAIL + .3); if (!on) { run = 0; continue; } const base = pos.length / 3; for (const [q, h] of beam) pos.push(x - o.x - Math.cos(a) * q, p.y + h, z - o.z - Math.sin(a) * q); if (run++) for (let j = 0; j < 4; j++) ix.push(base + j, base + j + 1, base + j - 5, base + j + 1, base + j - 4, base + j - 5); posts.push(new T.Matrix4().makeRotationY(-a).setPosition(x - o.x + Math.cos(a) * .1, p.y - .05, z - o.z + Math.sin(a) * .1)); }
+    this.mesh(group, this.geometry({ position: [pos, 3] }, ix), this.steel, { cast: true }); this.instanced(group, 'post', posts);
+    const blocks = []; for (let k = 0; k < 7; k++) { const a = 1.2 + k * .025; blocks.push(new T.Matrix4().makeRotationY(-a + Math.PI / 2).setPosition(p.x + Math.cos(a) * 74 - o.x, p.y, p.z + Math.sin(a) * 74 - o.z)); } this.instanced(group, 'median', blocks);
+    this.root.add(group);
+  }
+
+  // Everything too far away to need detail: one coarse map of the whole region, and the sea.
+  far() {
+    const w = this.world, S = 60, n = 480, O = -n * S / 2, P = new Float32Array((n + 1) ** 2 * 3), M = new Float32Array((n + 1) ** 2 * 3), I = new Uint32Array(n * n * 6), D = new Float32Array((n + 1) ** 2).fill(999);
+    for (let i = 0; i < w.n; i += 6) { const p = w.pts[i], cx = Math.round((p.x - O) / S), cz = Math.round((p.z - O) / S); for (let a = -9; a <= 9; a++) for (let b = -9; b <= 9; b++) { const k = (cz + b) * (n + 1) + cx + a, d = Math.hypot(O + (cx + a) * S - p.x, O + (cz + b) * S - p.z); if (d < D[k]) D[k] = d; } }
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const k = j * (n + 1) + i, x = O + i * S, z = O + j * S; P.set([x, z > 7400 ? -8 : w.terrain(x, z) - (D[k] < 60 ? 6 : 0), z], k * 3); M.set([this.forest(x, z), this.urban(x, z), D[k] / 1000], k * 3); if (i < n && j < n) I.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], (j * n + i) * 6); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('mask', new T.BufferAttribute(M, 3)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeVertexNormals();
+    this.scene.add(new T.Mesh(g, this.farLand));
+    const sea = new T.Mesh(new T.PlaneGeometry(60000, 30000).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x0b2a38, roughness: .16, metalness: 0, envMap: this.concrete.envMap, envMapIntensity: .9 })); sea.position.set(0, 0, 21800); this.scene.add(sea);
+  }
+
+  // Keep the pieces around the car ready, nearest first, working a little each frame.
+  update(pos, budget = 2) {
+    const w = this.world, q = w.road(pos.x, pos.z, this._q ??= {}), last = w.n / CHUNK; this.eye.value.copy(pos); if (q.lat !== Infinity) this.here = Math.floor(q.i / CHUNK); this.here ??= Math.floor(w.start / CHUNK);
+    const gap = c => { const d = Math.abs(c - this.here); return Math.min(d, last - d); };
+    for (const [c, g] of this.chunks) { const d = gap(c); if (d > REACH + 1) { this.root.remove(g); g.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); g.userData.own.forEach(x => x.dispose()); this.chunks.delete(c); } else for (const [near, far] of g.userData.lods) { near.visible = d <= NEAR; far.visible = d > NEAR; } }
+    const until = performance.now() + budget;
+    do {
+      if (!this.job) { let best = null; for (let d = 0; d <= REACH && best === null; d++) for (const c of [this.here + d, this.here - d]) { const k = ((c % last) + last) % last; if (!this.chunks.has(k)) { best = k; break; } } if (best === null) return true; this.job = { c: best, steps: this.build(best) }; }
+      const r = this.job.steps.next(); if (r.done) { this.chunks.set(this.job.c, r.value); this.root.add(r.value); this.job = null; }
+    } while (performance.now() < until);
+    return false;
+  }
+
+  setShadows(on) { this.shadows = on; this.root.traverse(o => { if (o.userData.tree) o.castShadow = on; }); }
+}
+
+const NAMES = [['白峰', 'Shiramine'], ['霧ヶ岳', 'Kirigatake'], ['鷹取', 'Takatori'], ['天狗', 'Tengu'], ['雪見', 'Yukimi'], ['龍神', 'Ryujin'], ['黒沢', 'Kurosawa'], ['月影', 'Tsukikage'], ['杉谷', 'Sugitani'], ['朝日', 'Asahi'], ['熊野', 'Kumano'], ['滝沢', 'Takizawa'], ['風越', 'Kazakoshi'], ['紅葉', 'Momiji']];

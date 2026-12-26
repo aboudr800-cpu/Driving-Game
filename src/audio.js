@@ -24,6 +24,13 @@ export class Sound {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
     this.cabin = c.createBiquadFilter(); this.cabin.type = 'lowpass'; this.cabin.frequency.value = 18000;
     this.cabin.connect(comp).connect(this.master).connect(c.destination);
+    // Tunnel echo: hard early slaps off the walls, then a long dull tail.
+    const ir = c.createBuffer(2, c.sampleRate * 3.2, c.sampleRate), wet = c.createConvolver(); this.echo = c.createGain(); this.echo.gain.value = 0;
+    for (let ch = 0; ch < 2; ch++) {
+      const h = ir.getChannelData(ch); let soft = 0; for (let i = 0; i < h.length; i++) { const t = i / c.sampleRate, k = Math.min(.9, .25 + t * .4); soft += (Math.random() * 2 - 1 - soft) * (1 - k); h[i] = soft * Math.exp(-t * 2.5) * Math.min(1, t * 60) * .8; }
+      for (const [ms, a] of [[17, .9], [31, .7], [46, .62], [63, .5], [88, .4], [121, .3]]) h[Math.round((ms + ch * 3.1) * c.sampleRate / 1000)] += a * 3;
+    }
+    wet.buffer = ir; this.cabin.connect(this.echo).connect(wet).connect(comp);
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = (type, freq, q) => {
@@ -55,12 +62,13 @@ export class Sound {
     });
   }
 
-  update(car, inside, volume) {
+  update(car, inside, volume, covered = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k);
     const { rpm, throttle, spec } = car, r = rpm / spec.redline, v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1);
     this.at = t;
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 : 18000, .1);
+    set(this.echo.gain, covered * (inside ? .3 : .55), .12);
     const push = Math.max(throttle, (car.blip ?? 0) * .7);
     this.load = (this.load ?? 0) + (push - (this.load ?? 0)) * (1 - Math.exp(-dt / (push > (this.load ?? 0) ? .045 : .11)));
     // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
@@ -80,7 +88,7 @@ export class Sound {
     set(this.whine.osc.frequency, spec.id === 'trackhawk' ? rpm * .42 : 900 + rpm * .8);
     set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .03, .08);
     set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5)); set(this.wind.f.frequency, 350 + v * 9);
-    set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) : 0);
+    set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) * (1 + covered * .9) : 0);
     const slide = car.slideSound, off = car.wheels.some(x => x.grounded && !x.paved);
     set(this.skid.g.gain, slide * .5, .05); set(this.skid2.g.gain, slide * slide * .28, .05);
     set(this.skid.f.frequency, 760 + Math.min(420, v * 9) + Math.sin(t * 23) * 25);

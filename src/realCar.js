@@ -5,12 +5,12 @@ import { STEP } from './vehicle.js';
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models;
 
-async function read(uri) {
+export async function read(uri) {
   const packed = Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), c => c.charCodeAt(0));
   const buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), base = 4 + size;
   const textures = await Promise.all(head.images.map(async ([at, n]) => {
-    const t = new T.Texture(await createImageBitmap(new Blob([new Uint8Array(buf, base + at, n)], { type: 'image/webp' })));
+    const t = new T.Texture(await createImageBitmap(new Blob([new Uint8Array(buf, base + at, n)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.flipY = false; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
   }));
   const parts = head.parts.map(p => {

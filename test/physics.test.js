@@ -58,27 +58,36 @@ for (const spec of CARS) test(spec.name, async t => {
     assert.equal(m.gear, 1); assert.ok(m.wheelRpm() < spec.redline * 1.05);
     m.shiftBy(1); assert.equal(m.gear, 2);
   });
-  await t.test('stays on the right side of the guardrail', () => {
-    const w = new World(), c = new Vehicle(spec, w);
-    run(c, 12, { throttle: 1, steer: .5 * w.outer }, () => {
-      assert.ok(Number.isFinite(c.pos.x)); const q = w.road(c.pos.x, c.pos.z);
-      assert.ok(!(q.lat * w.outer < Infinity && q.lat * w.outer > 11), `through the rail: ${q.lat}`);
-    });
-    assert.ok(c.up.y > .8);
+  await t.test('stays between the barriers', () => {
+    const w = new World();
+    for (const steer of [.5, -.5]) for (const lane of [6.8, -6.8]) {
+      const c = new Vehicle(spec, w); c.place(w.spawn(400, lane));
+      run(c, 10, { throttle: 1, steer }, () => { const at = w.road(c.pos.x, c.pos.z).lat * Math.sign(lane); assert.ok(at > .3 && at < 15.6, `through the barrier: ${at}`); });
+      assert.ok(c.up.y > .8);
+    }
   });
 });
 
-// A simple driver follows the road, proving the whole loop is drivable.
-test('laps the whole track', t => {
-  const w = new World(), c = new Vehicle(CARS[0], w); let far = 0, last = 0, laps = 0, worst = 0;
-  const time = run(c, 240, () => {
-    const q = w.road(c.pos.x, c.pos.z), a = w.pts[(q.i + 8) % w.n], d = w.dir[(q.i + 8) % w.n];
-    const dx = a.x - d.z * 3.7 - c.pos.x, dz = a.z + d.x * 3.7 - c.pos.z;
-    const err = Math.atan2(dx * c.right.x + dz * c.right.z, dx * c.fwd.x + dz * c.fwd.z);
-    return { steer: Math.max(-1, Math.min(1, err * 4)), throttle: c.speed < 31 ? .7 : 0 };
-  }, t => { const q = w.road(c.pos.x, c.pos.z); worst = Math.max(worst, Math.abs(q.lat)); if (t > 20 && last > w.n - 20 && q.i < 20) laps++; last = q.i; return laps > 0; });
-  t.diagnostic(`${(w.length / 1609).toFixed(2)} miles in ${time.toFixed(0)} s, widest ${worst.toFixed(1)} m from centre`);
-  assert.equal(laps, 1); assert.ok(worst < 9.6);
+// A simple driver follows the road. Four of them share the loop, so together they prove all of it is drivable.
+for (const part of [0, 1, 2, 3]) test(`drives quarter ${part + 1} of the loop`, t => {
+  const w = new World(), c = new Vehicle(CARS[0], w), from = part * w.n / 4, goal = w.n / 4 + 20, lane = part % 2 ? -6.8 : 6.8, way = Math.sign(lane); let worst = 0, gone = 0, last = from;
+  c.place(w.spawn(from, lane));
+  const time = run(c, 400, () => {
+    const q = w.road(c.pos.x, c.pos.z), i = w.at(q.i + way * 14), a = w.pts[i], d = w.dir[i];
+    const dx = a.x - d.z * lane - c.pos.x, dz = a.z + d.x * lane - c.pos.z;
+    return { steer: Math.max(-1, Math.min(1, Math.atan2(dx * c.right.x + dz * c.right.z, dx * c.fwd.x + dz * c.fwd.z) * 4)), throttle: c.speed < 55 ? .8 : 0 };
+  }, () => { const q = w.road(c.pos.x, c.pos.z); let step = q.i - last; if (step > w.n / 2) step -= w.n; if (step < -w.n / 2) step += w.n; gone += step * way; last = q.i; worst = Math.max(worst, Math.abs(q.lat - lane)); return gone > goal; });
+  t.diagnostic(`${(goal * 4 / 1609).toFixed(1)} miles in ${time.toFixed(0)} s, at most ${worst.toFixed(1)} m from the middle of the lane`);
+  assert.ok(time < 400); assert.ok(worst < 1.7); assert.ok(c.up.y > .95);
+});
+
+test('the highway is one smooth loop of about half an hour', t => {
+  const w = new World(); let radius = Infinity, grade = 0;
+  for (let i = 0; i < w.n; i++) { const a = w.dir[i], b = w.dir[w.at(i + 5)]; radius = Math.min(radius, 20 / Math.max(1e-9, Math.abs(a.x * b.z - a.z * b.x))); grade = Math.max(grade, Math.abs(w.pts[i].y - w.pts[w.at(i + 1)].y) / 4); }
+  t.diagnostic(`${(w.length / 1609).toFixed(1)} miles, tightest bend ${radius.toFixed(0)} m, steepest ${(grade * 100).toFixed(1)}%, ${w.tunnels.length} tunnels`);
+  assert.ok(w.length / 1609 > 28 && w.length / 1609 < 36); assert.ok(radius > 800); assert.ok(grade < .055); assert.ok(w.tunnels.length >= 5);
+  for (const { from, to } of w.tunnels) { const p = w.pts[w.at((from + to) >> 1)]; assert.equal(w.covered(p.x + .1, p.z), 1); }
+  assert.equal(w.covered(w.pts[0].x, w.pts[0].z), 0);
 });
 
 test('parts change how each car drives', t => {

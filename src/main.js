@@ -4,7 +4,9 @@ import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
 import { CONTROL_LIST, Input } from './input.js';
-import { buildScene, Effects } from './scene.js';
+import { Effects } from './effects.js';
+import { loadKit } from './highway.js';
+import { buildScene } from './scene.js';
 import { Sound } from './audio.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
 import { World } from './world.js';
@@ -26,9 +28,10 @@ const canvas = $('view');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .62;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
-const camera = new T.PerspectiveCamera(60, 1, .08, 12000);
+const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
-const world = new World(), stage = buildScene(renderer, world), { scene } = stage;
+const [kit] = await Promise.all([loadKit(), loadModels()]);
+const world = new World(), stage = buildScene(renderer, world, kit), { scene } = stage;
 const effects = new Effects(scene, world), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
 car.manual = set.manual; rig.view = set.view % 3 || 0;
@@ -41,7 +44,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   effects.scale.value = renderer.domElement.height;
   if (stage.sun.shadow.mapSize.x !== shadow) { stage.sun.shadow.mapSize.set(shadow, shadow); stage.sun.shadow.map?.dispose(); stage.sun.shadow.map = null; }
-  stage.trees.children.forEach(t => { t.castShadow = !!trees; });
+  stage.highway.setShadows(!!trees);
 }
 addEventListener('resize', resize);
 
@@ -116,10 +119,11 @@ const ACTIONS = {
   car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
 };
 
+function draw(near, far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); renderer.render(scene, camera); }
 let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
   const state = input.update(dt, car.vel.length(), set);
   for (const e of input.events.splice(0)) if (playing || ['menu', 'up', 'car'].includes(e)) ACTIONS[e]?.();
   if (playing) {
@@ -139,7 +143,7 @@ function frame(now) {
       rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
-    sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume);
+    sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered);
     rig.update(dt, car, model.group, input, set, world);
     if (now - hudAt > 33) {
       hudAt = now; const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
@@ -154,11 +158,14 @@ function frame(now) {
     rig.fresh = true;
     $('pad').textContent = input.padName ? 'Controller ready. Press A or ✕ to drive.' : 'No controller found yet. Press any button on it, or use the keyboard.';
   }
-  stage.follow(model.group.position);
-  renderer.render(scene, camera);
+  stage.follow(model.group.position, 1.2);
+  // From the driver's seat, draw the world first and then the cabin over it: far hills and close buttons both stay crisp.
+  if (playing && rig.name === 'cockpit') {
+    draw(.5, 40000); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
+    draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
+  } else draw(.3, 40000);
 }
 
-await loadModels();
-setCar(set.car); resize();
-window.ride = { car, input, rig, set, effects, renderer, get model() { return model; } }; // handy for testing from the console
+setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
+window.ride = { car, input, rig, set, effects, renderer, stage, world, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

@@ -1,6 +1,7 @@
 // Car physics: a rigid body on four sprung wheels with a slip-based tyre model,
 // an engine and gearbox, and GTA-style driving assists on top.
 // Car space: +X right, +Y up, -Z forward. Fixed time step.
+import { LANES } from './world.js';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 export const STEP = 1 / 240;
@@ -55,7 +56,7 @@ export class Vehicle {
   // Put the car back upright on the nearest bit of road.
   reset() {
     const q = this.world.road(this.pos.x, this.pos.z);
-    this.place(this.world.spawn(q.lat === Infinity ? 0 : q.i));
+    this.place(q.lat === Infinity ? this.world.spawn() : this.world.spawn(q.i, q.lat < 0 ? -LANES[1] : LANES[1]));
   }
 
   get speed() { return -(this.vel.x * -this.fwd.x + this.vel.y * -this.fwd.y + this.vel.z * -this.fwd.z); }
@@ -312,10 +313,10 @@ export class Vehicle {
   }
 
   railContact() {
-    const s = this.spec;
+    const s = this.spec, side = this.world.side?.(this.pos.x, this.pos.z);
     for (let i = 0; i < 4; i++) {
       _p.copy(this.pos).addScaledVector(this.right, (i & 1 ? .5 : -.5) * s.width).addScaledVector(this.fwd, (i & 2 ? .5 : -.5) * s.length);
-      const c = this.world.rail(_p.x, _p.z, _s);
+      const c = this.world.rail(_p.x, _p.z, _s, side);
       if (!c.depth) continue;
       _n.set(c.nx, 0, c.nz); _r.subVectors(_p, this.pos);
       _v.crossVectors(this.ang, _r).add(this.vel);

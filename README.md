@@ -1,11 +1,11 @@
 # For a Ride
 
-A browser driving game. This first version is a test track for the car physics.
+A browser driving game. Drive a 33-mile highway loop through a Tokyo-style city, mountains and tunnels.
 
 ```bash
 npm install
 npm run dev     # play at the address it prints
-npm test        # physics checks: acceleration, braking, cornering, drifting, guardrails, a full lap
+npm test        # physics checks: acceleration, braking, cornering, drifting, barriers, the full loop
 npm run build   # one self-contained file: dist/index.html
 ```
 
@@ -13,8 +13,9 @@ npm run build   # one self-contained file: dist/index.html
 
 - `src/cars.js`: handling figures for each car, and the optional parts
 - `src/vehicle.js`: car physics (suspension, tyres, engine, gearbox, driving assists)
-- `src/world.js`: track shape, shared by the physics and the graphics
-- `src/scene.js`: graphics
+- `src/world.js`: the highway's shape, shared by the physics and the graphics
+- `src/scene.js`, `src/highway.js`, `src/city.js`, `src/effects.js`: sky and light, the road and hills built around the car as it drives, the city, smoke and skid marks
+- `src/scenery/kit.bin`: trees, rocks, road hardware and photo textures, packed by `tools/bake_trees.py` and `tools/build_kit.py`
 - `src/realCar.js`, `src/models`: the detailed M4 and SVJ, converted by `tools/build_cars.py`
 - `src/carModel.js`: simple stand-in body, still used by the Trackhawk
 - `src/engines`, `src/pops`: engine loops, named by car and engine speed (`-off` is for slowing down), and exhaust pops; sources in `CREDITS.md`
@@ -22,8 +23,8 @@ npm run build   # one self-contained file: dist/index.html
 
 ## Planned
 
-1. Car physics and optional parts (this version)
-2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo, adjustable traffic
+1. Car physics and optional parts (done)
+2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo (first version done), adjustable traffic (next)
 3. Trackhawk model, and YouTube on the dash screens
 4. Private rooms for 4 to 5 players, proximity voice, headset channels, hearing nearby players' music
 5. Weather and time of day controlled by the host, paint, wheels and engine upgrades

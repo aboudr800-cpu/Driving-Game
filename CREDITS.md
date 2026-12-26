@@ -26,3 +26,16 @@ recording are estimated from the nearest one.
 | Jeep Trackhawk, idle and low revs | [Dodge Challenger SRT](https://freesound.org/people/JorisDJN/sounds/760645/) | JorisDJN | CC0 |
 | Jeep Trackhawk, mid revs | [1700 hp dynamometer pulls](https://freesound.org/people/Ears68/sounds/213665/) | Ears68 | CC0 |
 | Jeep Trackhawk, high revs | [Supercharged Holden V8 dyno run](https://freesound.org/people/Ears68/sounds/177184/) | Ears68 | CC0 |
+
+## Scenery
+
+Packed by `tools/bake_trees.py` and `tools/build_kit.py` into `src/scenery/kit.bin`. Everything here is CC0.
+
+| Used for | From |
+|---|---|
+| Trees and bushes | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01), [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Shrub 04](https://polyhaven.com/a/shrub_04), Poly Haven |
+| Road blocks, rocks | [Concrete Road Barrier](https://polyhaven.com/a/concrete_road_barrier), [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02), [Rock Face 02](https://polyhaven.com/a/rock_face_02), [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05), Poly Haven |
+| Ground, road, concrete | [Asphalt 04](https://polyhaven.com/a/asphalt_04), [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Forest Ground 04](https://polyhaven.com/a/forest_ground_04), [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02), [Concrete Layers 02](https://polyhaven.com/a/concrete_layers_02), Poly Haven |
+| Building fronts | Facade [001](https://ambientcg.com/view?id=Facade001), [006](https://ambientcg.com/view?id=Facade006), [018A](https://ambientcg.com/view?id=Facade018A), [019A](https://ambientcg.com/view?id=Facade019A), [020A](https://ambientcg.com/view?id=Facade020A), [021A](https://ambientcg.com/view?id=Facade021A), [023A](https://ambientcg.com/view?id=Facade023A), [025A](https://ambientcg.com/view?id=Facade025A), ambientCG |
+
+Lamp posts, guardrail posts, sign gantries, jet fans, tunnel mouths and bridge piers were modeled for this game in Blender.
