@@ -6,6 +6,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 
 export const STEP = 1 / 240;
 const G = 9.81, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const DONUT_GRIP = .08; // how much of their hold spinning rear tyres lose
 const PEAK_LONG = .11, PEAK_LAT = .15, SLIDE_GRIP = .84;
 const mix = (a, b, t) => a + (b - a) * t;
 const SLOW = 3; // m/s: below this, slip is damped so a parked car stays still
@@ -23,7 +24,7 @@ export class Vehicle {
     this.vel = new Vector3(); this.ang = new Vector3();
     this.right = new Vector3(); this.up = new Vector3(); this.fwd = new Vector3();
     this.force = new Vector3(); this.torque = new Vector3();
-    this.manual = false; this.assists = true;
+    this.manual = false; this.assists = true; this.window = 0; this.bangs = []; // window: 0 shut to 1 open. bangs: exhaust pops waiting to be shown as flames
     this.setSpec(spec);
     this.place(world.spawn());
   }
@@ -40,7 +41,7 @@ export class Vehicle {
     this.travel = .2;
     this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
     this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
-    this.drifting = 0; this.beta = 0; this.hit = 0;
+    this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.tc = 1; this.slideSound = 0; this.grounded = 4;
   }
 
   place({ x, z, yaw }) {
@@ -50,7 +51,14 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
-    this.gear = 1; this.drifting = 0; this.shift = 0;
+    this.gear = 1; this.drifting = 0; this.shift = 0; this.donut = 0;
+  }
+
+  // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
+  // The wheels start settled on the ground, so it neither drops nor hops.
+  launch(p, v) {
+    this.place(p); this.vel.set(0, 0, -v).applyQuaternion(this.quat); this.pos.y -= .03; this.prevPos.copy(this.pos); for (const w of this.wheels) w.omega = v / this.spec.wheelRadius;
+    if (v > 3 && !this.manual) while (this.gear < this.spec.gears.length && this.wheelRpm() > this.spec.redline * .55) this.gear++;
   }
 
   // Put the car back upright on the nearest bit of road.
@@ -122,11 +130,17 @@ export class Vehicle {
     const ab = Math.abs(this.beta);
     if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || ab > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
     else if (ab < .1 || gas < .1 && !hand || v < 5) this.drifting = Math.max(0, this.drifting - dt * 2.5);
+    // Donuts: hard on the gas with the wheel well turned, slow and in a low gear, lights up the rear tyres and swings the car
+    // round its nose for as long as both are held. Easing off either one lets the tyres bite again.
+    const lock = Math.sign(input.steer), low = this.gear === 1 || this.gear === 2;
+    const spinning = this.assists && !hand && low && brake < .1 && gas > (this.donut ? .4 : .7) && Math.abs(input.steer) > (this.donut ? .3 : .5) && (this.donut ? v < 13 && lock === this.donutTo : v < 8);
+    if (spinning) { this.donutTo = lock; this.donut = Math.min(1, this.donut + dt * 2.2); } else this.donut = Math.max(0, this.donut - dt * 3.5);
+    const donut = this.donut; if (donut) this.drifting = Math.max(this.drifting, donut);
     const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
     const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * mix(1.15, 1.5, real), 0, s.steerLock);
-    const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift : 0;
+    const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift * (1 - donut) : 0;
     const target = clamp(input.steer * limit + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
     const rate = (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
@@ -167,14 +181,18 @@ export class Vehicle {
     this.sinceShift += dt; this.shift = Math.max(0, this.shift - dt);
     const ratio = this.ratio(), wheelRpm = Math.max(0, this.wheelRpm());
     const launch = s.idle + gas * (s.redline * .42 - s.idle); // clutch slip when pulling away
-    const free = Math.abs(this.gear) === 1 ? Math.max(wheelRpm, launch) : Math.max(wheelRpm, s.idle);
+    // The handbrake locks the driven wheels, so the clutch is dipped: the engine keeps nearly the revs it had and sags a little,
+    // rather than dying to idle with the wheels. It eases back in as they spin up again.
+    this.clutch = hand && v > 2 ? 1 : Math.max(0, this.clutch - dt * 3.5);
+    const rolling = this.clutch > 0 && this.gear > 0 ? Math.min(s.redline * .97, v / s.wheelRadius * ratio * 60 / (2 * Math.PI) * .88) * Math.min(1, this.clutch * 2) : 0;
+    const free = Math.max(wheelRpm, rolling, Math.abs(this.gear) === 1 ? launch : s.idle);
     this.rpm += (Math.min(free, s.redline * 1.02) - this.rpm) * Math.min(1, dt * (this.shift ? 14 : 28));
     let cut = this.shift > 0 || wheelRpm > s.redline ? 0 : 1;
     let slipMax = 0;
     for (const w of this.wheels) if (!w.front || s.frontDrive) slipMax = Math.max(slipMax, w.slipLong ?? 0);
     if (this.assists) { // traction control, relaxed while drifting
       const allowed = PEAK_LONG * (1.8 + 2.7 * drift * tune.drift);
-      this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1);
+      this.tc = Math.max(donut, clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1));
     } else this.tc = 1;
     this.throttle = gas * cut; this.pedal = gas;
     const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
@@ -188,7 +206,7 @@ export class Vehicle {
     this.lastGas = gas;
     this.sport += (Math.max(gas, brake) - this.sport) * dt * (Math.max(gas, brake) > this.sport ? .8 : .07); // how hard it has been driven lately
     this.blip = Math.max(0, this.blip - dt * 6); // short rev to match the lower gear
-    if (!this.manual && this.gear > 0 && !this.shift && grounded > 1) {
+    if (!this.manual && this.gear > 0 && !this.shift && grounded > 1 && !(hand && v > 3) && !donut) {
       const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
       const slipping = drift > .5 || slipMax > .3, coasting = gas < .05;
       let g = this.gear;
@@ -234,7 +252,7 @@ export class Vehicle {
         const sl = (w.omega * R - vl) / ref, sy = -vs / ref;
         const a = sl / PEAK_LONG, b = sy / PEAK_LAT, rho = Math.hypot(a, b);
         let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 : s.rearGrip);
-        if (!w.front) grip *= 1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift);
+        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
         const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
         Fx = n * a * mix(1, 1.14, real); const Fy = n * b;
         stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
@@ -265,7 +283,11 @@ export class Vehicle {
     }
 
     // Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.
-    if (this.assists && grounded > 1 && v > 4) {
+    if (donut && grounded > 1) {
+      // Tail out by about 35 to 40 degrees: turn in faster while it is less than that, slower once it is more.
+      const out = v > 1.5 ? Math.atan2(-vR * this.donutTo, vF) : 0, turn = -this.donutTo * clamp(1.75 + 2 * (.6 - out), .3, 2.6) * mix(.75, 1, Math.min(1, Math.abs(input.steer)));
+      this.torque.addScaledVector(this.up, clamp((turn - yawRate) * 7, -9, 9) * donut * this.inertia.y);
+    } else if (this.assists && grounded > 1 && v > 4) {
       const want = clamp(-vF / s.wheelbase * Math.tan(input.steer * limit), -mu * G / v, mu * G / v);
       const over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0;
       let help = -over * (mix(3.2, 1.3, real) * (1 - drift) + mix(.7, .45, real) * drift);

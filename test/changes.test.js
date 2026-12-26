@@ -1,0 +1,70 @@
+// Things players asked for: closer passes, handbrake revs, windows, pops, the clock on the wall.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { overrun } from '../src/overrun.js';
+import { CARS, fit as mod, STOCK } from '../src/cars.js';
+import { inTube } from '../src/camera.js';
+import { makeWay, tubeLoud } from '../src/music.js';
+import { Pane } from '../src/pane.js';
+import { carHull, hull } from '../src/shapes.js';
+import { overlap, Traffic } from '../src/traffic.js';
+import { STEP, Vehicle } from '../src/vehicle.js';
+import { carry, spill } from '../src/voice.js';
+import { packCar, readCar } from '../src/wire.js';
+import { World } from '../src/world.js';
+
+const world = new World(), fit = (id, mods) => mod(CARS.find(c => c.id === id), mods), go = { steer: 0, throttle: 0, brake: 0, handbrake: false };
+const at = (x, z, name, hw, hl, yaw = 0) => ({ x, z, yaw, hw, hl, hull: hull(name) });
+
+test('outlines let cars pass closer than plain boxes, but still touch when they really meet', () => {
+  const a = at(0, 0, 'm4', .95, 2.4), gap = 1.0 + .88; assert.equal(overlap(a, at(gap + .03, 0, 'sedan', .9, 2.31)), null); assert.ok(overlap(a, at(gap - .06, 0, 'sedan', .9, 2.31)));
+  // Nose corner to tail corner: boxes overlap, the rounded corners do not.
+  const c = at(1.55, -4.45, 'sedan', .9, 2.31); assert.equal(overlap(a, c), null); assert.ok(overlap({ ...a, hull: null }, { ...c, hull: null }));
+  const h = overlap(a, at(1.7, .4, 'sedan', .9, 2.31)); assert.ok(h.nx > .9 && h.depth > .1 && h.depth < .3 && h.x > .7 && h.x < 1.1, JSON.stringify(h));
+});
+test('every outline is convex and as wide as its model', () => {
+  for (const n of ['m4', 'svj', 'trackhawk', 'sedan', 'hatch', 'suv', 'pickup', 'van', 'semi', 'trailer']) { const H = hull(n); let side = 0; H.forEach((p, i) => { const q = H[(i + 1) % H.length], r = H[(i + 2) % H.length], d = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]); if (Math.abs(d) < 1e-4) return; assert.ok(!side || d * side > 0, `${n} ${i}`); side = d; }); }
+  for (const id of ['m4', 'svj', 'trackhawk']) assert.ok(carHull(fit(id, STOCK)).length > 8);
+});
+test('a semi is solid along its cab and trailer, on bends too', () => {
+  const t = new Traffic(world, () => .5); t.step(STEP, { pos: world.spawn(3000, 5), vel: { x: 0, y: 0, z: 0 }, spec: fit('m4', STOCK), fwd: { x: 0, z: -1 }, ang: {} }, []); const c = { ...t.list[0], kind: 'semi', heavy: true, length: 20.6, width: 2.6 }, [a, b] = t.bodies(c); const d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d > 9.5 && d < 10.1, `${d}`);
+});
+test('the handbrake lowers the revs a little and never drops to idle', () => {
+  for (const id of ['m4', 'svj', 'trackhawk']) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(3000, 5); c.place(p); while (c.speed < 32) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) c.step({ ...go, throttle: .3 }); const was = c.rpm, gear = c.gear; let low = 1e9; for (let i = 0; i < .7 / STEP; i++) { c.step({ ...go, handbrake: true }); low = Math.min(low, c.rpm); } assert.ok(low > was * .6 && low > c.spec.idle * 1.5, `${id} fell from ${was} to ${low}`); assert.ok(c.rpm < was, `${id} did not drop`); assert.equal(c.gear, gear); }
+});
+test('the window runs all the way on a tap and stops where a held button is let go', () => {
+  const p = new Pane(); p.press(); for (let i = 0; i < 200; i++) p.update(1 / 60, i < 5); assert.equal(p.at, 1); p.press(); for (let i = 0; i < 60; i++) p.update(1 / 60, true); p.update(1 / 60, false); const at = p.at; assert.ok(at > .5 && at < .7, `${at}`); for (let i = 0; i < 60; i++) p.update(1 / 60, false); assert.equal(p.at, at); p.set(0); for (let i = 0; i < 200; i++) p.update(1 / 60, false); assert.equal(p.at, 0);
+});
+test('open windows carry voices and music further and clearer', () => { for (const f of [carry, spill]) for (const d of [3, 15, 35]) { assert.ok(f(d, 1).loud > f(d, .5).loud && f(d, .5).loud > f(d, 0).loud); assert.ok(f(d, 1).top > f(d, 0).top * 1.5); assert.equal(f(60, 1).loud, 0); } });
+test('friends see how far down the window is', () => { const c = new Vehicle(fit('svj', STOCK), world); c.place(world.spawn(3000, 5)); c.window = .4; const o = readCar(packCar(c, 1, { brake: false, beams: true, near: false, radio: false, channel: 1, jump: 1 })); assert.ok(Math.abs(o.window - .4) < .01); });
+
+// The popping logic on its own, without a sound card: it runs on its own 120 a second clock.
+function drive(mods, script) { const spec = fit('m4', mods), e = {}, car = { throttle: 0, pedal: 0, blip: 0, bangs: [] }, pops = []; let seed = 7; Object.assign(e, { spec, car, heat: 0, slow: 0, wait: 0, burst: 0, press: 0, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647, pop: (t, l) => pops.push([t, l]) }); for (let i = 0; i < 6 * 120; i++) { const t = i / 120, s = script(t); car.pedal = s.pedal; car.blip = s.blip ?? 0; overrun(e, car, s.r, s.v, t); } return pops; }
+const lift = t => t < 2 ? { pedal: 1, r: .5 + t * .2, v: 30 + t * 4 } : { pedal: 0, r: Math.max(.2, .9 - (t - 2) * .12), v: 38 - (t - 2) * 2, blip: t > 3.5 && t < 3.55 ? 1 : 0 };
+test('pops come when the gas is let go and on the way down the gears, never on the gas', () => {
+  const race = drive({ ...STOCK, exhaust: true }, lift), road = drive(STOCK, lift); for (const p of [race, road]) { assert.ok(p.length > 0); assert.ok(p.every(x => x[0] >= 2)); }
+  assert.ok(race.some(x => x[0] < 2.4)); assert.ok(race.some(x => x[0] > 3.49 && x[0] < 3.75), 'nothing on the downshift'); assert.ok(race.length > road.length); assert.ok(Math.max(...race.map(x => x[1])) > Math.max(...road.map(x => x[1])));
+  assert.equal(drive(STOCK, () => ({ pedal: 0, r: .5, v: 20 })).length, 0);
+});
+
+test('every car does donuts on full gas and full lock, stays in the car park, and stops when you ease off', () => {
+  for (const id of ['m4', 'svj', 'trackhawk']) for (const lock of [1, -1]) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(); c.place(p); let turned = 0, rpm = 0, n = 0, slide = 0, far = 0; const mid = { x: 0, z: 0 };
+    for (let i = 0; i < 9 / STEP; i++) { c.step({ ...go, throttle: 1, steer: lock }); if (i * STEP > 2) { turned += c.ang.y * STEP; rpm += c.rpm; slide += c.slideSound; n++; } far = Math.max(far, Math.hypot(c.pos.x - p.x, c.pos.z - p.z)); assert.ok(c.up.y > .95, `${id} tipped`); }
+    assert.ok(-turned * lock > 2 * Math.PI, `${id} only turned ${turned}`); assert.ok(rpm / n > c.spec.redline * .6, `${id} revs ${rpm / n}`); assert.ok(slide / n > .4, `${id} slide ${slide / n}`); assert.ok(far < 30, `${id} wandered ${far} m`); assert.ok(c.gear <= 2);
+    for (let i = 0; i < 2.5 / STEP; i++) c.step({ ...go, brake: .3 }); assert.ok(Math.abs(c.ang.y) < .3, `${id} still spinning ${c.ang.y}`); }
+});
+test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 6.8)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } while (c.speed < 15) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) { c.step({ ...go, throttle: 1, steer: 1 }); assert.equal(c.donut, 0); } } });
+test('YouTube reaches full volume early, then the game makes way for it', () => { assert.equal(tubeLoud(.75), 1); assert.ok(tubeLoud(.4) > .5); assert.equal(makeWay(.7), 1); assert.ok(makeWay(1.5) < .3); });
+
+test('arriving beside a friend at speed keeps all four wheels on the road, uphill, downhill and in bends', () => {
+  const hop = go2 => { let worst = 0; for (const id of ['m4', 'svj', 'trackhawk']) for (let i = 200; i < world.n; i += 397) for (const v of [15, 45]) { const c = new Vehicle(fit(id, STOCK), world); go2(c, world.spawn(i, 6.8), v); for (let k = 0; k < .6 / STEP; k++) { c.step({ ...go, throttle: .2 }); const h = c.pos.y - world.sample(c.pos.x, c.pos.z).h - c.spec.cgHeight; worst = Math.max(worst, Math.abs(h)); } } return worst; };
+  const now = hop((c, p, v) => c.launch(p, v)), before = hop((c, p, v) => { c.place(p); c.vel.set(-Math.sin(p.yaw) * v, 0, -Math.cos(p.yaw) * v); for (const w of c.wheels) w.omega = v / c.spec.wheelRadius; });
+  assert.ok(now < .06, `hops ${now} m, was ${before}`); assert.ok(before > now * 1.5, `${before} against ${now}`);
+});
+
+test('the chase camera stays inside the tunnel from every angle', () => {
+  assert.ok(world.tunnels.length); const q = {}; let moved = 0; for (const t of world.tunnels) for (let i = t.from + 6; i < t.to - 6; i += 9) for (const lane of [3.2, 6.8, 10.4, 13.8, -3.2, -13.8]) for (let a = 0; a < 6.28; a += .4) for (const up of [.5, 2, 5, 9]) {
+    const c = world.spawn(world.at(i), lane), car = { x: c.x, z: c.z }, y = world.sample(c.x, c.z).h, p = { x: c.x + Math.sin(a) * 8, y: y + up, z: c.z + Math.cos(a) * 8 }, was = { ...p }; inTube(p, car, world); if (Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z) > .01) moved++;
+    world.road(p.x, p.z, q); const h = p.y - q.y - q.lat * q.bank, x = q.lat * Math.sign(lane) - 8.15; assert.ok(h > .3 && h < 5.9 && Math.abs(x) < 7.75 - .1, `${i} ${lane} ${a}: ${x} ${h}`); }
+  assert.ok(moved > 100); const o = world.spawn(world.at(300), 6.8), p = { x: o.x + 5, y: 60, z: o.z }; if (world.kind[300] !== 1) { inTube(p, o, world); assert.equal(p.x, o.x + 5); }
+});

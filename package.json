@@ -9,7 +9,7 @@
     "build:web": "vite build --mode web",
     "build:one": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/physics.test.js test/traffic.test.js test/weather.test.js test/music.test.js test/wipers.test.js test/friends.test.js"
+    "test": "node --test test/physics.test.js test/traffic.test.js test/weather.test.js test/music.test.js test/wipers.test.js test/friends.test.js test/changes.test.js"
   },
   "dependencies": {
     "@trystero-p2p/nostr": "^0.27.0",

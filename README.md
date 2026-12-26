@@ -21,6 +21,9 @@ npm run build:one   # one self-contained file: dist/index.html
 - `src/carModel.js`: simple stand-in body, used when a detailed model cannot be loaded
 - `src/engines`, `src/pops`: engine loops, named by car and engine speed (`-off` is for slowing down), and exhaust pops; sources in `CREDITS.md`
 - `src/wipers.js`, `src/cabin.js`: wipers, rain and snow on the glass, working mirrors (parts split off by `tools/split_moving.py`, run after `build_cars.py`)
+- `src/shapes.js`, `src/outlines.js`: where every vehicle's lamps and exhaust pipes are, and its outline for collisions (made by `tools/outlines.py`)
+- `src/pane.js`: the driver's window (glass split off by `tools/adjust_cars.py`, run after `split_moving.py`)
+- `src/overrun.js`, `src/flames.js`: when the exhaust pops, and the flames that go with it
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
 ## Playing with friends
@@ -30,7 +33,7 @@ Up to 5 players join a private room by code or by an invite link (`?room=CODE`).
 - `src/net.js`: the room, who is the host, and the difference between everyone's clocks
 - `src/wire.js`: car and traffic updates packed small, room codes
 - `src/players.js`: where a friend's car is right now, and players bumping into each other
-- `src/voice.js`: voice to cars nearby, headset radio, music from friends' cars
+- `src/voice.js`: voice to cars nearby, headset radio, music from friends' cars (a friend's YouTube video plays here too, in step and out of sight)
 - `src/autopilot.js`: keeps the car in its lane while its driver is in the menu, because a shared game does not pause
 - `src/party.js`: ties it together, with the menu and names above cars
 

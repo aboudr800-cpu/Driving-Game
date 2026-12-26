@@ -4,6 +4,16 @@ export const VIEWS = ['chase', 'cockpit', 'hood'];
 const v = new Vector3(), target = new Vector3(), Y = new Vector3(0, 1, 0), q = new Quaternion(), m = new Matrix4();
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+// Keeps a point inside the tube the car is driving through: it slides along the wall and under the lamps and fans
+// instead of passing through them. Outside tunnels nothing changes.
+const WALL = 7.75 - .45, SPRING = 3.2, CROWN = 2.6, MID = 8.15, qa = {}, qb = {};
+export function inTube(p, car, world) {
+  const own = world.road(car.x, car.z, qa), here = world.road(p.x, p.z, qb), inside = r => Math.abs(r.lat) < 40 && world.kind[r.i] === 1; if (!(Math.abs(own.lat) < 17) || !(inside(own) || inside(here))) return p;
+  const s = own.lat < 0 ? -1 : 1, up = p.y - here.y - here.lat * here.bank, across = (here.lat + up * here.bank) * s - MID; let x = across, y = Math.max(.35, up);
+  if (y <= SPRING) x = Math.max(-WALL, Math.min(WALL, x)); else { const r = Math.hypot(x / WALL, (y - SPRING) / CROWN); if (r > 1) { x /= r; y = SPRING + (y - SPRING) / r; } }
+  const d = (x - across) * s - (y - up) * here.bank; p.x -= here.dz * d; p.z += here.dx * d; p.y += y - up + d * here.bank; return p;
+}
+
 export class CameraRig {
   constructor(camera) { this.camera = camera; this.view = 0; this.yaw = 0; this.pull = 0; this.lookX = 0; this.lookY = 0; this.y = 0; this.shake = 0; this.fresh = true; this.glance = false; this.lean = 0; }
   get name() { return VIEWS[this.view]; }
@@ -38,7 +48,7 @@ export class CameraRig {
       target.set(body.position.x, this.y + .75, body.position.z);
       cam.position.set(target.x + Math.sin(a) * d * Math.cos(pitch), target.y + Math.sin(pitch) * d, target.z + Math.cos(a) * d * Math.cos(pitch));
       cam.position.y = Math.max(cam.position.y, world.sample(cam.position.x, cam.position.z).h + .4);
-      cam.up.copy(Y); cam.lookAt(target);
+      inTube(cam.position, body.position, world); cam.up.copy(Y); cam.lookAt(target);
     } else {
       const e = car.spec.eye;
       if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else if (car.spec.hood) v.fromArray(car.spec.hood); else v.set(0, car.spec.height * .86, -.75);

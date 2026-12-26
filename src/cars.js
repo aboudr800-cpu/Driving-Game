@@ -58,7 +58,7 @@ export const DEFAULT_MODS = {
 
 // Returns the car's handling data with its chosen parts fitted.
 export function fit(base, mods) {
-  const s = { ...base, sound: { ...base.sound, loud: 1, pops: 0 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
+  const s = { ...base, sound: { ...base.sound, loud: 1, pops: .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
   s.torque *= base.tuning[mods.engine] ?? 1;
   s.sound.whistle *= 1 + mods.engine * .5; s.sound.loud += mods.engine * .06;
   if (mods.exhaust) {

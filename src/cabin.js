@@ -49,14 +49,14 @@ export class Cabin {
     m.wipers.forEach((w, i) => { for (const mesh of this.parts.wipers[i]) this.arm(mesh, w, this.angles[i], shape); });
     // The glass gets a second, wet skin.
     const wipe = m.wipers.map(w => new T.Vector4(...w.pivot, w.angle, w.sweep)), blade = m.wipers.map(w => new T.Vector3(w.miss, ...w.reach));
-    const mat = this.skin = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...shape, ...this.wet, ...this.sweep, wipe: u(wipe), blade: u(blade), ends: u(new T.Vector2(...s)), world: u(this.behind.texture), size: u(this.size ??= new T.Vector2(1, 1)), day: G.gDay, air: G.gAir, back: u(spec.id === 'svj' ? .47 : -9) },
-      vertexShader: 'varying vec3 at, face; void main() { at = position; face = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 at, face; uniform vec2 up, ends, size; uniform sampler2D world; uniform vec4 wipe[2], now, clock, air; uniform vec3 blade[2], day; uniform float back;${DROPS}
+    const mat = this.skin = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...shape, ...this.wet, ...this.sweep, wipe: u(wipe), blade: u(blade), ends: u(new T.Vector2(...s)), world: u(this.behind.texture), size: u(this.size ??= new T.Vector2(1, 1)), day: G.gDay, air: G.gAir, back: u(spec.id === 'svj' ? .47 : -9), slide: u(new T.Vector2()), sill: u(new T.Vector2(-9, 0)), open: u(0) },
+      vertexShader: 'uniform vec2 slide, sill; uniform float open; varying float over; varying vec3 at, face; void main() { at = position; face = normal; vec3 p = position; p.xy += slide * open; over = p.y - sill.x - sill.y * p.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
+      fragmentShader: `varying float over; varying vec3 at, face; uniform vec2 up, ends, size; uniform sampler2D world; uniform vec4 wipe[2], now, clock, air; uniform vec3 blade[2], day; uniform float back;${DROPS}
         // The drop clock when a blade last passed here.
         float wiped(vec2 q) { float best = -1e6; for (int i = 0; i < 2; i++) { vec2 d = q - wipe[i].xy; float r = length(d); if (r < blade[i].y || r > blade[i].z) continue; float a = (atan(d.y, d.x) - wipe[i].z - asin(clamp(blade[i].x / r, -1., 1.))) / wipe[i].w; if (a < 0. || a > 1.) continue;
             float u = acos(1. - 2. * a) / 6.2831853, v = 1. - u, k = now.x, t = clock.x < -1e5 ? -1e6 : now.y < .5 ? mix(clock.x, clock.z, v) : k > v ? mix(clock.x, clock.w, v / k) : k > u ? mix(clock.x, clock.w, u / k) : clock.y < -1e5 ? -1e6 : mix(clock.y, clock.z, v); best = max(best, t); } return best; }
         void main() {
-          vec3 n = normalize(face); vec2 p; float since = -1e6, s = dot(at.yz, up); bool front = abs(n.y) > .7 && s < ends.y + .01 && at.z < -.1;
+          if (over < 0.) discard; vec3 n = normalize(face); vec2 p; float since = -1e6, s = dot(at.yz, up); bool front = abs(n.y) > .7 && s < ends.y + .01 && at.z < -.1;
           if (front) { p = vec2(at.x, s); since = wiped(p); } else if (abs(n.x) > .6) p = fast > .5 ? vec2(at.y, at.z) : vec2(at.z, at.y); else if (at.z > back && at.z > -.3) p = vec2(at.x, at.z - at.y); else discard;
           vec3 g = wetGlass(p, since); vec2 here = gl_FragCoord.xy / size; float l = length(g.xy);
           // A drop is a tiny lens: it shows the view upside down, darker at the rim and with a glint on top.
@@ -65,7 +65,9 @@ export class Cabin {
           // Between the drops a wet film softens the view until the blade takes it away.
           float film = (since < -1e5 ? 1. : smoothstep(0., 2.6, drops - since)) * water * water * .5; float w = sin(p.x * 60. + sin(p.y * 41.) * 2.) * sin(p.y * 53. + run * 20.); vec3 blur = textureLod(world, here + w * vec2(.004, .006), 2.6).rgb;
           float fresh = since < -1e5 ? 0. : smoothstep(.22, 0., drops - since) * water * .22; film = max(film, fresh); gl_FragColor = vec4(mix(blur, seen, g.z), max(film, g.z * .96)); }` });
-    this.skins = this.parts.glass.map(g => { const x = new T.Mesh(g.geometry, mat); x.renderOrder = 3; x.visible = false; g.parent.add(x); return x; });
+    // The driver's window carries its drops along as it slides.
+    const side = this.sideSkin = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }); side.uniforms = { ...mat.uniforms, ...model.pane };
+    this.skins = [...this.parts.glass, ...(this.parts.pane ? [this.parts.pane] : [])].map(g => { const x = new T.Mesh(g.geometry, g === this.parts.pane ? side : mat); x.renderOrder = 3; x.visible = false; g.parent.add(x); return x; });
     // Mirrors.
     this.mirrors = this.parts.mirrors.map((mesh, i) => {
       const pts = mesh.geometry.attributes.position, c = mesh.geometry.boundingBox.getCenter(new T.Vector3()), box = mesh.geometry.boundingBox, wide = (box.max.x - box.min.x) / (box.max.y - box.min.y), rt = new T.WebGLRenderTarget(Math.round(i === 1 ? 256 * Math.min(4, wide) : 512), i === 1 ? 256 : Math.round(512 / wide), { type: T.HalfFloatType, samples: 4 }), see = new T.Matrix4();
@@ -124,6 +126,6 @@ export class Cabin {
     const auto = r.autoClear; this.copy.material.uniforms.map.value = target.texture; r.setRenderTarget(this.behind); this.copy.render(r); r.setRenderTarget(target); r.autoClear = auto;
   }
 
-  dispose() { this.skin?.dispose(); for (const m of this.mirrors ?? []) { m.rt.dispose(); m.m.dispose(); } this.mirrors = []; this.skins = []; this.parts = null; this.skin = null; }
+  dispose() { this.skin?.dispose(); this.sideSkin?.dispose(); for (const m of this.mirrors ?? []) { m.rt.dispose(); m.m.dispose(); } this.mirrors = []; this.skins = []; this.parts = null; this.skin = null; }
 }
 const _view = new T.Matrix4(), _field = new T.Frustum(), _ball = new T.Sphere();

@@ -35,9 +35,9 @@ export class Dash {
 
   update(now, hour, dark) {
     if (!this.canvas) return; const m = this.music, music = this.page === 'music', live = music && m.playing; if (this.say && now - this.sayAt > 2600) { this.say = ''; this.drawn = ''; }
-    const key = [this.page, m.version, m.tab, this.scroll, this.hover, clock(hour), this.say, live ? Math.floor(now / 66) : 0].join('|'); if (key === this.drawn || now - this.at < 60 && live) return; this.drawn = key; this.at = now;
+    const key = [this.page, m.version, m.tab, this.scroll, this.hover, clock(hour), this.say, this.page === 'car' ? Math.round((this.pane?.at ?? 0) * 40) : 0, live ? Math.floor(now / 66) : 0].join('|'); if (key === this.drawn || now - this.at < 60 && live) return; this.drawn = key; this.at = now;
     const x = this.x = this.canvas.getContext('2d'), [px, py] = this.pad, W = this.canvas.width - 2 * px, H = this.canvas.height - 2 * py; this.spots = []; this.video = null; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = BG; x.fillRect(0, 0, this.canvas.width, this.canvas.height); x.translate(px, py); x.textBaseline = 'middle';
-    if (music) this.drawMusic(W, H); else this.drawHome(W, H, hour);
+    if (music) this.drawMusic(W, H); else if (this.page === 'car') this.drawCar(W, H); else this.drawHome(W, H, hour);
     if (this.say) { this.font(30, 600); const w = x.measureText(this.say).width + 60; this.box((W - w) / 2, H - 84, w, 62, '#eceae4', 31); this.text(this.say, W / 2, H - 52, 30, '#111', 600, 'center'); }
     this.model.screenTex.needsUpdate = true;
   }
@@ -63,7 +63,14 @@ export class Dash {
   drawHome(W, H, hour) {
     const m = this.music, on = m.now && (m.playing || m.time > 0); this.text(clock(hour), 40, 44, 34, INK, 600); if (on) this.text(`${m.now.title}${m.now.artist ? ', ' + m.now.artist : ''}`, W - 40, 44, 28, m.playing ? HOT : DIM, 500, 'right', W * .6);
     const cols = H > 480 ? 3 : 6, rows = 6 / cols, cw = (W - 40) / cols, ch = (H - HEAD - 6) / rows, s = Math.min(124, cw * .78, ch * .62);
-    APPS.forEach(([name, col], i) => { const cx = 20 + cw * (i % cols + .5), cy = HEAD + ch * (Math.floor(i / cols) + .5) - 14, hot = this.tap('app' + i, cx - cw / 2 + 4, cy - ch / 2 + 14, cw - 8, ch - 4, () => { if (name === 'Music') { this.page = 'music'; this.scroll = 0; } else this.tell(`${name} is not connected`); }); if (hot) this.box(cx - s / 2 - 7, cy - s / 2 - 7, s + 14, s + 14, '#ffffff', s * .27); this.box(cx - s / 2, cy - s / 2, s, s, col, s * .23); this.icon(name, cx, cy, s * .3, '#fff'); this.text(name, cx, cy + s / 2 + 28, 27, INK, 500, 'center'); });
+    APPS.forEach(([name, col], i) => { const cx = 20 + cw * (i % cols + .5), cy = HEAD + ch * (Math.floor(i / cols) + .5) - 14, hot = this.tap('app' + i, cx - cw / 2 + 4, cy - ch / 2 + 14, cw - 8, ch - 4, () => { if (name === 'Music') { this.page = 'music'; this.scroll = 0; } else if (name === 'Car') this.page = 'car'; else this.tell(`${name} is not connected`); }); if (hot) this.box(cx - s / 2 - 7, cy - s / 2 - 7, s + 14, s + 14, '#ffffff', s * .27); this.box(cx - s / 2, cy - s / 2, s, s, col, s * .23); this.icon(name, cx, cy, s * .3, '#fff'); this.text(name, cx, cy + s / 2 + 28, 27, INK, 500, 'center'); });
+  }
+
+  // The driver's window, with a picture of how far down it is.
+  drawCar(W, H) {
+    const at = this.pane?.at ?? 0, hot = this.tap('home', 10, 6, 64, 64, () => { this.page = 'home'; }); if (hot) this.box(10, 6, 64, 64, '#2b323a', 32); this.icon('home', 42, 38, 16); this.text('Driver’s window', 92, 40, 32, INK, 650);
+    const h = Math.min(H - HEAD - 30, 330), w = Math.min(W * .4, h * 1.35), x = 40, y = HEAD + (H - HEAD - h) / 2 - 6, c = this.x; this.box(x, y, w, h, CARD, 22); this.box(x + 24, y + 24, w - 48, h * .55, '#05070a', 12); const top = y + 24 + h * .55 * at; if (at < .98) this.box(x + 24, top, w - 48, y + 24 + h * .55 - top, '#5d8bb0', 8); this.text(at < .02 ? 'Shut' : at > .98 ? 'Open' : `${Math.round(at * 100)}% open`, x + w / 2, y + h * .82, 30, INK, 600, 'center'); c.textAlign = 'left';
+    const bx = x + w + 36, bw = W - bx - 40, bh = Math.min(84, (h - 28) / 3); [['Open', 1], ['Half way', .5], ['Shut', 0]].forEach(([label, to], i) => { const by = y + i * (h - bh) / 2, on = Math.abs(at - to) < .02, over = this.tap('win' + i, bx, by, bw, bh, () => this.pane?.set(to)); this.box(bx, by, bw, bh, on ? HOT : over ? '#39424c' : '#232a32', 16); this.text(label, bx + bw / 2, by + bh / 2 + 1, 30, on ? '#111' : INK, 600, 'center'); });
   }
 
   drawMusic(W, H) {
@@ -94,11 +101,11 @@ export class Dash {
   meter(x, y, w, h) { const m = this.music, n = 24, d = this.data ??= new Uint8Array(64); if (m.meter && m.playing && m.source !== 'youtube') m.meter.getByteFrequencyData(d); else d.fill(0); const bw = w / n; for (let i = 0; i < n; i++) { const v = Math.max(.03, (d[Math.floor(1 + i ** 1.25 * .85)] / 255) ** 1.6); this.box(x + i * bw + 2, y + h - h * v, bw - 5, h * v, i % 2 ? '#ff6a3a' : '#e4502c', 3); } }
   cover(s, x, y, size) { if (s.pic === undefined) { s.pic = null; createImageBitmap(s.cover).then(b => { s.pic = b; this.drawn = ''; }).catch(() => { s.cover = null; this.drawn = ''; }); } if (!s.pic) return; const c = this.x, q = Math.min(s.pic.width, s.pic.height); c.save(); c.beginPath(); c.roundRect(x, y, size, size, 12); c.clip(); c.drawImage(s.pic, (s.pic.width - q) / 2, (s.pic.height - q) / 2, q, q, x, y, size, size); c.restore(); }
 
-  // Lays YouTube's frame exactly over its place on the screen, or in a corner when the dash is out of view.
+  // Lays YouTube's frame exactly over its place on the screen. Out of view of the dash it is only heard.
   layVideo(camera, inside) {
     const f = this.music.tube.frame; if (!f) return; const v = this.video, W = 640, H = 360; let q = null;
     if (inside && this.quad && this.page === 'music' && v) { q = [[v.x, v.y], [v.x + v.w, v.y], [v.x + v.w, v.y + v.h], [v.x, v.y + v.h]].map(([x, y]) => { const p = this.place(x, y).project(camera); return p.z < 1 && Math.abs(p.x) < 3 ? [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight] : null; }); if (q.includes(null)) q = null; }
-    f.classList.toggle('corner', !q); if (!q) { f.style.transform = ''; return; }
+    f.classList.toggle('away', !q); f.tabIndex = -1; if (!q) { f.style.transform = ''; return; }
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, a1 = x1 - x2, a2 = x3 - x2, b1 = y1 - y2, b2 = y3 - y2, d = a1 * b2 - a2 * b1, g = (sx * b2 - a2 * sy) / d, h = (a1 * sy - sx * b1) / d;
     f.style.transform = `matrix3d(${[(x1 - x0 + g * x1) / W, (y1 - y0 + g * y1) / W, 0, g / W, (x3 - x0 + h * x3) / H, (y3 - y0 + h * y3) / H, 0, h / H, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
   }

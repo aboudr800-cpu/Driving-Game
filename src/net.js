@@ -3,7 +3,7 @@
 import { getRelaySockets, joinRoom } from '@trystero-p2p/nostr';
 import { PING, PONG } from './wire.js';
 
-const APP = 'for-a-ride-driving-game', RULES = 1; // raise RULES when games of different versions can no longer play together
+const APP = 'for-a-ride-driving-game', RULES = 2; // raise RULES when games of different versions can no longer play together
 export const MOST = 5; // players in a room
 
 export class Room {

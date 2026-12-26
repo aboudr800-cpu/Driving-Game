@@ -206,7 +206,7 @@ export class Highway {
   // The street lamps around the car, nearest first: [middle of the pole's head, across].
   lampsNear(here) {
     const mid = Math.round((here - 6) / 12); if (this.lampMid === mid) return this.lampList; this.lampMid = mid; this.lampList = []; const zero = { x: 0, y: 0, z: 0 };
-    for (let k = 0; k <= 26; k++) for (const s of k ? [1, -1] : [1]) { const i = (mid + s * k) * 12 + 6; if (this.hasLamp(i)) this.lampList.push({ mid: this.spot(i, 0, 11.7, zero), heads: [this.spot(i, -3.7, 11.75, zero), this.spot(i, 3.7, 11.75, zero)] }); } return this.lampList;
+    for (let k = 0; k <= 26; k++) for (const s of k ? [1, -1] : [1]) { const i = (mid + s * k) * 12 + 6; if (this.hasLamp(i)) this.lampList.push({ mid: this.spot(i, 0, 10.8, zero), heads: [this.spot(i, -3.7, 10.95, zero), this.spot(i, 3.7, 10.95, zero)] }); } return this.lampList;
   }
 
   forest(x, z, h) { const m = smooth(4200, 2600, z); return m <= 0 ? 0 : smooth(.27, .42, noise(x / 420 + 50, z / 420) * .6 + noise(x / 110, z / 110 + 30) * .4 + smooth(4100, 3000, z) * .3) * smooth(4200, 3300, z); }
@@ -252,7 +252,7 @@ export class Highway {
     for (let i = a0; i < b0; i++) { const A = kindAt(i - 1), B = kindAt(i); if (A === B) continue; if (A === 1 || B === 1) { portals.push(this.stand(i, 0, 0, { turn: A === 1 })); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) stripes.push(this.stand(i + (B === 1 ? -1 : 1) * (.6 + k * .45), s * (RAIL - .4), 0, { turn: 0 }).multiply(new T.Matrix4().makeRotationY(Math.PI / 2))); } this.face(group, i, A, B); }
 
     // Lamps over the median: all through the city, and near tunnel mouths and the rest area.
-    for (let i = a0 + 6; i < b0; i += 12) if (this.hasLamp(i)) lamps.push(this.stand(i, 0, .9));
+    for (let i = a0 + 6; i < b0; i += 12) if (this.hasLamp(i)) lamps.push(this.stand(i, 0, 0));
 
     this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, curb, this.dry, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); this.sweeps(group, glass, this.panel, { receive: false });
     this.instanced(group, 'post', post, { shadow: false }); this.instanced(group, 'portal', portals); this.instanced(group, 'pier', piers); this.instanced(group, 'column', columns); this.instanced(group, 'lamp', lamps); this.instanced(group, 'stripes', stripes);

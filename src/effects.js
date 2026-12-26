@@ -1,5 +1,6 @@
 // Skid marks, tyre smoke and knock-over cones.
 import * as T from 'three';
+import { Flames } from './flames.js';
 
 export class Effects {
   constructor(scene, world) {
@@ -19,6 +20,7 @@ export class Effects {
     this.smoke = new T.Points(s, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { scale: this.scale, light: this.light },
       vertexShader: 'attribute vec3 data;uniform float scale;varying vec2 d;void main(){d=data.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(700.,data.x*scale/max(.5,-p.z));}',
       fragmentShader: 'varying vec2 d;uniform float light;void main(){vec2 c=gl_PointCoord-.5;float f=smoothstep(.5,.0,length(c));gl_FragColor=vec4(mix(vec3(.8,.81,.83),vec3(.5,.44,.33),d.y)*light,f*f*d.x);\n#include <colorspace_fragment>\n}' }));
+    this.flames = new Flames(scene);
     this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; scene.add(this.smoke);
 
     const cg = new T.ConeGeometry(.17, .68, 18).translate(0, .37, 0), orange = new T.MeshStandardMaterial({ color: 0xff5316, roughness: .6 }), white = new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: .5 });

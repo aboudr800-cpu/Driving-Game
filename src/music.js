@@ -41,14 +41,20 @@ const Shelf = {
   async run(mode, f) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('songs', mode), r = f(t.objectStore('songs')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); },
 };
 
+// Volume runs to 150%. Files simply get louder. YouTube's player stops at its own full volume, which it reaches at 75%;
+// above that the car and the road make way for it instead.
+export const LOUDEST = 1.5;
+export const tubeLoud = v => clamp(v / .75) ** .8;
+export const makeWay = v => 1 - .75 * clamp((v - .75) / .75);
+
 export class Music {
   constructor(tube) {
     Object.assign(this, { tube, tab: 'radio', source: 'radio', index: 0, playing: false, held: false, shuffle: false, order: null, volume: .6, mine: [], links: [], note: '', version: 0, bad: new Set() });
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { this.volume = clamp(+s.volume || 0); this.shuffle = !!s.shuffle; this.links = (Array.isArray(s.links) ? s.links : []).filter(l => parseTube(l.id ?? 'https://youtube.com/playlist?list=' + l.list)).map(l => ({ id: l.id, list: l.list, title: String(l.title ?? ''), artist: String(l.artist ?? '') })); } } catch { /* storage may be blocked */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { this.volume = clamp(+s.volume || 0, 0, LOUDEST); this.shuffle = !!s.shuffle; this.links = (Array.isArray(s.links) ? s.links : []).filter(l => parseTube(l.id ?? 'https://youtube.com/playlist?list=' + l.list)).map(l => ({ id: l.id, list: l.list, title: String(l.title ?? ''), artist: String(l.artist ?? '') })); } } catch { /* storage may be blocked */ }
     const el = this.el = new Audio(); el.preload = 'auto';
     el.onended = () => this.go(1); el.onerror = () => { if (this.url && el.src === this.url) this.fail(); };
     this.ready = Shelf.run('readonly', s => s.getAll()).then(l => { this.mine = [...l, ...this.mine]; this.touch(); }).catch(() => {});
-    if (tube) { tube.onInfo = i => { const l = this.links[this.index]; if (this.source !== 'youtube' || !l) return; if (i.title && l.title !== i.title) { l.title = i.title; l.artist = i.author ?? ''; this.save(); } if (i.ended) this.go(1); this.touch(); }; tube.onBlocked = () => { if (this.source === 'youtube') { const was = this.before ?? { source: 'radio', index: 0 }; Object.assign(this, was); if (this.playing && this.url && !this.held) this.el.play().catch(() => {}); } this.touch(); }; }
+    if (tube) { tube.onInfo = i => { const l = this.links[this.index]; if (this.source !== 'youtube' || !l) return; if (i.error) { this.tube.stop(); this.bad.add(l); const next = this.links.findIndex(o => !this.bad.has(o)), note = [101, 150, 153].includes(i.error) ? `The owner of “${l.title}” does not allow it to play outside YouTube.` : `YouTube cannot play “${l.title}”.`; if (next >= 0) this.play('youtube', next); else { this.playing = false; this.bad.clear(); } this.note = note; this.touch(); return; } if (i.title && l.title !== i.title) { l.title = i.title; l.artist = i.author ?? ''; this.save(); } if (i.ended) this.go(1); this.touch(); }; tube.onBlocked = why => { if (this.source === 'youtube') { const was = this.before ?? { source: 'radio', index: 0 }; Object.assign(this, was); if (this.playing && this.url && !this.held) this.el.play().catch(() => {}); if (why) this.note = why; } this.touch(); }; }
   }
   touch() { this.version++; }
   save() { try { localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, shuffle: this.shuffle, links: this.links })); } catch { /* same */ } this.touch(); }
@@ -59,8 +65,12 @@ export class Music {
 
   // Joins the car's sound system, once that exists.
   connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = this.raw = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter).connect(sound.master); this.level(); }
-  level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25 * (this.duck ?? 1), this.out.context.currentTime, .03); this.tube?.volume(this.volume * this.car); }
-  setVolume(v) { this.volume = Math.round(clamp(v) * 20) / 20; this.level(); this.save(); }
+  level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25 * (this.duck ?? 1), this.out.context.currentTime, .03); this.tube?.volume(this.car > 0 ? tubeLoud(this.volume) * Math.max(.75, this.duck ?? 1) : 0); }
+  // How far the game's own sound steps back for the video.
+  get way() { return this.source === 'youtube' && this.playing && !this.held ? makeWay(this.volume) : 1; }
+  // What friends need to play the same video.
+  get video() { return this.source === 'youtube' ? this.tube?.now ?? this.now?.id ?? null : null; }
+  setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 20) / 20; this.level(); this.save(); }
 
   async play(source, index) {
     const item = this.list(source)[index], turn = this.turn = (this.turn ?? 0) + 1; if (!item) return;
@@ -103,24 +113,25 @@ export class Music {
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 // YouTube's own player in a frame, steered by messages. Many hosts forbid such frames; then it says so.
+export const ID = /^[\w-]{11}$/;
 export class Tube {
-  constructor() {
-    Object.assign(this, { time: 0, length: 0, blocked: false, item: null, live: false }); const HOST = 'https://www.youtube.com';
+  constructor(name = 'tube') {
+    Object.assign(this, { name, time: 0, length: 0, blocked: false, item: null, live: false }); const HOST = 'https://www.youtube.com';
     addEventListener('securitypolicyviolation', e => { if (this.frame && /^(frame|child|default)-src/.test(e.effectiveDirective || e.violatedDirective) && /youtube/.test(e.blockedURI)) this.block(); });
     addEventListener('message', e => {
-      if (!this.frame || e.source !== this.frame.contentWindow || e.origin !== HOST) return; let m; try { m = JSON.parse(e.data); } catch { return; } this.live = true; clearTimeout(this.wait); const i = m.info; if (!i || typeof i !== 'object') return;
-      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0; if (i.playerState !== undefined) this.state = i.playerState; const v = i.videoData; if (v?.title || ended) this.onInfo?.({ title: v?.title, author: v?.author, ended: ended && !this.item?.list });
+      if (!this.frame || e.source !== this.frame.contentWindow || e.origin !== HOST) return; let m; try { m = JSON.parse(e.data); } catch { return; } this.live = true; clearTimeout(this.wait); const i = m.info; if (m.event === 'onError') { this.onInfo?.({ error: +i || 5 }); return; } if (!i || typeof i !== 'object') return;
+      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0; if (i.playerState !== undefined) this.state = i.playerState; const v = i.videoData; if (ID.test(v?.video_id ?? '')) this.now = v.video_id; if (v?.title || ended) this.onInfo?.({ title: v?.title, author: v?.author, ended: ended && !this.item?.list });
     }); this.host = HOST;
   }
   block() { this.blocked = true; this.stop(); this.onBlocked?.(); }
   send(func, ...args) { this.frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), this.host); }
   play(item) {
-    if (this.blocked) { this.onBlocked?.(); return false; } this.stop(); this.item = item; this.time = this.length = 0; this.state = -1; this.live = false; const q = new URLSearchParams({ autoplay: 1, enablejsapi: 1, playsinline: 1, rel: 0, controls: 0, disablekb: 1 }); if (/^https?:/.test(location.origin)) q.set('origin', location.origin); if (item.list) { q.set('list', item.list); q.set('listType', 'playlist'); }
-    const f = this.frame = document.createElement('iframe'); f.id = 'tube'; f.title = 'YouTube video'; f.allow = 'autoplay; encrypted-media'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = `${this.host}/embed/${item.id ?? 'videoseries'}?${q}`;
-    f.onload = () => { if (this.frame !== f) return; let n = 0; const hello = setInterval(() => { if (this.frame !== f || this.live && n > 1 || n++ > 20) { clearInterval(hello); return; } f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), this.host); this.volume(this.v); }, 300); };
-    this.wait = setTimeout(() => { if (this.frame === f && !this.live) this.block(); }, 12000); document.body.append(f); return true;
+    if (this.blocked) { this.onBlocked?.(); return false; } this.stop(); this.item = item; this.now = item.id ?? null; this.time = this.length = 0; this.state = -1; this.live = false; const q = new URLSearchParams({ autoplay: 1, enablejsapi: 1, playsinline: 1, rel: 0, controls: 0, disablekb: 1 }); if (/^https?:/.test(location.origin)) q.set('origin', location.origin); if (item.from > 1) q.set('start', Math.floor(item.from)); if (item.list) { q.set('list', item.list); q.set('listType', 'playlist'); }
+    const f = this.frame = document.createElement('iframe'); if (this.name === 'tube') f.id = 'tube'; else f.className = 'tube'; f.tabIndex = -1; f.title = this.name === 'tube' ? 'YouTube video' : 'A friend’s YouTube video'; f.allow = 'autoplay; encrypted-media'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = `${this.host}/embed/${item.id ?? 'videoseries'}?${q}`;
+    f.onload = () => { if (this.frame !== f) return; let n = 0; const hello = setInterval(() => { if (this.frame !== f || this.live && n > 1 || n++ > 20) { clearInterval(hello); return; } f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), this.host); for (const e of ['onStateChange', 'onError']) this.send('addEventListener', e); this.volume(this.v); }, 300); };
+    this.wait = setTimeout(() => { if (this.frame === f && !this.live) { this.stop(); this.onBlocked?.('YouTube did not answer. Check the internet connection or an ad blocker, then try again.'); } }, 15000); document.body.append(f); return true;
   }
   stop() { clearTimeout(this.wait); this.frame?.remove(); this.frame = null; this.item = null; }
   pause() { this.send('pauseVideo'); } resume() { this.send('playVideo'); } seek(t) { this.send('seekTo', t, true); this.time = t; }
-  volume(v) { this.v = v ?? .6; this.send('setVolume', Math.round(this.v * 100)); }
+  volume(v) { this.v = v ?? .6; const n = Math.round(this.v * 100); if (n === this.vSent && this.frame === this.vFrame && this.live) return; this.send('setVolume', n); if (this.live) { this.vSent = n; this.vFrame = this.frame; } }
 }

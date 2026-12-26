@@ -5,6 +5,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { buildCity } from './city.js';
 import { BORE, Highway, LAMP_GAP } from './highway.js';
 import { Falling, G, Glows } from './lights.js';
+import { onCar, SPOTS } from './shapes.js';
 import { STEP_M } from './world.js';
 
 const ZERO = new T.Vector3(), MOON = new T.Vector3(-.42, .56, -.71).normalize();
@@ -61,7 +62,7 @@ export function buildScene(renderer, world, kit) {
   let covered = 0, mark = null, since = 0, on = 0, lampsOn = 0, dark = 0, haze = .75;
   const stage = { scene, sun, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; },
     // Sets sun, moon, sky, fog and lamps for this moment. `mode` is the headlight switch: auto, on or off.
-    light(w, dt, mode, group, car) {
+    light(w, dt, mode, group, car, eye) {
       const l = w.look(), s = w.sun, now = w.now; dark = w.dark; lampsOn = w.lampsOn; since += dt; G.gTime.value = w.time % 3600; air.time.value = w.time;
       if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
       air.sunPosition.value.set(s.x, s.y, s.z); air.cloudCoverage.value = now.cloud; air.gloom.value = l.gloom; air.night.value = dark; air.mist.value = Math.min(1, now.fog * 170); air.flash.value = w.flash; air.horizon.value.setRGB(...l.horizon);
@@ -73,11 +74,11 @@ export function buildScene(renderer, world, kit) {
       highway.kitMats.glow.emissiveIntensity = .12 + .75 * lampsOn; city.board.emissiveIntensity = .22 + .2 * lampsOn;
       // Headlights: ours, and everyone else's.
       on = Math.max(w.beamsOn, Math.min(1, covered * 2)); stage.beams = on; const mine = mode === 'on' ? 1 : mode === 'off' ? 0 : on, f = _f.set(0, 0, -1).applyQuaternion(group.quaternion), up = _u.set(0, 1, 0).applyQuaternion(group.quaternion), r = _r.crossVectors(f, up); stage.mine = mine;
-      G.gBeamF.value.copy(f); G.gBeamU.value.copy(up); G.gBeamR.value.copy(r); G.gBeam.value.set(group.position.x, group.position.y, group.position.z, mine * 3.4); G.gBeam.value.x += f.x * car.spec.length * .47 + up.x * .12; G.gBeam.value.y += f.y * car.spec.length * .47 + up.y * .12; G.gBeam.value.z += f.z * car.spec.length * .47 + up.z * .12;
+      G.gBeamF.value.copy(f); G.gBeamU.value.copy(up); G.gBeamR.value.copy(r); G.gBeam.value.set(group.position.x, group.position.y, group.position.z, mine * 3.4); const spots = SPOTS[car.spec.id].front; onCar(car.spec, group, [0, spots[0][1], spots[0][2]], 1, _p); G.gBeam.value.x = _p.x; G.gBeam.value.y = _p.y; G.gBeam.value.z = _p.z;
       // Street lamps close enough to light something, and the glow of those further off.
       glows.start(); const list = lampsOn > .01 ? highway.lampsNear(world.road(group.position.x, group.position.z, q).i ?? 0) : []; G.gLamp.value.forEach((v, i) => { const p = list[i]; if (p) v.set(p.mid.x, p.mid.y, p.mid.z, lampsOn); else v.w = 0; });
       for (const p of list) for (const h of p.heads) glows.add(h.x, h.y, h.z, 1.5 * lampsOn, 1.2 * lampsOn, .82 * lampsOn, 1.5);
-      if (mine > .05) for (const e of [-1, 1]) { const x = e * car.spec.width * .36, z = car.spec.length * .47; glows.add(group.position.x + r.x * x + f.x * z, group.position.y + r.y * x + f.y * z + .12, group.position.z + r.z * x + f.z * z, .9 * mine, .88 * mine, .8 * mine, .5); }
+      if (mine > .05) for (const spot of spots) for (const e of [-1, 1]) { onCar(car.spec, group, spot, e, _p); const see = Math.max(0, Math.min(1, _r.copy(eye).sub(_p).normalize().dot(f) * 3 + .15)), a = mine * see * (1.1 + 1.6 * see * see); if (a > .01) glows.add(_p.x, _p.y, _p.z, a, .96 * a, .88 * a, .3); }
     },
     // Called once the camera is in place.
     finish(camera, height, dt, w, glints) {
@@ -97,4 +98,4 @@ export function buildScene(renderer, world, kit) {
     } };
   return stage;
 }
-const _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();
+const _p = new T.Vector3(), _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();

@@ -1,5 +1,6 @@
 // Other people on the highway: how they drive, change lanes, avoid each other and react to being hit.
 // Pure maths, so the tests can run it. trafficModel.js draws it.
+import { carHull, hull, SEMI } from './shapes.js';
 import { LANES, MEDIAN, RAIL, STEP_M } from './world.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), G = 9.81;
@@ -72,7 +73,17 @@ export class Traffic {
     return clamp(c.pull * (free - (keep / Math.max(ahead.gap, .3)) ** 2), c.heavy ? -6 : -8.5, c.pull);
   }
 
+  // Room for a player squeezing past: how far to edge over inside the lane.
+  yield(c) {
+    for (const p of this.seats) {
+      if (p.side !== c.side || Math.abs(this.far(p.s - c.s)) > (p.length + c.length) / 2 + 14) continue; const by = c.lat - (c.shy ?? 0) - p.lat, gap = Math.abs(by) - (p.width + c.width) / 2;
+      if (gap > -.35 && gap < 1.2) return Math.sign(by) * Math.min(c.heavy ? .3 : .5, 1.2 - gap);
+    }
+    return 0;
+  }
+
   think(c) {
+    c.room = this.yield(c);
     const own = LANES[c.lane], ahead = this.next(c, c.move < 1 ? own : c.lat, 1); c.acc = this.follow(c, ahead);
     if (c.move < 1) { const a = this.next(c, c.lat, 1); if (a) c.acc = Math.min(c.acc, this.follow(c, a)); return; }
     c.wait -= THINK; c.signal = c.hazard ? 2 : 0;
@@ -154,8 +165,10 @@ export class Traffic {
     const was = c.lat; let slip = 0;
     if (c.move < 1) {
       c.move = Math.min(1, c.move + dt / (c.heavy ? 5.5 : 3.6) * Math.min(1, c.v / 6)); const t = Math.max(0, c.move), e = t * t * t * (t * (t * 6 - 15) + 10);
-      const to = c.from + (LANES[c.lane] - c.from) * e; c.lat = this.led ? c.lat + clamp((to - c.lat) * dt * 9, -3 * dt, 3 * dt) : to; if (c.move >= 1) c.signal = 0; // following another computer: ease in, in case we heard of it late
-    } else if (!this.led) c.lat += (LANES[c.lane] + Math.sin(c.roll * .012 + c.drift) * .13 - c.lat) * dt * .5; // nobody holds a perfectly straight line
+      c.shy = 0; const to = c.from + (LANES[c.lane] - c.from) * e; c.lat = this.led ? c.lat + clamp((to - c.lat) * dt * 9, -3 * dt, 3 * dt) : to; if (c.move >= 1) c.signal = 0; // following another computer: ease in, in case we heard of it late
+    } else if (!this.led) { // nobody holds a perfectly straight line, and nobody likes a car right beside them
+      const shy = c.shy ?? 0; c.shy = shy + clamp((c.room ?? 0) - shy, -.8 * dt, .8 * dt) * Math.min(1, c.v / 6); c.lat += c.shy - shy + (LANES[c.lane] + c.shy + Math.sin(c.roll * .012 + c.drift) * .13 - c.lat) * dt * .5;
+    }
     if (c.v > .5) slip = Math.atan2(c.lat - was, c.v * dt);
     c.slip = (c.slip ?? 0) + (clamp(slip, -.12, .12) - (c.slip ?? 0)) * Math.min(1, dt * 6); this.pose(c);
   }
@@ -184,21 +197,27 @@ export class Traffic {
 
   // The player's car against everyone close, and knocked vehicles against each other.
   contacts(car) {
-    const f = car.fwd, me = { x: car.pos.x, z: car.pos.z, yaw: Math.atan2(-f.x, -f.z), hw: car.spec.width / 2, hl: car.spec.length / 2 };
+    const f = car.fwd, me = { x: car.pos.x, z: car.pos.z, yaw: Math.atan2(-f.x, -f.z), hw: car.spec.width / 2, hl: car.spec.length / 2, hull: carHull(car.spec) };
     for (const c of this.list) {
       const reach = (c.length + car.spec.length) / 2 + 1; if ((c.x - me.x) ** 2 + (c.z - me.z) ** 2 < reach * reach && Math.abs(car.pos.y - c.y) < c.height + .6) {
-        const h = overlap(me, box(c)); if (h) this.bump(car, c, h);
+        for (const b of this.bodies(c)) { const h = overlap(me, b); if (h) { this.bump(car, c, h); me.x = car.pos.x; me.z = car.pos.z; } }
       }
-      if (c.loose) for (const o of this.list) { if (o === c || o.loose && o.x < c.x) continue; const d = (c.length + o.length) / 2; if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > d * d) continue; const h = overlap(box(c), box(o)); if (h) this.knock(c, o, h); }
+      if (c.loose) for (const o of this.list) { if (o === c || o.loose && o.x < c.x) continue; const d = (c.length + o.length) / 2; if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > d * d) continue; for (const b of this.bodies(o)) { const h = overlap(box(c), b); if (h) this.knock(c, o, h); } }
     }
+  }
+
+  // What there is to run into: one body, or for a semi its cab and its trailer, each where it is drawn on a bend.
+  bodies(c) {
+    if (!c.heavy) return [box(c)];
+    return SEMI.map(([name, ahead]) => { const p = this.spot(c.s + ahead * c.side, c.lat * c.side, _p); return { x: p.x, z: p.z, yaw: Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0), hw: c.width / 2, hl: name === 'semi' ? 3.6 : 6.6, hull: hull(name) }; });
   }
 
   // h points from the player to the other vehicle.
   bump(car, c, h) {
-    const m = motion(c), I = inertia(c), M = car.spec.mass, IY = car.inertia.y, ax = h.x - car.pos.x, az = h.z - car.pos.z, bx = h.x - c.x, bz = h.z - c.z, wy = car.ang.y;
+    const m = motion(c), I = inertia(c), M = car.spec.mass, IY = car.inertia.y, wy = car.ang.y; let ax = h.x - car.pos.x, az = h.z - car.pos.z, bx = h.x - c.x, bz = h.z - c.z;
     const vx = car.vel.x + wy * az - (m.vx + m.w * bz), vz = car.vel.z - wy * ax - (m.vz - m.w * bx), into = vx * h.nx + vz * h.nz, share = c.mass / (c.mass + M);
     car.pos.x -= h.nx * h.depth * share; car.pos.z -= h.nz * h.depth * share; if (c.loose) { c.x += h.nx * h.depth * (1 - share); c.z += h.nz * h.depth * (1 - share); }
-    if (into <= 0) return;
+    if (into <= 0) return; if (into < 2.5) { const k = .25 + .3 * into; ax *= k; az *= k; bx *= k; bz *= k; } // a light brush leans on the other car instead of spinning both
     const ra = az * h.nx - ax * h.nz, rb = bz * h.nx - bx * h.nz, inv = 1 / M + ra * ra / IY + 1 / c.mass + rb * rb / I, J = into * 1.15 / inv;
     let tx = vx - into * h.nx, tz = vz - into * h.nz; const l = Math.hypot(tx, tz), F = l > .01 ? Math.min(.22 * J, l * .3 / inv) / l : 0; tx = -tx * F - h.nx * J; tz = -tz * F - h.nz * J; // what the player's car feels
     car.vel.x += tx / M; car.vel.z += tz / M; car.ang.y += (az * tx - ax * tz) / IY; car.hit = Math.max(car.hit, into); this.hit = Math.max(this.hit, into);
@@ -250,19 +269,24 @@ export class Traffic {
 
 const inertia = c => c.mass / 12 * (c.length ** 2 + c.width ** 2) * 1.05, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const motion = c => c.loose ?? { vx: -Math.sin(c.yaw) * c.v, vz: -Math.cos(c.yaw) * c.v, w: 0, t: 0 };
-const box = c => ({ x: c.x, z: c.z, yaw: c.yaw, hw: c.width / 2, hl: c.length / 2 });
+const box = c => ({ x: c.x, z: c.z, yaw: c.yaw, hw: c.width / 2, hl: c.length / 2, hull: hull(c.kind) });
 const corners = b => { const s = Math.sin(b.yaw), c = Math.cos(b.yaw); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [b.x + i * b.hw * c + j * b.hl * s, b.z - i * b.hw * s + j * b.hl * c]); };
-const inside = (b, x, z) => { const s = Math.sin(b.yaw), c = Math.cos(b.yaw), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) <= b.hw + .02 && Math.abs(dx * s + dz * c) <= b.hl + .02; };
 
-// Whether two boxes on the ground overlap: how deep, which way (from a to b) and where they touch.
+// Whether two vehicles on the ground overlap: how deep, which way (from a to b) and where they touch.
+// Each is a plain box, or an outline (`hull`) that follows its rounded corners.
 export function overlap(a, b) {
-  let depth = 1e9, nx = 0, nz = 0; const dx = b.x - a.x, dz = b.z - a.z;
-  for (const o of [a, b]) { const s = Math.sin(o.yaw), c = Math.cos(o.yaw); for (const [x, z] of [[c, -s], [s, c]]) {
-    let r = 0; for (const q of [a, b]) { const u = Math.sin(q.yaw), v = Math.cos(q.yaw); r += Math.abs(v * x - u * z) * q.hw + Math.abs(u * x + v * z) * q.hl; }
-    const d = dx * x + dz * z, over = r - Math.abs(d); if (over <= 0) return null; if (over < depth) { depth = over; const g = d < 0 ? -1 : 1; nx = x * g; nz = z * g; }
-  } }
-  let x = 0, z = 0, n = 0; for (const [p, q] of [[a, b], [b, a]]) for (const [u, v] of corners(p)) if (inside(q, u, v)) { x += u; z += v; n++; }
-  if (!n) { x = (a.x + b.x) / 2; z = (a.z + b.z) / 2; n = 1; }
+  const reach = Math.hypot(a.hw, a.hl) + Math.hypot(b.hw, b.hl) + 1; if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > reach * reach) return null;
+  const P = outline(a), Q = outline(b); let depth = 1e9, nx = 0, nz = 0;
+  for (const O of [P, Q]) for (let i = 0; i < O.length; i++) {
+    const p = O[i], q = O[(i + 1) % O.length]; let x = q[1] - p[1], z = p[0] - q[0]; const l = Math.hypot(x, z); if (l < 1e-4) continue; x /= l; z /= l;
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const [u, v] of P) { const d = u * x + v * z; if (d < a0) a0 = d; if (d > a1) a1 = d; } for (const [u, v] of Q) { const d = u * x + v * z; if (d < b0) b0 = d; if (d > b1) b1 = d; }
+    const on = a1 - b0, back = b1 - a0; if (on <= 0 || back <= 0) return null; if (on < depth) { depth = on; nx = x; nz = z; } if (back < depth) { depth = back; nx = -x; nz = -z; }
+  }
+  // They touch where a reaches furthest towards b and b towards a, averaged over whatever lies flat against the other.
+  let x = 0, z = 0, n = 0; for (const [p, q] of [[P, Q], [Q, P]]) for (const [u, v] of p) if (within(q, u, v)) { x += u; z += v; n++; }
+  if (!n) for (const [O, s] of [[P, 1], [Q, -1]]) { let best = -1e9, at; for (const p of O) { const d = (p[0] * nx + p[1] * nz) * s; if (d > best) { best = d; at = p; } } x += at[0]; z += at[1]; n++; }
   return { depth, nx, nz, x: x / n, z: z / n };
 }
+const outline = b => { if (!b.hull) return corners(b); const s = Math.sin(b.yaw), c = Math.cos(b.yaw); return b.hull.map(([u, v]) => [b.x + u * c + v * s, b.z - u * s + v * c]); };
+const within = (O, x, z) => { let side = 0; for (let i = 0; i < O.length; i++) { const p = O[i], q = O[(i + 1) % O.length], d = (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]); if (Math.abs(d) < .01) continue; if (side && d * side < 0) return false; side = d; } return true; };
 const _p = {}, _q = {}, _r = {}, _s = {}, _w = {};

@@ -51,6 +51,12 @@ export class Party {
   }
   // Newcomers park next to each other instead of inside each other.
   slot() { const { car, world } = this.game, s = world.spawn(); if (Math.hypot(car.pos.x - s.x, car.pos.z - s.z) > 3 || car.vel.length() > 1) return; const n = this.room.list.filter(f => f.born < this.room.born).length, by = (n & 1 ? 1 : -1) * Math.ceil(n / 2) * 4.2; car.place({ x: s.x + Math.cos(s.yaw) * by, z: s.z - Math.sin(s.yaw) * by, yaw: s.yaw }); this.jump++; this.last.copy(car.pos); this.game.fresh(); }
+  // Back to the car park where everyone starts, in the free space nearest to the middle.
+  home() {
+    const { car, world } = this.game, s = world.spawn(), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw), taken = (x, z) => this.others.some(o => o.heard && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5); let best = s;
+    for (let n = 0; n < 24; n++) { const by = (n & 1 ? 1 : -1) * Math.ceil((n % 8) / 2) * 4.2, back = Math.floor(n / 8) * 8, x = s.x + rx * by + rz * -back, z = s.z + rz * by + rx * back; if (!taken(x, z)) { best = { x, z, yaw: s.yaw }; break; } }
+    car.place(best); this.jump++; this.last.copy(car.pos); for (const o of this.others) o.apart = false; this.game.fresh();
+  }
   tellWorld(to) { const { weather: w, traffic, set } = this.game; this.sentWorld = performance.now(); this.room.say({ k: 'world', hour: w.hour, minutes: w.minutes, choice: w.choice, kind: w.kind, now: w.now, wet: w.wet, white: w.white, hurry: w.hurry ?? 0, amount: traffic.amount, bumps: set.bumps !== 'off' }, to); }
   changed() { this.dirty = true; } // the car, its paint or parts, or the player's name
   strike(away) { if (this.room?.host) this.room.say({ k: 'strike', away }); }
@@ -84,7 +90,7 @@ export class Party {
     if (room.host && now - this.sentWorld > (this.hasty ? 150 : 3000)) { this.hasty = false; this.tellWorld(); }
     if (this.dirty && now - (this.dressed ?? 0) > 200) { this.dirty = false; this.dressed = now; room.tell(this.about()); }
     const on = music.playing && !music.held, s = this.song, moved = s && on && Math.abs(music.time - s.at - (now - s.when) / 1000) > 1.2; // a new song, another volume, or a jump within it
-    if (!s || s.on !== on || s.source !== music.source || s.index !== music.index || s.volume !== music.volume || moved) { const song = this.song = { source: music.source, index: music.index, on, volume: music.volume, at: music.time, when: now }; room.say({ k: 'song', song }); }
+    if (!s || s.on !== on || s.source !== music.source || s.index !== music.index || s.volume !== music.volume || s.video !== music.video || moved || now - s.when > 5000) { const song = this.song = { source: music.source, index: music.index, on, volume: music.volume, video: music.video, at: music.time, when: now }; room.say({ k: 'song', song }); }
     this.voice.share(music);
   }
 
@@ -111,8 +117,8 @@ export class Party {
   // Everything heard from friends: engines, voices, music.
   hear(dt, camera, inside, covered, held) {
     if (!this.room) return; const { car, sound, music, set } = this.game, v = this.voice, e = camera.matrixWorld.elements, right = { x: e[0], z: e[2] }, near = new Map(), cars = [];
-    for (const f of this.crew.values()) { const c = f.car, x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z, d = c.heard ? c.pos.distanceTo(car.pos) : 1e9; f.away = d; near.set(f.id, { x: c.pos.x - car.pos.x, z: c.pos.z - car.pos.z, d, near: c.near, radio: c.radio, channel: c.channel }); if (c.heard) cars.push({ id: f.id, car: c, x, z, d: c.pos.distanceTo(camera.position) }); }
-    Object.assign(v, { near: set.near, radio: set.radio, channel: +set.channel, volume: set.voices, music: set.theirMusic }); v.mine(held, dt); sound.friends(cars, right, dt, covered); v.update(near, right, inside); if (Math.abs((music.duck ?? 1) - v.duck) > .01) { music.duck = v.duck; music.level(); }
+    for (const f of this.crew.values()) { const c = f.car, x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z, d = c.heard ? c.pos.distanceTo(car.pos) : 1e9; f.away = d; near.set(f.id, { x: c.pos.x - car.pos.x, z: c.pos.z - car.pos.z, d, near: c.near, radio: c.radio, channel: c.channel, window: c.window }); if (c.heard) cars.push({ id: f.id, car: c, x, z, d: c.pos.distanceTo(camera.position) }); }
+    Object.assign(v, { near: set.near, radio: set.radio, channel: +set.channel, volume: set.voices, music: set.theirMusic }); v.mine(held, dt); sound.friends(cars, right, dt, covered); v.update(near, right, inside, car.window); if (Math.abs((music.duck ?? 1) - v.duck) > .01) { music.duck = v.duck; music.level(); }
   }
 
   // Next to a friend: behind them on the road, or beside them when they are parked.
@@ -120,8 +126,8 @@ export class Party {
     const f = this.crew.get(id); if (!f?.car.heard) return; const { car, world, traffic } = this.game, r = f.car, q = world.road(r.pos.x, r.pos.z, {}), busy = (x, z, room) => traffic.list.some(c => Math.hypot(c.x - x, c.z - z) < room + c.length / 2) || this.others.some(o => Math.hypot(o.pos.x - x, o.pos.z - z) < 6);
     if (Math.abs(q.lat) < LANES[2] + 3) {
       const side = q.lat < 0 ? -1 : 1, by = LANES.map(l => [Math.abs(l - Math.abs(q.lat)), l]).sort((a, b) => a[0] - b[0]).map(a => a[1]); let best = null;
-      for (let n = 3; n < 30 && !best; n++) for (const l of by) { const p = world.spawn(world.at(q.i - n * side), l * side); if (!busy(p.x, p.z, 9)) { best = p; break; } } best ??= world.spawn(world.at(q.i - 4 * side), by[0] * side); const v = clamp(r.vel.length(), 0, 60); car.place(best); const fx = -Math.sin(best.yaw), fz = -Math.cos(best.yaw); car.vel.set(fx * v, 0, fz * v); for (const w of car.wheels) w.omega = v / car.spec.wheelRadius;
-    } else { const yaw = Math.atan2(-r.fwd.x, -r.fwd.z), spots = [[4, 0], [-4, 0], [8, 0], [-8, 0], [0, 9], [4, 9]].map(([a, b]) => ({ x: r.pos.x + Math.cos(yaw) * a + Math.sin(yaw) * b, z: r.pos.z - Math.sin(yaw) * a + Math.cos(yaw) * b, yaw })); car.place(spots.find(p => !busy(p.x, p.z, 4)) ?? spots[0]); }
+      for (let n = 3; n < 30 && !best; n++) for (const l of by) { const p = world.spawn(world.at(q.i - n * side), l * side); if (!busy(p.x, p.z, 9)) { best = p; break; } } best ??= world.spawn(world.at(q.i - 4 * side), by[0] * side); const v = clamp(r.vel.length(), 0, 60); car.launch(best, v);
+    } else { const yaw = Math.atan2(-r.fwd.x, -r.fwd.z), spots = [[4, 0], [-4, 0], [8, 0], [-8, 0], [0, 9], [4, 9]].map(([a, b]) => ({ x: r.pos.x + Math.cos(yaw) * a + Math.sin(yaw) * b, z: r.pos.z - Math.sin(yaw) * a + Math.cos(yaw) * b, yaw })); const level = p => Math.abs(world.sample(p.x, p.z).h - (r.pos.y - r.spec.cgHeight)) < .6; car.launch(spots.find(p => !busy(p.x, p.z, 4) && level(p)) ?? spots.find(level) ?? spots[0], 0); }
     this.jump++; this.last.copy(car.pos); for (const o of this.others) o.apart = false; this.game.fresh();
   }
 

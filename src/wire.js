@@ -2,21 +2,21 @@
 import { LANES } from './world.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), int = (x, k, top) => clamp(Math.round((Number.isFinite(x) ? x : 0) * k), -top, top), S = 32767;
-export const CAR = 1, TRAFFIC = 2, PING = 3, PONG = 4, CAR_SIZE = 70, PER = 17, LOOSE = 16, CHUNK = 1150;
+export const CAR = 1, TRAFFIC = 2, PING = 3, PONG = 4, CAR_SIZE = 71, PER = 17, LOOSE = 16, CHUNK = 1150;
 
 // One player's car. `t` is the sender's own clock in milliseconds; `jump` counts the times it was put somewhere else.
 export function packCar(car, t, extra) {
   const v = new DataView(new ArrayBuffer(CAR_SIZE)); let i = 0; const u8 = x => v.setUint8(i++, clamp(Math.round(x), 0, 255)), i16 = (x, k) => { v.setInt16(i, int(x, k, S)); i += 2; }, f32 = x => { v.setFloat32(i, x); i += 4; };
   u8(CAR); v.setFloat64(i, t); i += 8; f32(car.pos.x); f32(car.pos.y); f32(car.pos.z); for (const k of ['x', 'y', 'z', 'w']) i16(car.quat[k], S); for (const k of ['x', 'y', 'z']) i16(car.vel[k], 200); for (const k of ['x', 'y', 'z']) i16(car.ang[k], 1000);
   i16(car.steer, 20000); i16(car.rpm, 2); u8(clamp(car.throttle ?? 0, 0, 1) * 255); u8(clamp(car.gear + 1, 0, 15)); u8((extra.brake ? 1 : 0) | (extra.beams ? 2 : 0) | (extra.near ? 4 : 0) | (extra.radio ? 8 : 0) | (car.grounded ? 16 : 0) | (extra.off ? 32 : 0)); u8(extra.channel ?? 1); u8((extra.jump ?? 0) % 256); u8((car.blip ?? 0) * 255);
-  for (const w of car.wheels) v.setInt8(i++, int(w.drop, 800, 127)); i16((car.wheels[0].omega + car.wheels[1].omega) / 2, 60); i16((car.wheels[2].omega + car.wheels[3].omega) / 2, 60); for (const a of [0, 2]) u8(Math.max(car.wheels[a].slide, car.wheels[a + 1].slide) * 255); u8(clamp(car.pedal ?? 0, 0, 1) * 255);
+  for (const w of car.wheels) v.setInt8(i++, int(w.drop, 800, 127)); i16((car.wheels[0].omega + car.wheels[1].omega) / 2, 60); i16((car.wheels[2].omega + car.wheels[3].omega) / 2, 60); for (const a of [0, 2]) u8(Math.max(car.wheels[a].slide, car.wheels[a + 1].slide) * 255); u8(clamp(car.pedal ?? 0, 0, 1) * 255); u8(clamp(car.window ?? 0, 0, 1) * 255);
   return v.buffer;
 }
 export function readCar(buf) {
   if (buf.byteLength < CAR_SIZE) return null; const v = new DataView(buf); let i = 1; const u8 = () => v.getUint8(i++), i16 = k => { const x = v.getInt16(i) / k; i += 2; return x; }, f32 = () => { const x = v.getFloat32(i); i += 4; return x; }, o = { t: v.getFloat64(1) }; i = 9;
   o.pos = { x: f32(), y: f32(), z: f32() }; o.quat = { x: i16(S), y: i16(S), z: i16(S), w: i16(S) }; o.vel = { x: i16(200), y: i16(200), z: i16(200) }; o.ang = { x: i16(1000), y: i16(1000), z: i16(1000) };
   o.steer = i16(20000); o.rpm = i16(2); o.throttle = u8() / 255; o.gear = u8() - 1; const f = u8(); Object.assign(o, { brake: !!(f & 1), beams: !!(f & 2), near: !!(f & 4), radio: !!(f & 8), grounded: !!(f & 16), off: !!(f & 32) }); o.channel = u8(); o.jump = u8(); o.blip = u8() / 255;
-  o.drop = [0, 0, 0, 0].map(() => v.getInt8(i++) / 800); o.omega = [i16(60), i16(60)]; o.slide = [u8() / 255, u8() / 255]; o.pedal = u8() / 255;
+  o.drop = [0, 0, 0, 0].map(() => v.getInt8(i++) / 800); o.omega = [i16(60), i16(60)]; o.slide = [u8() / 255, u8() / 255]; o.pedal = u8() / 255; o.window = u8() / 255;
   const q = Math.hypot(o.quat.x, o.quat.y, o.quat.z, o.quat.w); return [o.t, o.pos.x, o.pos.y, o.pos.z].every(Number.isFinite) && Math.abs(o.pos.x) < 1e5 && Math.abs(o.pos.y) < 1e5 && Math.abs(o.pos.z) < 1e5 && q > .9 && q < 1.1 ? o : null;
 }
 

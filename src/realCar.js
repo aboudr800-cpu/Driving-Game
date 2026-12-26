@@ -91,6 +91,11 @@ export class RealCar {
     const some = (name, own) => m.parts.filter(p => p.group === name).map(p => { const x = new T.Mesh(p.geo, own ? this.extra(this.material(m.mats[p.mat], mods, spec)) : this.mats[p.mat]); x.receiveShadow = true; shell.add(x); return x; });
     if (m.wipers) this.moving = { wipers: [some('wiper0', true), some('wiper1', true)], mirrors: [0, 1, 2].map(i => some('mirror' + i)[0]), glass: shell.children.filter(x => x.material === this.glass) };
 
+    // The driver's window slides down along its own slope; whatever is below the sill is not drawn.
+    this.pane = { slide: { value: new T.Vector2(...(m.window?.slide ?? [0, 0])) }, sill: { value: new T.Vector2(...(m.window?.sill ?? [-9, 0])) }, open: { value: 0 } };
+    if (m.window && this.moving) { const p = m.parts.find(p => p.group === 'window'), g = this.side = this.extra(this.glass.clone()), x = this.moving.pane = new T.Mesh(p.geo, g); x.renderOrder = 2; shell.add(x);
+      g.onBeforeCompile = s => { Object.assign(s.uniforms, this.pane); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 slide, sill; uniform float open; varying float vOver;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy += slide * open; vOver = transformed.y - sill.x - sill.y * transformed.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOver;').replace('#include <clipping_planes_fragment>', 'if (vOver < 0.) discard;\n#include <clipping_planes_fragment>'); lit(s); }; g.customProgramCacheKey = () => 'pane'; }
+
     this.turn = 0; this.steering = new T.Group(); this.steering.position.fromArray(m.steering.at); this.axis = new T.Vector3().fromArray(m.steering.axis);
     this.rim = fill(new T.Group(), 'steering'); this.steering.add(this.rim); shell.add(this.steering);
 
@@ -157,12 +162,13 @@ export class RealCar {
     for (const p of this.paints) p.color.set(hex);
     for (const t of this.trims ?? []) { const h = t.color.set(hex).getHSL({}); t.color.setHSL(h.h, h.s, Math.min(.5, Math.max(.16, h.l * .8))); }
   }
-  setInside(on) { if (this.inside === on) return; this.inside = on; if (this.glass) this.glass.opacity = on ? .06 : .55; this.light.intensity = on ? 1.3 * this.dim : 0; }
+  setInside(on) { if (this.inside === on) return; this.inside = on; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? .06 : .55; this.light.intensity = on ? 1.3 * this.dim : 0; }
   // Screens and lamps turn down after dark, when eyes are more sensitive.
   setNight(dark) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004) return; this.dim = d; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.light.intensity = this.inside ? 1.3 * d * d : 0; }
 
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
+    this.pane.open.value = car.window ?? 0;
     this.wheels.forEach((g, i) => {
       const w = car.wheels[i];
       g.position.set(Math.sign(w.x) * g.userData.x, g.userData.radius - car.spec.cgHeight + w.prevDrop + (w.drop - w.prevDrop) * k, w.z);

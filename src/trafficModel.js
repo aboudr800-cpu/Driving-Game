@@ -3,9 +3,10 @@ import * as T from 'three';
 import FILE from './scenery/traffic.bin?inline';
 import { bytes } from './bytes.js';
 import { lit } from './lights.js';
+import { SEMI, shift, SPOTS } from './shapes.js';
 import { STEP } from './vehicle.js';
 
-const MAX = 150, SEEN = 950, COUPLING = 9.9; // metres between the middle of a semi's cab and the middle of its trailer
+const MAX = 150, SEEN = 950; // most vehicles, and how far off they are drawn
 export async function loadTraffic() {
   const packed = await bytes(FILE), buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n, S = head.size, px = new Uint8Array(S * S * 4 * head.images.length), cv = document.createElement('canvas').getContext('webgl2');
@@ -71,13 +72,15 @@ export class TrafficModel {
   }
 
   // Glows for the lamps at both ends, and the beam on the road. `front` is false for a trailer, `rear` for the cab that pulls it.
-  shine(c, len, x, y, z, yaw, pitch, front, rear) {
-    const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, w = c.width * .37, eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), high = c.heavy ? .95 : c.slow ? .92 : KIND_H[c.kind] ?? .72, rise = Math.sin(pitch) * len / 2; if (d > 1400) return;
+  // `name` picks the lamps, `back` is how far behind x, z the middle of the model is, `sunk` how far it has been lowered.
+  shine(c, name, len, x, y, z, yaw, pitch, front, rear, back = 0, sunk = 0) {
+    const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, spots = SPOTS[name], tilt = Math.sin(pitch), eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), rise = tilt * len / 2; if (d > 1400) return;
+    const lamp = ([w, h, b], s, r, g, bl, size) => { const on = -b - back; this.glows.add(x + fx * on + rx * w * s, y + h - sunk + tilt * on, z + fz * on + rz * w * s, r, g, bl, size); };
     if (front && on > .03) {
-      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const s of [-1, 1]) this.glows.add(x + fx * len * .49 + rx * w * s, y + high + rise, z + fz * len * .49 + rz * w * s, a, a * .94, a * .84, .75); if (d < 130) this.glints.push([x + fx * len * .5, y + high, z + fz * len * .5, 1.5 * on, d]); }
+      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62); if (d < 130) this.glints.push([x + fx * len * .5, y + spots.front[0][1], z + fz * len * .5, 1.5 * on, d]); }
       if (d < 500) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); this.pool.setMatrixAt(this.pool.count++, _m); }
     }
-    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const s of [-1, 1]) this.glows.add(x - fx * len * .5 + rx * w * s, y + high + .08 - rise, z - fz * len * .5 + rz * w * s, red * 1.5, red * .06, red * .03, .5); if (d < 130) this.glints.push([x - fx * len * .5, y + high, z - fz * len * .5, -red * 1.3, d]); }
+    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46); if (d < 130) this.glints.push([x - fx * len * .5, y + spots.rear[0][1], z - fz * len * .5, -red * 1.3, d]); }
   }
 
   // k is how far the picture is between the last two physics steps.
@@ -88,18 +91,18 @@ export class TrafficModel {
       const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k, yaw = c.pyaw + Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * k, q = traffic.world.road(x, z, _q); if (!(Math.abs(q.lat) < 40)) continue;
       const w = traffic.world, slope = (w.pts[(q.i + 1) % w.n].y - w.pts[q.i].y) / traffic.gap, along = -Math.sin(yaw) * q.dx - Math.cos(yaw) * q.dz, y = q.y + q.lat * q.bank, dist = c.roll - c.v * STEP * (1 - k);
       c.dive = (c.dive ?? 0) + ((c.loose ? -c.brake * 4 : c.acc) - (c.dive ?? 0)) * Math.min(1, dt * 5); const pitch = Math.atan(slope * along) + (c.heavy ? 0 : clamp(c.dive * .0045, -.03, .012)), roll = Math.atan(q.bank * along);
-      if (!c.heavy) { this.put(c.kind, x, y, z, yaw, pitch, roll, c.paint, dist, c.brake, c.signal); this.shine(c, c.length, x, y, z, yaw, Math.atan(slope * along), true, true); continue; }
+      if (!c.heavy) { this.put(c.kind, x, y, z, yaw, pitch, roll, c.paint, dist, c.brake, c.signal); this.shine(c, c.kind, c.length, x, y, z, yaw, Math.atan(slope * along), true, true); continue; }
       // The semi's cab leads and its trailer follows the same road behind it.
-      const m = this.kinds, front = (c.length - m.semi.userData.length) / 2, back = front - COUPLING; for (const [kind, off, paint] of [['semi', front, c.paint], ['trailer', back, c.load]]) {
-        const p = w && traffic.spot(c.s - c.v * STEP * (1 - k) * c.side + off * c.side, c.lat * c.side, _p), h = Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0); this.put(kind, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), Math.atan(p.bank * c.side), paint, dist, c.brake, c.signal); this.shine(c, m[kind].userData.length, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), kind === 'semi', kind !== 'semi');
+      const m = this.kinds; for (const [kind, off] of SEMI) { const paint = kind === 'semi' ? c.paint : c.load;
+        const p = w && traffic.spot(c.s - c.v * STEP * (1 - k) * c.side + off * c.side, c.lat * c.side, _p), h = Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0); this.put(kind, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), Math.atan(p.bank * c.side), paint, dist, c.brake, c.signal); this.shine(c, kind, m[kind].userData.length, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), kind === 'semi', kind !== 'semi');
       }
     }
     // Friends' cars have their own detailed models; here they only get lights and shade.
     for (const { car: c, model } of friends) {
-      const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.shine({ width: s.width, kind: 'car', brake: c.braking ? 1 : 0 }, s.length, p.x, y, p.z, yaw, pitch, c.beams, true);
+      const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
       _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .6, 1, s.length + .6)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
     for (const m of Object.values(this.kinds)) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.paint.needsUpdate = true; m.geometry.attributes.state.needsUpdate = true; } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
   }
 }
-const KIND_H = { suv: 1.02, pickup: .98, hatch: .78 }, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {};

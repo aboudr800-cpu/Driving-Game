@@ -1,16 +1,17 @@
 // Talking to friends: out loud to cars close by, or over the headset radio to everyone on the same channel.
 // Also what is heard of the music in their cars.
-import { RADIO } from './music.js';
+import { ID, RADIO, Tube } from './music.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const REACH = 50; // metres a voice carries
 // How loud and how dull a voice in a car `d` metres away is.
-export const carry = d => { const k = clamp(1 - d / REACH); return { loud: k * k * (3 - 2 * k) / (1 + d / 14), top: 750 + 3100 * k * k }; };
+// `open` is how far the two cars' windows are down, 0 to 1: shut glass dulls and quietens, open windows let it through.
+export const carry = (d, open = 0) => { const k = clamp(1 - d / REACH); return { loud: k * k * (3 - 2 * k) / (1 + d / 14) * (.7 + 1.1 * open), top: (750 + 3100 * k * k) * (.8 + 1.7 * open) }; };
 // The same for music coming out of a closed car: mostly bass.
-export const spill = d => { const k = clamp(1 - d / 45); return { loud: k * k / (1 + d / 12), top: 280 + 1500 * k * k }; };
+export const spill = (d, open = 0) => { const k = clamp(1 - d / 45); return { loud: k * k / (1 + d / 12) * (.8 + 1.4 * open), top: (280 + 1500 * k * k) * (.85 + 3 * open) }; };
 
 export class Voice {
-  constructor(sound) { Object.assign(this, { sound, mic: null, state: 'off', near: 'open', radio: 'hold', channel: 1, volume: 1, music: 1, level: 0, talking: { near: false, radio: false }, lines: new Map(), room: null, duck: 1 }); }
+  constructor(sound) { Object.assign(this, { sound, mic: null, state: 'off', near: 'open', radio: 'hold', channel: 1, volume: 1, music: 1, level: 0, talking: { near: false, radio: false }, lines: new Map(), early: new Map(), room: null, duck: 1 }); }
 
   // Asks for the microphone. Friends are still heard if the answer is no.
   async listen() {
@@ -24,12 +25,14 @@ export class Voice {
   send(l) { if (!this.mic || l.track) return; l.track = this.mic.getAudioTracks()[0].clone(); l.track.enabled = false; l.out = new MediaStream([l.track]); this.room.room.addStream(l.out, { target: l.id, metadata: { kind: 'voice' } }).catch(() => {}); }
   unsend(l) { if (!l.track) return; try { this.room?.room.removeStream(l.out, { target: l.id }); } catch { /* gone already */ } l.track.stop(); l.track = l.out = null; }
 
-  add(id) { if (this.lines.has(id)) return; const l = { id, hush: false, on: false }; this.lines.set(id, l); this.send(l); if (this.songs) this.room.room.addStream(this.songs, { target: id, metadata: { kind: 'music' } }).catch(() => {}); }
-  remove(id) { const l = this.lines.get(id); if (!l) return; this.unsend(l); this.unplug(l.voice); this.unplug(l.live); this.quiet(l); this.lines.delete(id); }
-  leave() { for (const id of [...this.lines.keys()]) this.remove(id); this.drop(); this.songs = null; this.room = null; this.state = 'off'; this.talking = { near: false, radio: false }; }
+  add(id) { if (this.lines.has(id)) return; const l = { id, hush: false, on: false }; this.lines.set(id, l); for (const f of this.early.get(id) ?? []) f(); this.early.delete(id); this.send(l); if (this.songs) this.room.room.addStream(this.songs, { target: id, metadata: { kind: 'music' } }).catch(() => {}); }
+  // Things can arrive a moment before we know who they are from: keep them until we do.
+  later(id, f) { const l = this.early.get(id) ?? []; if (l.length < 8 && this.early.size < 40) { l.push(f); this.early.set(id, l); } }
+  remove(id) { this.early.delete(id); const l = this.lines.get(id); if (!l) return; this.unsend(l); this.unplug(l.voice); this.unplug(l.live); this.quiet(l); this.lines.delete(id); if (this.guestOf === id) this.hushTube(); }
+  leave() { this.early.clear(); for (const id of [...this.lines.keys()]) this.remove(id); this.drop(); this.songs = null; this.room = null; this.state = 'off'; this.talking = { near: false, radio: false }; }
 
   // Someone's voice or music arriving.
-  stream(id, stream, kind) { const l = this.lines.get(id); if (!l) return; const key = kind === 'music' ? 'live' : 'voice'; this.unplug(l[key]); const el = new Audio(); el.muted = true; el.srcObject = stream; el.play().catch(() => {}); l[key] = { stream, el }; } // Chrome only decodes a friend's sound when it is also attached to an element, even a silent one
+  stream(id, stream, kind) { const l = this.lines.get(id); if (!l) { this.later(id, () => this.stream(id, stream, kind)); return; } const key = kind === 'music' ? 'live' : 'voice'; this.unplug(l[key]); const el = new Audio(); el.muted = true; el.srcObject = stream; el.play().catch(() => {}); l[key] = { stream, el }; } // Chrome only decodes a friend's sound when it is also attached to an element, even a silent one
   unplug(p) { if (!p) return; p.src?.disconnect(); p.nodes?.forEach(n => n.disconnect()); if (p.el) { p.el.pause(); p.el.srcObject = null; } }
 
   // Sound that comes from a place: dulled, quieter and to one side.
@@ -52,24 +55,26 @@ export class Voice {
   }
 
   // Every frame. `friends`: id to { x, z, d, near, radio, channel, name } as seen from the listener; `right` is the way his right ear points.
-  update(friends, right, inside) {
+  update(friends, right, inside, mine = 0) {
     const c = this.sound.ctx; if (!c) return; const t = c.currentTime, set = (p, v, k = .05) => p.setTargetAtTime(v, t, k); let busy = 0; set(this.bus().gain, this.volume * 1.5);
     for (const l of this.lines.values()) {
       const o = friends.get(l.id); if (!o) continue; const pan = clamp((o.x * right.x + o.z * right.z) / (o.d + 1.5), -.9, .9);
       if (l.track) l.track.enabled = this.talking.radio && this.channel === o.channel || this.talking.near && o.d < REACH + 10;
       if (l.voice) {
-        if (!l.voice.src) this.wire(l); const far = carry(o.d), over = o.radio && o.channel === this.channel && !l.hush; if (over !== !!l.on) this.click(over); l.on = over; const loud = o.near && !over && !l.hush ? far.loud : 0;
+        if (!l.voice.src) this.wire(l); const far = carry(o.d, (mine + o.window) / 2), over = o.radio && o.channel === this.channel && !l.hush; if (over !== !!l.on) this.click(over); l.on = over; const loud = o.near && !over && !l.hush ? far.loud : 0;
         set(l.voice.radio.gain, over ? .55 : 0, .015); set(l.voice.near.g.gain, loud * 1.5); set(l.voice.near.f.frequency, far.top); set(l.voice.near.pan.pan, pan); busy = Math.max(busy, over ? 1 : loud);
       }
-      this.tune(l, o, pan, inside, set);
+      this.tune(l, o, pan, inside, set, mine);
     }
+    this.watch(friends, inside, mine);
     this.duck += ((busy > .1 ? .45 : 1) - this.duck) * .08; // our own music makes way for whoever is speaking
   }
 
   // Their music. Songs that come with the car are played here from the same file, in step; their own files come over the line.
-  told(id, m) { const l = this.lines.get(id); if (!l) return; l.song = m && typeof m === 'object' ? { source: String(m.source), index: m.index | 0, at: Number(m.at) || 0, on: !!m.on, volume: clamp(Number(m.volume) || 0), when: performance.now() } : null; }
-  tune(l, o, pan, inside, set) {
-    const s = l.song, near = o.d < 45 && s?.on && !l.hush, amount = near ? spill(o.d).loud * s.volume ** 1.4 * 7 * this.music * (inside ? .8 : 1.1) : 0, place = p => { set(p.g.gain, amount); set(p.f.frequency, spill(o.d).top * (.6 + .8 * (s?.volume ?? 0))); set(p.pan.pan, pan); };
+  told(id, m) { const l = this.lines.get(id); if (!l) { this.later(id, () => this.told(id, m)); return; } l.song = m && typeof m === 'object' ? { source: String(m.source), index: m.index | 0, at: Number(m.at) || 0, on: !!m.on, volume: clamp(Number(m.volume) || 0, 0, 1.5), video: ID.test(m.video) ? m.video : null, when: performance.now() } : null; }
+  tune(l, o, pan, inside, set, mine) {
+    const heard = spill(o.d, inside ? (mine + o.window) / 2 : o.window);
+    const s = l.song, near = o.d < 45 && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 7 * this.music * (inside ? .8 : 1.1) : 0, place = p => { set(p.g.gain, amount); set(p.f.frequency, heard.top * (.6 + .8 * (s?.volume ?? 0))); set(p.pan.pan, pan); };
     if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = this.spot(this.sound.master); l.live.src.connect(l.live.at.f); l.live.nodes = [l.live.at.pan]; } if (s?.source === 'mine') place(l.live.at); else set(l.live.at.g.gain, 0); }
     const want = s?.on && s.source === 'radio' && o.d < 90 ? RADIO[s.index]?.file : null; if (l.play && l.play.file !== want) this.quiet(l); if (!want) return;
     if (!l.play) {
@@ -78,6 +83,16 @@ export class Voice {
     }
     const p = l.play; if (!p.ready) return; const at = s.at + (performance.now() - s.when) / 1000; if (p.el.paused) { if (!(at > (p.el.duration || 1e9))) { p.el.currentTime = at; p.el.play().catch(() => {}); } } else if (Math.abs(p.el.currentTime - at) > .35 && at < (p.el.duration || 1e9)) p.el.currentTime = at; place(p.at);
   }
+  // A friend's YouTube video cannot be sent along, so the same video plays here in step, out of sight, as loud as it would
+  // sound from their car. Only the closest one: two videos at once would be a lot to load.
+  watch(friends, inside, mine) {
+    let best = null, d = 48; for (const l of this.lines.values()) { const o = friends.get(l.id), s = l.song; if (o && s?.on && s.source === 'youtube' && s.video && !l.hush && !l.bad?.has(s.video) && o.d < d - (this.guestOf === l.id ? 0 : 4)) { best = l; d = o.d; } }
+    if (!best || this.music <= 0) { this.hushTube(); return; } const s = best.song, o = friends.get(best.id), now = performance.now(), at = s.at + (now - s.when) / 1000, t = this.tube ??= new Tube('friend'); if (t.blocked) return;
+    if (this.guestOf !== best.id || t.item?.id !== s.video) { this.guestOf = best.id; this.synced = now; t.onInfo = i => { if (i.error) { (best.bad ??= new Set()).add(s.video); this.hushTube(); } }; t.onBlocked = why => { if (why) (best.bad ??= new Set()).add(s.video); this.guestOf = null; }; t.play({ id: s.video, from: at }); }
+    else if (t.live && t.state === 1 && now - this.synced > 4000 && Math.abs(t.time - at) > 1.2) { this.synced = now; t.seek(at + .3); }
+    const heard = spill(o.d, inside ? (mine + o.window) / 2 : o.window); t.volume(clamp(Math.min(1, heard.loud * 1.5) * Math.min(1.2, s.volume / .75) * this.music) ** .8);
+  }
+  hushTube() { if (!this.guestOf && !this.tube?.frame) return; this.guestOf = null; this.tube?.stop(); }
   quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.pan.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }
   // Sends my own files along while they play.
   share(music) {
