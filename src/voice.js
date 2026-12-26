@@ -12,7 +12,7 @@ export const MUSIC = 90; // metres
 export const spill = (d, open = 0) => { const k = clamp(1 - d / MUSIC); return { loud: k * k / (1 + d / 12) * (.8 + 1.4 * open), top: (280 + 1500 * k * k) * (.85 + 3 * open) }; };
 
 // The same for a video, whose player only has a volume: 0 to 1, falling a little with every metre.
-export const beside = (d, open = 0) => clamp(1 - d / MUSIC) ** 1.5 / (1 + d / 16) * (.68 + .32 * open);
+export const beside = (d, open = 0) => clamp(1 - Math.max(0, d - 3) / (MUSIC - 3)) ** 1.6 / (1 + Math.max(0, d - 3) / 13) * (.8 + .2 * open);
 
 export class Voice {
   constructor(sound) { Object.assign(this, { sound, mic: null, state: 'off', near: 'open', radio: 'hold', channel: 1, volume: 1, music: 1, level: 0, talking: { near: false, radio: false }, lines: new Map(), early: new Map(), room: null, duck: 1 }); }
@@ -91,10 +91,12 @@ export class Voice {
   // sound from their car. It is loaded, silent, well before it can be heard, so it fades in rather than starting up close. Only the closest one: two videos at once would be a lot to load.
   watch(friends, inside, mine) {
     let best = null, d = 170; for (const l of this.lines.values()) { const o = friends.get(l.id), s = l.song; if (o && s?.on && s.source === 'youtube' && s.video && !l.hush && !l.bad?.has(s.video) && o.d < d - (this.guestOf === l.id ? 0 : 4)) { best = l; d = o.d; } }
-    if (!best || this.music <= 0) { this.hushTube(); return; } const s = best.song, o = friends.get(best.id), now = performance.now(), at = s.at + (now - s.when) / 1000, t = this.tube ??= new Tube('friend'); if (t.blocked) return;
-    if (this.guestOf !== best.id || t.item?.id !== s.video) { this.guestOf = best.id; this.synced = now; t.v = this.tubeAt = 0; t.onInfo = i => { if (i.error) { (best.bad ??= new Set()).add(s.video); this.hushTube(); } }; t.onBlocked = why => { if (why) (best.bad ??= new Set()).add(s.video); this.guestOf = null; }; t.play({ id: s.video, from: at }); }
+    if (!best || this.music <= 0) { this.hushTube(); return; } const s = best.song, o = friends.get(best.id), now = performance.now(), at = s.at + (now - s.when) / 1000, t = this.tube ??= new Tube('friend'); if (t.blocked || now < (this.again ?? 0)) return;
+    if (this.guestOf !== best.id || t.item?.id !== s.video) { this.guestOf = best.id; this.synced = now; t.v = this.tubeAt = 0; // Only a video YouTube refuses for good is given up on. Anything else, like a slow connection, is tried again.
+      t.onInfo = i => { if (i.error) { if ([2, 100, 101, 150, 153].includes(i.error)) (best.bad ??= new Set()).add(s.video); else this.again = performance.now() + 4000; this.hushTube(); } }; t.onBlocked = () => { this.again = performance.now() + 5000; this.guestOf = null; }; t.play({ id: s.video, from: at }); }
+    else if (t.live && t.state !== 1 && t.state !== 3 && now - this.synced > 2500) { this.synced = now; if (!(t.length > 0 && at > t.length - 1)) { t.seek(at + .3); t.resume(); } } // stuck: started up paused, or the browser held it back
     else if (t.live && t.state === 1 && now - this.synced > 4000 && Math.abs(t.time - at) > 1.2) { this.synced = now; t.seek(at + .3); }
-    const want = beside(o.d, inside ? (mine + o.window) / 2 : o.window) * 1.5 * clamp(s.volume / .75, 0, 1.2) * this.music, dt = Math.min(.1, (now - (this.tubeWas ?? now)) / 1000); this.tubeWas = now; this.tubeAt += (want - this.tubeAt) * (1 - Math.exp(-dt * 5)); t.volume(clamp(this.tubeAt));
+    const want = beside(o.d, inside ? (mine + o.window) / 2 : o.window) * clamp(.35 + s.volume, 0, 1.25) * clamp(this.music, 0, 1.5), dt = Math.min(.1, (now - (this.tubeWas ?? now)) / 1000); this.tubeWas = now; this.tubeAt += (want - this.tubeAt) * (1 - Math.exp(-dt * 5)); t.volume(clamp(this.tubeAt));
   }
   hushTube() { if (!this.guestOf && !this.tube?.frame) return; this.guestOf = null; this.tube?.stop(); }
   quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.pan.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }

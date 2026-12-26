@@ -51,7 +51,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
-    this.gear = 1; this.drifting = 0; this.shift = 0; this.donut = 0; this.revs = .3;
+    this.gear = 1; this.drifting = 0; this.shift = 0; this.donut = this.burnout = 0; this.revs = .3;
   }
 
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
@@ -113,7 +113,7 @@ export class Vehicle {
     _m.makeRotationFromQuaternion(this.quat).extractBasis(this.right, this.up, this.fwd); this.fwd.negate();
     const vF = this.vel.dot(this.fwd), vR = this.vel.dot(this.right), v = this.vel.length();
     const yawRate = this.ang.dot(this.up); // positive turns left
-    this.beta = v > 3 && vF > 0 ? Math.atan2(vR, vF) : 0;
+    this.beta = v > 3 && (vF > 0 || this.gear > 0) ? Math.atan2(vR, vF) : 0; // past a right angle too, so a spin is still a slide
     this.force.set(0, -s.mass * G, 0); this.torque.set(0, 0, 0);
 
     // Pedals. In automatic, brake doubles as reverse once stopped.
@@ -124,6 +124,9 @@ export class Vehicle {
       if (this.gear < 0) [gas, brake] = [brake, gas];
     }
     const hand = input.handbrake;
+    // Burnout: both pedals held right down with the car standing. The front brakes hold it while the rear tyres spin and smoke.
+    const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < (this.burnout ? 6 : 3);
+    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 6) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1) this.gear = 1;
     if (gas < .02 && brake < .02 && v < .5) brake = 1; // hold on hills
 
     // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
@@ -134,15 +137,15 @@ export class Vehicle {
     // car round its nose. From there the pedal sets how fast the rear wheels spin, and with that how fast and how wide the car
     // goes round. A short lift is forgiven; staying off the gas, braking or straightening the wheel lets the tyres bite again.
     const lock = Math.sign(input.steer), low = this.gear === 1 || this.gear === 2;
-    const spinning = this.assists && !hand && low && brake < .1 && gas > (this.donut ? .12 : .5) && Math.abs(input.steer) > (this.donut ? .25 : .5) && (this.donut ? v < 13 && lock === this.donutTo : v < 8);
-    if (spinning) { this.donutTo = lock; this.donut = Math.min(1, this.donut + dt * 3); this.revs += (gas - this.revs) * Math.min(1, dt * 6); } else { this.donut = Math.max(0, this.donut - dt * (brake > .1 ? 4 : 1.8)); if (!this.donut) this.revs = .3; }
+    const spinning = this.assists && !hand && low && brake < .1 && gas > (this.donut ? .12 : .5) && Math.abs(input.steer) > (this.donut ? .25 : .5) && (this.donut ? v < 14 && lock === this.donutTo : v < (ab > .5 ? 12 : 6)); // a slide that has come right round carries on as a donut
+    if (spinning) { this.donutTo = lock; this.donut = Math.min(1, this.donut + dt * 1.3); this.revs += (gas - this.revs) * Math.min(1, dt * 6); } else { this.donut = Math.max(0, this.donut - dt * (brake > .1 ? 4 : 1.8)); if (!this.donut) this.revs = .3; }
     const donut = this.donut; if (donut) this.drifting = Math.max(this.drifting, donut);
     const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
     const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * mix(1.15, 1.5, real), 0, s.steerLock);
-    const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift * (1 - donut) : 0;
-    const target = clamp(input.steer * limit + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
+    const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift * (1 - donut) + this.beta * 1.15 * donut : 0; // in a donut the front wheels follow the slide, so they do not drag the car to a stop
+    const target = clamp(input.steer * limit * (1 - donut * Math.min(1, ab / .5)) + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
     const rate = (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
 
@@ -194,9 +197,13 @@ export class Vehicle {
     if (this.assists) { // traction control, relaxed while drifting
       const allowed = PEAK_LONG * (1.8 + 2.7 * drift * tune.drift);
       this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1);
+      // Going sideways the tyres hardly roll, so any wheelspin looks endless and would shut the engine down in the middle of a slide.
+      // There it goes by how much faster than the car itself the wheels turn: the pedal keeps them spinning, and the car keeps its power.
+      if (drift) { const keep = Math.max(allowed * v, 3 + 3 * gas); this.tc = mix(this.tc, clamp((v + keep + 2 - wheelRpm / ratio * Math.PI / 30 * s.wheelRadius) / 2, .12, 1), drift); }
       // Spinning tyres take little torque to keep going, so a pedal alone would run to the limiter. Here it asks for a wheel speed.
       if (donut) this.tc = mix(this.tc, clamp((s.redline * (.3 + .6 * this.revs) - wheelRpm) / (s.redline * .09), 0, 1) / Math.max(gas, .3), donut);
     } else this.tc = 1;
+    if (burn) this.tc = mix(this.tc, clamp((s.redline * (.25 + .6 * gas) - wheelRpm) / (s.redline * .09), 0, 1), burn);
     this.throttle = gas * cut; this.pedal = gas;
     const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
     const enginebrake = gas < .05 && !this.shift && wheelRpm > s.idle * 1.2 ? s.torque * .13 * wheelRpm / s.redline : 0;
@@ -209,7 +216,7 @@ export class Vehicle {
     this.lastGas = gas;
     this.sport += (Math.max(gas, brake) - this.sport) * dt * (Math.max(gas, brake) > this.sport ? .8 : .07); // how hard it has been driven lately
     this.blip = Math.max(0, this.blip - dt * 6); // short rev to match the lower gear
-    if (!this.manual && this.gear > 0 && !this.shift && grounded > 1 && !(hand && v > 3) && !donut) {
+    if (!this.manual && this.gear > 0 && !this.shift && grounded > 1 && !(hand && v > 3) && !donut && !burn) {
       const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
       const slipping = drift > .5 || slipMax > .3, coasting = gas < .05;
       let g = this.gear;
@@ -234,7 +241,7 @@ export class Vehicle {
 
     // Tyres.
     const R = s.wheelRadius, brakeTotal = s.brake * s.mass * G * R * 1.15;
-    const toFront = s.frontDrive * (1 - .9 * drift); // all-wheel-drive cars send power rearwards in a drift
+    const toFront = s.frontDrive * (1 - .9 * drift) * (1 - burn); // all-wheel-drive cars send power rearwards in a drift
     this.slideSound = 0;
     for (const w of this.wheels) w.omega0 = w.omega; // so both sides of an axle see the same moment
     for (let i = 0; i < 4; i++) {
@@ -242,7 +249,7 @@ export class Vehicle {
       w.steer = w.front ? this.steer : 0;
       const share = (w.front ? toFront : 1 - toFront) / 2;
       let torque = drive * share + (share ? (mate.omega0 - w.omega0) * s.diffLock * .2 : 0);
-      let stop = brake * brakeTotal * (w.front ? .31 : .19);
+      let stop = brake * brakeTotal * (w.front ? .31 : .19 * (1 - burn));
       if (hand && !w.front) stop += brakeTotal * .8;
       const inertia = s.wheelInertia + share * .06 * ratio * ratio;
       let stiffness = 0, Fx = 0;
@@ -255,7 +262,7 @@ export class Vehicle {
         const sl = (w.omega * R - vl) / ref, sy = -vs / ref;
         const a = sl / PEAK_LONG, b = sy / PEAK_LAT, rho = Math.hypot(a, b);
         let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 : s.rearGrip);
-        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
+        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - .45 * burn) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
         const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
         Fx = n * a * mix(1, 1.14, real); const Fy = n * b;
         stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
@@ -288,13 +295,16 @@ export class Vehicle {
     // Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.
     if (donut && grounded > 1) {
       // More gas swings the tail further out and turns faster: a wide lazy circle on little gas, a tight spin on full.
-      const out = v > 1.5 ? Math.atan2(-vR * this.donutTo, vF) : 0, turn = -this.donutTo * clamp(1.15 + 1.85 * this.revs + 1.1 * (.5 + .8 * this.revs - out), .3, 3.4) * mix(.7, 1, Math.min(1, Math.abs(input.steer)));
-      this.torque.addScaledVector(this.up, clamp((turn - yawRate) * 7, -9, 9) * donut * this.inertia.y);
+      const out = v > 1.5 ? Math.atan2(-vR * this.donutTo, vF) : 0, turn = -this.donutTo * clamp(1.2 + 1.7 * this.revs + 3 * (.4 + .4 * this.revs - out), .3, 3.2) * mix(.7, 1, Math.min(1, Math.abs(input.steer)));
+      this.torque.addScaledVector(this.up, clamp((turn - yawRate) * 8, -6, 6) * donut * this.inertia.y);
+      if (v > 3.4 + 1.4 * this.revs) this.force.addScaledVector(this.vel, -s.mass * 5 * donut * (1 - (3.4 + 1.4 * this.revs) / v)); // and keeps it from running wide
+      if (v > .5) this.force.addScaledVector(_v.crossVectors(this.up, this.vel).normalize(), -this.donutTo * s.mass * (4 + 1.6 * this.revs) * donut * Math.min(1, v / 3)); // helps the path bend round with the car, so the circle stays tight without stopping it
     } else if (this.assists && grounded > 1 && v > 4) {
       const want = clamp(-vF / s.wheelbase * Math.tan(input.steer * limit), -mu * G / v, mu * G / v);
       const over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0;
       let help = -over * (mix(3.2, 1.3, real) * (1 - drift) + mix(.7, .45, real) * drift);
-      if (ab > .5) help += -Math.sign(this.beta) * (ab - .5) * mix(16, 11, real) * tune.drift - yawRate * 1.2;
+      // How far the tail may come out goes by how far the wheel is turned: a little lock is a small slide, not a spin.
+      const most = v < 25 ? .24 + .46 * Math.min(1, Math.abs(input.steer)) : .5; if (ab > most) help += -Math.sign(this.beta) * Math.min(ab - most, .8) * mix(16, 11, real) * tune.drift - yawRate * 1.2;
       this.torque.addScaledVector(this.up, help * this.inertia.y);
     }
     if (grounded === 0) { // level out gently in the air

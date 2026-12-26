@@ -23,7 +23,7 @@ function readWav(ctx, uri) {
 }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const BANG = 1.9; // how loud a full backfire is; the engine flat out peaks at about .7
+const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
 const MEASURED = { svj: SVJ, trackhawk: TRACKHAWK }, built = {};
 const jobs = id => built[id] ??= Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, whine: l.whine, loud: l.whine ? 10 ** (l.level * .45 / 20) : undefined, make() { return this.made ??= buildLoop(l, m.phase, i + 1); } })));
@@ -221,8 +221,8 @@ class Engine {
     if (level > .34 && this.car?.bangs && this.car.bangs.length < 4) this.car.bangs.push(clamp((level - .2) * 1.2)); // the loud ones throw a flame
     const { pops } = this.sound, c = this.ctx, id = this.spec.id, own = id === 'svj', set = own ? pops.svj : pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * (own ? 14000 : 10000); f.connect(this.pipes); // quiet pops are duller
     const play = (buffer, rate, loud) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.playbackRate.value = rate * (.92 + this.random() * .16); g.gain.value = loud; s.connect(g).connect(f); s.start(when); };
-    if (level > .4 && this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.setTargetAtTime(1 - .55 * level, when, .003); d.setTargetAtTime(1, when + .07, .07); } // everything else makes way for an instant, as ears do
+    if (level > .4 && this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.setTargetAtTime(1 - .72 * Math.min(1, level), when, .003); d.setTargetAtTime(1, when + .1, .08); } // everything else makes way for an instant, as ears do
     let i = own ? Math.round(clamp(level * 1.05 + (this.random() - .5) * .3) * (set.length - 1)) : Math.floor(this.random() * set.length); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
-    play(set[i], own ? 1 : id === 'trackhawk' ? .74 : .9, BANG * level ** 1.25 * (own ? 1 : 1.05)); if (!own && level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], id === 'trackhawk' ? .85 : 1.1, BANG * .5 * (level - .2));
+    play(set[i], own ? 1 : id === 'trackhawk' ? .74 : .9, BANG * level ** .9 * (own ? 1 : 1.05)); if (!own && level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], id === 'trackhawk' ? .85 : 1.1, BANG * .5 * (level - .2));
   }
 }
