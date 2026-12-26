@@ -46,7 +46,7 @@ export class CameraRig {
       cam.position.copy(body.position).add(v);
       cam.quaternion.copy(body.quaternion)
         .multiply(q.setFromAxisAngle(Y, -lx + (input.back ? Math.PI : 0) + (name === 'cockpit' ? car.beta * -.35 : 0)))
-        .multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - .03));
+        .multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - (name === 'cockpit' ? car.spec.gaze ?? .03 : .03)));
     }
     // Leaning over to read the touchscreen; `panel` is its middle and the direction it faces, in the world.
     this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit') this.lean = 0;

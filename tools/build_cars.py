@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -27,11 +27,16 @@ CONF = {
                 # Loose extras (cameras, phones, stickers, the stowed roof), doubled glass, and the painted-on dials that the game draws itself.
                 drop=('go_', 'gopro', 'iphone', 'Vehicle Mobile', 'vehicle-reg', 'airbag', '1800', 'alasystem', '10-car', 'interior_nav.002', 'IND_RPM', 'Led_', 'RPM_BLUE', 'hibeam', 'leftArrow', 'rightArrow', 'Roof_', 'GlassWIND.001',
                       'DoorLF_Window_GlassI', 'DoorRF_Window_GlassI', 'interior_e_SUB0.002', 'RIM_LR.001', 'Object_36', 'Object_6.', 'intercom')),
+    # The file is drawn at 1/39 size. Its cabin is one mesh, so the steering wheel, the screen and the dials are picked out by where they are.
+    'trackhawk': dict(wheelbase=2.915, size=39.3, edge=.12, ratio={}, drop=('WindowInside',),
+                      roles={'Paint_Material': 'paint', 'Window_Material': 'glass', 'RED_GLASS': 'brake', 'Wheel': 'rim'},
+                      fix={'InteriorA_Material': dict(metal=0, rough=.62, grain=1), 'Coloured_Material': dict(metal=.25, rough=.4), 'EngineA_Material': dict(metal=.2, rough=.5), 'LightA_Material': dict(metal=.4, rough=.3), 'Base_Material': dict(metal=0, rough=.6),
+                           'BadgeA_Material': dict(metal=.3, rough=.3), 'Tyre': dict(metal=0, rough=.88), 'Wheel': dict(metal=.5, rough=.3), 'Disc': dict(metal=.8, rough=.32)}),
 }[car]
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
-short = lambda n: n.split('2021')[-1]
+short = lambda n: n.split('2021')[-1].split('2018')[-1].replace('_Wheel1A_3D_3DWheel1A_Material', 'Wheel')
 
-def label(o): return o.name if car == 'm4' else o.parent.name  # the readable names are one level up in the SVJ file
+def label(o): return o.name if car != 'svj' else o.parent.name  # the readable names are one level up in the SVJ file
 
 def tris(o):
     """World-space triangles of one object: positions, normals and UVs per corner."""
@@ -45,7 +50,7 @@ def tris(o):
     me.calc_loop_triangles(); T = len(me.loop_triangles); L = np.empty(T * 3, int); me.loop_triangles.foreach_get('loops', L)
     V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3)
     vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); N = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get('vector', N); N = N.reshape(-1, 3)
-    M = np.array(o.matrix_world); R = M[:3, :3]
+    M = np.array(o.matrix_world); M[:3] *= CONF.get('size', 1); R = M[:3, :3]
     P = V[vi[L]] @ R.T + M[:3, 3]; N = N[L] @ np.linalg.inv(R); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
     U = np.zeros((len(me.loops), 2))
     if me.uv_layers: u = np.empty(len(me.loops) * 2); me.uv_layers[0].uv.foreach_get('vector', u); U = u.reshape(-1, 2)
@@ -68,7 +73,8 @@ for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
     n = label(o); up = o.parent.parent.name if o.parent and o.parent.parent else ''
     if n.startswith(CONF['drop']) or up.startswith('RIM_LR.001'): continue
     if car == 'svj' and n.startswith(WHEEL) and (o.matrix_world @ mathutils.Vector(o.bound_box[0])).x < 0: continue  # the right side is a mirror image
-    raws.append((n, short(o.data.materials[0].name), *tris(o)))
+    mat = short(o.data.materials[0].name); raws.append((n, mat[:-4] if car == 'trackhawk' and mat[-4:-3] == '.' else mat  # Blender numbers a repeated name
+                 , *tris(o)))
 box = lambda t: (np.concatenate(t).reshape(-1, 3).min(0), np.concatenate(t).reshape(-1, 3).max(0))
 mid = lambda t: np.mean(box(t), 0)
 def add(g, mat, t, k=slice(None)): G[g, mat].append(tuple(a[k] for a in t))
@@ -88,6 +94,22 @@ for name, mat, *t in raws:
                 q = t[0][lab == l].reshape(-1, 3) - at; h = q @ face; k |= (lab == l) & bool(h.min() > -.4 and -.26 < h.max() < .4 and np.linalg.norm(q - np.outer(h, face), axis=1).max() < 1.05)
             add('steering', mat, t, k); add('body', mat, t, ~k)
         else: add('body', mat, t)
+    elif car == 'trackhawk':
+        e = 'F' if c[:, 1].mean() < 0 else 'R'
+        if mat in ('Wheel', 'CalliperGloss_Material'):
+            if not left.all(): continue
+            if mat != 'Wheel': add('caliper' + e, mat, t); continue
+            q = t[0].reshape(-1, 3); y = -1.529 if e == 'F' else 1.3855; far = np.hypot(q[:, 1] - y, q[:, 2] - .3734).max(); add('wheel' + e, 'Tyre' if far > .3 else 'Disc' if t[2].reshape(-1, 2)[:, 1].min() > .28 else 'Wheel', t)
+        elif mat == 'Window_Material' and name.startswith('glass'): add('body', 'lens', t)
+        elif mat in ('InteriorA_Material', 'Coloured_Material', 'BadgeA_Material', 'Grille3A_Material', 'InteriorTillingA_Material', 'Grille7A_Material'):
+            lab = pieces(t[0]); at = np.array([.388, -.41, 1.14]); face = np.array([0, .933, .36]); k = np.zeros(len(c), int)  # 1 steering wheel, 2 screen, 3 left out
+            for l in np.unique(lab[(np.abs(c - [.2, -.5, 1.1]) < .5).all(1)]):
+                w = lab == l; q = t[0][w].reshape(-1, 3); lo, hi = q.min(0), q.max(0); h = (q - at) @ face; far = np.linalg.norm(q - at - np.outer(h, face), axis=1).max(); inside = lambda a, b: (lo > a).all() and (hi < b).all()
+                if far < .21 and h.max() < .13 and (h.min() > -.09 or h.min() > -.2 and h.max() > 0): k[w] = 1
+                elif mat == 'InteriorA_Material' and inside([-.112, -.59, 1.035], [.072, -.528, 1.168]): k[w] = 2 if w.sum() == 20 else 3  # its painted-on menu makes way for ours
+                elif inside([.24, -.70, 1.09], [.53, -.66, 1.175]) and w.sum() <= 50: k[w] = 3  # the printed needles too
+            add('steering', mat, t, k == 1); add('body', 'screen', t, k == 2); add('body', mat, t, k == 0)
+        else: add('body', mat, t)
     else:
         n = next((o.name for o in bpy.context.scene.objects if o.type == 'MESH' and label(o) == name), '')
         if name.startswith(WHEEL): add(('caliper' if name.startswith('hub_') else 'wheel') + ('F' if c[:, 1].mean() < 0 else 'R'), mat, t)
@@ -96,6 +118,8 @@ for name, mat, *t in raws:
         elif name.startswith('interior_nav.001'): add('body', 'screen', t)
         elif mat == 'GLASS2' and c[:, 1].mean() < -1.4: add('body', 'lens', t)
         else: add('body', mat, t)
+if car == 'trackhawk':  # its dials are only moulded in, so lay a display over them
+    z = lambda h: -.676 - .29 * (h - 1.1) + .009; a, b = 1.092, 1.198; q = np.array([[.243, z(a), a], [.553, z(a), a], [.553, z(b), b], [.243, z(b), b]]); add('body', 'cluster', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .96, .28], (2, 3, 1)), np.zeros((2, 3, 2))))
 CONF['roles'].update(cluster='cluster', screen='screen', lens='lens')
 
 tyre = {e: box([t[0] for (g, m), l in G.items() if g == 'wheel' + e for t in l]) for e in 'FR'}; front, rear = (np.mean(tyre[e], 0) for e in 'FR')
@@ -128,7 +152,7 @@ rad = np.ptp(u) / 2; cv = v.max() - rad; print('@ rim radius', rad * S); rc = rc
 if axis[2] < 0: axis = -axis  # towards the driver
 centre = {'body': origin, 'wing': origin, 'kit': origin, 'steering': rc, 'wheelF': front, 'caliperF': front, 'wheelR': rear, 'caliperR': rear}
 
-MATS = {short(m['name']): m for m in gltf['materials']}
+MATS = {short(m['name']): m for m in gltf['materials']}; MATS.update({k: MATS['Wheel'] for k in ('Tyre', 'Disc') if 'Wheel' in MATS})
 images, data, parts, mats = [], [], [], {}
 def picture(i):
     im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]

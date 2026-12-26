@@ -16,8 +16,8 @@ npm run build   # one self-contained file: dist/index.html
 - `src/world.js`: the highway's shape, shared by the physics and the graphics
 - `src/scene.js`, `src/highway.js`, `src/city.js`, `src/effects.js`, `src/post.js`, `src/trafficModel.js`: sky and light, the camera (exposure, glow, film look), the road and hills built around the car as it drives, the city, smoke and skid marks
 - `src/scenery/kit.bin`: trees, rocks, road hardware and photo textures, packed by `tools/bake_trees.py` and `tools/build_kit.py`
-- `src/realCar.js`, `src/models`: the detailed M4 and SVJ, converted by `tools/build_cars.py`
-- `src/carModel.js`: simple stand-in body, still used by the Trackhawk
+- `src/realCar.js`, `src/models`: the detailed cars, converted by `tools/build_cars.py`
+- `src/carModel.js`: simple stand-in body, used when a detailed model cannot be loaded
 - `src/engines`, `src/pops`: engine loops, named by car and engine speed (`-off` is for slowing down), and exhaust pops; sources in `CREDITS.md`
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
@@ -25,7 +25,7 @@ npm run build   # one self-contained file: dist/index.html
 
 1. Car physics and optional parts (done)
 2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo (first version done), adjustable traffic (next)
-3. Trackhawk model, and YouTube on the dash screens
+3. Working wipers and mirrors, and YouTube on the dash screens once hosted
 4. Private rooms for 4 to 5 players, proximity voice, headset channels, hearing nearby players' music
 5. Weather and time of day controlled by the host, paint, wheels and engine upgrades
 

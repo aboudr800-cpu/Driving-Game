@@ -106,6 +106,9 @@ export class RealCar {
     if (mods.wing && spec.id === 'svj') { // the SVJ already carries its own wing; its upgrade is a second blade
       const a = box(1.36, .014, .1, 0, 1.105, 2.2); a.rotation.x = .3; for (const x of [-.5, .5]) box(.012, .06, .07, x, 1.075, 2.18);
     }
+    if (mods.wing && spec.id === 'trackhawk') { // a blade over the roof's edge
+      const a = box(1.24, .016, .2, 0, 1.7, 2.05); a.rotation.x = .1; for (const x of [-.45, .45]) box(.014, .09, .13, x, 1.665, 2.02);
+    }
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
   }
 
@@ -129,7 +132,7 @@ export class RealCar {
     if (d.cut) { o.alphaTest = .45; o.polygonOffset = true; o.polygonOffsetFactor = o.polygonOffsetUnits = -1; }
     if (d.glow) { o.emissive = new T.Color(...d.glow); if (o.map) o.emissiveMap = o.map; }
     if (d.dull) { o.roughness = Math.max(.75, o.roughness); o.metalness *= .3; }
-    if (d.role === 'rim' && mods.wheels) { o.color.set(0x9a7436); o.metalness = .9; o.roughness = .28; }
+    if (d.role === 'rim' && mods.wheels) { delete o.map; o.color.set(0x9a7436); o.metalness = .9; o.roughness = .28; }
     if (d.alpha !== undefined) { o.transparent = true; o.opacity = d.alpha; }
     o.side = T.DoubleSide;
     const m = d.coat ? new T.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: .04 }) : new T.MeshStandardMaterial(o);
@@ -140,7 +143,7 @@ export class RealCar {
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); c.width = 1024; c.height = spec.id === 'svj' ? 580 : 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); c.width = 1024; c.height = { svj: 580, trackhawk: 772 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
@@ -165,7 +168,7 @@ export class RealCar {
   }
 
   drawCluster(car, mph, gear) {
-    const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), svj = car.spec.id === 'svj';
+    const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
     x.fillStyle = '#050608'; x.fillRect(0, 0, 1024, 400); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {
@@ -175,10 +178,10 @@ export class RealCar {
       x.strokeStyle = value > hot ? '#ff4a26' : col; x.beginPath(); x.arc(cx, cy, R, from, a(value)); x.stroke();
       for (let i = 0; i <= n; i++) { const t = a(i / n), c = Math.cos(t), s = Math.sin(t); x.lineWidth = 4; x.strokeStyle = '#cfd3d6'; x.beginPath(); x.moveTo(cx + c * R * .84, cy + s * R * .84); x.lineTo(cx + c * R * .94, cy + s * R * .94); x.stroke(); text(label(i), R * .13, cx + c * R * .72, cy + s * R * .72, '#cfd3d6', 500); }
     };
-    if (svj) {
-      dial(512, 215, 180, Math.PI * .8, Math.PI * 2.2, 9, Math.min(1, car.rpm / 9000), i => i, redline / 9000, '#f2c21a');
+    if (one) {
+      dial(512, 215, 180, Math.PI * .8, Math.PI * 2.2, one[0], Math.min(1, car.rpm / one[0] / 1000), i => i, redline / one[0] / 1000, one[1]);
       text(gear, 74, 512, 150); text(mph, 104, 512, 236); text('mph', 24, 512, 300, '#9aa0a6', 500);
-      text('CORSA', 25, 176, 190, '#f2c21a'); text('V12', 24, 176, 228, '#9aa0a6', 500); text(Math.round(car.rpm / 10) * 10, 40, 848, 200); text('rpm', 22, 848, 238, '#9aa0a6', 500);
+      text(one[2], 25, 176, 190, one[1]); text(one[3], 24, 176, 228, '#9aa0a6', 500); text(Math.round(car.rpm / 10) * 10, 40, 848, 200); text('rpm', 22, 848, 238, '#9aa0a6', 500);
     } else {
       dial(200, 205, 165, Math.PI * .78, Math.PI * 1.95, 10, Math.min(1, mph / 200), i => i * 20, 1, '#4c8dff');
       dial(824, 205, 165, Math.PI * 1.05, Math.PI * 2.22, 8, Math.min(1, car.rpm / 8000), i => i, redline / 8000, '#4c8dff');

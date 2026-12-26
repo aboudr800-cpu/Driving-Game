@@ -2,7 +2,7 @@
 
 ## Car models
 
-Both were converted with `tools/build_cars.py`: resized, thinned out, split into moving parts, repaintable, with live gauges and
+They were converted with `tools/build_cars.py`: resized, thinned out, split into moving parts, repaintable, with live gauges and
 baked shading. The M4 also got new tires, and loose extras such as phones and cameras were left out of the SVJ.
 They are for private, non-commercial use only.
 
@@ -10,6 +10,7 @@ They are for private, non-commercial use only.
 |---|---|---|---|
 | BMW M4 | [BMW M4 Widebody](https://sketchfab.com/3d-models/bmw-m4-widebody-wwwvecarzcom-a5687befab084efdba9a5c99a9a8ad4c) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `m4.bin` is shared under the same license |
 | Lamborghini SVJ | [Lamborghini Aventador SVJ Roadster](https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Jeep Trackhawk | [2018 Jeep Grand Cherokee Trackhawk](https://sketchfab.com/3d-models/2018-jeep-grand-cherokee-trackhawk-032f67b38e7c4302b9b05b1875077186) | Ddiaz Design | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `trackhawk.bin` is shared under the same license |
 
 ## Sounds
 
