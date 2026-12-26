@@ -4,7 +4,8 @@ import { boom, CameraRig, inTube } from './camera.js';
 import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS, withDefaults } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
-import { CONTROL_LIST, Input } from './input.js';
+import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
+import { Input } from './input.js';
 import { Effects } from './effects.js';
 import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
@@ -27,7 +28,7 @@ import { World } from './world.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', ...VOICE_FIELDS, ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -96,7 +97,19 @@ $('garage').onchange = e => {
 $('garage').onclick = e => { if (e.target.id === 'g-random') { paintCar(Math.floor(Math.random() * 0xffffff)); drawGarage(); $('g-random').focus(); } };
 $('cars').innerHTML = CARS.map(c => `<button data-id="${c.id}"><b>${c.name}</b><small>${c.note}</small></button>`).join('');
 $('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id); };
-$('keys').innerHTML = CONTROL_LIST.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
+// Keybinds: a ready-made layout, or the player's own, made by pressing a button in the table and then the key it should be.
+function drawBinds(wait) {
+  const l = layout(set.binds), cell = (kind, a) => `<td><button data-kind="${kind}" data-act="${a}" aria-label="Change">${wait?.kind === kind && wait.act === a ? kind === 'pad' ? 'Press a button…' : 'Press a key…' : label(l, kind, a) || '–'}</button></td>`;
+  $('layout').innerHTML = [...Object.entries(PRESETS).map(([k, p]) => [k, p.name]), ...set.binds?.keys ? [['custom', 'My own']] : []].map(([v, t]) => `<option value="${v}"${v === (set.binds?.preset ?? 'standard') ? ' selected' : ''}>${t}</option>`).join('');
+  $('keys').innerHTML = GROUPS.map(([g, rows]) => `<tr><th colspan="3">${g}</th></tr>` + rows.map(([a, name]) => `<tr><td>${name}</td>${/left|right/.test(a) ? '<td>Left stick</td>' : cell('pad', a)}${cell('keys', a)}</tr>`).join('')).join('');
+}
+function useBinds(b) { set.binds = b; input.bind(b); save(); drawBinds(); }
+$('layout').onchange = e => useBinds({ ...set.binds, preset: e.target.value });
+$('keys').onclick = e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const { kind, act } = b.dataset; $('bind-note').textContent = kind === 'pad' ? 'Press the controller button to use, or Esc to cancel.' : 'Press the key to use, or Esc to cancel.';
+  input.listen(kind, code => { $('bind-note').textContent = ''; if (code === null) drawBinds(); else useBinds(rebind(set.binds, kind, act, code)); $('keys').querySelector(`[data-kind="${kind}"][data-act="${act}"]`)?.focus(); }); drawBinds({ kind, act });
+};
+input.bind(set.binds); drawBinds();
 const FIELDS = [
   ['Handling'], ['realism', 'Realism', 0, 1, .05], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
   ['Traffic'], ['traffic', 'Amount (0 is an empty road)', 0, 2, .1],
@@ -134,13 +147,13 @@ $('settings').oninput = e => {
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view, name: set.name }); car.manual = set.manual; if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); resize(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view, name: set.name, binds: set.binds }); car.manual = set.manual; if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); resize(); };
 
 let tipTimer;
 function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
 function play(on) {
-  playing = on; $('menu').hidden = on; $('hud').hidden = !on;
-  if (on) { sound.start(car.spec, set.volume); music.connect(sound); music.hold(false); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : 'W A S D to drive, Space for handbrake, Esc for menu', 5000); }
+  playing = input.live = on; if (on && input.capture) { input.capture = null; $('bind-note').textContent = ''; drawBinds(); } $('menu').hidden = on; $('hud').hidden = !on;
+  if (on) { sound.start(car.spec, set.volume); music.connect(sound); music.hold(false); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : `${['throttle', 'left', 'brake', 'right'].map(a => label({ ...input.layout, keys: { [a]: (input.layout.keys[a] ?? []).slice(0, 1) } }, 'keys', a)).join(' ')} to drive, ${label(input.layout, 'keys', 'handbrake')} for handbrake, Esc for menu`, 5000); }
   else { if (!party.active) { music.hold(true); sound.pause(); } else autopilot.begin(car); canvas.style.cursor = ''; if (!party.guest) set.hour = Math.round(weather.hour * 60) / 60 % 24; save(); drawSettings(); $('drive').textContent = 'Keep driving'; $('drive').focus(); }
 }
 $('drive').onclick = () => play(true); $('home').onclick = () => { ACTIONS.home(); play(true); };
@@ -175,7 +188,7 @@ dash.onAdd = tab => { play(false); $('music').open = true; const to = $(tab === 
 const seat = new T.Vector3();
 const ACTIONS = {
   menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip('Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
-  up: () => { if (!playing) play(true); else if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
+  go: () => { if (!playing) play(true); }, up: () => { if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
   wipers: () => { const i = WIPERS.findIndex(w => w[0] === set.wipers); set.wipers = wipers.mode = WIPERS[(i + 1) % WIPERS.length][0]; save(); drawSettings(); tip('Wipers: ' + WIPERS.find(w => w[0] === set.wipers)[1].toLowerCase()); },
@@ -192,7 +205,7 @@ let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin
 function advance(now) {
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
   const state = input.update(dt, car.vel.length(), set);
-  for (const e of input.events.splice(0)) if (playing || ['menu', 'up', 'car'].includes(e)) ACTIONS[e]?.();
+  for (const e of input.events.splice(0)) if (playing || ['menu', 'go', 'car'].includes(e)) ACTIONS[e]?.();
   const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
   pane.update(dt, playing && input.pane); car.window = pane.at; sound.winding = pane.moving;
   if (rolling) {

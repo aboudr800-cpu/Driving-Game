@@ -73,15 +73,16 @@ export class Vehicle {
   shiftBy(d) {
     let g = this.gear + d;
     if (g === 0) g += Math.sign(d); // reverse sits directly below first
-    if (g < -1 || g > this.spec.gears.length || this.shift > 0) return;
-    this.shiftTo(g);
+    if (g < -1 || g > this.spec.gears.length || !this.manual && this.shift > 0) return;
+    this.shiftTo(g, this.manual);
   }
 
-  shiftTo(g) {
-    if (g < 0 && this.speed > 2 || this.gear < 0 && this.speed < -2) return;
-    if (g > 0 && g < this.gear && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
+  // `forced` is the driver's own choice: any forward gear, at any speed, even one that overrevs the engine. Only reverse waits until the car has nearly stopped.
+  shiftTo(g, forced = false) {
+    if (g < 0 && this.speed > 2 || !forced && this.gear < 0 && this.speed < -2) return;
+    if (!forced && g > 0 && g < this.gear && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
     if (g > 0 && g < this.gear) this.blip = 1;
-    this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
+    this.flare = g < 0 || this.gear < 0 ? 0 : Math.sign(this.gear - g); this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
   }
 
   axleOmega() {
@@ -126,7 +127,7 @@ export class Vehicle {
     const hand = input.handbrake;
     // Burnout: both pedals held right down with the car standing. The front brakes hold it while the rear tyres spin and smoke.
     const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < (this.burnout ? 7 : 5);
-    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 6) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1) this.gear = 1;
+    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 6) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1 && !this.manual) this.gear = 1;
     if (gas < .02 && brake < .02 && v < .5) brake = 1; // hold on hills
 
     // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
@@ -190,7 +191,9 @@ export class Vehicle {
     this.clutch = hand && v > 2 ? 1 : Math.max(0, this.clutch - dt * 3.5);
     const rolling = this.clutch > 0 && this.gear > 0 ? Math.min(s.redline * .97, v / s.wheelRadius * ratio * 60 / (2 * Math.PI) * .88) * Math.min(1, this.clutch * 2) : 0;
     const free = Math.max(wheelRpm, rolling, Math.abs(this.gear) === 1 ? launch : s.idle);
-    this.rpm += (Math.min(free, s.redline * 1.02) - this.rpm) * Math.min(1, dt * (this.shift ? 14 : 28));
+    // Changing gear, the revs swing past the new speed before they settle: a stab upwards on the way down the gears, a dip on the way up.
+    const swing = this.sinceShift < .42 && v > 3 ? 1 + (this.flare > 0 ? .13 : -.1) * Math.abs(this.flare ?? 0) * Math.sin(Math.PI * this.sinceShift / .42) : 1, most = s.redline * (this.manual && wheelRpm > s.redline * 1.03 ? 1.16 : 1.02);
+    this.rpm += (Math.min(Math.max(s.idle, free * swing), most) - this.rpm) * Math.min(1, dt * (this.sinceShift < .3 ? 16 : 28));
     let cut = this.shift > 0 || wheelRpm > s.redline ? 0 : 1;
     let slipMax = 0;
     for (const w of this.wheels) if (!w.front || s.frontDrive) slipMax = Math.max(slipMax, w.slipLong ?? 0);
@@ -206,7 +209,7 @@ export class Vehicle {
     if (burn) this.tc = mix(this.tc, clamp((s.redline * (.25 + .6 * gas) - wheelRpm) / (s.redline * .09), 0, 1), burn);
     this.throttle = gas * cut; this.pedal = gas;
     const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
-    const enginebrake = gas < .05 && !this.shift && wheelRpm > s.idle * 1.2 ? s.torque * .13 * wheelRpm / s.redline : 0;
+    const enginebrake = (gas < .05 || this.manual && wheelRpm > s.redline * 1.03) && !this.shift && wheelRpm > s.idle * 1.2 ? s.torque * .13 * Math.min(2, wheelRpm / s.redline) : 0; // too low a gear drags the car down, gas or not
     const drive = (engine - enginebrake) * ratio * .9;
     // Automatic: picks the one gear that suits the speed and pedal, and goes straight to it.
     // The pedal is followed quickly going down but let go slowly, so lifting briefly does not cause an upshift.

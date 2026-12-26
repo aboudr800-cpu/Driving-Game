@@ -48,7 +48,7 @@
   </details>
   <details id="music">
     <summary>Music</summary>
-    <p>The car comes with 12 songs. Play them on its screen from the driver's seat, or press K.</p>
+    <p>The car comes with 12 songs. Play them on its screen from the driver's seat, or with the music key.</p>
     <button id="add-songs">Add your own songs</button><input type="file" id="song-files" accept="audio/*,.mp3,.m4a,.flac,.ogg,.opus,.wav" multiple hidden>
     <label class="slide">Music volume<input type="range" id="song-volume" min="0" max="150" step="5"><output></output></label>
     <p id="song-note" role="status"></p><ul id="songs"></ul>
@@ -60,11 +60,14 @@
     <div id="settings"></div>
   </details>
   <details>
-    <summary>Controls</summary>
-    <table>
+    <summary>Keybinds</summary>
+    <label class="row">Layout<select id="layout"></select></label>
+    <p>To change one, select it and press the key or button you want.</p><p id="bind-note" role="status"></p>
+    <table id="binds">
       <thead><tr><th></th><th>Xbox / PlayStation</th><th>Keyboard</th></tr></thead>
       <tbody id="keys"></tbody>
     </table>
+    <p>Always the same: Esc pauses, the right stick or dragging the mouse looks around, 1 to 5 pick the radio channel, and clicking works the dash screen from the driver's seat. Gas and brake together, fully down, does a burnout.</p>
   </details>
   <details>
     <summary>Credits</summary>
