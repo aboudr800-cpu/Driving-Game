@@ -6,8 +6,8 @@ A browser driving game. Drive a 33-mile highway loop through a Tokyo-style city,
 npm install
 npm run dev     # play at the address it prints
 npm test        # physics checks: acceleration, braking, cornering, drifting, barriers, the full loop
-npm run build   # one self-contained file: dist/index.html
-npm run build:web   # the website: dist-web, with the big files on their own
+npm run build   # the website: dist-web, with the big files on their own
+npm run build:one   # one self-contained file: dist/index.html
 ```
 
 ## Where things are
@@ -38,7 +38,7 @@ The host's computer runs the traffic, weather and clock; the others follow it an
 
 ## Hosting
 
-Any static host works. Build command `npm run build:web`, output folder `dist-web`, Node 22 (`.node-version`). The largest file is about 6 MB.
+Any static host works. Build command `npm run build`, output folder `dist-web`, Node 22 (`.node-version`). `wrangler.jsonc` tells Cloudflare Workers the same. The largest file is about 6 MB.
 
 Traffic lives in `src/traffic.js` (how others drive and react to being hit) and `src/trafficModel.js` (how they look).
 

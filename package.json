@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --mode web",
     "build:web": "vite build --mode web",
+    "build:one": "vite build",
     "preview": "vite preview",
     "test": "node --test test/physics.test.js test/traffic.test.js test/weather.test.js test/music.test.js test/wipers.test.js test/friends.test.js"
   },

@@ -1,0 +1,6 @@
+{
+  // Cloudflare: serve the website build as plain files.
+  "name": "driving-game",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist-web" }
+}
