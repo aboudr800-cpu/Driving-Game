@@ -253,9 +253,9 @@ function frame(now) {
   effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; post.begin(); if (rig.fresh) post.fresh = true;
   // From the driver's seat, draw the world first and then the cabin over it: far hills and close buttons both stay crisp.
   if (playing && rig.name === 'cockpit') {
-    draw(.5, 40000); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
+    draw(.5, 40000); post.mirror(camera, scene.fog.color, weather.wet); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
-  } else draw(.3, 40000);
+  } else { draw(.3, 40000); post.mirror(camera, scene.fog.color, weather.wet); }
   if (party.active) { camera.updateMatrixWorld(); party.names(camera, playing); }
   if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); }
   post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)), camera);

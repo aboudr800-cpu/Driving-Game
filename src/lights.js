@@ -52,9 +52,9 @@ export class Glows {
   constructor(scene, beacons, max = 2800) {
     Object.assign(this, { max, beacons, n: 0, pos: new Float32Array(max * 3), col: new Float32Array(max * 3), size: new Float32Array(max), scale: u(800), fog: u(0) }); const g = this.geo = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(this.pos, 3)); g.setAttribute('tint', new T.BufferAttribute(this.col, 3)); g.setAttribute('size', new T.BufferAttribute(this.size, 1)); for (const a of Object.values(g.attributes)) a.setUsage(T.DynamicDrawUsage);
-    const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { scale: this.scale, fog: this.fog },
+    const m = new T.ShaderMaterial({ transparent: true, premultipliedAlpha: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { scale: this.scale, fog: this.fog },
       vertexShader: 'attribute vec3 tint; attribute float size; uniform float scale, fog; varying vec3 c; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); float d = length(p.xyz), px = size * scale / max(.5, -p.z) * (1. + min(2., d * fog * 2.)); c = tint * exp(-d * d * fog * fog) * min(1., px / 3.); p.xyz *= 1. - min(.45, d * .3) / d; gl_Position = projectionMatrix * p; gl_PointSize = clamp(px, 3., 420.); }',
-      fragmentShader: 'varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2.; float f = exp(-r * r * 26.) + .1 * exp(-r * r * 5.) * smoothstep(1., .6, r); gl_FragColor = vec4(c * f, 1.); }' });
+      fragmentShader: 'varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2.; float f = exp(-r * r * 26.) + .1 * exp(-r * r * 5.) * smoothstep(1., .6, r); gl_FragColor = vec4(c * f, 0.); }' });
     this.points = new T.Points(g, m); this.points.frustumCulled = false; this.points.renderOrder = 6; scene.add(this.points);
   }
   start() { this.n = 0; }

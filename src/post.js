@@ -40,12 +40,37 @@ export class Post {
         #include <colorspace_fragment>
         gl_FragColor.rgb += (grain(gl_FragCoord.xy) - .5) / 255.; // breaks up bands in smooth skies
       }`, { map: { value: null }, eye: { value: null }, bright: { value: 1 }, ao: { value: null }, shade: { value: 0 }, dot_: { value: new T.Vector2() } }); this.half = [0, 1].map(() => target(4, { type: T.UnsignedByteType, format: T.RedFormat }));
+    this.wet = [0, 1].map(() => target(4)); this.trace = quad(`varying vec2 vUv; ${see} uniform sampler2D map; uniform vec3 sky; vec3 at(vec2 p) { float z = away(p); return vec3((p * 2. - 1.) * lens * z, -z); } vec2 seen(vec3 p) { return p.xy / (lens * -p.z) * .5 + .5; }
+      void main() {
+        gl_FragColor = vec4(0.); float much = 1. - textureLod(map, vUv, 0.).a; if (much < .015) return;
+        vec3 p = at(vUv); float far_ = -p.z; if (far_ > 600.) return; vec2 o = px * 2.; vec3 r = at(vUv + vec2(o.x, 0.)) - p, l = p - at(vUv - vec2(o.x, 0.)), u = at(vUv + vec2(0., o.y)) - p, d = p - at(vUv - vec2(0., o.y)), n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+        float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), grain2 = fract(grain * 61.7 + .37);
+        vec3 look = normalize(p), way = reflect(look, normalize(n + vec3((grain - .5) * .012, (grain2 - .5) * .03, 0.))); if (dot(way, n) < .002) way = normalize(way + n * .01);
+        float step_ = .12 + far_ * .012, s = step_ * (.5 + grain), last = 0.; vec2 hit = vec2(-1.); vec3 q; vec2 e;
+        for (int i = 0; i < 40; i++) {
+          q = p + way * s; if (q.z > -near) break; e = seen(q); if (e.x < 0. || e.x > 1. || e.y > 1. || e.y < 0.) break; float gap = -q.z - away(e);
+          if (gap > 0. && gap < max((s - last) * 2.2, .5 + s * .04)) { float a = last, b = s; for (int k = 0; k < 5; k++) { float m = (a + b) * .5; vec3 v = p + way * m; if (-v.z > away(seen(v))) b = m; else a = m; } e = seen(p + way * b); hit = e; break; }
+          last = s; s = s * 1.17 + step_; if (s > 1800.) { hit = e; break; }
+        }
+        if (hit.x < 0.) return; vec2 edge = smoothstep(vec2(0.), vec2(.09, .06), hit) * smoothstep(vec2(1.), vec2(.91, .94), hit); vec3 c = min(textureLod(map, hit, 0.).rgb, vec3(5.));
+        gl_FragColor = vec4(c - sky, 1.) * much * edge.x * edge.y * smoothstep(600., 350., far_);
+      }`, { map: { value: null }, depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 }, sky: { value: new T.Color() } });
+    this.blur = quad(`varying vec2 vUv; uniform sampler2D map; uniform vec2 px; void main() { vec4 c = vec4(0.); float all = 0.; for (float y = -3.; y < 4.; y++) for (float x = -1.; x < 2.; x++) { float w = exp(-x * x * .6 - y * y * .16); c += textureLod(map, vUv + vec2(x, y) * px, 0.) * w; all += w; } c /= all; vec3 b = c.rgb; if (!(b.x + b.y + b.z < 1000.)) b = vec3(0.); gl_FragColor = vec4(b, 0.); }`, { map: { value: null }, px: { value: new T.Vector2() } });
+    this.lay = quad('varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 0.); }', { map: { value: null } }); Object.assign(this.lay.material, { transparent: true, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor });
     this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), .035, .6, 1.4); this.fresh = true; this.samples = 4;
+  }
+
+  // Everything a wet road mirrors: from each point the light is followed upwards and forwards until it meets something in the picture.
+  // Call after the world is drawn, with the camera it was drawn with. `sky` is what the road already took its own reflection to be.
+  mirror(camera, sky, wet) {
+    if (!this.glow || wet < .03) return; const r = this.renderer, u = this.trace.material.uniforms, t = Math.tan(camera.fov * Math.PI / 360), auto = r.autoClear; r.setRenderTarget(null); r.autoClear = false;
+    u.map.value = this.scene.texture; u.depth.value = this.scene.depthTexture; u.px.value.set(1 / this.scene.width, 1 / this.scene.height); u.lens.value.set(t * camera.aspect, t); u.near.value = camera.near; u.far.value = camera.far; u.sky.value.copy(sky);
+    r.setRenderTarget(this.wet[0]); this.trace.render(r); const b = this.blur.material.uniforms; b.map.value = this.wet[0].texture; b.px.value.set(1 / this.wet[0].width, 1 / this.wet[0].height); r.setRenderTarget(this.wet[1]); this.blur.render(r); this.lay.material.uniforms.map.value = this.wet[1].texture; r.setRenderTarget(this.scene); this.lay.render(r); r.autoClear = auto;
   }
 
   setSize(w, h, samples) {
     if (this.scene) { if (this.scene.width === w && this.scene.height === h && this.scene.samples === samples) return; this.scene.depthTexture?.dispose(); this.scene.dispose(); }
-    this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: samples ? new T.DepthTexture(w, h, T.UnsignedIntType) : null }); for (const t of this.half) t.setSize(w >> 1, h >> 1); this.bloom.setSize(w, h); this.glow = samples > 0;
+    this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: samples ? new T.DepthTexture(w, h, T.UnsignedIntType) : null }); for (const t of this.half) t.setSize(w >> 1, h >> 1); for (const t of this.wet) t.setSize(w >> 1, h >> 1); this.bloom.setSize(w, h); this.glow = samples > 0;
   }
 
   begin() { this.renderer.setRenderTarget(this.scene); }

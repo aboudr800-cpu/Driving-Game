@@ -8,6 +8,8 @@ import { Falling, G, Glows } from './lights.js';
 import { onCar, SPOTS } from './shapes.js';
 import { STEP_M } from './world.js';
 
+// Air scatters light: far things grow pale and bluish even on a clear day, more so towards the sun.
+T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );', 'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - min( fogDensity, .00012 ) * .85 * vFogDepth );');
 const ZERO = new T.Vector3(), MOON = new T.Vector3(-.42, .56, -.71).normalize();
 // Distant shadows are drawn on a much coarser grid than near ones, so they need more slack to avoid striping.
 T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('sunLightShadow.shadowBias,', 'sunLightShadow.shadowBias * ( i == 0 ? 1.0 : 16.0 ),');

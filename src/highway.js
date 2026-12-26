@@ -73,16 +73,21 @@ export class Highway {
     const landU = { grass: u(pic('grass')), floorT: u(pic('floor')), rock: u(pic('rock')), rockN: u(pic('rock_n', false)), grassN: u(pic('grass_n', false)), canopy: u(pic('canopy')), street: u(pic('asphalt')) };
     const land = (key, extra) => patch(std({ roughness: 1, side: T.DoubleSide }), key, [
       ['v', 'common', '@\nattribute vec3 mask; varying vec3 vMask, vP, vN; varying vec2 vMap;'], ['v', 'begin_vertex', '@\nvMask = mask; vMap = (modelMatrix * vec4(position, 1.)).xz; vP = position; vN = normal;'],
-      ['f', 'common', '@\nvarying vec3 vMask, vP, vN; uniform sampler2D grass, floorT, rock, rockN, grassN, canopy, street; varying vec2 vMap; vec3 triW; float rockK, grassK;\nvec3 tri(sampler2D t, float s) { return texture2D(t, vP.zy / s).rgb * triW.x + texture2D(t, vP.xz / s).rgb * triW.y + texture2D(t, vP.xy / s).rgb * triW.z; }'],
+      ['f', 'common', `@\nvarying vec3 vMask, vP, vN; uniform sampler2D grass, floorT, rock, rockN, grassN, canopy, street; varying vec2 vMap; vec3 triW, crown; float rockK, grassK, woodK;
+      // Tree tops seen from afar: a dome for every tree. xy is which way it leans, z how high, w a number of its own.
+      vec4 crowns(vec2 p) { vec2 i = floor(p), f = fract(p), at = vec2(0.); float best = 9., id = 0.; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 g = vec2(float(a), float(b)), c = i + g; float h = gHash(c), k = gHash(c + 71.3); vec2 o = f - g - .5 - (vec2(h, k) - .5) * .98; float r = .5 + .75 * fract(h * 7.3 + k), d = dot(o, o) / (r * r); if (d < best) { best = d; at = o / r; id = k; } } return vec4(at, max(0., 1. - best), id); }
+      vec3 tri(sampler2D t, float s) { return texture2D(t, vP.zy / s).rgb * triW.x + texture2D(t, vP.xz / s).rgb * triW.y + texture2D(t, vP.xy / s).rgb * triW.z; }`],
       ['f', 'map_fragment', `${extra}
         vec3 N = normalize(vN); triW = pow(abs(N), vec3(5.)); triW /= triW.x + triW.y + triW.z; float seen = length(vViewPosition);
         vec3 wide = texture2D(grass, vP.xz / 60.).rgb, g = mix(texture2D(grass, vP.zx / 2.6).rgb, texture2D(grass, vP.xz / 3.7 + .31).rgb, smoothstep(.35, .65, gNoise(vP.xz * .37))); float patchy = wide.g * 2.4;
         g = mix(g, wide, smoothstep(40., 260., seen) * .7) * vec3(.38, .57, .42) * (.6 + .45 * patchy);
         vec3 under = mix(texture2D(floorT, vP.xz / 3.2).rgb, texture2D(floorT, vP.zx / 4.7 + .4).rgb, smoothstep(.35, .65, gNoise(vP.zx * .29))) * vec3(.42, .45, .3); float leafy = texture2D(canopy, vP.xz / 80. + .37).g;
-        vec3 above = mix(texture2D(canopy, vP.xz / 40.).rgb, texture2D(canopy, vP.zx / 120.).rgb, .4) * vec3(1.5, 1.75, 1.2) * (.7 + 2.5 * leafy);
-        vec3 wood = mix(under, above, smoothstep(160., 380., seen)); float woody = smoothstep(.35, .65, vMask.x + (patchy - .8) * .3); vec3 c = mix(g, wood, woody);
+        float far_ = smoothstep(120., 420., seen), stand = gNoise(vMap / 130.) * .6 + gNoise(vMap / 41.) * .4; vec4 top = vec4(0., 0., .5, .5); float fine = smoothstep(.95, .25, fwidth(vMap.x / 7.5) + fwidth(vMap.y / 7.5)) * step(100., seen); if (fine > .01) top = mix(top, crowns(vMap * mat2(.829, .559, -.559, .829) / 8.5 + 2.6 * vec2(gNoise(vMap / 19.), gNoise(vMap / 19. + 40.)) + 1.1 * vec2(gNoise(vMap / 6.1 + 9.), gNoise(vMap / 6.1 + 77.))), fine); crown = vec3(top.xy, 0.) * fine;
+        vec3 above = mix(vec3(.013, .027, .011), vec3(.036, .056, .017), clamp(stand * .9 + (top.w - .5) * .7 * fine + leafy * .3, 0., 1.)) * mix(1., .4 + 1. * sqrt(top.z), fine) * 1.25;
+        float tall = vP.y + (gNoise(vMap / 90.) - .5) * 90. + (gNoise(vMap / 23.) - .5) * 30.; g = mix(g, g * vec3(1.02, .74, .72), far_);
+        vec3 wood = mix(under, above, smoothstep(160., 380., seen)); float woody = smoothstep(.35, .65, vMask.x + (patchy - .8) * .3 + far_ * (.22 + (stand - .5) * .5)) * (1. - smoothstep(640., 760., tall)); vec3 c = mix(g, wood, woody);
         rockK = smoothstep(.3, .48, 1. - abs(N.y) + (patchy - .8) * .25); if (vMask.z > .5) rockK = 1.;
-        if (rockK > .01) c = mix(c, mix(mix(tri(rock, 14.), tri(rock, 53.), .35 + smoothstep(100., 700., seen) * .4) * vec3(.4, .41, .41), g * 1.1, smoothstep(.62, .85, N.y + (patchy - .8) * .4) * .8), rockK); grassK = (1. - rockK) * smoothstep(60., 20., seen);
+        if (rockK > .01) c = mix(c, mix(mix(tri(rock, 14.), tri(rock, 53.), .35 + smoothstep(100., 700., seen) * .4) * vec3(.4, .41, .41), g * 1.1, smoothstep(.62, .85, N.y + (patchy - .8) * .4) * .8), rockK); { float snowy = smoothstep(790., 930., tall) * smoothstep(.5, .8, N.y); c = mix(c, vec3(.62, .66, .72), snowy); woodK = woody * far_ * (1. - rockK) * (1. - snowy); } grassK = (1. - rockK) * smoothstep(60., 20., seen);
         float built = smoothstep(.4, .6, vMask.y);
         if (built > .01) { // city blocks: streets with lines, kerbs and pavements; between them paving, parks and parking
           vec2 s = vec2(mod(vMap.x + ${(STREETS.x + STREETS.wide / 2).toFixed(1)}, ${STREETS.wide}.) - ${(STREETS.wide / 2).toFixed(1)}, mod(vMap.y - ${(STREETS.z - STREETS.deep / 2).toFixed(1)}, ${STREETS.deep}.) - ${(STREETS.deep / 2).toFixed(1)}), a = abs(s); bool ns = a.x < a.y; float d = min(a.x, a.y), run = ns ? vMap.y : vMap.x, off = max(a.x, a.y), f = fwidth(ns ? vMap.x : vMap.y) + fwidth(run) * .15 + .004;
@@ -95,7 +100,7 @@ export class Highway {
           vec3 block = mix(road, vec3(.42, .42, .4) * (.7 + .6 * pave.g), EDGE(d - 7.)); block = mix(block, pave * .62, EDGE(d - 7.3)); block = mix(block, yard, EDGE(d - 10.5)); c = mix(c, block, built); rockK *= 1. - built; grassK *= 1. - built; }
         diffuseColor.rgb *= c;`],
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
-      ['f', 'normal_fragment_maps', '@\nif (grassK > .01) { vec2 n = texture2D(grassN, vP.zx / 2.6).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(n.y, 0., n.x, 0.)).xyz * grassK * .8); }\nif (rockK > .01 && seen < 700.) { vec3 t = tri(rockN, 14.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
+      ['f', 'normal_fragment_maps', '@\nif (woodK > .01) normal = normalize(normal + (viewMatrix * vec4(crown.x, 0., crown.y, 0.)).xyz * woodK * .6);\nif (grassK > .01) { vec2 n = texture2D(grassN, vP.zx / 2.6).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(n.y, 0., n.x, 0.)).xyz * grassK * .8); }\nif (rockK > .01 && seen < 700.) { vec3 t = tri(rockN, 14.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
     ], { ...landU, eye: this.eye = u(new T.Vector3()) }, 'out');
     this.land = land('land', ''); this.farLand = land('farland', `if (vMask.z < ${FAR_CUT}. && distance(vP.xz, eye.xz) < ${FAR_NEAR}.) discard;`.replace('vMask.z', 'vMask.z * 1000.'));
     // The far mesh uses mask.z for its distance to the road, so rock there comes from steepness alone.
@@ -153,6 +158,8 @@ export class Highway {
         { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
           float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
           reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; }`],
+      // How much of its surroundings the wet road mirrors here. post.js reads it from the picture's alpha and draws the reflection.
+      ['f', 'opaque_fragment', '@\n{ float face = max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.); gl_FragColor.a = 1. - damp * (.04 + .96 * pow(1. - face, 5.)) * mix(.42, 1., pool) * (1. - lies) * (1. - white * .4); }'],
     ], { asphaltT: u(ao), asphaltN: u(an), wornT: u(pic('worn')), wornN: u(pic('worn_n', false)), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });
 
     // Tunnel lining: tiled lower walls, bare concrete above.
