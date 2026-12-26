@@ -85,7 +85,7 @@ test('room codes and names', () => {
 test('3D trees: every picture square belongs to a tree, stands on the ground and stays light enough to draw by the hundred', async () => {
   const { readdirSync, readFileSync } = await import('node:fs'), dir = new URL('../src/scenery/trees/', import.meta.url), files = readdirSync(dir).filter(f => f.endsWith('.json')); assert.equal(files.length, 5);
   for (const f of files) {
-    const j = JSON.parse(readFileSync(new URL(f, dir))), low = Math.min(...j.pos.map(p => p[1])); assert.ok(j.ix.length / 3 < 500, f); assert.ok(Math.max(...j.ix) < j.pos.length); assert.equal(j.pos.length, j.uv.length); assert.ok(j.uv.flat().every(v => v >= 0 && v <= 1), f); assert.ok(low > -.15 * j.tall && low < .2 * j.tall, `${f} ${low}`);
+    const j = JSON.parse(readFileSync(new URL(f, dir))), low = Math.min(...j.pos.map(p => p[1])); assert.ok(j.ix.length / 3 < (j.lite ? 1300 : 500), f); if (j.lite) { assert.ok(j.lite.length / 3 < 800 && j.lite.length < j.ix.length, f); assert.ok(Math.max(...j.lite) < j.pos.length); assert.equal(j.deep.length, j.pos.length); } assert.ok(Math.max(...j.ix) < j.pos.length); assert.equal(j.pos.length, j.uv.length); assert.ok(j.uv.flat().every(v => v >= 0 && v <= 1), f); assert.ok(low > -.15 * j.tall && low < .2 * j.tall, `${f} ${low}`);
     for (const e of ['.webp', '_n.webp']) assert.ok(readFileSync(new URL(f.replace('.json', e), dir)).length > 10000);
   }
 });

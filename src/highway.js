@@ -18,7 +18,7 @@ export async function loadKit(size = 4096) {
     const t = new T.Texture(await createImageBitmap(new Blob([await bytes(file)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(name.startsWith('3d/') ? {} : { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }) })); t.flipY = false; return [name, t];
   })]); kit.road = Object.fromEntries(road); return kit;
 }
-const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240, TREE3D = 120; // pieces each way, detailed pieces each way, metres
+const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240, TREE3D = 120, LITE = 50; // pieces each way, detailed pieces each way, metres
 const BAY = 3, ROWS = [0, -5.6, -19.1, -24.7]; // the car park: metres between bays, and where its rows stand
 const STREETS = { x: 17.5, z: 3142.5, wide: 230, deep: 184 }; // where the city's streets run: one every `wide` metres across the map and every `deep` metres down it
 export const LAMP_GAP = 12, BORE = 8.15; // tunnel lights every 12 m; each bore's middle is this far from the centre line
@@ -188,37 +188,43 @@ export class Highway {
     this.tunnelMats = Object.fromEntries(Object.entries(this.kitMats).map(([k, m]) => { const c = m.clone(); c.envMapIntensity = .12; patch(c, 'kitdry', [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']]); return [k, c]; }));
 
     // Trees: photographed slices. Light wraps around the whole crown instead of catching the flat cards.
-    const leafy = (map, far, full) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : full ? new T.Color(1.12, 1.24, .92) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : full ? 'tree3d' : 'tree', [
+    const TINT = { small0: new T.Color(1.35, 1.12, .62), bush0: new T.Color(.5, .62, .3) }, leafy = (map, far, full, name) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: (far ? new T.Color(.68, .71, .58) : full ? new T.Color(1.02, 1, 1.12) : new T.Color(.9, .92, .84)).multiply(TINT[name] ?? new T.Color(1, 1, 1)) }), far ? 'treefar' : full ? 'tree3d' : 'tree', [
       ...(far ? [['v', 'begin_vertex', '@\n{ vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vec2 d = normalize(cameraPosition.xz - c.xz); mat3 im = mat3(instanceMatrix); float s2 = dot(im[0], im[0]); transformed.xz = (transpose(im) * vec3(d.y, 0., -d.x)).xz * position.x / sqrt(s2); }']] : []),
       // Near the car every tree is a real 3D one; further off the flat pictures take over, one pixel at a time.
-      ...(far ? [] : [['v', 'common', '@\nuniform vec3 eye; varying float vAway;' + (full ? 'uniform float gTime;' : '')], ['f', 'common', '@\nvarying float vAway;' + (full ? 'uniform sampler2D leafN; uniform float bark;' : '')],
-        ['v', 'begin_vertex', `@\n{ vec2 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz; vAway = smoothstep(${TREE3D - 18}., ${TREE3D}., distance(c, eye.xz)); transformed *= vAway ${full ? '>= 1.' : '<= 0.'} ? 0. : 1.; ${full ? 'transformed.xz += vec2(sin(gTime * 1.1 + c.x), cos(gTime * .8 + c.y)) * .003 * position.y;' : ''} }`],
-        ['f', 'map_fragment', `if ((fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vAway) == ${!!full}) discard;\n@` + (full ? '\nbool isBark = min(vMapUv.x, vMapUv.y) > bark; if (isBark) diffuseColor.rgb *= vec3(1.9, 1.5, 2.3);' : '')]]),
+      ...(far ? [] : [['v', 'common', '@\nuniform vec3 eye; varying float vAway;' + (full ? 'uniform float gTime; attribute float deep; varying float vDeep;' : '')], ['f', 'common', '@\nvarying float vAway;' + (full ? 'uniform sampler2D leafN; uniform vec2 bark; varying float vDeep;' : '')],
+        ['v', 'begin_vertex', `@\n{ vec2 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz; vAway = smoothstep(${TREE3D - 18}., ${TREE3D}., distance(c, eye.xz)); transformed *= vAway ${full ? '>= 1.' : '<= 0.'} ? 0. : 1.; ${full ? 'vDeep = deep; transformed.xz += vec2(sin(gTime * 1.1 + c.x), cos(gTime * .8 + c.y)) * .003 * position.y; transformed.y += sin(gTime * 1.7 + position.x * 2. + position.z * 3. + c.x) * .012 * length(position.xz);' : ''} }`],
+        ['f', 'map_fragment', `if ((fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vAway) == ${!!full}) discard;\n@` + (full ? '\nbool isBark = vMapUv.x < bark.x && vMapUv.y > bark.y; diffuseColor.rgb *= isBark ? vec3(1.55, 1.3, 1.02) : vec3(1.);' : '')]]),
       ['f', 'normal_fragment_begin', `vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;
         ${full ? `if (!isBark) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); float s = sign(ux.x * uy.y - ux.y * uy.x); vec3 r = normalize((px * uy.y - py * ux.y) * s + 1e-9), d = normalize((py * ux.x - px * uy.x) * s + 1e-9); vec2 l = texture2D(leafN, vMapUv).xy * 2. - 1.;
           normal = normalize(mix(normal, r * l.x - d * l.y + normalize(cross(px, py) + 1e-12) * sqrt(max(0., 1. - dot(l, l))), .6)); }` : ''}`],
-      ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
-      ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * .22; }\n@'],
+      // Needles let light through: against the sun a tree glows at its edges and never goes black. Deep in the crown less light gets in.
+      ['f', 'aomap_fragment', `@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;
+        { ${full ? 'float open_ = vDeep; bool leaf = !isBark;' : 'float open_ = 1.; bool leaf = true;'} vec3 L = directLight.direction, tint = BRDF_Lambert(material.diffuseContribution) * vec3(1.25, 1.2, .72);
+          if (leaf) reflectedLight.directDiffuse += directLight.color * tint * (.55 * max(0., -dot(L, normal)) + .35 * (1. - abs(dot(L, normal))) + 2.2 * pow(max(0., -dot(L, geometryViewDir)), 5.)) * open_;
+          reflectedLight.directDiffuse *= mix(.55, 1., open_); reflectedLight.indirectDiffuse *= mix(.4, 1., open_) * ${full ? '(leaf ? 1.7 : 1.5)' : '1.35'}; }`],
+      ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * ' + (full ? '.13' : '.22') + '; }\n@'],
     ], { eye: this.eye, gTime: G.gTime, ...full }, 'tree');
     this.trees = Object.entries(this.kit.trees).map(([name, { tall, wide }]) => {
       const map = pic(name), quad = (list) => { const p = [], n = [], uv = [], ix = []; list.forEach(([a, panel], q) => { for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const px = Math.sin(a) * x * wide / 2, pz = -Math.cos(a) * x * wide / 2, l = Math.hypot(px, wide * .5 * (.35 + y), pz); if (list.length > 1) p.push(px, y * tall, pz); else p.push(x * wide / 2, y * tall, 0); n.push(px / l, wide * .5 * (.35 + y) / l, pz / l); uv.push((panel + (x + 1) / 2) / 4, 1 - y); } ix.push(...[0, 1, 2, 0, 2, 3].map(k => k + q * 4)); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g; };
       const far = quad([[0, 3]]); far.setAttribute('normal', new T.Float32BufferAttribute([0, .45, 0, 0, .45, 0, 0, .75, 0, 0, .75, 0], 3)); map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
-      return { name, tall, near: quad([0, 1, 2].map(k => [k * Math.PI / 3 + Math.PI / 2, k])), far, matNear: leafy(map), matFar: leafy(map, true), full: this.tree3d(name, leafy) };
+      return { name, tall, near: quad([0, 1, 2].map(k => [k * Math.PI / 3 + Math.PI / 2, k])), far, matNear: leafy(map, false, null, name), matFar: leafy(map, true, null, name), ...(([full, lite]) => ({ full, lite }))(this.tree3d(name, leafy)) };
     });
   }
 
   // One batch of every kind of tree, filled with whichever stand near the car.
   tree3d(name, leafy) {
-    const d = SHAPES[`./scenery/trees/${name}.json`], g = new T.BufferGeometry(); for (const [k, a, n] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2]]) g.setAttribute(k, new T.Float32BufferAttribute(d[a].flat(), n)); g.setIndex(d.ix);
-    const mat = leafy(this.pic('3d/' + name, true), false, { leafN: { value: this.pic('3d/' + name + '_n', false) }, bark: { value: d.bark ?? 2 } }), mesh = new T.InstancedMesh(g, mat, 2600); mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); return mesh;
+    const d = SHAPES[`./scenery/trees/${name}.json`], g = new T.BufferGeometry(); for (const [k, a, n] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2]]) g.setAttribute(k, new T.Float32BufferAttribute(d[a].flat(), n)); g.setAttribute('deep', new T.Float32BufferAttribute(d.deep ?? d.pos.map(() => 1), 1)); g.setIndex(d.ix);
+    const mat = leafy(this.pic('3d/' + name, true), false, { leafN: { value: this.pic('3d/' + name + '_n', false) }, bark: { value: d.bark ? new T.Vector2(d.bark, 1 - d.bark) : new T.Vector2(-1, 2) } }, name);
+    // From LITE metres on, a lighter version of the same tree does.
+    const light = d.lite && g.clone().setIndex(d.lite), make = g => { const m = new T.InstancedMesh(g, mat, 2600); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.instanceMatrix.setUsage(T.DynamicDrawUsage); return m; }; return [make(g), light ? make(light) : null];
   }
 
   plant(pos) {
     const at = this.planted ??= new T.Vector3(1e9, 0, 0); if (Math.hypot(at.x - pos.x, at.z - pos.z) < 8 && this.grown === this.chunks.size) return; at.copy(pos); this.grown = this.chunks.size;
-    const ox = Math.round(pos.x / SNAP) * SNAP, oz = Math.round(pos.z / SNAP) * SNAP, n = this.trees.map(() => 0), far = (TREE3D + 10) ** 2; for (const t of this.trees) { if (!t.full.parent) this.scene.add(t.full); t.full.position.set(ox, 0, oz); t.full.updateMatrixWorld(); }
+    const ox = Math.round(pos.x / SNAP) * SNAP, oz = Math.round(pos.z / SNAP) * SNAP, n = this.trees.map(() => 0), few = this.trees.map(() => 0), far = (TREE3D + 10) ** 2; for (const t of this.trees) for (const m of [t.full, t.lite]) if (m) { if (!m.parent) this.scene.add(m); m.position.set(ox, 0, oz); m.updateMatrixWorld(); }
     for (const g of this.chunks.values()) for (const [near, , k] of g.userData.lods) { const s = near.boundingSphere, gx = g.position.x, gz = g.position.z; if (Math.hypot(s.center.x + gx - pos.x, s.center.z + gz - pos.z) > s.radius + TREE3D + 10) continue;
-      const a = near.instanceMatrix.array, out = this.trees[k].full.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const x = a[i + 12] + gx, z = a[i + 14] + gz; if ((x - pos.x) ** 2 + (z - pos.z) ** 2 > far || n[k] >= 2600) continue; const o = n[k]++ * 16; for (let j = 0; j < 16; j++) out[o + j] = a[i + j]; out[o + 12] = x - ox; out[o + 14] = z - oz; } }
-    this.trees.forEach((t, k) => { t.full.count = n[k]; t.full.visible = n[k] > 0; t.full.instanceMatrix.needsUpdate = true; });
+      const a = near.instanceMatrix.array, t = this.trees[k]; for (let i = 0; i < a.length; i += 16) { const x = a[i + 12] + gx, z = a[i + 14] + gz; const d2 = (x - pos.x) ** 2 + (z - pos.z) ** 2, lite = t.lite && d2 > LITE * LITE, count = lite ? few : n, out = (lite ? t.lite : t.full).instanceMatrix.array; if (d2 > far || count[k] >= 2600) continue; const o = count[k]++ * 16; for (let j = 0; j < 16; j++) out[o + j] = a[i + j]; out[o + 12] = x - ox; out[o + 14] = z - oz; } }
+    this.trees.forEach((t, k) => { for (const [m, c] of [[t.full, n[k]], [t.lite, few[k]]]) if (m) { m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; } });
   }
 
   // Kit pieces by name, each a list of [geometry, material name].
