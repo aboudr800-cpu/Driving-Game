@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { CameraRig } from './camera.js';
+import { burn, Gauge } from './gauge.js';
+import { boom, CameraRig, inTube } from './camera.js';
 import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS, withDefaults } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
@@ -173,7 +174,7 @@ dash.onAdd = tab => { play(false); $('music').open = true; const to = $(tab === 
 
 const seat = new T.Vector3();
 const ACTIONS = {
-  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip('Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
+  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip('Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   up: () => { if (!playing) play(true); else if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
@@ -185,7 +186,8 @@ const ACTIONS = {
 };
 
 function draw(near, far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); renderer.render(scene, camera); }
-let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin = 0;
+const gauge = new Gauge($('gauge'));
+let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin = 0; const look = new T.Vector3();
 // Moves the world on to this moment, without drawing.
 function advance(now) {
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
@@ -195,7 +197,7 @@ function advance(now) {
   pane.update(dt, playing && input.pane); car.window = pane.at; sound.winding = pane.moving;
   if (rolling) {
     bank += dt; car.hit = 0;
-    while (bank >= STEP) { car.step(drive); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; } traffic.tidy(); party.send(now, drive);
+    while (bank >= STEP) { car.step(drive); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; } traffic.tidy(); party.send(now, drive);
     const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v;
   }
   { const hold = weather.minutes; if (!rolling) weather.minutes = 0; weather.step(dt); weather.minutes = hold; } // the menu only hurries the weather along, so a choice made there shows at once; the clock waits
@@ -224,17 +226,17 @@ function frame(now) {
   }
   if (playing) {
     rig.panel = rig.name === 'cockpit' ? dash.panel() : null; rig.update(dt, car, model.group, input, set, world);
+    gauge.turn(car);
     if (now - hudAt > 33) {
-      hudAt = now; party.hud(); const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
-      $('speed').textContent = mph; $('gear').textContent = gear; $('revs').firstElementChild.style.transform = `scaleX(${r})`; $('revs').classList.toggle('high', r > .92);
-      $('gauge').hidden = rig.name === 'cockpit'; // the car's own dials show it
+      hudAt = now; party.hud(); const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear;
+      gauge.draw(car, mph); $('gauge').hidden = rig.name === 'cockpit'; // the car's own dials show it
       if (rig.name === 'cockpit') model.drawCluster(car, mph, gear);
     }
   } else { // slow turn around the car behind the menu
     spin += dt * .15; const p = model.group.position, wide = innerWidth > 800 ? 1 : 0;
-    camera.position.set(p.x + Math.sin(spin + 2.4) * 6.6, p.y + 1.1, p.z + Math.cos(spin + 2.4) * 6.6); camera.up.set(0, 1, 0); camera.lookAt(p.x, p.y + .1, p.z);
+    look.set(p.x, p.y + .1, p.z); boom(look, spin + 2.4, .15, 6.6, p, world, camera.position); camera.up.set(0, 1, 0); camera.lookAt(look);
     camera.position.y = Math.max(camera.position.y, world.sample(camera.position.x, camera.position.z).h + .5);
-    camera.translateX(-1.3 * wide); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
+    camera.translateX(-1.3 * wide * Math.min(1, camera.position.distanceTo(look) / 6)); inTube(camera.position, p, world); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
     rig.fresh = true; if (party.active && now - hudAt > 400) { hudAt = now; party.draw(); }
     $('pad').textContent = input.padName ? 'Controller ready. Press A or ✕ to drive.' : 'No controller found yet. Press any button on it, or use the keyboard.';
   }
@@ -247,7 +249,8 @@ function frame(now) {
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);
     if (inside) { const e = car.spec.eye; camera.updateMatrixWorld(); cabin.reflect(scene, camera, seat.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack - (model.mid ?? 0)), stage.glows, set.quality === 'ultra'); }
   }
-  effects.light.value = stage.haze * (1 - .8 * stage.covered); post.begin(); if (rig.fresh) post.fresh = true;
+  // Street lamps, headlights and tunnel lamps light the smoke too.
+  effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; post.begin(); if (rig.fresh) post.fresh = true;
   // From the driver's seat, draw the world first and then the cabin over it: far hills and close buttons both stay crisp.
   if (playing && rig.name === 'cockpit') {
     draw(.5, 40000); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
@@ -259,5 +262,5 @@ function frame(now) {
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
-window.ride = { party, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

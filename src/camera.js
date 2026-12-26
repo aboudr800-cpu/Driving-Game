@@ -15,6 +15,20 @@ export function inTube(p, car, world) {
   const d = (x - across) * s - (y - up) * here.bank; p.x -= here.dz * d; p.z += here.dx * d; p.y += y - up + d * here.bank; return p;
 }
 
+// Puts the camera `far` behind a point, in a tunnel only as far as the walls allow. It always stays on its line through the point, so the
+// picture never swings round; where a wall is close it climbs over the car instead of closing right up to it.
+const LEAST = 3.6, STEEP = 1.2, w = { x: 0, y: 0, z: 0 };
+export function boom(at, yaw, pitch, far, car, world, out) {
+  const spot = (p, l) => { w.x = out.x = at.x + Math.sin(yaw) * l * Math.cos(p); w.y = out.y = at.y + Math.sin(p) * l; w.z = out.z = at.z + Math.cos(yaw) * l * Math.cos(p); return w; };
+  const free = (p, l) => { spot(p, l); inTube(w, car, world); return Math.hypot(w.x - out.x, w.y - out.y, w.z - out.z) < .02; };
+  const reach = p => { for (let l = .5; l < far; l += .5) if (!free(p, l)) { let a = l - .5, b = l; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (free(p, m)) a = m; else b = m; } return a; } return free(p, far) ? far : far - .25; };
+  let p = pitch, l = reach(p); const need = Math.min(far, LEAST);
+  if (l < need) { // climb until there is room, or to the angle with the most
+    let best = l, top = p; for (let q = p + .1; q <= STEEP; q += .1) { const n = reach(q); if (n >= need) { let a = q - .1, b = q; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; if (reach(m) >= need) b = m; else a = m; } best = need; top = b; break; } if (n > best) { best = n; top = q; } } l = Math.min(best, reach(top)); p = top;
+  }
+  spot(p, l); return { pitch: p, length: l };
+}
+
 export class CameraRig {
   constructor(camera) { this.camera = camera; this.view = 0; this.yaw = 0; this.pull = 0; this.lookX = 0; this.lookY = 0; this.y = 0; this.shake = 0; this.fresh = true; this.glance = false; this.lean = 0; }
   get name() { return VIEWS[this.view]; }
@@ -47,9 +61,11 @@ export class CameraRig {
       const a = this.yaw - lx + (input.back ? Math.PI : 0), d = set.distance + this.pull + car.spec.length / 2 - 2.4;
       const pitch = Math.max(-.12, Math.min(1.2, Math.atan2(set.height - 1, set.distance) + ly));
       target.set(body.position.x, this.y - car.spec.cgHeight + 1.25, body.position.z); // the same distance behind the bumper and point above the road for every car
-      cam.position.set(target.x + Math.sin(a) * d * Math.cos(pitch), target.y + Math.sin(pitch) * d, target.z + Math.cos(a) * d * Math.cos(pitch));
-      cam.position.y = Math.max(cam.position.y, world.sample(cam.position.x, cam.position.z).h + .4);
-      inTube(cam.position, body.position, world); cam.up.copy(Y); cam.lookAt(target);
+      // Walls push the camera in at once, and it eases back out when they are gone.
+      const room = boom(target, a, pitch, d, body.position, world, cam.position); if (this.fresh) { this.rise = 0; this.far = d; }
+      const rise = room.pitch - pitch, near = room.length < this.far || rise > this.rise; this.far += (room.length - this.far) * ease(near ? 16 : 3.5); this.rise += (rise - this.rise) * ease(near ? 16 : 3.5); if (Math.abs(this.far - d) < .01) this.far = d;
+      boom(target, a, pitch + this.rise, Math.min(d, this.far), body.position, world, cam.position);
+      cam.position.y = Math.max(cam.position.y, world.sample(cam.position.x, cam.position.z).h + .4); cam.up.copy(Y); cam.lookAt(target);
     } else {
       const e = car.spec.eye;
       if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else if (car.spec.hood) v.fromArray(car.spec.hood); else v.set(0, car.spec.height * .86, -.75);

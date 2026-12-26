@@ -1,7 +1,7 @@
 // Builds the highway around the car as it drives: road, barriers, tunnels, bridges, hills, forest and signs.
 // Scenery pieces and photo textures come from src/scenery/kit.bin (built by tools/build_kit.py, credited in CREDITS.md).
 import * as T from 'three';
-import { lit } from './lights.js';
+import { GLINTS, lit } from './lights.js';
 import { read } from './realCar.js';
 import { CHUNK, EDGE, HALF_ROAD, LANES, MEDIAN, noise, RAIL, smooth, STEP_M } from './world.js';
 import KIT from './scenery/kit.bin?inline';
@@ -103,7 +103,7 @@ export class Highway {
           if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
       ['f', 'lights_fragment_end', `@
         if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
-          vec3 at = vWorldAt; for (int i = 0; i < 24; i++) { float kind = gGlint[i].w; if (kind == 0.) continue; vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 14400.) continue;
+          vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind == 0.) continue; vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 14400.) continue;
             vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * damp; } }`],
       ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
         reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + gDay * .7 * vBore.y * .1; }

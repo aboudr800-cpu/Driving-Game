@@ -43,7 +43,7 @@ const Shelf = {
 
 // Volume runs to 150% for files. YouTube's player stops at its own full volume, which it reaches at the top of the slider.
 export const LOUDEST = 1.5;
-export const tubeLoud = v => clamp(v / LOUDEST) ** .5;
+export const tubeLoud = v => clamp(v / LOUDEST) ** .3; // most of its loudness comes early on the slider
 
 export class Music {
   constructor(tube) {

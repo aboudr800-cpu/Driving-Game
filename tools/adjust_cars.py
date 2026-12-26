@@ -36,4 +36,12 @@ head['window'] = dict(sill=[float(a), float(b)], slide=[float(-top * s), -top - 
 if car == 'trackhawk':
     at = np.array(head['steering']['at']); move('body', 'InteriorA_Material', 'steering', at + (-.16, -.17, .015), at + (.16, -.08, .09), at)
     move('wiper0', 'Coloured_Material', 'wiper1', (0, 1.17, -1.18), (.03, 1.21, -1.14))
+if car == 'mclaren':  # the housing behind the gauges reaches through their screen
+    for p in head['parts']:
+        if p['group'] != 'body' or p['mat'] != 'ext_black': continue
+        v, t = place(p), index(p); u = verts(p).copy()
+        for q in pieces(v, t):
+            k = np.unique(t[q]); c = v[k]
+            if len(q) == 1064 and c[:, 2].min() < -1.1 and c[:, 2].max() > -.83 and c[:, 0].max() < -.15: u[k, 2] = np.minimum(u[k, 2], round((-.85 - p['lo'][2]) / p['size'][2] * 65535)); print('gauge housing', len(k))
+        data[p['pos']:p['pos'] + p['verts'] * 8] = u.astype('<u2').tobytes()
 head['parts'] = [p for p in head['parts'] if p['tris']] + new; h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); open(path, 'wb').write(gzip.compress(struct.pack('<I', len(h)) + h + bytes(data), 9, mtime=0))

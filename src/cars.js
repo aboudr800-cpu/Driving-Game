@@ -50,7 +50,7 @@ export const CARS = [
     grip: 1.42, rearGrip: 1.13, ride: 2.05, brake: 1.42, steerLock: .6,
     eye: [-.32, .95, -.35], hood: [0, .98, -1.35], tuning: [1, 1.1, 1.25],
     paints: [0xe04a06, 0x1f4fb8, 0xd9dad6, 0x141518, 0x2f6b3a, 0xf0b400],
-    sound: { bright: 1.05, whistle: .55 },
+    sound: { bright: 1.05, whistle: .55, gain: 1.55, pops: .7 },
   },
 ];
 
@@ -75,7 +75,7 @@ export const DEFAULT_MODS = {
 export const withDefaults = saved => Object.fromEntries(CARS.map(({ id }) => [id, { ...DEFAULT_MODS[id], ...saved?.[id] }]));
 
 export function fit(base, mods) {
-  const s = { ...base, sound: { ...base.sound, loud: 1, pops: .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
+  const s = { ...base, sound: { ...base.sound, loud: base.sound.gain ?? 1, pops: base.sound.pops ?? .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
   s.torque *= base.tuning[mods.engine] ?? 1;
   s.sound.whistle *= 1 + mods.engine * .5; s.sound.loud += mods.engine * .06;
   if (mods.exhaust) {

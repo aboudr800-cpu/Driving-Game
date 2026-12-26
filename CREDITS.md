@@ -25,8 +25,10 @@ recording are estimated from the nearest one.
 | BMW M4, revs | [BMWM3_01](https://freesound.org/people/ikbenraar/sounds/415276/), [BMWM3_02](https://freesound.org/people/ikbenraar/sounds/415275/) | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Lamborghini SVJ | Two recordings of one run, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
 | Lamborghini SVJ, idle and below 2,500 rpm | Two more recordings supplied by the project owner, one at idle and one revving at a standstill; built by `tools/build_svj_idle.py` | | not stated |
+| Lamborghini SVJ, 3,000 rpm and up | Measured from two dyno pulls in [Lambo V12 makes 90 NA AWHP](https://archive.org/details/youtube-7ScsSB4NHfk) (Fluid MotorUnion); built by `tools/build_svj_dyno.py` | archived YouTube video | none stated: for private play among friends only |
 | Exhaust pops, M4 and Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Exhaust bangs, SVJ (`svj-*.wav`) | Pieces of the revving recording above, as they are; built by `tools/build_backfires.py` | the player's own upload | not checked |
+| Exhaust bangs, SVJ (`svj-*.wav`) | Single bangs cut from [Aventador SVJ shoots flames](https://archive.org/details/youtube-JFLOLORL7f8) (Chindackenese) and [Gintani twin turbo Lamborghini Aventador SVJ revving](https://archive.org/details/youtube-4jUOczdq2YA) (502 Supercars); built by `tools/build_backfires.py` | archived YouTube videos | none stated: for private play among friends only |
+| Exhaust bangs, McLaren (`mclaren-*.wav`) | Cut from a clip of a 765LT supplied by the project owner; same tool | the player's own upload | not checked |
 | Low boom under the pops (`boom-*.wav`) | synthesised by `tools/build_backfires.py` | this project | |
 | McLaren 765LT | Two recordings, inside and outside the car, supplied by the project owner; built by `tools/build_765lt_sound.py`, which leaves the wind out | | not stated |
 | Jeep Trackhawk | Two recordings, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
@@ -56,3 +58,6 @@ semi's cab came from a fire truck), interiors were removed, and the trailer was 
 All from [OpenGameArt](https://opengameart.org), all [CC0](https://creativecommons.org/publicdomain/zero/1.0/), evened out in loudness by `tools/build_music.py`:
 We Drove All Night (Holizna), Midnight Drive (Pro Sensory), Space City (MrAmogus), Synth Wave (Hitctrl), Midnight Cruiser (Ragnar Random),
 Wednesday Night [Funk Fusion] (Pro Sensory), Funked Up (Joth), Down to Business (Zane Little Music), Rainy Forest and Cat Caffe (Snabisch), Since 2 A.M. (TAD), Chill Lofi (isaiah658).
+
+
+The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specimen/Michroma) (SIL Open Font License, `src/fonts/MICHROMA-LICENSE.txt`), after a drawing by the project owner.

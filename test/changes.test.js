@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { overrun } from '../src/overrun.js';
 import { CARS, fit as mod, STOCK } from '../src/cars.js';
-import { inTube } from '../src/camera.js';
+import { burn, scale } from '../src/gauge.js';
+import { boom, inTube } from '../src/camera.js';
 import { LOUDEST, tubeLoud } from '../src/music.js';
 import { Pane } from '../src/pane.js';
 import { carHull, hull } from '../src/shapes.js';
@@ -11,7 +12,7 @@ import { overlap, Traffic } from '../src/traffic.js';
 import { STEP, Vehicle } from '../src/vehicle.js';
 import { beside, carry, spill } from '../src/voice.js';
 import { packCar, readCar } from '../src/wire.js';
-import { World } from '../src/world.js';
+import { LANES, World } from '../src/world.js';
 
 const world = new World(), fit = (id, mods) => mod(CARS.find(c => c.id === id), mods), go = { steer: 0, throttle: 0, brake: 0, handbrake: false };
 const at = (x, z, name, hw, hl, yaw = 0) => ({ x, z, yaw, hw, hl, hull: hull(name) });
@@ -90,3 +91,19 @@ test('every car has its model, sound, outline and lamps', async () => { const { 
 
 test('settings saved before a car or part was added still work for it', async () => { const { DEFAULT_MODS, withDefaults } = await import('../src/cars.js'), old = { m4: { ...DEFAULT_MODS.m4, engine: 2 }, svj: { exhaust: true } }, now = withDefaults(old);
   for (const c of CARS) assert.ok(mod(c, now[c.id]).mass > 0, c.id); assert.equal(now.m4.engine, 2); assert.equal(withDefaults(undefined).mclaren.engine, 0); });
+
+test('turning the camera all the way round in a tunnel never swings the picture or leaves the tube', () => {
+  const world = new World(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), tubes = Array.from({ length: world.n }, (_, i) => i).filter(i => world.kind[i] === 1), out = { x: 0, y: 0, z: 0 }; let near = 99, checked = 0;
+  for (const i of tubes.filter((_, n) => n % 23 === 0)) for (const lane of [...LANES, -LANES[0], -LANES.at(-1)]) {
+    const c = world.spawn(i, lane), y = world.sample(c.x, c.z).h, at = { x: c.x, y: y + 1.25, z: c.z }; let last;
+    for (let a = 0; a < 6.4; a += .05) { boom(at, a, .22, 6.2, at, world, out); const p = { ...out }; inTube(p, at, world); assert.ok(Math.hypot(p.x - out.x, p.y - out.y, p.z - out.z) < .05, `outside at ${i} ${lane} ${a}`);
+      const yaw = Math.atan2(out.x - at.x, out.z - at.z); if (last !== undefined) assert.ok(Math.abs(wrap(yaw - last)) < .06, `swings at ${i} ${lane} ${a}`); last = yaw; near = Math.min(near, Math.hypot(out.x - at.x, out.y - at.y, out.z - at.z)); checked++; }
+  }
+  assert.ok(checked > 1000 && near > 1.9, `as near as ${near}`);
+});
+
+test('the dash numbers cover every limiter, and fuel lasts, runs down and never strands anyone', () => {
+  for (const [red, top] of [[7200, 8], [8700, 9], [6200, 7], [8250, 9], [8000, 8]]) assert.equal(scale(red), top);
+  const car = { throttle: 0, rpm: 900, spec: { redline: 8000 } }; let f = 1; for (let i = 0; i < 600; i++) f = burn(f, car, 1); assert.ok(f > .97, `idling used ${1 - f}`);
+  Object.assign(car, { throttle: 1, rpm: 8000 }); let least = 1, t = 0; for (; t < 3000 && f <= least; t++) { least = f; f = burn(f, car, 1); } assert.ok(t > 900 && least < .01 && f === 1);
+});

@@ -46,7 +46,7 @@ export class Effects {
       const dirt = !w.paved, on = w.grounded && (dirt ? car.vel.length() > 5 && w.slip > .5 : w.slide > .12);
       if (!on) { last[i] = null; return; }
       const strength = (dirt ? .25 : Math.min(.75, w.slide * .8)) * (1 - wet * .8);
-      if (Math.random() < dt * (dirt ? 25 : 70 * w.slide)) this.puff(w.contact, car.vel, dirt ? .22 : .3 * w.slide, dirt ? 1 : 0);
+      if (Math.random() < dt * (dirt ? 25 : 44 * w.slide)) this.puff(w.contact, car.vel, dirt ? .22 : .17 * w.slide, dirt ? 1 : 0);
       const L = last[i];
       if (L && L.c.distanceToSquared(w.contact) < .09) return;
       _a.copy(car.vel).setY(0); if (_a.lengthSq() < .5) _a.copy(car.fwd); _a.cross(w.normal).normalize().multiplyScalar(.12);

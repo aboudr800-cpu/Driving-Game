@@ -78,11 +78,12 @@ export class TrafficModel {
   shine(c, name, len, x, y, z, yaw, pitch, front, rear, back = 0, sunk = 0) {
     const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, spots = SPOTS[name], tilt = Math.sin(pitch), eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), rise = tilt * len / 2; if (d > 1400) return;
     const lamp = ([w, h, b], s, r, g, bl, size) => { const on = -b - back; this.glows.add(x + fx * on + rx * w * s, y + h - sunk + tilt * on, z + fz * on + rz * w * s, r, g, bl, size); };
+    const shone = ([w, h], end, power) => { for (const s of [-1, 1]) this.glints.push([x + fx * end + rx * w * s, y + h, z + fz * end + rz * w * s, power, d]); }; // each lamp has its own streak on a wet road
     if (front && on > .03) {
-      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62); if (d < 130) this.glints.push([x + fx * len * .5, y + spots.front[0][1], z + fz * len * .5, 1.5 * on, d]); }
+      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62); if (d < 130) shone(spots.front[0], len * .5, .8 * on); }
       if (d < 500) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); this.pool.setMatrixAt(this.pool.count++, _m); }
     }
-    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46); if (d < 130) this.glints.push([x - fx * len * .5, y + spots.rear[0][1], z - fz * len * .5, -red * 1.3, d]); }
+    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46); if (d < 130) shone(spots.rear[0], -len * .5, -red * .8); }
   }
 
   // k is how far the picture is between the last two physics steps.
