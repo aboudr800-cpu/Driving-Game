@@ -17,14 +17,19 @@ export const KINDS = {
 const NAMES = Object.keys(KINDS), PAINTS = [[0xf2f2ee, 26], [0x0c0d0f, 20], [0x55595e, 16], [0xa9adb1, 14], [0x15305f, 8], [0x7d1012, 7], [0x3a4a3c, 3], [0x6d5a43, 3], [0x2a5d8f, 3]];
 const LOADS = [[0xf2f2ee, 10], [0x1d4b8a, 2], [0x8d1a18, 2], [0x2b6b45, 1], [0xd0a21c, 1]];
 
+const PAINT_LIST = PAINTS.map(p => p[0]), LOAD_LIST = LOADS.map(p => p[0]);
+export const TABLES = { kinds: NAMES, paints: PAINT_LIST, loads: LOAD_LIST }; // so a friend's game can be told which with one small number
+
 export class Traffic {
   constructor(world, rnd = Math.random) {
     this.world = world; this.rnd = rnd; this.pace = 1; this.list = []; this.amount = 1; this.gap = world.length / world.n; this.length = world.length;
     this.at = 0; this.lat = LANES[1]; this.wait = 0; this.edges = {}; this.hit = 0; this.honks = [];
+    this.last = 0; this.spans = [{ mid: 0, half: SPAN }]; this.seats = []; this.led = false; this.reports = new Map(); // led: another player's computer runs the traffic and this one follows
   }
 
   pick(table) { let r = this.rnd() * table.reduce((s, x) => s + x[1], 0); for (const [v, w] of table) if ((r -= w) <= 0) return v; return table[0][0]; }
-  rel(s) { const L = this.length; return ((s - this.at + L * 1.5) % L + L) % L - L / 2; } // metres along the road from the player
+
+  far(d) { const L = this.length; return d > L / 2 ? d - L : d < -L / 2 ? d + L : d; } // the short way round the loop
 
   // A point on the road: s metres round the loop, lat metres right of the middle.
   spot(s, lat, out) {
@@ -34,12 +39,12 @@ export class Traffic {
   }
 
   add(side, lane, s, v) {
-    if (this.list.length >= MAX) return null;
+    if (this.list.length >= MAX * this.spans.reduce((n, p) => n + p.half / SPAN, 0)) return null;
     let kind = this.pick(NAMES.map(n => [n, KINDS[n].slow && lane === 0 ? 0 : KINDS[n].share * (KINDS[n].slow ? lane === 2 ? 2.2 : .5 : 1)])); const k = KINDS[kind];
     const want = Math.min(WANT[lane] + (this.rnd() - .5) * 5, k.heavy ? 27 : k.slow ? 29.5 : 99), c = {
       kind, ...k, side, lane, lat: LANES[lane], from: LANES[lane], move: 1, s: ((s % this.length) + this.length) % this.length, v: v ?? want, want, acc: 0, brake: 0, signal: 0, wait: this.rnd() * 3, think: this.rnd(),
       paint: this.pick(k.heavy ? [...PAINTS.slice(0, 1), [0x7d1012, 14], [0x15305f, 14], [0x0c0d0f, 8]] : kind === 'van' ? [[0xf2f2ee, 6], [0xa9adb1, 1], [0x15305f, 1]] : PAINTS), load: this.pick(LOADS), roll: 0, loose: null, stuck: 0, honk: 0, drift: this.rnd() * 6,
-      x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0,
+      x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, id: this.last = this.last % 65535 + 1,
     };
     this.pose(c); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); return c;
   }
@@ -50,9 +55,9 @@ export class Traffic {
 
   // Vehicles on the same side ahead of (dir 1) or behind (dir -1) a stretch of lane. Returns the closest one's gap and speed.
   next(c, lat, dir, width = c.width) {
-    let best = 1e9, who = null; const at = this.rel(c.s) * c.side;
+    let best = 1e9, who = null; 
     for (const o of this.near[c.side > 0 ? 1 : 0]) {
-      if (o === c) continue; const d = (o.f - at) * dir; if (d <= -1 || d > 180) continue;
+      if (o === c) continue; const d = this.far(o.s - c.s) * c.side * dir; if (d <= -1 || d > 180) continue;
       if (Math.abs(o.lat - lat) > (o.width + width) / 2 + .25 && !(o.move < 1 && Math.abs(LANES[o.lane] - lat) < 1.6)) continue;
       const gap = d - (o.length + c.length) / 2; if (gap < best) { best = gap; who = o; }
     }
@@ -88,26 +93,60 @@ export class Traffic {
     if (c.stuck > 2.5 && (c.honk -= THINK) <= 0) { c.honk = 4 + this.rnd() * 8; this.honks.push(c); }
   }
 
-  // One physics step. `car` is the player's Vehicle.
-  step(dt, car) {
+  // One physics step. `car` is the player's Vehicle; `others` are friends' cars, which drivers see and make room for as well.
+  step(dt, car, others = []) {
     const q = this.world.road(car.pos.x, car.pos.z, _q);
     if (q.lat < Infinity) { this.at = (q.i + q.t) * this.gap; this.lat = q.lat; }
-    this.hit = 0; const side = this.lat < 0 ? -1 : 1;
-    if ((this.wait -= dt) <= 0) {
+    this.hit = 0; this.silence = (this.silence ?? 0) + dt;
+    if (!this.led && (this.wait -= dt) <= 0) {
       this.wait += THINK; if (this.wait < -THINK) this.wait = 0;
-      this.near = [[], []]; for (const c of this.list) { c.f = this.rel(c.s) * c.side; this.near[c.side > 0 ? 1 : 0].push(c); }
-      if (Math.abs(this.lat) < RAIL) { // everyone can see the player
-        const v = (car.vel.x * q.dx + car.vel.z * q.dz) * side, f = car.fwd, turn = Math.abs(f.x * q.dz - f.z * q.dx); this.near[side > 0 ? 1 : 0].push({ player: true, f: 0, lat: Math.abs(this.lat), v: Math.max(0, v), move: 1, length: car.spec.length * (1 - turn) + car.spec.width * turn, width: car.spec.width * (1 - turn) + car.spec.length * turn });
-      }
+      this.near = [[], []]; for (const c of this.list) this.near[c.side > 0 ? 1 : 0].push(c);
+      this.seats = [this.seat(car, { s: this.at, lat: this.lat })]; for (const o of others) if (o.heard && o.spec) this.seats.push(this.seat(o)); this.seats = this.seats.filter(Boolean);
+      for (const p of this.seats) if (Math.abs(p.at) < RAIL) this.near[p.side > 0 ? 1 : 0].push(p); // everyone can see the players
       for (const c of this.list) if (!c.loose) this.think(c);
       this.populate();
     }
     for (const c of this.list) {
       c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; c.pd = c.roll;
-      if (c.loose) this.slide(c, dt); else this.cruise(c, dt);
+      if (c.loose) this.slide(c, dt); else this.cruise(c, dt); if (this.led) this.settle(c, dt);
     }
     this.contacts(car); return this.hit;
   }
+
+  // A player as other drivers see one.
+  seat(car, known) {
+    const q = this.world.road(car.pos.x, car.pos.z, _w); if (q.lat === Infinity) return known ? { player: true, s: known.s, at: known.lat, lat: 1e3, side: known.lat < 0 ? -1 : 1, v: 0, move: 1, length: 1, width: 1 } : null;
+    const side = q.lat < 0 ? -1 : 1, v = (car.vel.x * q.dx + car.vel.z * q.dz) * side, f = car.fwd, turn = Math.abs(f.x * q.dz - f.z * q.dx), { length, width } = car.spec;
+    return { player: true, s: (q.i + q.t) * this.gap, at: q.lat, lat: Math.abs(q.lat), side, v: Math.max(0, v), move: 1, length: length * (1 - turn) + width * turn, width: width * (1 - turn) + length * turn };
+  }
+
+  // Following another computer's traffic: `news` is what it said, `age` seconds ago.
+  hear(news, age) {
+    this.byId ??= new Map(); this.silence = 0; const known = this.byId; if (known.list !== this.list) { known.clear(); for (const c of this.list) known.set(c.id, c); known.list = this.list; } age = clamp(age, 0, .4);
+    for (const n of news.list) {
+      let c = known.get(n.id); const k = KINDS[n.kind], v = Math.max(0, n.v + n.acc * age), s = n.s + (n.v + v) / 2 * age * n.side; if (n.honk && c && !c.heard) this.honks.push(c);
+      if (c && c.kind !== n.kind) { this.list.splice(this.list.indexOf(c), 1); c = null; }
+      if (!c) { c = { ...k, ...n, loose: null, want: Math.max(n.v, 26), wait: 3, think: 0, roll: 0, stuck: 0, honk: 0, drift: n.id % 6, x: 0, y: 0, z: 0, yaw: 0, fs: 0, fl: 0, fx: 0, fz: 0, fy: 0, mine: 0, s: ((s % this.length) + this.length) % this.length }; this.pose(c); if (n.loose) this.let(c, n.loose, age); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); known.set(c.id, c); }
+      c.heard = n.honk; c.old = 0; if (c.mine > 0) continue; // we just hit it: our own picture is the newer one
+      Object.assign(c, { signal: n.signal, hazard: n.hazard, v, acc: n.acc, lane: n.lane, from: n.from });
+      if (n.loose) { const { x, z, yaw } = c; this.let(c, n.loose, age); const ex = x - c.x, ez = z - c.z; if (ex * ex + ez * ez < 400) { c.fx = c.x - x; c.fz = c.z - z; c.fy = wrap(c.yaw - yaw); c.x = x; c.z = z; c.yaw = yaw; } continue; }
+      if (c.loose) { const q = this.world.road(c.x, c.z, _w); if (Math.abs(q.lat) < Infinity) { c.s = (q.i + q.t) * this.gap; c.lat = Math.abs(q.lat); } c.loose = null; c.fx = c.fz = c.fy = 0; }
+      const e = this.far(s - c.s); if (Math.abs(e) > 25) { c.s = s; c.fs = 0; } else c.fs = e; c.move = n.move < 1 ? Math.min(1, n.move + age / (c.heavy ? 5.5 : 3.6)) : 1; c.fl = n.move < 1 ? 0 : clamp(n.lat - c.lat, -9, 9);
+    }
+  }
+  let(c, m, age) { c.x = m.x + m.vx * age; c.z = m.z + m.vz * age; c.yaw = m.yaw + m.w * age; c.loose = { vx: m.vx, vz: m.vz, w: m.w, t: c.loose?.t ?? .3 }; c.fs = c.fl = 0; }
+  // Glide to where the other computer says it is, and forget vehicles it no longer mentions.
+  settle(c, dt) {
+    const k = Math.min(1, dt * 7); if (c.loose) { const a = c.fx * k, b = c.fz * k, y = c.fy * k; c.x += a; c.z += b; c.yaw += y; c.fx -= a; c.fz -= b; c.fy -= y; } else { const a = c.fs * k, b = c.fl * k; c.s = (c.s + a + this.length) % this.length; c.lat += b; c.fs -= a; c.fl -= b; }
+    c.mine = Math.max(0, c.mine - dt); if (this.silence < .6 && (c.old += dt) > 1.5) this.gone = true; // when the host goes silent everyone just drives on
+  }
+  tidy() { if (!this.gone) return; this.gone = false; this.list = this.list.filter(c => !(c.old > 1.5)); }
+  // Take over from a host who left, or hand over to one.
+  lead(on) { if (this.led === !on) return; this.led = !on; this.reports.clear(); this.edges = {}; if (on) { this.last = this.list.reduce((m, c) => Math.max(m, c.id), this.last); for (const c of this.list) c.fs = c.fl = c.fx = c.fz = c.fy = 0; } else this.list = []; }
+  // The vehicles one friend can see.
+  around(x, z, r = SPAN + FADE) { return this.list.filter(c => (c.x - x) ** 2 + (c.z - z) ** 2 < r * r); }
+  // A friend's car hit one of ours.
+  struck({ id, jx, jz, ox, oz }) { const c = this.list.find(o => o.id === id); if (!c || ![jx, jz, ox, oz].every(Number.isFinite)) return; const top = c.mass * 60, l = Math.hypot(jx, jz), k = l > top ? top / l : 1, h = c.length; this.shove(c, motion(c), jx * k, jz * k, clamp(ox, -h, h), clamp(oz, -h, h), inertia(c)); }
 
   cruise(c, dt) {
     c.brake += ((c.acc < -.9 || c.v < .3 ? 1 : 0) - c.brake) * Math.min(1, dt * 12);
@@ -115,8 +154,8 @@ export class Traffic {
     const was = c.lat; let slip = 0;
     if (c.move < 1) {
       c.move = Math.min(1, c.move + dt / (c.heavy ? 5.5 : 3.6) * Math.min(1, c.v / 6)); const t = Math.max(0, c.move), e = t * t * t * (t * (t * 6 - 15) + 10);
-      c.lat = c.from + (LANES[c.lane] - c.from) * e; if (c.move >= 1) c.signal = 0;
-    } else c.lat += (LANES[c.lane] + Math.sin(c.roll * .012 + c.drift) * .13 - c.lat) * dt * .5; // nobody holds a perfectly straight line
+      const to = c.from + (LANES[c.lane] - c.from) * e; c.lat = this.led ? c.lat + clamp((to - c.lat) * dt * 9, -3 * dt, 3 * dt) : to; if (c.move >= 1) c.signal = 0; // following another computer: ease in, in case we heard of it late
+    } else if (!this.led) c.lat += (LANES[c.lane] + Math.sin(c.roll * .012 + c.drift) * .13 - c.lat) * dt * .5; // nobody holds a perfectly straight line
     if (c.v > .5) slip = Math.atan2(c.lat - was, c.v * dt);
     c.slip = (c.slip ?? 0) + (clamp(slip, -.12, .12) - (c.slip ?? 0)) * Math.min(1, dt * 6); this.pose(c);
   }
@@ -164,6 +203,7 @@ export class Traffic {
     let tx = vx - into * h.nx, tz = vz - into * h.nz; const l = Math.hypot(tx, tz), F = l > .01 ? Math.min(.22 * J, l * .3 / inv) / l : 0; tx = -tx * F - h.nx * J; tz = -tz * F - h.nz * J; // what the player's car feels
     car.vel.x += tx / M; car.vel.z += tz / M; car.ang.y += (az * tx - ax * tz) / IY; car.hit = Math.max(car.hit, into); this.hit = Math.max(this.hit, into);
     this.shove(c, m, -tx, -tz, bx, bz, I);
+    if (this.led) { c.mine = .45; const r = this.reports.get(c.id); if (r) { r.jx -= tx; r.jz -= tz; } else this.reports.set(c.id, { id: c.id, jx: -tx, jz: -tz, ox: bx, oz: bz }); }
   }
 
   knock(a, b, h) {
@@ -178,21 +218,33 @@ export class Traffic {
     if (!c.loose) { c.move = 1; c.signal = 0; } c.loose = m; if (Math.hypot(jx, jz) / c.mass > .4) m.t = 0;
   }
 
-  // Keeps every lane near the player filled to the chosen amount, adding and removing vehicles out of sight.
+  // The stretches of road that need traffic: one around each player, joined where they meet.
+  stretches() {
+    const L = this.length, c = this.seats.map(p => p.s).sort((a, b) => a - b); if (!c.length) return [{ mid: this.at, half: SPAN }];
+    const runs = [[c[0], c[0]]]; for (const s of c.slice(1)) { const r = runs.at(-1); if (s - r[1] < 2 * SPAN) r[1] = s; else runs.push([s, s]); }
+    if (runs.length > 1 && runs[0][0] + L - runs.at(-1)[1] < 2 * SPAN) { const f = runs.shift(); runs.at(-1)[1] = f[1] + L; }
+    return runs.map(([a, b]) => ({ mid: (a + b) / 2, half: (b - a) / 2 + SPAN }));
+  }
+
+  // Keeps every lane near the players filled to the chosen amount, adding and removing vehicles out of sight.
   populate() {
-    this.list = this.list.filter(c => { const d = Math.abs(this.rel(c.s)); return d < SPAN + FADE && !(c.hazard && d > 160); });
-    const every = 88 / Math.max(this.amount, .01); if (this.amount <= 0) { this.list = this.list.filter(c => Math.abs(this.rel(c.s)) < 260); return; }
+    const spans = this.spans = this.stretches(); if (this.amount <= 0) { this.list = this.list.filter(c => this.seats.some(p => Math.abs(this.far(c.s - p.s)) < 260)); return; }
+    this.list = this.list.filter(c => spans.some(p => { const d = Math.abs(this.far(c.s - p.mid)); return d < p.half + FADE; }) && !(c.hazard && this.seats.every(p => Math.abs(this.far(c.s - p.s)) > 160)));
+    const every = 88 / Math.max(this.amount, .01); spans.forEach((p, i) => this.fill(p, i, every));
+  }
+  fill({ mid, half }, n, every) {
+    const rel = s => this.far(((s - mid) % this.length + this.length) % this.length), clear = (side, r) => !this.seats.some(p => p.side === side && Math.abs(this.far(p.s - mid) - r) < 55);
     for (const side of [1, -1]) for (let lane = 0; lane < 3; lane++) {
-      let lo = 1e9, hi = -1e9; for (const c of this.list) if (c.side === side && (c.lane === lane || Math.abs(c.lat - LANES[lane]) < 2.4)) { const r = this.rel(c.s); lo = Math.min(lo, r - c.length / 2); hi = Math.max(hi, r + c.length / 2); }
-      const key = lane + side, e = this.edges[key] ??= [this.space(every), this.space(every)];
-      if (hi < lo) { // an empty lane: fill it from one end to the other, leaving room around the player
-        for (let r = -SPAN + this.space(every) * this.rnd(); r < SPAN; r += this.space(every) + 12) if (Math.abs(r) > 55 || side !== (this.lat < 0 ? -1 : 1)) this.add(side, lane, this.at + r); continue;
+      let lo = 1e9, hi = -1e9; for (const c of this.list) if (c.side === side && (c.lane === lane || Math.abs(c.lat - LANES[lane]) < 2.4)) { const r = rel(c.s); if (Math.abs(r) > half + FADE) continue; lo = Math.min(lo, r - c.length / 2); hi = Math.max(hi, r + c.length / 2); }
+      const e = this.edges[`${n}/${lane + side * 4}`] ??= [this.space(every), this.space(every)];
+      if (hi < lo) { // an empty lane: fill it from one end to the other, leaving room around the players
+        for (let r = -half + this.space(every) * this.rnd(); r < half; r += this.space(every) + 12) if (clear(side, r)) this.add(side, lane, mid + r); continue;
       }
-      while (hi + e[1] < SPAN) { const c = this.add(side, lane, this.at + hi + e[1] + 11); if (!c) break; this.match(c); hi += e[1] + 11 + c.length / 2; e[1] = this.space(every); }
-      while (lo - e[0] > -SPAN) { const c = this.add(side, lane, this.at + lo - e[0] - 11); if (!c) break; this.match(c); lo -= e[0] + 11 + c.length / 2; e[0] = this.space(every); }
+      while (hi + e[1] < half) { const r = hi + e[1] + 11; if (clear(side, r)) { const c = this.add(side, lane, mid + r); if (!c) break; this.match(c); hi += e[1] + 11 + c.length / 2; } else hi += e[1] + 14; e[1] = this.space(every); }
+      while (lo - e[0] > -half) { const r = lo - e[0] - 11; if (clear(side, r)) { const c = this.add(side, lane, mid + r); if (!c) break; this.match(c); lo -= e[0] + 11 + c.length / 2; } else lo -= e[0] + 14; e[0] = this.space(every); }
     }
   }
-  match(c) { for (const o of this.list) if (o !== c && o.side === c.side && Math.abs(this.rel(o.s) - this.rel(c.s)) < 90 && o.lane === c.lane) c.v = Math.min(c.v, o.v + 2); }
+  match(c) { for (const o of this.list) if (o !== c && o.side === c.side && Math.abs(this.far(o.s - c.s)) < 90 && o.lane === c.lane) c.v = Math.min(c.v, o.v + 2); }
   space(mean) { return Math.max(14, -Math.log(1 - this.rnd() * .95) * (mean - 14)); } // bunches and gaps, like real traffic
 }
 
@@ -213,4 +265,4 @@ export function overlap(a, b) {
   if (!n) { x = (a.x + b.x) / 2; z = (a.z + b.z) / 2; n = 1; }
   return { depth, nx, nz, x: x / n, z: z / n };
 }
-const _p = {}, _q = {}, _r = {}, _s = {};
+const _p = {}, _q = {}, _r = {}, _s = {}, _w = {};

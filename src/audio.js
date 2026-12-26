@@ -69,56 +69,40 @@ export class Sound {
   setCar(spec) {
     this.spec = spec;
     if (!this.ctx) return;
-    this.engine?.forEach(e => { e.src.stop(); e.out.disconnect(); });
-    const at = this.ctx.currentTime + .02; // all together: the loops stay in step, so blends never beat against each other
     this.pops ??= POPS.map(p => readWav(this.ctx, p));
-    this.heat = 0; this.slow = 0; this.wait = 0; this.tick = 0; this.lastV = undefined; this.seed = 7;
-    const c = this.ctx, loops = MEASURED[spec.id]
-      ? jobs(spec.id).map(j => { const { data, rpm } = j.make(), buffer = c.createBuffer(1, SIZE, RATE); buffer.copyToChannel(data, 0); return { buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine }; })
-      : LOOPS.filter(l => l.car === spec.id).map(l => { const buffer = readWav(c, l.data); return { buffer, ref: l.cycles * 120 / buffer.duration, off: l.off }; });
-    this.engine = loops.map(({ buffer, ref, off, inside, loud, whine }) => {
-      const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
-      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
-      src.connect(tone).connect(out).connect(this.taste[inside ? 1 : 0].low); src.start(at);
-      return { src, tone, out, off, ref, inside, loud, whine };
-    });
+    this.engine?.stop(); this.engine = new Engine(this, spec, this.taste[0].low, this.taste[1].low, this.cabin);
   }
 
   update(car, inside, volume, covered = 0) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k);
-    const { rpm, throttle, spec } = car, r = rpm / spec.redline, v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1);
-    this.at = t;
+    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views;
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 : 18000, .1);
-    set(this.echo.gain, covered * (inside ? .3 : .55), .12);
-    const push = Math.max(throttle, (car.blip ?? 0) * .7);
-    this.load = (this.load ?? 0) + (push - (this.load ?? 0)) * (1 - Math.exp(-dt / (push > (this.load ?? 0) ? .045 : .11)));
-    // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
-    const views = this.engine.some(e => e.inside), blow = [0, 0, 0];
-    for (const seat of views ? [false, true] : [undefined]) for (const off of [false, true]) {
-      const heard = !views || seat === inside ? 1 : 0, set1 = this.engine.filter(e => e.off === off && (!views || e.inside === seat)), hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
-      const x = top === low ? 1 : clamp(Math.log(rpm / set1[low].ref) / Math.log(set1[top].ref / set1[low].ref)), on = clamp(this.load * 2.2);
-      set1.forEach((e, i) => {
-        const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on) * heard;
-        set(e.src.playbackRate, rpm / e.ref, .018);
-        // Loudness follows the recording where it was measured, else a rule of thumb.
-        const g = w * 2.1 * (e.loud ? e.loud * (off ? 1 : .65 + .45 * this.load) : (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r)) * spec.sound.loud; set(e.out.gain, g);
-        e.whine?.forEach((d, k) => { blow[k] += g * .2 * 10 ** (Math.min(d, -7) / 20); });
-        set(e.tone.frequency, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
-      });
-    }
-    this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, blow[k], .03); });
-    // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
-    for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) if (spec.sound.pops) this.overrun(car, r, v, t);
-    set(this.intake.g.gain, views ? 0 : .04 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
+    set(this.echo.gain, covered * (inside ? .3 : .55), .12); this.engine.update(car, inside); const load = this.engine.load;
+    this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, this.engine.blow[k], .03); });
+    set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, 900 + rpm * .8);
-    set(this.whine.g.gain, views ? 0 : spec.sound.whistle * this.load * r * r * .03, .08);
+    set(this.whine.g.gain, views ? 0 : spec.sound.whistle * load * r * r * .03, .08);
     set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5)); set(this.wind.f.frequency, 350 + v * 9);
     set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) * (1 + covered * .9) : 0);
     const slide = car.slideSound, off = car.wheels.some(x => x.grounded && !x.paved);
     set(this.skid.g.gain, slide * .5, .05); set(this.skid2.g.gain, slide * slide * .28, .05);
     set(this.skid.f.frequency, 760 + Math.min(420, v * 9) + Math.sin(t * 23) * 25);
     set(this.dirt.g.gain, off ? Math.min(.6, v * .03) : 0);
+  }
+
+  // Friends' cars: their engines, exhausts and tyres, from where they are. `list` holds { id, car, x, z, d } as seen from the ear.
+  friends(list, right, dt, covered) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, set = (p, v, k = .05) => p.setTargetAtTime(v, t, k); this.far ??= new Map();
+    for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
+    for (const o of list) {
+      let f = this.far.get(o.id); if (!f) {
+        if (o.d > 300 || !o.car.spec) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.cabin);
+        squeal.buffer = this.noise; squeal.loop = true; band.type = 'bandpass'; band.frequency.value = 980; band.Q.value = 7; skid.gain.value = 0; squeal.connect(band).connect(skid).connect(dull); squeal.start(0, Math.random() * 2); const blower = MEASURED[o.car.spec.id]?.outside.loops.some(l => l.whine) ? [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(dull); osc.start(); return { h, osc, g }; }) : [];
+        f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull) }; this.far.set(o.id, f);
+      }
+      if (dt > 0) f.pull += (clamp((f.d - o.d) / dt, -110, 110) - f.pull) * Math.min(1, dt * 7); f.d = o.d;
+      f.engine.update(o.car, false, clamp(340 / (340 - f.pull), .75, 1.45)); f.blower.forEach((b, k) => { set(b.osc.frequency, o.car.rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, f.engine.blow[k]); }); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.05 / (1 + (Math.max(0, o.d - 2) / 11) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
+    }
   }
 
   // Rain on the road or drumming on the roof, wind, and thunder rolling in from `strikes` metres away.
@@ -133,14 +117,14 @@ export class Sound {
   }
 
   // The closest few vehicles: tyres and engine, louder and brighter with speed, bending in pitch as they pass. And horns.
-  traffic(traffic, camera, dt, covered, inside) {
+  traffic(traffic, camera, dt, covered, inside, friends = []) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, e = camera.matrixWorld.elements, ear = camera.position;
     this.passing ??= Array.from({ length: 6 }, () => {
       const mk = (type, f) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; s.connect(b).connect(g); s.start(0, Math.random() * 2); return { s, b, g }; };
       const tyre = mk('bandpass', 900), low = mk('lowpass', 160), o = c.createOscillator(), og = c.createGain(), pan = c.createStereoPanner(), out = c.createGain(); tyre.b.Q.value = .5; o.type = 'sawtooth'; o.frequency.value = 60; const of = c.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 320;
       o.connect(of).connect(og).connect(out); tyre.g.connect(out); low.g.connect(out); out.gain.value = 0; out.connect(pan).connect(this.cabin); o.start(); return { tyre, low, o, og, pan, out, who: null, d: 0 };
     });
-    const near = traffic.list.map(v => { const x = v.x - ear.x, z = v.z - ear.z; return { v, x, z, d: Math.max(1.5, Math.hypot(x, z, v.y + 1 - ear.y) - v.length * .3) }; }).filter(a => a.d < 110).sort((a, b) => a.d - b.d).slice(0, 6);
+    const near = [...traffic.list, ...friends].map(v => { const x = v.x - ear.x, z = v.z - ear.z; return { v, x, z, d: Math.max(1.5, Math.hypot(x, z, v.y + 1 - ear.y) - v.length * .3) }; }).filter(a => a.d < 110).sort((a, b) => a.d - b.d).slice(0, 6);
     for (const p of this.passing) if (!near.some(a => a.v === p.who)) { p.who = null; p.out.gain.setTargetAtTime(0, t, .06); }
     for (const a of near) {
       let p = this.passing.find(q => q.who === a.v); if (!p) { p = this.passing.find(q => !q.who); if (!p) continue; p.who = a.v; p.d = a.d; p.pull = 0; }
@@ -155,6 +139,64 @@ export class Sound {
       const loud = .16 / (1 + d / 14); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + .015); g.gain.setValueAtTime(loud, t + long); g.gain.linearRampToValueAtTime(0, t + long + .05);
       for (const q of h.heavy ? [150, 188, 224] : [408 + (h.drift % 1) * 30, 508 + (h.drift % 1) * 38]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(f); o.start(t); o.stop(t + long + .08); } f.connect(g).connect(this.cabin);
     }
+  }
+
+  // One stroke of the wipers, heard inside: a soft rub, drier and squeakier on dry glass, and a small thump where it turns round.
+  wipe(water, length) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, long = length / 2, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = .9;
+    f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(620, t + long / 2); f.frequency.linearRampToValueAtTime(360, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.03 + .02 * (1 - water), t + long / 2); g.gain.linearRampToValueAtTime(0, t + long);
+    s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * .5); s.stop(t + long + .05);
+    const o = c.createOscillator(), b = c.createGain(); o.frequency.value = 74; b.gain.setValueAtTime(0, t); b.gain.linearRampToValueAtTime(.06, t + .012); b.gain.exponentialRampToValueAtTime(.0005, t + .1); o.connect(b).connect(this.master); o.start(t); o.stop(t + .12);
+  }
+
+  hit(force) {
+    if (!this.ctx) return;
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    s.buffer = this.noise; f.type = 'lowpass'; f.frequency.value = 260 + force * 90;
+    g.gain.setValueAtTime(clamp(force / 9) * 1.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .35);
+    s.connect(f).connect(g).connect(this.cabin); s.start(t, Math.random() * 2, .4);
+  }
+  pause() { this.ctx?.suspend(); }
+}
+
+// One car's engine and exhaust. `outside` and `seat` are where the two kinds of loops play, `pipes` where the pops do. Friends' cars have no seat.
+class Engine {
+  constructor(sound, spec, outside, seat, pipes) {
+    Object.assign(this, { sound, spec, pipes, heat: 0, slow: 0, wait: 0, tick: 0, seed: 7, load: 0, blow: [0, 0, 0] });
+    const c = this.ctx = sound.ctx, at = c.currentTime + .02, loops = MEASURED[spec.id] // all together: the loops stay in step, so blends never beat against each other
+      ? jobs(spec.id).filter(j => seat || !j.inside).map(j => { const { data, rpm } = j.make(); if (!j.buffer) { j.buffer = c.createBuffer(1, SIZE, RATE); j.buffer.copyToChannel(data, 0); } return { buffer: j.buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine }; })
+      : LOOPS.filter(l => l.car === spec.id).map(l => { const buffer = l.buffer ??= readWav(c, l.data); return { buffer, ref: l.cycles * 120 / buffer.duration, off: l.off }; });
+    this.views = loops.some(e => e.inside !== undefined);
+    this.loops = loops.map(({ buffer, ref, off, inside, loud, whine }) => {
+      const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
+      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
+      src.connect(tone).connect(out).connect(inside ? seat : outside); src.start(at);
+      return { src, tone, out, off, ref, inside, loud, whine };
+    });
+  }
+  stop() { for (const e of this.loops) { e.src.stop(); e.out.disconnect(); } }
+
+  // `bend` is the change in pitch as it comes or goes.
+  update(car, inside, bend = 1) {
+    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, throttle } = car, { spec, views } = this, r = rpm / spec.redline, v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1); this.at = t;
+    const push = Math.max(throttle, (car.blip ?? 0) * .7);
+    this.load += (push - this.load) * (1 - Math.exp(-dt / (push > this.load ? .045 : .11)));
+    // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
+    const blow = this.blow = [0, 0, 0];
+    for (const seat of views ? [false, true] : [undefined]) for (const off of [false, true]) {
+      const heard = !views || seat === inside ? 1 : 0, set1 = this.loops.filter(e => e.off === off && (!views || e.inside === seat)); if (!set1.length) continue; const hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
+      const x = top === low ? 1 : clamp(Math.log(rpm / set1[low].ref) / Math.log(set1[top].ref / set1[low].ref)), on = clamp(this.load * 2.2);
+      set1.forEach((e, i) => {
+        const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on) * heard;
+        set(e.src.playbackRate, rpm / e.ref * bend, .018);
+        // Loudness follows the recording where it was measured, else a rule of thumb.
+        const g = w * 2.1 * (e.loud ? e.loud * (off ? 1 : .65 + .45 * this.load) : (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r)) * spec.sound.loud; set(e.out.gain, g);
+        e.whine?.forEach((d, k) => { blow[k] += g * .2 * 10 ** (Math.min(d, -7) / 20); });
+        set(e.tone.frequency, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
+      });
+    }
+    // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
+    for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) if (spec.sound.pops) this.overrun(car, r, v, t);
   }
 
   random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -180,27 +222,10 @@ export class Sound {
 
   // One recorded backfire, pitched for the car's pipes.
   pop(at, level) {
-    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), id = this.spec.id;
-    let i = Math.floor(this.random() * this.pops.length); if (i === this.lastPop) i = (i + 1) % this.pops.length; this.lastPop = i;
-    s.buffer = this.pops[i]; s.playbackRate.value = (id === 'svj' ? 1.08 : id === 'trackhawk' ? .74 : .9) * (.92 + this.random() * .16);
+    const { pops } = this.sound, c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), id = this.spec.id;
+    let i = Math.floor(this.random() * pops.length); if (i === this.lastPop) i = (i + 1) % pops.length; this.lastPop = i;
+    s.buffer = pops[i]; s.playbackRate.value = (id === 'svj' ? 1.08 : id === 'trackhawk' ? .74 : .9) * (.92 + this.random() * .16);
     f.type = 'lowpass'; f.frequency.value = 1100 + level * 9000; g.gain.value = level * .9; // quiet pops are duller
-    s.connect(f).connect(g).connect(this.cabin); s.start(Math.max(at, c.currentTime));
+    s.connect(f).connect(g).connect(this.pipes); s.start(Math.max(at, c.currentTime));
   }
-
-  // One stroke of the wipers, heard inside: a soft rub, drier and squeakier on dry glass, and a small thump where it turns round.
-  wipe(water, length) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, long = length / 2, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = .9;
-    f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(620, t + long / 2); f.frequency.linearRampToValueAtTime(360, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.03 + .02 * (1 - water), t + long / 2); g.gain.linearRampToValueAtTime(0, t + long);
-    s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * .5); s.stop(t + long + .05);
-    const o = c.createOscillator(), b = c.createGain(); o.frequency.value = 74; b.gain.setValueAtTime(0, t); b.gain.linearRampToValueAtTime(.06, t + .012); b.gain.exponentialRampToValueAtTime(.0005, t + .1); o.connect(b).connect(this.master); o.start(t); o.stop(t + .12);
-  }
-
-  hit(force) {
-    if (!this.ctx) return;
-    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
-    s.buffer = this.noise; f.type = 'lowpass'; f.frequency.value = 260 + force * 90;
-    g.gain.setValueAtTime(clamp(force / 9) * 1.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .35);
-    s.connect(f).connect(g).connect(this.cabin); s.start(t, Math.random() * 2, .4);
-  }
-  pause() { this.ctx?.suspend(); }
 }

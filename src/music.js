@@ -58,8 +58,8 @@ export class Music {
   get length() { return this.source === 'youtube' ? this.tube.length : Number.isFinite(this.el.duration) ? this.el.duration : 0; }
 
   // Joins the car's sound system, once that exists.
-  connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter).connect(sound.master); this.level(); }
-  level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25, this.out.context.currentTime, .03); this.tube?.volume(this.volume * this.car); }
+  connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = this.raw = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter).connect(sound.master); this.level(); }
+  level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25 * (this.duck ?? 1), this.out.context.currentTime, .03); this.tube?.volume(this.volume * this.car); }
   setVolume(v) { this.volume = Math.round(clamp(v) * 20) / 20; this.level(); this.save(); }
 
   async play(source, index) {

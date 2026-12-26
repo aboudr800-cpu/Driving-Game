@@ -1,12 +1,13 @@
 // Draws the traffic: every vehicle of one kind is drawn at once, with its own paint, turning wheels and lights.
 import * as T from 'three';
 import FILE from './scenery/traffic.bin?inline';
+import { bytes } from './bytes.js';
 import { lit } from './lights.js';
 import { STEP } from './vehicle.js';
 
-const MAX = 150, COUPLING = 9.9; // metres between the middle of a semi's cab and the middle of its trailer
+const MAX = 150, SEEN = 950, COUPLING = 9.9; // metres between the middle of a semi's cab and the middle of its trailer
 export async function loadTraffic() {
-  const packed = Uint8Array.from(atob(FILE.slice(FILE.indexOf(',') + 1)), c => c.charCodeAt(0)), buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const packed = await bytes(FILE), buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n, S = head.size, px = new Uint8Array(S * S * 4 * head.images.length), cv = document.createElement('canvas').getContext('webgl2');
   // Read the pictures through a scratch GPU texture: an ordinary canvas would throw away colour where the mask is zero.
   const fb = cv.createFramebuffer(); cv.bindFramebuffer(cv.FRAMEBUFFER, fb); cv.pixelStorei(cv.UNPACK_COLORSPACE_CONVERSION_WEBGL, cv.NONE);
@@ -80,9 +81,10 @@ export class TrafficModel {
   }
 
   // k is how far the picture is between the last two physics steps.
-  update(traffic, k, dt) {
+  update(traffic, k, dt, friends = []) {
     this.time.value += dt; for (const m of Object.values(this.kinds)) m.count = 0; this.shade.count = this.pool.count = 0; this.glints.length = 0;
     for (const c of traffic.list) {
+      if ((c.x - this.eye.x) ** 2 + (c.z - this.eye.z) ** 2 > SEEN * SEEN) continue; // near another player, far from us
       const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k, yaw = c.pyaw + Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * k, q = traffic.world.road(x, z, _q); if (!(Math.abs(q.lat) < 40)) continue;
       const w = traffic.world, slope = (w.pts[(q.i + 1) % w.n].y - w.pts[q.i].y) / traffic.gap, along = -Math.sin(yaw) * q.dx - Math.cos(yaw) * q.dz, y = q.y + q.lat * q.bank, dist = c.roll - c.v * STEP * (1 - k);
       c.dive = (c.dive ?? 0) + ((c.loose ? -c.brake * 4 : c.acc) - (c.dive ?? 0)) * Math.min(1, dt * 5); const pitch = Math.atan(slope * along) + (c.heavy ? 0 : clamp(c.dive * .0045, -.03, .012)), roll = Math.atan(q.bank * along);
@@ -91,6 +93,11 @@ export class TrafficModel {
       const m = this.kinds, front = (c.length - m.semi.userData.length) / 2, back = front - COUPLING; for (const [kind, off, paint] of [['semi', front, c.paint], ['trailer', back, c.load]]) {
         const p = w && traffic.spot(c.s - c.v * STEP * (1 - k) * c.side + off * c.side, c.lat * c.side, _p), h = Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0); this.put(kind, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), Math.atan(p.bank * c.side), paint, dist, c.brake, c.signal); this.shine(c, m[kind].userData.length, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), kind === 'semi', kind !== 'semi');
       }
+    }
+    // Friends' cars have their own detailed models; here they only get lights and shade.
+    for (const { car: c, model } of friends) {
+      const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.shine({ width: s.width, kind: 'car', brake: c.braking ? 1 : 0 }, s.length, p.x, y, p.z, yaw, pitch, c.beams, true);
+      _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .6, 1, s.length + .6)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
     for (const m of Object.values(this.kinds)) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.paint.needsUpdate = true; m.geometry.attributes.state.needsUpdate = true; } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
   }

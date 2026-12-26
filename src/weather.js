@@ -32,14 +32,15 @@ export class Weather {
 
   step(dt) {
     this.time += dt; if (this.minutes > 0) this.hour = (this.hour + dt / 60 * 24 / this.minutes) % 24;
-    if (this.choice === 'auto' && (this.left -= dt) <= 0) { const n = NEXT[this.kind]; this.kind = n[Math.floor(this.random() * n.length)]; this.left = 150 + this.random() * 270; this.hurry = 0; }
+    if (this.choice === 'auto' && !this.led && (this.left -= dt) <= 0) { const n = NEXT[this.kind]; this.kind = n[Math.floor(this.random() * n.length)]; this.left = 150 + this.random() * 270; this.hurry = 0; }
     const to = KINDS[this.kind], n = this.now, k = 1 - Math.exp(-dt / (this.hurry ? 1.6 : 16)); for (const key in to) n[key] += (to[key] - n[key]) * k;
     // Roads get wet quickly and dry slowly. Snow settles, and rain washes it away.
     this.wet = clamp(this.wet + (n.rain > .08 ? n.rain * dt / 14 : -dt / (this.hurry ? 12 : 70))); this.white = clamp(this.white + (n.snow > .2 ? n.snow * dt / 28 : -dt * (1 + n.rain * 3) / (this.hurry ? 12 : 90)));
     // Lightning, and the thunder that arrives later the farther away it struck.
     this.flash *= Math.exp(-dt * 7); if (this.again > 0 && (this.again -= dt) <= 0) this.flash = .8;
-    if (n.rain > .85 && (this.next -= dt) <= 0) { this.next = 5 + this.random() * 16; this.flash = 1; this.again = .1 + this.random() * .12; const away = 300 + this.random() * 2600; this.strikes.push({ wait: away / 340, away }); }
+    if (n.rain > .85 && !this.led && (this.next -= dt) <= 0) { this.next = 5 + this.random() * 16; const away = 300 + this.random() * 2600; this.strike(away); this.onStrike?.(away); }
   }
+  strike(away) { this.flash = 1; this.again = .1 + this.random() * .12; this.strikes.push({ wait: away / 340, away }); }
   // Thunder that is due now, as a list of distances in metres.
   thunder(dt) { const out = []; this.strikes = this.strikes.filter(s => (s.wait -= dt) > 0 || (out.push(s.away), false)); return out; }
 

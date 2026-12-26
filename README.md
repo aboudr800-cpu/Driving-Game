@@ -7,6 +7,7 @@ npm install
 npm run dev     # play at the address it prints
 npm test        # physics checks: acceleration, braking, cornering, drifting, barriers, the full loop
 npm run build   # one self-contained file: dist/index.html
+npm run build:web   # the website: dist-web, with the big files on their own
 ```
 
 ## Where things are
@@ -22,13 +23,22 @@ npm run build   # one self-contained file: dist/index.html
 - `src/wipers.js`, `src/cabin.js`: wipers, rain and snow on the glass, working mirrors (parts split off by `tools/split_moving.py`, run after `build_cars.py`)
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
-## Planned
+## Playing with friends
 
-1. Car physics and optional parts (done)
-2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo (first version done), adjustable traffic (next)
-3. YouTube on the dash screens once hosted
-4. Private rooms for 4 to 5 players, proximity voice, headset channels, hearing nearby players' music
-5. Weather and time of day controlled by the host, paint, wheels and engine upgrades
+Up to 5 players join a private room by code or by an invite link (`?room=CODE`). There is no game server: computers find each other through public Nostr relays ([Trystero](https://github.com/dmotz/trystero), MIT) and then talk directly over WebRTC.
+
+- `src/net.js`: the room, who is the host, and the difference between everyone's clocks
+- `src/wire.js`: car and traffic updates packed small, room codes
+- `src/players.js`: where a friend's car is right now, and players bumping into each other
+- `src/voice.js`: voice to cars nearby, headset radio, music from friends' cars
+- `src/autopilot.js`: keeps the car in its lane while its driver is in the menu, because a shared game does not pause
+- `src/party.js`: ties it together, with the menu and names above cars
+
+The host's computer runs the traffic, weather and clock; the others follow it and report what they hit. If the host leaves, whoever joined next takes over. Microphone, rooms and YouTube need the game on its own https address (or `localhost`). Without a TURN server a few strict networks cannot connect directly.
+
+## Hosting
+
+Any static host works. Build command `npm run build:web`, output folder `dist-web`, Node 22 (`.node-version`). The largest file is about 6 MB.
 
 Traffic lives in `src/traffic.js` (how others drive and react to being hit) and `src/trafficModel.js` (how they look).
 

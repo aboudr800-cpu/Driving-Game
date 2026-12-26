@@ -16,13 +16,16 @@ import { Cabin } from './cabin.js';
 import { Wipers, WIPERS } from './wipers.js';
 import { Dash } from './dash.js';
 import { Music, Tube } from './music.js';
+import { Autopilot } from './autopilot.js';
+import { Party, VOICE_FIELDS } from './party.js';
+import { cleanCode } from './wire.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
 import { World } from './world.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', ...VOICE_FIELDS, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -45,6 +48,7 @@ const weather = new Weather(); weather.hour = set.hour; weather.minutes = +set.m
 const traffic = new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic;
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 const music = new Music(new Tube()), dash = new Dash(music), cabin = new Cabin(renderer), wipers = new Wipers(); wipers.mode = set.wipers; cabin.on = set.mirrors !== 'off';
+const autopilot = new Autopilot(world); weather.onStrike = away => party.strike(away);
 let model, playing = false, muted = false;
 
 const QUALITY = { low: [.75, 1024, 0, 0, 0], medium: [1, 2048, 1, 4, 1], high: [1.5, 2048, 1, 4, 2], ultra: [2, 4096, 1, 4, 3] }; // picture scale, shadow detail, tree shadows, edge smoothing, sides of the reflection retaken per frame
@@ -64,7 +68,7 @@ function setCar(id) {
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { scene.remove(model.group); model.dispose(); }
   car.setSpec(spec); car.place(here); model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); scene.add(model.group); dash.fit(model); cabin.fit(model, spec);
-  sound.setCar(spec); prepare(spec.id); set.car = spec.id; save(); rig.fresh = true;
+  sound.setCar(spec); prepare(spec.id); party.changed(); set.car = spec.id; save(); rig.fresh = true;
   document.querySelectorAll('#cars button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === spec.id));
   drawGarage();
 }
@@ -78,7 +82,7 @@ function drawGarage() {
 }
 
 // Menu.
-function paintCar(hex) { paints[car.spec.id] = car.spec.paint = hex; model.setPaint(hex); }
+function paintCar(hex) { paints[car.spec.id] = car.spec.paint = hex; model.setPaint(hex); party.changed(); }
 $('garage').oninput = e => { if (e.target.id === 'g-paint') paintCar(parseInt(e.target.value.slice(1), 16)); };
 $('garage').onchange = e => {
   const id = e.target.id.slice(2), m = set.mods[car.spec.id];
@@ -104,7 +108,12 @@ function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   $('settings').innerHTML = pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('weather', 'Weather', WEATHERS) + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']])
     + FIELDS.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${show(id, set[id])}</output></label>` : `<h2>${id}</h2>`).join('')
-    + '<button id="defaults">Reset settings</button>';
+    + '<button id="defaults">Reset settings</button>'; lockSettings();
+}
+// In a friend's room these four belong to the host.
+function lockSettings() {
+  const shared = party.guest; for (const id of ['weather', 'minutes', 'hour', 'traffic']) { const el = $('s-' + id); if (!el) continue; el.disabled = shared; if (shared) { const v = { weather: weather.choice, minutes: weather.minutes, hour: weather.hour, traffic: traffic.amount }[id]; el.value = v; if (el.nextElementSibling) el.nextElementSibling.value = show(id, id === 'hour' ? v : Math.round(v * 10) / 10); } }
+  $('settings').querySelector('.note')?.remove(); if (shared) $('settings').insertAdjacentHTML('afterbegin', '<p class="note">The host sets the weather, time and traffic for the whole room.</p>');
 }
 $('settings').oninput = e => {
   const id = e.target.id.slice(2);
@@ -116,19 +125,22 @@ $('settings').oninput = e => {
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
   else if (id === 'mirrors') { set.mirrors = e.target.value; cabin.on = set.mirrors !== 'off'; }
   else { set[id] = +e.target.value; if (id === 'hour') weather.hour = set.hour; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = show(id, set[id]); }
-  save();
+  party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view }); car.manual = set.manual; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); resize(); };
-drawSettings();
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view, name: set.name }); car.manual = set.manual; if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); resize(); };
 
 let tipTimer;
 function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
 function play(on) {
   playing = on; $('menu').hidden = on; $('hud').hidden = !on;
   if (on) { sound.start(car.spec, set.volume); music.connect(sound); music.hold(false); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : 'W A S D to drive, Space for handbrake, Esc for menu', 5000); }
-  else { music.hold(true); canvas.style.cursor = ''; set.hour = Math.round(weather.hour * 4) / 4 % 24; save(); drawSettings(); sound.pause(); $('drive').textContent = 'Keep driving'; $('drive').focus(); }
+  else { if (!party.active) { music.hold(true); sound.pause(); } else autopilot.begin(car); canvas.style.cursor = ''; if (!party.guest) set.hour = Math.round(weather.hour * 4) / 4 % 24; save(); drawSettings(); $('drive').textContent = 'Keep driving'; $('drive').focus(); }
 }
 $('drive').onclick = () => play(true);
+// A shared game does not stop while someone is in the menu, or while their window is hidden: a worker's clock keeps ticking then.
+const party = new Party({ car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
+let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
+drawSettings(); if (/[?&]room=/.test(location.search)) { $('friends').open = true; $('code').value = cleanCode(location.href); }
 input.onBlur = () => { // a click on the video takes the keyboard away for a moment; take it back instead of pausing
   if (playing) setTimeout(() => { if (document.activeElement?.id === 'tube') setTimeout(() => { document.activeElement?.blur(); window.focus(); }, 250); else if (!document.hasFocus()) play(false); }); };
 // The dash screen, worked with the mouse from the driver's seat.
@@ -160,42 +172,49 @@ const ACTIONS = {
   wipers: () => { const i = WIPERS.findIndex(w => w[0] === set.wipers); set.wipers = wipers.mode = WIPERS[(i + 1) % WIPERS.length][0]; save(); drawSettings(); tip('Wipers: ' + WIPERS.find(w => w[0] === set.wipers)[1].toLowerCase()); },
   glance: () => { if (rig.name === 'cockpit') rig.glance = !rig.glance; else tip('Switch to the driver’s seat to see the dash'); },
   music: () => { music.toggle(); dash.page = 'music'; tip(music.playing ? `Playing ${music.now?.title ?? ''}` : 'Music paused'); }, track: () => { music.go(1); tip(music.now?.title ?? ''); }, trackBack: () => { music.go(-1); tip(music.now?.title ?? ''); },
+  ...Object.fromEntries([1, 2, 3, 4, 5].map(n => ['channel' + n, () => { if (party.active) party.tune(n); }])),
 };
 
 function draw(near, far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); renderer.render(scene, camera); }
 let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
+// Moves the world on to this moment, without drawing.
+function advance(now) {
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
   const state = input.update(dt, car.vel.length(), set);
   for (const e of input.events.splice(0)) if (playing || ['menu', 'up', 'car'].includes(e)) ACTIONS[e]?.();
-  if (playing) {
+  const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
+  if (rolling) {
     bank += dt; car.hit = 0;
-    while (bank >= STEP) { car.step(state); traffic.step(STEP, car); bank -= STEP; }
+    while (bank >= STEP) { car.step(drive); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; } traffic.tidy(); party.send(now, drive);
     const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v;
   }
+  { const hold = weather.minutes; if (!rolling) weather.minutes = 0; weather.step(dt); weather.minutes = hold; } // the menu only hurries the weather along, so a choice made there shows at once; the clock waits
+  world.slick = weather.slick; traffic.pace = weather.pace; return { dt, rolling, drive };
+}
+function frame(now) {
+  requestAnimationFrame(frame); const { dt, rolling, drive: state } = advance(now);
   // Draw between physics steps so motion is smooth at any refresh rate.
-  const k = playing ? bank / STEP : 1;
+  const k = rolling ? bank / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
-  const braking = playing && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit');
+  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit');
 
-  // The menu only hurries the weather along, so a choice made there shows at once; the clock waits.
-  { const hold = weather.minutes; if (!playing) weather.minutes = 0; weather.step(dt); weather.minutes = hold; }
-  others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); world.slick = weather.slick; traffic.pace = weather.pace; stage.light(weather, dt, set.lights, model.group, car);
-  others.update(traffic, k, playing ? dt : 0);
+  others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car);
+  const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);
 
-  if (playing) {
-    const struck = effects.update(dt, car, weather.wet * (1 - stage.covered), traffic.list);
+  if (rolling) {
+    const struck = effects.update(dt, car, weather.wet * (1 - stage.covered), traffic.list, friends), seat = playing && rig.name === 'cockpit';
     if (car.hit > 1) { sound.hit(car.hit); rig.shake = Math.min(1.5, car.hit / 6); input.rumble(car.hit / 10 * set.rumble, .5 * set.rumble, 180); } else if (struck) sound.hit(Math.min(4, struck * .25));
     if (now - rumbleAt > 60 && set.rumble) {
       rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
-    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, rig.name === 'cockpit');
-    sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, rig.name === 'cockpit', weather.thunder(dt));
+    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.update(car, seat, muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound));
+    sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
+  }
+  if (playing) {
     rig.panel = rig.name === 'cockpit' ? dash.panel() : null; rig.update(dt, car, model.group, input, set, world);
     if (now - hudAt > 33) {
-      hudAt = now; const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
+      hudAt = now; party.hud(); const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
       $('speed').textContent = mph; $('gear').textContent = gear; $('revs').firstElementChild.style.transform = `scaleX(${r})`; $('revs').classList.toggle('high', r > .92);
       $('gauge').hidden = rig.name === 'cockpit'; // the car's own dials show it
       if (rig.name === 'cockpit') model.drawCluster(car, mph, gear);
@@ -205,7 +224,7 @@ function frame(now) {
     camera.position.set(p.x + Math.sin(spin + 2.4) * 6.6, p.y + 1.1, p.z + Math.cos(spin + 2.4) * 6.6); camera.up.set(0, 1, 0); camera.lookAt(p.x, p.y + .1, p.z);
     camera.position.y = Math.max(camera.position.y, world.sample(camera.position.x, camera.position.z).h + .5);
     camera.translateX(-1.3 * wide); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
-    rig.fresh = true;
+    rig.fresh = true; if (party.active && now - hudAt > 400) { hudAt = now; party.draw(); }
     $('pad').textContent = input.padName ? 'Controller ready. Press A or ✕ to drive.' : 'No controller found yet. Press any button on it, or use the keyboard.';
   }
   stage.follow(model.group.position, 1.2);
@@ -223,10 +242,11 @@ function frame(now) {
     draw(.5, 40000); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
   } else draw(.3, 40000);
+  if (party.active) { camera.updateMatrixWorld(); party.names(camera, playing); }
   if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); }
   post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)));
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
-window.ride = { car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { party, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

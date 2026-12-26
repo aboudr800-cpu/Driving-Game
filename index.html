@@ -12,6 +12,8 @@
 
 <div id="hud" hidden>
   <div id="gauge"><b id="gear">1</b><div><span id="speed">0</span> <small>mph</small></div><i id="revs"><i></i></i></div>
+  <div id="names" aria-hidden="true"></div>
+  <div id="crew" aria-label="Friends"></div>
   <p id="tip"></p>
 </div>
 
@@ -23,6 +25,22 @@
     <button id="drive">Drive</button>
     <p id="pad">No controller found yet. Press any button on it, or use the keyboard.</p>
   </section>
+  <details id="friends">
+    <summary>Play with friends</summary>
+    <label class="row">Your name<input id="player" maxlength="18" autocomplete="nickname" placeholder="Driver"></label>
+    <div id="lobby">
+      <button id="make">Make a room</button>
+      <form id="join-form"><label for="code">Room code from a friend</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
+    </div>
+    <p id="room-note" role="status"></p>
+    <div id="in-room" hidden>
+      <p>Room code <b id="room-code"></b></p>
+      <button id="copy">Copy invite link</button> <button id="leave">Leave room</button>
+      <ul id="crew-list"></ul>
+      <p id="mic-note" role="status"></p><button id="mic">Turn on microphone</button>
+    </div>
+    <div id="voice-set"></div>
+  </details>
   <details open>
     <summary>Modifications</summary>
     <div id="garage"></div>

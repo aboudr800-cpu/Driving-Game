@@ -2,12 +2,13 @@
 import * as T from 'three';
 import { lit } from './lights.js';
 import { STEP } from './vehicle.js';
+import { bytes } from './bytes.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models;
 
 export async function read(uri) {
-  const packed = Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), c => c.charCodeAt(0));
+  const packed = await bytes(uri);
   const buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), base = 4 + size;
   const textures = await Promise.all(head.images.map(async ([at, n]) => {

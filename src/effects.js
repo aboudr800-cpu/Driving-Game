@@ -36,17 +36,16 @@ export class Effects {
     this.sp.set([at.x, at.y + .15, at.z], i * 3);
   }
 
-  update(dt, car, wet = 0, traffic = []) {
+  // Smoke, spray and tyre marks of one car. `last` remembers where each of its marks ended.
+  lay(dt, car, wet, last) {
     let dirty = false; const pace = car.vel.length();
-    // Spray thrown up behind wheels on a wet road.
     if (wet > .2 && pace > 9) for (const w of car.wheels) if (!w.front && w.grounded && w.paved && Math.random() < dt * 26 * wet) this.puff(w.contact, car.vel, .075 * wet * Math.min(1, pace / 28), 0);
-    if (wet > .2) for (const c of traffic) if (c.v > 9 && Math.hypot(c.x - car.pos.x, c.z - car.pos.z) < 85 && Math.random() < dt * (c.heavy ? 26 : 13) * wet) { const l = c.length * .46, s = (Math.random() - .5) * c.width; this.puff(_b.set(c.x + Math.sin(c.yaw) * l + Math.cos(c.yaw) * s, c.y, c.z + Math.cos(c.yaw) * l - Math.sin(c.yaw) * s), _c.set(-Math.sin(c.yaw) * c.v, 0, -Math.cos(c.yaw) * c.v), (c.heavy ? .13 : .075) * wet, 0); }
     car.wheels.forEach((w, i) => {
       const dirt = !w.paved, on = w.grounded && (dirt ? car.vel.length() > 5 && w.slip > .5 : w.slide > .12);
-      if (!on) { this.last[i] = null; return; }
+      if (!on) { last[i] = null; return; }
       const strength = (dirt ? .25 : Math.min(.75, w.slide * .8)) * (1 - wet * .8);
       if (Math.random() < dt * (dirt ? 25 : 70 * w.slide)) this.puff(w.contact, car.vel, dirt ? .22 : .3 * w.slide, dirt ? 1 : 0);
-      const L = this.last[i];
+      const L = last[i];
       if (L && L.c.distanceToSquared(w.contact) < .09) return;
       _a.copy(car.vel).setY(0); if (_a.lengthSq() < .5) _a.copy(car.fwd); _a.cross(w.normal).normalize().multiplyScalar(.12);
       const now = { c: w.contact.clone(), l: w.contact.clone().sub(_a).addScaledVector(w.normal, .022), r: w.contact.clone().add(_a).addScaledVector(w.normal, .022), a: strength };
@@ -55,8 +54,14 @@ export class Effects {
         [L.l, L.r, now.l, L.r, now.r, now.l].forEach((v, j) => v.toArray(this.pos, k * 18 + j * 3));
         this.alpha.set([L.a, L.a, now.a, L.a, now.a, now.a], k * 6); dirty = true;
       }
-      this.last[i] = now;
+      last[i] = now;
     });
+    return dirty;
+  }
+
+  update(dt, car, wet = 0, traffic = [], friends = []) {
+    let dirty = this.lay(dt, car, wet, this.last); for (const f of friends) if (f.car.pos.distanceToSquared(car.pos) < 90000) dirty = this.lay(dt, f.car, wet, f.last) || dirty;
+    if (wet > .2) for (const c of traffic) if (c.v > 9 && Math.hypot(c.x - car.pos.x, c.z - car.pos.z) < 85 && Math.random() < dt * (c.heavy ? 26 : 13) * wet) { const l = c.length * .46, s = (Math.random() - .5) * c.width; this.puff(_b.set(c.x + Math.sin(c.yaw) * l + Math.cos(c.yaw) * s, c.y, c.z + Math.cos(c.yaw) * l - Math.sin(c.yaw) * s), _c.set(-Math.sin(c.yaw) * c.v, 0, -Math.cos(c.yaw) * c.v), (c.heavy ? .13 : .075) * wet, 0); }
     if (dirty) { this.marks.geometry.attributes.position.needsUpdate = true; this.marks.geometry.attributes.alpha.needsUpdate = true; }
 
     this.p.forEach((p, i) => {

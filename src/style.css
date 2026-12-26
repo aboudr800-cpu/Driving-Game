@@ -28,9 +28,9 @@ button:hover { background: #ffffff2b; }
 details { border-top: 1px solid #ffffff26; padding: 12px 0; }
 summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 #settings h2 { font-size: 16px; margin: 18px 0 4px; }
-#settings label { display: grid; grid-template-columns: 1fr 150px 3em; gap: 12px; align-items: center; min-height: 44px; }
-#settings select { grid-column: 2 / -1; padding: 0 10px; background: #2c3136; }
-#settings output { text-align: right; font-variant-numeric: tabular-nums; }
+#settings label, #voice-set label { display: grid; grid-template-columns: 1fr 150px 3em; gap: 12px; align-items: center; min-height: 44px; }
+#settings select, #voice-set select { grid-column: 2 / -1; padding: 0 10px; background: #2c3136; }
+#settings output, #voice-set output { text-align: right; font-variant-numeric: tabular-nums; }
 #settings button { padding: 0 16px; margin-top: 8px; }
 input { accent-color: var(--go); width: 100%; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
@@ -48,3 +48,10 @@ a { color: inherit; }
 #music ul { list-style: none; margin: 8px 0; padding: 0; } #music li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 4px 0; } #music li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #music li button { flex: none; }
 #link-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 16px; } #link-form label { grid-column: 1 / -1; } #link { min-width: 0; font: inherit; color: inherit; background: #2b3238; border: 0; border-radius: 6px; padding: 10px 12px; } #music p:empty { display: none; }
 #tube { position: fixed; left: 0; top: 0; width: 640px; height: 360px; border: 0; transform-origin: 0 0; background: #000; } #tube.corner { left: 32px; top: 32px; width: 356px; height: 200px; border-radius: 8px; }
+
+#friends .row { display: grid; grid-template-columns: 1fr 190px; align-items: center; min-height: 52px; } #friends .row input, #code { min-width: 0; font: inherit; color: inherit; background: #2b3238; border: 0; border-radius: 6px; padding: 10px 12px; } #friends button { padding: 0 16px; }
+#make { width: 100%; margin: 4px 0 14px; } #join-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 14px; } #join-form label { grid-column: 1 / -1; } #code { text-transform: uppercase; } #friends p:empty, #crew-list:empty { display: none; }
+#room-code { font-size: 28px; letter-spacing: .12em; margin-left: 10px; user-select: all; } #crew-list { list-style: none; margin: 16px 0; padding: 0; } #crew-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 4px 0; } #crew-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crew-list i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 10px; vertical-align: -1px; box-shadow: 0 0 0 1px #fff6; }
+#settings .note { font-size: 14px; margin: 8px 0; }
+#crew { position: absolute; right: 32px; top: 26px; text-align: right; } #crew p { margin: 0 0 4px; } #crew .near, #crew .radio { color: #ffb59c; }
+#names span { position: absolute; left: 0; top: 0; padding: 2px 10px; border-radius: 6px; background: #14171ab3; font-size: 16px; font-weight: 600; white-space: nowrap; text-shadow: none; will-change: transform; } #names .talking { background: #ff5a2bd9; color: #1a0903; }
