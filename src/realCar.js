@@ -57,7 +57,7 @@ function leather() {
 }
 
 // The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
-const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]] };
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]] };
 // A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
 function tucked(m, arch) {
   const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -189,7 +189,7 @@ export class RealCar {
     if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }); g.onBeforeCompile = s => { s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass'; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {
-      const c = this.canvas = document.createElement('canvas'); c.width = 1024; c.height = spec.id === 'gt2rs' ? 335 : 400;
+      const c = this.canvas = document.createElement('canvas'); c.width = spec.id === 'nismo' ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390 }[spec.id] ?? 400;
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
       return this.dials = new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
@@ -211,7 +211,7 @@ export class RealCar {
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654, nismo: 600 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
@@ -244,7 +244,7 @@ export class RealCar {
   drawCluster(car, mph, gear) {
     const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
-    x.fillStyle = '#050608'; x.fillRect(0, 0, 1024, 400); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
+    x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 400); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {
       const a = k => from + (to - from) * k;
       x.lineWidth = R * .09; x.strokeStyle = '#22262b'; x.beginPath(); x.arc(cx, cy, R, from, to); x.stroke();
@@ -265,21 +265,36 @@ export class RealCar {
     this.tex.needsUpdate = true;
   }
 
-  // The Porsche's five round dials: the rev counter in the middle, speed to its left, a small display to its right.
-  fiveDials(x, car, mph, gear, text) {
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt'; const { redline } = car.spec, A = Math.PI * .75, B = Math.PI * 2.25;
-    const face = (cx, cy, R, n, value, label, hot = 1, fine = 2, big = .2) => {
+  // One round dial with `n` numbered steps, `fine` marks to each, a red band from `hot` on, and its needle at `value`, 0 to 1.
+  face(x, text) {
+    const A = Math.PI * .75, B = Math.PI * 2.25; return (cx, cy, R, n, value, label, hot = 1, fine = 2, big = .2) => {
       const at = k => A + (B - A) * k; x.fillStyle = '#08090b'; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
       if (hot < 1) { x.lineWidth = R * .06; x.strokeStyle = '#c4161c'; x.beginPath(); x.arc(cx, cy, R * .93, at(hot), B); x.stroke(); }
       for (let i = 0; i <= n * fine; i++) { const t = at(i / n / fine), c = Math.cos(t), s = Math.sin(t), long = i % fine ? .89 : .84; x.lineWidth = i % fine ? 1.5 : 3; x.strokeStyle = '#e8e8e4'; x.beginPath(); x.moveTo(cx + c * R * long, cy + s * R * long); x.lineTo(cx + c * R * .96, cy + s * R * .96); x.stroke(); if (!(i % fine)) text(label(i / fine), R * big, cx + c * R * .68, cy + s * R * .68, '#f4f3ee', 600); }
       const t = at(Math.max(0, Math.min(1, value))), c = Math.cos(t), s = Math.sin(t); x.lineWidth = Math.max(3, R * .035); x.strokeStyle = '#ff3b1f'; x.beginPath(); x.moveTo(cx + c * R * .42, cy + s * R * .42); x.lineTo(cx + c * R * .9, cy + s * R * .9); x.stroke();
     };
+  }
+
+  // The Porsche's five round dials: the rev counter in the middle, speed to its left, a small display to its right.
+  fiveDials(x, car, mph, gear, text) {
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt'; const { redline } = car.spec, face = this.face(x, text);
     const blow = this.boost = (this.boost ?? 0) + (Math.min(1, Math.max(0, (car.rpm - 1400) / 1500)) * (car.throttle ?? 0) - (this.boost ?? 0)) * .2;
     face(88, 243, 88, 4, .5, i => i % 2 ? '' : 120 + i * 40, 1, 2, .22); text('OIL °F', 15, 88, 306, '#9aa0a6');
     face(935, 243, 88, 4, .82, i => ['0', '', '½', '', '1'][i], 1, 2, .24); text('FUEL', 15, 935, 306, '#9aa0a6');
     face(263, 199, 114, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 2, .15); text('mph', 19, 263, 199, '#9aa0a6');
     x.fillStyle = '#08090b'; x.beginPath(); x.arc(761, 199, 114, 0, 7); x.fill(); text('SPORT PLUS', 19, 761, 128, '#f2c21a'); text((blow * 22.5).toFixed(1), 46, 761, 176); text('psi boost', 17, 761, 210, '#9aa0a6'); x.fillStyle = '#22262b'; x.fillRect(695, 234, 132, 12); x.fillStyle = '#f2c21a'; x.fillRect(695, 234, 132 * blow, 12); text('PDK ' + gear, 22, 761, 270);
     face(513, 140, 140, 9, car.rpm / 9000, i => i, redline / 9000, 5, .17); text(mph, 58, 513, 140); text('mph', 16, 513, 176, '#9aa0a6'); text(gear, 44, 513, 222, '#f2c21a'); text('GT2 RS', 14, 513, 255, '#9aa0a6');
+    this.tex.needsUpdate = true;
+  }
+
+  // The 400R's: rev counter and speedometer in front of the driver with two small ones, and three more over the middle of the dash.
+  skylineDials(x, car, mph, gear, text) {
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt'; const { redline } = car.spec, face = this.face(x, text), gas = car.throttle ?? 0, ease = (k, v) => this[k] = (this[k] ?? 0) + (v - (this[k] ?? 0)) * .15;
+    const blow = ease('boost', Math.min(1, Math.max(0, (car.rpm - 2200) / 1800)) * gas), front = ease('split', Math.min(1, gas * .3 + (car.slideSound ?? 0) * .7));
+    face(888, 212, 159, 11, car.rpm / 11000, i => i, redline / 11000, 5, .15); text('x1000 rpm', 17, 888, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(850, 268, 76, 58); text(gear, 46, 888, 299, '#ff9a3c');
+    face(1229, 212, 159, 10, mph / 200, i => i * 20, 1, 4, .13); text('mph', 20, 1229, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(1184, 272, 90, 46); text(mph, 38, 1229, 297, '#ff9a3c');
+    face(674, 285, 73, 2, .45, i => ['C', '', 'H'][i], .92, 2, .24); text('TEMP', 14, 674, 336, '#9aa0a6'); face(1448, 285, 73, 2, .8, i => ['E', '', 'F'][i], 1, 2, .24); text('FUEL', 14, 1448, 336, '#9aa0a6');
+    face(79, 147, 76, 5, front, i => i * 10, 1, 2, .22); text('FRONT', 14, 79, 192, '#9aa0a6'); text('TORQUE', 14, 79, 208, '#9aa0a6'); face(272, 147, 76, 4, .15 + blow * .75, i => i * 5, 1, 5, .22); text('BOOST', 14, 272, 194, '#9aa0a6'); text('psi', 13, 272, 210, '#9aa0a6'); face(464, 147, 76, 4, .5, i => 100 + i * 50, .9, 2, .2); text('OIL °F', 14, 464, 196, '#9aa0a6');
     this.tex.needsUpdate = true;
   }
 

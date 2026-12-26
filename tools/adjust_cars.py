@@ -1,4 +1,4 @@
-"""Last touches to a finished car model, run after split_moving.py: adjust_cars.py <m4|svj|trackhawk|mclaren|gt2rs> <model.bin>
+"""Last touches to a finished car model, run after split_moving.py: adjust_cars.py <m4|svj|trackhawk|mclaren|gt2rs|nismo> <model.bin>
 Makes the driver's window a part of its own so it can be opened, and on the Trackhawk puts two loose pieces of the
 steering wheel and one of the wipers with the parts they belong to. Needs numpy and scipy."""
 import gzip, json, struct, sys, numpy as np
@@ -27,7 +27,7 @@ def move(group, mat, to, lo, hi, about=(0, 0, 0)):  # the loose pieces of one pa
         q['idx'] = put(inv.reshape(-1, 3).astype('<u2')); new.append(q); rest = np.delete(t, k, 0); a = rest.astype('<u4' if p['wide'] else '<u2').tobytes(); data[p['idx']:p['idx'] + len(a)] = a; p['tris'] = len(rest); print(group, mat, '->', to, len(k), 'triangles')
     assert got, (group, mat, lo); return np.concatenate(got)
 
-glass = {'m4': ('glasswindshiled', (-.80, .9, -.45), (-.58, 1.3, .66)), 'svj': ('GLASS2', (-.86, .66, -.80), (-.59, 1.0, .20)), 'trackhawk': ('Window_Material', (-.84, 1.14, -.62), (-.67, 1.6, .29)), 'mclaren': ('ext_black_44', (-.78, .77, -.83), (-.5, 1.1, .23)), 'gt2rs': ('GlassMtl', (-.78, .85, -.42), (-.55, 1.23, .60))}[car]
+glass = {'m4': ('glasswindshiled', (-.80, .9, -.45), (-.58, 1.3, .66)), 'svj': ('GLASS2', (-.86, .66, -.80), (-.59, 1.0, .20)), 'trackhawk': ('Window_Material', (-.84, 1.14, -.62), (-.67, 1.6, .29)), 'mclaren': ('ext_black_44', (-.78, .77, -.83), (-.5, 1.1, .23)), 'gt2rs': ('GlassMtl', (-.78, .85, -.42), (-.55, 1.23, .60)), 'nismo': ('Mesheswindows1Mtl', (.55, .85, -.5), (.8, 1.3, .47))}[car]
 P = move('body', glass[0], 'window', *glass[1:]); lo, hi = P.min(0), P.max(0)
 # The sill: a straight line just under the bottom edge. The glass slides along its own slope until its top is below that line.
 z = np.linspace(lo[2], hi[2], 16); low = [(P[(P[:, 2] >= a) & (P[:, 2] <= b)][:, 1].min(), (a + b) / 2) for a, b in zip(z, z[1:]) if ((P[:, 2] >= a) & (P[:, 2] <= b)).any()]; mid = [q for q in low if q[0] < lo[1] + .5 * (hi[1] - lo[1])]

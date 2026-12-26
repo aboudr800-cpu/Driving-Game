@@ -41,7 +41,7 @@ export class Flames {
   // `cars` holds { car, group }; each car's `bangs` are the pops its exhaust just made: `loud`, 0 to 1, and `long`, the seconds it holds.
   update(dt, cars, glows, dark = 0) {
     this.gain.value = 1.5 - .95 * dark; // the eye opens up at night, and the blue would wash out to white
-    for (const { car, group } of cars) for (const { loud, long } of car.bangs.splice(0)) for (const tip of SPOTS[car.spec.id]?.tips ?? []) for (const side of [-1, 1]) if (Math.random() < .55 + loud * .4 || HOT[car.spec.id]) this.lit.push({ car, group, tip, side, age: 0, hot: HOT[car.spec.id], life: HOT[car.spec.id] ? .09 + long * .9 + Math.random() * .03 : .06 + .08 * loud + Math.random() * .03, loud: loud * (.75 + Math.random() * .4), seed: Math.random() });
+    for (const { car, group } of cars) for (const { loud, long } of car.bangs.splice(0)) for (const tip of SPOTS[car.spec.id]?.tips ?? []) for (const side of SPOTS[car.spec.id].single ? [1] : [-1, 1]) if (Math.random() < .55 + loud * .4 || HOT[car.spec.id]) this.lit.push({ car, group, tip, side, age: 0, hot: HOT[car.spec.id], life: HOT[car.spec.id] ? .09 + long * .9 + Math.random() * .03 : .06 + .08 * loud + Math.random() * .03, loud: loud * (.75 + Math.random() * .4), seed: Math.random() });
     if (this.lit.length > MAX) this.lit.splice(0, this.lit.length - MAX); let i = 0;
     this.lit = this.lit.filter(f => {
       if (f.age > f.life || !f.group.parent) return false; onCar(f.car.spec, f.group, f.tip, f.side, _p); if (f.hot) { i = this.burn(f, i, glows); f.age += dt; return true; } _d.set(0, .06, 1).applyQuaternion(f.group.quaternion).multiplyScalar((.3 + .75 * f.loud) * (.65 + .35 * Math.min(1, f.age / .03)));

@@ -86,7 +86,7 @@ export class Cabin {
       was(s); Object.assign(s.uniforms, shape, { turn: angle, pivot: u(new T.Vector2(...w.pivot)), low: u(w.low) });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float turn, low; uniform vec2 pivot;${CURVE}vec2 swing(vec2 q) { float c = cos(turn), s = sin(turn); return vec2(c * q.x - s * q.y, s * q.x + c * q.y); }`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec3 n = objectNormal; vec2 q = swing(vec2(n.x, dot(n.yz, up))); float h = n.y * up.y - n.z * up.x; objectNormal = vec3(q.x, up * q.y + vec2(up.y, -up.x) * h); }')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 q = vec2(position.x, dot(position.yz, up)); float h = position.y * up.y - position.z * up.x - bulge(q); q = pivot + swing(q - pivot); h += bulge(q) + (.002 - low) * smoothstep(0., .25, turn); transformed = vec3(q.x, up * q.y + vec2(up.y, -up.x) * h); }');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 q = vec2(position.x, dot(position.yz, up)); float h = position.y * up.y - position.z * up.x - bulge(q); q = pivot + swing(q - pivot); h += bulge(q) + (.002 - low) * smoothstep(0., .25, abs(turn)); transformed = vec3(q.x, up * q.y + vec2(up.y, -up.x) * h); }');
     }; m.customProgramCacheKey = () => key + '-wiper'; m.needsUpdate = true;
   }
 

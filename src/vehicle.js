@@ -228,7 +228,7 @@ export class Vehicle {
         // useful range; higher when braking or after hard driving, lower when just rolling along.
         const keep = s.redline * Math.min(.72, .33 + .14 * this.sport + .36 * brake);
         if (wheelRpm > s.redline * .99 && g < top && this.sinceShift > .4) g++;
-        else if (g > 1 && this.sinceShift > s.shiftTime + .16 && ground * this.ratio(g - 1) < (g === 2 ? Math.min(keep, s.redline * .3) : keep)) g--;
+        else if (g > 1 && this.sinceShift > s.shiftTime + .16 && ground * this.ratio(g - 1) < (g === 2 ? Math.min(keep, s.redline * .3) : Math.max(keep, s.redline * .25 * this.ratio(g - 1) / this.ratio(g)))) g--;
       } else {
         const upAt = s.redline * (slipping ? .97 : .36 + .61 * want ** 1.3), downTo = s.redline * (.24 + .58 * want ** 1.3);
         if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && g < top && this.sinceShift > .4) {

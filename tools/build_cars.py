@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -49,6 +49,7 @@ CONF = {
                        'Lights': dict(metal=.3, rough=.25), 'Angle_eye': dict(color=[.8, .82, .85], metal=0, rough=.3, glow=[1.2, 1.25, 1.35]), 'Angle_eye_binnen': dict(color=[.008, .008, .009], metal=.2, rough=.35), 'knipperlichten': dict(color=[.5, .13, .02], metal=0, rough=.3, glow=[0, 0, 0]),
                        'Achterlicht_wit': dict(color=[.6, .6, .62], metal=0, rough=.25, glow=[0, 0, 0]), 'kentekenlicht': dict(color=[.7, .7, .7], metal=0, rough=.3, glow=[.6, .58, .5]), 'Wheel1A': dict(metal=0, rough=.88), 'brakes': dict(metal=.8, rough=.32), 'Rims.FL': dict(metal=.6, rough=.25, coat=1),
                        'paint1Mtl': dict(metal=0, rough=.3, coat=1), 'ColouredMtl': dict(metal=0, rough=.7)}),
+    'nismo': dict(wheelbase=2.72, edge=.12, ratio={}, drop=('',), roles={}, fix={}),  # see nismo.py
 }[car]
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
 short = lambda n: n.split('2021')[-1].split('2018')[-1].replace('_Wheel1A_3D_3DWheel1A_Material', 'Wheel')
@@ -187,6 +188,7 @@ if car == 'trackhawk':  # its dials are only moulded in, so lay a display over t
     z = lambda h: -.676 - .29 * (h - 1.1) + .009; a, b = 1.092, 1.198; q = np.array([[.243, z(a), a], [.553, z(a), a], [.553, z(b), b], [.243, z(b), b]]); add('body', 'cluster', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .96, .28], (2, 3, 1)), np.zeros((2, 3, 2))))
 if car == 'gt2rs':  # nor has it a picture on its screen
     y = lambda h: -.127 + .316 * (.757 - h) + .003; a, b = .690, .791; q = np.array([[-.083, y(a), a], [.083, y(a), a], [.083, y(b), b], [-.083, y(b), b]]) / .308; add('body', 'screen', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .953, .302], (2, 3, 1)), np.zeros((2, 3, 2))))
+if car == 'nismo': import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import nismo; CONF['roles'].update(nismo.ROLES); CONF['fix'].update(nismo.FIX); G.update(nismo.build(gltf, blob, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/models/gt2rs.bin')))
 CONF['roles'].update(cluster='cluster', screen='screen', lens='lens')
 
 tyre = {e: box([t[0] for (g, m), l in G.items() if g == 'wheel' + e for t in l]) for e in 'FR'}; front, rear = (np.mean(tyre[e], 0) for e in 'FR')
@@ -219,7 +221,10 @@ rad = np.ptp(u) / 2; cv = v.max() - rad; print('@ rim radius', rad * S); rc = rc
 if axis[2] < 0: axis = -axis  # towards the driver
 centre = {'body': origin, 'wing': origin, 'kit': origin, 'steering': rc, 'wheelF': front, 'caliperF': front, 'wheelR': rear, 'caliperR': rear}
 
-MATS = {short(m['name']): m for m in gltf['materials']}; MATS.update({k: MATS['Wheel'] for k in ('Tyre', 'Disc') if 'Wheel' in MATS})
+MATS = {short(m['name']): m for m in gltf['materials']}; MATS.update({k: MATS['Wheel'] for k in ('Tyre', 'Disc') if 'Wheel' in MATS}); PICS = {}
+if car == 'nismo':
+    for m in ('Meshesunderbody1Mtl', 'Meshescarbon1Mtl', 'Meshestrim21Mtl'): MATS[m]['alphaMode'] = 'OPAQUE'
+    MATS.update({k: MATS[f'Meshes{v}1Mtl'] for k, v in dict(Tyre='wheel4', Rim='wheel4', Tail='underbody', Head='underbody').items()}); PICS['Badge'] = nismo.badges()
 images, data, parts, mats = [], [], [], {}
 def picture(i):
     im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]
@@ -250,6 +255,7 @@ def material(name):
         a = picture(n['index'])
         if a[..., :2].std((0, 1)).max() > 1.5: r['bump'] = image(a, quality=92); r['bumpRepeat'] = rep(n)
     r.update(color=[round(float(v), 4) for v in c[:3]], metal=round(float(metal), 3), rough=round(float(rough), 3))
+    if name in PICS: r.update(map=image(PICS[name]), repeat=[1, 1])
     if role: r['role'] = role
     r.update(CONF['fix'].get(name, {})); return r
 
@@ -288,6 +294,7 @@ for (g, mat), l in sorted(G.items()):
     P, N, U = (np.concatenate([t[i] for t in l]) for i in range(3))
     if not len(P): continue
     mats.setdefault(mat, material(mat)); X = turn((P - centre[g]) * S).reshape(-1, 3); Q = turn(N).reshape(-1, 3); U = U.reshape(-1, 2); shade = AO.get((g, mat), np.ones(len(X))); role = mats[mat].get('role')
+    if car == 'nismo' and role == 'paint': shade = np.clip(shade * 1.6, .72, 1)  # its panels touch what lies under them, which would bake as smudges
     for mt, k in [(mat, slice(None))]:
         x, q, u = X, Q, U.copy()
         if role in ('cluster', 'screen'):  # flat 0-1 picture coordinates, so the game can draw on them

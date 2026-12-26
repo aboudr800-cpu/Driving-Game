@@ -1,5 +1,5 @@
 """Cuts the wipers and the mirror glass out of a finished car model so the game can move and light them on their own,
-and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk|mclaren|gt2rs> <model.bin>
+and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk|mclaren|gt2rs|nismo> <model.bin>
 Needs numpy and scipy."""
 import gzip, json, struct, sys, numpy as np
 from scipy.sparse import coo_matrix
@@ -15,7 +15,9 @@ SPEC = {
     # One long blade. Its arm lies across the whole foot of the glass.
     'mclaren': dict(metal=['rain_wap'], box=[(-.6, .6, -1.6), (.6, .85, -1.2)], glass='ext_black_44', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.62, 1.62], pivots=[(-.395, .727, -1.405)] * 2),
     'gt2rs': dict(metal=['Coloured'], box=[(-.68, .80, -1.075), (.7, .95, -.66)], glass='GlassMtl', second=lambda a, b: a[0] > -.15 and not (.06 < a[0] < .11 and a[2] > -.96), skip=lambda a, b: False, sweep=[1.5, 1.42], pivots=[(-.613, .845, -.845), (-.112, .85, -1.04)]),
-}[car]
+    # Right-hand drive: the arms turn about their right ends and sweep the other way.
+    'nismo': dict(metal=['Meshesunderbody1Mtl'], box=[(-.7, .86, -1.0), (.62, .95, -.79)], glass='Mesheswindows1Mtl', second=lambda a, b: a[0] < -.1, skip=lambda a, b: False, sweep=[-1.5, -1.42], pivots=[(.562, .885, -.873), (.058, .892, -.983)]),
+}[car]; way = np.sign(SPEC['sweep'][0])
 # Mirror glass by place, left, middle, right: material, box, and which way it looks (0 when the file has it inside out).
 SIDE = lambda m, lo, hi: [(m, lo, hi, 1), None, (m, (-hi[0], *lo[1:]), (-lo[0], *hi[1:]), 1)]
 GLASS = {'m4': SIDE('Coloured_Material_004', (-1.1, .9, -.45), (-.8, 1.1, -.3)), 'trackhawk': SIDE('Coloured_Material', (-1.12, 1.1, -.62), (-.87, 1.4, -.45)), 'gt2rs': SIDE('Spiegels', (-1., .86, -.33), (-.82, 1., -.24)), 'mclaren': [None, ('ext_black_28', (-.2, .95, -.6), (.2, 1.1, -.4), 0), None]}.get(car)
@@ -64,14 +66,17 @@ head['wipers'] = []
 for i in (0, 1):
     if not got[i]: head['wipers'].append({**head['wipers'][0], 'reach': [99., 99.]}); continue  # a car with a single wiper
     P = np.concatenate(got[i]); x, s = P[:, 0], P @ T; base = P[x < x.min() + .045]; pivot = np.array(SPEC['pivots'][i]) if SPEC['pivots'] else (base.min(0) + base.max(0)) / 2; pv = np.array([pivot[0], pivot @ T])
-    blade = max((q for q in got[i]), key=lambda q: np.ptp(q[:, 0]) * (q[:, 0].max() > x.max() - .06)); B = np.stack([blade[:, 0], blade @ T], 1); m = B.mean(0); d = np.linalg.svd(B - m, full_matrices=False)[2][0]; d *= np.sign(d[0])
-    along = (B - m) @ d; m = m + d * (along.min() + along.max()) / 2; miss = float(d[0] * (m - pv)[1] - d[1] * (m - pv)[0]); r = np.hypot(*(B - pv).T); rise = (P @ N - terms(x, s) @ C); low = float(rise[(P[:, 0] > blade[:, 0].min()) & (x > x.min() + .15)].min())
-    head['wipers'].append(dict(pivot=[float(q) for q in pv], angle=float(np.arctan2(d[1], d[0])), miss=miss, reach=[float(r.min()), float(r.max())], low=low, sweep=SPEC['sweep'][i])); print('wiper', i, head['wipers'][-1])
+    blade = max((q for q in got[i]), key=lambda q: np.ptp(q[:, 0]) * ((way * q[:, 0]).max() > (way * x).max() - .06)); B = np.stack([blade[:, 0], blade @ T], 1); m = B.mean(0); d = np.linalg.svd(B - m, full_matrices=False)[2][0]; d *= np.sign(d[0]) * way
+    along = (B - m) @ d; m = m + d * (along.min() + along.max()) / 2; miss = float(d[0] * (m - pv)[1] - d[1] * (m - pv)[0]); r = np.hypot(*(B - pv).T); rise = (P @ N - terms(x, s) @ C); low = float(rise[(way * x > (way * blade[:, 0]).min()) & (way * x > (way * x).min() + .15)].min())
+    head['wipers'].append(dict(pivot=[float(q) for q in pv], angle=float(np.arctan2(d[1], d[0]) % (2 * np.pi) if way < 0 else np.arctan2(d[1], d[0])), miss=miss, reach=[float(r.min()), float(r.max())], low=low, sweep=SPEC['sweep'][i])); print('wiper', i, head['wipers'][-1])
 # Mirror glass: left, middle, right.
 for p in body:
     v, t = place(p), index(p)
-    if p['mat'] == {'svj': 'Mirror', 'mclaren': 'mirror'}.get(car):
-        for q in pieces(v, t): x = v[t[q]][..., 0].mean(); take(p, q, 'mirror' + ('0' if x < -.5 else '2' if x > .5 else '1'), 'Mirror')
+    if p['mat'] == {'svj': 'Mirror', 'mclaren': 'mirror', 'nismo': 'Mirror'}.get(car):
+        if car == 'nismo':
+            x = v[t][..., 0].mean(1); [take(p, np.where(k)[0], f'mirror{i}', 'Mirror') for i, k in enumerate((x < -.5, np.abs(x) <= .5, x > .5))]
+        else:
+            for q in pieces(v, t): x = v[t[q]][..., 0].mean(); take(p, q, 'mirror' + ('0' if x < -.5 else '2' if x > .5 else '1'), 'Mirror')
         p['tris'] = 0
     if GLASS and any(g and g[0] == p['mat'] for g in GLASS):
         c = v[t].mean(1); u, a = facing(v, t); gone = []

@@ -64,6 +64,18 @@ export const CARS = [
     paints: [0xb4b7ba, 0xb80f16, 0x0a9cba, 0xe3e3df, 0x15161a, 0xf0c000],
     sound: { bright: 1.1, whistle: .55, gain: .9 },
   },
+  {
+    id: 'nismo', name: '1997 Nissan Nismo 400R', note: 'Twin-turbo straight six, all-wheel drive, right-hand drive',
+    mass: 1550, wheelbase: 2.72, track: 1.5, frontWeight: 0.55, cgHeight: 0.46,
+    length: 4.69, width: 1.84, height: 1.33, wheelRadius: 0.304,
+    torque: 480, curve: [[1000, .4], [2000, .56], [3000, .8], [4000, .98], [4400, 1], [6000, .97], [6800, .87], [7600, .76], [8300, .62]],
+    idle: 1500, redline: 8200, gears: [3.214, 1.925, 1.302, 1, .752], reverse: 3.369, final: 4.111,
+    shiftTime: .2, frontDrive: .3, diffLock: 420, dragArea: .72, downforce: 1.0,
+    grip: 1.22, rearGrip: 1.03, ride: 1.85, brake: 1.25, steerLock: .62,
+    eye: [.325, 1.05, .166], hood: [0, 1.1, -.55], tuning: [1, 1.3, 1.75],
+    paints: [0xf0c000, 0xe8e8e4, 0xa9adb3, 0x15161a, 0x9c1016, 0x24306e],
+    sound: { bright: 1.05, whistle: .5, gain: .88 },
+  },
 ];
 
 export const MODS = [
@@ -81,6 +93,7 @@ export const DEFAULT_MODS = {
   trackhawk: { ...STOCK },
   mclaren: { ...STOCK },
   gt2rs: { ...STOCK },
+  nismo: { ...STOCK },
 };
 
 // Returns the car's handling data with its chosen parts fitted.

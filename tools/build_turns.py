@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -39,6 +39,14 @@ CARS = {
         low=[], blips=[(2.5, 2.9)],
         pops=[(22.45, 23.35, [5820, 5640]), (26.08, 28.6, [5700, 4960]), (29.27, 31.7, [5680, 4920]), (32.35, 34.2, [5600, 4720]), (34.8, 36.8, [4560, 3180])],
         cracks=[(22.575, .06), (23.030, .05), (23.090, .05), (26.133, .05), (26.390, .06), (26.768, .06), (29.330, .07), (29.550, .06), (29.655, .06), (32.542, .06), (32.968, .06), (34.943, .09)]),
+    # A straight six with a fast idle. It hardly pulls below 5000 in the recordings.
+    'nismo': dict(even=1.1, fire=3, idle=1560, whistle=[(1700, 4300), (4200, 11000)],
+        on=[('run', 5.1, 6.55, [5100, 6100, 7100, 8250]), ('run', 7.15, 10.0, [5550, 6700, 7600, 8250]), ('run', 10.6, 15.2, [6300, 7150, 7800, 8250]), ('pull', 5.4, 6.9, [5100, 6100, 7200, 8250]), ('pull', 7.6, 10.3, [5700, 6800, 7650, 8250]), ('pull', 11.15, 15.7, [6300, 7150, 7800, 8250]), ('pull', 16.65, 27.4, [6150, 6650, 7050, 7350, 7550, 7680])],
+        off=[('run', 16.2, 17.75, [5880, 5560]), ('run', 19.2, 20.5, [6400, 6000]), ('run', 21.8, 24.0, [6560, 5820]), ('run', 25.2, 27.2, [7200, 6060]), ('run', 28.7, 30.4, [7450, 5600]), ('run', 30.7, 34.0, [5300, 3950, 2750, 2150, 1880, 1750]), ('run', 34.3, 37.2, [1660, 1580, 1530, 1510])],
+        still=[('pull', .1, 2.55, 1500, 1680), ('run', .1, 2.2, 1480, 1660)],
+        refs=dict(on=[5300, 5800, 6300, 6800, 7300, 7800, 8200], off=[1750, 2100, 2600, 3200, 3900, 4600, 5200, 5700, 6200, 6800]),
+        low=[1750, 2100, 2600, 3200, 3900, 4600], blips=[(2.4, 2.7)],
+        pops=[(15.9, 17.75, [5920, 5560]), (19.0, 20.5, [6460, 6000]), (21.5, 24.0, [6640, 5820]), (24.9, 27.2, [7300, 6060]), (28.3, 30.4, [7600, 5600])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):
