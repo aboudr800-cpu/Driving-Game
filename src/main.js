@@ -130,7 +130,7 @@ function frame(now) {
   // Draw between physics steps so motion is smooth at any refresh rate.
   const k = playing ? bank / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
-  const braking = playing && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking); model.setInside(playing && rig.name === 'cockpit');
+  const braking = playing && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit');
 
   if (playing) {
     const struck = effects.update(dt, car);

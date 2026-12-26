@@ -1,9 +1,10 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
     python -I tools/build_cars.py m4|svj model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
-origin is on the ground halfway between the axles. Groups: body, steering, wheel (left side) and caliper.
+origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
+wheelF, wheelR, caliperF and caliperR.
 """
-import bpy, bmesh, gzip, io, json, math, struct, sys
+import bpy, bmesh, mathutils, gzip, io, json, math, struct, sys
 import numpy as np
 from collections import defaultdict
 from PIL import Image
@@ -14,22 +15,32 @@ bpy.ops.import_scene.gltf(filepath=src)
 raw = open(src, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; gltf = json.loads(raw[20:20 + n]); blob = raw[28 + n:]
 
 CONF = {
-    'm4': dict(wheelbase=2.857, ratio={}, roles={'Material_692': 'paint', 'Material_1548': 'cluster', 'Material_1522': 'screen', 'Material_699': 'glass', 'Material_775': 'lens',
-               'Material_739': 'brake', 'Material_740': 'brake', 'Material_753': 'rim', 'Material_776': 'head', 'Material_161': 'head'}),
-    'svj': dict(wheelbase=2.7, roles={'Body': 'paint', 'Display': 'cluster', 'Window_Glass': 'glass', 'Glass_Lights': 'lens', 'Front_Light_Lens': 'lens', 'Red_Lights': 'brake', 'Front_Light': 'head', 'Hubcap': 'rim'},
-                ratio={'Wheels_Carbon': .1, 'Wheels_Hubcap': .13, 'Wheels_Wheel': .1, 'Tires_Tires_0': .035, 'Tires_Tires 2': .25, 'Taillights_Red': .13, 'Taillights_Chrome': .13, 'Taillights_Alu': .25,
-                       'Body_Carbon': .42, 'Motor': .4, 'Brake disk': .25, 'Headlights_': .6, 'EngineHood_Carbon': .7, 'Interior_Interior': .85}),
+    'm4': dict(wheelbase=2.857, rim=.26, edge=.1, roles={'PaintTNR_Material_004': 'paint', 'glasswindshiled': 'glass', 'glass': 'lens', 'red_glass': 'brake', 'wmit_red': 'brake', 'main': 'rim'},
+               ratio={'Object_142': .12, 'Object_173': .12, 'Object_147': .3, 'Object_158': .3, 'Object_145': .3, 'Object_156': .3, 'Object_149': .6, 'Object_160': .6}, drop=('Object_176',),
+               # The file has mirror-like settings on everything, so these say what each part is really made of.
+               fix={'InteriorA_Material1': dict(metal=0, rough=.6, grain=1), 'Coloured_Material_004': dict(metal=.25, rough=.38), 'Carbon1_Material1': dict(metal=0, rough=.4, coat=1), 'EngineA_Material1': dict(metal=.2, rough=.5),
+                    'BadgeA_Material1': dict(metal=.3, rough=.3), 'LightA_Material1': dict(metal=.4, rough=.3), 'Base_Material1.001': dict(metal=0, rough=.5), 'Base_Material1': dict(metal=0, rough=.4), 'dark': dict(metal=0, rough=.7),
+                    'ManufacturerPlateA_Material1': dict(alpha=1, metal=0, rough=.4), 'sidetyre': dict(color=[.014, .014, .015], metal=0, rough=.88),
+                    **{f'GrilleNoAlpha{i}A_Material1': dict(color=[.02, .02, .022], metal=.2, rough=.5) for i in range(5, 10)}}),
+    'svj': dict(wheelbase=2.7, edge=.16, roles={'carpaint': 'paint', 'GLASS2': 'glass', 'Lights.002_0': 'brake', 'SVJLOGO_64': 'brake', 'SVJLOGO_75': 'rim', 'PAINTLEATHER': 'trim', 'Custom_Trim1.001': 'trim', 'CSR2_InteriorA.003': 'trim', 'SVJLOGO_24': 'trim'},
+                ratio={'spokes': .07, 'bolts_outer': .03, 'bolts_center': .4, 'rim.0': .3, 'Circle': .15}, fix={},
+                # Loose extras (cameras, phones, stickers, the stowed roof), doubled glass, and the painted-on dials that the game draws itself.
+                drop=('go_', 'gopro', 'iphone', 'Vehicle Mobile', 'vehicle-reg', 'airbag', '1800', 'alasystem', '10-car', 'interior_nav.002', 'IND_RPM', 'Led_', 'RPM_BLUE', 'hibeam', 'leftArrow', 'rightArrow', 'Roof_', 'GlassWIND.001',
+                      'DoorLF_Window_GlassI', 'DoorRF_Window_GlassI', 'interior_e_SUB0.002', 'RIM_LR.001', 'Object_36', 'Object_6.', 'intercom')),
 }[car]
+WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
+short = lambda n: n.split('2021')[-1]
+
+def label(o): return o.name if car == 'm4' else o.parent.name  # the readable names are one level up in the SVJ file
 
 def tris(o):
     """World-space triangles of one object: positions, normals and UVs per corner."""
-    ratio = next((r for k, r in CONF['ratio'].items() if o.name.startswith(k)), 1); me = o.data
-    if car == 'svj':  # weld, thin out, and work the shading out again
+    ratio = next((r for k, r in CONF['ratio'].items() if label(o).startswith(k)), 1); me = o.data
+    if ratio < 1:  # weld, thin out, and work the shading out again
         bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5 / max(o.matrix_world.to_scale())); bm.to_mesh(me); bm.free()
         for a in ('custom_normal', 'sharp_face', 'sharp_edge'):
             if a in me.attributes: me.attributes.remove(me.attributes[a])
-        if ratio < 1:
-            m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.set_sharp_from_angle(angle=math.radians(38))
     me.calc_loop_triangles(); T = len(me.loop_triangles); L = np.empty(T * 3, int); me.loop_triangles.foreach_get('loops', L)
     V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3)
@@ -54,59 +65,129 @@ def pieces(P):
 
 G = defaultdict(list); raws = []  # (group, material) -> triangles
 for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
-    raws.append((o.name, o.data.materials[0].name.split('.')[0], *tris(o)))
+    n = label(o); up = o.parent.parent.name if o.parent and o.parent.parent else ''
+    if n.startswith(CONF['drop']) or up.startswith('RIM_LR.001'): continue
+    if car == 'svj' and n.startswith(WHEEL) and (o.matrix_world @ mathutils.Vector(o.bound_box[0])).x < 0: continue  # the right side is a mirror image
+    raws.append((n, short(o.data.materials[0].name), *tris(o)))
 box = lambda t: (np.concatenate(t).reshape(-1, 3).min(0), np.concatenate(t).reshape(-1, 3).max(0))
 mid = lambda t: np.mean(box(t), 0)
+def add(g, mat, t, k=slice(None)): G[g, mat].append(tuple(a[k] for a in t))
 
-if car == 'm4':
-    front, rear = mid([r[2] for r in raws if r[0].startswith('tire07')]), mid([r[2] for r in raws if r[0].startswith('tire009')])
-    spin = ('Rim001', 'brake disc001', 'tire008', 'tire009'); drop = ('Rim', 'brake disc', 'tire0', 'Brake', 'plds')
-    for name, mat, P, N, U in raws:
-        g = 'wheel' if name.startswith(spin) else 'caliper' if name.startswith('Brake001') else 'steering' if name.startswith('Steering') else None if name.startswith(drop) else 'body'
-        if g: G[g, mat].append((P, N, U))
-else:
-    tyre = [r[2] for r in raws if r[0].startswith('Tires')]; q = lambda P, s: P[(P[:, :, 0].mean(1) > 0) & (P[:, :, 1].mean(1) * s > 0)]
-    front, rear = mid([q(P, -1) for P in tyre]), mid([q(P, 1) for P in tyre])
-    for name, mat, P, N, U in raws:
-        c = P.mean(1)
-        if name.startswith(('Wheels', 'Tires', 'Brake')):
-            k = (c[:, 0] > 0) & (c[:, 1] > 0); cal = name.startswith('Brake_'); mat = 'Caliper' if cal and mat == 'Body' else mat
-            G['caliper' if cal else 'wheel', mat].append((P[k], N[k], U[k])); continue
-        if name.startswith('Interior'):  # the steering wheel is fused into the cabin: pick out its loose pieces
-            lab = pieces(P); k = np.zeros(len(P), bool)
-            for l in np.unique(lab[(np.abs(c - [.303, -.33, .6]) < [.17, .1, .16]).all(1)]):
-                lo, hi = box([P[lab == l]]); k |= (lab == l) & bool((lo > [.15, -.397, .46]).all() and (hi < [.455, -.25, .76]).all())
-            G['steering', mat].append((P[k], N[k], U[k])); P, N, U = P[~k], N[~k], U[~k]
-        G['body', mat].append((P, N, U))
+for name, mat, *t in raws:
+    c = t[0].mean(1); left = c[:, 0] > 0
+    if car == 'm4':
+        n = int(name[7:])
+        if 142 <= n <= 164 or n == 173: add(('caliper' if n in (142, 173) else 'wheel') + ('F' if c[:, 1].mean() < 0 else 'R'), mat, t, left)
+        elif n == 32: add('wing', mat, t)
+        elif n in (26, 29): add('kit', mat, t)
+        elif n == 58: add('body', 'cluster', t, c[:, 0] > 1); add('body', 'screen', t, c[:, 0] <= 1)
+        elif mat == 'glasswindshiled': k = (c[:, 1] < -7) | (c[:, 1] > 9); add('body', 'glass', t, k); add('body', mat, t, ~k)
+        elif n in (47, 56, 76, 82):  # the steering wheel is fused into the cabin: pick out its loose pieces
+            lab = pieces(t[0]); k = np.zeros(len(c), bool); at = np.array([1.81, -1.695, 4.17]); face = np.array([0, .892, .451])
+            for l in np.unique(lab[(np.abs(c - at) < 1).all(1)]):
+                q = t[0][lab == l].reshape(-1, 3) - at; h = q @ face; k |= (lab == l) & bool(h.min() > -.4 and -.26 < h.max() < .4 and np.linalg.norm(q - np.outer(h, face), axis=1).max() < 1.05)
+            add('steering', mat, t, k); add('body', mat, t, ~k)
+        else: add('body', mat, t)
+    else:
+        n = next((o.name for o in bpy.context.scene.objects if o.type == 'MESH' and label(o) == name), '')
+        if name.startswith(WHEEL): add(('caliper' if name.startswith('hub_') else 'wheel') + ('F' if c[:, 1].mean() < 0 else 'R'), mat, t)
+        elif 859 <= int(n[7:]) <= 908 or name.startswith('metal_shifters'): add('steering', mat, t)
+        elif name.startswith('interior_e_SUB1'): add('body', 'cluster', t)
+        elif name.startswith('interior_nav.001'): add('body', 'screen', t)
+        elif mat == 'GLASS2' and c[:, 1].mean() < -1.4: add('body', 'lens', t)
+        else: add('body', mat, t)
+CONF['roles'].update(cluster='cluster', screen='screen', lens='lens')
 
-S = CONF['wheelbase'] / (rear[1] - front[1]); origin = np.array([0, (rear[1] + front[1]) / 2, 0])
+tyre = {e: box([t[0] for (g, m), l in G.items() if g == 'wheel' + e for t in l]) for e in 'FR'}; front, rear = (np.mean(tyre[e], 0) for e in 'FR')
+S = CONF['wheelbase'] / (rear[1] - front[1]); origin = np.array([0, (rear[1] + front[1]) / 2, tyre['R'][0][2]])
 turn = lambda V: np.stack([-V[..., 0], V[..., 2], V[..., 1]], -1)  # to three.js axes, nose to -Z
-hub = rear
+if 'rim' in CONF:  # its rims fill the wheel, leaving only a sliver of tyre: bring them down to 20 inches and turn a full tyre on a lathe
+    main = np.concatenate([t[0] for (g, m), l in G.items() if g == 'wheelR' and m == 'main' for t in l]).reshape(-1, 3); shrink = CONF['rim'] / S / np.hypot(main[:, 1] - rear[1], main[:, 2] - rear[2]).max()
+    R, W_ = (tyre['R'][1][2] - tyre['R'][0][2]) / 2 * S, .315; a = CONF['rim']; d = R - a
+    side = [(a - .012, .02), (a - .004, .006), (a + .006, 0), (a + d * .22, -.004), (a + d * .45, -.007), (a + d * .68, -.004), (a + d * .84, .004), (a + d * .95, .016), (R - .001, .03)]
+    line = side + [(r, x + e) for x in np.linspace(.07, W_ - .07, 4) for r, e in ((R, -.0055), (R - .007, -.004), (R - .007, .004), (R, .0055))] + [(r, W_ - x) for r, x in side[::-1]]
+    r, x = np.array(line).T / S; t = np.linspace(0, 2 * np.pi, 97)
+    for e, hub in (('F', front), ('R', rear)):
+        for k in [k for k in G if k[0] in ('wheel' + e, 'caliper' + e)]:
+            if k[1] == 'sidetyre': continue
+            for P, N, U in G[k]: P[..., 1:] = hub[1:] + (P[..., 1:] - hub[1:]) * shrink
+        V = np.stack([np.broadcast_to(tyre[e][1][0] - x, (97, len(x))), hub[1] + np.outer(np.cos(t), r), hub[2] + np.outer(np.sin(t), r)], -1); dx, dr = np.diff(x), np.diff(r); n2 = np.stack([dr, dx], 1); n2 /= np.linalg.norm(n2, axis=1, keepdims=True)
+        A = np.stack([V[:-1, :-1], V[1:, :-1], V[1:, 1:], V[:-1, 1:]], 2); smooth = lambda j: (n2[max(j - 1, 0)] + n2[min(j, len(n2) - 1)]) if j <= 8 or j >= len(x) - 9 else None
+        M = np.empty((96, len(dx), 4, 3))
+        for j in range(len(dx)):
+            for c, (i, q) in enumerate(((0, j), (1, j), (1, j + 1), (0, j + 1))):
+                m = smooth(q); m = n2[j] if m is None or (q == 8 and j == 8) or (q == len(x) - 9 and j == q - 1) else m; m = m / np.linalg.norm(m); tt = t[:-1] if i == 0 else t[1:]
+                M[:, j, c] = np.stack([np.full(96, m[0]), np.cos(tt) * m[1], np.sin(tt) * m[1]], -1)
+        P, N = (np.concatenate([B[:, :, [0, 2, 1]], B[:, :, [0, 3, 2]]]).reshape(-1, 3, 3) for B in (A, M)); G['wheel' + e, 'sidetyre'] = [(P, N, np.zeros((len(P), 3, 2)))]
 W = np.concatenate([t[0].reshape(-1, 3) for (g, m), l in G.items() if g == 'steering' for t in l]); wc = (W.min(0) + W.max(0)) / 2
-rimpts = W[np.linalg.norm(W - wc, axis=1) > .8 * np.linalg.norm(W - wc, axis=1).max()]; rc = rimpts.mean(0); axis = turn(np.linalg.svd(rimpts - rc, full_matrices=False)[2][2])
+rimpts = W[np.linalg.norm(W - wc, axis=1) > .8 * np.linalg.norm(W - wc, axis=1).max()]; rc = rimpts.mean(0); ax3 = np.linalg.svd(rimpts - rc, full_matrices=False)[2]
+# The turning centre: halfway across the rim, and one radius down from its top (the bottom may be flat).
+right = np.array([1., 0, 0]) - ax3[2] * ax3[2][0]; right /= np.linalg.norm(right); over = np.cross(right, ax3[2]); over *= np.sign(over[2])
+u, v = (W - rc) @ right, (W - rc) @ over; cu = (u.min() + u.max()) / 2
+rad = np.ptp(u) / 2; cv = v.max() - rad; print('@ rim radius', rad * S); rc = rc + right * cu + over * cv; axis = turn(ax3[2])
 if axis[2] < 0: axis = -axis  # towards the driver
-centre = {'body': origin, 'steering': rc, 'wheel': hub, 'caliper': hub}
+centre = {'body': origin, 'wing': origin, 'kit': origin, 'steering': rc, 'wheelF': front, 'caliperF': front, 'wheelR': rear, 'caliperR': rear}
 
-MATS = {m['name'].replace(' #', '_').replace(' ', '_'): m for m in gltf['materials']}
+MATS = {short(m['name']): m for m in gltf['materials']}
 images, data, parts, mats = [], [], [], {}
-def image(i):
-    im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]; p = Image.open(io.BytesIO(blob[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGB')
-    if max(p.size) > 1024 or (car == 'svj' and im.get('name') != 'Image_9'): p.thumbnail((1024, 1024))
-    b = io.BytesIO(); p.save(b, 'JPEG', quality=88); b = b.getvalue()
+def picture(i):
+    im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]
+    return np.array(Image.open(io.BytesIO(blob[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGBA'))
+def image(a, alpha=False, quality=88):
+    p = Image.fromarray(a if alpha else a[..., :3]); p.thumbnail((1024, 1024)); b = io.BytesIO(); p.save(b, 'WEBP', quality=quality, method=6); b = b.getvalue()
     if b not in images: images.append(b)
     return images.index(b)
+linear = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
 def material(name):
-    m = MATS.get(name, {}); p = m.get('pbrMetallicRoughness', {}); x = m.get('extensions', {}); r = {}
-    c = p.get('baseColorFactor', [1, 1, 1, 1]); r['color'] = [round(v, 4) for v in c[:3]]; r['metal'] = round(p.get('metallicFactor', 1), 3); r['rough'] = round(p.get('roughnessFactor', 1), 3)
-    if m.get('alphaMode') == 'BLEND': r['alpha'] = c[3]
+    m = MATS.get(name, {}); p = m.get('pbrMetallicRoughness', {}); x = m.get('extensions', {}); r = {}; role = CONF['roles'].get(name)
+    c = list(p.get('baseColorFactor', [1, 1, 1, 1])); metal, rough = p.get('metallicFactor', 1), p.get('roughnessFactor', 1)
+    if m.get('alphaMode') == 'BLEND' and c[3] < .97: r['alpha'] = c[3]
+    if 'metallicRoughnessTexture' in p: q = picture(p['metallicRoughnessTexture']['index']).reshape(-1, 4).mean(0) / 255; rough *= q[1]; metal *= q[2]
     if 'emissiveFactor' in m: r['glow'] = [round(v * min(3, x.get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 3) for v in m['emissiveFactor']]
-    if 'KHR_materials_clearcoat' in x: r['coat'] = 1
+    if x.get('KHR_materials_clearcoat', {}).get('clearcoatFactor', 0) > .5: r['coat'] = 1
     if x.get('KHR_materials_specular', {}).get('specularFactor', 1) < .2: r['dull'] = 1
-    t = p.get('baseColorTexture')
-    if t: r['map'] = image(t['index']); r['repeat'] = t.get('extensions', {}).get('KHR_texture_transform', {}).get('scale', [1, 1])
-    if name in CONF['roles']: r['role'] = CONF['roles'][name]
-    if name == 'Caliper': r = {'color': [.55, .4, .0], 'metal': .2, 'rough': .35, 'coat': 1}
-    return r
+    t = p.get('baseColorTexture'); n = m.get('normalTexture'); rep = lambda t: t.get('extensions', {}).get('KHR_texture_transform', {}).get('scale', [1, 1])
+    if t and role not in ('cluster', 'screen', 'paint'):
+        a = picture(t['index']); see = m.get('alphaMode', 'OPAQUE') != 'OPAQUE'; A = a[..., 3]
+        if np.ptp(A) < 20 and see and A.mean() < 250: r['alpha'] = float(A.mean() / 255)
+        cut = see and np.ptp(A) >= 20
+        if not cut and a[..., :3].std((0, 1)).max() < 1.5: c[:3] = (np.array(c[:3]) * linear(a[..., :3].mean((0, 1)) / 255)).tolist()  # one flat colour
+        else:
+            r['map'] = image(a, cut); r['repeat'] = rep(t)
+            if cut: r['cut'] = 1
+    if n and not n.get('texCoord'):
+        a = picture(n['index'])
+        if a[..., :2].std((0, 1)).max() > 1.5: r['bump'] = image(a, quality=92); r['bumpRepeat'] = rep(n)
+    r.update(color=[round(float(v), 4) for v in c[:3]], metal=round(float(metal), 3), rough=round(float(rough), 3))
+    if role: r['role'] = role
+    r.update(CONF['fix'].get(name, {})); return r
+
+def split(P, N, U, most):
+    """Cuts long triangles in half until every edge is short enough to carry smooth baked shading."""
+    done = []
+    for _ in range(12):
+        E = np.linalg.norm(P - np.roll(P, -1, 1), axis=2); k = E.argmax(1); big = E.max(1) > most
+        done.append((P[~big], N[~big], U[~big]))
+        if not big.any(): break
+        k = k[big]; ix = (k[:, None] + np.arange(3)) % 3; r = np.arange(len(k))[:, None]; P, N, U = P[big][r, ix], N[big][r, ix], U[big][r, ix]
+        half = lambda A: (lambda m: (np.stack([A[:, 0], m, A[:, 2]], 1), np.stack([m, A[:, 1], A[:, 2]], 1)))((A[:, 0] + A[:, 1]) / 2)
+        P, N, U = (np.concatenate(half(A)) for A in (P, N, U))
+    return tuple(np.concatenate([d[i] for d in done]) for i in range(3))
+
+# Soft shadowing where surfaces meet, baked by Cycles into every corner of every triangle.
+SEE = ('glass', 'lens', 'cluster', 'screen'); keys = [k for k in sorted(G) if k[0] in ('body', 'steering', 'wing', 'kit')]
+for k in keys: G[k] = [split(*(np.concatenate([t[i] for t in G[k]]) for i in range(3)), CONF['edge'] / S)]
+for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+solid = [k for k in keys if CONF['roles'].get(k[1]) not in SEE and len(G[k][0][0])]; allP = np.concatenate([G[k][0][0] for k in solid]); allN = np.concatenate([G[k][0][1] for k in solid]); T = len(allP)
+me = bpy.data.meshes.new('all'); me.from_pydata([], [], []); me.vertices.add(T * 3); me.vertices.foreach_set('co', allP.reshape(-1)); me.loops.add(T * 3); me.loops.foreach_set('vertex_index', np.arange(T * 3)); me.polygons.add(T); me.polygons.foreach_set('loop_start', np.arange(T) * 3)
+me.update(calc_edges=True); me.normals_split_custom_set(allN.reshape(-1, 3).tolist()); me.color_attributes.new('ao', 'FLOAT_COLOR', 'CORNER'); me.color_attributes.active_color_index = 0
+o = bpy.data.objects.new('all', me); sc = bpy.context.scene; sc.collection.objects.link(o); bpy.context.view_layer.objects.active = o; o.select_set(True); m = bpy.data.materials.new('m'); me.materials.append(m)
+sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.world = sc.world or bpy.data.worlds.new('w'); sc.world.light_settings.distance = .7 / S
+bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); a = np.empty(T * 12, np.float32); me.color_attributes['ao'].data.foreach_get('color', a); a = a.reshape(-1, 4)[:, 0]
+_, inv = np.unique(np.concatenate([np.round(allP.reshape(-1, 3) * 2000), np.round(allN.reshape(-1, 3) * 4)], 1), axis=0, return_inverse=True); inv = inv.ravel(); a = (np.bincount(inv, a) / np.bincount(inv))[inv]  # same spot, same shade
+AO, at = {}, 0
+for k in solid: n3 = len(G[k][0][0]) * 3; AO[k] = a[at:at + n3]; at += n3
+print('@ shading', T, 'triangles, mean', a.mean())
 
 at = 0
 def put(a):
@@ -115,29 +196,23 @@ def put(a):
 for (g, mat), l in sorted(G.items()):
     P, N, U = (np.concatenate([t[i] for t in l]) for i in range(3))
     if not len(P): continue
-    mats.setdefault(mat, material(mat)); X = turn((P - centre[g]) * S).reshape(-1, 3); Q = turn(N).reshape(-1, 3); U = U.reshape(-1, 2); role = mats[mat].get('role')
-    if role == 'cluster' or role == 'screen':  # flat 0-1 picture coordinates, so the game can draw on them
-        if role == 'cluster' and car == 'svj':  # its centre screen shares the material
-            k = X[:, 0].reshape(-1, 3).mean(1) > -.12; k3 = np.repeat(k, 3); mats['Centre'] = {**mats[mat], 'role': 'screen'}; sets = [(mat, ~k3), ('Centre', k3)]
-        else: sets = [(mat, np.ones(len(X), bool))]
-    else: sets = [(mat, np.ones(len(X), bool))]
-    for mt, k in sets:
-        x, q, u = X[k], Q[k], U[k].copy()
-        if role in ('cluster', 'screen'):
-            lo, hi = x.min(0), x.max(0); u = np.stack([(x[:, 0] - lo[0]) / (hi[0] - lo[0]), (x[:, 1] - lo[1]) / (hi[1] - lo[1])], 1)
-        else: u[:, 1] = 1 - u[:, 1]  # Blender counts up from the bottom of a picture
+    mats.setdefault(mat, material(mat)); X = turn((P - centre[g]) * S).reshape(-1, 3); Q = turn(N).reshape(-1, 3); U = U.reshape(-1, 2); shade = AO.get((g, mat), np.ones(len(X))); role = mats[mat].get('role')
+    for mt, k in [(mat, slice(None))]:
+        x, q, u = X, Q, U.copy()
+        if role in ('cluster', 'screen'):  # flat 0-1 picture coordinates, so the game can draw on them
+            lo, hi = x.min(0), x.max(0); u = np.stack([(x[:, 0] - lo[0]) / (hi[0] - lo[0]), (x[:, 1] - lo[1]) / (hi[1] - lo[1])], 1); print('@', role, 'size', hi - lo)
+        else: u[:, 1] = 1 - u[:, 1]; u -= np.floor(u.reshape(-1, 3, 2).min(1)).repeat(3, 0)  # Blender counts up from the bottom of a picture
         lo, hi = x.min(0), x.max(0); size = np.maximum(hi - lo, 1e-6)
-        rows = np.concatenate([np.round((x - lo) / size * 65535), np.round(q * 126), np.round(u * 4096)], 1).astype(np.int64)
+        rows = np.concatenate([np.round((x - lo) / size * 65535), np.round(q * 126), np.round(u * 4096), np.round(shade[k] * 31)[:, None]], 1).astype(np.int64)
         rows, inv = np.unique(rows, axis=0, return_inverse=True); inv = inv.reshape(-1, 3); inv = inv[(inv[:, 0] != inv[:, 1]) & (inv[:, 1] != inv[:, 2]) & (inv[:, 0] != inv[:, 2])]
         part = dict(group=g, mat=mt, lo=[float(v) for v in lo], size=[float(v) for v in size], verts=len(rows), tris=len(inv))
-        part['pos'] = put(np.concatenate([rows[:, :3], np.zeros((len(rows), 1), int)], 1).astype('<u2')); part['nor'] = put(np.concatenate([rows[:, 3:6], np.zeros((len(rows), 1), int)], 1).astype('i1'))
-        if 'map' in mats[mt] or role in ('cluster', 'screen'): part['uv'] = put((rows[:, 6:] / 4096).astype('<f4'))
+        part['pos'] = put(np.concatenate([rows[:, :3], np.zeros((len(rows), 1), int)], 1).astype('<u2')); part['nor'] = put(np.concatenate([rows[:, 3:6], np.minimum(127, rows[:, 8:9] * 4 + 3)], 1).astype('i1'))
+        if 'map' in mats[mt] or 'bump' in mats[mt] or role in ('cluster', 'screen'): part['uv'] = put((rows[:, 6:8] / 4096).astype('<f4'))
         part['wide'] = len(rows) > 65535; part['idx'] = put(inv.astype('<u4' if part['wide'] else '<u2')); parts.append(part)
 pics = []
 for b in images: pics.append([at, len(b)]); data.append(b + b'\0' * (-len(b) % 4)); at += len(b) + (-len(b) % 4)
-tb = box([t[0] for (g, m), l in G.items() if g == 'wheel' for t in l])
-head = json.dumps(dict(parts=parts, mats=mats, images=pics, steering=dict(at=[float(v) for v in turn((rc - origin) * S)], axis=[float(v) for v in axis]),
-    wheel=dict(radius=float((tb[1][2] - tb[0][2]) / 2 * S), width=float((tb[1][0] - tb[0][0]) * S), x=float(hub[0] * S))), separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 4) % 4)
+ends = {e: dict(radius=float((hi[2] - lo[2]) / 2 * S), width=float((hi[0] - lo[0]) * S), x=float((hi[0] + lo[0]) / 2 * S)) for e, (lo, hi) in tyre.items()}
+head = json.dumps(dict(parts=parts, mats=mats, images=pics, steering=dict(at=[float(v) for v in turn((rc - origin) * S)], axis=[float(v) for v in axis]), front=ends['F'], rear=ends['R']), separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 4) % 4)
 open(out, 'wb').write(gzip.compress(struct.pack('<I', len(head)) + head + b''.join(data), 9, mtime=0))
 print('@', car, 'scale', round(S, 4), 'tris', {g: sum(p['tris'] for p in parts if p['group'] == g) for g in centre}, 'parts', len(parts), 'pics', [p[1] // 1024 for p in pics], 'bytes', len(open(out, 'rb').read()))
-print('@', json.loads(head)['steering'], json.loads(head)['wheel'])
+print('@', json.loads(head)['steering'], ends)

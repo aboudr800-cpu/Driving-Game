@@ -2,13 +2,14 @@
 
 ## Car models
 
-Both were converted with `tools/build_cars.py`: resized, thinned out, split into moving parts, repaintable, with live gauges.
+Both were converted with `tools/build_cars.py`: resized, thinned out, split into moving parts, repaintable, with live gauges and
+baked shading. The M4 also got new tires, and loose extras such as phones and cameras were left out of the SVJ.
 They are for private, non-commercial use only.
 
 | Car | Model | By | License |
 |---|---|---|---|
-| BMW M4 | [2021 BMW M4 Competition](https://sketchfab.com/3d-models/2021-bmw-m4-competition-d3f07b471d9f4a2c9a2acf79d88a3645) | Ricy (ngon_3d) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
-| Lamborghini SVJ | [Lamborghini Aventador with Interior](https://sketchfab.com/3d-models/lamborghini-aventador-with-interior-36eb1fa54a0d4be695d4cd90c30f4ff1) | BlackCube, interior by ultramirage10 | Listed as [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the original body is CC BY-NC, so treat it as non-commercial |
+| BMW M4 | [BMW M4 Widebody](https://sketchfab.com/3d-models/bmw-m4-widebody-wwwvecarzcom-a5687befab084efdba9a5c99a9a8ad4c) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `m4.bin` is shared under the same license |
+| Lamborghini SVJ | [Lamborghini Aventador SVJ Roadster](https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sounds
 

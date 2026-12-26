@@ -32,7 +32,7 @@ export class Vehicle {
     const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight, x = s.track / 2;
     this.wheels = [[-x, front], [x, front], [-x, rear], [x, rear]].map(([wx, wz], i) => ({
       x: wx, z: wz, front: i < 2, load: 0, omega: 0, spin: 0, steer: 0, comp: 0, prevComp: 0,
-      drop: 0, slip: 0, slide: 0, grounded: false, paved: true, contact: new Vector3(), normal: new Vector3(0, 1, 0),
+      drop: 0, prevDrop: 0, prevSteer: 0, slip: 0, slide: 0, grounded: false, paved: true, contact: new Vector3(), normal: new Vector3(0, 1, 0),
     }));
     const m = s.mass / 12, { length: l, width: w, height: h } = s;
     this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
@@ -100,6 +100,7 @@ export class Vehicle {
   step(input, dt = STEP) {
     const s = this.spec, { tune } = this;
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
+    for (const w of this.wheels) { w.prevDrop = w.drop; w.prevSteer = w.steer; }
     _m.makeRotationFromQuaternion(this.quat).extractBasis(this.right, this.up, this.fwd); this.fwd.negate();
     const vF = this.vel.dot(this.fwd), vR = this.vel.dot(this.right), v = this.vel.length();
     const yawRate = this.ang.dot(this.up); // positive turns left
@@ -251,7 +252,7 @@ export class Vehicle {
       w.omega += dt * (torque - Fx * R) / eff;
       const d = dt * stop / eff;
       w.omega = Math.abs(w.omega) <= d ? 0 : w.omega - Math.sign(w.omega) * d;
-      w.spin = (w.spin + w.omega * dt) % (Math.PI * 2);
+      w.spin += w.omega * dt;
       this.slideSound = Math.max(this.slideSound, w.paved ? w.slide : w.slide * .2);
     }
 
