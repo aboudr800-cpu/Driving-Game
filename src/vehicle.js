@@ -125,7 +125,7 @@ export class Vehicle {
     const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
-    const mu = s.grip * tune.grip * mix(1, .82, real), limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * mix(1.15, 1.5, real), 0, s.steerLock);
+    const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * mix(1.15, 1.5, real), 0, s.steerLock);
     const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift : 0;
     const target = clamp(input.steer * limit + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
     const rate = (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;

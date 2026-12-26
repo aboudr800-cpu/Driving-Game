@@ -1,54 +1,100 @@
-// Sky, sun, tunnel light and everything that is drawn around the car.
+// Sky, sun, moon, tunnel light and everything that is drawn around the car.
 import * as T from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { buildCity } from './city.js';
 import { BORE, Highway, LAMP_GAP } from './highway.js';
+import { Falling, G, Glows } from './lights.js';
 import { STEP_M } from './world.js';
 
-const ZERO = new T.Vector3();
+const ZERO = new T.Vector3(), MOON = new T.Vector3(-.42, .56, -.71).normalize();
 // Distant shadows are drawn on a much coarser grid than near ones, so they need more slack to avoid striping.
 T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('sunLightShadow.shadowBias,', 'sunLightShadow.shadowBias * ( i == 0 ? 1.0 : 16.0 ),');
 
+// Added to the sky: solid grey cloud, stars, a moon, the glow of the city and lightning.
+const HEAVENS = `
+{ vec3 D = normalize(vWorldPosition - cameraPosition); float up = max(D.y, 0.); vec2 q = D.xz / (up + .22);
+  vec3 c = min(gl_FragColor.rgb * .42, vec3(9.)); // real skies are several times darker than sunlit ground; this keeps that ratio
+  float lump = noise(q * 2.3 + time * .004, 0.) * .6 + noise(q * 5.1 - time * .003, 0.) * .4;
+  vec3 dull = horizon * mix(1., .78, smoothstep(0., .45, up)) * (1. + .2 * lump * smoothstep(.0, .12, up)); c = mix(c, dull, gloom);
+  c = mix(c, horizon, mist * exp(-up * 2.5));
+  float open = night * (1. - gloom); c += open * vec3(.0045, .007, .014) * (1. - .4 * up) + night * vec3(.02, .0125, .0075) * exp(-up * 5.) * (.35 + .65 * max(D.z, 0.)) * (1. + gloom);
+  if (open > .01 && D.y > 0.) {
+    vec3 s = D * 210., id = floor(s); float h = hash(id.xy + id.z * 37.); vec3 at = fract(s) - .5; float veil = smoothstep(.0, .25, up);
+    c += open * veil * step(.986, h) * smoothstep(.34, .0, length(at)) * (.05 + .5 * pow(fract(h * 571.), 6.)) * mix(vec3(1., .85, .7), vec3(.75, .87, 1.), fract(h * 91.));
+    float m = dot(D, moonAt), disc = smoothstep(.999955, .999975, m) ; vec3 px = D - moonAt; c += open * showSunDisc * (disc * vec3(1., .97, .88) * (.75 + .5 * noise(px.xy * 260., 0.)) + vec3(.5, .6, .8) * (.012 * exp((m - 1.) * 900.) + .05 * exp((m - 1.) * 16000.)));
+  }
+  c += flash * vec3(.55, .6, .78) * (.35 + .65 * gloom) * (.5 + .7 * max(0., 1. + lump)); gl_FragColor.rgb = c; }
+#include <tonemapping_fragment>`;
+
 export function buildScene(renderer, world, kit) {
-  const scene = new T.Scene(), sunDir = new T.Vector3().setFromSphericalCoords(1, T.MathUtils.degToRad(58), T.MathUtils.degToRad(-128));
-  const sky = new Sky(); sky.scale.setScalar(36000); sky.frustumCulled = false;
-  Object.entries({ rayleigh: 1.3, mieCoefficient: .0028, mieDirectionalG: .8, cloudCoverage: .34, showSunDisc: 0 }).forEach(([k, v]) => { if (sky.material.uniforms[k]) sky.material.uniforms[k].value = v; }); sky.material.uniforms.sunPosition.value.copy(sunDir);
-  // Real skies are several times darker than sunlit ground; this keeps that ratio.
-  sky.material.fragmentShader = sky.material.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = min(gl_FragColor.rgb * .42, vec3(9.));\n#include <tonemapping_fragment>');
-  const pm = new T.PMREMGenerator(renderer), out = new T.Scene(); out.add(sky);
-  const ground = new T.Mesh(new T.CircleGeometry(4000, 32), new T.MeshBasicMaterial({ color: 0x1c2017 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -30; out.add(ground);
-  const day = pm.fromScene(out, 0, 1, 60000).texture; sky.material.uniforms.showSunDisc.value = 1; // the sun itself is a separate light, so it must not count twice
+  const scene = new T.Scene(), sky = new Sky(), air = sky.material.uniforms, u = v => ({ value: v }); sky.scale.setScalar(36000); sky.frustumCulled = false;
+  Object.entries({ rayleigh: 1.3, mieCoefficient: .0028, mieDirectionalG: .8, cloudCoverage: .34 }).forEach(([k, v]) => { air[k].value = v; });
+  Object.assign(air, { horizon: u(new T.Color()), gloom: u(0), mist: u(0), night: u(0), flash: u(0), moonAt: u(MOON) });
+  sky.material.fragmentShader = sky.material.fragmentShader.replace('void main() {', 'uniform vec3 horizon, moonAt; uniform float gloom, mist, night, flash;\nvoid main() {').replace('#include <tonemapping_fragment>', HEAVENS);
+  // The sky as seen by everything that reflects it. Retaken into the same picture as the light changes, without the sun, which is a separate light.
+  const pm = new T.PMREMGenerator(renderer), out = new T.Scene(), dome = new T.Mesh(sky.geometry, sky.material); dome.scale.setScalar(36000); dome.frustumCulled = false; out.add(dome);
+  const ground = new T.Mesh(new T.CircleGeometry(4000, 32), new T.MeshBasicMaterial({ color: 0x1c2017 })), earth = ground.material.color.clone(); ground.rotation.x = -Math.PI / 2; ground.position.y = -30; out.add(ground);
+  const skyCube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), skyEye = new T.CubeCamera(.1, 60000, skyCube);
+  const shoot = into => { const auto = renderer.shadowMap.autoUpdate, was = air.flash.value; renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; air.flash.value = 0; skyEye.update(renderer, out); const t = pm.fromCubemap(skyCube.texture, into); air.showSunDisc.value = 1; air.flash.value = was; renderer.shadowMap.autoUpdate = auto; return t; };
+  air.sunPosition.value.set(0, 1, 0); const dayRT = shoot(null), day = dayRT.texture;
 
   // What the car reflects: a small all-round picture of the real surroundings, retaken from the car as it moves.
   const cube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(.4, 6000, cube), live = [null, null]; let side = 0, ready = false;
   const reflect = (pos, car, faces) => {
     if (!faces) { scene.environment = day; return; }
-    const auto = renderer.shadowMap.autoUpdate, disc = sky.material.uniforms.showSunDisc; renderer.shadowMap.autoUpdate = false; disc.value = 0; car.visible = false;
+    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; });
     if (eye.position.distanceToSquared(pos) > 2500) ready = false; // the car was moved
     if (!ready) { eye.position.copy(pos); eye.position.y += .5; eye.update(renderer, scene); side = 6; ready = true; }
     else for (let k = 0; k < faces && side < 6; k++, side++) { if (!side) { eye.position.copy(pos); eye.position.y += .5; eye.updateMatrixWorld(); } renderer.setRenderTarget(cube, side); renderer.render(scene, eye.children[side]); }
     if (side === 6) { live.reverse(); live[0] = pm.fromCubemap(cube.texture, live[0]); scene.environment = live[0].texture; side = 0; }
-    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; disc.value = 1; car.visible = true;
+    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; air.showSunDisc.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; });
   };
 
   scene.environment = day; scene.environmentIntensity = 1; scene.add(sky); scene.fog = new T.FogExp2(0x8fa6bd, .000105);
   // Sharp shadows for the first 45 m, softer ones out to 700 m, so streets between towers are properly in shade.
-  const sun = new SunLight(0xffead0, 3.7); sun.position.copy(sunDir); sun.castShadow = true; sun.shadow.camera.far = 700; sun.shadow.bias = -.00006; sun.shadow.normalBias = .05;
+  const sun = new SunLight(0xffffff, 1); sun.castShadow = true; sun.shadow.camera.far = 700; sun.shadow.bias = -.00006; sun.shadow.normalBias = .05;
   Object.defineProperty(sun.shadow._cascadeSplits, 1, { get: () => 45, set() {} }); scene.add(sun);
   const lamps = Array.from({ length: 4 }, () => { const l = new T.PointLight(0xffffff, 0, 24, 1.7); scene.add(l); return l; });
 
-  const highway = new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), q = {};
-  let covered = 0;
-  return { scene, sun, highway, city, reflect, get covered() { return covered; }, follow(pos, budget) {
-    sky.position.set(pos.x, 0, pos.z);
-    // Inside a tunnel the sky's glow is gone and the passing lamps take over.
-    covered = world.covered(pos.x, pos.z); const t = covered > 0 ? highway.tunnelAt(world.road(pos.x, pos.z, q).i) : null;
-    scene.environmentIntensity = scene.environment === day ? 1 - .85 * covered : 1;
-    lamps.forEach((l, k) => {
-      l.intensity = t ? covered * 14 : 0; if (!t) return; l.color.setHex(t.color === 2 ? 0xffa24a : 0xeef6ff);
-      const m = (q.i + q.t) * STEP_M, base = Math.round((m - 6) / LAMP_GAP) + (k >> 1) - ((m - 6) / LAMP_GAP > Math.round((m - 6) / LAMP_GAP) ? 0 : 1); highway.spot((base * LAMP_GAP + 6) / STEP_M, (q.lat < 0 ? -1 : 1) * BORE + (k & 1 ? 6.2 : -6.2), 5.3, ZERO, l.position);
-    });
-    return highway.update(pos, budget);
-  } };
+  const highway = new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
+  let covered = 0, mark = null, since = 0, on = 0, lampsOn = 0, dark = 0, haze = .75;
+  const stage = { scene, sun, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; },
+    // Sets sun, moon, sky, fog and lamps for this moment. `mode` is the headlight switch: auto, on or off.
+    light(w, dt, mode, group, car) {
+      const l = w.look(), s = w.sun, now = w.now; dark = w.dark; lampsOn = w.lampsOn; since += dt; G.gTime.value = w.time % 3600; air.time.value = w.time;
+      if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
+      air.sunPosition.value.set(s.x, s.y, s.z); air.cloudCoverage.value = now.cloud; air.gloom.value = l.gloom; air.night.value = dark; air.mist.value = Math.min(1, now.fog * 170); air.flash.value = w.flash; air.horizon.value.setRGB(...l.horizon);
+      scene.fog.color.copy(air.horizon.value).multiplyScalar(1 - .75 * covered); scene.fog.density = now.fog * (1 - .85 * covered); if (w.flash > .02) scene.fog.color.addScalar(w.flash * .3 * (1 - covered)); glows.fog.value = scene.fog.density;
+      const sign = [s.x * 40, s.y * 40, s.z * 40, l.gloom * 25, now.cloud * 12, dark * 25, now.rain * 10, now.fog * 1500], off = mark ? Math.max(...sign.map((v, i) => Math.abs(v - mark[i]))) : 9;
+      if (off > .4 && since > (off > 6 ? .08 : .5)) { mark = sign; since = 0; ground.material.color.copy(earth).multiplyScalar(Math.max(.03, l.day * (1 - .4 * l.gloom))); shoot(dayRT); }
+      G.gAir.value.set(w.flash * (1 - covered), w.wet, w.white, lampsOn); G.gDay.value.set(.7, .8, 1).multiplyScalar(Math.max(.02, l.day * (1 - .45 * l.gloom))); highway.fall.value = now.rain;
+      haze = .03 + .72 * l.day ** 1.6 * (1 - .3 * l.gloom); stage.rainLight = l.horizon.map(v => v * 1.5 + .004 + w.flash);
+      highway.kitMats.glow.emissiveIntensity = .12 + .75 * lampsOn; city.board.emissiveIntensity = .22 + .2 * lampsOn;
+      // Headlights: ours, and everyone else's.
+      on = Math.max(w.beamsOn, Math.min(1, covered * 2)); stage.beams = on; const mine = mode === 'on' ? 1 : mode === 'off' ? 0 : on, f = _f.set(0, 0, -1).applyQuaternion(group.quaternion), up = _u.set(0, 1, 0).applyQuaternion(group.quaternion), r = _r.crossVectors(f, up); stage.mine = mine;
+      G.gBeamF.value.copy(f); G.gBeamU.value.copy(up); G.gBeamR.value.copy(r); G.gBeam.value.set(group.position.x, group.position.y, group.position.z, mine * 3.4); G.gBeam.value.x += f.x * car.spec.length * .47 + up.x * .12; G.gBeam.value.y += f.y * car.spec.length * .47 + up.y * .12; G.gBeam.value.z += f.z * car.spec.length * .47 + up.z * .12;
+      // Street lamps close enough to light something, and the glow of those further off.
+      glows.start(); const list = lampsOn > .01 ? highway.lampsNear(world.road(group.position.x, group.position.z, q).i ?? 0) : []; G.gLamp.value.forEach((v, i) => { const p = list[i]; if (p) v.set(p.mid.x, p.mid.y, p.mid.z, lampsOn); else v.w = 0; });
+      for (const p of list) for (const h of p.heads) glows.add(h.x, h.y, h.z, 1.5 * lampsOn, 1.2 * lampsOn, .82 * lampsOn, 1.5);
+      if (mine > .05) for (const e of [-1, 1]) { const x = e * car.spec.width * .36, z = car.spec.length * .47; glows.add(group.position.x + r.x * x + f.x * z, group.position.y + r.y * x + f.y * z + .12, group.position.z + r.z * x + f.z * z, .9 * mine, .88 * mine, .8 * mine, .5); }
+    },
+    // Called once the camera is in place.
+    finish(camera, height, dt, w, glints) {
+      glows.scale.value = height / 2 / Math.tan(camera.fov * Math.PI / 360); glows.finish(camera.position, dark, w.time); rain.update(dt, w.now, covered, camera, stage.rainLight, height);
+      if (w.wet > .02) { glints.sort((a, b) => a[4] - b[4]); G.gGlint.value.forEach((v, i) => { const g = glints[i]; if (g) v.set(g[0], g[1], g[2], g[3]); else v.w = 0; }); }
+    },
+    follow(pos, budget) {
+      sky.position.set(pos.x, 0, pos.z);
+      // Inside a tunnel the sky's glow is gone and the passing lamps take over.
+      covered = world.covered(pos.x, pos.z); const t = covered > 0 ? highway.tunnelAt(world.road(pos.x, pos.z, q).i) : null;
+      scene.environmentIntensity = scene.environment === day ? 1 - .85 * covered : 1;
+      lamps.forEach((l, k) => {
+        l.intensity = t ? covered * 14 : 0; if (!t) return; l.color.setHex(t.color === 2 ? 0xffa24a : 0xeef6ff);
+        const m = (q.i + q.t) * STEP_M, base = Math.round((m - 6) / LAMP_GAP) + (k >> 1) - ((m - 6) / LAMP_GAP > Math.round((m - 6) / LAMP_GAP) ? 0 : 1); highway.spot((base * LAMP_GAP + 6) / STEP_M, (q.lat < 0 ? -1 : 1) * BORE + (k & 1 ? 6.2 : -6.2), 5.3, ZERO, l.position);
+      });
+      return highway.update(pos, budget);
+    } };
+  return stage;
 }
+const _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();

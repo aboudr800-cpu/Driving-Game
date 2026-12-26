@@ -19,7 +19,7 @@ const LOADS = [[0xf2f2ee, 10], [0x1d4b8a, 2], [0x8d1a18, 2], [0x2b6b45, 1], [0xd
 
 export class Traffic {
   constructor(world, rnd = Math.random) {
-    this.world = world; this.rnd = rnd; this.list = []; this.amount = 1; this.gap = world.length / world.n; this.length = world.length;
+    this.world = world; this.rnd = rnd; this.pace = 1; this.list = []; this.amount = 1; this.gap = world.length / world.n; this.length = world.length;
     this.at = 0; this.lat = LANES[1]; this.wait = 0; this.edges = {}; this.hit = 0; this.honks = [];
   }
 
@@ -61,6 +61,7 @@ export class Traffic {
 
   // The usual car-following rule: aim for a wanted speed, but keep a time gap to whoever is ahead.
   follow(c, ahead, want = c.want) {
+    want *= this.pace;
     const free = 1 - (c.v / Math.max(want, 1)) ** 4; if (!ahead) return c.pull * free;
     const dv = c.v - ahead.v, keep = 2.5 + Math.max(0, c.v * (c.heavy ? 1.7 : 1.25) + c.v * dv / (2 * Math.sqrt(c.pull * 2.6)));
     return clamp(c.pull * (free - (keep / Math.max(ahead.gap, .3)) ** 2), c.heavy ? -6 : -8.5, c.pull);

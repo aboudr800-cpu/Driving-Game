@@ -109,6 +109,17 @@ export class Sound {
     set(this.dirt.g.gain, off ? Math.min(.6, v * .03) : 0);
   }
 
+  // Rain on the road or drumming on the roof, wind, and thunder rolling in from `strikes` metres away.
+  weather(now, wet, speed, covered, inside, strikes) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, out = 1 - covered, set = (p, v) => p.setTargetAtTime(v, t, .15);
+    if (!this.rain) { const mk = (type, f, q, to) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(to); s.start(0, Math.random() * 2); return { b, g }; }; this.rain = { hiss: mk('highpass', 2600, .3, this.cabin), roof: mk('bandpass', 620, .6, this.direct), gust: mk('bandpass', 260, .9, this.cabin), tyres: mk('bandpass', 3200, .5, this.cabin) }; }
+    const r = this.rain; set(r.hiss.g.gain, now.rain * out * .075); set(r.roof.g.gain, inside ? now.rain * out * (.12 + speed * .0022) : 0); set(r.gust.g.gain, Math.max(0, now.wind - 3) * .012 * out * (1 + .6 * Math.sin(t * .7) * Math.sin(t * .23))); set(r.tyres.g.gain, wet * out * Math.min(.13, speed * .0032));
+    for (const away of strikes) {
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), loud = .95 / (1 + away / 700), long = 2.5 + away / 700; s.buffer = this.noise; s.loop = true; s.playbackRate.value = .5; f.type = 'lowpass'; f.frequency.setValueAtTime(away < 900 ? 1900 : 420, t); f.frequency.exponentialRampToValueAtTime(75, t + long * .6);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + (away < 900 ? .02 : .35)); for (let k = 1; k < 9; k++) g.gain.linearRampToValueAtTime(loud * (1 - k / 9) ** 1.4 * (.45 + Math.random() * .75), t + long * k / 9); g.gain.linearRampToValueAtTime(0, t + long); s.connect(f).connect(g).connect(this.cabin); s.start(t); s.stop(t + long + .1);
+    }
+  }
+
   // The closest few vehicles: tyres and engine, louder and brighter with speed, bending in pitch as they pass. And horns.
   traffic(traffic, camera, dt, covered, inside) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, e = camera.matrixWorld.elements, ear = camera.position;

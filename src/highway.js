@@ -1,6 +1,7 @@
 // Builds the highway around the car as it drives: road, barriers, tunnels, bridges, hills, forest and signs.
 // Scenery pieces and photo textures come from src/scenery/kit.bin (built by tools/build_kit.py, credited in CREDITS.md).
 import * as T from 'three';
+import { lit } from './lights.js';
 import { read } from './realCar.js';
 import { CHUNK, EDGE, HALF_ROAD, LANES, MEDIAN, noise, RAIL, smooth, STEP_M } from './world.js';
 import KIT from './scenery/kit.bin?inline';
@@ -12,8 +13,9 @@ const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.w
 export const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 // Adds code to a standard material. Each entry is [stage, marker, replacement]; "@" in the replacement stands for the marker itself.
-function patch(m, key, edits, uniforms = {}) {
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); for (const [stage, mark, code] of edits) { const k = stage === 'v' ? 'vertexShader' : 'fragmentShader', tag = `#include <${mark}>`; s[k] = s[k].replace(tag, code.replace('@', tag)); } };
+// `kind` says how rain and snow treat it (see lights.js).
+function patch(m, key, edits, uniforms = {}, kind) {
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); for (const [stage, mark, code] of edits) { const k = stage === 'v' ? 'vertexShader' : 'fragmentShader', tag = `#include <${mark}>`; s[k] = s[k].replace(tag, code.replace('@', tag)); } lit(s, kind); };
   m.customProgramCacheKey = () => key; return m;
 }
 
@@ -70,7 +72,7 @@ export class Highway {
         c = mix(c, texture2D(street, vP.xz / 12.).rgb * (.35 + .25 * wide.g), smoothstep(.4, .6, vMask.y)); diffuseColor.rgb *= c;`],
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
       ['f', 'normal_fragment_maps', '@\nif (rockK > .01 && seen < 500.) { vec3 t = tri(rockN, 18.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
-    ], { ...landU, eye: this.eye = u(new T.Vector3()) });
+    ], { ...landU, eye: this.eye = u(new T.Vector3()) }, 'out');
     this.land = land('land', ''); this.farLand = land('farland', `if (vMask.z < ${FAR_CUT}. && distance(vP.xz, eye.xz) < ${FAR_NEAR}.) discard;`.replace('vMask.z', 'vMask.z * 1000.'));
     // The far mesh uses mask.z for its distance to the road, so rock there comes from steepness alone.
     const compile = this.farLand.onBeforeCompile; this.farLand.onBeforeCompile = s => { compile(s); s.fragmentShader = s.fragmentShader.replace('if (vMask.z > .5) rockK = 1.;', '').replace('uniform sampler2D grass', 'uniform vec3 eye; uniform sampler2D grass'); };
@@ -85,17 +87,29 @@ export class Highway {
       #define LINE(at, w) clamp((w * .5 - abs(side - at)) / fx + .5, 0., 1.) * min(1., w / fx)
       float white = LINE(1.35, .2) + LINE(12.25, .2) + (LINE(5., .15) + LINE(8.6, .15)) * dash; white = clamp(white, 0., 1.) * smoothstep(.12, .42, worn + .12);
       white *= step(.5, vRoad.z);
-      base = mix(base, vec3(.72, .72, .69), white * .92); diffuseColor.rgb *= base;`;
+      base = mix(base, vec3(.72, .72, .69), white * .92);
+      // Wet: darker, with standing water in the hollows and wheel tracks. Snow: packed away where cars drive.
+      float open = vBore.x > .5 ? smoothstep(.03, .4, vBore.y) : 1., damp = gAir.y * open, track = smoothstep(.42, .1, abs(lane - .82)) * step(side, 12.2), hollow = gNoise(vec2(across * .5, along * .11)) * .65 + gNoise(vec2(across, along) * .9) * .35;
+      float pool = damp * smoothstep(.44, .84, hollow + track * .12); base *= 1. - .5 * damp;
+      float drift = gNoise(vec2(across * 1.3, along * .35)), lies = gAir.z * open * clamp(1.04 - track * (.75 + .3 * drift) - .3 * smoothstep(12., 3., side) * drift, 0., 1.); base = mix(base, vec3(.6, .64, .7), lies * .95); pool *= 1. - lies;
+      diffuseColor.rgb *= base;`;
     this.road = patch(std({ roughness: .86, normalMap: an, normalScale: new T.Vector2(.55, .55), side: T.DoubleSide }), 'road', [
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
-      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT;${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
-      ['f', 'roughnessmap_fragment', 'float roughnessFactor = roughness - white * .25;'],
-      ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + vec3(.7, .8, 1.) * vBore.y);
-        reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + vec3(.5) * vBore.y * .1; }
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT; uniform float gFall;${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
+      ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(roughness - white * .25, .3, damp), .075, pool), .9, lies);'],
+      ['f', 'normal_fragment_maps', `@
+        { normal = normalize(mix(normal, nonPerturbedNormal, .55 * damp + .44 * pool)); float near = smoothstep(45., 4., length(vViewPosition)) * pool * gFall;
+          if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
+      ['f', 'lights_fragment_end', `@
+        if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
+          vec3 at = vWorldAt; for (int i = 0; i < 24; i++) { float kind = gGlint[i].w; if (kind == 0.) continue; vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 14400.) continue;
+            vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * damp; } }`],
+      ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
+        reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + gDay * .7 * vBore.y * .1; }
         { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
           float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
           reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; }`],
-    ], { asphaltT: u(ao), carPlace: carShade.place, carSize: carShade.size });
+    ], { asphaltT: u(ao), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });
 
     // Tunnel lining: tiled lower walls, bare concrete above.
     this.lining = patch(std({ side: T.DoubleSide, roughness: .6 }), 'lining', [
@@ -106,21 +120,21 @@ export class Highway {
         vec3 tile = vec3(.78, .79, .75) * (.93 + .07 * fract(sin(dot(floor(g + .5), vec2(12.9, 78.2))) * 437.5)) * (1. - gap * .5) * mix(.55, 1., smoothstep(0., 1.4, h)); // grime near the road
         float low = step(h, 3.05) ; vec3 c = mix(raw, tile, low); c = mix(c, vec3(.75, .5, .03), step(abs(h - 3.12), .07)); c = mix(c, vec3(.05), step(h, .28) * .8);
         float ring = abs(fract(z / 12.) - .5) * 12.; c *= 1. - .5 * smoothstep(.06, .0, 6. - ring) * (1. - low); diffuseColor.rgb *= c;`],
-      ['f', 'aomap_fragment', `@\n{ float e = lamplight(vec3(x, h, z), vec3(vFace.xy, 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.directSpecular *= .3; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vFace.z) * (e * 8. + .09) + vec3(.7, .8, 1.) * vFace.w); reflectedLight.indirectSpecular = lampColor(vFace.z) * e * .1 * low; }`],
+      ['f', 'aomap_fragment', `@\n{ float e = lamplight(vec3(x, h, z), vec3(vFace.xy, 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.directSpecular *= .3; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vFace.z) * (e * 8. + .09) + gDay * vFace.w); reflectedLight.indirectSpecular = lampColor(vFace.z) * e * .1 * low; }`],
     ], { concreteT: u(pic('concrete')) });
     this.lining.shadowSide = T.DoubleSide;
 
     const con = pic('concrete'), cn = pic('concrete_n', false);
-    this.concrete = std({ map: con, normalMap: cn, color: 0xc9c9c4, roughness: .95, side: T.DoubleSide });
+    const plain = () => std({ map: con, normalMap: cn, color: 0xc9c9c4, roughness: .95, side: T.DoubleSide }); this.dry = plain(); this.concrete = patch(plain(), 'concrete', [], {}, 'out');
     this.steel = std({ color: 0xaab0b3, metalness: .7, roughness: .42, side: T.DoubleSide });
     this.panel = std({ color: 0xcfe0e4, transparent: true, opacity: .32, roughness: .15, metalness: .1, side: T.DoubleSide, depthWrite: false });
     this.kitMats = Object.fromEntries(Object.entries(this.kit.mats).map(([k, d]) => {
       const m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }), t = this.kit.textures; if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false);
       if (d.glow) m.emissive = new T.Color(...d.glow);
-      patch(m, 'kit', [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']]);
+      patch(m, 'kit', [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']], {}, 'out');
       return [k, m];
     }));
-    this.tunnelMats = Object.fromEntries(Object.entries(this.kitMats).map(([k, m]) => { const c = m.clone(); c.envMapIntensity = .12; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return [k, c]; }));
+    this.tunnelMats = Object.fromEntries(Object.entries(this.kitMats).map(([k, m]) => { const c = m.clone(); c.envMapIntensity = .12; patch(c, 'kitdry', [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']]); return [k, c]; }));
 
     // Trees: photographed slices. Light wraps around the whole crown instead of catching the flat cards.
     const leafy = (map, far) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : 'tree', [
@@ -128,7 +142,7 @@ export class Highway {
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'],
       ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
       ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * .22; }\n@'],
-    ]);
+    ], {}, 'tree');
     this.trees = Object.entries(this.kit.trees).map(([name, { tall, wide }]) => {
       const map = pic(name), quad = (list) => { const p = [], n = [], uv = [], ix = []; list.forEach(([a, panel], q) => { for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const px = Math.sin(a) * x * wide / 2, pz = -Math.cos(a) * x * wide / 2, l = Math.hypot(px, wide * .5 * (.35 + y), pz); if (list.length > 1) p.push(px, y * tall, pz); else p.push(x * wide / 2, y * tall, 0); n.push(px / l, wide * .5 * (.35 + y) / l, pz / l); uv.push((panel + (x + 1) / 2) / 4, 1 - y); } ix.push(...[0, 1, 2, 0, 2, 3].map(k => k + q * 4)); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g; };
       const far = quad([[0, 3]]); far.setAttribute('normal', new T.Float32BufferAttribute([0, .45, 0, 0, .45, 0, 0, .75, 0, 0, .75, 0], 3)); map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
@@ -185,6 +199,16 @@ export class Highway {
     let h = w.beside(x, z, lat, p.y, b, kind); if (w.inPad(x, z, w.pad.r + 3)) h = Math.min(h, w.pad.y - .35); return h;
   }
 
+  hasLamp(i) { // at road points 6, 18, 30 and so on
+    const w = this.world, j = w.at(i); if (w.kind[j] === 1) return false; const p = w.pts[j]; if (this.urban(p.x, p.z) > .4 || Math.min(w.at(j - w.start), w.at(w.start - j)) < 60) return true;
+    return w.tunnels.some(t => [t.from, t.to].some(m => Math.min(w.at(j - m), w.at(m - j)) < 45));
+  }
+  // The street lamps around the car, nearest first: [middle of the pole's head, across].
+  lampsNear(here) {
+    const mid = Math.round((here - 6) / 12); if (this.lampMid === mid) return this.lampList; this.lampMid = mid; this.lampList = []; const zero = { x: 0, y: 0, z: 0 };
+    for (let k = 0; k <= 26; k++) for (const s of k ? [1, -1] : [1]) { const i = (mid + s * k) * 12 + 6; if (this.hasLamp(i)) this.lampList.push({ mid: this.spot(i, 0, 11.7, zero), heads: [this.spot(i, -3.7, 11.75, zero), this.spot(i, 3.7, 11.75, zero)] }); } return this.lampList;
+  }
+
   forest(x, z, h) { const m = smooth(4200, 2600, z); return m <= 0 ? 0 : smooth(.27, .42, noise(x / 420 + 50, z / 420) * .6 + noise(x / 110, z / 110 + 30) * .4 + smooth(4100, 3000, z) * .3) * smooth(4200, 3300, z); }
   urban(x, z) { return smooth(3500, 3900, z + 500 * (noise(x / 900, z / 900) - .5)) * smooth(6930, 6890, z); }
 
@@ -207,11 +231,11 @@ export class Highway {
     yield; use();
 
     // Barriers, bridge edges and tunnel lining.
-    const conc = [], steel = [], glass = [], post = [], fans = [], lights = [], phones = [], exits = [], portals = [], piers = [], columns = [], lamps = [], stripes = [], cliffs = [], rocks = [];
+    const conc = [], curb = [], steel = [], glass = [], post = [], fans = [], lights = [], phones = [], exits = [], portals = [], piers = [], columns = [], lamps = [], stripes = [], cliffs = [], rocks = [];
     const jersey = [[-MEDIAN, 0], [-.3, .09], [-.15, .36], [-.1, 1.02], [.1, 1.02], [.15, .36], [.3, .09], [MEDIAN, 0]], beam = [[0, .42], [.075, .5], [0, .58], [.075, .68], [0, .76]];
     const padOpen = (i, s) => { if (s < 0) return false; const v = this.spot(i, RAIL, 0, { x: 0, y: 0, z: 0 }); return w.inPad(v.x, v.z, w.pad.r - .5); };
     for (const [a, b, kind] of runs) {
-      conc.push(this.sweep(a, b, kind === 1 ? [[-MEDIAN, 0], [-MEDIAN, .3], [MEDIAN, .3], [MEDIAN, 0]] : jersey));
+      (kind === 1 ? curb : conc).push(this.sweep(a, b, kind === 1 ? [[-MEDIAN, 0], [-MEDIAN, .3], [MEDIAN, .3], [MEDIAN, 0]] : jersey));
       for (const s of [-1, 1]) {
         if (kind === 0) {
           let from = -1; for (let i = a; i <= b; i++) { const open = i === b || padOpen(i, s) || padOpen(i + 1, s); if (!open && from < 0) from = i; if (open && from >= 0) { steel.push(this.sweep(from, i, beam.map(([o, h]) => [s * (RAIL + .05 - o), h]), 2)); from = -1; } if (!open) post.push(this.stand(i, s * (RAIL + .12), -.05, { turn: s < 0 })); }
@@ -228,9 +252,9 @@ export class Highway {
     for (let i = a0; i < b0; i++) { const A = kindAt(i - 1), B = kindAt(i); if (A === B) continue; if (A === 1 || B === 1) { portals.push(this.stand(i, 0, 0, { turn: A === 1 })); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) stripes.push(this.stand(i + (B === 1 ? -1 : 1) * (.6 + k * .45), s * (RAIL - .4), 0, { turn: 0 }).multiply(new T.Matrix4().makeRotationY(Math.PI / 2))); } this.face(group, i, A, B); }
 
     // Lamps over the median: all through the city, and near tunnel mouths and the rest area.
-    for (let i = a0 + 6; i < b0; i += 12) if (kindAt(i) !== 1) { const p = w.pts[w.at(i)], mouth = w.tunnels.some(t => Math.min(Math.abs(i - t.from), Math.abs(i - t.to)) < 45); if (this.urban(p.x, p.z) > .4 || mouth || Math.min(w.at(i - w.start), w.at(w.start - i)) < 60) lamps.push(this.stand(i, 0, .9)); }
+    for (let i = a0 + 6; i < b0; i += 12) if (this.hasLamp(i)) lamps.push(this.stand(i, 0, .9));
 
-    this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); this.sweeps(group, glass, this.panel, { receive: false });
+    this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, curb, this.dry, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); this.sweeps(group, glass, this.panel, { receive: false });
     this.instanced(group, 'post', post, { shadow: false }); this.instanced(group, 'portal', portals); this.instanced(group, 'pier', piers); this.instanced(group, 'column', columns); this.instanced(group, 'lamp', lamps); this.instanced(group, 'stripes', stripes);
     const T_ = { shadow: false, mats: this.tunnelMats }; this.instanced(group, 'fan', fans, T_); this.instanced(group, 'light', lights, T_); this.instanced(group, 'phone', phones, T_); this.instanced(group, 'exit', exits, T_);
     yield; use();

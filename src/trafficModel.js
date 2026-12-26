@@ -1,6 +1,7 @@
 // Draws the traffic: every vehicle of one kind is drawn at once, with its own paint, turning wheels and lights.
 import * as T from 'three';
 import FILE from './scenery/traffic.bin?inline';
+import { lit } from './lights.js';
 import { STEP } from './vehicle.js';
 
 const MAX = 150, COUPLING = 9.9; // metres between the middle of a semi's cab and the middle of its trailer
@@ -26,30 +27,36 @@ export async function loadTraffic() {
 }
 
 export class TrafficModel {
-  constructor(scene, { models, map }) {
-    const paintwork = new T.MeshPhysicalMaterial({ roughness: .5, metalness: 0, clearcoat: 1, clearcoatRoughness: .06 }); this.time = { value: 0 };
+  constructor(scene, { models, map }, glows) {
+    this.glows = glows; this.glints = []; this.eye = new T.Vector3();
+    const paintwork = new T.MeshPhysicalMaterial({ roughness: .5, metalness: 0, clearcoat: 1, clearcoatRoughness: .06 }); this.time = { value: 0 }; this.lamps = { value: 0 };
     paintwork.onBeforeCompile = s => {
-      s.uniforms.skins = { value: map }; s.uniforms.time = this.time;
+      s.uniforms.skins = { value: map }; s.uniforms.time = this.time; s.uniforms.lamps = this.lamps;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float layer; attribute vec3 hub, paint; attribute vec3 state; varying vec3 vSkin, vPaint, vState, vSpot;')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nfloat spinA = -state.x * hub.z, spinC = cos(spinA), spinS = sin(spinA); mat2 spinM = mat2(spinC, spinS, -spinS, spinC); if (hub.z > 0.) objectNormal.yz = spinM * objectNormal.yz;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = vec3(uv, layer); vPaint = paint; vState = state; vSpot = position; if (hub.z > 0.) { transformed.yz = spinM * (transformed.yz - hub.xy) + hub.xy; vSpot.y = -1.; }');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray skins; uniform float time; varying vec3 vSkin, vPaint, vState, vSpot; float isPaint, isGlass, isLamp;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray skins; uniform float time, lamps; varying vec3 vSkin, vPaint, vState, vSpot; float isPaint, isGlass, isLamp;')
         .replace('#include <map_fragment>', `vec4 skin = texture(skins, vec3(vSkin.xy, floor(vSkin.z + .5))); isPaint = smoothstep(.6, .95, skin.a); isGlass = 1. - smoothstep(.1, .4, skin.a);
           isLamp = vSpot.y > .3 && vSpot.z > .8 ? smoothstep(.12, .4, skin.r - max(skin.g, skin.b)) * (1. - isPaint) : 0.;
           diffuseColor.rgb = skin.rgb * mix(vec3(1.), vPaint * 1.15, isPaint);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.72, .42, isPaint), .08, isGlass);')
         .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          { float blink = step(fract(time * 1.45), .5), mine = vState.z > 1.5 ? 1. : vState.z * vSpot.x > 0. ? 1. : 0.; totalEmissiveRadiance += isLamp * (vec3(1., .03, .015) * (.12 + 2.6 * vState.y) + vec3(1., .16, .01) * 3. * blink * mine * step(.35, abs(vSpot.x))); }`)
+          { float blink = step(fract(time * 1.45), .5), mine = vState.z > 1.5 ? 1. : vState.z * vSpot.x > 0. ? 1. : 0.; totalEmissiveRadiance += isLamp * (vec3(1., .03, .015) * (.12 + .35 * lamps + 2.6 * vState.y * (1. - .5 * lamps)) + vec3(1., .16, .01) * 3. * blink * mine * step(.35, abs(vSpot.x))); }`)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat = max(isPaint, isGlass);')
         // The underside and wheel wells sit in the vehicle's own shade.
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float low = mix(.3, 1., smoothstep(.0, .75, vSpot.y < 0. ? .4 : vSpot.y)); reflectedLight.indirectDiffuse *= low; reflectedLight.indirectSpecular *= low; }');
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float low = mix(.3, 1., smoothstep(.0, .75, vSpot.y < 0. ? .4 : vSpot.y)); reflectedLight.indirectDiffuse *= low; reflectedLight.indirectSpecular *= low; }'); lit(s);
     };
     this.kinds = {};
     const flat = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       vertexShader: 'varying vec2 p; varying vec2 size; void main() { p = uv * 2. - 1.; size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
       fragmentShader: 'varying vec2 p; varying vec2 size; void main() { vec2 d = (1. - abs(p)) * size * .5; float a = smoothstep(0., 1., d.x / .62) * smoothstep(0., 1., d.y / .62); gl_FragColor = vec4(0., 0., 0., a * .86); }' });
     this.shade = new T.InstancedMesh(flat, shade, MAX * 2); this.shade.frustumCulled = false; this.shade.renderOrder = 1; this.shade.count = 0; this.group = new T.Group(); this.group.add(this.shade); scene.add(this.group);
+    // Each vehicle's own headlights on the road ahead of it.
+    this.pool = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { lamps: this.lamps },
+      vertexShader: 'varying vec2 p; varying float d; void main() { p = vec2(uv.x * 2. - 1., uv.y); vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.); d = length(v.xyz); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'varying vec2 p; varying float d; uniform float lamps; void main() { float w = .26 + .74 * p.y, a = exp(-p.x * p.x / (w * w) * 4.) * smoothstep(0., .12, p.y) * exp(-p.y * 3.4) * smoothstep(1., .7, p.y) * smoothstep(1., .75, abs(p.x)); gl_FragColor = vec4(vec3(1., .95, .87) * a * .034 * lamps * exp(-d * .0025), 1.); }' }), MAX);
+    this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.count = 0; this.group.add(this.pool);
     for (const m of models) {
       const g = m.geo; g.setAttribute('paint', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('state', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
       const mesh = new T.InstancedMesh(g, paintwork, MAX); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.kinds[m.name] = mesh; mesh.userData = m; this.group.add(mesh);
@@ -62,20 +69,30 @@ export class TrafficModel {
     _m.scale(_v.set(m.width + .75, 1, m.length + .75)); _m.elements[13] += .025; this.shade.setMatrixAt(this.shade.count++, _m);
   }
 
+  // Glows for the lamps at both ends, and the beam on the road. `front` is false for a trailer, `rear` for the cab that pulls it.
+  shine(c, len, x, y, z, yaw, pitch, front, rear) {
+    const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, w = c.width * .37, eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), high = c.heavy ? .95 : c.slow ? .92 : KIND_H[c.kind] ?? .72, rise = Math.sin(pitch) * len / 2; if (d > 1400) return;
+    if (front && on > .03) {
+      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const s of [-1, 1]) this.glows.add(x + fx * len * .49 + rx * w * s, y + high + rise, z + fz * len * .49 + rz * w * s, a, a * .94, a * .84, .75); if (d < 130) this.glints.push([x + fx * len * .5, y + high, z + fz * len * .5, 1.5 * on, d]); }
+      if (d < 500) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); this.pool.setMatrixAt(this.pool.count++, _m); }
+    }
+    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const s of [-1, 1]) this.glows.add(x - fx * len * .5 + rx * w * s, y + high + .08 - rise, z - fz * len * .5 + rz * w * s, red * 1.5, red * .06, red * .03, .5); if (d < 130) this.glints.push([x - fx * len * .5, y + high, z - fz * len * .5, -red * 1.3, d]); }
+  }
+
   // k is how far the picture is between the last two physics steps.
   update(traffic, k, dt) {
-    this.time.value += dt; for (const m of Object.values(this.kinds)) m.count = 0; this.shade.count = 0;
+    this.time.value += dt; for (const m of Object.values(this.kinds)) m.count = 0; this.shade.count = this.pool.count = 0; this.glints.length = 0;
     for (const c of traffic.list) {
       const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k, yaw = c.pyaw + Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * k, q = traffic.world.road(x, z, _q); if (!(Math.abs(q.lat) < 40)) continue;
       const w = traffic.world, slope = (w.pts[(q.i + 1) % w.n].y - w.pts[q.i].y) / traffic.gap, along = -Math.sin(yaw) * q.dx - Math.cos(yaw) * q.dz, y = q.y + q.lat * q.bank, dist = c.roll - c.v * STEP * (1 - k);
       c.dive = (c.dive ?? 0) + ((c.loose ? -c.brake * 4 : c.acc) - (c.dive ?? 0)) * Math.min(1, dt * 5); const pitch = Math.atan(slope * along) + (c.heavy ? 0 : clamp(c.dive * .0045, -.03, .012)), roll = Math.atan(q.bank * along);
-      if (!c.heavy) { this.put(c.kind, x, y, z, yaw, pitch, roll, c.paint, dist, c.brake, c.signal); continue; }
+      if (!c.heavy) { this.put(c.kind, x, y, z, yaw, pitch, roll, c.paint, dist, c.brake, c.signal); this.shine(c, c.length, x, y, z, yaw, Math.atan(slope * along), true, true); continue; }
       // The semi's cab leads and its trailer follows the same road behind it.
       const m = this.kinds, front = (c.length - m.semi.userData.length) / 2, back = front - COUPLING; for (const [kind, off, paint] of [['semi', front, c.paint], ['trailer', back, c.load]]) {
-        const p = w && traffic.spot(c.s - c.v * STEP * (1 - k) * c.side + off * c.side, c.lat * c.side, _p), h = Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0); this.put(kind, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), Math.atan(p.bank * c.side), paint, dist, c.brake, c.signal);
+        const p = w && traffic.spot(c.s - c.v * STEP * (1 - k) * c.side + off * c.side, c.lat * c.side, _p), h = Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0); this.put(kind, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), Math.atan(p.bank * c.side), paint, dist, c.brake, c.signal); this.shine(c, m[kind].userData.length, p.x, p.y, p.z, h, Math.atan(p.slope * c.side), kind === 'semi', kind !== 'semi');
       }
     }
-    for (const m of Object.values(this.kinds)) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.paint.needsUpdate = true; m.geometry.attributes.state.needsUpdate = true; } this.shade.instanceMatrix.needsUpdate = true;
+    for (const m of Object.values(this.kinds)) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.paint.needsUpdate = true; m.geometry.attributes.state.needsUpdate = true; } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
   }
 }
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {};
+const KIND_H = { suv: 1.02, pickup: .98, hatch: .78 }, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {};

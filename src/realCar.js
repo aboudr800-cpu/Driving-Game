@@ -1,5 +1,6 @@
 // Cars made from the detailed models in src/models (built by tools/build_cars.py, credited in CREDITS.md).
 import * as T from 'three';
+import { lit } from './lights.js';
 import { STEP } from './vehicle.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
@@ -54,13 +55,14 @@ function leather() {
 }
 
 // Baked shadowing dims light from the surroundings, as it does in life; direct sun is left alone.
+// The shade value is clamped because edges can fall just outside its range.
 // Grain is laid flat onto each surface from whichever side it faces, so it needs no picture coordinates.
 function shaded(m, rough) {
   m.onBeforeCompile = s => {
     if (rough) s.uniforms.grain = { value: leather() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; varying vec3 vAt, vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = clamp(shade, 0., 1.); vAt = position; vFace = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vFace;${rough ? '\nuniform sampler2D grain; uniform mat3 normalMatrix;' : ''}`).replace('#include <aomap_fragment>',
-      '#include <aomap_fragment>\n{ float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)); // edges can fall just outside the range reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
+      '#include <aomap_fragment>\n{ float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)); reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
     if (rough) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 a = abs(vFace), d; vec2 g;
         if (a.x > a.y && a.x > a.z) { g = texture2D(grain, vAt.zy * 19.).xy * 2. - 1.; d = vec3(0., g.y, g.x); }
@@ -68,6 +70,7 @@ function shaded(m, rough) {
         else { g = texture2D(grain, vAt.xy * 19.).xy * 2. - 1.; d = vec3(g, 0.); }
         normal = normalize(normal + normalize(normalMatrix * vec3(0., 0., 1.)) * d.z * .2 + normalize(normalMatrix * vec3(1., 0., 0.)) * d.x * .2 + normalize(normalMatrix * vec3(0., 1., 0.)) * d.y * .2); }`);
   };
+  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); lit(s); };
   m.customProgramCacheKey = () => rough ? 'grain' : 'shaded'; return m;
 }
 
@@ -106,6 +109,7 @@ export class RealCar {
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
   }
 
+  dim = 1;
   own(g) { (this.owned ??= []).push(g); return g; }
 
   material(d, mods, spec) {
@@ -116,7 +120,7 @@ export class RealCar {
     if (d.role === 'cluster') {
       const c = this.canvas = document.createElement('canvas'); c.width = 1024; c.height = 400;
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
-      return new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
+      return this.dials = new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
     if (d.role === 'screen') return this.screen();
     const pic = (i, [x, y]) => { let t = this.model.textures[i]; if (x !== 1 || y !== 1) { t = t.clone(); t.repeat.set(x, y); } return t; };
@@ -140,14 +144,16 @@ export class RealCar {
     x.fillStyle = '#0b0e12'; x.fillRect(0, 0, 768, 256); x.textAlign = 'center'; x.font = '500 21px system-ui';
     apps.forEach(([n, col], i) => { const u = 69 + i * 126; x.fillStyle = col; x.beginPath(); x.roundRect(u - 42, 62, 84, 84, 20); x.fill(); x.fillStyle = '#fff'; x.font = '600 40px system-ui'; x.fillText(n[0], u, 118); x.font = '500 21px system-ui'; x.fillText(n, u, 182); });
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
-    return new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide });
+    return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide });
   }
 
   setPaint(hex) { // the stitching and piping follow the paint, as if ordered to match
     for (const p of this.paints) p.color.set(hex);
     for (const t of this.trims ?? []) { const h = t.color.set(hex).getHSL({}); t.color.setHSL(h.h, h.s, Math.min(.5, Math.max(.16, h.l * .8))); }
   }
-  setInside(on) { if (this.inside === on) return; this.inside = on; if (this.glass) this.glass.opacity = on ? .06 : .55; this.light.intensity = on ? 1.3 : 0; }
+  setInside(on) { if (this.inside === on) return; this.inside = on; if (this.glass) this.glass.opacity = on ? .06 : .55; this.light.intensity = on ? 1.3 * this.dim : 0; }
+  // Screens and lamps turn down after dark, when eyes are more sensitive.
+  setNight(dark) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004) return; this.dim = d; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.light.intensity = this.inside ? 1.3 * d * d : 0; }
 
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
@@ -157,7 +163,7 @@ export class RealCar {
       g.rotation.y = -(w.prevSteer + (w.steer - w.prevSteer) * k); g.userData.spin.rotation.x = -(w.spin - w.omega * STEP * (1 - k)) * g.userData.ratio;
     });
     this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn += (car.steer * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
-    for (const b of this.brakes ?? []) b.emissiveIntensity = brake ? 6 : .9;
+    for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);
   }
 
   drawCluster(car, mph, gear) {
