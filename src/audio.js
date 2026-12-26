@@ -198,6 +198,7 @@ class Engine {
       loops = jobs(spec.id).filter(j => seat || !j.inside).map(j => { const { data, rpm } = j.make(); if (!j.buffer) { j.buffer = c.createBuffer(1, data.length, RATE); j.buffer.copyToChannel(data, 0); } return { buffer: j.buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine, raw: j.raw, turns: j.turns }; });
     if (seat && loops.some(e => e.turns)) { const body = c.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 280; body.gain.value = 5; body.connect(seat); seat = body; } // the deep end comes through the bodywork
     if (spec.sound.clear) { const lift = c.createBiquadFilter(), rasp = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 1300; lift.gain.value = spec.sound.clear; rasp.type = 'peaking'; rasp.frequency.value = 900; rasp.Q.value = .7; rasp.gain.value = 3; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2800; air.gain.value = spec.sound.clear / 2; lift.connect(rasp).connect(air).connect(outside); outside = lift; } // a recording that came out dull
+    if (seat && spec.sound.cabin) { const lift = c.createBiquadFilter(), body = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 520; lift.gain.value = spec.sound.cabin; body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = .6; body.gain.value = spec.sound.cabin / 2; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2000; air.gain.value = spec.sound.cabin / 2; lift.connect(body).connect(air).connect(seat); seat = lift; } // the same for the recording from the seat
     this.views = loops.some(e => e.inside !== undefined);
     this.loops = loops.map(({ buffer, ref, off, inside, loud, whine, raw, turns }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
@@ -224,7 +225,7 @@ class Engine {
         set(e.src.playbackRate, rpm / e.ref * bend, .018);
         // Loudness follows the recording where it was measured, else a rule of thumb.
         const g = w * (e.turns ? 2.3 : e.raw ? 1.6 : 2.1) * (e.loud ? e.loud * (off ? 1 : .65 + .45 * this.load) : (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r)) * spec.sound.loud; set(e.out.gain, g);
-        e.whine?.forEach((d, k) => { blow[k] += g * .2 * 10 ** (Math.min(d, -7) / 20); });
+        e.whine?.forEach((d, k) => { blow[k] += g * .2 * 10 ** (Math.min(d, -7) / 20) * (1 + ((spec.sound.blower?.[+!!seat] ?? 1) - 1) * (.25 + .75 * this.load) * (k ? .7 : 1)); });
         set(e.tone.frequency, e.turns ? e.inside ? 1500 + 1900 * this.load + 9000 * open : 16000 : e.raw ? inside ? 5000 : 15000 : Math.max(spec.sound.clear && !e.inside ? 11000 : 0, Math.min(20000, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright)));
       });
     }

@@ -32,21 +32,22 @@ export class Effects {
 
   resetCones() { for (const c of this.cones) { c.m.position.copy(c.home); c.m.quaternion.identity(); c.loose = false; c.v.set(0, 0, 0); } }
 
-  puff(at, vel, amount, dirt) {
+  // `spray` is water thrown up by the tyres: a thin mist that stays low and is gone sooner than smoke.
+  puff(at, vel, amount, dirt, spray = false) {
     const i = this.next; this.next = (i + 1) % this.puffs; const p = this.p[i];
-    p.life = 1; p.amount = amount; p.tint = dirt; p.v.copy(vel).multiplyScalar(.18).add(_a.set((Math.random() - .5) * 1.4, .7 + Math.random() * .8, (Math.random() - .5) * 1.4));
+    p.life = 1; p.spray = spray; p.amount = amount; p.tint = dirt; p.v.copy(vel).multiplyScalar(.18).add(_a.set((Math.random() - .5) * 1.4, (.7 + Math.random() * .8) * (spray ? .45 : 1), (Math.random() - .5) * 1.4));
     this.sp.set([at.x, at.y + .15, at.z], i * 3);
   }
 
   // Smoke, spray and tyre marks of one car. `last` remembers where each of its marks ended.
   lay(dt, car, wet, last) {
     let dirty = false; const pace = car.vel.length();
-    if (wet > .2 && pace > 9) for (const w of car.wheels) if (!w.front && w.grounded && w.paved && Math.random() < dt * 26 * wet) this.puff(w.contact, car.vel, .075 * wet * Math.min(1, pace / 28), 0);
+    if (wet > .2 && pace > 9) for (const w of car.wheels) if (!w.front && w.grounded && w.paved && Math.random() < dt * 20 * wet) this.puff(w.contact, car.vel, .036 * wet * Math.min(1, pace / 28), 0, true);
     car.wheels.forEach((w, i) => {
       const dirt = !w.paved, on = w.grounded && (dirt ? car.vel.length() > 5 && w.slip > .5 : w.slide > .12);
       if (!on) { last[i] = null; return; }
       const strength = (dirt ? .25 : Math.min(.75, w.slide * .8)) * (1 - wet * .8);
-      if (Math.random() < dt * (dirt ? 25 : 44 * w.slide)) this.puff(w.contact, car.vel, dirt ? .22 : .17 * w.slide, dirt ? 1 : 0);
+      if (Math.random() < dt * (dirt ? 25 : 44 * w.slide)) this.puff(w.contact, car.vel, dirt ? .22 : .17 * w.slide * (1 - wet * .6), dirt ? 1 : 0);
       const L = last[i];
       if (L && L.c.distanceToSquared(w.contact) < .09) return;
       _a.copy(car.vel).setY(0); if (_a.lengthSq() < .5) _a.copy(car.fwd); _a.cross(w.normal).normalize().multiplyScalar(.12);
@@ -63,14 +64,14 @@ export class Effects {
 
   update(dt, car, wet = 0, traffic = [], friends = []) {
     let dirty = this.lay(dt, car, wet, this.last); for (const f of friends) if (f.car.pos.distanceToSquared(car.pos) < 90000) dirty = this.lay(dt, f.car, wet, f.last) || dirty;
-    if (wet > .2) for (const c of traffic) if (c.v > 9 && Math.hypot(c.x - car.pos.x, c.z - car.pos.z) < 85 && Math.random() < dt * (c.heavy ? 26 : 13) * wet) { const l = c.length * .46, s = (Math.random() - .5) * c.width; this.puff(_b.set(c.x + Math.sin(c.yaw) * l + Math.cos(c.yaw) * s, c.y, c.z + Math.cos(c.yaw) * l - Math.sin(c.yaw) * s), _c.set(-Math.sin(c.yaw) * c.v, 0, -Math.cos(c.yaw) * c.v), (c.heavy ? .13 : .075) * wet, 0); }
+    if (wet > .2) for (const c of traffic) if (c.v > 9 && Math.hypot(c.x - car.pos.x, c.z - car.pos.z) < 85 && Math.random() < dt * (c.heavy ? 18 : 9) * wet) { const l = c.length * .46, s = (Math.random() - .5) * c.width; this.puff(_b.set(c.x + Math.sin(c.yaw) * l + Math.cos(c.yaw) * s, c.y, c.z + Math.cos(c.yaw) * l - Math.sin(c.yaw) * s), _c.set(-Math.sin(c.yaw) * c.v, 0, -Math.cos(c.yaw) * c.v), (c.heavy ? .055 : .034) * wet, 0, true); }
     if (dirty) { this.marks.geometry.attributes.position.needsUpdate = true; this.marks.geometry.attributes.alpha.needsUpdate = true; }
 
     this.p.forEach((p, i) => {
       if (p.life <= 0) { this.sd[i * 3 + 1] = 0; return; }
-      p.life -= dt / 1.5; const age = 1 - p.life;
+      p.life -= dt / (p.spray ? .9 : 1.5); const age = 1 - p.life;
       this.sp[i * 3] += p.v.x * dt; this.sp[i * 3 + 1] += p.v.y * dt; this.sp[i * 3 + 2] += p.v.z * dt; p.v.multiplyScalar(1 - dt * 1.2);
-      this.sd.set([.7 + age * 4.2, Math.max(0, p.life) * p.amount, p.tint], i * 3);
+      this.sd.set([p.spray ? .5 + age * 2.3 : .7 + age * 4.2, Math.max(0, p.life) * p.amount, p.tint], i * 3);
     });
     this.smoke.geometry.attributes.position.needsUpdate = true; this.smoke.geometry.attributes.data.needsUpdate = true;
 

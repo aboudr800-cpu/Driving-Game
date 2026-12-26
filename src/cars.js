@@ -38,7 +38,7 @@ export const CARS = [
     grip: 1.14, rearGrip: 1.05, ride: 1.35, brake: 1.12, steerLock: .6,
     eye: [-.388, 1.39, .24], hood: [0, 1.45, -1.0], tuning: [1, 1.12, 1.3],
     paints: [0x9c1518, 0x1a1b1d, 0xdcdcd8, 0x55595d, 0x1b3a63, 0x3e4a35],
-    sound: { bright: .85, whistle: 1 },
+    sound: { bright: 1.3, whistle: 1, gain: 1.95, clear: 7.5, cabin: 13, blower: [1.7, 9] },
   },
   {
     id: 'mclaren', name: '2021 McLaren 765LT', note: 'Twin-turbo V8, rear-wheel drive',

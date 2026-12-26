@@ -99,7 +99,7 @@ export class Party {
   names(camera, on) {
     const { set } = this.game; for (const f of this.crew.values()) {
       const el = f.label ??= $('names').appendChild(document.createElement('span')), g = f.model?.group; if (el.textContent !== f.name) el.textContent = f.name; let show = on && set.tags !== 'off' && !!g?.visible;
-      if (show) { _p.copy(g.position); const d = _p.distanceTo(camera.position), s = f.car.spec; _p.y += s.height - s.cgHeight + .35 + d * .008; _p.project(camera); show = _p.z < 1 && d > 3 && d < 600; if (show) { el.style.transform = `translate(${((_p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - _p.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${clamp(1.15 - d / 400, .7, 1.1).toFixed(3)})`; el.style.opacity = clamp((600 - d) / 250, 0, 1).toFixed(2); el.className = f.car.near || f.car.radio ? 'talking' : ''; } }
+      if (show) { _p.copy(g.position); const d = _p.distanceTo(camera.position), s = f.car.spec; _p.y += s.height - s.cgHeight + .45 + d * .012; _p.project(camera); show = _p.z < 1 && d > 3 && d < 600; if (show) { el.style.transform = `translate(${((_p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - _p.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${clamp(1 - d / 400, .7, .95).toFixed(3)})`; el.style.opacity = (clamp((600 - d) / 250, 0, 1) * (f.car.near || f.car.radio ? .8 : .55)).toFixed(2); el.className = f.car.near || f.car.radio ? 'talking' : ''; } }
       if (el.hidden === show) el.hidden = !show;
     }
   }
