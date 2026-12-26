@@ -87,7 +87,7 @@ test('after a donut the car still has its power: straight ahead, the other way r
 test('both pedals down is a burnout: the car stays put, the rear tyres spin and smoke, and it pulls away when the brake is let go', () => { for (const { id } of CARS) for (const mods of [STOCK, FULL]) { const c = run(id, mods, 4, t => [0, 1, t < .3 ? 0 : 1]); assert.ok(c.vel.length() < .5 && Math.abs(c.pos.z) < 3, `${id} moved ${c.pos.z} at ${c.vel.length()}`); assert.ok(c.wheels[2].slide > .8 && c.wheels[3].slide > .8 && c.wheels[0].omega < 1); assert.ok(c.rpm > c.spec.redline * .7 && c.rpm < c.spec.redline * .97, `${id} revs ${c.rpm}`); for (let i = 0; i < 2 / STEP; i++) c.step({ ...go, throttle: 1 }); assert.ok(c.speed > 10); } });
 
 test('every car has its model, sound, outline and lamps', async () => { const { existsSync, readFileSync } = await import('node:fs'), { SPOTS } = await import('../src/shapes.js'); for (const { id } of CARS) { assert.ok(existsSync(new URL(`../src/models/${id}.bin`, import.meta.url)), id); assert.ok(hull(id).length > 6 && SPOTS[id].tips.length); }
-  for (const id of ['svj', 'trackhawk', 'mclaren']) { const j = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))); for (const v of ['inside', 'outside']) for (const off of [false, true]) { const l = j[v].loops.filter(l => l.off === off); assert.ok(l.length > 5 && l.every((x, i) => !i || x.rpm > l[i - 1].rpm), `${id} ${v}`); } } });
+  for (const id of ['trackhawk', 'mclaren']) { const j = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))); for (const v of ['inside', 'outside']) for (const off of [false, true]) { const l = j[v].loops.filter(l => l.off === off); assert.ok(l.length > 5 && l.every((x, i) => !i || x.rpm > l[i - 1].rpm), `${id} ${v}`); } } });
 
 test('settings saved before a car or part was added still work for it', async () => { const { DEFAULT_MODS, withDefaults } = await import('../src/cars.js'), old = { m4: { ...DEFAULT_MODS.m4, engine: 2 }, svj: { exhaust: true } }, now = withDefaults(old);
   for (const c of CARS) assert.ok(mod(c, now[c.id]).mass > 0, c.id); assert.equal(now.m4.engine, 2); assert.equal(withDefaults(undefined).mclaren.engine, 0); });
@@ -106,4 +106,13 @@ test('the dash numbers cover every limiter, and fuel lasts, runs down and never 
   for (const [red, top] of [[7200, 8], [8700, 9], [6200, 7], [8250, 9], [8000, 8]]) assert.equal(scale(red), top);
   const car = { throttle: 0, rpm: 900, spec: { redline: 8000 } }; let f = 1; for (let i = 0; i < 600; i++) f = burn(f, car, 1); assert.ok(f > .97, `idling used ${1 - f}`);
   Object.assign(car, { throttle: 1, rpm: 8000 }); let least = 1, t = 0; for (; t < 3000 && f <= least; t++) { least = f; f = burn(f, car, 1); } assert.ok(t > 900 && least < .01 && f === 1);
+});
+
+test('the SVJ and M4 loops are whole engine cycles that join without a click, from idle to near the limiter', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  for (const id of ['svj', 'm4']) { const dir = new URL(`../src/engines/${id}/`, import.meta.url), seen = { on: [], off: [], idle: [] };
+    for (const f of readdirSync(dir)) { const [, kind, rpm] = f.match(/(\w+)-(\d+)\.wav/), b = readFileSync(new URL(f, dir)), n = (b.length - 44) / 2, at = i => b.readInt16LE(44 + ((i + n) % n) * 2) / 32768, cycles = n * rpm / 120 / b.readUInt32LE(24); seen[kind].push(+rpm);
+      assert.ok(Math.abs(cycles - Math.round(cycles)) < .01, `${id} ${f} ${cycles}`); assert.ok(n / 32000 > 1.2, `${id} ${f} is short`);
+      let step = 0; for (let i = 0; i < n - 1; i++) step = Math.max(step, Math.abs(at(i + 1) - at(i))); assert.ok(Math.abs(at(n) - at(n - 1)) <= step, `${id} ${f} clicks`); }
+    const { redline, idle } = CARS.find(c => c.id === id); assert.ok(seen.idle.length === 1 && Math.abs(seen.idle[0] - idle) < 20); assert.ok(seen.on.length > 8 && seen.off.length > 8 && Math.max(...seen.on) > redline * .85); }
 });

@@ -1,4 +1,4 @@
-// Builds seamless engine loops from measured harmonics (see tools/build_svj_sound.py), with the small cycle-to-cycle
+// Builds seamless engine loops from measured harmonics (see tools/build_trackhawk_sound.py), with the small cycle-to-cycle
 // variation of a real engine, so they never audibly repeat. Every loop holds a whole number of engine cycles.
 export const RATE = 32000, SIZE = 65536;
 

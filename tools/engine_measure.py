@@ -1,4 +1,4 @@
-"""Measures engine harmonics from a recording. Shared by build_svj_sound.py and build_trackhawk_sound.py."""
+"""Measures engine harmonics from a recording. Shared by build_trackhawk_sound.py and build_765lt_sound.py."""
 import numpy as np
 SR = 44100; HOP = 441
 
