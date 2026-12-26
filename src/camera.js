@@ -6,6 +6,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Keeps a point inside the tube the car is driving through: it slides along the wall and under the lamps and fans
 // instead of passing through them. Outside tunnels nothing changes.
+const GAZE = .1; // how far down the driver looks, the same in every car
 const WALL = 7.75 - .45, SPRING = 3.2, CROWN = 2.6, MID = 8.15, qa = {}, qb = {};
 export function inTube(p, car, world) {
   const own = world.road(car.x, car.z, qa), here = world.road(p.x, p.z, qb), inside = r => Math.abs(r.lat) < 40 && world.kind[r.i] === 1; if (!(Math.abs(own.lat) < 17) || !(inside(own) || inside(here))) return p;
@@ -43,9 +44,9 @@ export class CameraRig {
       this.yaw += wrap(want - this.yaw) * ease(set.follow);
       this.y += (body.position.y - this.y) * ease(14);
       this.pull += (Math.max(-6, Math.min(9, car.accel ?? 0)) * .06 - this.pull) * ease(3);
-      const a = this.yaw - lx + (input.back ? Math.PI : 0), d = set.distance + this.pull;
+      const a = this.yaw - lx + (input.back ? Math.PI : 0), d = set.distance + this.pull + car.spec.length / 2 - 2.4;
       const pitch = Math.max(-.12, Math.min(1.2, Math.atan2(set.height - 1, set.distance) + ly));
-      target.set(body.position.x, this.y + .75, body.position.z);
+      target.set(body.position.x, this.y - car.spec.cgHeight + 1.25, body.position.z); // the same distance behind the bumper and point above the road for every car
       cam.position.set(target.x + Math.sin(a) * d * Math.cos(pitch), target.y + Math.sin(pitch) * d, target.z + Math.cos(a) * d * Math.cos(pitch));
       cam.position.y = Math.max(cam.position.y, world.sample(cam.position.x, cam.position.z).h + .4);
       inTube(cam.position, body.position, world); cam.up.copy(Y); cam.lookAt(target);
@@ -56,7 +57,7 @@ export class CameraRig {
       cam.position.copy(body.position).add(v);
       cam.quaternion.copy(body.quaternion)
         .multiply(q.setFromAxisAngle(Y, -lx + (input.back ? Math.PI : 0) + (name === 'cockpit' ? car.beta * -.35 : 0)))
-        .multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - (name === 'cockpit' ? car.spec.gaze ?? .03 : .03)));
+        .multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - (name === 'cockpit' ? GAZE : .03)));
     }
     // Leaning over to read the touchscreen; `panel` is its middle and the direction it faces, in the world.
     this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit') this.lean = 0;

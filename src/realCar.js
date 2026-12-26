@@ -55,15 +55,55 @@ function leather() {
   return grain;
 }
 
+// The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]] };
+// A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
+function tucked(m, arch) {
+  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { vec3 q = cameraPosition - carAt - vViewPosition * mat3(viewMatrix); float y = dot(q, carUp), z = dot(q, carBack); vec3 a = z < 0. ? archF : archR; y -= a.x; z -= a.y; if (y > -.12 && y * y + z * z > a.z * a.z) discard; }`); };
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'tucked';
+}
+
+// Rain stands on the bodywork in drops and runs down its sides; snow settles on top. Only the outside gets it.
+const SKIN = `
+float gDrop(vec2 p, float cell, float salt, float wet, out vec2 s) {
+  vec2 i = floor(p / cell), f = fract(p / cell) - .5; float a = gHash(i + salt), b = gHash(i * 1.7 + salt + 9.), r = .15 + .27 * b * b, life = fract(gTime * .05 * (.6 + a) + b * 7.); vec2 d = (f - (vec2(a, fract(b * 13.)) - .5) * (1. - 2. * r)) / r; float l = length(d);
+  float on = step(fract(a * 31.), wet) * smoothstep(0., .04, life) * smoothstep(1., .9, life); s = d * smoothstep(1.2, .7, l) * on; return smoothstep(1., .75, l) * on;
+}
+// Runs down the side: a heavy drop with a thin trail above it.
+float gRun(vec2 p, float wet, out vec2 s) {
+  float col = floor(p.x / .032), h = gHash(vec2(col, 4.)); p.y += gTime * (.05 + .16 * h) + h * 9.; p.x += .004 * sin(p.y * 37. + h * 6.); vec2 c = vec2(.032, .22), i = vec2(col, floor(p.y / c.y)), f = (fract(p / c) - .5) * c; float k = gHash(i + 3.); f.x -= (k - .5) * .016;
+  float on = step(gHash(i + 8.), wet * .8), l = length(f / vec2(.0042, .006)), tail = smoothstep(.0028, .001, abs(f.x)) * step(0., f.y) * smoothstep(.1, 0., f.y); s = (f / vec2(.0042, .006) * smoothstep(1.2, .6, l) + vec2(f.x / .003, 0.) * tail * .6) * on; return max(smoothstep(1., .7, l), tail * .6) * on;
+}
+// Turns the surface under the drops, in the car's own directions. w: how much of this spot is water.
+vec4 gSkin(vec3 at, vec3 n, float wet) {
+  vec3 a = abs(n); vec2 p = a.y > a.x && a.y > a.z ? at.xz : a.x > a.z ? at.zy : at.xy, s, t; float px = length(fwidth(p)), fine = smoothstep(.009, .0025, px), big = smoothstep(.024, .007, px);
+  float c = gDrop(p, .0125, 1., wet * .8, s) * fine; vec2 o = s * fine; float d = gDrop(p + .37, .024, 5., wet * .55, t) * big; o = mix(o, t * big, d); c = max(c, d);
+  if (a.y < .75) { float e = gRun(p, wet, t) * big; o = mix(o, t * big, min(1., e * 1.5)); c = max(c, e); }
+  return vec4(a.y > a.x && a.y > a.z ? vec3(o.x, 0., o.y) : a.x > a.z ? vec3(0., o.y, o.x) : vec3(o, 0.), c);
+}`;
+function rained(s, glass) {
+  if (glass) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vFace = normal;'); }
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${glass ? '\nvarying vec3 vAt, vFace; uniform vec3 roof;' : ''}\nuniform mat3 normalMatrix;${SKIN}`).replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+    float settled = 0.; ${glass ? 'if (roof.x > .99)' : ''} { float up = (nonPerturbedNormal * mat3(viewMatrix)).y; vec4 w = gAir.y > .02 ? gSkin(vAt, vFace, gAir.y) : vec4(0.); vec3 turn = normalMatrix * w.xyz * .55; normal = normalize(normal + turn);
+      #ifdef USE_CLEARCOAT
+      clearcoatNormal = normalize(clearcoatNormal + turn);
+      #endif
+      diffuseColor.rgb *= 1. - .22 * gAir.y * (1. - w.w); roughnessFactor = mix(roughnessFactor, .06, w.w); ${glass ? 'diffuseColor.a = mix(diffuseColor.a, .85, w.w * .6); diffuseColor.rgb += gDay * .12 * w.w;' : ''}
+      settled = gAir.z * smoothstep(.55, .9, up) * smoothstep(.25, .75, gNoise(vAt.xz * 9.) * .6 + gNoise(vAt.xz * 41.) * .4 + gAir.z * .45) * ${glass ? '.3' : '.9'}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.66, .7, .77), settled); diffuseColor.a = mix(diffuseColor.a, 1., settled); roughnessFactor = mix(roughnessFactor, .9, settled); metalnessFactor *= 1. - settled; }`)
+    .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1. - settled;\n#endif');
+}
+
 // Baked shadowing dims light from the surroundings, as it does in life; direct sun is left alone.
 // The shade value is clamped because edges can fall just outside its range.
 // Grain is laid flat onto each surface from whichever side it faces, so it needs no picture coordinates.
-function shaded(m, rough) {
+// `roof`: x, how much of the lamps' light gets in; y, how much of the sky's; z, where the windscreen starts. 1, 1 when seen from outside.
+function shaded(m, rough, roof, out) {
   m.onBeforeCompile = s => {
-    if (rough) s.uniforms.grain = { value: leather() };
+    s.uniforms.roof = roof; if (rough) s.uniforms.grain = { value: leather() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; varying vec3 vAt, vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = clamp(shade, 0., 1.); vAt = position; vFace = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vFace;${rough ? '\nuniform sampler2D grain; uniform mat3 normalMatrix;' : ''}`).replace('#include <aomap_fragment>',
-      '#include <aomap_fragment>\n{ float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)); reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vFace; uniform vec3 roof;\nfloat roofed(float a) { return mix(1., a, smoothstep(roof.z - .1, roof.z + .1, vAt.z) * smoothstep(1.02, .92, abs(vAt.x))); }\n#define ROOFED roofed(roof.x)${rough ? '\nuniform sampler2D grain; uniform mat3 normalMatrix;' : ''}`).replace('#include <aomap_fragment>',
+      '#include <aomap_fragment>\n{ float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)) * roofed(roof.y); reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
     if (rough) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 a = abs(vFace), d; vec2 g;
         if (a.x > a.y && a.x > a.z) { g = texture2D(grain, vAt.zy * 19.).xy * 2. - 1.; d = vec3(0., g.y, g.x); }
@@ -71,8 +111,8 @@ function shaded(m, rough) {
         else { g = texture2D(grain, vAt.xy * 19.).xy * 2. - 1.; d = vec3(g, 0.); }
         normal = normalize(normal + normalize(normalMatrix * vec3(0., 0., 1.)) * d.z * .2 + normalize(normalMatrix * vec3(1., 0., 0.)) * d.x * .2 + normalize(normalMatrix * vec3(0., 1., 0.)) * d.y * .2); }`);
   };
-  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); lit(s); };
-  m.customProgramCacheKey = () => rough ? 'grain' : 'shaded'; return m;
+  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (out) rained(s); lit(s); };
+  m.customProgramCacheKey = () => (rough ? 'grain' : 'shaded') + (out ? 'out' : ''); return m;
 }
 
 export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([path, uri]) => {
@@ -83,7 +123,7 @@ export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([pa
 export class RealCar {
   constructor(spec) {
     const m = this.model = models[spec.id], root = this.group = new T.Group(), shell = this.shell = new T.Group(), { mods } = spec; root.add(shell);
-    this.mid = spec.wheelbase * (spec.frontWeight - .5); shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
+    this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
     this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.material(v, mods, spec)]));
     const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } return g; };
     fill(shell, 'body');
@@ -94,19 +134,23 @@ export class RealCar {
     // The driver's window slides down along its own slope; whatever is below the sill is not drawn.
     this.pane = { slide: { value: new T.Vector2(...(m.window?.slide ?? [0, 0])) }, sill: { value: new T.Vector2(...(m.window?.sill ?? [-9, 0])) }, open: { value: 0 } };
     if (m.window && this.moving) { const p = m.parts.find(p => p.group === 'window'), g = this.side = this.extra(this.glass.clone()), x = this.moving.pane = new T.Mesh(p.geo, g); x.renderOrder = 2; shell.add(x);
-      g.onBeforeCompile = s => { Object.assign(s.uniforms, this.pane); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 slide, sill; uniform float open; varying float vOver;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy += slide * open; vOver = transformed.y - sill.x - sill.y * transformed.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOver;').replace('#include <clipping_planes_fragment>', 'if (vOver < 0.) discard;\n#include <clipping_planes_fragment>'); lit(s); }; g.customProgramCacheKey = () => 'pane'; }
+      g.onBeforeCompile = s => { Object.assign(s.uniforms, this.pane); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 slide, sill; uniform float open; varying float vOver;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy += slide * open; vOver = transformed.y - sill.x - sill.y * transformed.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOver;').replace('#include <clipping_planes_fragment>', 'if (vOver < 0.) discard;\n#include <clipping_planes_fragment>'); s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'pane'; }
 
     this.turn = 0; this.steering = new T.Group(); this.steering.position.fromArray(m.steering.at); this.axis = new T.Vector3().fromArray(m.steering.axis);
     this.rim = fill(new T.Group(), 'steering'); this.steering.add(this.rim); shell.add(this.steering);
+    { const p = new T.Vector3(); let R = 0; for (const x of this.rim.children) { const at = x.geometry.attributes.position; for (let i = 0; i < at.count; i++) { p.fromBufferAttribute(at, i); R = Math.max(R, p.addScaledVector(this.axis, -p.dot(this.axis)).length()); } } this.grip = R - .017; } // to the middle of the part you hold
 
     // Front and rear wheels can differ in size; the bigger rear one matches the physics.
-    const size = spec.wheelRadius / m.rear.radius;
+    const size = spec.wheelRadius / m.rear.radius, arch = ARCH[spec.id], hub = r => r - spec.cgHeight - spec.drop, back = (w, i) => spec.wheelbase * (i ? spec.frontWeight : spec.frontWeight - 1);
+    this.arch = { carAt: { value: new T.Vector3() }, carUp: { value: new T.Vector3() }, carBack: { value: new T.Vector3() } }; [m.front, m.rear].forEach((w, i) => { this.arch[i ? 'archR' : 'archF'] = { value: new T.Vector3(hub(w.radius * size) + arch[i][0], back(w, i), arch[i][1]) }; });
+    const rolls = new Set(m.parts.filter(p => /^wheel/.test(p.group)).map(p => p.mat)); for (const p of m.parts) if (!/^wheel/.test(p.group)) rolls.delete(p.mat); for (const k of rolls) if (this.mats[k].isMeshStandardMaterial) tucked(this.mats[k], this.arch);
     this.wheels = [0, 1, 2, 3].map(i => {
       const g = new T.Group(), side = new T.Group(), end = i < 2 ? 'F' : 'R', w = i < 2 ? m.front : m.rear, spin = new T.Group(), axle = new T.Group(), rest = new T.Group();
       // Spin around the axle the model's wheel really has: tilted ones would wobble around a level one.
       axle.rotation.z = w.lean ?? 0; axle.position.y = w.axle ?? 0; axle.updateMatrix(); rest.matrixAutoUpdate = false; rest.matrix.copy(axle.matrix).invert(); axle.add(spin.add(fill(rest, 'wheel' + end))); side.add(axle, fill(new T.Group(), 'caliper' + end));
-      side.scale.set(i % 2 ? -size : size, size, size); if (mods.wide) side.scale.x *= 1.06; // the model is a left wheel
-      g.add(side); Object.assign(g.userData, { spin, x: w.x + (mods.wide ? .025 : 0), radius: w.radius * size, ratio: m.rear.radius / w.radius }); root.add(g); return g;
+      side.scale.set(i % 2 ? -size : size, size, size); side.scale.x *= arch[i >> 1][3]; if (mods.wide) side.scale.x *= 1.03; // the model is a left wheel
+      let edge = 0; g.add(side); g.updateMatrixWorld(true); side.traverse(o => { if (o.isMesh && o.parent.parent === spin) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); edge = Math.max(edge, b.max.x, -b.min.x); } });
+      Object.assign(g.userData, { spin, x: Math.min(w.x + (mods.wide ? .025 : 0), arch[i >> 1][2] - edge), radius: w.radius * size, ratio: m.rear.radius / w.radius }); root.add(g); return g;
     });
     if (mods.wing) fill(shell, 'wing'); if (mods.wide) fill(shell, 'kit');
 
@@ -118,7 +162,8 @@ export class RealCar {
     if (mods.wing && spec.id === 'trackhawk') { // a blade over the roof's edge
       const a = box(1.24, .016, .2, 0, 1.7, 2.05); a.rotation.x = .1; for (const x of [-.45, .45]) box(.014, .09, .13, x, 1.665, 2.02);
     }
-    this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
+    this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); // a trace of light off the seats and the sky behind
+    this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
   }
 
   dim = 1;
@@ -127,8 +172,8 @@ export class RealCar {
 
   material(d, mods, spec) {
     const o = { color: new T.Color(...d.color), metalness: d.metal, roughness: Math.max(.05, d.rough) }; // colours are stored linear
-    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return shaded(p); }
-    if (d.role === 'glass') return this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false });
+    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return shaded(p, false, this.roof, true); }
+    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }); g.onBeforeCompile = s => { s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass'; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {
       const c = this.canvas = document.createElement('canvas'); c.width = 1024; c.height = 400;
@@ -148,7 +193,7 @@ export class RealCar {
     const m = d.coat ? new T.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: .04 }) : new T.MeshStandardMaterial(o);
     if (d.role === 'brake') { m.emissive.set(0xff1408); (this.brakes ??= []).push(m); }
     if (d.role === 'trim') (this.trims ??= []).push(m);
-    return shaded(m, d.grain);
+    return shaded(m, d.grain, this.roof);
   }
 
   // The centre screen, shaped like the real one. dash.js draws on it.
@@ -162,12 +207,15 @@ export class RealCar {
     for (const p of this.paints) p.color.set(hex);
     for (const t of this.trims ?? []) { const h = t.color.set(hex).getHSL({}); t.color.setHSL(h.h, h.s, Math.min(.5, Math.max(.16, h.l * .8))); }
   }
-  setInside(on) { if (this.inside === on) return; this.inside = on; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? .06 : .55; this.light.intensity = on ? 1.3 * this.dim : 0; }
+  setInside(on) { if (this.inside === on) return; this.inside = on; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? .06 : .55; this.shadeCabin(); }
+  // Under a roof it is much darker than outside; the open SVJ less so. Direct sun still falls in, with its shadows.
+  shadeCabin() { const d = this.dim, open = this.airy; this.light.intensity = this.inside ? .22 * d * d * (1 - .8 * this.cover) : 0; if (this.inside) { this.roof.value.x = open ? .6 : .42; this.roof.value.y = (open ? .72 : .6) * (.8 + .2 * d); } else { this.roof.value.x = this.roof.value.y = 1; } }
   // Screens and lamps turn down after dark, when eyes are more sensitive.
-  setNight(dark) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004) return; this.dim = d; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.light.intensity = this.inside ? 1.3 * d * d : 0; }
+  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.shadeCabin(); }
 
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
+    const { carAt, carUp, carBack } = this.arch; carAt.value.copy(this.group.position); carUp.value.set(0, 1, 0).applyQuaternion(this.group.quaternion); carBack.value.set(0, 0, 1).applyQuaternion(this.group.quaternion);
     this.pane.open.value = car.window ?? 0;
     this.wheels.forEach((g, i) => {
       const w = car.wheels[i];

@@ -9,7 +9,7 @@ import { Pane } from '../src/pane.js';
 import { carHull, hull } from '../src/shapes.js';
 import { overlap, Traffic } from '../src/traffic.js';
 import { STEP, Vehicle } from '../src/vehicle.js';
-import { carry, spill } from '../src/voice.js';
+import { beside, carry, spill } from '../src/voice.js';
 import { packCar, readCar } from '../src/wire.js';
 import { World } from '../src/world.js';
 
@@ -35,23 +35,31 @@ test('the handbrake lowers the revs a little and never drops to idle', () => {
 test('the window runs all the way on a tap and stops where a held button is let go', () => {
   const p = new Pane(); p.press(); for (let i = 0; i < 200; i++) p.update(1 / 60, i < 5); assert.equal(p.at, 1); p.press(); for (let i = 0; i < 60; i++) p.update(1 / 60, true); p.update(1 / 60, false); const at = p.at; assert.ok(at > .5 && at < .7, `${at}`); for (let i = 0; i < 60; i++) p.update(1 / 60, false); assert.equal(p.at, at); p.set(0); for (let i = 0; i < 200; i++) p.update(1 / 60, false); assert.equal(p.at, 0);
 });
-test('open windows carry voices and music further and clearer', () => { for (const f of [carry, spill]) for (const d of [3, 15, 35]) { assert.ok(f(d, 1).loud > f(d, .5).loud && f(d, .5).loud > f(d, 0).loud); assert.ok(f(d, 1).top > f(d, 0).top * 1.5); assert.equal(f(60, 1).loud, 0); } });
+test('open windows carry voices and music further and clearer', () => { for (const f of [carry, spill]) for (const d of [3, 15, 35]) { assert.ok(f(d, 1).loud > f(d, .5).loud && f(d, .5).loud > f(d, 0).loud); assert.ok(f(d, 1).top > f(d, 0).top * 1.5); assert.equal(f(95, 1).loud, 0); } });
+test('a friend’s video fades with every metre and is never at full just because he is close', () => { let was = 2; for (let d = 1; d < 90; d += 4) { const v = beside(d, 0); assert.ok(v < was && v < .9); was = v; } assert.ok(beside(3) > beside(12) * 1.4 && beside(12) > beside(30) * 1.8 && beside(30) > beside(60) * 1.8); assert.equal(beside(90), 0); });
 test('friends see how far down the window is', () => { const c = new Vehicle(fit('svj', STOCK), world); c.place(world.spawn(3000, 5)); c.window = .4; const o = readCar(packCar(c, 1, { brake: false, beams: true, near: false, radio: false, channel: 1, jump: 1 })); assert.ok(Math.abs(o.window - .4) < .01); });
 
 // The popping logic on its own, without a sound card: it runs on its own 120 a second clock.
-function drive(mods, script) { const spec = fit('m4', mods), e = {}, car = { throttle: 0, pedal: 0, blip: 0, bangs: [] }, pops = []; let seed = 7; Object.assign(e, { spec, car, heat: 0, slow: 0, wait: 0, burst: 0, press: 0, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647, pop: (t, l) => pops.push([t, l]) }); for (let i = 0; i < 6 * 120; i++) { const t = i / 120, s = script(t); car.pedal = s.pedal; car.blip = s.blip ?? 0; overrun(e, car, s.r, s.v, t); } return pops; }
+function drive(mods, script, long, hard) { const spec = fit('m4', mods), e = {}, car = { throttle: 0, pedal: 0, blip: 0, bangs: [] }, pops = []; let seed = 7; Object.assign(e, { spec, car, long, hard, heat: 0, slow: 0, wait: 0, burst: 0, press: 0, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647, pop: (t, l) => pops.push([t, l]) }); for (let i = 0; i < 6 * 120; i++) { const t = i / 120, s = script(t); car.pedal = s.pedal; car.blip = s.blip ?? 0; overrun(e, car, s.r, s.v, t); } return pops; }
 const lift = t => t < 2 ? { pedal: 1, r: .5 + t * .2, v: 30 + t * 4 } : { pedal: 0, r: Math.max(.2, .9 - (t - 2) * .12), v: 38 - (t - 2) * 2, blip: t > 3.5 && t < 3.55 ? 1 : 0 };
 test('pops come when the gas is let go and on the way down the gears, never on the gas', () => {
   const race = drive({ ...STOCK, exhaust: true }, lift), road = drive(STOCK, lift); for (const p of [race, road]) { assert.ok(p.length > 0); assert.ok(p.every(x => x[0] >= 2)); }
   assert.ok(race.some(x => x[0] < 2.4)); assert.ok(race.some(x => x[0] > 3.49 && x[0] < 3.75), 'nothing on the downshift'); assert.ok(race.length > road.length); assert.ok(Math.max(...race.map(x => x[1])) > Math.max(...road.map(x => x[1])));
   assert.equal(drive(STOCK, () => ({ pedal: 0, r: .5, v: 20 })).length, 0);
 });
+test('the player sets how long the exhaust goes on popping', () => { const coast = t => ({ ...lift(t), blip: 0 }), last = s => { const p = drive({ ...STOCK, exhaust: true }, coast, s); return [p.length, p.at(-1)[0] - 2]; }, [a, b, c] = [.5, 2, 12].map(last); assert.ok(a[1] <= .52 && b[1] > .8 && b[1] <= 2.02 && c[1] > 2.5, `${[a, b, c]}`); assert.ok(a[0] < b[0] && b[0] < c[0]); });
+test('the player sets how aggressive the exhaust is', () => { const of = h => { const p = drive({ ...STOCK, exhaust: true }, lift, 6, h); return [p.length, p.reduce((s, x) => s + x[1], 0) / (p.length || 1)]; }, [none, mild, normal, wild] = [0, .3, 1, 2].map(of); assert.equal(none[0], 0); assert.ok(mild[0] < normal[0] && normal[0] < wild[0], `${[mild, normal, wild]}`); assert.ok(mild[1] < normal[1] && normal[1] < wild[1], `${[mild, normal, wild]}`); });
+test('the driver sits the same way in every car', () => { for (const s of CARS) assert.equal(s.gaze, undefined); });
 
-test('every car does donuts on full gas and full lock, stays in the car park, and stops when you ease off', () => {
+test('every car does donuts on full gas and full lock, stays in the car park, and stops when you brake', () => {
   for (const id of ['m4', 'svj', 'trackhawk']) for (const lock of [1, -1]) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(); c.place(p); let turned = 0, rpm = 0, n = 0, slide = 0, far = 0; const mid = { x: 0, z: 0 };
     for (let i = 0; i < 9 / STEP; i++) { c.step({ ...go, throttle: 1, steer: lock }); if (i * STEP > 2) { turned += c.ang.y * STEP; rpm += c.rpm; slide += c.slideSound; n++; } far = Math.max(far, Math.hypot(c.pos.x - p.x, c.pos.z - p.z)); assert.ok(c.up.y > .95, `${id} tipped`); }
     assert.ok(-turned * lock > 2 * Math.PI, `${id} only turned ${turned}`); assert.ok(rpm / n > c.spec.redline * .6, `${id} revs ${rpm / n}`); assert.ok(slide / n > .4, `${id} slide ${slide / n}`); assert.ok(far < 30, `${id} wandered ${far} m`); assert.ok(c.gear <= 2);
     for (let i = 0; i < 2.5 / STEP; i++) c.step({ ...go, brake: .3 }); assert.ok(Math.abs(c.ang.y) < .3, `${id} still spinning ${c.ang.y}`); }
+});
+test('in a donut the pedal sets the revs and the spin, and the revs settle below the limiter', () => {
+  for (const id of ['m4', 'svj', 'trackhawk']) { const seen = [.3, .6, 1].map(gas => { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn()); let rpm = 0, spin = 0, low = 1e9, high = 0, n = 0; for (let i = 0; i < 7 / STEP; i++) { c.step({ ...go, steer: 1, throttle: i * STEP < .8 ? Math.max(gas, .7) : gas }); if (i * STEP > 3) { rpm += c.rpm; spin -= c.ang.y; n++; low = Math.min(low, c.rpm); high = Math.max(high, c.rpm); } } assert.ok(high - low < 300 && high < c.spec.redline * .95, `${id} revs ${low} to ${high}`); return [rpm / n, spin / n]; });
+    for (const i of [0, 1]) { assert.ok(seen[i + 1][0] > seen[i][0] + 700, `${id} revs ${seen}`); assert.ok(seen[i + 1][1] > seen[i][1] + .05, `${id} spin ${seen}`); } assert.ok(seen[2][1] > 2.3 && seen[0][1] > 1.5, `${id} spin ${seen}`); }
 });
 test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 6.8)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } while (c.speed < 15) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) { c.step({ ...go, throttle: 1, steer: 1 }); assert.equal(c.donut, 0); } } });
 test('YouTube reaches full volume early, then the game makes way for it', () => { assert.equal(tubeLoud(.75), 1); assert.ok(tubeLoud(.4) > .5); assert.equal(makeWay(.7), 1); assert.ok(makeWay(1.5) < .3); });

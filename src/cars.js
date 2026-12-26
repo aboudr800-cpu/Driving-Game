@@ -2,6 +2,7 @@
 // Figures approximate the real cars; grip here is the arcade end of the Realism setting.
 // These are the standard cars; MODS below change them.
 // curve: [rpm, fraction of peak torque]
+// eye: 25 cm above and 42 cm behind the middle of the steering wheel in every car, so the same field of view looks the same in each.
 export const CARS = [
   {
     id: 'm4', name: '2026 BMW M4 Competition', note: 'Twin-turbo six, rear-wheel drive',
@@ -11,7 +12,7 @@ export const CARS = [
     idle: 800, redline: 7200, gears: [5, 3.2, 2.143, 1.72, 1.313, 1, .823, .64], reverse: 3.5, final: 3.154,
     shiftTime: .11, frontDrive: 0, diffLock: 450, dragArea: .8, downforce: .9,
     grip: 1.28, rearGrip: 1.12, ride: 1.6, brake: 1.25, steerLock: .62,
-    eye: [-.375, 1.13, .1], tuning: [1, 1.18, 1.4],
+    eye: [-.375, 1.12, .23], tuning: [1, 1.18, 1.4],
     paints: [0x1746a2, 0x0f5132, 0xd8d9d6, 0x15171a, 0xc8a21b, 0x8f1414],
     sound: { bright: .8, whistle: .5 },
   },
@@ -23,7 +24,7 @@ export const CARS = [
     idle: 1000, redline: 8700, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967, .844], reverse: 3, final: 3.54,
     shiftTime: .08, frontDrive: .3, diffLock: 550, dragArea: .84, downforce: 2.4,
     grip: 1.4, rearGrip: 1.05, ride: 2.0, brake: 1.4, steerLock: .6,
-    eye: [-.374, .9, -.08], hood: [0, 1.0, -1.5], tuning: [1, 1.06, 1.15],
+    eye: [-.374, .93, -.24], hood: [0, 1.0, -1.5], tuning: [1, 1.06, 1.15],
     paints: [0x5fae16, 0xe0580a, 0xe8b800, 0xe4e4e0, 0x17181b, 0x4a1a78],
     sound: { bright: 1.25, whistle: 0 },
   },
@@ -35,7 +36,7 @@ export const CARS = [
     idle: 700, redline: 6200, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], reverse: 3.3, final: 3.7,
     shiftTime: .16, frontDrive: .4, diffLock: 400, dragArea: 1.15, downforce: .2,
     grip: 1.14, rearGrip: 1.05, ride: 1.35, brake: 1.12, steerLock: .6,
-    eye: [-.388, 1.4, .06], gaze: .2, hood: [0, 1.45, -1.0], tuning: [1, 1.12, 1.3],
+    eye: [-.388, 1.39, .24], hood: [0, 1.45, -1.0], tuning: [1, 1.12, 1.3],
     paints: [0x9c1518, 0x1a1b1d, 0xdcdcd8, 0x55595d, 0x1b3a63, 0x3e4a35],
     sound: { bright: .85, whistle: 1 },
   },

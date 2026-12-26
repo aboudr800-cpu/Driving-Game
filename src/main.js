@@ -26,7 +26,7 @@ import { World } from './world.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', ...VOICE_FIELDS, ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', ...VOICE_FIELDS, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -101,7 +101,7 @@ const FIELDS = [
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
-  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['tone', 'Engine tone (deep to sharp)', -1, 1, .1], ['shake', 'Camera shake', 0, 2, .1],
+  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['tone', 'Engine tone (deep to sharp)', -1, 1, .1], ['crackle', 'Exhaust pops and bangs, seconds', .5, 12, .5], ['bangs', 'Exhaust aggressiveness', 0, 2, .1], ['shake', 'Camera shake', 0, 2, .1],
 ];
 // The time of day as on a wall clock: hour, minutes, and AM or PM.
 const timeParts = h => { const m = Math.round((h % 24 + 24) % 24 * 60) % 1440, q = Math.floor(m / 60); return [q % 12 || 12, m % 60, q < 12 ? 'AM' : 'PM']; };
@@ -218,7 +218,7 @@ function frame(now) {
       rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
-    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.update(car, seat, muted ? 0 : set.volume * music.way, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound));
+    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.crackle = set.crackle; sound.hard = set.bangs; sound.update(car, seat, muted ? 0 : set.volume * music.way, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound));
     sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
   }
   if (playing) {
@@ -240,7 +240,7 @@ function frame(now) {
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec; carShade.place.value.set(g.position.x, world.sample(g.position.x, g.position.z).h, g.position.z, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
   stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4]);
-  model.setNight?.(stage.dark); if (!playing) drawSongs(); const loud = muted ? 0 : set.volume; if (loud !== music.car) music.level(loud); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
+  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted ? 0 : set.volume; if (loud !== music.car) music.level(loud); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);

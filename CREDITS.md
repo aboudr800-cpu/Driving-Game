@@ -24,7 +24,9 @@ recording are estimated from the nearest one.
 | BMW M4, revs | [BMWM3_01](https://freesound.org/people/ikbenraar/sounds/415276/), [BMWM3_02](https://freesound.org/people/ikbenraar/sounds/415275/) | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Lamborghini SVJ | Two recordings of one run, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
 | Lamborghini SVJ below 2,500 rpm | [Lambo idle and rev](https://freesound.org/people/cheesepuff/sounds/112075/), a Lamborghini Murciélago LP670-4 SV V12, with its tone matched to the recordings above | cheesepuff | CC0 |
-| Exhaust pops, all cars | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Exhaust pops, M4 and Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Exhaust bangs, SVJ (`svj-*.wav`) | The bangs on gear changes in the SVJ recordings the player supplied, layered with a synthesised blast; built by `tools/build_backfires.py` | the player's own upload | not checked |
+| Low boom under the pops (`boom-*.wav`) | synthesised by `tools/build_backfires.py` | this project | |
 | Jeep Trackhawk | Two recordings, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
 
 ## Scenery

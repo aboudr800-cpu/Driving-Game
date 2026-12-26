@@ -10,7 +10,9 @@ import { buildLoop, RATE, SIZE } from './engineLoops.js';
 const LOOPS = Object.entries(import.meta.glob('./engines/*.wav', { query: '?inline', import: 'default', eager: true }))
   .map(([path, data]) => { const [, car, rpm, cycles] = path.match(/(\w+)-(\d+)-(\d+)(?:-off)?\.wav$/); return { car, rpm: +rpm, cycles: +cycles, off: path.includes('-off'), data }; })
   .sort((a, b) => a.rpm - b.rpm);
-const POPS = Object.values(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true }));
+// Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
+const POPS = { svj: [], boom: [], other: [] };
+for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.includes('svj-') ? 'svj' : path.includes('boom-') ? 'boom' : 'other'].push(data);
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function readWav(ctx, uri) {
@@ -21,6 +23,7 @@ function readWav(ctx, uri) {
 }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const BANG = 1.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
 const MEASURED = { svj: SVJ, trackhawk: TRACKHAWK }, built = {};
 const jobs = id => built[id] ??= Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, whine: l.whine, loud: l.whine ? 10 ** (l.level * .45 / 20) : undefined, make() { return this.made ??= buildLoop(l, m.phase, i + 1); } })));
@@ -34,19 +37,23 @@ export class Sound {
     this.master = c.createGain(); this.master.gain.value = volume;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
     this.cabin = c.createBiquadFilter(); this.cabin.type = 'lowpass'; this.cabin.frequency.value = 18000;
-    comp.connect(this.master).connect(c.destination);
+    // Loud peaks are rounded off at the very end instead of clipping.
+    const soft = c.createWaveShaper(), half = c.createGain(); half.gain.value = 1 / 3; soft.oversample = '2x'; soft.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 3, a = Math.abs(x); return a < .7 ? x : Math.sign(x) * (.7 + .29 * Math.tanh((a - .7) / .29)); });
+    this.post = c.createGain(); comp.connect(this.post).connect(this.master).connect(half).connect(soft).connect(c.destination);
     // In a tunnel the walls hand the sound back: fuller, louder, with more boom.
-    const room = this.room = c.createBiquadFilter(); room.type = 'peaking'; room.frequency.value = 170; room.Q.value = .6; room.gain.value = 0; this.lift = c.createGain(); room.connect(this.lift).connect(comp); this.cabin.connect(room);
+    const room = this.room = c.createBiquadFilter(); room.type = 'peaking'; room.frequency.value = 170; room.Q.value = .6; room.gain.value = 0; this.lift = c.createGain(); this.dip = c.createGain(); room.connect(this.lift).connect(this.dip).connect(comp); this.cabin.connect(room);
     this.outer = c.createGain(); this.outer.connect(this.cabin); // everything out on the road, which a shut window keeps out
     // Tunnel echo: hard early slaps off the walls, then a long dull tail.
-    const ir = c.createBuffer(2, c.sampleRate * 3.2, c.sampleRate), wet = c.createConvolver(); this.echo = c.createGain(); this.echo.gain.value = 0;
+    const ir = c.createBuffer(2, c.sampleRate * 4.5, c.sampleRate), wet = c.createConvolver(); this.echo = c.createGain(); this.echo.gain.value = 0;
     for (let ch = 0; ch < 2; ch++) {
-      const h = ir.getChannelData(ch); let soft = 0; for (let i = 0; i < h.length; i++) { const t = i / c.sampleRate, k = Math.min(.9, .25 + t * .4); soft += (Math.random() * 2 - 1 - soft) * (1 - k); h[i] = soft * Math.exp(-t * 2.1) * Math.min(1, t * 60) * .8; }
+      const h = ir.getChannelData(ch); let soft = 0; for (let i = 0; i < h.length; i++) { const t = i / c.sampleRate, k = Math.min(.9, .25 + t * .4); soft += (Math.random() * 2 - 1 - soft) * (1 - k); h[i] = soft * Math.exp(-t * 1.45) * Math.min(1, t * 60) * .8; }
       for (const [ms, a] of [[17, .9], [31, .7], [46, .62], [63, .5], [88, .4], [121, .3]]) h[Math.round((ms + ch * 3.1) * c.sampleRate / 1000)] += a * 3;
-      for (let n = 1; n < 12; n++) h[Math.round((n * 45.3 + (ch ? 6 : 0)) * c.sampleRate / 1000)] += 2.4 * .78 ** n * (n & 1 ? 1 : -1); // slap from wall to wall, 15 m apart
+      for (let n = 1; n < 18; n++) h[Math.round((n * 45.3 + (ch ? 6 : 0)) * c.sampleRate / 1000)] += 2.9 * .83 ** n * (n & 1 ? 1 : -1); // slap from wall to wall, 15 m apart
     }
     wet.buffer = ir; this.cabin.connect(this.echo).connect(wet).connect(comp);
     this.direct = c.createGain(); this.direct.connect(room); this.direct.connect(this.echo); // already recorded from the seat, so the cabin does not muffle it again
+    // Backfires have a way of their own past the compressor, which would flatten them. In a tunnel they ring the most.
+    this.bang = c.createGain(); this.shut = c.createBiquadFilter(); this.shut.type = 'lowpass'; this.shut.frequency.value = 18000; const ring = c.createGain(); ring.gain.value = 1.5; this.bang.connect(this.shut).connect(this.post); this.shut.connect(ring).connect(this.echo);
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // The player's taste in engine tone: deeper one way, sharper the other.
@@ -75,15 +82,15 @@ export class Sound {
   setCar(spec) {
     this.spec = spec;
     if (!this.ctx) return;
-    this.pops ??= POPS.map(p => readWav(this.ctx, p));
-    this.engine?.stop(); this.engine = new Engine(this, spec, this.taste[0].low, this.taste[1].low, this.cabin);
+    this.pops ??= Object.fromEntries(Object.entries(POPS).map(([k, l]) => [k, l.map(p => readWav(this.ctx, p))]));
+    this.engine?.stop(); this.engine = new Engine(this, spec, this.taste[0].low, this.taste[1].low, this.bang);
   }
 
   update(car, inside, volume, covered = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, open = car.window ?? 0;
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 * 5.4 ** open : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
-    set(this.echo.gain, covered * (inside ? .4 + .75 * open : 1.25), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .1 + .15 * open : .3), .12); this.engine.update(car, inside, 1, open);
+    set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
     set(this.buffet.g.gain, inside ? open * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
     this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, this.engine.blow[k], .03); });
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
@@ -204,7 +211,7 @@ class Engine {
       });
     }
     // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
-    for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) overrun(this, car, r, v, t);
+    for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) { this.long = this.sound.crackle; this.hard = this.sound.hard; overrun(this, car, r, v, t); }
   }
 
   random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -212,10 +219,10 @@ class Engine {
   // One recorded backfire, pitched for the car's pipes.
   pop(at, level) {
     if (level > .34 && this.car?.bangs && this.car.bangs.length < 4) this.car.bangs.push(clamp((level - .2) * 1.2)); // the loud ones throw a flame
-    const { pops } = this.sound, c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), id = this.spec.id;
-    let i = Math.floor(this.random() * pops.length); if (i === this.lastPop) i = (i + 1) % pops.length; this.lastPop = i;
-    s.buffer = pops[i]; s.playbackRate.value = (id === 'svj' ? 1.08 : id === 'trackhawk' ? .74 : .9) * (.92 + this.random() * .16);
-    f.type = 'lowpass'; f.frequency.value = 1100 + level * 9000; g.gain.value = level * .9; // quiet pops are duller
-    s.connect(f).connect(g).connect(this.pipes); s.start(Math.max(at, c.currentTime));
+    const { pops } = this.sound, c = this.ctx, id = this.spec.id, own = id === 'svj', set = own ? pops.svj : pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * (own ? 14000 : 10000); f.connect(this.pipes); // quiet pops are duller
+    const play = (buffer, rate, loud) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.playbackRate.value = rate * (.92 + this.random() * .16); g.gain.value = loud; s.connect(g).connect(f); s.start(when); };
+    if (level > .4 && this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.setTargetAtTime(1 - .55 * level, when, .003); d.setTargetAtTime(1, when + .07, .07); } // everything else makes way for an instant, as ears do
+    let i = own ? Math.round(clamp(level * 1.05 + (this.random() - .5) * .3) * (set.length - 1)) : Math.floor(this.random() * set.length); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
+    play(set[i], own ? 1 : id === 'trackhawk' ? .74 : .9, BANG * level ** 1.25 * (own ? 1 : 1.05)); if (!own && level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], id === 'trackhawk' ? .85 : 1.1, BANG * .5 * (level - .2));
   }
 }

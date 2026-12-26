@@ -8,7 +8,11 @@ export const REACH = 50; // metres a voice carries
 // `open` is how far the two cars' windows are down, 0 to 1: shut glass dulls and quietens, open windows let it through.
 export const carry = (d, open = 0) => { const k = clamp(1 - d / REACH); return { loud: k * k * (3 - 2 * k) / (1 + d / 14) * (.7 + 1.1 * open), top: (750 + 3100 * k * k) * (.8 + 1.7 * open) }; };
 // The same for music coming out of a closed car: mostly bass.
-export const spill = (d, open = 0) => { const k = clamp(1 - d / 45); return { loud: k * k / (1 + d / 12) * (.8 + 1.4 * open), top: (280 + 1500 * k * k) * (.85 + 3 * open) }; };
+export const MUSIC = 90; // metres
+export const spill = (d, open = 0) => { const k = clamp(1 - d / MUSIC); return { loud: k * k / (1 + d / 12) * (.8 + 1.4 * open), top: (280 + 1500 * k * k) * (.85 + 3 * open) }; };
+
+// The same for a video, whose player only has a volume: 0 to 1, falling a little with every metre.
+export const beside = (d, open = 0) => clamp(1 - d / MUSIC) ** 1.5 / (1 + d / 16) * (.68 + .32 * open);
 
 export class Voice {
   constructor(sound) { Object.assign(this, { sound, mic: null, state: 'off', near: 'open', radio: 'hold', channel: 1, volume: 1, music: 1, level: 0, talking: { near: false, radio: false }, lines: new Map(), early: new Map(), room: null, duck: 1 }); }
@@ -74,9 +78,9 @@ export class Voice {
   told(id, m) { const l = this.lines.get(id); if (!l) { this.later(id, () => this.told(id, m)); return; } l.song = m && typeof m === 'object' ? { source: String(m.source), index: m.index | 0, at: Number(m.at) || 0, on: !!m.on, volume: clamp(Number(m.volume) || 0, 0, 1.5), video: ID.test(m.video) ? m.video : null, when: performance.now() } : null; }
   tune(l, o, pan, inside, set, mine) {
     const heard = spill(o.d, inside ? (mine + o.window) / 2 : o.window);
-    const s = l.song, near = o.d < 45 && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 7 * this.music * (inside ? .8 : 1.1) : 0, place = p => { set(p.g.gain, amount); set(p.f.frequency, heard.top * (.6 + .8 * (s?.volume ?? 0))); set(p.pan.pan, pan); };
+    const s = l.song, near = o.d < MUSIC && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 7 * this.music * (inside ? .8 : 1.1) : 0, place = p => { set(p.g.gain, amount); set(p.f.frequency, heard.top * (.6 + .8 * (s?.volume ?? 0))); set(p.pan.pan, pan); };
     if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = this.spot(this.sound.master); l.live.src.connect(l.live.at.f); l.live.nodes = [l.live.at.pan]; } if (s?.source === 'mine') place(l.live.at); else set(l.live.at.g.gain, 0); }
-    const want = s?.on && s.source === 'radio' && o.d < 90 ? RADIO[s.index]?.file : null; if (l.play && l.play.file !== want) this.quiet(l); if (!want) return;
+    const want = s?.on && s.source === 'radio' && o.d < 170 ? RADIO[s.index]?.file : null; if (l.play && l.play.file !== want) this.quiet(l); if (!want) return;
     if (!l.play) {
       const p = l.play = { file: want, el: new Audio(), at: this.spot(this.sound.master) }; p.src = this.sound.ctx.createMediaElementSource(p.el); p.src.connect(p.at.f);
       fetch(`music/${want}.mp3`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { if (l.play !== p) return; p.url = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); p.el.src = p.url; p.ready = true; }).catch(() => {});
@@ -84,13 +88,13 @@ export class Voice {
     const p = l.play; if (!p.ready) return; const at = s.at + (performance.now() - s.when) / 1000; if (p.el.paused) { if (!(at > (p.el.duration || 1e9))) { p.el.currentTime = at; p.el.play().catch(() => {}); } } else if (Math.abs(p.el.currentTime - at) > .35 && at < (p.el.duration || 1e9)) p.el.currentTime = at; place(p.at);
   }
   // A friend's YouTube video cannot be sent along, so the same video plays here in step, out of sight, as loud as it would
-  // sound from their car. Only the closest one: two videos at once would be a lot to load.
+  // sound from their car. It is loaded, silent, well before it can be heard, so it fades in rather than starting up close. Only the closest one: two videos at once would be a lot to load.
   watch(friends, inside, mine) {
-    let best = null, d = 48; for (const l of this.lines.values()) { const o = friends.get(l.id), s = l.song; if (o && s?.on && s.source === 'youtube' && s.video && !l.hush && !l.bad?.has(s.video) && o.d < d - (this.guestOf === l.id ? 0 : 4)) { best = l; d = o.d; } }
+    let best = null, d = 170; for (const l of this.lines.values()) { const o = friends.get(l.id), s = l.song; if (o && s?.on && s.source === 'youtube' && s.video && !l.hush && !l.bad?.has(s.video) && o.d < d - (this.guestOf === l.id ? 0 : 4)) { best = l; d = o.d; } }
     if (!best || this.music <= 0) { this.hushTube(); return; } const s = best.song, o = friends.get(best.id), now = performance.now(), at = s.at + (now - s.when) / 1000, t = this.tube ??= new Tube('friend'); if (t.blocked) return;
-    if (this.guestOf !== best.id || t.item?.id !== s.video) { this.guestOf = best.id; this.synced = now; t.onInfo = i => { if (i.error) { (best.bad ??= new Set()).add(s.video); this.hushTube(); } }; t.onBlocked = why => { if (why) (best.bad ??= new Set()).add(s.video); this.guestOf = null; }; t.play({ id: s.video, from: at }); }
+    if (this.guestOf !== best.id || t.item?.id !== s.video) { this.guestOf = best.id; this.synced = now; t.v = this.tubeAt = 0; t.onInfo = i => { if (i.error) { (best.bad ??= new Set()).add(s.video); this.hushTube(); } }; t.onBlocked = why => { if (why) (best.bad ??= new Set()).add(s.video); this.guestOf = null; }; t.play({ id: s.video, from: at }); }
     else if (t.live && t.state === 1 && now - this.synced > 4000 && Math.abs(t.time - at) > 1.2) { this.synced = now; t.seek(at + .3); }
-    const heard = spill(o.d, inside ? (mine + o.window) / 2 : o.window); t.volume(clamp(Math.min(1, heard.loud * 1.5) * Math.min(1.2, s.volume / .75) * this.music) ** .8);
+    const want = beside(o.d, inside ? (mine + o.window) / 2 : o.window) * 1.5 * clamp(s.volume / .75, 0, 1.2) * this.music, dt = Math.min(.1, (now - (this.tubeWas ?? now)) / 1000); this.tubeWas = now; this.tubeAt += (want - this.tubeAt) * (1 - Math.exp(-dt * 5)); t.volume(clamp(this.tubeAt));
   }
   hushTube() { if (!this.guestOf && !this.tube?.frame) return; this.guestOf = null; this.tube?.stop(); }
   quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.pan.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }

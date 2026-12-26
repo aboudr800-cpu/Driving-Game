@@ -77,7 +77,7 @@ test('with the menu open the car keeps its lane and does not run into anyone', (
   const p = make(0, 3000, 14, 0); auto.begin(p); const from = p.pos.clone(); for (let i = 0; i < 3 / STEP; i++) p.step(auto.drive(p, t, [], STEP)); assert.ok(p.pos.distanceTo(from) < .3, 'a parked car stays parked');
 });
 test('a guest’s weather waits for the host', () => { const w = new Weather(random()); w.led = true; w.choose('auto'); w.kind = 'storm'; w.now.rain = 1; for (let i = 0; i < 40000; i++) w.step(.05); assert.equal(w.kind, 'storm'); assert.equal(w.strikes.length, 0); w.strike(680); assert.deepEqual([w.flash, w.strikes.length], [1, 1]); });
-test('voices and music fade and grow dull with distance, and stop', () => { for (const [f, end] of [[carry, 50], [spill, 45]]) { assert.ok(f(2).loud > f(15).loud && f(15).loud > f(35).loud && f(2).top > f(30).top); assert.equal(f(end).loud, 0); assert.equal(f(400).loud, 0); } });
+test('voices and music fade and grow dull with distance, and stop', () => { for (const [f, end] of [[carry, 50], [spill, 90]]) { assert.ok(f(2).loud > f(15).loud && f(15).loud > f(35).loud && f(2).top > f(30).top); assert.equal(f(end).loud, 0); assert.equal(f(400).loud, 0); } });
 test('room codes and names', () => {
   for (let i = 0; i < 50; i++) { const c = newCode(); assert.match(c, /^[A-HJ-NP-Z2-9]{6}$/); assert.equal(cleanCode(c), c); assert.equal(cleanCode(' ' + c.toLowerCase() + ' '), c); assert.equal(cleanCode(`https://x.example/ride/?room=${c}`), c); assert.equal(cleanCode(c.slice(0, 3) + '-' + c.slice(3)), c); }
   assert.equal(cleanName('  Sam\u0000\n  the   driver of a very long name '), 'Sam the driver of ');

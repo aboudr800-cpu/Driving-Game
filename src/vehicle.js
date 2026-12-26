@@ -41,7 +41,7 @@ export class Vehicle {
     this.travel = .2;
     this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
     this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
-    this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.tc = 1; this.slideSound = 0; this.grounded = 4;
+    this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.donutTo = 0; this.revs = .3; this.tc = 1; this.slideSound = 0; this.grounded = 4;
   }
 
   place({ x, z, yaw }) {
@@ -51,7 +51,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
-    this.gear = 1; this.drifting = 0; this.shift = 0; this.donut = 0;
+    this.gear = 1; this.drifting = 0; this.shift = 0; this.donut = 0; this.revs = .3;
   }
 
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
@@ -130,11 +130,12 @@ export class Vehicle {
     const ab = Math.abs(this.beta);
     if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || ab > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
     else if (ab < .1 || gas < .1 && !hand || v < 5) this.drifting = Math.max(0, this.drifting - dt * 2.5);
-    // Donuts: hard on the gas with the wheel well turned, slow and in a low gear, lights up the rear tyres and swings the car
-    // round its nose for as long as both are held. Easing off either one lets the tyres bite again.
+    // Donuts: a good push of gas with the wheel well turned, slow and in a low gear, breaks the rear tyres loose and swings the
+    // car round its nose. From there the pedal sets how fast the rear wheels spin, and with that how fast and how wide the car
+    // goes round. A short lift is forgiven; staying off the gas, braking or straightening the wheel lets the tyres bite again.
     const lock = Math.sign(input.steer), low = this.gear === 1 || this.gear === 2;
-    const spinning = this.assists && !hand && low && brake < .1 && gas > (this.donut ? .4 : .7) && Math.abs(input.steer) > (this.donut ? .3 : .5) && (this.donut ? v < 13 && lock === this.donutTo : v < 8);
-    if (spinning) { this.donutTo = lock; this.donut = Math.min(1, this.donut + dt * 2.2); } else this.donut = Math.max(0, this.donut - dt * 3.5);
+    const spinning = this.assists && !hand && low && brake < .1 && gas > (this.donut ? .12 : .5) && Math.abs(input.steer) > (this.donut ? .25 : .5) && (this.donut ? v < 13 && lock === this.donutTo : v < 8);
+    if (spinning) { this.donutTo = lock; this.donut = Math.min(1, this.donut + dt * 3); this.revs += (gas - this.revs) * Math.min(1, dt * 6); } else { this.donut = Math.max(0, this.donut - dt * (brake > .1 ? 4 : 1.8)); if (!this.donut) this.revs = .3; }
     const donut = this.donut; if (donut) this.drifting = Math.max(this.drifting, donut);
     const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
@@ -192,7 +193,9 @@ export class Vehicle {
     for (const w of this.wheels) if (!w.front || s.frontDrive) slipMax = Math.max(slipMax, w.slipLong ?? 0);
     if (this.assists) { // traction control, relaxed while drifting
       const allowed = PEAK_LONG * (1.8 + 2.7 * drift * tune.drift);
-      this.tc = Math.max(donut, clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1));
+      this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1);
+      // Spinning tyres take little torque to keep going, so a pedal alone would run to the limiter. Here it asks for a wheel speed.
+      if (donut) this.tc = mix(this.tc, clamp((s.redline * (.3 + .6 * this.revs) - wheelRpm) / (s.redline * .09), 0, 1) / Math.max(gas, .3), donut);
     } else this.tc = 1;
     this.throttle = gas * cut; this.pedal = gas;
     const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
@@ -284,8 +287,8 @@ export class Vehicle {
 
     // Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.
     if (donut && grounded > 1) {
-      // Tail out by about 35 to 40 degrees: turn in faster while it is less than that, slower once it is more.
-      const out = v > 1.5 ? Math.atan2(-vR * this.donutTo, vF) : 0, turn = -this.donutTo * clamp(1.75 + 2 * (.6 - out), .3, 2.6) * mix(.75, 1, Math.min(1, Math.abs(input.steer)));
+      // More gas swings the tail further out and turns faster: a wide lazy circle on little gas, a tight spin on full.
+      const out = v > 1.5 ? Math.atan2(-vR * this.donutTo, vF) : 0, turn = -this.donutTo * clamp(1.15 + 1.85 * this.revs + 1.1 * (.5 + .8 * this.revs - out), .3, 3.4) * mix(.7, 1, Math.min(1, Math.abs(input.steer)));
       this.torque.addScaledVector(this.up, clamp((turn - yawRate) * 7, -9, 9) * donut * this.inertia.y);
     } else if (this.assists && grounded > 1 && v > 4) {
       const want = clamp(-vF / s.wheelbase * Math.tan(input.steer * limit), -mu * G / v, mu * G / v);

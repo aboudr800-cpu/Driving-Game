@@ -120,7 +120,7 @@ export class Tube {
     addEventListener('securitypolicyviolation', e => { if (this.frame && /^(frame|child|default)-src/.test(e.effectiveDirective || e.violatedDirective) && /youtube/.test(e.blockedURI)) this.block(); });
     addEventListener('message', e => {
       if (!this.frame || e.source !== this.frame.contentWindow || e.origin !== HOST) return; let m; try { m = JSON.parse(e.data); } catch { return; } this.live = true; clearTimeout(this.wait); const i = m.info; if (m.event === 'onError') { this.onInfo?.({ error: +i || 5 }); return; } if (!i || typeof i !== 'object') return;
-      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0; if (i.playerState !== undefined) this.state = i.playerState; const v = i.videoData; if (ID.test(v?.video_id ?? '')) this.now = v.video_id; if (v?.title || ended) this.onInfo?.({ title: v?.title, author: v?.author, ended: ended && !this.item?.list });
+      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0; if (i.playerState !== undefined) this.state = i.playerState; if (i.volume >= 0 && this.live && Math.round(i.volume) !== this.vSent) this.vSent = null; const v = i.videoData; if (ID.test(v?.video_id ?? '')) this.now = v.video_id; if (v?.title || ended) this.onInfo?.({ title: v?.title, author: v?.author, ended: ended && !this.item?.list });
     }); this.host = HOST;
   }
   block() { this.blocked = true; this.stop(); this.onBlocked?.(); }
@@ -133,5 +133,6 @@ export class Tube {
   }
   stop() { clearTimeout(this.wait); this.frame?.remove(); this.frame = null; this.item = null; }
   pause() { this.send('pauseVideo'); } resume() { this.send('playVideo'); } seek(t) { this.send('seekTo', t, true); this.time = t; }
-  volume(v) { this.v = v ?? .6; const n = Math.round(this.v * 100); if (n === this.vSent && this.frame === this.vFrame && this.live) return; this.send('setVolume', n); if (this.live) { this.vSent = n; this.vFrame = this.frame; } }
+  volume(v) { this.v = v ?? .6; const n = Math.round(this.v * 100); const now = performance.now(); if (n === this.vSent && this.frame === this.vFrame && this.live && now - this.vAt < 1500) return; if (this.live && now - this.vAt < 60) return; this.vAt = now; // said again now and then: the player drops what it hears before it is ready
+    this.send('setVolume', n); if (this.live) { this.vSent = n; this.vFrame = this.frame; } }
 }

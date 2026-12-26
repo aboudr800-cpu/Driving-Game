@@ -101,13 +101,23 @@ export class Dash {
   meter(x, y, w, h) { const m = this.music, n = 24, d = this.data ??= new Uint8Array(64); if (m.meter && m.playing && m.source !== 'youtube') m.meter.getByteFrequencyData(d); else d.fill(0); const bw = w / n; for (let i = 0; i < n; i++) { const v = Math.max(.03, (d[Math.floor(1 + i ** 1.25 * .85)] / 255) ** 1.6); this.box(x + i * bw + 2, y + h - h * v, bw - 5, h * v, i % 2 ? '#ff6a3a' : '#e4502c', 3); } }
   cover(s, x, y, size) { if (s.pic === undefined) { s.pic = null; createImageBitmap(s.cover).then(b => { s.pic = b; this.drawn = ''; }).catch(() => { s.cover = null; this.drawn = ''; }); } if (!s.pic) return; const c = this.x, q = Math.min(s.pic.width, s.pic.height); c.save(); c.beginPath(); c.roundRect(x, y, size, size, 12); c.clip(); c.drawImage(s.pic, (s.pic.width - q) / 2, (s.pic.height - q) / 2, q, q, x, y, size, size); c.restore(); }
 
+  // The browser draws the video on top of the game, so the part of it behind the steering wheel is cut away.
+  behindWheel(camera, v, W, H) {
+    const { steering, axis, grip } = this.model; if (!steering || !grip) return ''; const eye = _a.copy(camera.position), o = this.place(v.x, v.y, _b), ex = this.place(v.x + v.w, v.y, _c).sub(o), ey = this.place(v.x, v.y + v.h, _d).sub(o), n = _e.crossVectors(ex, ey), k = n.dot(_f.copy(o).sub(eye)), xx = ex.lengthSq(), yy = ey.lengthSq();
+    steering.updateWorldMatrix(true, false); const side = _g.set(1, 0, 0).cross(axis).normalize(), over = _h.crossVectors(axis, side), rings = [[], []]; let near = false;
+    for (let i = 0; i < 48; i++) { const a = i / 24 * Math.PI, c = _i2.set(0, 0, 0).addScaledVector(side, Math.cos(a) * grip).addScaledVector(over, Math.sin(a) * grip), mid = steering.localToWorld(c.clone()), out = mid.clone().sub(steering.getWorldPosition(_f)).normalize(), look = mid.clone().sub(eye).normalize(); out.addScaledVector(look, -out.dot(look)).normalize();
+      for (const [j, r] of [[0, .018], [1, -.018]]) { const d = mid.clone().addScaledVector(out, r).sub(eye), t = k / n.dot(d); if (!(t > 0) || t > 50) return ''; const p = d.multiplyScalar(t).add(eye).sub(o), x = p.dot(ex) / xx * W, y = p.dot(ey) / yy * H; rings[j].push(`${x.toFixed(1)} ${y.toFixed(1)}`); if (x > -5 && x < W + 5 && y > -5 && y < H + 5) near = true; } }
+    return near ? `path(evenodd, "M0 0H${W}V${H}H0Z${rings.map(r => 'M' + r.join('L') + 'Z').join('')}")` : '';
+  }
   // Lays YouTube's frame exactly over its place on the screen. Out of view of the dash it is only heard.
   layVideo(camera, inside) {
     const f = this.music.tube.frame; if (!f) return; const v = this.video, W = 640, H = 360; let q = null;
     if (inside && this.quad && this.page === 'music' && v) { q = [[v.x, v.y], [v.x + v.w, v.y], [v.x + v.w, v.y + v.h], [v.x, v.y + v.h]].map(([x, y]) => { const p = this.place(x, y).project(camera); return p.z < 1 && Math.abs(p.x) < 3 ? [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight] : null; }); if (q.includes(null)) q = null; }
+    f.style.clipPath = q ? this.behindWheel(camera, v, W, H) : '';
     f.classList.toggle('away', !q); f.tabIndex = -1; if (!q) { f.style.transform = ''; return; }
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, a1 = x1 - x2, a2 = x3 - x2, b1 = y1 - y2, b2 = y3 - y2, d = a1 * b2 - a2 * b1, g = (sx * b2 - a2 * sy) / d, h = (a1 * sy - sx * b1) / d;
     f.style.transform = `matrix3d(${[(x1 - x0 + g * x1) / W, (y1 - y0 + g * y1) / W, 0, g / W, (x3 - x0 + h * x3) / H, (y3 - y0 + h * y3) / H, 0, h / H, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
   }
 }
+const [_e, _f, _g, _h, _i2] = Array.from({ length: 5 }, () => new T.Vector3());
 const _m = new T.Vector2(), _i = new T.Matrix4(), _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3(), _d = new T.Vector3();
