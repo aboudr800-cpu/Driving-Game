@@ -16,5 +16,5 @@ out = {}
 for car, top in (('m4', .8), ('svj', .62), ('trackhawk', 1.0), ('mclaren', .62)):
     h, d = load(f'{src}/models/{car}.bin'); P = np.concatenate([verts(d, p)[used(d, p)] for p in h['parts'] if p['group'] == 'body' and p['tris']]); out[car] = outline(P[(P[:, 1] < top) & (P[:, 1] > .12)])
 h, d = load(f'{src}/scenery/traffic.bin')
-for m in h['models']: P = verts(d, m)[used(d, m)]; out[m['name']] = outline(P[P[:, 1] < dict(sedan=.78, hatch=.78, suv=1.0, pickup=1.0, van=1.1, semi=1.1, trailer=3.9)[m['name']]])
+for m in [m for m in h['models'] if '~' not in m['name']]: P = verts(d, m)[used(d, m)]; out[m['name']] = outline(P[P[:, 1] < (3.9 if m['name'] == 'trailer' else 1.1 if m['height'] > 2 else 1 if m['height'] > 1.7 else .78)])
 open(f'{src}/outlines.js', 'w').write('// The shape of every vehicle seen from above, made by tools/outlines.py: the right half without mirrors, front to back, as [x, z] in metres.\nexport const OUTLINES = ' + json.dumps(out, separators=(', ', ': ')).replace(']], ', ']],\n  ').replace('{', '{\n  ', 1).replace(']]}', ']],\n}') + ';\n')

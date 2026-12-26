@@ -1,7 +1,7 @@
 // Lights and weather shared by every surface: street lamps, headlights, lightning, wet and snow. Plus lamp glows and falling rain.
 import * as T from 'three';
 
-export const GLINTS = 40;
+export const GLINTS = 64;
 const LAMPS = 16, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
 // One set of values, handed to every material by reference: change it here and the whole world follows.
 export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSun: u(new T.Vector4(0, 1, 0, 1)) }; // gAir: lightning, wet, snow, night

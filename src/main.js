@@ -10,7 +10,7 @@ import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
 import { Post } from './post.js';
 import { prepare, Sound } from './audio.js';
-import { Traffic } from './traffic.js';
+import { KINDS, Traffic } from './traffic.js';
 import { loadTraffic, TrafficModel } from './trafficModel.js';
 import { Weather, WEATHERS } from './weather.js';
 import { Cabin } from './cabin.js';
@@ -262,5 +262,5 @@ function frame(now) {
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
-window.ride = { party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { KINDS, party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

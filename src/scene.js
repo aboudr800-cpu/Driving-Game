@@ -88,7 +88,9 @@ export function buildScene(renderer, world, kit) {
     // Called once the camera is in place.
     finish(camera, height, dt, w, glints) {
       glows.scale.value = height / 2 / Math.tan(camera.fov * Math.PI / 360); glows.finish(camera.position, dark, w.time); rain.update(dt, w.now, covered, camera, stage.rainLight, height);
-      if (w.wet > .02) { glints.sort((a, b) => a[4] - b[4]); G.gGlint.value.forEach((v, i) => { const g = glints[i]; if (g) v.set(g[0], g[1], g[2], g[3]); else v.w = 0; }); }
+      if (w.wet > .02) { // The nearest lamps ahead are mirrored in the road. The last few fade, so that none ever pops in.
+        const e = camera.matrixWorld.elements, p = camera.position, n = G.gGlint.value.length, seen = glints.filter(g => (g[0] - p.x) * -e[8] + (g[2] - p.z) * -e[10] > -6).sort((a, b) => a[4] - b[4]), end = seen.length > n ? seen[n][4] : 1e9;
+        G.gGlint.value.forEach((v, i) => { const g = seen[i]; if (g) v.set(g[0], g[1], g[2], g[3] * Math.min(1, (end - g[4]) / (end * .3))); else v.w = 0; }); }
     },
     follow(pos, budget) { city.near(pos);
       sky.position.set(pos.x, 0, pos.z);

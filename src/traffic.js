@@ -6,14 +6,27 @@ import { LANES, MEDIAN, RAIL, STEP_M } from './world.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), G = 9.81;
 const SPAN = 1300, MAX = 256, THINK = .1, FADE = 60; // metres of road kept busy each way, most vehicles, seconds between decisions
 const WANT = [36, 32.5, 29]; // m/s each lane likes to go: about 80, 73 and 65 mph
-// Share of traffic, size in metres, mass, how briskly it drives. Sizes match src/scenery/traffic.bin.
+// Share of traffic, size in metres, mass, how briskly it drives. own: it keeps its own colours; rig: a cab that pulls a trailer. Sizes match src/scenery/traffic.bin.
 export const KINDS = {
-  sedan: { share: .3, length: 4.62, width: 1.8, height: 1.5, mass: 1450, pull: 1.7 },
-  hatch: { share: .18, length: 4.06, width: 1.75, height: 1.55, mass: 1200, pull: 1.6 },
-  suv: { share: .17, length: 4.85, width: 2.05, height: 2, mass: 2700, pull: 1.6 },
-  pickup: { share: .13, length: 5.66, width: 2.1, height: 1.85, mass: 2400, pull: 1.6 },
-  van: { share: .11, length: 6.88, width: 2.3, height: 2.6, mass: 3600, pull: 1.1, slow: true },
-  semi: { share: .11, length: 20.6, width: 2.6, height: 3.9, mass: 26000, pull: .6, slow: true, heavy: true },
+  sedan: { share: .15, length: 4.91, width: 1.9, height: 1.51, mass: 1550, pull: 1.7 },
+  hatch: { share: .1, length: 4.45, width: 1.82, height: 1.52, mass: 1300, pull: 1.6 },
+  compact: { share: .07, length: 3.66, width: 1.49, height: 1.48, mass: 1000, pull: 1.5 },
+  coupe: { share: .05, length: 4.77, width: 2.04, height: 1.44, mass: 1500, pull: 2 },
+  wagon: { share: .08, length: 4.93, width: 1.9, height: 1.55, mass: 1650, pull: 1.6 },
+  minivan: { share: .08, length: 5.19, width: 1.9, height: 1.98, mass: 2100, pull: 1.5 },
+  sport: { share: .015, length: 4.4, width: 1.9, height: 1.17, mass: 1350, pull: 2.6 },
+  suv: { share: .13, length: 5.19, width: 2.03, height: 1.95, mass: 2600, pull: 1.6 },
+  offroad: { share: .05, length: 4.43, width: 1.99, height: 1.77, mass: 1900, pull: 1.5 },
+  pickup: { share: .1, length: 5.83, width: 2.03, height: 1.91, mass: 2500, pull: 1.6 },
+  taxi: { share: .035, length: 5.32, width: 1.95, height: 1.57, mass: 1900, pull: 1.7, own: true },
+  van: { share: .06, length: 5.58, width: 1.99, height: 2.07, mass: 2700, pull: 1.2, slow: true },
+  service: { share: .015, length: 5.51, width: 2.02, height: 2.29, mass: 3000, pull: 1.3, slow: true, own: true },
+  ambulance: { share: .008, length: 7.21, width: 2.5, height: 2.69, mass: 4800, pull: 1.2, slow: true, own: true },
+  tow: { share: .012, length: 7.26, width: 2.21, height: 2.5, mass: 6500, pull: .9, slow: true, own: true },
+  garbage: { share: .01, length: 8, width: 2.74, height: 2.96, mass: 15000, pull: .7, slow: true, heavy: true, own: true },
+  bus: { share: .016, length: 10.4, width: 2.23, height: 2.63, mass: 13000, pull: .8, slow: true, heavy: true, own: true },
+  school: { share: .01, length: 8.27, width: 2.3, height: 2.79, mass: 10000, pull: .8, slow: true, heavy: true, own: true },
+  semi: { share: .1, length: 20.6, width: 2.6, height: 3.9, mass: 26000, pull: .6, slow: true, heavy: true, rig: true },
 };
 const NAMES = Object.keys(KINDS), PAINTS = [[0xf2f2ee, 26], [0x0c0d0f, 20], [0x55595e, 16], [0xa9adb1, 14], [0x15305f, 8], [0x7d1012, 7], [0x3a4a3c, 3], [0x6d5a43, 3], [0x2a5d8f, 3]];
 const LOADS = [[0xf2f2ee, 10], [0x1d4b8a, 2], [0x8d1a18, 2], [0x2b6b45, 1], [0xd0a21c, 1]];
@@ -44,7 +57,7 @@ export class Traffic {
     let kind = this.pick(NAMES.map(n => [n, KINDS[n].slow && lane === 0 ? 0 : KINDS[n].share * (KINDS[n].slow ? lane === 2 ? 2.2 : .5 : 1)])); const k = KINDS[kind];
     const want = Math.min(WANT[lane] + (this.rnd() - .5) * 5, k.heavy ? 27 : k.slow ? 29.5 : 99), c = {
       kind, ...k, side, lane, lat: LANES[lane], from: LANES[lane], move: 1, s: ((s % this.length) + this.length) % this.length, v: v ?? want, want, acc: 0, brake: 0, signal: 0, wait: this.rnd() * 3, think: this.rnd(),
-      paint: this.pick(k.heavy ? [...PAINTS.slice(0, 1), [0x7d1012, 14], [0x15305f, 14], [0x0c0d0f, 8]] : kind === 'van' ? [[0xf2f2ee, 6], [0xa9adb1, 1], [0x15305f, 1]] : PAINTS), load: this.pick(LOADS), roll: 0, loose: null, stuck: 0, honk: 0, drift: this.rnd() * 6,
+      paint: k.own ? PAINT_LIST[0] : this.pick(k.heavy ? [...PAINTS.slice(0, 1), [0x7d1012, 14], [0x15305f, 14], [0x0c0d0f, 8]] : kind === 'van' ? [[0xf2f2ee, 6], [0xa9adb1, 1], [0x15305f, 1]] : PAINTS), load: this.pick(LOADS), roll: 0, loose: null, stuck: 0, honk: 0, drift: this.rnd() * 6,
       x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, id: this.last = this.last % 65535 + 1,
     };
     this.pose(c); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); return c;
@@ -135,6 +148,7 @@ export class Traffic {
   hear(news, age) {
     this.byId ??= new Map(); this.silence = 0; const known = this.byId; if (known.list !== this.list) { known.clear(); for (const c of this.list) known.set(c.id, c); known.list = this.list; } age = clamp(age, 0, .4);
     for (const n of news.list) {
+      if (n.loose && !(Math.abs(this.world.road(n.loose.x, n.loose.z, _w).lat) < Infinity)) continue; // nowhere near the road: a garbled message
       let c = known.get(n.id); const k = KINDS[n.kind], v = Math.max(0, n.v + n.acc * age), s = n.s + (n.v + v) / 2 * age * n.side; if (n.honk && c && !c.heard) this.honks.push(c);
       if (c && c.kind !== n.kind) { this.list.splice(this.list.indexOf(c), 1); c = null; }
       if (!c) { c = { ...k, ...n, loose: null, want: Math.max(n.v, 26), wait: 3, think: 0, roll: 0, stuck: 0, honk: 0, drift: n.id % 6, x: 0, y: 0, z: 0, yaw: 0, fs: 0, fl: 0, fx: 0, fz: 0, fy: 0, mine: 0, s: ((s % this.length) + this.length) % this.length }; this.pose(c); if (n.loose) this.let(c, n.loose, age); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); known.set(c.id, c); }
@@ -208,7 +222,7 @@ export class Traffic {
 
   // What there is to run into: one body, or for a semi its cab and its trailer, each where it is drawn on a bend.
   bodies(c) {
-    if (!c.heavy) return [box(c)];
+    if (!c.rig) return [box(c)];
     return SEMI.map(([name, ahead]) => { const p = this.spot(c.s + ahead * c.side, c.lat * c.side, _p); return { x: p.x, z: p.z, yaw: Math.atan2(-p.dx * c.side, -p.dz * c.side) - (c.slip ?? 0), hw: c.width / 2, hl: name === 'semi' ? 3.6 : 6.6, hull: hull(name) }; });
   }
 

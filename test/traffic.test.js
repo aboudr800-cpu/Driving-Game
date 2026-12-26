@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CARS, fit, STOCK } from '../src/cars.js';
-import { overlap, Traffic } from '../src/traffic.js';
+import { KINDS, overlap, Traffic } from '../src/traffic.js';
+import { hull, SPOTS } from '../src/shapes.js';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { STEP, Vehicle } from '../src/vehicle.js';
 import { LANES, World } from '../src/world.js';
 
@@ -40,4 +43,8 @@ test('a loaded semi hardly moves when hit', () => {
 });
 test('a player sitting inside traffic after a reset can be given room', () => {
   const { car, traffic } = setup(); traffic.amount = 2; for (let i = 0; i < 2 / STEP; i++) traffic.step(STEP, car); traffic.clear(car.pos.x, car.pos.z, 22); for (const c of traffic.list) assert.ok(Math.hypot(c.x - car.pos.x, c.z - car.pos.z) > 22);
+});
+test('every kind of vehicle has a model at each level of detail, lamps and an outline', () => {
+  const raw = gunzipSync(readFileSync(new URL('../src/scenery/traffic.bin', import.meta.url))), head = JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0))), by = Object.fromEntries(head.models.map(m => [m.name, m]));
+  for (const [n, k] of Object.entries(KINDS)) { assert.ok(by[n] && SPOTS[n]?.front.length && hull(n), n); if (k.rig) continue; assert.ok(SPOTS[n].rear.length && by[n + '~1'].tris < by[n].tris && by[n + '~2'].tris < by[n + '~1'].tris, n); for (const q of ['length', 'width', 'height']) assert.ok(Math.abs(by[n][q] - k[q]) < .02, `${n} ${q}: ${by[n][q]} is not ${k[q]}`); }
 });

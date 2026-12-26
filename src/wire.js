@@ -2,7 +2,7 @@
 import { LANES } from './world.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), int = (x, k, top) => clamp(Math.round((Number.isFinite(x) ? x : 0) * k), -top, top), S = 32767;
-export const CAR = 1, TRAFFIC = 2, PING = 3, PONG = 4, CAR_SIZE = 71, PER = 17, LOOSE = 16, CHUNK = 1150;
+export const CAR = 1, TRAFFIC = 2, PING = 3, PONG = 4, CAR_SIZE = 71, PER = 18, LOOSE = 16, CHUNK = 1150;
 
 // One player's car. `t` is the sender's own clock in milliseconds; `jump` counts the times it was put somewhere else.
 export function packCar(car, t, extra) {
@@ -25,8 +25,8 @@ export function packTraffic(list, t, tables) {
   const out = []; let v, i = 0; const done = () => { if (v) out.push(v.buffer.slice(0, i)); v = null; };
   for (const c of list) {
     if (v && i + PER + LOOSE > CHUNK) done(); if (!v) { v = new DataView(new ArrayBuffer(CHUNK)); v.setUint8(0, TRAFFIC); v.setFloat64(1, t); i = 9; }
-    const m = c.loose, at = i; v.setUint16(at, c.id); v.setUint8(at + 2, tables.kinds.indexOf(c.kind) | (c.side > 0 ? 8 : 0) | c.lane << 4 | (m ? 64 : 0) | (c.honk > 3.6 ? 128 : 0)); v.setUint8(at + 3, Math.max(0, tables.paints.indexOf(c.paint)) | Math.max(0, tables.loads.indexOf(c.load)) << 4);
-    v.setUint8(at + 4, c.signal + 1 | (c.brake > .5 ? 4 : 0) | (c.hazard ? 8 : 0)); v.setFloat32(at + 5, c.s); v.setInt16(at + 9, int(c.lat, 1000, S)); v.setUint16(at + 11, clamp(Math.round(c.v * 500), 0, 65535)); v.setInt8(at + 13, int(c.acc, 12, 127)); v.setUint8(at + 14, clamp(Math.round((c.move + .25) * 200), 0, 250)); v.setUint8(at + 15, clamp(Math.round(c.from * 18), 0, 255)); v.setInt8(at + 16, int(c.slip ?? 0, 500, 127)); i += PER;
+    const m = c.loose, at = i; v.setUint16(at, c.id); v.setUint8(at + 2, (c.side > 0 ? 8 : 0) | c.lane << 4 | (m ? 64 : 0) | (c.honk > 3.6 ? 128 : 0)); v.setUint8(at + 3, Math.max(0, tables.paints.indexOf(c.paint)) | Math.max(0, tables.loads.indexOf(c.load)) << 4);
+    v.setUint8(at + 4, c.signal + 1 | (c.brake > .5 ? 4 : 0) | (c.hazard ? 8 : 0)); v.setFloat32(at + 5, c.s); v.setInt16(at + 9, int(c.lat, 1000, S)); v.setUint16(at + 11, clamp(Math.round(c.v * 500), 0, 65535)); v.setInt8(at + 13, int(c.acc, 12, 127)); v.setUint8(at + 14, clamp(Math.round((c.move + .25) * 200), 0, 250)); v.setUint8(at + 15, clamp(Math.round(c.from * 18), 0, 255)); v.setInt8(at + 16, int(c.slip ?? 0, 500, 127)); v.setUint8(at + 17, tables.kinds.indexOf(c.kind)); i += PER;
     if (m) { v.setFloat32(i, c.x); v.setFloat32(i + 4, c.z); v.setInt16(i + 8, int(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw)), 10000, S)); v.setInt16(i + 10, int(m.vx, 300, S)); v.setInt16(i + 12, int(m.vz, 300, S)); v.setInt16(i + 14, int(m.w, 2000, S)); i += LOOSE; }
   }
   done(); return out;
@@ -34,7 +34,7 @@ export function packTraffic(list, t, tables) {
 export function readTraffic(buf, tables) {
   const v = new DataView(buf), list = []; if (buf.byteLength < 9) return null; let i = 9;
   while (i + PER <= buf.byteLength) {
-    const a = v.getUint8(i + 2), b = v.getUint8(i + 3), f = v.getUint8(i + 4), c = { id: v.getUint16(i), kind: tables.kinds[a & 7], side: a & 8 ? 1 : -1, lane: Math.min(2, a >> 4 & 3), honk: !!(a & 128), paint: tables.paints[b & 15] ?? tables.paints[0], load: tables.loads[b >> 4] ?? tables.loads[0], signal: (f & 3) - 1, brake: f & 4 ? 1 : 0, hazard: !!(f & 8), s: v.getFloat32(i + 5), lat: v.getInt16(i + 9) / 1000, v: v.getUint16(i + 11) / 500, acc: v.getInt8(i + 13) / 12, move: v.getUint8(i + 14) / 200 - .25, from: v.getUint8(i + 15) / 18, slip: v.getInt8(i + 16) / 500, loose: null };
+    const a = v.getUint8(i + 2), b = v.getUint8(i + 3), f = v.getUint8(i + 4), c = { id: v.getUint16(i), kind: tables.kinds[v.getUint8(i + 17)], side: a & 8 ? 1 : -1, lane: Math.min(2, a >> 4 & 3), honk: !!(a & 128), paint: tables.paints[b & 15] ?? tables.paints[0], load: tables.loads[b >> 4] ?? tables.loads[0], signal: (f & 3) - 1, brake: f & 4 ? 1 : 0, hazard: !!(f & 8), s: v.getFloat32(i + 5), lat: v.getInt16(i + 9) / 1000, v: v.getUint16(i + 11) / 500, acc: v.getInt8(i + 13) / 12, move: v.getUint8(i + 14) / 200 - .25, from: v.getUint8(i + 15) / 18, slip: v.getInt8(i + 16) / 500, loose: null };
     i += PER; if (a & 64) { if (i + LOOSE > buf.byteLength) break; c.loose = { x: v.getFloat32(i), z: v.getFloat32(i + 4), yaw: v.getInt16(i + 8) / 10000, vx: v.getInt16(i + 10) / 300, vz: v.getInt16(i + 12) / 300, w: v.getInt16(i + 14) / 2000 }; i += LOOSE; if (!(Math.abs(c.loose.x) < 1e5 && Math.abs(c.loose.z) < 1e5)) continue; }
     if (c.kind && Math.abs(c.s) < 1e6 && Math.abs(c.lat) < 20 && LANES[c.lane]) list.push(c);
   }

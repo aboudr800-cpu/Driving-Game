@@ -47,10 +47,16 @@ Lamp posts, guardrail posts, sign gantries, jet fans, tunnel mouths and bridge p
 
 ## Traffic
 
-The sedan, hatchback, SUV, pickup and van, and the cab, axles and wheels of the semi, are adapted from the vehicles in
-[gazebo_models](https://github.com/osrf/gazebo_models) by Nathan Koenig, Ian Chen and Open Robotics,
-[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They were recolored and repainted (the van was an ambulance, the
-semi's cab came from a fire truck), interiors were removed, and the trailer was made for this game. See `tools/build_traffic.py`.
+The cars, vans, buses and trucks come from two packs by [Comrade1280](https://sketchfab.com/comrade1280), both
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+[Generic passenger car pack](https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5) and
+[Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465).
+The cars and the postal van were made paintable in any colour, pictures were made smaller, and simpler versions were made for
+the distance. See `tools/build_fleet.py`.
+
+The cab, axles and wheels of the semi are adapted from the fire truck in [gazebo_models](https://github.com/osrf/gazebo_models)
+by Nathan Koenig, Ian Chen and Open Robotics, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recoloured and
+repainted; the trailer was made for this game. See `tools/build_traffic.py`.
 
 ## Music
 

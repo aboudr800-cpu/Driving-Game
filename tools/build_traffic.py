@@ -1,6 +1,6 @@
-"""Builds src/scenery/traffic.bin: the vehicles that share the highway with the players.
+"""Built the first traffic. Only its semi and trailer are still used: give its result to tools/build_fleet.py, which makes traffic.bin.
 
-    python -I tools/build_traffic.py <gazebo_models checkout> <pickup.obj> src/scenery/traffic.bin
+    python -I tools/build_traffic.py <gazebo_models checkout> <pickup.obj> old_traffic.bin
 
 The models are from osrf/gazebo_models (CC BY 3.0, see CREDITS.md); the pickup must first be converted from .dae to .obj.
 The semi is the fire truck's cab on a new frame, pulling a trailer made here. The ambulance becomes a delivery van.

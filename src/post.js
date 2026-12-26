@@ -11,7 +11,7 @@ export class Post {
   constructor(renderer) {
     this.renderer = renderer; renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = 1;
     this.meter = target(64, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.eyes = [0, 1].map(() => target(1, { type: T.FloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
-    this.measure = quad(`varying vec2 vUv; uniform sampler2D map; void main() { vec3 c = min(texture2D(map, vUv).rgb, vec3(4.)); float l = log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)); gl_FragColor = vec4(l, 0., 0., 1.); }`, { map: { value: null } });
+    this.measure = quad(`varying vec2 vUv; uniform sampler2D map; void main() { vec3 c = texture2D(map, vUv).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); c = clamp(c, 0., 4.); /* a broken pixel would read as blinding light */ float l = log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)); gl_FragColor = vec4(l, 0., 0., 1.); }`, { map: { value: null } });
     // The meter reads the average of the scene. Eyes get used to light faster than to the dark, and never fully even it out.
     this.adapt = quad(`uniform sampler2D meter, last; uniform float dt; void main() { float seen = textureLod(meter, vec2(.5), 6.).r, was = texture2D(last, vec2(.5)).r, now = dt < 0. ? seen : was + (seen - was) * (1. - exp(-dt * (seen > was ? 2.6 : 1.3))); gl_FragColor = vec4(now, 0., 0., 1.); }`, { meter: { value: this.meter.texture }, last: { value: null }, dt: { value: -1 } });
     // Corners, seams and the ground under things get less light from the sky. Worked out at half size from how far away everything is.

@@ -28,7 +28,7 @@ test('every outline is convex and as wide as its model', () => {
   for (const id of ['m4', 'svj', 'trackhawk', 'mclaren']) assert.ok(carHull(fit(id, STOCK)).length > 8);
 });
 test('a semi is solid along its cab and trailer, on bends too', () => {
-  const t = new Traffic(world, () => .5); t.step(STEP, { pos: world.spawn(3000, 5), vel: { x: 0, y: 0, z: 0 }, spec: fit('m4', STOCK), fwd: { x: 0, z: -1 }, ang: {} }, []); const c = { ...t.list[0], kind: 'semi', heavy: true, length: 20.6, width: 2.6 }, [a, b] = t.bodies(c); const d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d > 9.5 && d < 10.1, `${d}`);
+  const t = new Traffic(world, () => .5); t.step(STEP, { pos: world.spawn(3000, 5), vel: { x: 0, y: 0, z: 0 }, spec: fit('m4', STOCK), fwd: { x: 0, z: -1 }, ang: {} }, []); const c = { ...t.list[0], kind: 'semi', heavy: true, rig: true, length: 20.6, width: 2.6 }, [a, b] = t.bodies(c); const d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d > 9.5 && d < 10.1, `${d}`);
 });
 test('the handbrake lowers the revs a little and never drops to idle', () => {
   for (const id of ['m4', 'svj', 'trackhawk', 'mclaren']) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(3000, 5); c.place(p); while (c.speed < 32) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) c.step({ ...go, throttle: .3 }); const was = c.rpm, gear = c.gear; let low = 1e9; for (let i = 0; i < .7 / STEP; i++) { c.step({ ...go, handbrake: true }); low = Math.min(low, c.rpm); } assert.ok(low > was * .6 && low > c.spec.idle * 1.5, `${id} fell from ${was} to ${low}`); assert.ok(c.rpm < was, `${id} did not drop`); assert.equal(c.gear, gear); }
