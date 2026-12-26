@@ -1,6 +1,6 @@
 // Controller, keyboard and mouse. Buttons use the browser's standard gamepad layout.
 const KEYS = {
-  KeyC: 'camera', KeyR: 'reset', KeyE: 'up', KeyQ: 'down', KeyT: 'gearbox', Escape: 'menu', KeyP: 'menu', KeyN: 'car', KeyM: 'mute', KeyK: 'music', KeyL: 'track', KeyJ: 'trackBack', KeyV: 'glance',
+  KeyC: 'camera', KeyR: 'reset', KeyE: 'up', KeyQ: 'down', KeyT: 'gearbox', Escape: 'menu', KeyP: 'menu', KeyN: 'car', KeyM: 'mute', KeyK: 'music', KeyL: 'track', KeyJ: 'trackBack', KeyV: 'glance', KeyI: 'wipers',
 };
 const PAD = { 3: 'camera', 8: 'reset', 0: 'up', 2: 'down', 9: 'menu', 12: 'gearbox', 15: 'car', 13: 'music', 14: 'track', 11: 'glance' };
 
@@ -9,7 +9,7 @@ export const CONTROL_LIST = [
   ['Handbrake', 'RB / R1', 'Space'], ['Shift up, down', 'A, X / ✕, □', 'E, Q'], ['Auto or manual', 'D-pad up', 'T'],
   ['Look around', 'Right stick', 'Drag the mouse'], ['Look back', 'B / ○', 'B'], ['Change view', 'Y / △', 'C'],
   ['Back to road', 'View / Create', 'R'], ['Next car', 'D-pad right', 'N'], ['Pause', 'Menu / Options', 'Esc or P'], ['Mute', '', 'M'],
-  ['Play or pause music', 'D-pad down', 'K'], ['Next, previous song', 'D-pad left', 'L, J'], ['Look at the dash screen', 'Press right stick', 'V'], ['Use the dash screen', '', 'Click it from the driver’s seat'],
+  ['Play or pause music', 'D-pad down', 'K'], ['Next, previous song', 'D-pad left', 'L, J'], ['Wipers: automatic, off, slow, fast', 'In Settings', 'I'], ['Look at the dash screen', 'Press right stick', 'V'], ['Use the dash screen', '', 'Click it from the driver’s seat'],
 ];
 
 export class Input {

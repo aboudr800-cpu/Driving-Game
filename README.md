@@ -19,13 +19,14 @@ npm run build   # one self-contained file: dist/index.html
 - `src/realCar.js`, `src/models`: the detailed cars, converted by `tools/build_cars.py`
 - `src/carModel.js`: simple stand-in body, used when a detailed model cannot be loaded
 - `src/engines`, `src/pops`: engine loops, named by car and engine speed (`-off` is for slowing down), and exhaust pops; sources in `CREDITS.md`
+- `src/wipers.js`, `src/cabin.js`: wipers, rain and snow on the glass, working mirrors (parts split off by `tools/split_moving.py`, run after `build_cars.py`)
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
 ## Planned
 
 1. Car physics and optional parts (done)
 2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo (first version done), adjustable traffic (next)
-3. Working wipers and mirrors, and YouTube on the dash screens once hosted
+3. YouTube on the dash screens once hosted
 4. Private rooms for 4 to 5 players, proximity voice, headset channels, hearing nearby players' music
 5. Weather and time of day controlled by the host, paint, wheels and engine upgrades
 

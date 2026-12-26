@@ -86,6 +86,9 @@ export class RealCar {
     this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.material(v, mods, spec)]));
     const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } return g; };
     fill(shell, 'body');
+    // Parts that cabin.js works: wiper arms with a material each, mirror glass, and the windows.
+    const some = (name, own) => m.parts.filter(p => p.group === name).map(p => { const x = new T.Mesh(p.geo, own ? this.extra(this.material(m.mats[p.mat], mods, spec)) : this.mats[p.mat]); x.receiveShadow = true; shell.add(x); return x; });
+    if (m.wipers) this.moving = { wipers: [some('wiper0', true), some('wiper1', true)], mirrors: [0, 1, 2].map(i => some('mirror' + i)[0]), glass: shell.children.filter(x => x.material === this.glass) };
 
     this.turn = 0; this.steering = new T.Group(); this.steering.position.fromArray(m.steering.at); this.axis = new T.Vector3().fromArray(m.steering.axis);
     this.rim = fill(new T.Group(), 'steering'); this.steering.add(this.rim); shell.add(this.steering);
@@ -113,6 +116,7 @@ export class RealCar {
   }
 
   dim = 1;
+  extra(m) { (this.extras ??= []).push(m); return m; }
   own(g) { (this.owned ??= []).push(g); return g; }
 
   material(d, mods, spec) {
@@ -192,6 +196,6 @@ export class RealCar {
   }
 
   dispose() { // geometry and pictures stay loaded for the next time this car is picked
-    for (const m of Object.values(this.mats)) m.dispose(); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
+    for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
   }
 }

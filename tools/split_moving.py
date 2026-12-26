@@ -1,5 +1,5 @@
 """Cuts the wipers and the mirror glass out of a finished car model so the game can move and light them on their own,
-and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj> <model.bin>
+and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk> <model.bin>
 Needs numpy and scipy."""
 import gzip, json, struct, sys, numpy as np
 from scipy.sparse import coo_matrix
@@ -11,7 +11,13 @@ SPEC = {
     'm4': dict(metal=['Coloured_Material_004'], box=[(-.75, .86, -1.02), (.8, 1.02, -.70)], glass='glasswindshiled', second=lambda a, b: a[0] > -.2 and a[1] < .925 or a[0] > .15 and not .20 < a[0] < .24,
                skip=lambda a, b: abs(a[0] + b[0]) > 1.1 and b[2] < -.92, sweep=[1.5, 1.4], pivots=[(-.517, .896, -.925), (-.09, .903, -.965)]),
     'svj': dict(metal=['CSR2_Coloured', 'CSR2_Coloured_0', 'SVJLOGO_8'], box=[(-.7, .66, -1.63), (.8, .80, -1.24)], glass='GLASS2', second=lambda a, b: a[0] > .15 or a[0] > -.24 and a[1] < .70, skip=lambda a, b: False, sweep=[1.36, 1.5], pivots=None),
+    'trackhawk': dict(metal=['Coloured_Material'], box=[(-.8, 1.02, -1.35), (.8, 1.3, -.7)], glass='Window_Material', second=lambda a, b: a[0] > .2 or a[0] > -.1 and a[1] < 1.18, skip=lambda a, b: False, sweep=[1.5, 1.4], pivots=[(-.622, 1.133, -1.072), (-.066, 1.152, -1.165)]),
 }[car]
+# Mirror glass by place, left, middle, right: material, box, and which way it looks (0 when the file has it inside out).
+SIDE = lambda m, lo, hi: [(m, lo, hi, 1), None, (m, (-hi[0], *lo[1:]), (-lo[0], *hi[1:]), 1)]
+GLASS = {'m4': SIDE('Coloured_Material_004', (-1.1, .9, -.45), (-.8, 1.1, -.3)), 'trackhawk': SIDE('Coloured_Material', (-1.12, 1.1, -.62), (-.87, 1.4, -.45))}.get(car)
+if car == 'm4': GLASS[1] = ('Coloured_Material_004', (-.13, 1.15, -.295), (.13, 1.225, -.25), 0)
+if car == 'trackhawk': GLASS[1] = ('InteriorA_Material', (-.2, 1.4, -.5), (.2, 1.56, -.3), 1)
 def put(a): at = len(data); data.extend(a.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
 def verts(p): return np.frombuffer(bytes(data[p['pos']:p['pos'] + p['verts'] * 8]), '<u2').reshape(-1, 4)
 def place(p): return verts(p)[:, :3] / 65535 * np.array(p['size']) + p['lo']
@@ -62,11 +68,11 @@ for p in body:
     if car == 'svj' and p['mat'] == 'Mirror':
         for q in pieces(v, t): x = v[t[q]][..., 0].mean(); take(p, q, 'mirror' + ('0' if x < -.5 else '2' if x > .5 else '1'), 'Mirror')
         p['tris'] = 0
-    if car == 'm4' and p['mat'] == 'Coloured_Material_004':
+    if GLASS and any(g[0] == p['mat'] for g in GLASS):
         c = v[t].mean(1); u, a = facing(v, t); gone = []
-        for i, (lo, hi) in enumerate([((-1.1, .9, -.45), (-.8, 1.1, -.3)), ((-.13, 1.15, -.295), (.13, 1.225, -.25)), ((.8, .9, -.45), (1.1, 1.1, -.3))]):
-            k = np.where(((c > lo) & (c < hi)).all(1) & (np.abs(u[:, 2]) > .8 if i == 1 else u[:, 2] > .8))[0]; best = max((k[q] for q in pieces(v, t[k])), key=lambda q: a[q].sum() + (c[q, 2].mean() * .1 if i == 1 else 0))
-            take(p, best, f'mirror{i}', 'Mirror'); gone.append(best)
+        for i, (mat, lo, hi, way) in enumerate(GLASS):
+            if mat != p['mat']: continue
+            k = np.where(((c > lo) & (c < hi)).all(1) & ((u[:, 2] if way else np.abs(u[:, 2])) > .8))[0]; best = max((k[q] for q in pieces(v, t[k])), key=lambda q: a[q].sum() + (0 if way else c[q, 2].mean() * .1)); print('mirror', i, len(best), a[best].sum().round(4)); take(p, best, f'mirror{i}', 'Mirror'); gone.append(best)
         drop(p, np.concatenate(gone)); head['mats']['Mirror'] = dict(color=[.8, .8, .8], metal=1, rough=0)
 head['mats']['Mirror']['role'] = 'mirror'; head['parts'] = [p for p in head['parts'] if p['tris']] + new
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); open(path, 'wb').write(gzip.compress(struct.pack('<I', len(h)) + h + bytes(data), 9, mtime=0))

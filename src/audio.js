@@ -1,8 +1,9 @@
 // Engines are built from real recordings, one loop per engine speed (see CREDITS.md), blended as the revs change.
 // Each car has one set of loops for pulling and one (-off) for slowing down.
-// The SVJ's are rebuilt from measurements of two real recordings, one inside the car and one outside.
+// The SVJ's and the Trackhawk's are rebuilt from measurements of real recordings, one inside the car and one outside.
 // Tyres, wind and knocks are synthesised.
 import SVJ from './engines/svj.json';
+import TRACKHAWK from './engines/trackhawk.json';
 import { buildLoop, RATE, SIZE } from './engineLoops.js';
 
 const LOOPS = Object.entries(import.meta.glob('./engines/*.wav', { query: '?inline', import: 'default', eager: true }))
@@ -20,8 +21,8 @@ function readWav(ctx, uri) {
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
-const MEASURED = { svj: SVJ }, built = {};
-const jobs = id => built[id] ??= Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, make() { return this.made ??= buildLoop(l, m.phase, i + 1); } })));
+const MEASURED = { svj: SVJ, trackhawk: TRACKHAWK }, built = {};
+const jobs = id => built[id] ??= Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, whine: l.whine, loud: l.whine ? 10 ** (l.level * .45 / 20) : undefined, make() { return this.made ??= buildLoop(l, m.phase, i + 1); } })));
 // Builds a car's loops a little at a time while the menu is showing, so starting to drive never stalls.
 export async function prepare(id) { if (MEASURED[id]) for (const j of jobs(id)) if (!j.made) { j.make(); await new Promise(r => setTimeout(r, 4)); } }
 
@@ -53,6 +54,8 @@ export class Sound {
     this.intake = noise('bandpass', 700, 1.2);
     const osc = c.createOscillator(); osc.type = 'triangle'; const og = c.createGain(); og.gain.value = 0;
     osc.connect(og).connect(this.cabin); osc.start(); this.whine = { osc, g: og };
+    // The supercharger: 11.65 whines per turn of the engine, and two overtones.
+    this.blower = [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(this.direct); osc.start(); return { h, osc, g }; });
     this.noise = n;
     this.setCar(spec);
   }
@@ -65,13 +68,13 @@ export class Sound {
     this.pops ??= POPS.map(p => readWav(this.ctx, p));
     this.heat = 0; this.slow = 0; this.wait = 0; this.tick = 0; this.lastV = undefined; this.seed = 7;
     const c = this.ctx, loops = MEASURED[spec.id]
-      ? jobs(spec.id).map(j => { const { data, rpm } = j.make(), buffer = c.createBuffer(1, SIZE, RATE); buffer.copyToChannel(data, 0); return { buffer, ref: rpm, off: j.off, inside: j.inside }; })
+      ? jobs(spec.id).map(j => { const { data, rpm } = j.make(), buffer = c.createBuffer(1, SIZE, RATE); buffer.copyToChannel(data, 0); return { buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine }; })
       : LOOPS.filter(l => l.car === spec.id).map(l => { const buffer = readWav(c, l.data); return { buffer, ref: l.cycles * 120 / buffer.duration, off: l.off }; });
-    this.engine = loops.map(({ buffer, ref, off, inside }) => {
+    this.engine = loops.map(({ buffer, ref, off, inside, loud, whine }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
       src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
       src.connect(tone).connect(out).connect(inside ? this.direct : this.cabin); src.start(at);
-      return { src, tone, out, off, ref, inside };
+      return { src, tone, out, off, ref, inside, loud, whine };
     });
   }
 
@@ -85,22 +88,25 @@ export class Sound {
     const push = Math.max(throttle, (car.blip ?? 0) * .7);
     this.load = (this.load ?? 0) + (push - (this.load ?? 0)) * (1 - Math.exp(-dt / (push > (this.load ?? 0) ? .045 : .11)));
     // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
-    const views = this.engine.some(e => e.inside);
+    const views = this.engine.some(e => e.inside), blow = [0, 0, 0];
     for (const seat of views ? [false, true] : [undefined]) for (const off of [false, true]) {
       const heard = !views || seat === inside ? 1 : 0, set1 = this.engine.filter(e => e.off === off && (!views || e.inside === seat)), hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
       const x = top === low ? 1 : clamp(Math.log(rpm / set1[low].ref) / Math.log(set1[top].ref / set1[low].ref)), on = clamp(this.load * 2.2);
       set1.forEach((e, i) => {
         const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on) * heard;
         set(e.src.playbackRate, rpm / e.ref, .018);
-        set(e.out.gain, w * 2.1 * (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r) * spec.sound.loud);
+        // Loudness follows the recording where it was measured, else a rule of thumb.
+        const g = w * 2.1 * (e.loud ? e.loud * (off ? 1 : .65 + .45 * this.load) : (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r)) * spec.sound.loud; set(e.out.gain, g);
+        e.whine?.forEach((d, k) => { blow[k] += g * .2 * 10 ** (Math.min(d, -7) / 20); });
         set(e.tone.frequency, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
       });
     }
+    this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, blow[k], .03); });
     // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
     for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) if (spec.sound.pops) this.overrun(car, r, v, t);
     set(this.intake.g.gain, views ? 0 : .04 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
-    set(this.whine.osc.frequency, spec.id === 'trackhawk' ? rpm * .42 : 900 + rpm * .8);
-    set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .03, .08);
+    set(this.whine.osc.frequency, 900 + rpm * .8);
+    set(this.whine.g.gain, views ? 0 : spec.sound.whistle * this.load * r * r * .03, .08);
     set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5)); set(this.wind.f.frequency, 350 + v * 9);
     set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) * (1 + covered * .9) : 0);
     const slide = car.slideSound, off = car.wheels.some(x => x.grounded && !x.paved);
@@ -173,6 +179,14 @@ export class Sound {
     s.buffer = this.pops[i]; s.playbackRate.value = (id === 'svj' ? 1.08 : id === 'trackhawk' ? .74 : .9) * (.92 + this.random() * .16);
     f.type = 'lowpass'; f.frequency.value = 1100 + level * 9000; g.gain.value = level * .9; // quiet pops are duller
     s.connect(f).connect(g).connect(this.cabin); s.start(Math.max(at, c.currentTime));
+  }
+
+  // One stroke of the wipers, heard inside: a soft rub, drier and squeakier on dry glass, and a small thump where it turns round.
+  wipe(water, length) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, long = length / 2, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = .9;
+    f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(620, t + long / 2); f.frequency.linearRampToValueAtTime(360, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.03 + .02 * (1 - water), t + long / 2); g.gain.linearRampToValueAtTime(0, t + long);
+    s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * .5); s.stop(t + long + .05);
+    const o = c.createOscillator(), b = c.createGain(); o.frequency.value = 74; b.gain.setValueAtTime(0, t); b.gain.linearRampToValueAtTime(.06, t + .012); b.gain.exponentialRampToValueAtTime(.0005, t + .1); o.connect(b).connect(this.master); o.start(t); o.stop(t + .12);
   }
 
   hit(force) {
