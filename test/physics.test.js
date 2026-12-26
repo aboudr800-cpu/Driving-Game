@@ -82,7 +82,7 @@ test('laps the whole track', t => {
 });
 
 test('parts change how each car drives', t => {
-  const corner = (c, realism = .5) => { const v = new Vehicle(c, flat()); v.tune.realism = realism; run(v, 40, { throttle: 1 }, () => v.speed * MPH > 80); let g = 0, roll = 0, n = 0; run(v, 2.5, { steer: 1, throttle: .4 }, t => { if (t > 1.5) { n++; g += (Math.abs(v.ang.y) * v.vel.length() / 9.81 - g) / n; } // steady grip, not the turn-in spike
+  const corner = (c, realism = .5) => { const v = new Vehicle(c, flat()); v.tune.realism = realism; run(v, 40, { throttle: 1 }, () => v.speed * MPH > 80); let g = 0, roll = 0, n = 0; run(v, 5, () => ({ steer: 1, throttle: v.speed * MPH < 80 ? .6 : 0 }), t => { if (t > 3) { n++; g += (Math.abs(v.ang.y) * v.vel.length() / 9.81 - g) / n; } // steady grip, not the turn-in spike
     roll = Math.max(roll, Math.acos(v.up.y)); }); return { g, roll }; };
   const quick = c => { const v = new Vehicle(c, flat()); return run(v, 30, { throttle: 1 }, () => v.speed * MPH > 120); };
   for (const base of BASE) {
@@ -93,4 +93,20 @@ test('parts change how each car drives', t => {
     for (const id of ['exhaust', 'wing', 'wide', 'lowered', 'wheels']) assert.notDeepEqual({ ...fit(base, { ...STOCK, [id]: true }), mods: 0 }, { ...stock, mods: 0 });
   }
   assert.ok(DEFAULT_MODS.m4.wing);
+});
+
+test('automatic goes straight to the right gear', t => {
+  for (const spec of CARS) for (const mph of [30, 45, 60, 75, 90, 110]) {
+    const c = new Vehicle(spec, flat()), hold = () => { const v = c.speed * MPH; return { throttle: v < mph ? (c.speed < 1 || v < mph - 5 ? .6 : .22) : 0, brake: v > mph + 4 ? .3 : 0 }; };
+    run(c, 25, hold);
+    const cruise = c.gear, log = [c.gear]; let shifted = 0, best;
+    run(c, 1.2, s => ({ throttle: Math.min(1, s / .15) }), s => { if (c.gear !== log.at(-1)) { log.push(c.gear); shifted ||= s; best ??= c.wheelRpm() / spec.redline; } });
+    const downs = log.filter((g, i) => i && g < log[i - 1]).length;
+    assert.ok(downs <= 1, `${spec.name} at ${mph}: ${log.join('>')}`);
+    if (downs) { assert.ok(shifted < .35, `slow kickdown ${shifted}`); }
+    assert.ok(c.gear === 1 || c.wheelRpm(c.gear - 1) > spec.redline * .7, `${spec.name} at ${mph} left too high a gear: ${log.join('>')}`);
+    // Lifting off briefly must not cause gear hunting.
+    const g = c.gear; run(c, .3, { throttle: 0 }); assert.ok(Math.abs(c.gear - g) <= 1);
+    if (mph === 60) t.diagnostic(`${spec.name}: cruising at 60 in gear ${cruise}, floored ${log.join(' to ')} after ${shifted.toFixed(2)} s`);
+  }
 });

@@ -1,7 +1,8 @@
 # Sound credits
 
-The engine loops in `src/engines` were cut from these Freesound recordings, held at a steady
-engine speed, evened out in volume and filtered.
+The engine loops in `src/engines` were rebuilt from these Freesound recordings: each engine tone is
+measured at a steady engine speed and played back without the background noise. Speeds with no clean
+recording are estimated from the nearest one.
 
 | Car in the game | Recording | By | License |
 |---|---|---|---|

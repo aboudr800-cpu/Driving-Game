@@ -37,7 +37,8 @@ export class Vehicle {
     const m = s.mass / 12, { length: l, width: w, height: h } = s;
     this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
     this.travel = .2;
-    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0;
+    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
+    this.demand = 0; this.lastGas = 0; this.pedalMoving = 0;
     this.drifting = 0; this.beta = 0; this.hit = 0;
   }
 
@@ -64,8 +65,12 @@ export class Vehicle {
     let g = this.gear + d;
     if (g === 0) g += Math.sign(d); // reverse sits directly below first
     if (g < -1 || g > this.spec.gears.length || this.shift > 0) return;
+    this.shiftTo(g);
+  }
+
+  shiftTo(g) {
     if (g < 0 && this.speed > 2 || this.gear < 0 && this.speed < -2) return;
-    if (d < 0 && g > 0 && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
+    if (g > 0 && g < this.gear && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
     this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
   }
 
@@ -168,14 +173,29 @@ export class Vehicle {
       const allowed = PEAK_LONG * (1.8 + 2.7 * drift * tune.drift);
       this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1);
     } else this.tc = 1;
-    this.throttle = gas * cut;
+    this.throttle = gas * cut; this.pedal = gas;
     const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
     const enginebrake = gas < .05 && !this.shift && wheelRpm > s.idle * 1.2 ? s.torque * .13 * wheelRpm / s.redline : 0;
     const drive = (engine - enginebrake) * ratio * .9;
-    if (!this.manual && this.gear > 0 && !this.shift && this.sinceShift > .35 && grounded > 1) {
-      const up = s.redline * (.42 + .55 * gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
-      if (wheelRpm > up && this.gear < s.gears.length && (slipMax < .3 || wheelRpm > s.redline * .97) && !(drift > .5 && wheelRpm < s.redline * .97)) this.shiftBy(1);
-      else if (this.gear > 1 && ground * this.ratio(this.gear - 1) < s.redline * (.28 + .42 * gas)) this.shiftBy(-1);
+    // Automatic: picks the one gear that suits the speed and pedal, and goes straight to it.
+    // The pedal is followed quickly going down but let go slowly, so lifting briefly does not cause an upshift.
+    this.demand += (gas - this.demand) * Math.min(1, dt * (gas > this.demand ? 14 : .9));
+    this.pedalMoving = Math.max(0, this.pedalMoving - dt);
+    if (gas > this.lastGas + .004) this.pedalMoving = .05; // still being pressed: wait to see how far
+    this.lastGas = gas;
+    if (!this.manual && this.gear > 0 && !this.shift && grounded > 1) {
+      const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
+      const slipping = drift > .5 || slipMax > .3;
+      const upAt = s.redline * (slipping ? .97 : .36 + .61 * want ** 1.3), downTo = s.redline * (.24 + .58 * want ** 1.3);
+      let g = this.gear;
+      if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && g < top && this.sinceShift > .4) {
+        g++;
+        // Cruising: skip gears too, as long as the engine is not left lugging.
+        if (want < .4) while (g < top && ground * this.ratio(g) > upAt) g++;
+      } else if (this.pedalMoving === 0 && this.sinceShift > .25) {
+        while (g > 1 && ground * this.ratio(g - 1) < downTo) g--;
+      }
+      if (g !== this.gear) this.shiftTo(g);
     }
 
     // Tyres.
