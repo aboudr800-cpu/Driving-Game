@@ -61,7 +61,7 @@ export class CameraRig {
     }
     // Leaning over to read the touchscreen; `panel` is its middle and the direction it faces, in the world.
     this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit') this.lean = 0;
-    if (this.lean > .002 && this.panel) { const { at, out, up, wide } = this.panel, k = this.lean, far = wide * 1.02 / Math.min(cam.aspect, 2) / Math.tan(cam.fov * Math.PI / 360) ; target.copy(at).addScaledVector(out, far); cam.up.copy(up); m.lookAt(target, at, up); cam.position.lerp(target, k); cam.quaternion.slerp(q.setFromRotationMatrix(m), k); cam.up.copy(Y); }
+    if (this.lean > .002 && this.panel) { const { at, out, up, wide, high } = this.panel, k = this.lean, far = Math.max(wide * 1.02 / Math.min(cam.aspect, 2), high * .62) / Math.tan(cam.fov * Math.PI / 360) ; target.copy(at).addScaledVector(out, far); cam.up.copy(up); m.lookAt(target, at, up); cam.position.lerp(target, k); cam.quaternion.slerp(q.setFromRotationMatrix(m), k); cam.up.copy(Y); }
     const s = (this.shake * .05 + Math.max(0, speed - 45) * .00012) * set.shake;
     if (s) cam.position.add(v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(s));
     this.fresh = false;

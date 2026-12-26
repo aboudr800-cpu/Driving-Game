@@ -50,9 +50,11 @@ export class TrafficModel {
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float low = mix(.3, 1., smoothstep(.0, .75, vSpot.y < 0. ? .4 : vSpot.y)); reflectedLight.indirectDiffuse *= low; reflectedLight.indirectSpecular *= low; }'); lit(s);
     };
     this.kinds = {};
-    const flat = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    // Under a car the sky is hidden. The dark stays beneath the body and is gone a hand's width outside it; everything beyond that is
+    // left to the real shadows. Street lamps reach under from all sides, so it is weaker at night.
+    const flat = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new T.ShaderMaterial({ uniforms: { lamps: this.lamps }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       vertexShader: 'varying vec2 p; varying vec2 size; void main() { p = uv * 2. - 1.; size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
-      fragmentShader: 'varying vec2 p; varying vec2 size; void main() { vec2 d = (1. - abs(p)) * size * .5; float a = smoothstep(0., 1., d.x / .62) * smoothstep(0., 1., d.y / .62); gl_FragColor = vec4(0., 0., 0., a * .86); }' });
+      fragmentShader: 'varying vec2 p; varying vec2 size; uniform float lamps; void main() { vec2 b = size * .5 - .2, d = abs(p) * size * .5 - b + .5; float out_ = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .5, a = smoothstep(.16, -.5, out_); gl_FragColor = vec4(0., 0., 0., a * mix(.8, .55, lamps)); }' });
     this.shade = new T.InstancedMesh(flat, shade, MAX * 2); this.shade.frustumCulled = false; this.shade.renderOrder = 1; this.shade.count = 0; this.group = new T.Group(); this.group.add(this.shade); scene.add(this.group);
     // Each vehicle's own headlights on the road ahead of it.
     this.pool = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { lamps: this.lamps },
@@ -68,7 +70,7 @@ export class TrafficModel {
   put(kind, x, y, z, yaw, pitch, roll, paint, dist, brake, signal) {
     const mesh = this.kinds[kind], i = mesh.count++, m = mesh.userData; _e.set(pitch, yaw, roll, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x, y, z); mesh.setMatrixAt(i, _m);
     _c.setHex(paint); mesh.geometry.attributes.paint.setXYZ(i, _c.r, _c.g, _c.b); mesh.geometry.attributes.state.setXYZ(i, dist % (2 * Math.PI * m.radius), brake, signal);
-    _m.scale(_v.set(m.width + .75, 1, m.length + .75)); _m.elements[13] += .025; this.shade.setMatrixAt(this.shade.count++, _m);
+    _m.scale(_v.set(m.width + .4, 1, m.length + .4)); _m.elements[13] += .025; this.shade.setMatrixAt(this.shade.count++, _m);
   }
 
   // Glows for the lamps at both ends, and the beam on the road. `front` is false for a trailer, `rear` for the cab that pulls it.
@@ -100,7 +102,7 @@ export class TrafficModel {
     // Friends' cars have their own detailed models; here they only get lights and shade.
     for (const { car: c, model } of friends) {
       const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
-      _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .6, 1, s.length + .6)); this.shade.setMatrixAt(this.shade.count++, _m);
+      _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .3, 1, s.length + .4)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
     for (const m of Object.values(this.kinds)) { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.paint.needsUpdate = true; m.geometry.attributes.state.needsUpdate = true; } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
   }

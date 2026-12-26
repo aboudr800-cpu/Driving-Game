@@ -41,11 +41,9 @@ const Shelf = {
   async run(mode, f) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('songs', mode), r = f(t.objectStore('songs')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); },
 };
 
-// Volume runs to 150%. Files simply get louder. YouTube's player stops at its own full volume, which it reaches at 75%;
-// above that the car and the road make way for it instead.
+// Volume runs to 150% for files. YouTube's player stops at its own full volume, which it reaches at the top of the slider.
 export const LOUDEST = 1.5;
-export const tubeLoud = v => clamp(v / .75) ** .8;
-export const makeWay = v => 1 - .75 * clamp((v - .75) / .75);
+export const tubeLoud = v => clamp(v / LOUDEST) ** .5;
 
 export class Music {
   constructor(tube) {
@@ -66,8 +64,6 @@ export class Music {
   // Joins the car's sound system, once that exists.
   connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = this.raw = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter).connect(sound.master); this.level(); }
   level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25 * (this.duck ?? 1), this.out.context.currentTime, .03); this.tube?.volume(this.car > 0 ? tubeLoud(this.volume) * Math.max(.75, this.duck ?? 1) : 0); }
-  // How far the game's own sound steps back for the video.
-  get way() { return this.source === 'youtube' && this.playing && !this.held ? makeWay(this.volume) : 1; }
   // What friends need to play the same video.
   get video() { return this.source === 'youtube' ? this.tube?.now ?? this.now?.id ?? null : null; }
   setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 20) / 20; this.level(); this.save(); }

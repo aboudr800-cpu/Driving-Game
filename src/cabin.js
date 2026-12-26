@@ -43,7 +43,7 @@ export class Cabin {
   // Takes over the glass, wipers and mirrors of the car now being driven.
   fit(model, spec) {
     // The SVJ's engine cover would fill its middle mirror, so that one looks past it.
-    this.dispose(); this.past = spec.id === 'svj' ? 2.7 : .03; this.model = model; const m = model.model; this.parts = model.moving; if (!this.parts) return; const { up, curve, s } = m.screen;
+    this.dispose(); this.past = { svj: 2.7, mclaren: 2.2 }[spec.id] ?? .03; this.model = model; const m = model.model; this.parts = model.moving; if (!this.parts) return; const { up, curve, s } = m.screen;
     const shape = this.shape = { up: u(new T.Vector2(...up)), curve: u(curve) };
     // Wipers: the real arms, turned about their pivots and kept against the curve of the glass.
     m.wipers.forEach((w, i) => { for (const mesh of this.parts.wipers[i]) this.arm(mesh, w, this.angles[i], shape); });

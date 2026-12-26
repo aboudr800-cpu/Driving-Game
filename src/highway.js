@@ -32,15 +32,16 @@ float lamplight(vec3 p, vec3 n) {
   return e;
 }`;
 
-// How much sky light the car blocks from the ground under and around it. This is what makes it sit on the road.
+// How much sky light the car blocks from the ground beneath it. This is what makes it sit on the road. It ends a hand's width outside the
+// body: any further and it looks like a shadow that never moves.
 export const carShade = { place: { value: new T.Vector4(0, -999, 0, 0) }, size: { value: new T.Vector4(1, 2.3, .8, 1.4) } }; // middle and heading; half width, half length, half track, half wheelbase
 const UNDER = `
 uniform vec4 carPlace, carSize; varying vec3 vWorldAt;
 float underCar() {
   vec3 d = vWorldAt - carPlace.xyz; if (abs(d.y) > 2.) return 1.;
   float s = sin(carPlace.w), c = cos(carPlace.w); vec2 p = abs(vec2(d.x * c - d.z * s, d.x * s + d.z * c));
-  vec2 q = p - carSize.xy + .25; float body = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .25; vec2 t = max(abs(p - carSize.zw) - vec2(.12, .1), 0.);
-  float open = mix(.07, 1., smoothstep(-.42, .75, body)); open *= mix(.3, 1., smoothstep(0., .3, length(t)));
+  vec2 q = p - carSize.xy + .6; float body = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .6; vec2 t = max(abs(p - carSize.zw) - vec2(.12, .1), 0.);
+  float open = mix(.13, 1., smoothstep(-.62, .16, body)); open *= mix(.35, 1., smoothstep(0., .2, length(t)));
   return mix(open, 1., smoothstep(.1, 1.4, d.y));
 }`;
 

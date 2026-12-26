@@ -56,7 +56,7 @@ function leather() {
 }
 
 // The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
-const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]] };
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]] };
 // A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
 function tucked(m, arch) {
   const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -162,6 +162,9 @@ export class RealCar {
     if (mods.wing && spec.id === 'trackhawk') { // a blade over the roof's edge
       const a = box(1.24, .016, .2, 0, 1.7, 2.05); a.rotation.x = .1; for (const x of [-.45, .45]) box(.014, .09, .13, x, 1.665, 2.02);
     }
+    if (mods.wing && spec.id === 'mclaren') { // a taller lip along the back of its own wing
+      const a = box(1.36, .012, .07, 0, .945, 2.13); a.rotation.x = .5;
+    }
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); // a trace of light off the seats and the sky behind
     this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
   }
@@ -198,7 +201,7 @@ export class RealCar {
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); c.width = 1024; c.height = { svj: 580, trackhawk: 772 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
@@ -227,7 +230,7 @@ export class RealCar {
   }
 
   drawCluster(car, mph, gear) {
-    const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
+    const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
     x.fillStyle = '#050608'; x.fillRect(0, 0, 1024, 400); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {

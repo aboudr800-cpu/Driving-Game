@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj|trackhawk model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk|mclaren model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -32,11 +32,38 @@ CONF = {
                       roles={'Paint_Material': 'paint', 'Window_Material': 'glass', 'RED_GLASS': 'brake', 'Wheel': 'rim'},
                       fix={'InteriorA_Material': dict(metal=0, rough=.62, grain=1), 'Coloured_Material': dict(metal=.25, rough=.4), 'EngineA_Material': dict(metal=.2, rough=.5), 'LightA_Material': dict(metal=.4, rough=.3), 'Base_Material': dict(metal=0, rough=.6),
                            'BadgeA_Material': dict(metal=.3, rough=.3), 'Tyre': dict(metal=0, rough=.88), 'Wheel': dict(metal=.5, rough=.3), 'Disc': dict(metal=.8, rough=.32)}),
+    # Nothing in this file has a useful name, so its parts are picked out by number and place. It is right-hand drive: everything but
+    # the wheels is turned into its mirror image, and lettering is then turned back.
+    'mclaren': dict(wheelbase=2.67, edge=.12, ratio={}, drop=(), roles={'ext_black_39': 'paint', 'ext_black_44': 'glass', 'glass_head_light': 'lens', 'glass_head_light_2': 'lens', 'glass_rear_light_01': 'brake', 'ext_black_9': 'brake', 'ext_black_34': 'rim', 'ext_black_13': 'trim'},
+                    fix={'ext_black': dict(color=[.017, .017, .018], metal=0, rough=.66, grain=1), 'ext_black_39.001': dict(color=[.012, .012, .013], metal=0, rough=.32, coat=1), 'ext_black_39.002': dict(color=[.013, .013, .014], metal=0, rough=.4, coat=1),
+                         'door_black': dict(color=[.012, .012, .013], metal=0, rough=.5), 'fengxi_black': dict(color=[.01, .01, .011], metal=0, rough=.7), 'black_plastic': dict(color=[.02, .02, .021], metal=0, rough=.5), 'black_p_2': dict(color=[.012, .012, .013], metal=0, rough=.6),
+                         'black_hook': dict(color=[.012, .012, .013], metal=0, rough=.6), 'black_luosi': dict(color=[.03, .03, .03], metal=.6, rough=.5), 'rain_wap': dict(color=[.014, .014, .015], metal=0, rough=.5), 'paiqi': dict(color=[.16, .15, .14], metal=1, rough=.34),
+                         'paiqi_inside': dict(color=[.012, .011, .011], metal=.4, rough=.9), 'ext_black_36': dict(color=[.85, .13, .02], metal=0, rough=.35, coat=1), 'ext_black_34': dict(color=[.62, .63, .65], metal=.92, rough=.26), 'ext_black_33': dict(metal=0, rough=.9), 'ext_black_32': dict(metal=.45, rough=.5),
+                         'head_light_shell': dict(color=[.06, .06, .065], metal=.7, rough=.22), 'head_light_big_group': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.2, 1.25, 1.35]), 'head_light_small_group': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.2, 1.25, 1.35]),
+                         'rear_light_black_shell': dict(color=[.012, .012, .013], metal=.2, rough=.3), 'silver': dict(color=[.5, .5, .52], metal=.9, rough=.25), 'material': dict(color=[.5, .02, .01], metal=0, rough=.3), 'mirror': dict(color=[.8, .8, .8], metal=1, rough=0), 'ext_black_28': dict(color=[.02, .02, .02], metal=0, rough=.2)}),
 }[car]
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
 short = lambda n: n.split('2021')[-1].split('2018')[-1].replace('_Wheel1A_3D_3DWheel1A_Material', 'Wheel')
 
 def label(o): return o.name if car != 'svj' else o.parent.name  # the readable names are one level up in the SVJ file
+
+rolls = lambda n: 927 <= int(n[7:]) <= 945 or 1680 <= int(n[7:]) <= 1836  # the McLaren's wheels, discs and calipers
+READS = -1
+def letters(o, P, U, N):
+    """Turns writing the right way round again after the car was made into its mirror image, one sticker at a time."""
+    m = short(o.data.materials[0].name)
+    if m == 'silver': P = P.copy(); P[..., 0] = P[..., 0].min() + P[..., 0].max() - P[..., 0]; return P[:, ::-1], U[:, ::-1], N[:, ::-1]
+    if o.name == 'Object_610':  # the names on the floor mats are cut-out shapes, one name on each side
+        P = P.copy()
+        for k in (P[..., 0].mean(1) < 0, P[..., 0].mean(1) >= 0): x = P[k][..., 0]; P[k, :, 0] = x.min() + x.max() - x
+        return P[:, ::-1], U[:, ::-1], N[:, ::-1]
+    if m not in ('ext_black_5', 'ext_black_14', 'ext_black_10', 'ext_black_17', 'ext_black_26', 'ext_black_24', 'ext_black_41', 'ext_black_3', 'logo'): return P, U, N
+    U = U.copy(); lab = pieces(P); a, b = U[:, 1] - U[:, 0], U[:, 2] - U[:, 0]; c = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); hand = np.sign(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) * (c * N.mean(1)).sum(1)
+    for l in np.unique(lab):  # Blender counts v upwards, so a picture that reads properly runs the same way round as its surface
+        k = lab == l
+        if hand[k].sum() * READS >= 0: continue
+        p, u = P[k].reshape(-1, 3), U[k].reshape(-1, 2); along = p[:, int(np.ptp(p[:, 1]) > np.ptp(p[:, 0]))]; along = along - along.mean(); c = np.abs((u - u.mean(0)).T @ along) / (u.std(0) + 1e-9); i = int(c[1] > c[0]); U[k, :, i] = u[:, i].min() + u[:, i].max() - U[k, :, i]
+    return P, U, N
 
 def tris(o):
     """World-space triangles of one object: positions, normals and UVs per corner."""
@@ -55,6 +82,7 @@ def tris(o):
     U = np.zeros((len(me.loops), 2))
     if me.uv_layers: u = np.empty(len(me.loops) * 2); me.uv_layers[0].uv.foreach_get('vector', u); U = u.reshape(-1, 2)
     P, N, U = P.reshape(-1, 3, 3), N.reshape(-1, 3, 3), U[L].reshape(-1, 3, 2)
+    if car == 'mclaren' and not rolls(o.name): P[..., 0] *= -1; N[..., 0] *= -1; P, N, U = P[:, ::-1], N[:, ::-1], U[:, ::-1]; P, U, N = letters(o, P, U, N)
     if np.linalg.det(R) < 0: P, N, U = P[:, ::-1], N[:, ::-1], U[:, ::-1]
     return P, N, U
 
@@ -93,6 +121,17 @@ for name, mat, *t in raws:
             for l in np.unique(lab[(np.abs(c - at) < 1).all(1)]):
                 q = t[0][lab == l].reshape(-1, 3) - at; h = q @ face; k |= (lab == l) & bool(h.min() > -.4 and -.26 < h.max() < .4 and np.linalg.norm(q - np.outer(h, face), axis=1).max() < 1.05)
             add('steering', mat, t, k); add('body', mat, t, ~k)
+        else: add('body', mat, t)
+    elif car == 'mclaren':
+        n = int(name[7:]); e = 'F' if c[:, 1].mean() < .15 else 'R'
+        if rolls(name):
+            if left.all(): add(('caliper' if 1680 <= n <= 1738 else 'wheel') + e, mat, t)
+        elif 856 <= n <= 921: add('steering', mat, t)
+        elif n == 246: add('body', 'cluster', t)
+        elif 222 <= n <= 374 or 394 <= n <= 472: pass  # the painted-on dials make way for ours
+        elif n == 680: add('body', 'screen', t)
+        elif mat in ('ext_black_43', 'ext_black_23', 'glass_rear_light_002', 'ext_black_27', 'ext_black_21', 'ext_black_22'): pass  # second and third layers of glass
+        elif mat == 'ext_black_9' and c[:, 1].mean() < 1.5: pass
         else: add('body', mat, t)
     elif car == 'trackhawk':
         e = 'F' if c[:, 1].mean() < 0 else 'R'

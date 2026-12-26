@@ -6,7 +6,7 @@ const PAD = { 3: 'camera', 0: 'up', 2: 'down', 9: 'menu', 12: 'gearbox', 15: 'ca
 
 export const CONTROL_LIST = [
   ['Accelerate', 'RT / R2', 'W or ↑'], ['Brake, reverse', 'LT / L2', 'S or ↓'], ['Steer', 'Left stick', 'A, D or ←, →'],
-  ['Handbrake', 'RB / R1', 'Space'], ['Shift up, down', 'A, X / ✕, □', 'E, Q'], ['Auto or manual', 'D-pad up', 'T'],
+  ['Handbrake', 'RB / R1', 'Space'], ['Burnout', 'RT + LT, fully', 'W + S'], ['Shift up, down', 'A, X / ✕, □', 'E, Q'], ['Auto or manual', 'D-pad up', 'T'],
   ['Look around', 'Right stick', 'Drag the mouse'], ['Look back', 'B / ○', 'B'], ['Change view', 'Y / △', 'C'],
   ['Back to road', 'View / Create', 'R'], ['Back to the start', 'Hold View / Create', 'H'], ['Next car', 'D-pad right', 'N'], ['Pause', 'Menu / Options', 'Esc or P'], ['Mute', '', 'M'],
   ['Play or pause music', 'D-pad down', 'K'], ['Next, previous song', 'D-pad left', 'L, J'], ['Wipers: automatic, off, slow, fast', 'In Settings', 'I'], ['Driver’s window: tap to open or close, hold to stop part way', 'Hold D-pad down', 'O'], ['Look at the dash screen', 'Press right stick', 'V'], ['Use the dash screen', '', 'Click it from the driver’s seat'],

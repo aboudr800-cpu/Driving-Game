@@ -21,7 +21,7 @@ export const CARS = [
     mass: 1690, wheelbase: 2.7, track: 1.7, frontWeight: 0.43, cgHeight: 0.42,
     length: 4.94, width: 2.09, height: 1.14, wheelRadius: 0.35,
     torque: 730, curve: [[1000, .55], [3000, .78], [5000, .93], [6750, 1], [8500, .871], [8800, .8]],
-    idle: 1000, redline: 8700, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967, .844], reverse: 3, final: 3.54,
+    idle: 910, redline: 8700, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967, .844], reverse: 3, final: 3.54,
     shiftTime: .08, frontDrive: .3, diffLock: 550, dragArea: .84, downforce: 2.4,
     grip: 1.4, rearGrip: 1.05, ride: 2.0, brake: 1.4, steerLock: .6,
     eye: [-.374, .93, -.24], hood: [0, 1.0, -1.5], tuning: [1, 1.06, 1.15],
@@ -40,6 +40,18 @@ export const CARS = [
     paints: [0x9c1518, 0x1a1b1d, 0xdcdcd8, 0x55595d, 0x1b3a63, 0x3e4a35],
     sound: { bright: .85, whistle: 1 },
   },
+  {
+    id: 'mclaren', name: '2021 McLaren 765LT', note: 'Twin-turbo V8, rear-wheel drive',
+    mass: 1415, wheelbase: 2.67, track: 1.64, frontWeight: 0.42, cgHeight: 0.42,
+    length: 4.6, width: 1.93, height: 1.19, wheelRadius: 0.348,
+    torque: 800, curve: [[1000, .4], [2500, .72], [4000, .93], [5500, 1], [6500, .97], [7500, .895], [8300, .78]],
+    idle: 950, redline: 8250, gears: [3.98, 2.61, 1.91, 1.48, 1.16, .91, .69], reverse: 3.2, final: 3.9,
+    shiftTime: .07, frontDrive: 0, diffLock: 500, dragArea: .78, downforce: 1.9,
+    grip: 1.42, rearGrip: 1.13, ride: 2.05, brake: 1.42, steerLock: .6,
+    eye: [-.32, .95, -.35], hood: [0, .98, -1.35], tuning: [1, 1.1, 1.25],
+    paints: [0xe04a06, 0x1f4fb8, 0xd9dad6, 0x141518, 0x2f6b3a, 0xf0b400],
+    sound: { bright: 1.05, whistle: .55 },
+  },
 ];
 
 export const MODS = [
@@ -55,6 +67,7 @@ export const DEFAULT_MODS = {
   m4: { engine: 2, exhaust: true, wing: true, wide: true, lowered: true, wheels: true },
   svj: { ...STOCK, exhaust: true },
   trackhawk: { ...STOCK },
+  mclaren: { ...STOCK },
 };
 
 // Returns the car's handling data with its chosen parts fitted.

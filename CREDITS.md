@@ -11,6 +11,7 @@ They are for private, non-commercial use only.
 | BMW M4 | [BMW M4 Widebody](https://sketchfab.com/3d-models/bmw-m4-widebody-wwwvecarzcom-a5687befab084efdba9a5c99a9a8ad4c) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `m4.bin` is shared under the same license |
 | Lamborghini SVJ | [Lamborghini Aventador SVJ Roadster](https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Jeep Trackhawk | [2018 Jeep Grand Cherokee Trackhawk](https://sketchfab.com/3d-models/2018-jeep-grand-cherokee-trackhawk-032f67b38e7c4302b9b05b1875077186) | Ddiaz Design | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `trackhawk.bin` is shared under the same license |
+| McLaren 765LT | [Mclaren 765LT](https://sketchfab.com/3d-models/mclaren-765lt-wwwvecarzcom-2c9a88b5c2c845509cc18b2cfe631954) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): changed from right-hand to left-hand drive; the converted `mclaren.bin` is shared under the same license |
 
 ## Sounds
 
@@ -23,10 +24,11 @@ recording are estimated from the nearest one.
 | BMW M4, idle | [BMW M4 starting and revving](https://freesound.org/people/Andreabarata/sounds/335345/) | Andreabarata | CC0 |
 | BMW M4, revs | [BMWM3_01](https://freesound.org/people/ikbenraar/sounds/415276/), [BMWM3_02](https://freesound.org/people/ikbenraar/sounds/415275/) | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Lamborghini SVJ | Two recordings of one run, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
-| Lamborghini SVJ below 2,500 rpm | [Lambo idle and rev](https://freesound.org/people/cheesepuff/sounds/112075/), a Lamborghini Murciélago LP670-4 SV V12, with its tone matched to the recordings above | cheesepuff | CC0 |
+| Lamborghini SVJ, idle and below 2,500 rpm | Two more recordings supplied by the project owner, one at idle and one revving at a standstill; built by `tools/build_svj_idle.py` | | not stated |
 | Exhaust pops, M4 and Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Exhaust bangs, SVJ (`svj-*.wav`) | The bangs on gear changes in the SVJ recordings the player supplied, layered with a synthesised blast; built by `tools/build_backfires.py` | the player's own upload | not checked |
+| Exhaust bangs, SVJ (`svj-*.wav`) | The bangs off the rev limiter in the revving recording above, over a synthesised low thump; built by `tools/build_backfires.py` | the player's own upload | not checked |
 | Low boom under the pops (`boom-*.wav`) | synthesised by `tools/build_backfires.py` | this project | |
+| McLaren 765LT | Two recordings, inside and outside the car, supplied by the project owner; built by `tools/build_765lt_sound.py`, which leaves the wind out | | not stated |
 | Jeep Trackhawk | Two recordings, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
 
 ## Scenery

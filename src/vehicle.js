@@ -125,7 +125,7 @@ export class Vehicle {
     }
     const hand = input.handbrake;
     // Burnout: both pedals held right down with the car standing. The front brakes hold it while the rear tyres spin and smoke.
-    const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < (this.burnout ? 6 : 3);
+    const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < (this.burnout ? 7 : 5);
     this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 6) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1) this.gear = 1;
     if (gas < .02 && brake < .02 && v < .5) brake = 1; // hold on hills
 
@@ -261,8 +261,8 @@ export class Vehicle {
         const vl = _v.dot(_f), vs = _v.dot(_r), ref = Math.max(Math.abs(vl), SLOW);
         const sl = (w.omega * R - vl) / ref, sy = -vs / ref;
         const a = sl / PEAK_LONG, b = sy / PEAK_LAT, rho = Math.hypot(a, b);
-        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 : s.rearGrip);
-        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - .45 * burn) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
+        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + .25 * burn : s.rearGrip); // the held front wheels bite
+        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - .58 * burn) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
         const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
         Fx = n * a * mix(1, 1.14, real); const Fy = n * b;
         stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;

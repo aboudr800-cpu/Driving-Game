@@ -12,10 +12,12 @@ SPEC = {
                skip=lambda a, b: abs(a[0] + b[0]) > 1.1 and b[2] < -.92, sweep=[1.5, 1.4], pivots=[(-.517, .896, -.925), (-.09, .903, -.965)]),
     'svj': dict(metal=['CSR2_Coloured', 'CSR2_Coloured_0', 'SVJLOGO_8'], box=[(-.7, .66, -1.63), (.8, .80, -1.24)], glass='GLASS2', second=lambda a, b: a[0] > .15 or a[0] > -.24 and a[1] < .70, skip=lambda a, b: False, sweep=[1.36, 1.5], pivots=None),
     'trackhawk': dict(metal=['Coloured_Material'], box=[(-.8, 1.02, -1.35), (.8, 1.3, -.7)], glass='Window_Material', second=lambda a, b: a[0] > .2 or a[0] > -.1 and a[1] < 1.18, skip=lambda a, b: False, sweep=[1.5, 1.4], pivots=[(-.622, 1.133, -1.072), (-.066, 1.152, -1.165)]),
+    # One long blade. Its arm lies across the whole foot of the glass.
+    'mclaren': dict(metal=['rain_wap'], box=[(-.6, .6, -1.6), (.6, .85, -1.2)], glass='ext_black_44', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.62, 1.62], pivots=[(-.395, .727, -1.405)] * 2),
 }[car]
 # Mirror glass by place, left, middle, right: material, box, and which way it looks (0 when the file has it inside out).
 SIDE = lambda m, lo, hi: [(m, lo, hi, 1), None, (m, (-hi[0], *lo[1:]), (-lo[0], *hi[1:]), 1)]
-GLASS = {'m4': SIDE('Coloured_Material_004', (-1.1, .9, -.45), (-.8, 1.1, -.3)), 'trackhawk': SIDE('Coloured_Material', (-1.12, 1.1, -.62), (-.87, 1.4, -.45))}.get(car)
+GLASS = {'m4': SIDE('Coloured_Material_004', (-1.1, .9, -.45), (-.8, 1.1, -.3)), 'trackhawk': SIDE('Coloured_Material', (-1.12, 1.1, -.62), (-.87, 1.4, -.45)), 'mclaren': [None, ('ext_black_28', (-.2, .95, -.6), (.2, 1.1, -.4), 0), None]}.get(car)
 if car == 'm4': GLASS[1] = ('Coloured_Material_004', (-.13, 1.15, -.295), (.13, 1.225, -.25), 0)
 if car == 'trackhawk': GLASS[1] = ('InteriorA_Material', (-.2, 1.4, -.5), (.2, 1.56, -.3), 1)
 def put(a): at = len(data); data.extend(a.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
@@ -58,6 +60,7 @@ for p in body:
     if len(k): drop(p, k)
 head['wipers'] = []
 for i in (0, 1):
+    if not got[i]: head['wipers'].append({**head['wipers'][0], 'reach': [99., 99.]}); continue  # a car with a single wiper
     P = np.concatenate(got[i]); x, s = P[:, 0], P @ T; base = P[x < x.min() + .045]; pivot = np.array(SPEC['pivots'][i]) if SPEC['pivots'] else (base.min(0) + base.max(0)) / 2; pv = np.array([pivot[0], pivot @ T])
     blade = max((q for q in got[i]), key=lambda q: np.ptp(q[:, 0]) * (q[:, 0].max() > x.max() - .06)); B = np.stack([blade[:, 0], blade @ T], 1); m = B.mean(0); d = np.linalg.svd(B - m, full_matrices=False)[2][0]; d *= np.sign(d[0])
     along = (B - m) @ d; m = m + d * (along.min() + along.max()) / 2; miss = float(d[0] * (m - pv)[1] - d[1] * (m - pv)[0]); r = np.hypot(*(B - pv).T); rise = (P @ N - terms(x, s) @ C); low = float(rise[(P[:, 0] > blade[:, 0].min()) & (x > x.min() + .15)].min())
@@ -65,14 +68,16 @@ for i in (0, 1):
 # Mirror glass: left, middle, right.
 for p in body:
     v, t = place(p), index(p)
-    if car == 'svj' and p['mat'] == 'Mirror':
+    if p['mat'] == {'svj': 'Mirror', 'mclaren': 'mirror'}.get(car):
         for q in pieces(v, t): x = v[t[q]][..., 0].mean(); take(p, q, 'mirror' + ('0' if x < -.5 else '2' if x > .5 else '1'), 'Mirror')
         p['tris'] = 0
-    if GLASS and any(g[0] == p['mat'] for g in GLASS):
+    if GLASS and any(g and g[0] == p['mat'] for g in GLASS):
         c = v[t].mean(1); u, a = facing(v, t); gone = []
-        for i, (mat, lo, hi, way) in enumerate(GLASS):
-            if mat != p['mat']: continue
+        for i, g in enumerate(GLASS):
+            if not g or g[0] != p['mat']: continue
+            mat, lo, hi, way = g
             k = np.where(((c > lo) & (c < hi)).all(1) & ((u[:, 2] if way else np.abs(u[:, 2])) > .8))[0]; best = max((k[q] for q in pieces(v, t[k])), key=lambda q: a[q].sum() + (0 if way else c[q, 2].mean() * .1)); print('mirror', i, len(best), a[best].sum().round(4)); take(p, best, f'mirror{i}', 'Mirror'); gone.append(best)
         drop(p, np.concatenate(gone)); head['mats']['Mirror'] = dict(color=[.8, .8, .8], metal=1, rough=0)
+if 'Mirror' not in head['mats']: head['mats']['Mirror'] = dict(color=[.8, .8, .8], metal=1, rough=0)
 head['mats']['Mirror']['role'] = 'mirror'; head['parts'] = [p for p in head['parts'] if p['tris']] + new
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); open(path, 'wb').write(gzip.compress(struct.pack('<I', len(h)) + h + bytes(data), 9, mtime=0))
