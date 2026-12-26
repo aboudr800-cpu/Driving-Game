@@ -21,7 +21,8 @@ recording are estimated from the nearest one.
 |---|---|---|---|
 | BMW M4, idle | [BMW M4 starting and revving](https://freesound.org/people/Andreabarata/sounds/335345/) | Andreabarata | CC0 |
 | BMW M4, revs | [BMWM3_01](https://freesound.org/people/ikbenraar/sounds/415276/), [BMWM3_02](https://freesound.org/people/ikbenraar/sounds/415275/) | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Lamborghini SVJ | [Lambo idle and rev](https://freesound.org/people/cheesepuff/sounds/112075/), a Lamborghini Murciélago LP670-4 SV V12 up to 4,200 rpm; higher speeds are estimated and shaped towards the SVJ | cheesepuff | CC0 |
+| Lamborghini SVJ | Two recordings of one run, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
+| Lamborghini SVJ below 2,500 rpm | [Lambo idle and rev](https://freesound.org/people/cheesepuff/sounds/112075/), a Lamborghini Murciélago LP670-4 SV V12, with its tone matched to the recordings above | cheesepuff | CC0 |
 | Exhaust pops, all cars | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Jeep Trackhawk, idle and low revs | [Dodge Challenger SRT](https://freesound.org/people/JorisDJN/sounds/760645/) | JorisDJN | CC0 |
 | Jeep Trackhawk, mid revs | [1700 hp dynamometer pulls](https://freesound.org/people/Ears68/sounds/213665/) | Ears68 | CC0 |

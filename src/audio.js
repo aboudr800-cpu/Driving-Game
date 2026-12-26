@@ -1,6 +1,10 @@
 // Engines are built from real recordings, one loop per engine speed (see CREDITS.md), blended as the revs change.
 // Each car has one set of loops for pulling and one (-off) for slowing down.
+// The SVJ's are rebuilt from measurements of two real recordings, one inside the car and one outside.
 // Tyres, wind and knocks are synthesised.
+import SVJ from './engines/svj.json';
+import { buildLoop, RATE, SIZE } from './engineLoops.js';
+
 const LOOPS = Object.entries(import.meta.glob('./engines/*.wav', { query: '?inline', import: 'default', eager: true }))
   .map(([path, data]) => { const [, car, rpm, cycles] = path.match(/(\w+)-(\d+)-(\d+)(?:-off)?\.wav$/); return { car, rpm: +rpm, cycles: +cycles, off: path.includes('-off'), data }; })
   .sort((a, b) => a.rpm - b.rpm);
@@ -15,6 +19,11 @@ function readWav(ctx, uri) {
 }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+
+const MEASURED = { svj: SVJ }, built = {};
+const jobs = id => built[id] ??= Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, make() { return this.made ??= buildLoop(l, m.phase, i + 1); } })));
+// Builds a car's loops a little at a time while the menu is showing, so starting to drive never stalls.
+export async function prepare(id) { if (MEASURED[id]) for (const j of jobs(id)) if (!j.made) { j.make(); await new Promise(r => setTimeout(r, 4)); } }
 
 export class Sound {
   start(spec, volume) {
@@ -31,6 +40,7 @@ export class Sound {
       for (const [ms, a] of [[17, .9], [31, .7], [46, .62], [63, .5], [88, .4], [121, .3]]) h[Math.round((ms + ch * 3.1) * c.sampleRate / 1000)] += a * 3;
     }
     wet.buffer = ir; this.cabin.connect(this.echo).connect(wet).connect(comp);
+    this.direct = c.createGain(); this.direct.connect(comp); this.direct.connect(this.echo); // already recorded from the seat, so the cabin does not muffle it again
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = (type, freq, q) => {
@@ -54,11 +64,14 @@ export class Sound {
     const at = this.ctx.currentTime + .02; // all together: the loops stay in step, so blends never beat against each other
     this.pops ??= POPS.map(p => readWav(this.ctx, p));
     this.heat = 0; this.slow = 0; this.wait = 0; this.tick = 0; this.lastV = undefined; this.seed = 7;
-    this.engine = LOOPS.filter(l => l.car === spec.id).map(({ cycles, data, off }) => {
-      const c = this.ctx, src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
-      src.buffer = readWav(c, data); src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
-      src.connect(tone).connect(out).connect(this.cabin); src.start(at);
-      return { src, tone, out, off, ref: cycles * 120 / src.buffer.duration };
+    const c = this.ctx, loops = MEASURED[spec.id]
+      ? jobs(spec.id).map(j => { const { data, rpm } = j.make(), buffer = c.createBuffer(1, SIZE, RATE); buffer.copyToChannel(data, 0); return { buffer, ref: rpm, off: j.off, inside: j.inside }; })
+      : LOOPS.filter(l => l.car === spec.id).map(l => { const buffer = readWav(c, l.data); return { buffer, ref: l.cycles * 120 / buffer.duration, off: l.off }; });
+    this.engine = loops.map(({ buffer, ref, off, inside }) => {
+      const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
+      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
+      src.connect(tone).connect(out).connect(inside ? this.direct : this.cabin); src.start(at);
+      return { src, tone, out, off, ref, inside };
     });
   }
 
@@ -72,19 +85,20 @@ export class Sound {
     const push = Math.max(throttle, (car.blip ?? 0) * .7);
     this.load = (this.load ?? 0) + (push - (this.load ?? 0)) * (1 - Math.exp(-dt / (push > (this.load ?? 0) ? .045 : .11)));
     // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
-    for (const off of [false, true]) {
-      const set1 = this.engine.filter(e => e.off === off), hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
+    const views = this.engine.some(e => e.inside);
+    for (const seat of views ? [false, true] : [undefined]) for (const off of [false, true]) {
+      const heard = !views || seat === inside ? 1 : 0, set1 = this.engine.filter(e => e.off === off && (!views || e.inside === seat)), hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
       const x = top === low ? 1 : clamp(Math.log(rpm / set1[low].ref) / Math.log(set1[top].ref / set1[low].ref)), on = clamp(this.load * 2.2);
       set1.forEach((e, i) => {
-        const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on);
+        const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on) * heard;
         set(e.src.playbackRate, rpm / e.ref, .018);
-        set(e.out.gain, w * 2.1 * (off ? .5 : .5 + .32 * this.load) * (.95 + .4 * r) * spec.sound.loud);
+        set(e.out.gain, w * 2.1 * (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r) * spec.sound.loud);
         set(e.tone.frequency, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
       });
     }
     // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
     for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) if (spec.sound.pops) this.overrun(car, r, v, t);
-    set(this.intake.g.gain, .04 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
+    set(this.intake.g.gain, views ? 0 : .04 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, spec.id === 'trackhawk' ? rpm * .42 : 900 + rpm * .8);
     set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .03, .08);
     set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5)); set(this.wind.f.frequency, 350 + v * 9);
