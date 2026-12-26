@@ -32,9 +32,14 @@ const SKYWARD = kind => `
   material.diffuseColor *= 1. - .34 * damp; material.diffuseContribution *= 1. - .34 * damp; ${kind === 'tree' ? '' : 'material.roughness = mix(material.roughness, max(.16, material.roughness * .42), damp * .85);'}
   material.diffuseColor = mix(material.diffuseColor, vec3(.66, .7, .77), lies); material.diffuseContribution = mix(material.diffuseContribution, vec3(.66, .7, .77), lies); }`;
 
+// One pixel that is not a number, or too bright to store, would spread through the reflections and turn every car black.
+// The test reads the bits, because a graphics driver may drop an ordinary one.
+const SOUND = `
+{ uvec3 b = floatBitsToUint(gl_FragColor.rgb) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) gl_FragColor.rgb = vec3(0.); gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0., 900.); }`;
+
 // Call inside a material's onBeforeCompile. kind: undefined, 'out' for things under the open sky, or 'tree'.
 export function lit(s, kind) {
-  Object.assign(s.uniforms, G); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + HEAD).replace('#include <lights_fragment_begin>', (kind ? SKYWARD(kind) : '') + '\n#include <lights_fragment_begin>\n' + AFTER);
+  Object.assign(s.uniforms, G); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + HEAD).replace('#include <lights_fragment_begin>', (kind ? SKYWARD(kind) : '') + '\n#include <lights_fragment_begin>\n' + AFTER).replace('#include <opaque_fragment>', '#include <opaque_fragment>' + SOUND);
 }
 // Materials without changes of their own get the shared lights too.
 T.MeshStandardMaterial.prototype.onBeforeCompile = function (s) { lit(s); };

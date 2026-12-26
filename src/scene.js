@@ -42,13 +42,18 @@ export function buildScene(renderer, world, kit) {
 
   // What the car reflects: a small all-round picture of the real surroundings, retaken from the car as it moves.
   const cube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(.4, 6000, cube), live = [null, null]; let side = 0, ready = false;
+  // Broken pixels stop here, whatever drew them. One that is not a number would spread through the blurring and turn every car black.
+  const whole = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, depthBuffer: false }), flat = new T.OrthographicCamera(), wash = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { from: u(cube.texture), face: u(0) },
+    vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `varying vec2 p; uniform samplerCube from; uniform int face; void main() { vec3 d = face == 0 ? vec3(1., -p.y, -p.x) : face == 1 ? vec3(-1., -p.y, p.x) : face == 2 ? vec3(p.x, 1., p.y) : face == 3 ? vec3(p.x, -1., -p.y) : face == 4 ? vec3(p.x, -p.y, 1.) : vec3(-p.x, -p.y, -1.);
+      vec3 c = textureLod(from, d, 0.).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); gl_FragColor = vec4(clamp(c, 0., 900.), 1.); }` })), basin = new T.Scene(); wash.frustumCulled = false; basin.add(wash); cube.texture.minFilter = cube.texture.magFilter = T.NearestFilter;
   const reflect = (pos, car, faces) => {
     if (!faces) { scene.environment = day; return; }
     const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; });
     if (eye.position.distanceToSquared(pos) > 2500) ready = false; // the car was moved
     if (!ready) { eye.position.copy(pos); eye.position.y += .5; eye.update(renderer, scene); side = 6; ready = true; }
     else for (let k = 0; k < faces && side < 6; k++, side++) { if (!side) { eye.position.copy(pos); eye.position.y += .5; eye.updateMatrixWorld(); } renderer.setRenderTarget(cube, side); renderer.render(scene, eye.children[side]); }
-    if (side === 6) { live.reverse(); live[0] = pm.fromCubemap(cube.texture, live[0]); scene.environment = live[0].texture; side = 0; }
+    if (side === 6) { live.reverse(); for (let k = 0; k < 6; k++) { wash.material.uniforms.face.value = k; renderer.setRenderTarget(whole, k); renderer.render(basin, flat); } live[0] = pm.fromCubemap(whole.texture, live[0]); scene.environment = live[0].texture; side = 0; }
     renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; air.showSunDisc.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; });
   };
 

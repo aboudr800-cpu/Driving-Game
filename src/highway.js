@@ -140,7 +140,7 @@ export class Highway {
       ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
       ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
       ['f', 'normal_fragment_maps', `@
-        { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y) * surf.x + normalize(b * s.x - a * t.x) * surf.y) * turn * .75 * (1. - .5 * white)); }
+        { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y + 1e-12) * surf.x + normalize(b * s.x - a * t.x + 1e-12) * surf.y) * turn * .75 * (1. - .5 * white)); }
         { normal = normalize(mix(normal, nonPerturbedNormal, .55 * damp + .44 * pool)); float near = smoothstep(45., 4., length(vViewPosition)) * pool * gFall;
           if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
       ['f', 'lights_fragment_end', `@
@@ -188,7 +188,7 @@ export class Highway {
         ['f', 'map_fragment', `if ((fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vAway) == ${!!full}) discard;\n@` + (full ? '\nbool isBark = min(vMapUv.x, vMapUv.y) > bark; if (isBark) diffuseColor.rgb *= vec3(1.9, 1.5, 2.3);' : '')]]),
       ['f', 'normal_fragment_begin', `vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;
         ${full ? `if (!isBark) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); float s = sign(ux.x * uy.y - ux.y * uy.x); vec3 r = normalize((px * uy.y - py * ux.y) * s + 1e-9), d = normalize((py * ux.x - px * uy.x) * s + 1e-9); vec2 l = texture2D(leafN, vMapUv).xy * 2. - 1.;
-          normal = normalize(mix(normal, r * l.x - d * l.y + normalize(cross(px, py)) * sqrt(max(0., 1. - dot(l, l))), .6)); }` : ''}`],
+          normal = normalize(mix(normal, r * l.x - d * l.y + normalize(cross(px, py) + 1e-12) * sqrt(max(0., 1. - dot(l, l))), .6)); }` : ''}`],
       ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
       ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * .22; }\n@'],
     ], { eye: this.eye, gTime: G.gTime, ...full }, 'tree');

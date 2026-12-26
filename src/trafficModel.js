@@ -76,14 +76,15 @@ export class TrafficModel {
   // Glows for the lamps at both ends, and the beam on the road. `front` is false for a trailer, `rear` for the cab that pulls it.
   // `name` picks the lamps, `back` is how far behind x, z the middle of the model is, `sunk` how far it has been lowered.
   shine(c, name, len, x, y, z, yaw, pitch, front, rear, back = 0, sunk = 0) {
-    const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, spots = SPOTS[name], tilt = Math.sin(pitch), eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), rise = tilt * len / 2; if (d > SEEN) return; const come = 1 - Math.min(1, Math.max(0, (d - 1080) / 220)); // lights grow out of the dark long before a car joins the road
-    const lamp = ([w, h, b], s, r, g, bl, size) => { const on = -b - back; this.glows.add(x + fx * on + rx * w * s, y + h - sunk + tilt * on, z + fz * on + rz * w * s, r * come, g * come, bl * come, size); };
+    const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, spots = SPOTS[name], tilt = Math.sin(pitch), eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), rise = tilt * len / 2; if (d > SEEN) return; const near = 1 - Math.min(1, Math.max(0, (d - 1120) / 180)); // lights grow out of the dark long before a car joins the road
+    const lamp = ([w, h, b], s, r, g, bl, size, carry) => { const on = -b - back, come = near * Math.max(1, d / (size * 400)) ** carry; // a lamp smaller than a pixel still shines like one
+      this.glows.add(x + fx * on + rx * w * s, y + h - sunk + tilt * on, z + fz * on + rz * w * s, r * come, g * come, bl * come, size); };
     const shone = ([w, h], end, power) => { for (const s of [-1, 1]) this.glints.push([x + fx * end + rx * w * s, y + h, z + fz * end + rz * w * s, power, d]); }; // each lamp has its own streak on a wet road
     if (front && on > .03) {
-      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62); if (d < 130) shone(spots.front[0], len * .5, .8 * on); }
+      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62, .6); if (d < 130) shone(spots.front[0], len * .5, .8 * on); }
       if (d < 1000) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); this.pool.setMatrixAt(this.pool.count++, _m); }
     }
-    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46); if (d < 130) shone(spots.rear[0], -len * .5, -red * .8); }
+    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46, .95); if (d < 130) shone(spots.rear[0], -len * .5, -red * .8); }
   }
 
   // k is how far the picture is between the last two physics steps.
