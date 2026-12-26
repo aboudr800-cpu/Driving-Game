@@ -9,13 +9,15 @@ import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
 import { Post } from './post.js';
 import { prepare, Sound } from './audio.js';
+import { Traffic } from './traffic.js';
+import { loadTraffic, TrafficModel } from './trafficModel.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
 import { World } from './world.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, brightness: 1, ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, brightness: 1, traffic: 1, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -30,10 +32,11 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
-const [kit] = await Promise.all([loadKit(), loadModels()]);
+const [kit, vehicles] = await Promise.all([loadKit(), loadTraffic(), loadModels()]);
 const world = new World(), stage = buildScene(renderer, world, kit), { scene } = stage;
 const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
+const traffic = new Traffic(world), others = new TrafficModel(scene, vehicles); traffic.amount = set.traffic;
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 let model, playing = false, muted = false;
 
@@ -82,6 +85,7 @@ $('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b
 $('keys').innerHTML = CONTROL_LIST.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
 const FIELDS = [
   ['Handling'], ['realism', 'Realism', 0, 1, .05], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
+  ['Traffic'], ['traffic', 'Amount (0 is an empty road)', 0, 2, .1],
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
@@ -97,10 +101,10 @@ $('settings').oninput = e => {
   const id = e.target.id.slice(2);
   if (id === 'manual') car.manual = set.manual = e.target.value === 'true';
   else if (id === 'quality') { set.quality = e.target.value; resize(); }
-  else { set[id] = +e.target.value; e.target.nextElementSibling.value = e.target.value; }
+  else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = e.target.value; }
   save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view }); car.manual = set.manual; save(); drawSettings(); resize(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view }); car.manual = set.manual; traffic.amount = set.traffic; save(); drawSettings(); resize(); };
 drawSettings();
 
 let tipTimer;
@@ -114,7 +118,7 @@ $('drive').onclick = () => play(true);
 input.onBlur = () => { if (playing) play(false); };
 
 const ACTIONS = {
-  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, reset: () => { car.reset(); effects.resetCones(); rig.fresh = true; },
+  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   up: () => { if (!playing) play(true); else if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
@@ -129,13 +133,15 @@ function frame(now) {
   for (const e of input.events.splice(0)) if (playing || ['menu', 'up', 'car'].includes(e)) ACTIONS[e]?.();
   if (playing) {
     bank += dt; car.hit = 0;
-    while (bank >= STEP) { car.step(state); bank -= STEP; }
+    while (bank >= STEP) { car.step(state); traffic.step(STEP, car); bank -= STEP; }
     const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v;
   }
   // Draw between physics steps so motion is smooth at any refresh rate.
   const k = playing ? bank / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
   const braking = playing && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit');
+
+  others.update(traffic, k, playing ? dt : 0);
 
   if (playing) {
     const struck = effects.update(dt, car);
@@ -144,7 +150,7 @@ function frame(now) {
       rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
-    sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered);
+    sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, rig.name === 'cockpit');
     rig.update(dt, car, model.group, input, set, world);
     if (now - hudAt > 33) {
       hudAt = now; const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
@@ -172,5 +178,5 @@ function frame(now) {
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
-window.ride = { car, input, rig, set, effects, renderer, stage, post, world, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { car, input, rig, set, effects, renderer, stage, post, world, traffic, others, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

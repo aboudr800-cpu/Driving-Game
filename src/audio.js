@@ -109,6 +109,31 @@ export class Sound {
     set(this.dirt.g.gain, off ? Math.min(.6, v * .03) : 0);
   }
 
+  // The closest few vehicles: tyres and engine, louder and brighter with speed, bending in pitch as they pass. And horns.
+  traffic(traffic, camera, dt, covered, inside) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, e = camera.matrixWorld.elements, ear = camera.position;
+    this.passing ??= Array.from({ length: 6 }, () => {
+      const mk = (type, f) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; s.connect(b).connect(g); s.start(0, Math.random() * 2); return { s, b, g }; };
+      const tyre = mk('bandpass', 900), low = mk('lowpass', 160), o = c.createOscillator(), og = c.createGain(), pan = c.createStereoPanner(), out = c.createGain(); tyre.b.Q.value = .5; o.type = 'sawtooth'; o.frequency.value = 60; const of = c.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 320;
+      o.connect(of).connect(og).connect(out); tyre.g.connect(out); low.g.connect(out); out.gain.value = 0; out.connect(pan).connect(this.cabin); o.start(); return { tyre, low, o, og, pan, out, who: null, d: 0 };
+    });
+    const near = traffic.list.map(v => { const x = v.x - ear.x, z = v.z - ear.z; return { v, x, z, d: Math.max(1.5, Math.hypot(x, z, v.y + 1 - ear.y) - v.length * .3) }; }).filter(a => a.d < 110).sort((a, b) => a.d - b.d).slice(0, 6);
+    for (const p of this.passing) if (!near.some(a => a.v === p.who)) { p.who = null; p.out.gain.setTargetAtTime(0, t, .06); }
+    for (const a of near) {
+      let p = this.passing.find(q => q.who === a.v); if (!p) { p = this.passing.find(q => !q.who); if (!p) continue; p.who = a.v; p.d = a.d; p.pull = 0; }
+      const v = a.v.v, big = a.v.heavy ? 1.9 : a.v.slow ? 1.35 : 1, set = (q, x, k = .05) => q.setTargetAtTime(x, t, k);
+      if (dt > 0) p.pull += (clamp((p.d - a.d) / dt, -110, 110) - p.pull) * Math.min(1, dt * 9); p.d = a.d; const bend = clamp(340 / (340 - p.pull), .75, 1.45), near1 = 1 / (1 + (a.d / 6) ** 1.5);
+      set(p.out.gain, near1 * (1 + covered * .5)); set(p.pan.pan, clamp((a.x * e[0] + a.z * e[2]) / (a.d + 2), -.85, .85));
+      set(p.tyre.g.gain, (v / 30) ** 1.6 * .5 * big); set(p.tyre.b.frequency, (500 + v * 17) * bend / Math.sqrt(big)); set(p.tyre.s.playbackRate, bend); set(p.low.g.gain, (v / 30) * .55 * big);
+      set(p.o.frequency, (a.v.heavy ? 38 + v * 1.1 : 52 + v * 2.2) * bend * (1 + .08 * clamp(a.v.acc, -1, 1))); set(p.og.gain, (a.v.heavy ? .24 : .1) * (.5 + .5 * clamp(a.v.acc, 0, 1)));
+    }
+    for (const h of traffic.honks.splice(0)) {
+      const d = Math.hypot(h.x - ear.x, h.z - ear.z); if (d > 120) continue; const g = c.createGain(), f = c.createBiquadFilter(), long = h.heavy ? .9 : .22 + Math.random() * .4; f.type = 'lowpass'; f.frequency.value = h.heavy ? 900 : 2600;
+      const loud = .16 / (1 + d / 14); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + .015); g.gain.setValueAtTime(loud, t + long); g.gain.linearRampToValueAtTime(0, t + long + .05);
+      for (const q of h.heavy ? [150, 188, 224] : [408 + (h.drift % 1) * 30, 508 + (h.drift % 1) * 38]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(f); o.start(t); o.stop(t + long + .08); } f.connect(g).connect(this.cabin);
+    }
+  }
+
   random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
 
   // Unburnt fuel popping in a hot exhaust. It needs heat from pulling hard, and then follows how hard the car is

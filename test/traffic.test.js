@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CARS, fit, STOCK } from '../src/cars.js';
+import { overlap, Traffic } from '../src/traffic.js';
+import { STEP, Vehicle } from '../src/vehicle.js';
+import { LANES, World } from '../src/world.js';
+
+const world = new World(), IDLE = { steer: 0, throttle: 0, brake: 0, handbrake: false }, random = (u = 7) => () => (u = u * 16807 % 2147483647) / 2147483647;
+const box = c => ({ x: c.x, z: c.z, yaw: c.yaw, hw: c.width / 2, hl: c.length / 2 });
+function setup(i = 2500, lane = LANES[1]) { const car = new Vehicle(fit(CARS[0], STOCK), world), traffic = new Traffic(world, random()); car.place(world.spawn(i, lane)); car.step(IDLE); return { car, traffic }; }
+function only(traffic, kind, lane, s, v) { let c; for (let k = 0; k < 4000 && c?.kind !== kind; k++) { traffic.list = []; c = traffic.add(1, lane, s, v); } assert.equal(c.kind, kind); return c; }
+const launch = (car, i, v) => { const d = world.dir[i]; car.vel.set(d.x * v, 0, d.z * v); for (const w of car.wheels) w.omega = v / car.spec.wheelRadius; };
+
+test('traffic flows without vehicles driving through each other', () => {
+  const { traffic, car } = setup(9000, 14.2); let speed = 0, n = 0; traffic.amount = 1.5;
+  for (let i = 0; i < 40 / STEP; i++) { traffic.step(STEP, car); if (i % 60) continue; const L = traffic.list;
+    for (const c of L) { speed += c.v; n++; } for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) if (Math.hypot(L[a].x - L[b].x, L[a].z - L[b].z) < 21) assert.ok(!overlap(box(L[a]), box(L[b])), `${L[a].kind} and ${L[b].kind} overlap`); }
+  assert.ok(speed / n > 20, `average ${speed / n} m/s`); assert.ok(traffic.list.length > 80);
+});
+test('traffic keeps right: each side drives its own way, inside the lanes', () => {
+  const { traffic, car } = setup(9000, 14.2); for (let i = 0; i < 10 / STEP; i++) traffic.step(STEP, car);
+  for (const c of traffic.list) { const q = world.road(c.x, c.z, {}); assert.ok(q.lat * c.side > 2 && q.lat * c.side < 11.8); assert.ok((-Math.sin(c.yaw) * q.dx - Math.cos(c.yaw) * q.dz) * c.side > .97); }
+});
+test('the amount setting works, down to an empty road', () => {
+  const count = amount => { const { traffic, car } = setup(9000, 14.2); traffic.amount = amount; for (let i = 0; i < 5 / STEP; i++) traffic.step(STEP, car); return traffic.list.length; };
+  const [none, some, many] = [0, .5, 1.5].map(count); assert.equal(none, 0); assert.ok(some > 20 && many > some * 1.5, `${some} ${many}`);
+});
+test('drivers brake for a stopped player instead of driving into them', () => {
+  const { car, traffic } = setup(); const c = only(traffic, 'sedan', 1, (2500 - 30) * traffic.gap, 30); traffic.amount = .001; let worst = 0;
+  for (let i = 0; i < 12 / STEP; i++) { car.step(IDLE); worst = Math.max(worst, traffic.step(STEP, car)); } assert.equal(worst, 0); assert.ok(c.v < 40);
+});
+for (const id of ['m4', 'svj']) test(`${id}: hitting a car shoves both and then it carries on in a lane`, () => {
+  const { car, traffic } = setup(); car.setSpec(fit(CARS.find(c => c.id === id), STOCK)); car.place(world.spawn(2500, LANES[1])); car.step(IDLE); traffic.amount = .001; const c = only(traffic, 'sedan', 1, 2500 * traffic.gap + 9, 25); launch(car, 2500, 42); let hit = 0;
+  for (let i = 0; i < 10 / STEP; i++) { car.step({ ...IDLE, throttle: .1 }); hit = Math.max(hit, traffic.step(STEP, car)); assert.ok(car.vel.length() < 60 && Number.isFinite(car.pos.x)); }
+  assert.ok(hit > 8, `impact ${hit}`); assert.ok(!c.loose, 'recovered'); assert.ok(car.up.y > .9);
+});
+test('a loaded semi hardly moves when hit', () => {
+  const { car, traffic } = setup(); traffic.amount = .001; const c = only(traffic, 'semi', 1, 2500 * traffic.gap + 18, 22); launch(car, 2500, 45); for (let i = 0; i < .6 / STEP; i++) { car.step(IDLE); traffic.step(STEP, car); }
+  assert.ok(c.v < 26 && c.v > 21, `semi at ${c.v}`); assert.ok(car.speed < 30, `player at ${car.speed}`);
+});
+test('a player sitting inside traffic after a reset can be given room', () => {
+  const { car, traffic } = setup(); traffic.amount = 2; for (let i = 0; i < 2 / STEP; i++) traffic.step(STEP, car); traffic.clear(car.pos.x, car.pos.z, 22); for (const c of traffic.list) assert.ok(Math.hypot(c.x - car.pos.x, c.z - car.pos.z) > 22);
+});

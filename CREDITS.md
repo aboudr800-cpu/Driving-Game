@@ -40,3 +40,10 @@ Packed by `tools/bake_trees.py` and `tools/build_kit.py` into `src/scenery/kit.b
 | Building fronts | Facade [001](https://ambientcg.com/view?id=Facade001), [006](https://ambientcg.com/view?id=Facade006), [018A](https://ambientcg.com/view?id=Facade018A), [019A](https://ambientcg.com/view?id=Facade019A), [020A](https://ambientcg.com/view?id=Facade020A), [021A](https://ambientcg.com/view?id=Facade021A), [023A](https://ambientcg.com/view?id=Facade023A), [025A](https://ambientcg.com/view?id=Facade025A), ambientCG |
 
 Lamp posts, guardrail posts, sign gantries, jet fans, tunnel mouths and bridge piers were modeled for this game in Blender.
+
+## Traffic
+
+The sedan, hatchback, SUV, pickup and van, and the cab, axles and wheels of the semi, are adapted from the vehicles in
+[gazebo_models](https://github.com/osrf/gazebo_models) by Nathan Koenig, Ian Chen and Open Robotics,
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They were recolored and repainted (the van was an ambulance, the
+semi's cab came from a fire truck), interiors were removed, and the trailer was made for this game. See `tools/build_traffic.py`.
