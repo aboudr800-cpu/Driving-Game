@@ -33,7 +33,7 @@ export function buildCity(scene, world, highway, kit, env) {
   }
 
   const facade = layers(pic('facade'), 1024, true), data = layers(pic('facade_m'), 512, false);
-  const mat = new T.MeshStandardMaterial({ envMap: env, envMapIntensity: .6, roughness: .8 });
+  const mat = new T.MeshStandardMaterial({ envMap: env, envMapIntensity: 1, roughness: .8 });
   mat.onBeforeCompile = s => {
     s.uniforms.facade = { value: facade }; s.uniforms.data = { value: data };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; attribute vec3 size; varying vec4 vLook; varying vec3 vWall; varying float vHigh;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -41,7 +41,7 @@ export function buildCity(scene, world, highway, kit, env) {
       vWall = vec3((side ? position.z * -normal.x : position.x * normal.z) * run, vHigh, abs(normal.y));`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray facade, data; varying vec4 vLook; varying vec3 vWall; varying float vHigh;\nconst float FL[8] = float[8](${FLOORS.map(f => f.toFixed(1)).join(',')});`)
       .replace('#include <map_fragment>', `float layer = floor(abs(vLook.x) - .5), tall = FL[int(layer)] * ${STOREY}; vec3 at = vec3(vWall.x / tall + .13, vWall.y / tall, layer); vec4 info = texture(data, at); bool roof = vWall.z > .5, bare = vLook.x < 0.;
-        vec3 c = texture(facade, at).rgb * 1.35; if (roof || bare) { c = vec3(.34, .34, .33); info = vec4(0., .95, 0., 1.); } diffuseColor.rgb *= c * vLook.yzw; if (!roof && !bare) diffuseColor.rgb *= mix(.5, 1., smoothstep(0., 9., vHigh));`)
+        vec3 c = texture(facade, at).rgb; if (roof || bare) { c = vec3(.34, .34, .33); info = vec4(0., .95, 0., 1.); } diffuseColor.rgb *= c * vLook.yzw; if (!roof && !bare) diffuseColor.rgb *= mix(.5, 1., smoothstep(0., 9., vHigh));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(info.g, .12, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = info.b * .7;');
   };
   const box = new T.BoxGeometry(1, 1, 1).translate(0, .5, 0), m = new T.Matrix4(), Q = new T.Quaternion(); let count = 0;
@@ -58,6 +58,6 @@ export function buildCity(scene, world, highway, kit, env) {
   const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 16; const P = [], N = [], U = [], I = [];
   for (const s of signs) { const w = s.wide ? 9 : 2, h = s.wide ? 5 : 8, cx = Math.cos(s.yaw), sx = Math.sin(s.yaw), b = P.length / 3; for (const [a, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(s.x + cx * a * w / 2, s.y + (v - .5) * h, s.z - sx * a * w / 2); N.push(sx, 0, cx); const u0 = s.wide ? s.k % 8 / 8 : s.k / 16, uw = s.wide ? 1 / 8 : 1 / 16, v0 = s.wide ? (s.k < 8 ? .25 : 0) : .5; U.push(u0 + (a + 1) / 2 * uw, v0 + v * (s.wide ? .25 : .5)); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I);
-  group.add(new T.Mesh(g, new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .22, roughness: .4, side: T.DoubleSide, envMap: env, envMapIntensity: .5 })));
+  group.add(new T.Mesh(g, new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .22, roughness: .4, side: T.DoubleSide, envMap: env, envMapIntensity: 1 })));
   scene.add(group); return { group, count, signs: signs.length };
 }

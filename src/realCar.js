@@ -60,7 +60,7 @@ function shaded(m, rough) {
     if (rough) s.uniforms.grain = { value: leather() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; varying vec3 vAt, vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = clamp(shade, 0., 1.); vAt = position; vFace = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vFace;${rough ? '\nuniform sampler2D grain; uniform mat3 normalMatrix;' : ''}`).replace('#include <aomap_fragment>',
-      '#include <aomap_fragment>\n{ float k = mix(.24, 1., vShade * sqrt(vShade)); reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
+      '#include <aomap_fragment>\n{ float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)); // edges can fall just outside the range reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
     if (rough) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 a = abs(vFace), d; vec2 g;
         if (a.x > a.y && a.x > a.z) { g = texture2D(grain, vAt.zy * 19.).xy * 2. - 1.; d = vec3(0., g.y, g.x); }
@@ -114,7 +114,7 @@ export class RealCar {
     if (d.role === 'cluster') {
       const c = this.canvas = document.createElement('canvas'); c.width = 1024; c.height = 400;
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
-      return new T.MeshBasicMaterial({ map: this.tex, toneMapped: false, side: T.DoubleSide });
+      return new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
     if (d.role === 'screen') return this.screen();
     const pic = (i, [x, y]) => { let t = this.model.textures[i]; if (x !== 1 || y !== 1) { t = t.clone(); t.repeat.set(x, y); } return t; };
@@ -138,7 +138,7 @@ export class RealCar {
     x.fillStyle = '#0b0e12'; x.fillRect(0, 0, 768, 256); x.textAlign = 'center'; x.font = '500 21px system-ui';
     apps.forEach(([n, col], i) => { const u = 69 + i * 126; x.fillStyle = col; x.beginPath(); x.roundRect(u - 42, 62, 84, 84, 20); x.fill(); x.fillStyle = '#fff'; x.font = '600 40px system-ui'; x.fillText(n[0], u, 118); x.font = '500 21px system-ui'; x.fillText(n, u, 182); });
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
-    return new T.MeshBasicMaterial({ map: this.screenTex, toneMapped: false, side: T.DoubleSide });
+    return new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide });
   }
 
   setPaint(hex) { // the stitching and piping follow the paint, as if ordered to match

@@ -110,7 +110,7 @@ export class CarModel {
     this.inside.add(box(tw * 2, .02, r2 - r1, trim, 0, ry - .025, (r1 + r2) / 2));
     const c = this.canvas = document.createElement('canvas'); c.width = 512; c.height = 192;
     this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace;
-    const cluster = mesh(new T.PlaneGeometry(.34, .1275), new T.MeshBasicMaterial({ map: this.tex, toneMapped: false }), false);
+    const cluster = mesh(new T.PlaneGeometry(.34, .1275), new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55) }), false);
     cluster.position.set(e[0], dashY + .065, ez - .66); cluster.rotation.x = -.18; cabin.add(cluster);
     cabin.add(box(.37, .15, .02, black, e[0], dashY + .06, ez - .69));
     this.steering = new T.Group(); this.steering.position.set(e[0], dashY - .135, ez - .44); this.steering.rotation.x = -.32;

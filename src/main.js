@@ -5,8 +5,9 @@ import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
 import { CONTROL_LIST, Input } from './input.js';
 import { Effects } from './effects.js';
-import { loadKit } from './highway.js';
+import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
+import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
 import { World } from './world.js';
@@ -14,7 +15,7 @@ import { World } from './world.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, brightness: 1, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -25,23 +26,23 @@ const paints = Object.fromEntries(CARS.map(c => [c.id, c.paints[Math.floor(Math.
 function fitted(id) { const base = CARS.find(c => c.id === id) ?? CARS[0]; return { ...fit(base, set.mods[base.id]), paint: paints[base.id] }; }
 
 const canvas = $('view');
-const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .62;
+const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
 const [kit] = await Promise.all([loadKit(), loadModels()]);
 const world = new World(), stage = buildScene(renderer, world, kit), { scene } = stage;
-const effects = new Effects(scene, world), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
+const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 let model, playing = false, muted = false;
 
-const QUALITY = { low: [.75, 1024, 0], medium: [1, 2048, 1], high: [1.5, 2048, 1], ultra: [2, 4096, 1] };
+const QUALITY = { low: [.75, 1024, 0, 0, 0], medium: [1, 2048, 1, 4, 1], high: [1.5, 2048, 1, 4, 2], ultra: [2, 4096, 1, 4, 3] }; // picture scale, shadow detail, tree shadows, edge smoothing, sides of the reflection retaken per frame
 function resize() {
-  const [ratio, shadow, trees] = QUALITY[set.quality] ?? QUALITY.high;
+  const [ratio, shadow, trees, smooth] = QUALITY[set.quality] ?? QUALITY.high;
   renderer.setPixelRatio(ratio < 1 ? ratio : Math.min(devicePixelRatio, ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  post.setSize(renderer.domElement.width, renderer.domElement.height, smooth);
   effects.scale.value = renderer.domElement.height;
   if (stage.sun.shadow.mapSize.x !== shadow) { stage.sun.shadow.mapSize.set(shadow, shadow); stage.sun.shadow.map?.dispose(); stage.sun.shadow.map = null; }
   stage.highway.setShadows(!!trees);
@@ -84,7 +85,7 @@ const FIELDS = [
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
-  ['General'], ['volume', 'Volume', 0, 1, .05], ['shake', 'Camera shake', 0, 2, .1],
+  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['shake', 'Camera shake', 0, 2, .1],
 ];
 function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
@@ -159,13 +160,17 @@ function frame(now) {
     $('pad').textContent = input.padName ? 'Controller ready. Press A or ✕ to drive.' : 'No controller found yet. Press any button on it, or use the keyboard.';
   }
   stage.follow(model.group.position, 1.2);
+  { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec; carShade.place.value.set(g.position.x, world.sample(g.position.x, g.position.z).h, g.position.z, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
+  stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4]);
+  effects.light.value = .75 - .6 * stage.covered; post.begin(); if (rig.fresh) post.fresh = true;
   // From the driver's seat, draw the world first and then the cabin over it: far hills and close buttons both stay crisp.
   if (playing && rig.name === 'cockpit') {
     draw(.5, 40000); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
   } else draw(.3, 40000);
+  post.finish(dt, set.brightness);
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
-window.ride = { car, input, rig, set, effects, renderer, stage, world, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { car, input, rig, set, effects, renderer, stage, post, world, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

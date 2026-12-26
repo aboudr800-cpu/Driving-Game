@@ -30,6 +30,18 @@ float lamplight(vec3 p, vec3 n) {
   return e;
 }`;
 
+// How much sky light the car blocks from the ground under and around it. This is what makes it sit on the road.
+export const carShade = { place: { value: new T.Vector4(0, -999, 0, 0) }, size: { value: new T.Vector4(1, 2.3, .8, 1.4) } }; // middle and heading; half width, half length, half track, half wheelbase
+const UNDER = `
+uniform vec4 carPlace, carSize; varying vec3 vWorldAt;
+float underCar() {
+  vec3 d = vWorldAt - carPlace.xyz; if (abs(d.y) > 2.) return 1.;
+  float s = sin(carPlace.w), c = cos(carPlace.w); vec2 p = abs(vec2(d.x * c - d.z * s, d.x * s + d.z * c));
+  vec2 q = p - carSize.xy + .25; float body = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .25; vec2 t = max(abs(p - carSize.zw) - vec2(.12, .1), 0.);
+  float open = mix(.07, 1., smoothstep(-.42, .75, body)); open *= mix(.3, 1., smoothstep(0., .3, length(t)));
+  return mix(open, 1., smoothstep(.1, 1.4, d.y));
+}`;
+
 const tex = (c, srgb = true) => { const t = c.isTexture ? c : new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
 
 export class Highway {
@@ -40,7 +52,7 @@ export class Highway {
   }
 
   materials(env) {
-    const std = o => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: .55, ...o }), pic = this.pic, u = v => ({ value: v });
+    const std = o => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: 1, ...o }), pic = this.pic, u = v => ({ value: v });
     // Hills: grass, forest floor, trees from above and rock, chosen by steepness, distance and what grows there.
     const landU = { grass: u(pic('grass')), floorT: u(pic('floor')), rock: u(pic('rock')), rockN: u(pic('rock_n', false)), canopy: u(pic('canopy')), street: u(pic('asphalt')) };
     const land = (key, extra) => patch(std({ roughness: 1, side: T.DoubleSide }), key, [
@@ -67,7 +79,7 @@ export class Highway {
     const ao = pic('asphalt'), an = pic('asphalt_n', false);
     const paint = `
       float across = vRoad.x, along = vRoad.y, side = abs(across), fx = fwidth(across) + .003, blur = smoothstep(30., 200., length(vViewPosition));
-      vec3 base = texture2D(asphaltT, vec2(across, along) / 6.).rgb; base = mix(base, texture2D(asphaltT, vec2(along, across) / 48.).rgb, .35 + .4 * blur) * vec3(.37, .355, .335);
+      vec3 base = texture2D(asphaltT, vec2(across, along) / 6.).rgb; base = mix(base, texture2D(asphaltT, vec2(along, across) / 48.).rgb, .35 + .4 * blur) * vec3(.368, .352, .328);
       float lane = min(min(abs(side - ${LANES[0]}), abs(side - ${LANES[1]})), abs(side - ${LANES[2]})); base *= 1. - .13 * smoothstep(.45, .1, abs(lane - .82)) + .05 * smoothstep(.3, 0., lane);
       float worn = texture2D(asphaltT, vec2(across, along) / 3.).g, dash = step(fract(along / 24.), .3334);
       #define LINE(at, w) clamp((w * .5 - abs(side - at)) / fx + .5, 0., 1.) * min(1., w / fx)
@@ -75,12 +87,13 @@ export class Highway {
       white *= step(.5, vRoad.z);
       base = mix(base, vec3(.72, .72, .69), white * .92); diffuseColor.rgb *= base;`;
     this.road = patch(std({ roughness: .86, normalMap: an, normalScale: new T.Vector2(.55, .55), side: T.DoubleSide }), 'road', [
-      ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore;'],
-      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT;${LAMPLIGHT}`], ['f', 'map_fragment', paint],
+      ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT;${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
       ['f', 'roughnessmap_fragment', 'float roughnessFactor = roughness - white * .25;'],
       ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + vec3(.7, .8, 1.) * vBore.y);
-        reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + vec3(.5) * vBore.y * .1; }`],
-    ], { asphaltT: u(ao) });
+        reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + vec3(.5) * vBore.y * .1; }
+        { float o = underCar(); reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o; }`],
+    ], { asphaltT: u(ao), carPlace: carShade.place, carSize: carShade.size });
 
     // Tunnel lining: tiled lower walls, bare concrete above.
     this.lining = patch(std({ side: T.DoubleSide, roughness: .6 }), 'lining', [
@@ -108,7 +121,7 @@ export class Highway {
     this.tunnelMats = Object.fromEntries(Object.entries(this.kitMats).map(([k, m]) => { const c = m.clone(); c.envMapIntensity = .12; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return [k, c]; }));
 
     // Trees: photographed slices. Light wraps around the whole crown instead of catching the flat cards.
-    const leafy = (map, far) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .5, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : 'tree', [
+    const leafy = (map, far) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : 'tree', [
       ...(far ? [['v', 'begin_vertex', '@\n{ vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vec2 d = normalize(cameraPosition.xz - c.xz); mat3 im = mat3(instanceMatrix); float s2 = dot(im[0], im[0]); transformed.xz = (transpose(im) * vec3(d.y, 0., -d.x)).xz * position.x / sqrt(s2); }']] : []),
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'],
       ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
@@ -299,7 +312,7 @@ export class Highway {
   // Green overhead signs, tunnel name plates and distance posts.
   signs(group, c, a0) {
     const w = this.world, board = (draw, wide, tall, i, lat, up, turn, wx = 1024) => {
-      const cv = canvas(wx, Math.round(wx * tall / wide), draw), t = tex(cv), m = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .12, roughness: .45 }), g = new T.PlaneGeometry(wide, tall), mesh = new T.Mesh(g, m); m.envMapIntensity = .3; mesh.applyMatrix4(this.stand(i, lat, up, { turn })); mesh.receiveShadow = true; group.add(mesh); group.userData.own.push(g, t, m);
+      const cv = canvas(wx, Math.round(wx * tall / wide), draw), t = tex(cv), m = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .12, roughness: .45 }), g = new T.PlaneGeometry(wide, tall), mesh = new T.Mesh(g, m); mesh.applyMatrix4(this.stand(i, lat, up, { turn })); mesh.receiveShadow = true; group.add(mesh); group.userData.own.push(g, t, m);
       const back = new T.Mesh(g, this.steel); back.matrixAutoUpdate = false; back.matrix.copy(mesh.matrix).multiply(new T.Matrix4().makeRotationY(Math.PI)).multiply(new T.Matrix4().makeTranslation(0, 0, .03)); back.castShadow = true; group.add(back); };
     const F = (x, size, weight = 600) => { x.font = `${weight} ${size}px "Yu Gothic UI","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP","IPAGothic",system-ui,sans-serif`; };
     const green = lines => (x, W, H) => { x.fillStyle = '#0a6b43'; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.roundRect(13, 13, W - 26, H - 26, 26); x.stroke(); x.fillStyle = '#fff'; x.textAlign = 'left'; const row = (H - 50) / lines.length; lines.forEach(([jp, en, km], k) => { const y = 25 + row * k; F(x, row * .5, 700); x.fillText(jp, 60, y + row * .52); F(x, row * .25); x.fillText(en, 62, y + row * .84); if (km) { x.textAlign = 'right'; F(x, row * .52, 700); x.fillText(km, W - 60, y + row * .62); x.textAlign = 'left'; } }); };
@@ -323,7 +336,7 @@ export class Highway {
     for (const r of rows) for (let k = 0; k <= ring; k++) { const a = k / ring * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, along = (x - p.x) * d.x + (z - p.z) * d.z; P.push(x - o.x, p.y - .012, z - o.z); N.push(0, 1, 0); U.push((x - o.x) / 6, (z - o.z) / 6); R.push(40 + (x - p.x) * -d.z + (z - p.z) * d.x + 100, along, 0); B.push(0, 0); }
     for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < ring; k++) { const a = r * (ring + 1) + k, b = a + ring + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
     this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], uv: [U, 2], road: [R, 3], bore: [B, 2] }, I), this.road);
-    const lines = [], white = new T.MeshStandardMaterial({ color: 0xc9c9c2, roughness: .7, envMap: this.concrete.envMap, envMapIntensity: .55 }), bar = (lat, along, wide, long) => { const x = p.x - d.z * lat + d.x * along, z = p.z + d.x * lat + d.z * along; lines.push(new T.Matrix4().makeRotationY(Math.atan2(-d.x, -d.z)).setPosition(x - o.x, p.y + .004, z - o.z).multiply(new T.Matrix4().makeScale(wide, 1, long))); };
+    const lines = [], white = new T.MeshStandardMaterial({ color: 0xc9c9c2, roughness: .7, envMap: this.concrete.envMap, envMapIntensity: 1 }), bar = (lat, along, wide, long) => { const x = p.x - d.z * lat + d.x * along, z = p.z + d.x * lat + d.z * along; lines.push(new T.Matrix4().makeRotationY(Math.atan2(-d.x, -d.z)).setPosition(x - o.x, p.y + .004, z - o.z).multiply(new T.Matrix4().makeScale(wide, 1, long))); };
     for (let k = -9; k <= 9; k++) bar(58, k * 3.4, .12, 5.6); bar(60.8, 0, .12, 0); bar(60.8, 0, .12, 61.3);
     const flat = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), white, lines.length); lines.forEach((m, k) => flat.setMatrixAt(k, m)); flat.receiveShadow = true; group.add(flat);
     // Guardrail around it, open where it meets the road.
