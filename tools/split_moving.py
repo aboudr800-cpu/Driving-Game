@@ -1,0 +1,72 @@
+"""Cuts the wipers and the mirror glass out of a finished car model so the game can move and light them on their own,
+and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj> <model.bin>
+Needs numpy and scipy."""
+import gzip, json, struct, sys, numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+car, path = sys.argv[1:]; raw = gzip.open(path).read(); n = struct.unpack('<I', raw[:4])[0]; head = json.loads(raw[4:4 + n]); data = bytearray(raw[4 + n:])
+if 'wipers' in head: sys.exit('already split')
+SPEC = {
+    'm4': dict(metal=['Coloured_Material_004'], box=[(-.75, .86, -1.02), (.8, 1.02, -.70)], glass='glasswindshiled', second=lambda a, b: a[0] > -.2 and a[1] < .925 or a[0] > .15 and not .20 < a[0] < .24,
+               skip=lambda a, b: abs(a[0] + b[0]) > 1.1 and b[2] < -.92, sweep=[1.5, 1.4], pivots=[(-.517, .896, -.925), (-.09, .903, -.965)]),
+    'svj': dict(metal=['CSR2_Coloured', 'CSR2_Coloured_0', 'SVJLOGO_8'], box=[(-.7, .66, -1.63), (.8, .80, -1.24)], glass='GLASS2', second=lambda a, b: a[0] > .15 or a[0] > -.24 and a[1] < .70, skip=lambda a, b: False, sweep=[1.36, 1.5], pivots=None),
+}[car]
+def put(a): at = len(data); data.extend(a.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
+def verts(p): return np.frombuffer(bytes(data[p['pos']:p['pos'] + p['verts'] * 8]), '<u2').reshape(-1, 4)
+def place(p): return verts(p)[:, :3] / 65535 * np.array(p['size']) + p['lo']
+def index(p): return np.frombuffer(bytes(data[p['idx']:p['idx'] + p['tris'] * (12 if p['wide'] else 6)]), '<u4' if p['wide'] else '<u2').reshape(-1, 3).astype(np.int64)
+def pieces(v, t):  # separate lumps of a mesh
+    _, w = np.unique(np.round(v * 2000).astype(int), axis=0, return_inverse=True); q = w.ravel()[t]; k = q.max() + 1; e = np.concatenate([q[:, :2], q[:, 1:]])
+    l = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (k, k)), False)[1][q[:, 0]]; return [np.where(l == i)[0] for i in np.unique(l)]
+def facing(v, t): P = v[t]; c = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); a = np.linalg.norm(c, axis=1); return c / (a[:, None] + 1e-15), a / 2
+new = []
+def take(p, k, group, mat=None):  # moves triangles into a part of their own
+    t = index(p); used, inv = np.unique(t[k], return_inverse=True); q = dict(group=group, mat=mat or p['mat'], lo=p['lo'], size=p['size'], verts=len(used), tris=len(k), wide=False)
+    q['pos'] = put(verts(p)[used]); q['nor'] = put(np.frombuffer(bytes(data[p['nor']:p['nor'] + p['verts'] * 4]), 'i1').reshape(-1, 4)[used])
+    if 'uv' in p: q['uv'] = put(np.frombuffer(bytes(data[p['uv']:p['uv'] + p['verts'] * 8]), '<f4').reshape(-1, 2)[used])
+    q['idx'] = put(inv.reshape(-1, 3).astype('<u2')); new.append(q)
+def drop(p, k): t = np.delete(index(p), k, 0); a = t.astype('<u4' if p['wide'] else '<u2').tobytes(); data[p['idx']:p['idx'] + len(a)] = a; p['tris'] = len(t)
+
+body = [p for p in head['parts'] if p['group'] == 'body']
+# The windscreen, as a gentle curve over x and the distance s up the slope.
+for p in body:
+    if p['mat'] != SPEC['glass']: continue
+    v, t = place(p), index(p)
+    for q in pieces(v, t):
+        P = v[t[q]].reshape(-1, 3); a, b = P.min(0), P.max(0)
+        if b[0] - a[0] > 1.2 and a[2] < -.7:
+            T = np.array([0, b[1] - a[1], b[2] - a[2]]); T /= np.linalg.norm(T); N = np.array([0, T[2], -T[1]]); terms = lambda x, s: np.stack([x * 0 + 1, x * x, s, s * s, x * x * s, x ** 4], -1)
+            C = np.linalg.lstsq(terms(P[:, 0], P @ T), P @ N, rcond=None)[0]; s = P @ T; head['screen'] = dict(up=[float(T[1]), float(T[2])], curve=[float(c) for c in C], s=[float(s.min()), float(s.max())])
+# Wipers.
+got = [[], []]
+for p in body:
+    if p['mat'] not in SPEC['metal']: continue
+    v, t = place(p), index(p); sets = [[], []]
+    for q in pieces(v, t):
+        P = v[t[q]].reshape(-1, 3); a, b = P.min(0), P.max(0)
+        if (a > SPEC['box'][0]).all() and (b < SPEC['box'][1]).all() and not SPEC['skip'](a, b): i = int(SPEC['second'](a, b)); sets[i].append(q); got[i].append(P)
+    for i in (0, 1):
+        if sets[i]: take(p, np.concatenate(sets[i]), f'wiper{i}')
+    k = np.concatenate([np.array([], int)] + sets[0] + sets[1])
+    if len(k): drop(p, k)
+head['wipers'] = []
+for i in (0, 1):
+    P = np.concatenate(got[i]); x, s = P[:, 0], P @ T; base = P[x < x.min() + .045]; pivot = np.array(SPEC['pivots'][i]) if SPEC['pivots'] else (base.min(0) + base.max(0)) / 2; pv = np.array([pivot[0], pivot @ T])
+    blade = max((q for q in got[i]), key=lambda q: np.ptp(q[:, 0]) * (q[:, 0].max() > x.max() - .06)); B = np.stack([blade[:, 0], blade @ T], 1); m = B.mean(0); d = np.linalg.svd(B - m, full_matrices=False)[2][0]; d *= np.sign(d[0])
+    along = (B - m) @ d; m = m + d * (along.min() + along.max()) / 2; miss = float(d[0] * (m - pv)[1] - d[1] * (m - pv)[0]); r = np.hypot(*(B - pv).T); rise = (P @ N - terms(x, s) @ C); low = float(rise[(P[:, 0] > blade[:, 0].min()) & (x > x.min() + .15)].min())
+    head['wipers'].append(dict(pivot=[float(q) for q in pv], angle=float(np.arctan2(d[1], d[0])), miss=miss, reach=[float(r.min()), float(r.max())], low=low, sweep=SPEC['sweep'][i])); print('wiper', i, head['wipers'][-1])
+# Mirror glass: left, middle, right.
+for p in body:
+    v, t = place(p), index(p)
+    if car == 'svj' and p['mat'] == 'Mirror':
+        for q in pieces(v, t): x = v[t[q]][..., 0].mean(); take(p, q, 'mirror' + ('0' if x < -.5 else '2' if x > .5 else '1'), 'Mirror')
+        p['tris'] = 0
+    if car == 'm4' and p['mat'] == 'Coloured_Material_004':
+        c = v[t].mean(1); u, a = facing(v, t); gone = []
+        for i, (lo, hi) in enumerate([((-1.1, .9, -.45), (-.8, 1.1, -.3)), ((-.13, 1.15, -.295), (.13, 1.225, -.25)), ((.8, .9, -.45), (1.1, 1.1, -.3))]):
+            k = np.where(((c > lo) & (c < hi)).all(1) & (np.abs(u[:, 2]) > .8 if i == 1 else u[:, 2] > .8))[0]; best = max((k[q] for q in pieces(v, t[k])), key=lambda q: a[q].sum() + (c[q, 2].mean() * .1 if i == 1 else 0))
+            take(p, best, f'mirror{i}', 'Mirror'); gone.append(best)
+        drop(p, np.concatenate(gone)); head['mats']['Mirror'] = dict(color=[.8, .8, .8], metal=1, rough=0)
+head['mats']['Mirror']['role'] = 'mirror'; head['parts'] = [p for p in head['parts'] if p['tris']] + new
+h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); open(path, 'wb').write(gzip.compress(struct.pack('<I', len(h)) + h + bytes(data), 9, mtime=0))
