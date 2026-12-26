@@ -71,6 +71,9 @@ export const DEFAULT_MODS = {
 };
 
 // Returns the car's handling data with its chosen parts fitted.
+// The parts chosen for each car, with the usual ones for any car or part that a saved list lacks.
+export const withDefaults = saved => Object.fromEntries(CARS.map(({ id }) => [id, { ...DEFAULT_MODS[id], ...saved?.[id] }]));
+
 export function fit(base, mods) {
   const s = { ...base, sound: { ...base.sound, loud: 1, pops: .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
   s.torque *= base.tuning[mods.engine] ?? 1;

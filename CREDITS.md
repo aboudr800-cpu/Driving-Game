@@ -26,7 +26,7 @@ recording are estimated from the nearest one.
 | Lamborghini SVJ | Two recordings of one run, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
 | Lamborghini SVJ, idle and below 2,500 rpm | Two more recordings supplied by the project owner, one at idle and one revving at a standstill; built by `tools/build_svj_idle.py` | | not stated |
 | Exhaust pops, M4 and Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Exhaust bangs, SVJ (`svj-*.wav`) | The bangs off the rev limiter in the revving recording above, over a synthesised low thump; built by `tools/build_backfires.py` | the player's own upload | not checked |
+| Exhaust bangs, SVJ (`svj-*.wav`) | Pieces of the revving recording above, as they are; built by `tools/build_backfires.py` | the player's own upload | not checked |
 | Low boom under the pops (`boom-*.wav`) | synthesised by `tools/build_backfires.py` | this project | |
 | McLaren 765LT | Two recordings, inside and outside the car, supplied by the project owner; built by `tools/build_765lt_sound.py`, which leaves the wind out | | not stated |
 | Jeep Trackhawk | Two recordings, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |

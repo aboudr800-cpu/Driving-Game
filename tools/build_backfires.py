@@ -1,38 +1,26 @@
-"""Builds the Lamborghini's backfires (pops/svj-NN.wav) and, if missing, a low boom for the other cars (pops/boom-N.wav).
+"""Builds the Lamborghini's backfires (pops/svj-NN.wav, pops/svj.json) and, if missing, a low boom for the other cars (pops/boom-N.wav).
 Usage: build_backfires.py revs.wav out_dir   (the recording of an SVJ banging off its limiter listed in CREDITS.md)
 
-Each backfire is one or two of the cracks in the recording with the engine's own note taken out, as loud as the rest put together.
-Under it sits what a phone cannot record: the blast wave from one to three cylinders, ringing in a short straight pipe."""
-import sys, wave, numpy as np, soundfile as sf
-from scipy.signal import butter, sosfilt, stft, istft
-from scipy.ndimage import median_filter
+The backfires are whole pieces of the recording, left as they are: a bang there is no short crack but a roar that starts at once,
+holds for up to a quarter of a second and gurgles away. Only the ends are faded, and the pieces are evened out in loudness."""
+import json, sys, wave, numpy as np, soundfile as sf
+from math import gcd
 from pathlib import Path
+from scipy.signal import resample_poly
 SR = 44100; rng = np.random.default_rng(12)
-def load(f):
-    x, r = sf.read(f, always_2d=True); x = x.mean(1); return np.interp(np.arange(0, len(x), r / SR), np.arange(len(x)), x)
-def cracks(x):  # tones stay level over time and cracks stand upright across the pitches, which tells the two apart
-    F, t, Z = stft(x, SR, nperseg=1024, noverlap=896); m = np.abs(Z); tone, hit = median_filter(m, (1, 41)), median_filter(m, (31, 1)); return istft(Z * np.where(hit > tone, hit ** 2 / (hit ** 2 + tone ** 2 + 1e-12), 0), SR, nperseg=1024, noverlap=896)[1]
-AT = [(4.600, .05), (5.395, .04), (6.215, .06), (6.125, .06), (8.815, .05), (8.500, .055), (8.550, .06), (6.900, .075), (8.940, .08), (9.200, .08), (7.545, .125), (9.665, .14)]  # start and length in seconds, small to big
-def lift(x, at, long):
-    y = x[int(at * SR):int((at + long) * SR)].copy(); e = np.abs(y); i = max(0, np.argmax(e > .3 * e.max()) - 30); y = y[i:]; t = np.arange(len(y)) / SR; y *= np.minimum(1, t / .0004) * np.minimum(1, (t[-1] - t) / (.45 * long)) ** 1.3; return y / np.abs(y).max()
-hits = cracks(load(sys.argv[1])); real = [lift(hits, *a) for a in AT]
-spec = np.mean([np.abs(np.fft.rfft(r, 4096)) / np.linalg.norm(r) for r in real], 0); spec = np.convolve(spec, np.ones(41) / 41, 'same'); spec /= spec.max()
-def gas(n): return np.fft.irfft(np.fft.rfft(rng.standard_normal(n)) * np.interp(np.fft.rfftfreq(n), np.linspace(0, .5, len(spec)), .12 + spec), n)
-def low(x, f, k=2): return sosfilt(butter(k, f, 'low', fs=SR, output='sos'), x)
-def bang(big, layer):
-    n = int((.3 + .22 * big) * SR); t = np.arange(n) / SR; x = np.zeros(n)
-    for k, d in enumerate(np.cumsum([0] + [rng.uniform(.004, .015) for _ in range(rng.integers(0, 3))])):  # Friedlander blast waves
-        s = np.maximum(t - d, 0); w = rng.uniform(.0008, .0016) * (1 + 1.2 * big); x += (t >= d) * (1 - s / w) * np.exp(-s / w) * (.75 ** k)
-    D = int(SR * 2 * rng.uniform(.62, .8) / 480); y = x.copy()  # hot gas: sound runs at about 480 m/s in the pipe
-    for k in range(1, 9): y[k * D:] += (-.62) ** k * low(x, 5200 / k, 1)[:n - k * D] * 1.1
-    y /= np.abs(y).max(); g = gas(n); g /= np.abs(g).max()
-    y += 1.1 * g * np.exp(-t / (.009 + .012 * big)) + .6 * low(g, 3000) * np.exp(-t / (.035 + .03 * big))
-    f = 72 + 70 * np.exp(-t / .03); y += (.2 + .24 * big) * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (.035 + .035 * big)) * np.minimum(1, t / .002)
-    y *= .5 / np.abs(y).max(); r = layer[:n]; y[:len(r)] += 1.1 * r; y /= np.abs(y).max(); y = np.tanh(y * (1.5 + .9 * big))
-    for ms, a in ((23, .16), (41, .11), (67, .08), (96, .05)): i = int(ms * rng.uniform(.9, 1.1) * SR / 1000); y[i:] += a * low(y, 1800)[:n - i]  # ground and body
-    y *= np.minimum(1, (t[-1] - t) / .06); return sosfilt(butter(2, 38, 'high', fs=SR, output='sos'), y)
-def save(name, y): y = y / np.abs(y).max() * .97; w = wave.open(f'{sys.argv[2]}/{name}.wav', 'w'); w.setparams((1, 2, SR, 0, 'NONE', '')); w.writeframes((y * 32767).astype('<i2').tobytes()); w.close()
-for i in range(12): save(f'svj-{i:02}', bang(i / 11, real[i % len(real)]))  # small to big
+# Start, end of the bang itself, end of its tail, in seconds; small to big. The next bang may cut in once the first is over.
+AT = [(5.372, 5.400, 5.500), (4.574, 4.600, 4.640), (6.108, 6.145, 6.195), (6.196, 6.240, 6.420), (6.888, 6.925, 6.955), (8.475, 8.560, 8.615), (8.028, 8.120, 8.230), (8.795, 8.895, 8.915),
+      (9.175, 9.215, 9.245), (4.646, 4.730, 5.020), (6.942, 7.060, 7.260), (7.783, 7.880, 8.020), (6.006, 6.070, 6.105), (8.236, 8.340, 8.470), (8.915, 9.065, 9.170), (4.326, 4.500, 4.570),
+      (9.412, 9.580, 9.640), (7.280, 7.440, 7.525), (6.593, 6.750, 6.880), (9.645, 9.860, 10.100), (5.508, 5.880, 5.995)]
+def save(name, y): w = wave.open(f'{sys.argv[2]}/{name}.wav', 'w'); w.setparams((1, 2, SR, 0, 'NONE', '')); w.writeframes((np.clip(y, -1, 1) * 32767).astype('<i2').tobytes()); w.close()
+x, r = sf.read(sys.argv[1], always_2d=True); g = gcd(SR, r); x = resample_poly(x.mean(1), SR // g, r // g)
+for f in Path(sys.argv[2]).glob('svj-*.wav'): f.unlink()
+long = []
+for i, (a, b, c) in enumerate(AT):
+    p = x[int((a - .012) * SR):int((a + .03) * SR)]; e = np.abs(p); a = a - .012 + max(0, np.argmax(e > .45 * e.max()) - 40) / SR  # to the very start of the bang
+    y = x[int(a * SR):int(c * SR)].copy(); t = np.arange(len(y)) / SR; end = t[-1] - t; y *= np.minimum(1, t / .0007) * np.minimum(1, end / min(.09, .5 * (c - b) + .015)) ** 1.5
+    y *= .30 / np.sqrt((y[:int((b - a) * SR)] ** 2).mean()); save(f'svj-{i:02}', y); long.append(round(b - a, 3)); print(i, round(c - a, 2), 'peak', round(np.abs(y).max(), 2))
+Path(sys.argv[2], 'svj.json').write_text(json.dumps(long) + '\n')
 for i in range(3):
-    n = int(.36 * SR); t = np.arange(n) / SR; f = 62 + 75 * np.exp(-t / .028); y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / .06) + .5 * low(rng.standard_normal(n), 420) * 6 * np.exp(-t / .04)
-    Path(sys.argv[2], f'boom-{i}.wav').exists() or save(f'boom-{i}', np.tanh(1.8 * y * np.minimum(1, t / .0015)) * np.minimum(1, (t[-1] - t) / .06))
+    n = int(.36 * SR); t = np.arange(n) / SR; f = 62 + 75 * np.exp(-t / .028); v = rng.standard_normal(n); hum = np.convolve(v, np.hanning(180) / 90, 'same'); y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / .06) + hum * 3 * np.exp(-t / .04)
+    Path(sys.argv[2], f'boom-{i}.wav').exists() or save(f'boom-{i}', .97 * np.tanh(1.8 * y * np.minimum(1, t / .0015)) * np.minimum(1, (t[-1] - t) / .06))

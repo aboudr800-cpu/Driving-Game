@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { CameraRig } from './camera.js';
-import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS } from './cars.js';
+import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS, withDefaults } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
 import { CONTROL_LIST, Input } from './input.js';
@@ -30,6 +30,7 @@ const DEFAULTS = {
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
+set.mods = withDefaults(set.mods); // settings saved before a car was added know nothing of its parts
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch { /* same */ } };
 
 // Each car starts in a random colour from its own list.

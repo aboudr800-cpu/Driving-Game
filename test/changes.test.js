@@ -87,3 +87,6 @@ test('both pedals down is a burnout: the car stays put, the rear tyres spin and 
 
 test('every car has its model, sound, outline and lamps', async () => { const { existsSync, readFileSync } = await import('node:fs'), { SPOTS } = await import('../src/shapes.js'); for (const { id } of CARS) { assert.ok(existsSync(new URL(`../src/models/${id}.bin`, import.meta.url)), id); assert.ok(hull(id).length > 6 && SPOTS[id].tips.length); }
   for (const id of ['svj', 'trackhawk', 'mclaren']) { const j = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))); for (const v of ['inside', 'outside']) for (const off of [false, true]) { const l = j[v].loops.filter(l => l.off === off); assert.ok(l.length > 5 && l.every((x, i) => !i || x.rpm > l[i - 1].rpm), `${id} ${v}`); } } });
+
+test('settings saved before a car or part was added still work for it', async () => { const { DEFAULT_MODS, withDefaults } = await import('../src/cars.js'), old = { m4: { ...DEFAULT_MODS.m4, engine: 2 }, svj: { exhaust: true } }, now = withDefaults(old);
+  for (const c of CARS) assert.ok(mod(c, now[c.id]).mass > 0, c.id); assert.equal(now.m4.engine, 2); assert.equal(withDefaults(undefined).mclaren.engine, 0); });

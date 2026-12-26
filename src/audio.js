@@ -5,6 +5,7 @@
 import { overrun } from './overrun.js';
 import SVJ from './engines/svj.json';
 import TRACKHAWK from './engines/trackhawk.json';
+import ROARS from './pops/svj.json'; // how long each bang holds before its tail
 import MCLAREN from './engines/mclaren.json';
 import { buildLoop, RATE } from './engineLoops.js';
 
@@ -25,6 +26,7 @@ function samples(uri) {
 function readWav(ctx, uri) { const { data, rate } = samples(uri), buf = ctx.createBuffer(1, data.length, rate); buf.copyToChannel(data, 0); return buf; }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ROAR = 2.8; // the same for the Lamborghini's, which last longer
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
 const MEASURED = { svj: SVJ, trackhawk: TRACKHAWK, mclaren: MCLAREN }, built = {};
@@ -221,13 +223,25 @@ class Engine {
 
   random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
 
+  // One backfire of the Lamborghini: a whole piece of the recording as it is. A single exhaust makes one sound at a time, so a bang
+  // plays out before the next, which then cuts off its tail. The engine is in the recording too, so the car's own steps back meanwhile.
+  roar(at, level) {
+    const c = this.ctx, set = this.sound.pops.svj, when = Math.max(at, c.currentTime); if (when < (this.busy ?? 0)) return;
+    let i = Math.round(clamp(level + (this.random() - .5) * .34) * (set.length - 1)); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
+    const s = c.createBufferSource(), g = c.createGain(), long = ROARS[i], loud = ROAR * (.3 + .7 * level); s.buffer = set[i]; s.playbackRate.value = .97 + this.random() * .06; g.gain.value = loud; s.connect(g).connect(this.pipes); s.start(when);
+    this.tail?.gain.setTargetAtTime(0, when, .006); this.tail = g; this.busy = when + long + .012;
+    if (this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.cancelScheduledValues(when); d.setTargetAtTime(1 - .7 * Math.min(1, level + .2), when, .004); d.setTargetAtTime(1, when + long, .07); }
+    this.flame(level, long);
+  }
+  flame(level, long = 0) { if (level > .34 && this.car?.bangs && this.car.bangs.length < 4) this.car.bangs.push({ loud: clamp((level - .2) * 1.2), long }); } // the loud ones throw a flame
+
   // One recorded backfire, pitched for the car's pipes.
   pop(at, level) {
-    if (level > .34 && this.car?.bangs && this.car.bangs.length < 4) this.car.bangs.push(clamp((level - .2) * 1.2)); // the loud ones throw a flame
-    const { pops } = this.sound, c = this.ctx, id = this.spec.id, own = id === 'svj', set = own ? pops.svj : pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * (own ? 14000 : 10000); f.connect(this.pipes); // quiet pops are duller
+    if (this.spec.id === 'svj') return this.roar(at, level); this.flame(level);
+    const { pops } = this.sound, c = this.ctx, id = this.spec.id, set = pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * 10000; f.connect(this.pipes); // quiet pops are duller
     const play = (buffer, rate, loud) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.playbackRate.value = rate * (.92 + this.random() * .16); g.gain.value = loud; s.connect(g).connect(f); s.start(when); };
     if (level > .4 && this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.setTargetAtTime(1 - .72 * Math.min(1, level), when, .003); d.setTargetAtTime(1, when + .1, .08); } // everything else makes way for an instant, as ears do
-    let i = own ? Math.round(clamp(level * 1.05 + (this.random() - .5) * .3) * (set.length - 1)) : Math.floor(this.random() * set.length); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
-    play(set[i], own ? 1 : id === 'trackhawk' ? .74 : id === 'mclaren' ? 1.08 : .9, BANG * level ** .9 * (own ? 1 : 1.05)); if (!own && level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], id === 'trackhawk' ? .85 : 1.1, BANG * .5 * (level - .2));
+    let i = Math.floor(this.random() * set.length); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
+    play(set[i], id === 'trackhawk' ? .74 : id === 'mclaren' ? 1.08 : .9, BANG * level ** .9 * 1.05); if (level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], id === 'trackhawk' ? .85 : 1.1, BANG * .5 * (level - .2));
   }
 }
