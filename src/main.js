@@ -12,6 +12,8 @@ import { prepare, Sound } from './audio.js';
 import { Traffic } from './traffic.js';
 import { loadTraffic, TrafficModel } from './trafficModel.js';
 import { clock, Weather, WEATHERS } from './weather.js';
+import { Dash } from './dash.js';
+import { Music, Tube } from './music.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
 import { World } from './world.js';
 
@@ -40,6 +42,7 @@ const car = new Vehicle(fitted(set.car), world, set);
 const weather = new Weather(); weather.hour = set.hour; weather.minutes = +set.minutes; weather.choose(set.weather, true);
 const traffic = new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic;
 car.manual = set.manual; rig.view = set.view % 3 || 0;
+const music = new Music(new Tube()), dash = new Dash(music);
 let model, playing = false, muted = false;
 
 const QUALITY = { low: [.75, 1024, 0, 0, 0], medium: [1, 2048, 1, 4, 1], high: [1.5, 2048, 1, 4, 2], ultra: [2, 4096, 1, 4, 3] }; // picture scale, shadow detail, tree shadows, edge smoothing, sides of the reflection retaken per frame
@@ -58,7 +61,7 @@ function setCar(id) {
   const spec = fitted(id), here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { scene.remove(model.group); model.dispose(); }
-  car.setSpec(spec); car.place(here); model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); scene.add(model.group);
+  car.setSpec(spec); car.place(here); model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); scene.add(model.group); dash.fit(model);
   sound.setCar(spec); prepare(spec.id); set.car = spec.id; save(); rig.fresh = true;
   document.querySelectorAll('#cars button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === spec.id));
   drawGarage();
@@ -118,17 +121,39 @@ let tipTimer;
 function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
 function play(on) {
   playing = on; $('menu').hidden = on; $('hud').hidden = !on;
-  if (on) { sound.start(car.spec, set.volume); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : 'W A S D to drive, Space for handbrake, Esc for menu', 5000); }
-  else { set.hour = Math.round(weather.hour * 4) / 4 % 24; save(); drawSettings(); sound.pause(); $('drive').textContent = 'Keep driving'; $('drive').focus(); }
+  if (on) { sound.start(car.spec, set.volume); music.connect(sound); music.hold(false); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : 'W A S D to drive, Space for handbrake, Esc for menu', 5000); }
+  else { music.hold(true); canvas.style.cursor = ''; set.hour = Math.round(weather.hour * 4) / 4 % 24; save(); drawSettings(); sound.pause(); $('drive').textContent = 'Keep driving'; $('drive').focus(); }
 }
 $('drive').onclick = () => play(true);
-input.onBlur = () => { if (playing) play(false); };
+input.onBlur = () => { // a click on the video takes the keyboard away for a moment; take it back instead of pausing
+  if (playing) setTimeout(() => { if (document.activeElement?.id === 'tube') setTimeout(() => { document.activeElement?.blur(); window.focus(); }, 250); else if (!document.hasFocus()) play(false); }); };
+// The dash screen, worked with the mouse from the driver's seat.
+const seated = () => playing && rig.name === 'cockpit';
+input.onPress = e => { const p = seated() && e.button === 0 && dash.under(e, camera); if (!p) return false; dash.press(p); return true; };
+input.onHover = e => { canvas.style.cursor = seated() && dash.point(dash.under(e, camera)) ? 'pointer' : ''; };
+canvas.addEventListener('wheel', e => { if (seated() && dash.under(e, camera)) { e.preventDefault(); dash.wheel(e.deltaY); } }, { passive: false });
+
+// Music in the menu: adding songs and links needs a file picker and a keyboard.
+let shown = -1;
+function drawSongs() {
+  if (shown === music.version) return; shown = music.version; const rows = (kind, list) => list.map((s, i) => `<li><span></span><button data-kind="${kind}" data-i="${i}">Remove</button></li>`).join('');
+  $('songs').innerHTML = rows('mine', music.mine); $('links').innerHTML = rows('youtube', music.links); [...music.mine, ...music.links].forEach((s, i) => { $('music').querySelectorAll('li span')[i].textContent = s.title + (s.artist ? ', ' + s.artist : ''); });
+  $('tube-note').textContent = music.tube.blocked ? 'YouTube is blocked on this website. Links you add are kept, and play when the game runs on a site of its own.' : '';
+}
+async function addSongs(files) { const n = await music.addFiles(files); $('song-note').textContent = n ? `Added ${n} ${n === 1 ? 'song' : 'songs'}. ${music.note}` : 'No music files found in that selection.'; if (n && !music.playing) { music.tab = 'mine'; dash.page = 'music'; } }
+$('add-songs').onclick = () => $('song-files').click(); $('song-files').onchange = e => { addSongs([...e.target.files]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) addSongs([...e.dataTransfer.files]); });
+$('link-form').onsubmit = e => { e.preventDefault(); const ok = music.addLink($('link').value); $('link-note').textContent = ok ? 'Added.' : 'That does not look like a YouTube link.'; if (ok) { $('link').value = ''; music.tab = 'youtube'; dash.page = 'music'; } };
+$('music').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) music.remove(b.dataset.kind, +b.dataset.i); };
+dash.onAdd = tab => { play(false); $('music').open = true; const to = $(tab === 'youtube' ? 'link' : 'add-songs'); to.scrollIntoView({ block: 'center' }); to.focus(); };
 
 const ACTIONS = {
   menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   up: () => { if (!playing) play(true); else if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
+  glance: () => { if (rig.name === 'cockpit') rig.glance = !rig.glance; else tip('Switch to the driver’s seat to see the dash'); },
+  music: () => { music.toggle(); dash.page = 'music'; tip(music.playing ? `Playing ${music.now?.title ?? ''}` : 'Music paused'); }, track: () => { music.go(1); tip(music.now?.title ?? ''); }, trackBack: () => { music.go(-1); tip(music.now?.title ?? ''); },
 };
 
 function draw(near, far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); renderer.render(scene, camera); }
@@ -162,10 +187,11 @@ function frame(now) {
     }
     sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, rig.name === 'cockpit');
     sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, rig.name === 'cockpit', weather.thunder(dt));
-    rig.update(dt, car, model.group, input, set, world);
+    rig.panel = rig.name === 'cockpit' ? dash.panel() : null; rig.update(dt, car, model.group, input, set, world);
     if (now - hudAt > 33) {
       hudAt = now; const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
       $('speed').textContent = mph; $('gear').textContent = gear; $('revs').firstElementChild.style.transform = `scaleX(${r})`; $('revs').classList.toggle('high', r > .92);
+      $('gauge').hidden = rig.name === 'cockpit'; // the car's own dials show it
       if (rig.name === 'cockpit') model.drawCluster(car, mph, gear);
     }
   } else { // slow turn around the car behind the menu
@@ -179,16 +205,17 @@ function frame(now) {
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec; carShade.place.value.set(g.position.x, world.sample(g.position.x, g.position.z).h, g.position.z, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
   stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4]);
-  model.setNight?.(stage.dark); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
+  model.setNight?.(stage.dark); if (!playing) drawSongs(); const loud = muted ? 0 : set.volume; if (loud !== music.car) music.level(loud); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
   effects.light.value = stage.haze * (1 - .8 * stage.covered); post.begin(); if (rig.fresh) post.fresh = true;
   // From the driver's seat, draw the world first and then the cabin over it: far hills and close buttons both stay crisp.
   if (playing && rig.name === 'cockpit') {
     draw(.5, 40000); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
   } else draw(.3, 40000);
+  if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); }
   post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)));
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
-window.ride = { car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

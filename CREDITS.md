@@ -47,3 +47,9 @@ The sedan, hatchback, SUV, pickup and van, and the cab, axles and wheels of the 
 [gazebo_models](https://github.com/osrf/gazebo_models) by Nathan Koenig, Ian Chen and Open Robotics,
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They were recolored and repainted (the van was an ambulance, the
 semi's cab came from a fire truck), interiors were removed, and the trailer was made for this game. See `tools/build_traffic.py`.
+
+## Music
+
+All from [OpenGameArt](https://opengameart.org), all [CC0](https://creativecommons.org/publicdomain/zero/1.0/), evened out in loudness by `tools/build_music.py`:
+We Drove All Night (Holizna), Midnight Drive (Pro Sensory), Space City (MrAmogus), Synth Wave (Hitctrl), Midnight Cruiser (Ragnar Random),
+Wednesday Night [Funk Fusion] (Pro Sensory), Funked Up (Joth), Down to Business (Zane Little Music), Rainy Forest and Cat Caffe (Snabisch), Since 2 A.M. (TAD), Chill Lofi (isaiah658).

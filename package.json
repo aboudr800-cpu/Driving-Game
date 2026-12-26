@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/physics.test.js test/traffic.test.js test/weather.test.js"
+    "test": "node --test test/physics.test.js test/traffic.test.js test/weather.test.js test/music.test.js"
   },
   "dependencies": {
     "three": "^0.188.0"

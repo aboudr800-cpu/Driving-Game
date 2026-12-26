@@ -1,0 +1,126 @@
+// The car's music: tracks that come with it, the driver's own files, and YouTube where the page is allowed to show it.
+// Everything here is about what plays; the touchscreen that shows it is in dash.js.
+export const RADIO = [
+  ['we-drove-all-night', 'We Drove All Night', 'Holizna'], ['midnight-drive', 'Midnight Drive', 'Pro Sensory'], ['space-city', 'Space City', 'MrAmogus'], ['synth-wave', 'Synth Wave', 'Hitctrl'],
+  ['midnight-cruiser', 'Midnight Cruiser', 'Ragnar Random'], ['wednesday-night', 'Wednesday Night', 'Pro Sensory'], ['funked-up', 'Funked Up', 'Joth'], ['down-to-business', 'Down to Business', 'Zane Little Music'],
+  ['rainy-forest', 'Rainy Forest', 'Snabisch'], ['cat-caffe', 'Cat Caffe', 'Snabisch'], ['since-2-am', 'Since 2 A.M.', 'TAD'], ['chill-lofi', 'Chill Lofi', 'isaiah658'],
+].map(([file, title, artist]) => ({ file, title, artist }));
+const KEY = 'for-a-ride-music', EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|webm)$/i;
+
+// Accepts any usual YouTube address, or a bare video id.
+export function parseTube(text) {
+  const t = String(text).trim(), ok = v => /^[\w-]{11}$/.test(v ?? ''); if (ok(t)) return { id: t };
+  let u; try { u = new URL(/^https?:/i.test(t) ? t : 'https://' + t); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, ''), part = u.pathname.split('/').filter(Boolean); if (!['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) return null;
+  const id = host === 'youtu.be' ? part[0] : ['shorts', 'live', 'embed', 'v'].includes(part[0]) ? part[1] : u.searchParams.get('v'), list = u.searchParams.get('list'), out = {};
+  if (ok(id)) out.id = id; if (/^[\w-]{12,64}$/.test(list ?? '')) out.list = list; return out.id || out.list ? out : null;
+}
+
+// Title, artist and cover from the tag at the start of an MP3; the file name when there is none.
+export function readTags(buf, name = '') {
+  const b = new Uint8Array(buf), bare = name.replace(EXT, '').replace(/_/g, ' ').trim(), cut = bare.indexOf(' - '), out = { title: cut > 0 ? bare.slice(cut + 3) : bare || 'Untitled', artist: cut > 0 ? bare.slice(0, cut) : '' };
+  if (b.length < 20 || b[0] !== 73 || b[1] !== 68 || b[2] !== 51 || b[3] < 3) return out;
+  const safe = i => b[i] << 21 | b[i + 1] << 14 | b[i + 2] << 7 | b[i + 3], big = i => (b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]) >>> 0, end = Math.min(b.length, 10 + safe(6));
+  const text = (from, to) => new TextDecoder(['latin1', 'utf-16', 'utf-16be', 'utf-8'][b[from]] ?? 'latin1').decode(b.subarray(from + 1, to)).replace(/\0[\s\S]*$/, '').trim();
+  let i = 10; if (b[5] & 64) i += b[3] === 4 ? safe(10) : big(10) + 4;
+  while (i + 10 < end) {
+    const id = String.fromCharCode(...b.subarray(i, i + 4)), size = b[3] === 4 ? safe(i + 4) : big(i + 4), at = i + 10, to = at + size; if (!/^[A-Z0-9]{4}$/.test(id) || !size || to > end) break;
+    if (id === 'TIT2') out.title = text(at, to) || out.title; else if (id === 'TPE1') out.artist = text(at, to);
+    else if (id === 'APIC' && !out.cover) { const wide = b[at] === 1 || b[at] === 2; let j = at + 1; while (j < to && b[j]) j++; const type = new TextDecoder('latin1').decode(b.subarray(at + 1, j)); j += 2; if (wide) { while (j + 1 < to && (b[j] || b[j + 1])) j += 2; j += 2; } else { while (j < to && b[j]) j++; j++; } if (j < to && /^image\/(jpe?g|png|webp)$/i.test(type)) out.cover = new Blob([b.slice(j, to)], { type }); }
+    i = to;
+  }
+  return out;
+}
+
+// The next place in a list. `order` is a shuffled list of places, or null to go straight through.
+export function step(index, by, count, order) { if (!count) return -1; if (!order) return ((index + by) % count + count) % count; const at = Math.max(0, order.indexOf(index)); return order[((at + by) % count + count) % count]; }
+
+// The driver's own files stay in this browser, so they are still there next time.
+const Shelf = {
+  open() { return this.db ??= new Promise((ok, no) => { const r = indexedDB.open('for-a-ride', 1); r.onupgradeneeded = () => r.result.createObjectStore('songs', { keyPath: 'key', autoIncrement: true }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  async run(mode, f) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('songs', mode), r = f(t.objectStore('songs')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); },
+};
+
+export class Music {
+  constructor(tube) {
+    Object.assign(this, { tube, tab: 'radio', source: 'radio', index: 0, playing: false, held: false, shuffle: false, order: null, volume: .6, mine: [], links: [], note: '', version: 0, bad: new Set() });
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { this.volume = clamp(+s.volume || 0); this.shuffle = !!s.shuffle; this.links = (Array.isArray(s.links) ? s.links : []).filter(l => parseTube(l.id ?? 'https://youtube.com/playlist?list=' + l.list)).map(l => ({ id: l.id, list: l.list, title: String(l.title ?? ''), artist: String(l.artist ?? '') })); } } catch { /* storage may be blocked */ }
+    const el = this.el = new Audio(); el.preload = 'auto';
+    el.onended = () => this.go(1); el.onerror = () => { if (this.url && el.src === this.url) this.fail(); };
+    this.ready = Shelf.run('readonly', s => s.getAll()).then(l => { this.mine = [...l, ...this.mine]; this.touch(); }).catch(() => {});
+    if (tube) { tube.onInfo = i => { const l = this.links[this.index]; if (this.source !== 'youtube' || !l) return; if (i.title && l.title !== i.title) { l.title = i.title; l.artist = i.author ?? ''; this.save(); } if (i.ended) this.go(1); this.touch(); }; tube.onBlocked = () => { if (this.source === 'youtube') { const was = this.before ?? { source: 'radio', index: 0 }; Object.assign(this, was); if (this.playing && this.url && !this.held) this.el.play().catch(() => {}); } this.touch(); }; }
+  }
+  touch() { this.version++; }
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, shuffle: this.shuffle, links: this.links })); } catch { /* same */ } this.touch(); }
+  list(source = this.source) { return source === 'radio' ? RADIO : source === 'mine' ? this.mine : this.links; }
+  get now() { return this.list()[this.index]; }
+  get time() { return this.source === 'youtube' ? this.tube.time : this.el.currentTime || 0; }
+  get length() { return this.source === 'youtube' ? this.tube.length : Number.isFinite(this.el.duration) ? this.el.duration : 0; }
+
+  // Joins the car's sound system, once that exists.
+  connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter).connect(sound.master); this.level(); }
+  level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25, this.out.context.currentTime, .03); this.tube?.volume(this.volume * this.car); }
+  setVolume(v) { this.volume = Math.round(clamp(v) * 20) / 20; this.level(); this.save(); }
+
+  async play(source, index) {
+    const item = this.list(source)[index], turn = this.turn = (this.turn ?? 0) + 1; if (!item) return;
+    if (source === 'youtube' && this.source !== 'youtube') this.before = { source: this.source, index: this.index, playing: this.playing && !!this.url }; // to go back to if YouTube is blocked
+    if (source !== this.source || !this.order || this.order.length !== this.list(source).length) this.order = null; Object.assign(this, { source, index, playing: true, note: '' }); this.mix(); this.touch();
+    if (source === 'youtube') { this.el.pause(); this.tube?.play(item); this.level(); return; }
+    this.tube?.stop(); this.el.pause();
+    try {
+      // Fetched whole and played from memory: that way the sound may be mixed with the rest wherever the page is hosted.
+      const blob = item.blob ?? await fetch(`music/${item.file}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }); if (turn !== this.turn) return;
+      if (this.url) URL.revokeObjectURL(this.url); this.url = URL.createObjectURL(item.blob ? blob : new Blob([blob], { type: 'audio/mpeg' })); this.el.src = this.url; this.tries = 0; if (this.playing && !this.held) await this.el.play();
+    } catch (e) { if (turn === this.turn && e.name !== 'AbortError') this.fail(e); }
+  }
+  fail(e) { // skip what cannot be played, but do not go round forever
+    if (e?.name === 'NotAllowedError') { this.playing = false; this.touch(); return; } this.bad.add(this.now); const all = this.list().every(i => this.bad.has(i));
+    if (all) { this.playing = false; this.note = this.source === 'radio' ? 'The music files are missing next to this page' : 'This browser cannot play these files'; this.bad.clear(); this.touch(); } else this.go(1);
+  }
+  mix() { if (!this.shuffle) { this.order = null; return; } const n = this.list().length; if (this.order?.length === n) return; this.order = [...Array(n).keys()].filter(i => i !== this.index); for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; } this.order.unshift(this.index); }
+  setShuffle(on) { this.shuffle = on; this.order = null; this.mix(); this.save(); }
+  go(by) { if (by < 0 && this.time > 4) { this.seek(0); return; } this.play(this.source, step(this.index, by, this.list().length, this.order)); }
+  toggle() {
+    if (this.playing) { this.playing = false; this.source === 'youtube' ? this.tube.pause() : this.el.pause(); } else if (this.source === 'youtube' ? !this.tube.item : !this.url) { this.play(this.source, this.index); return; }
+    else { this.playing = true; this.source === 'youtube' ? this.tube.resume() : this.el.play().catch(e => this.fail(e)); } this.touch();
+  }
+  seek(k) { const t = k * this.length; if (this.source === 'youtube') this.tube.seek(t); else if (this.url) this.el.currentTime = t; this.touch(); }
+  // While the game is paused the music waits too.
+  hold(on) { if (this.held === on) return; this.held = on; if (!this.playing) return; if (this.source === 'youtube') on ? this.tube.pause() : this.tube.resume(); else if (on) this.el.pause(); else if (this.url) this.el.play().catch(() => {}); }
+
+  async addFiles(files) {
+    let added = 0; this.note = ''; for (const f of files) {
+      if (!f.type.startsWith('audio/') && !EXT.test(f.name)) continue; const song = { ...readTags(await f.slice(0, 3e6).arrayBuffer(), f.name), blob: f };
+      try { song.key = await Shelf.run('readwrite', s => s.add(song)); } catch { this.note = 'Added for now, but this browser will not keep it'; } this.mine.push(song); added++; } this.touch(); return added;
+  }
+  addLink(text) { const l = parseTube(text); if (!l) return false; const at = this.links.findIndex(o => o.id === l.id && o.list === l.list); if (at < 0) this.links.push({ ...l, title: l.id ? 'Video ' + l.id : 'Playlist', artist: 'YouTube' }); this.save(); return true; }
+  remove(source, i) {
+    const list = this.list(source), gone = list[i], here = this.source === source; if (!gone || source === 'radio') return; list.splice(i, 1); if (gone.key) Shelf.run('readwrite', s => s.delete(gone.key)).catch(() => {});
+    if (here && this.index === i) { this.el.pause(); this.tube?.stop(); this.playing = false; if (this.url) { URL.revokeObjectURL(this.url); this.url = null; } this.source = 'radio'; this.index = 0; } else if (here && this.index > i) this.index--; this.order = null; this.mix(); this.save();
+  }
+}
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+
+// YouTube's own player in a frame, steered by messages. Many hosts forbid such frames; then it says so.
+export class Tube {
+  constructor() {
+    Object.assign(this, { time: 0, length: 0, blocked: false, item: null, live: false }); const HOST = 'https://www.youtube.com';
+    addEventListener('securitypolicyviolation', e => { if (this.frame && /^(frame|child|default)-src/.test(e.effectiveDirective || e.violatedDirective) && /youtube/.test(e.blockedURI)) this.block(); });
+    addEventListener('message', e => {
+      if (!this.frame || e.source !== this.frame.contentWindow || e.origin !== HOST) return; let m; try { m = JSON.parse(e.data); } catch { return; } this.live = true; clearTimeout(this.wait); const i = m.info; if (!i || typeof i !== 'object') return;
+      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0; if (i.playerState !== undefined) this.state = i.playerState; const v = i.videoData; if (v?.title || ended) this.onInfo?.({ title: v?.title, author: v?.author, ended: ended && !this.item?.list });
+    }); this.host = HOST;
+  }
+  block() { this.blocked = true; this.stop(); this.onBlocked?.(); }
+  send(func, ...args) { this.frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), this.host); }
+  play(item) {
+    if (this.blocked) { this.onBlocked?.(); return false; } this.stop(); this.item = item; this.time = this.length = 0; this.state = -1; this.live = false; const q = new URLSearchParams({ autoplay: 1, enablejsapi: 1, playsinline: 1, rel: 0, controls: 0, disablekb: 1 }); if (/^https?:/.test(location.origin)) q.set('origin', location.origin); if (item.list) { q.set('list', item.list); q.set('listType', 'playlist'); }
+    const f = this.frame = document.createElement('iframe'); f.id = 'tube'; f.title = 'YouTube video'; f.allow = 'autoplay; encrypted-media'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = `${this.host}/embed/${item.id ?? 'videoseries'}?${q}`;
+    f.onload = () => { if (this.frame !== f) return; let n = 0; const hello = setInterval(() => { if (this.frame !== f || this.live && n > 1 || n++ > 20) { clearInterval(hello); return; } f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), this.host); this.volume(this.v); }, 300); };
+    this.wait = setTimeout(() => { if (this.frame === f && !this.live) this.block(); }, 12000); document.body.append(f); return true;
+  }
+  stop() { clearTimeout(this.wait); this.frame?.remove(); this.frame = null; this.item = null; }
+  pause() { this.send('pauseVideo'); } resume() { this.send('playVideo'); } seek(t) { this.send('seekTo', t, true); this.time = t; }
+  volume(v) { this.v = v ?? .6; this.send('setVolume', Math.round(this.v * 100)); }
+}

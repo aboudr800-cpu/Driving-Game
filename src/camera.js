@@ -1,13 +1,13 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 
 export const VIEWS = ['chase', 'cockpit', 'hood'];
-const v = new Vector3(), target = new Vector3(), Y = new Vector3(0, 1, 0), q = new Quaternion();
+const v = new Vector3(), target = new Vector3(), Y = new Vector3(0, 1, 0), q = new Quaternion(), m = new Matrix4();
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class CameraRig {
-  constructor(camera) { this.camera = camera; this.view = 0; this.yaw = 0; this.pull = 0; this.lookX = 0; this.lookY = 0; this.y = 0; this.shake = 0; this.fresh = true; }
+  constructor(camera) { this.camera = camera; this.view = 0; this.yaw = 0; this.pull = 0; this.lookX = 0; this.lookY = 0; this.y = 0; this.shake = 0; this.fresh = true; this.glance = false; this.lean = 0; }
   get name() { return VIEWS[this.view]; }
-  next() { this.view = (this.view + 1) % VIEWS.length; this.fresh = true; }
+  next() { this.glance = false; this.view = (this.view + 1) % VIEWS.length; this.fresh = true; }
 
   update(dt, car, body, input, set, world) {
     const cam = this.camera, name = this.name, ease = r => 1 - Math.exp(-r * dt);
@@ -48,6 +48,9 @@ export class CameraRig {
         .multiply(q.setFromAxisAngle(Y, -lx + (input.back ? Math.PI : 0) + (name === 'cockpit' ? car.beta * -.35 : 0)))
         .multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - .03));
     }
+    // Leaning over to read the touchscreen; `panel` is its middle and the direction it faces, in the world.
+    this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit') this.lean = 0;
+    if (this.lean > .002 && this.panel) { const { at, out, up, wide } = this.panel, k = this.lean, far = wide * 1.02 / Math.min(cam.aspect, 2) / Math.tan(cam.fov * Math.PI / 360) ; target.copy(at).addScaledVector(out, far); cam.up.copy(up); m.lookAt(target, at, up); cam.position.lerp(target, k); cam.quaternion.slerp(q.setFromRotationMatrix(m), k); cam.up.copy(Y); }
     const s = (this.shake * .05 + Math.max(0, speed - 45) * .00012) * set.shake;
     if (s) cam.position.add(v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(s));
     this.fresh = false;

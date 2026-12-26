@@ -122,7 +122,7 @@ export class RealCar {
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
       return this.dials = new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
-    if (d.role === 'screen') return this.screen();
+    if (d.role === 'screen') return this.screen(spec);
     const pic = (i, [x, y]) => { let t = this.model.textures[i]; if (x !== 1 || y !== 1) { t = t.clone(); t.repeat.set(x, y); } return t; };
     if (d.map !== undefined) o.map = pic(d.map, d.repeat);
     if (d.bump !== undefined) { o.normalMap = pic(d.bump, d.bumpRepeat); o.normalScale = new T.Vector2(1, -1); }
@@ -138,13 +138,11 @@ export class RealCar {
     return shaded(m, d.grain);
   }
 
-  // The centre screen: the app layout is here, the working music app comes later.
-  screen() {
-    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 768; c.height = 256; const apps = [['Music', '#e0483e'], ['Map', '#3c8f5a'], ['Phone', '#4a9c3f'], ['Car', '#3f6fae'], ['Climate', '#2f93a3'], ['Settings', '#767c84']];
-    x.fillStyle = '#0b0e12'; x.fillRect(0, 0, 768, 256); x.textAlign = 'center'; x.font = '500 21px system-ui';
-    apps.forEach(([n, col], i) => { const u = 69 + i * 126; x.fillStyle = col; x.beginPath(); x.roundRect(u - 42, 62, 84, 84, 20); x.fill(); x.fillStyle = '#fff'; x.font = '600 40px system-ui'; x.fillText(n[0], u, 118); x.font = '500 21px system-ui'; x.fillText(n, u, 182); });
+  // The centre screen, shaped like the real one. dash.js draws on it.
+  screen(spec) {
+    const c = this.screenCanvas = document.createElement('canvas'); c.width = 1024; c.height = spec.id === 'svj' ? 580 : 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
-    return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide });
+    return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
 
   setPaint(hex) { // the stitching and piping follow the paint, as if ordered to match

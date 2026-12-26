@@ -1,14 +1,15 @@
 // Controller, keyboard and mouse. Buttons use the browser's standard gamepad layout.
 const KEYS = {
-  KeyC: 'camera', KeyR: 'reset', KeyE: 'up', KeyQ: 'down', KeyT: 'gearbox', Escape: 'menu', KeyP: 'menu', KeyN: 'car', KeyM: 'mute',
+  KeyC: 'camera', KeyR: 'reset', KeyE: 'up', KeyQ: 'down', KeyT: 'gearbox', Escape: 'menu', KeyP: 'menu', KeyN: 'car', KeyM: 'mute', KeyK: 'music', KeyL: 'track', KeyJ: 'trackBack', KeyV: 'glance',
 };
-const PAD = { 3: 'camera', 8: 'reset', 0: 'up', 2: 'down', 9: 'menu', 12: 'gearbox', 15: 'car' };
+const PAD = { 3: 'camera', 8: 'reset', 0: 'up', 2: 'down', 9: 'menu', 12: 'gearbox', 15: 'car', 13: 'music', 14: 'track', 11: 'glance' };
 
 export const CONTROL_LIST = [
   ['Accelerate', 'RT / R2', 'W or ↑'], ['Brake, reverse', 'LT / L2', 'S or ↓'], ['Steer', 'Left stick', 'A, D or ←, →'],
   ['Handbrake', 'RB / R1', 'Space'], ['Shift up, down', 'A, X / ✕, □', 'E, Q'], ['Auto or manual', 'D-pad up', 'T'],
   ['Look around', 'Right stick', 'Drag the mouse'], ['Look back', 'B / ○', 'B'], ['Change view', 'Y / △', 'C'],
   ['Back to road', 'View / Create', 'R'], ['Next car', 'D-pad right', 'N'], ['Pause', 'Menu / Options', 'Esc or P'], ['Mute', '', 'M'],
+  ['Play or pause music', 'D-pad down', 'K'], ['Next, previous song', 'D-pad left', 'L, J'], ['Look at the dash screen', 'Press right stick', 'V'], ['Use the dash screen', '', 'Click it from the driver’s seat'],
 ];
 
 export class Input {
@@ -25,10 +26,10 @@ export class Input {
     addEventListener('keyup', e => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.onBlur?.(); });
     let drag = false;
-    canvas.addEventListener('pointerdown', e => { drag = true; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointerdown', e => { if (this.onPress?.(e)) return; drag = true; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener('pointerup', () => { drag = false; });
     canvas.addEventListener('pointermove', e => {
-      if (!drag) return;
+      if (!drag) { this.onHover?.(e); return; }
       this.mouse.x += e.movementX * .005; this.mouse.y += e.movementY * .004; this.mouse.at = performance.now();
     });
   }

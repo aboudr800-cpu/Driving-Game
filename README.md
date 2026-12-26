@@ -32,3 +32,5 @@ npm run build   # one self-contained file: dist/index.html
 Traffic lives in `src/traffic.js` (how others drive and react to being hit) and `src/trafficModel.js` (how they look).
 
 The clock, sun path and weather are plain numbers in `src/weather.js`. `src/scene.js` turns them into sky, sun, moon and fog, and `src/lights.js` holds what every surface shares: street lamps, headlights, lightning, wet and snow, plus lamp glows and falling rain.
+
+Music: `src/music.js` plays the songs in `public/music`, the driver's own files (kept in the browser) and YouTube; `src/dash.js` draws the touchscreen. YouTube needs a host that allows its frames, for example `npm run dev`. Keep the `music` folder next to `index.html` when hosting the build.
