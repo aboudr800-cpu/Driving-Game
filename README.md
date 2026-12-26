@@ -1,0 +1,26 @@
+# For a Ride
+
+A browser driving game. This first version is a test track for the car physics.
+
+```bash
+npm install
+npm run dev     # play at the address it prints
+npm test        # physics checks: acceleration, braking, cornering, drifting, guardrails, a full lap
+npm run build   # one self-contained file: dist/index.html
+```
+
+## Where things are
+
+- `src/cars.js`: handling figures for each car
+- `src/vehicle.js`: car physics (suspension, tyres, engine, gearbox, driving assists)
+- `src/world.js`: track shape, shared by the physics and the graphics
+- `src/scene.js`, `src/carModel.js`: graphics; the car bodies are stand-ins
+- `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
+
+## Planned
+
+1. Car physics (this version)
+2. A 30-minute highway loop: Tokyo-style city, big mountains, tunnels with echo, adjustable traffic
+3. Real car models and dashes, with YouTube on the dash screen
+4. Private rooms for 4 to 5 players, proximity voice, headset channels, hearing nearby players' music
+5. Weather and time of day controlled by the host, paint, wheels and engine upgrades

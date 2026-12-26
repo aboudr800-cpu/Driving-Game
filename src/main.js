@@ -1,0 +1,140 @@
+import * as T from 'three';
+import { CameraRig } from './camera.js';
+import { CARS } from './cars.js';
+import { CarModel } from './carModel.js';
+import { CONTROL_LIST, Input } from './input.js';
+import { buildScene, Effects } from './scene.js';
+import { Sound } from './audio.js';
+import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
+import { World } from './world.js';
+
+const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
+const DEFAULTS = {
+  car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, ...DEFAULT_TUNE,
+};
+const set = { ...DEFAULTS };
+try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch { /* same */ } };
+
+const canvas = $('view');
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .62;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+const camera = new T.PerspectiveCamera(60, 1, .08, 12000);
+
+const world = new World(), stage = buildScene(renderer, world), { scene } = stage;
+const effects = new Effects(scene, world), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
+const car = new Vehicle(CARS.find(c => c.id === set.car) ?? CARS[0], world, set);
+car.manual = set.manual; rig.view = set.view % 3 || 0;
+let model, playing = false, muted = false;
+
+const QUALITY = { low: [.75, 1024, 0], medium: [1, 2048, 1], high: [1.5, 2048, 1], ultra: [2, 4096, 1] };
+function resize() {
+  const [ratio, shadow, trees] = QUALITY[set.quality] ?? QUALITY.high;
+  renderer.setPixelRatio(ratio < 1 ? ratio : Math.min(devicePixelRatio, ratio)); renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  effects.scale.value = renderer.domElement.height;
+  if (stage.sun.shadow.mapSize.x !== shadow) { stage.sun.shadow.mapSize.set(shadow, shadow); stage.sun.shadow.map?.dispose(); stage.sun.shadow.map = null; }
+  stage.trees.children.forEach(t => { t.castShadow = !!trees; });
+}
+addEventListener('resize', resize);
+
+function setCar(id) {
+  const spec = CARS.find(c => c.id === id) ?? CARS[0], here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
+  const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
+  if (model) { scene.remove(model.group); model.dispose(); }
+  car.setSpec(spec); car.place(here); model = new CarModel(spec); scene.add(model.group);
+  sound.setCar(spec); set.car = spec.id; save(); rig.fresh = true;
+  document.querySelectorAll('#cars button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === spec.id));
+}
+
+// Menu.
+$('cars').innerHTML = CARS.map(c => `<button data-id="${c.id}"><b>${c.name}</b><small>${c.note}</small></button>`).join('');
+$('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id); };
+$('keys').innerHTML = CONTROL_LIST.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
+const FIELDS = [
+  ['Handling'], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
+  ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
+  ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
+  ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
+  ['General'], ['volume', 'Volume', 0, 1, .05], ['shake', 'Camera shake', 0, 2, .1],
+];
+function drawSettings() {
+  const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  $('settings').innerHTML = pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)]))
+    + FIELDS.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('')
+    + '<button id="defaults">Reset settings</button>';
+}
+$('settings').oninput = e => {
+  const id = e.target.id.slice(2);
+  if (id === 'manual') car.manual = set.manual = e.target.value === 'true';
+  else if (id === 'quality') { set.quality = e.target.value; resize(); }
+  else { set[id] = +e.target.value; e.target.nextElementSibling.value = e.target.value; }
+  save();
+};
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view }); car.manual = set.manual; save(); drawSettings(); resize(); };
+drawSettings();
+
+let tipTimer;
+function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
+function play(on) {
+  playing = on; $('menu').hidden = on; $('hud').hidden = !on;
+  if (on) { sound.start(car.spec, set.volume); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : 'W A S D to drive, Space for handbrake, Esc for menu', 5000); }
+  else { sound.pause(); $('drive').textContent = 'Keep driving'; $('drive').focus(); }
+}
+$('drive').onclick = () => play(true);
+input.onBlur = () => { if (playing) play(false); };
+
+const ACTIONS = {
+  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, reset: () => { car.reset(); effects.resetCones(); rig.fresh = true; },
+  up: () => { if (!playing) play(true); else if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
+  gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
+  car: () => { setCar(CARS[(CARS.indexOf(car.spec) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
+};
+
+let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0, spin = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const state = input.update(dt, car.vel.length(), set);
+  for (const e of input.events.splice(0)) if (playing || ['menu', 'up', 'car'].includes(e)) ACTIONS[e]?.();
+  if (playing) {
+    bank += dt; car.hit = 0;
+    while (bank >= STEP) { car.step(state); bank -= STEP; }
+    const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v;
+  }
+  // Draw between physics steps so motion is smooth at any refresh rate.
+  const k = playing ? bank / STEP : 1;
+  model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
+  const braking = playing && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking); model.setInside(playing && rig.name === 'cockpit');
+
+  if (playing) {
+    const struck = effects.update(dt, car);
+    if (car.hit > 1) { sound.hit(car.hit); rig.shake = Math.min(1.5, car.hit / 6); input.rumble(car.hit / 10 * set.rumble, .5 * set.rumble, 180); } else if (struck) sound.hit(Math.min(4, struck * .25));
+    if (now - rumbleAt > 60 && set.rumble) {
+      rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
+      if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
+    }
+    sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume);
+    rig.update(dt, car, model.group, input, set, world);
+    if (now - hudAt > 33) {
+      hudAt = now; const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear, r = Math.min(1, car.rpm / car.spec.redline);
+      $('speed').textContent = mph; $('gear').textContent = gear; $('revs').firstElementChild.style.transform = `scaleX(${r})`; $('revs').classList.toggle('high', r > .92);
+      if (rig.name === 'cockpit') model.drawCluster(car, mph, gear);
+    }
+  } else { // slow turn around the car behind the menu
+    spin += dt * .15; const p = model.group.position, wide = innerWidth > 800 ? 1 : 0;
+    camera.position.set(p.x + Math.sin(spin + 2.4) * 6.6, p.y + 1.1, p.z + Math.cos(spin + 2.4) * 6.6); camera.up.set(0, 1, 0); camera.lookAt(p.x, p.y + .1, p.z);
+    camera.position.y = Math.max(camera.position.y, world.sample(camera.position.x, camera.position.z).h + .5);
+    camera.translateX(-1.3 * wide); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
+    rig.fresh = true;
+    $('pad').textContent = input.padName ? 'Controller ready. Press A or ✕ to drive.' : 'No controller found yet. Press any button on it, or use the keyboard.';
+  }
+  stage.follow(model.group.position);
+  renderer.render(scene, camera);
+}
+
+setCar(set.car); resize();
+window.ride = { car, input, rig, set, effects, renderer }; // handy for testing from the console
+requestAnimationFrame(frame);

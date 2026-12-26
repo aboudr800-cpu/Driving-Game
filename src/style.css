@@ -1,0 +1,37 @@
+:root { color-scheme: dark; --ink: #f4f3ee; --go: #ff5a2b; font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; background: #22262a; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 6px #000a; }
+#gauge { position: absolute; right: 32px; bottom: 26px; display: grid; grid-template-columns: auto auto; gap: 0 18px; align-items: end; justify-content: end; font-variant-numeric: tabular-nums; }
+#gear { font-size: 32px; line-height: 1.4; }
+#speed { display: inline-block; min-width: 1.75em; text-align: right; font-size: 68px; font-weight: 700; line-height: 1; }
+#revs { grid-column: 1 / -1; height: 5px; width: 240px; background: #0006; margin-top: 8px; }
+#revs i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+#revs.high i { background: var(--go); }
+#tip { position: absolute; left: 32px; bottom: 24px; margin: 0; transition: opacity .6s; }
+#menu { position: fixed; inset: 0 auto 0 0; width: min(440px, 100%); padding: 40px 32px; overflow-y: auto; background: #14171ae0; }
+h1 { font-size: 44px; line-height: 1.05; margin: 0 0 14px; }
+p { margin: 0 0 20px; }
+button, select { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border: 0; border-radius: 6px; background: #ffffff17; }
+button:hover { background: #ffffff2b; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#cars { display: grid; gap: 8px; margin-bottom: 20px; }
+#cars button { text-align: left; padding: 10px 16px; }
+#cars b, #cars small { display: block; }
+#cars small { font-size: 14px; opacity: .8; }
+#cars [aria-pressed=true] { background: var(--ink); color: #14171a; }
+#drive { width: 100%; min-height: 56px; font-size: 20px; font-weight: 700; background: var(--go); color: #1a0903; }
+#drive:hover { background: #ff7a52; }
+#pad { margin-top: 14px; font-size: 14px; }
+details { border-top: 1px solid #ffffff26; padding: 12px 0; }
+summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+#settings h2 { font-size: 16px; margin: 18px 0 4px; }
+#settings label { display: grid; grid-template-columns: 1fr 150px 3em; gap: 12px; align-items: center; min-height: 44px; }
+#settings select { grid-column: 2 / -1; padding: 0 10px; background: #2c3136; }
+#settings output { text-align: right; font-variant-numeric: tabular-nums; }
+#settings button { padding: 0 16px; margin-top: 8px; }
+input { accent-color: var(--go); width: 100%; }
+table { width: 100%; font-size: 14px; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid #ffffff1a; vertical-align: top; }
