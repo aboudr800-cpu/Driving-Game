@@ -11,7 +11,7 @@ const PEAK_LONG = .11, PEAK_LAT = .15, SLIDE_GRIP = .84;
 const mix = (a, b, t) => a + (b - a) * t;
 const SLOW = 3; // m/s: below this, slip is damped so a parked car stays still
 
-export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1, realism: .5 };
+export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1, realism: .5, snap: .4 };
 
 // Fraction of peak grip for a normalised slip (1 = peak). Falls off gently, so slides are catchable.
 export const tyreCurve = r => r < 1 ? 1.5 * r - .5 * r ** 3 : SLIDE_GRIP + (1 - SLIDE_GRIP) / (1 + (.45 * (r - 1)) ** 2);
@@ -245,6 +245,7 @@ export class Vehicle {
     // Tyres.
     const R = s.wheelRadius, brakeTotal = s.brake * s.mass * G * R * 1.15;
     const toFront = s.frontDrive * (1 - .9 * drift) * (1 - burn); // all-wheel-drive cars send power rearwards in a drift
+    const tail = Math.max(0, .45 - s.frontWeight) * 2.5; // with the engine in the back, little rests on the front wheels that hold a burnout
     this.slideSound = 0;
     for (const w of this.wheels) w.omega0 = w.omega; // so both sides of an axle see the same moment
     for (let i = 0; i < 4; i++) {
@@ -264,8 +265,8 @@ export class Vehicle {
         const vl = _v.dot(_f), vs = _v.dot(_r), ref = Math.max(Math.abs(vl), SLOW);
         const sl = (w.omega * R - vl) / ref, sy = -vs / ref;
         const a = sl / PEAK_LONG, b = sy / PEAK_LAT, rho = Math.hypot(a, b);
-        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + .25 * burn : s.rearGrip); // the held front wheels bite
-        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - .58 * burn) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
+        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + (.25 + tail) * burn : s.rearGrip); // the held front wheels bite
+        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (.58 + tail) * burn) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
         const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
         Fx = n * a * mix(1, 1.14, real); const Fy = n * b;
         stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
@@ -307,7 +308,11 @@ export class Vehicle {
       const over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0;
       let help = -over * (mix(3.2, 1.3, real) * (1 - drift) + mix(.7, .45, real) * drift);
       // How far the tail may come out goes by how far the wheel is turned: a little lock is a small slide, not a spin.
-      const most = v < 25 ? .24 + .46 * Math.min(1, Math.abs(input.steer)) : .5; if (ab > most) help += -Math.sign(this.beta) * Math.min(ab - most, .8) * mix(16, 11, real) * tune.drift - yawRate * 1.2;
+      // The limit opens at once but closes slowly, so easing off or crossing the wheel in the middle of a slide lets the car come
+      // back by itself instead of being yanked straight. The player sets how hard it pulls and how fast it closes.
+      const { snap } = tune, asked = mix(.24 + .46 * Math.min(1, Math.abs(input.steer)), .5, clamp((v - 20) / 10, 0, 1));
+      this.room = Math.max(asked, (this.room ?? asked) - dt * (.08 + .5 * snap * snap)); const past = Math.min(ab - this.room, .8);
+      if (past > 0) help += (-Math.sign(this.beta) * past * mix(16, 11, real) * tune.drift - yawRate * 1.2 * Math.min(1, past / .12)) * mix(snap, Math.min(1, snap * 3), clamp(past / .3, 0, 1));
       this.torque.addScaledVector(this.up, help * this.inertia.y);
     }
     if (grounded === 0) { // level out gently in the air

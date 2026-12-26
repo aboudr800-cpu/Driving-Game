@@ -52,6 +52,18 @@ export const CARS = [
     paints: [0xe04a06, 0x1f4fb8, 0xd9dad6, 0x141518, 0x2f6b3a, 0xf0b400],
     sound: { bright: 1.05, whistle: .55, gain: 1.55, pops: .7, clear: 14 },
   },
+  {
+    id: 'gt2rs', name: '2018 Porsche 911 GT2 RS', note: 'Twin-turbo flat six, rear-wheel drive',
+    mass: 1545, wheelbase: 2.453, track: 1.57, frontWeight: 0.39, cgHeight: 0.44,
+    length: 4.55, width: 1.88, height: 1.3, wheelRadius: 0.363,
+    torque: 750, curve: [[850, .4], [1800, .75], [2500, 1], [4500, 1], [5500, .97], [6500, .97], [7000, .93], [7300, .85]],
+    idle: 855, redline: 7200, gears: [3.91, 2.29, 1.58, 1.18, .94, .79, .62], reverse: 3.55, final: 3.96,
+    shiftTime: .07, frontDrive: 0, diffLock: 500, dragArea: .92, downforce: 2.2,
+    grip: 1.42, rearGrip: 1.16, ride: 2.0, brake: 1.42, steerLock: .62,
+    eye: [-.336, 1.047, -.087], hood: [0, 1.03, -1.25], tuning: [1, 1.1, 1.25],
+    paints: [0xb4b7ba, 0xb80f16, 0x0a9cba, 0xe3e3df, 0x15161a, 0xf0c000],
+    sound: { bright: 1.1, whistle: .55, gain: .9 },
+  },
 ];
 
 export const MODS = [
@@ -68,6 +80,7 @@ export const DEFAULT_MODS = {
   svj: { ...STOCK, exhaust: true },
   trackhawk: { ...STOCK },
   mclaren: { ...STOCK },
+  gt2rs: { ...STOCK },
 };
 
 // Returns the car's handling data with its chosen parts fitted.

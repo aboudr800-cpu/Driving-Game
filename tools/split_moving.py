@@ -1,5 +1,5 @@
 """Cuts the wipers and the mirror glass out of a finished car model so the game can move and light them on their own,
-and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk> <model.bin>
+and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk|mclaren|gt2rs> <model.bin>
 Needs numpy and scipy."""
 import gzip, json, struct, sys, numpy as np
 from scipy.sparse import coo_matrix
@@ -14,11 +14,13 @@ SPEC = {
     'trackhawk': dict(metal=['Coloured_Material'], box=[(-.8, 1.02, -1.35), (.8, 1.3, -.7)], glass='Window_Material', second=lambda a, b: a[0] > .2 or a[0] > -.1 and a[1] < 1.18, skip=lambda a, b: False, sweep=[1.5, 1.4], pivots=[(-.622, 1.133, -1.072), (-.066, 1.152, -1.165)]),
     # One long blade. Its arm lies across the whole foot of the glass.
     'mclaren': dict(metal=['rain_wap'], box=[(-.6, .6, -1.6), (.6, .85, -1.2)], glass='ext_black_44', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.62, 1.62], pivots=[(-.395, .727, -1.405)] * 2),
+    'gt2rs': dict(metal=['Coloured'], box=[(-.68, .80, -1.075), (.7, .95, -.66)], glass='GlassMtl', second=lambda a, b: a[0] > -.15 and not (.06 < a[0] < .11 and a[2] > -.96), skip=lambda a, b: False, sweep=[1.5, 1.42], pivots=[(-.613, .845, -.845), (-.112, .85, -1.04)]),
 }[car]
 # Mirror glass by place, left, middle, right: material, box, and which way it looks (0 when the file has it inside out).
 SIDE = lambda m, lo, hi: [(m, lo, hi, 1), None, (m, (-hi[0], *lo[1:]), (-lo[0], *hi[1:]), 1)]
-GLASS = {'m4': SIDE('Coloured_Material_004', (-1.1, .9, -.45), (-.8, 1.1, -.3)), 'trackhawk': SIDE('Coloured_Material', (-1.12, 1.1, -.62), (-.87, 1.4, -.45)), 'mclaren': [None, ('ext_black_28', (-.2, .95, -.6), (.2, 1.1, -.4), 0), None]}.get(car)
+GLASS = {'m4': SIDE('Coloured_Material_004', (-1.1, .9, -.45), (-.8, 1.1, -.3)), 'trackhawk': SIDE('Coloured_Material', (-1.12, 1.1, -.62), (-.87, 1.4, -.45)), 'gt2rs': SIDE('Spiegels', (-1., .86, -.33), (-.82, 1., -.24)), 'mclaren': [None, ('ext_black_28', (-.2, .95, -.6), (.2, 1.1, -.4), 0), None]}.get(car)
 if car == 'm4': GLASS[1] = ('Coloured_Material_004', (-.13, 1.15, -.295), (.13, 1.225, -.25), 0)
+if car == 'gt2rs': GLASS[1] = ('Spiegels', (-.12, 1.1, -.29), (.11, 1.18, -.2), 1)
 if car == 'trackhawk': GLASS[1] = ('InteriorA_Material', (-.2, 1.4, -.5), (.2, 1.56, -.3), 1)
 def put(a): at = len(data); data.extend(a.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
 def verts(p): return np.frombuffer(bytes(data[p['pos']:p['pos'] + p['verts'] * 8]), '<u2').reshape(-1, 4)

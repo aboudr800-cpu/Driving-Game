@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj|trackhawk|mclaren model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -41,6 +41,14 @@ CONF = {
                          'paiqi_inside': dict(color=[.012, .011, .011], metal=.4, rough=.9), 'ext_black_36': dict(color=[.85, .13, .02], metal=0, rough=.35, coat=1), 'ext_black_34': dict(color=[.62, .63, .65], metal=.92, rough=.26), 'ext_black_33': dict(metal=0, rough=.9), 'ext_black_32': dict(metal=.45, rough=.5),
                          'head_light_shell': dict(color=[.06, .06, .065], metal=.7, rough=.22), 'head_light_big_group': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.2, 1.25, 1.35]), 'head_light_small_group': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.2, 1.25, 1.35]),
                          'rear_light_black_shell': dict(color=[.012, .012, .013], metal=.2, rough=.3), 'silver': dict(color=[.5, .5, .52], metal=.9, rough=.25), 'material': dict(color=[.5, .02, .01], metal=0, rough=.3), 'mirror': dict(color=[.8, .8, .8], metal=1, rough=0), 'ext_black_28': dict(color=[.02, .02, .02], metal=0, rough=.2)}),
+    # Drawn a little over three times too big. Its cabin is a few big meshes of loose pieces, picked out by where they are; every metal setting is made up.
+    'gt2rs': dict(wheelbase=2.453, edge=.12, ratio={'Object_43': .3, 'Object_58': .3, 'Object_15': .5}, drop=(), roles={'Paint': 'paint', 'GlassMtl': 'glass', 'Achterlichten': 'brake', 'Rims.FL': 'rim', 'color2': 'trim', 'color2_o': 'trim'},
+                  fix={'interior': dict(metal=0, rough=.62, grain=1), 'interior_o': dict(metal=0, rough=.6), 'color2': dict(metal=0, rough=.75, grain=1), 'color2_o': dict(metal=0, rough=.75), 'Alcantara': dict(color=[.012, .012, .013], metal=0, rough=.85, grain=1),
+                       'Coloured': dict(color=[.016, .016, .017], metal=0, rough=.5), 'Base': dict(color=[.005, .005, .006], metal=0, rough=.6), 'Carbon1': dict(metal=0, rough=.38, coat=1), 'Carbon1M': dict(metal=0, rough=.45, coat=1), 'Carbon2': dict(metal=0, rough=.38, coat=1),
+                       'wire_141007058': dict(metal=.2, rough=.3), **{f'Grille{i}A': dict(metal=.1, rough=.6) for i in range(1, 5)}, 'GlassDarkMtl': dict(rough=.1), 'GlassRedMtl': dict(color=[.22, .004, .004], alpha=.45, metal=0, rough=.05), 'Achterlichten': dict(color=[.3, .004, .003], metal=0, rough=.3),
+                       'Lights': dict(metal=.3, rough=.25), 'Angle_eye': dict(color=[.8, .82, .85], metal=0, rough=.3, glow=[1.2, 1.25, 1.35]), 'Angle_eye_binnen': dict(color=[.008, .008, .009], metal=.2, rough=.35), 'knipperlichten': dict(color=[.5, .13, .02], metal=0, rough=.3, glow=[0, 0, 0]),
+                       'Achterlicht_wit': dict(color=[.6, .6, .62], metal=0, rough=.25, glow=[0, 0, 0]), 'kentekenlicht': dict(color=[.7, .7, .7], metal=0, rough=.3, glow=[.6, .58, .5]), 'Wheel1A': dict(metal=0, rough=.88), 'brakes': dict(metal=.8, rough=.32), 'Rims.FL': dict(metal=.6, rough=.25, coat=1),
+                       'paint1Mtl': dict(metal=0, rough=.3, coat=1), 'ColouredMtl': dict(metal=0, rough=.7)}),
 }[car]
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
 short = lambda n: n.split('2021')[-1].split('2018')[-1].replace('_Wheel1A_3D_3DWheel1A_Material', 'Wheel')
@@ -101,7 +109,7 @@ for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
     n = label(o); up = o.parent.parent.name if o.parent and o.parent.parent else ''
     if n.startswith(CONF['drop']) or up.startswith('RIM_LR.001'): continue
     if car == 'svj' and n.startswith(WHEEL) and (o.matrix_world @ mathutils.Vector(o.bound_box[0])).x < 0: continue  # the right side is a mirror image
-    mat = short(o.data.materials[0].name); raws.append((n, mat[:-4] if car == 'trackhawk' and mat[-4:-3] == '.' else mat  # Blender numbers a repeated name
+    mat = short(o.data.materials[0].name); raws.append((n, mat[:-4] if car in ('trackhawk', 'gt2rs') and mat[-4:-3] == '.' else mat  # Blender numbers a repeated name
                  , *tris(o)))
 box = lambda t: (np.concatenate(t).reshape(-1, 3).min(0), np.concatenate(t).reshape(-1, 3).max(0))
 mid = lambda t: np.mean(box(t), 0)
@@ -149,6 +157,24 @@ for name, mat, *t in raws:
                 elif inside([.24, -.70, 1.09], [.53, -.66, 1.175]) and w.sum() <= 50: k[w] = 3  # the printed needles too
             add('steering', mat, t, k == 1); add('body', 'screen', t, k == 2); add('body', mat, t, k == 0)
         else: add('body', mat, t)
+    elif car == 'gt2rs':
+        up = next(o for o in bpy.context.scene.objects if o.name == name).parent.name; e = 'F' if '.Ft.' in up else 'R'
+        if 'wheel' in up:
+            if left.all(): add(('caliper' if 'wheelbrake' in up else 'wheel') + e, mat, t)
+        elif mat == 'GlassMtl':  # the windows stand high and in the middle; the rest covers lamps
+            k = np.zeros(len(c), bool); lab = pieces(t[0])
+            for l in np.unique(lab): q = c[lab == l].mean(0) * .308; k[lab == l] = q[2] > .95 and q[1] < 1.7
+            add('body', 'GlassMtl', t, k); add('body', 'lens', t, ~k)
+        elif mat in ('interior', 'interior_o', 'color2', 'color2_o', 'Carbon2'):
+            lab = pieces(t[0]); k = np.zeros(len(c), int); m = np.array([mat] * len(c), object)  # 1 steering wheel, 2 dial faces, 3 hidden behind our screen
+            for l in np.unique(lab[(np.abs(c * .308 - [.336, -.05, .8]) < .3).all(1)]):
+                w = lab == l; q = t[0][w].reshape(-1, 3) * .308; lo, hi = q.min(0), q.max(0); inside = lambda a, b: (lo > a).all() and (hi < b).all()
+                if inside([.15, -.1, .6], [.525, .12, .99]) and (hi[1] > .006 or mat == 'interior_o' and lo[1] > -.001): k[w] = 1
+                elif mat == 'interior' and inside([.15, -.23, .765], [.527, -.168, .895]) and hi[1] - lo[1] < .034 and w.sum() < 33 and hi[0] - lo[0] > .055: k[w] = 2 if w.sum() > 2 else 3
+                elif mat == 'interior' and w.sum() == 251: f = w & (t[1].mean(1) @ [0, .954, .3] > .97) & (c[:, 1] * .308 < -.19) & (c[:, 2] * .308 < .865); k[f] = 2; print('@ dial', f.sum(), (t[0][f] * .308).min((0, 1)).round(3), (t[0][f] * .308).max((0, 1)).round(3))  # one face is fused to its frame
+            wheel = 'Alcantara' if mat == 'color2' else mat; mark = np.array([(lab == l).sum() == 112 for l in lab])
+            add('steering', wheel, t, (k == 1) & ~mark); add('steering', mat, t, (k == 1) & mark); add('body', 'cluster', t, k == 2); add('body', mat, t, k == 0)
+        else: add('body', mat, t)
     else:
         n = next((o.name for o in bpy.context.scene.objects if o.type == 'MESH' and label(o) == name), '')
         if name.startswith(WHEEL): add(('caliper' if name.startswith('hub_') else 'wheel') + ('F' if c[:, 1].mean() < 0 else 'R'), mat, t)
@@ -159,6 +185,8 @@ for name, mat, *t in raws:
         else: add('body', mat, t)
 if car == 'trackhawk':  # its dials are only moulded in, so lay a display over them
     z = lambda h: -.676 - .29 * (h - 1.1) + .009; a, b = 1.092, 1.198; q = np.array([[.243, z(a), a], [.553, z(a), a], [.553, z(b), b], [.243, z(b), b]]); add('body', 'cluster', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .96, .28], (2, 3, 1)), np.zeros((2, 3, 2))))
+if car == 'gt2rs':  # nor has it a picture on its screen
+    y = lambda h: -.127 + .316 * (.757 - h) + .003; a, b = .690, .791; q = np.array([[-.083, y(a), a], [.083, y(a), a], [.083, y(b), b], [-.083, y(b), b]]) / .308; add('body', 'screen', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .953, .302], (2, 3, 1)), np.zeros((2, 3, 2))))
 CONF['roles'].update(cluster='cluster', screen='screen', lens='lens')
 
 tyre = {e: box([t[0] for (g, m), l in G.items() if g == 'wheel' + e for t in l]) for e in 'FR'}; front, rear = (np.mean(tyre[e], 0) for e in 'FR')

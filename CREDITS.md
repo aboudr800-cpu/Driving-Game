@@ -12,6 +12,7 @@ They are for private, non-commercial use only.
 | Lamborghini SVJ | [Lamborghini Aventador SVJ Roadster](https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Jeep Trackhawk | [2018 Jeep Grand Cherokee Trackhawk](https://sketchfab.com/3d-models/2018-jeep-grand-cherokee-trackhawk-032f67b38e7c4302b9b05b1875077186) | Ddiaz Design | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `trackhawk.bin` is shared under the same license |
 | McLaren 765LT | [Mclaren 765LT](https://sketchfab.com/3d-models/mclaren-765lt-wwwvecarzcom-2c9a88b5c2c845509cc18b2cfe631954) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): changed from right-hand to left-hand drive; the converted `mclaren.bin` is shared under the same license |
+| Porsche 911 GT2 RS | [Porsche 911 GT2 RS With Angle Eyes](https://sketchfab.com/3d-models/porsche-911-gt2-rs-with-angle-eyes-41419345868e406eaec8a271e33de3c1) | COOL601 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sounds
 
@@ -23,6 +24,7 @@ recording are estimated from the nearest one.
 |---|---|---|---|
 | BMW M4, engine and pops | Two recordings from outside the car supplied by the project owner; built by `tools/build_turns.py` | the player's own upload | not stated |
 | Lamborghini SVJ, engine and pops | Two recordings from outside the car supplied by the project owner; same tool | the player's own upload | not stated |
+| Porsche 911 GT2 RS, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Exhaust pops, Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | City in the car park | [Ambience City Quiet Night Air Tone](https://freesound.org/s/427841/) | leonelmail | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Tyres of passing traffic | [Traffic passing by on freeway](https://freesound.org/s/795499/) | nickeverest69 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

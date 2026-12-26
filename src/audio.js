@@ -1,6 +1,6 @@
 // Engines are built from real recordings, one loop per engine speed (see CREDITS.md), blended as the revs change.
 // Each car has one set of loops for pulling and one for slowing down.
-// The SVJ's and the M4's are the turns of a real one's engine, recorded outside, laid end to end; see tools/build_turns.py. Their cabins are the same, muffled.
+// The SVJ's, the M4's and the Porsche's are the turns of a real one's engine, recorded outside, laid end to end; see tools/build_turns.py. Their cabins are the same, muffled.
 // The Trackhawk's and the McLaren's are rebuilt from measurements of real recordings, one inside the car and one outside.
 // The SVJ's idle is a recording played as it is. Tyres, wind and knocks are synthesised.
 import { overrun } from './overrun.js';
@@ -13,8 +13,8 @@ import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
 
 // Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
-const POPS = { svj: [], m4: [], mclaren: [], boom: [], other: [] };
-for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|mclaren|boom)-/)?.[1] ?? 'other'].push(data);
+const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], boom: [], other: [] };
+for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|mclaren|boom)-/)?.[1] ?? 'other'].push(data);
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function samples(uri) {
@@ -26,10 +26,10 @@ function samples(uri) {
 function readWav(ctx, uri) { const { data, rate } = samples(uri), buf = ctx.createBuffer(1, data.length, rate); buf.copyToChannel(data, 0); return buf; }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const ROAR = { svj: 3, m4: 3, mclaren: 4 }; // the same for the cars with backfires of their own
+const ROAR = { svj: 3, m4: 3, gt2rs: 3, mclaren: 4 }; // the same for the cars with backfires of their own
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
-const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN }, built = {};
+const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {} }, built = {};
 // Real idles, heard whenever the engine is near that speed: the same loop for both views, with or without gas.
 const IDLES = {}; for (const [path, data] of Object.entries(import.meta.glob('./engines/idle/*.wav', { query: '?inline', import: 'default', eager: true }))) { const [, id, rpm] = path.match(/(\w+)-(\d+)\.wav$/); IDLES[id] = { rpm: +rpm, make() { return this.made ??= { data: samples(data).data, rpm: this.rpm }; } }; }
 const idles = id => IDLES[id] ? [false, true].flatMap(inside => [false, true].map(off => ({ inside, off, raw: true, own: IDLES[id], get made() { return this.own.made; }, make() { return this.own.make(); } }))) : [];
@@ -202,7 +202,7 @@ class Engine {
     this.views = loops.some(e => e.inside !== undefined);
     this.loops = loops.map(({ buffer, ref, off, inside, loud, whine, raw, turns }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
-      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
+      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0; src.playbackRate.value = spec.idle / ref; // all at the same engine speed from the first moment, or they would drift apart and cancel each other
       src.connect(tone).connect(out).connect(inside ? seat : outside); src.start(at);
       return { src, tone, out, off, ref, inside, loud, whine, raw, turns };
     });

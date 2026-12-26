@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4 <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -30,12 +30,24 @@ CARS = {
         refs=dict(on=[1920, 4400, 4900, 5400, 5900, 6400], off=[1150, 1500, 1950, 2500, 3100, 3700, 4300, 4800, 5300, 5900]),
         low=[1150, 1500, 2500, 3100, 3700], blips=[(1.28, 1.5)],
         pops=[(16.98, 18.4, [6060, 5440]), (20.62, 22.1, [4720, 4310]), (22.5, 24.6, [5020, 4510]), (24.98, 27.1, [4700, 4230]), (27.62, 29.7, [5140, 4170]), (30.25, 34, [4800, 4080, 3500, 3080, 2720, 2350])], cracks=None),
+    # A flat six. Its gears whine along with the road speed, so those lines are taken out one by one.
+    'gt2rs': dict(even=1.12, fire=3, idle=855, whistle=[(1700, 4300), (4200, 11000), (1700, 4300), (4200, 11000), (1700, 4300)],
+        on=[('run', 4.4, 9.02, [1320, 1900, 2480, 3060, 3560, 4060, 4620, 5240, 6220, 7360]), ('run', 9.35, 11.65, [4900, 6300, 7350]), ('run', 11.95, 16.65, 4900, 7700), ('run', 16.95, 20.7, 5200, 7700), ('run', 21.0, 22.25, [5550, 5900]), ('pull', 11.95, 13.3, [4980, 6300, 7350], 9), ('pull', 13.6, 16.05, [5480, 6500, 7400], 9), ('pull', 16.4, 22.15, [5560, 6250, 6850, 7380], 9), ('pull', 22.6, 31.9, [5900, 6250, 6530, 6720], 9)],
+        off=[('run', 23.65, 24.9, [5340, 5080]), ('run', 26.95, 28.6, [5420, 4960]), ('run', 29.85, 31.7, [5540, 4920]), ('run', 33.1, 34.2, [5300, 4720]), ('run', 35.15, 39.1, [4400, 3790, 3270, 2840, 2470, 2230, 2010]), ('run', 39.9, 42.9, [1430, 1130, 980, 910, 860], 18)],
+        still=[('pull', 1.2, 7.9, [855, 855], 18), ('run', .1, 2.2, [855, 855], 18)],
+        refs=dict(on=[1500, 1900, 2400, 3000, 3600, 4200, 4800, 5400, 6000, 6600, 7200], off=[1050, 1400, 2050, 2500, 3000, 3600, 4200, 4800, 5400]),
+        low=[], blips=[(2.5, 2.9)],
+        pops=[(22.45, 23.35, [5820, 5640]), (26.08, 28.6, [5700, 4960]), (29.27, 31.7, [5680, 4920]), (32.35, 34.2, [5600, 4720]), (34.8, 36.8, [4560, 3180])],
+        cracks=[(22.575, .06), (23.030, .05), (23.090, .05), (26.133, .05), (26.390, .06), (26.768, .06), (29.330, .07), (29.550, .06), (29.655, .06), (32.542, .06), (32.968, .06), (34.943, .09)]),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
-def plain(x):
+def plain(x, band=None):
     """Takes out a turbo's whistle, a single line that does not follow the engine; the game plays its own."""
     if 'whistle' not in C: return x
-    lo, hi = C['whistle']; N = 2048; H = 512; n = len(x) // H; f1 = SR / 4 / N; a = int(lo / f1); S = np.log(np.array([np.abs(np.fft.rfft(np.pad(x[max(0, i * H - N // 2):i * H + N // 2], (max(0, N // 2 - i * H), max(0, i * H + N // 2 - len(x)))) * np.hanning(N), 4 * N))[a:int(hi / f1)] for i in range(n)]) + 1e-7)
+    if type(C['whistle']) is list and not band:
+        for b in C['whistle']: x = plain(x, b)
+        return x
+    lo, hi = band or C['whistle']; N = 2048; H = 512; n = len(x) // H; f1 = SR / 4 / N; a = int(lo / f1); S = np.log(np.array([np.abs(np.fft.rfft(np.pad(x[max(0, i * H - N // 2):i * H + N // 2], (max(0, N // 2 - i * H), max(0, i * H + N // 2 - len(x)))) * np.hanning(N), 4 * N))[a:int(hi / f1)] for i in range(n)]) + 1e-7)
     S -= np.array([np.convolve(np.pad(s, 60, mode='edge'), np.ones(121) / 121, 'valid') for s in S]); W = S.shape[1]; j = np.arange(W); D = S[0].copy(); B = []; q = np.arange(-12, 13)
     for t in range(1, n): P = np.pad(D, 12, constant_values=-1e9); c = np.stack([P[j + 12 + k] - .06 * abs(k) for k in q]); m = c.argmax(0); D = S[t] + c[m, j]; B.append(np.clip(j + q[m], 0, W - 1))
     p = [D.argmax()]
@@ -128,6 +140,8 @@ def settle(y, cycles, phase, calm):
 def save(path, y, rms):
     path.parent.mkdir(parents=True, exist_ok=True); y = y * rms / np.sqrt((y ** 2).mean()); y = np.where(np.abs(y) > .75, np.sign(y) * (.75 + .24 * np.tanh((np.abs(y) - .75) / .24)), y); w = wave.open(str(path), 'wb'); w.setparams((1, 2, RATE, 0, 'NONE', '')); w.writeframes((y * 32767).astype('<i2').tobytes()); w.close()
 
+def heard(y):  # how loud a loop comes out, midway between the open air and the cabin, which swallows treble and lifts the deep end
+    F = np.abs(np.fft.rfft(y)) ** 2; f = np.fft.rfftfreq(len(y), 1 / RATE); return ((F * 10 ** (5 / (1 + (f / 280) ** 2) / 10) / (1 + (f / 3000) ** 4)).sum() * F.sum()) ** .25 / len(y) * 2 ** .5
 if __name__ == '__main__':
     # The pops: what is left of each once the engine under it, the usual sound of the same moment in the turns around it, is taken away.
     got = []
@@ -162,7 +176,7 @@ if __name__ == '__main__':
     own = np.angle(lines['idle', C['idle']]); own = np.r_[own, np.zeros(400 - len(own))]
     for (kind, ref), (y, *info) in raw.items():  # the idle keeps its own, and those just above it go over to the others step by step
         k = np.clip(np.log(ref / C['idle']) / np.log(2300 / C['idle']), 0, 1); q = own + np.angle(np.exp(1j * (phase - own))) * k; y = settle(y, int(info[1]), q, 1 if kind == 'idle' else .35 if kind == 'off' else .6); done[kind, ref] = y
-        print(kind, ref, 'pieces', info[0], 'cycles', info[1], 'seconds', round(len(y) / RATE, 2), 'within', round(info[2], 3)); save(out / f'engines/{car}/{kind}-{ref}.wav', y, .15)
+        print(kind, ref, 'pieces', info[0], 'cycles', info[1], 'seconds', round(len(y) / RATE, 2), 'within', round(info[2], 3)); save(out / f'engines/{car}/{kind}-{ref}.wav', y, .15 * np.clip(np.sqrt((y ** 2).mean()) / heard(y) * C['even'] * (ref / 3600) ** (.6 if ref > 3600 else -.3), .7, 1.8) if 'even' in C else .15)
     # The pull's tone, low down: between that of the real loops either side, or below them of the moments the gas goes down.
     f = np.linspace(0, RATE / 2, 200); third = lambda y, sr: np.array([np.sqrt(np.mean(P[(q >= max(30, c / 1.3)) & (q <= max(60, c * 1.3))])) for P, q in [(np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2, np.fft.rfftfreq(len(y), 1 / sr))] for c in f])
     unit = lambda y: y / np.sqrt((y ** 2).mean()); blips = [X['run'][int(a * SR):int(b * SR)] for a, b in C['blips']]
@@ -170,7 +184,7 @@ if __name__ == '__main__':
     for ref in C['low']:
         y = done['off', ref]; hi = min(r for r in real if r > ref); lo = max((r for r in real if r < ref), default=min(C['low'])); k = np.log(ref / lo) / np.log(hi / lo); B = (tone(done['on', lo], RATE) if lo in real else dip) ** (1 - k) * tone(done['on', hi], RATE) ** k; g = np.clip(B / tone(y, RATE), .5, 5.5); h = firwin2(1025, f, g, fs=RATE)
         save(out / f'engines/{car}/on-{ref}.wav', np.fft.irfft(np.fft.rfft(y) * np.fft.rfft(np.roll(np.pad(h, (0, len(y) - 1025)), -512)), len(y)), .15); print('on', ref, 'tone', [round(float(20 * np.log10(v))) for v in g[[2, 5, 12, 25, 50, 100]]])
-    got.sort(key=lambda g: g[0]); got = got[4:]; print('pops', len(got), 'loudness dB', [round(20 * np.log10(g[0])) for g in got])  # the faintest are lost in the noise
+    got.sort(key=lambda g: g[0]); got = got[4 if len(got) > 15 else 0:]; print('pops', len(got), 'loudness dB', [round(20 * np.log10(g[0])) for g in got])  # the faintest are lost in the noise
     for f in (out / 'pops').glob(f'{car}-*.wav'): f.unlink()
     reals = json.loads((out / 'pops/real.json').read_text()); reals[car] = [round(g[3] * .6, 3) for g in got]; (out / 'pops/real.json').write_text(json.dumps(reals) + '\n')
     for i, (m, t, w, long) in enumerate(got): w = w * .34 / m; w = np.where(np.abs(w) > .7, np.sign(w) * (.7 + .29 * np.tanh((np.abs(w) - .7) / .29)), w); save(out / f'pops/{car}-{i:02}.wav', w, np.sqrt((w ** 2).mean()))
