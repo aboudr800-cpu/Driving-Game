@@ -18,7 +18,7 @@ export class Effects {
     s.setAttribute('position', new T.BufferAttribute(this.sp, 3)); s.setAttribute('data', new T.BufferAttribute(this.sd, 3));
     this.scale = { value: 800 }; this.light = { value: 1 }; // how lit the smoke is
     this.smoke = new T.Points(s, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { scale: this.scale, light: this.light },
-      vertexShader: 'attribute vec3 data;uniform float scale;varying vec2 d;void main(){d=data.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(700.,data.x*scale/max(.5,-p.z));}',
+      vertexShader: 'attribute vec3 data;uniform float scale;varying vec2 d;void main(){d=data.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;vec4 n=projectionMatrix*vec4(p.xy,min(p.z+data.x*.6,p.z*.4),1.);gl_Position.z=n.z/n.w*gl_Position.w;gl_PointSize=min(700.,data.x*scale/max(.5,-p.z));}',
       fragmentShader: 'varying vec2 d;uniform float light;void main(){vec2 c=gl_PointCoord-.5;float f=smoothstep(.5,.0,length(c));gl_FragColor=vec4(mix(vec3(.8,.81,.83),vec3(.5,.44,.33),d.y)*light,f*f*d.x);\n#include <colorspace_fragment>\n}' }));
     this.flames = new Flames(scene);
     this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; scene.add(this.smoke);

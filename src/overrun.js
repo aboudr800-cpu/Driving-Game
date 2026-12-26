@@ -11,10 +11,13 @@ export function overrun(e, car, r, v, t) {
   e.slow += (slowing - e.slow) * .06; // m/s2, smoothed over about 0.15 s
   if (pedal > .5 && r > .35) e.heat = Math.min(1, e.heat + step * 1.3); else e.heat = Math.max(0, e.heat - step * (off ? .68 / long : .1)); e.since = off ? (e.since ?? 0) + step : 0;
   const lifted = off && e.press > .45; e.press = off ? 0 : Math.max(pedal, (e.press ?? 0) - step * 3);
-  const shiftedDown = (car.blip ?? 0) > .9 && !(e.lastBlip > .9); e.lastBlip = car.blip ?? 0;
+  const shiftedDown = (car.blip ?? 0) > .3 && car.blip > (e.lastBlip ?? 0) + .2; e.lastBlip = car.blip ?? 0;
+  // Every change down on the move gives a pop or two as the revs jump, hot exhaust or not, on the gas or off it.
+  if (shiftedDown && v > 5 && hard > 0) { e.down = 1 + (e.random() < .3 + .3 * race * hard ? 1 : 0) + (r > .55 && e.random() < .35 * hard ? 1 : 0); e.downWait = .045 + e.random() * .03; }
+  if (e.down > 0 && (e.downWait -= step) <= 0) { e.down--; e.downWait = .07 + e.random() * .07; if (r > .16) { pop((.42 + .26 * e.random() + .16 * clamp(r)) * (.8 + .2 * race)); e.wait = Math.max(e.wait, .06); } }
   if (!off || r < (long > 5 ? .2 : .26) || e.heat < .04 || e.since > long || hard <= 0) { e.wait = .07 + e.random() * .06; e.burst = 0; return; }
   if (lifted && r > .4) { e.burst = Math.round((1 + e.random() * 3 * r) * (.4 + .6 * race) * clamp(.6 + long / 10, .6, 1.8) * hard); e.wait = .05 + e.random() * .06; }
-  if (shiftedDown) { e.burst = Math.max(e.burst, 1 + Math.floor(e.random() * 2.6 * race * hard)); e.wait = Math.min(e.wait, .02); e.since = Math.min(e.since, long * .4); }
+  if (shiftedDown && e.heat > .3) { e.burst = Math.max(e.burst, 1 + Math.floor(e.random() * 2.6 * race * hard)); e.wait = Math.min(e.wait, .02); e.since = Math.min(e.since, long * .4); }
   if ((e.wait -= step) > 0) return; const big = e.random();
   if (e.burst > 0) { e.burst--; pop((.5 + .5 * big) * (.55 + .45 * e.heat) * (.35 + .65 * race)); e.wait = (.035 + e.random() * .08) * Math.sqrt(gap); return; }
   const force = Math.sqrt(1 - e.since / long) * e.heat * clamp(.06 + e.slow / 6) * clamp((r - .2) * 1.7) * race * (.5 + .5 * hard);

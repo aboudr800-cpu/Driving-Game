@@ -116,3 +116,8 @@ test('the SVJ and M4 loops are whole engine cycles that join without a click, fr
       let step = 0; for (let i = 0; i < n - 1; i++) step = Math.max(step, Math.abs(at(i + 1) - at(i))); assert.ok(Math.abs(at(n) - at(n - 1)) <= step, `${id} ${f} clicks`); }
     const { redline, idle } = CARS.find(c => c.id === id); assert.ok(seen.idle.length === 1 && Math.abs(seen.idle[0] - idle) < 20); assert.ok(seen.on.length > 8 && seen.off.length > 8 && Math.max(...seen.on) > redline * .85); }
 });
+test('every change down on the move pops, cold or hot, on the gas or off, unless turned off', () => {
+  const down = (pedal, v) => t => ({ pedal, r: .5, v, blip: t > 1 && t < 1.1 ? 1 : 0 }), at = p => p.filter(([t]) => t > 1 && t < 1.5);
+  for (const pedal of [0, .3, 1]) { const p = at(drive({}, down(pedal, 25), 4, 1)); assert.ok(p.length >= 1 && p.length <= 6, `${pedal} ${p.length}`); assert.ok(p[0][1] > .34 && p[0][1] < .95); }
+  assert.equal(at(drive({}, down(.3, 25), 4, 0)).length, 0); assert.equal(at(drive({}, down(.3, 2), 4, 1)).length, 0);
+});
