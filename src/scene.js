@@ -69,7 +69,7 @@ export function buildScene(renderer, world, kit) {
       scene.fog.color.copy(air.horizon.value).multiplyScalar(1 - .75 * covered); scene.fog.density = now.fog * (1 - .85 * covered); if (w.flash > .02) scene.fog.color.addScalar(w.flash * .3 * (1 - covered)); glows.fog.value = scene.fog.density;
       const sign = [s.x * 40, s.y * 40, s.z * 40, l.gloom * 25, now.cloud * 12, dark * 25, now.rain * 10, now.fog * 1500], off = mark ? Math.max(...sign.map((v, i) => Math.abs(v - mark[i]))) : 9;
       if (off > .4 && since > (off > 6 ? .08 : .5)) { mark = sign; since = 0; ground.material.color.copy(earth).multiplyScalar(Math.max(.03, l.day * (1 - .4 * l.gloom))); shoot(dayRT); }
-      G.gAir.value.set(w.flash * (1 - covered), w.wet, w.white, lampsOn); G.gDay.value.set(.7, .8, 1).multiplyScalar(Math.max(.02, l.day * (1 - .45 * l.gloom))); highway.fall.value = now.rain;
+      G.gSun.value.copy(_f.copy(sun.position).normalize()).setW(l.up > 0 ? 1 - l.gloom : 0); G.gAir.value.set(w.flash * (1 - covered), w.wet, w.white, lampsOn); G.gDay.value.set(.7, .8, 1).multiplyScalar(Math.max(.02, l.day * (1 - .45 * l.gloom))); highway.fall.value = now.rain;
       haze = .03 + .72 * l.day ** 1.6 * (1 - .3 * l.gloom); stage.rainLight = l.horizon.map(v => v * 1.5 + .004 + w.flash);
       highway.kitMats.glow.emissiveIntensity = .12 + .75 * lampsOn; city.board.emissiveIntensity = .22 + .2 * lampsOn;
       // Headlights: ours, and everyone else's.
@@ -85,7 +85,7 @@ export function buildScene(renderer, world, kit) {
       glows.scale.value = height / 2 / Math.tan(camera.fov * Math.PI / 360); glows.finish(camera.position, dark, w.time); rain.update(dt, w.now, covered, camera, stage.rainLight, height);
       if (w.wet > .02) { glints.sort((a, b) => a[4] - b[4]); G.gGlint.value.forEach((v, i) => { const g = glints[i]; if (g) v.set(g[0], g[1], g[2], g[3]); else v.w = 0; }); }
     },
-    follow(pos, budget) {
+    follow(pos, budget) { city.near(pos);
       sky.position.set(pos.x, 0, pos.z);
       // Inside a tunnel the sky's glow is gone and the passing lamps take over.
       covered = world.covered(pos.x, pos.z); const t = covered > 0 ? highway.tunnelAt(world.road(pos.x, pos.z, q).i) : null;

@@ -1,13 +1,26 @@
 // Builds the highway around the car as it drives: road, barriers, tunnels, bridges, hills, forest and signs.
 // Scenery pieces and photo textures come from src/scenery/kit.bin (built by tools/build_kit.py, credited in CREDITS.md).
 import * as T from 'three';
-import { GLINTS, lit } from './lights.js';
+import { G, GLINTS, lit } from './lights.js';
 import { read } from './realCar.js';
 import { CHUNK, EDGE, HALF_ROAD, LANES, MEDIAN, noise, RAIL, smooth, STEP_M } from './world.js';
 import KIT from './scenery/kit.bin?inline';
+import { bytes } from './bytes.js';
+const TREES = import.meta.glob('./scenery/trees/*.webp', { eager: true, import: 'default' }), SHAPES = import.meta.glob('./scenery/trees/*.json', { eager: true, import: 'default' });
+import ASPHALT from './scenery/road/asphalt.webp';
+import ASPHALT_N from './scenery/road/asphalt_n.webp';
+import WORN from './scenery/road/worn.webp';
+import WORN_N from './scenery/road/worn_n.webp';
 
-export const loadKit = () => read(KIT);
-const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240; // pieces each way, detailed pieces each way, metres
+// The road's own pictures, 4096 across. `size` shrinks them for slower graphics cards.
+export async function loadKit(size = 4096) {
+  const [kit, ...road] = await Promise.all([read(KIT), ...Object.entries({ ...Object.fromEntries(Object.entries(TREES).map(([k, v]) => ['3d/' + k.match(/(\w+)\.webp/)[1], v])), asphalt: ASPHALT, asphalt_n: ASPHALT_N, worn: WORN, worn_n: WORN_N }).map(async ([name, file]) => {
+    const t = new T.Texture(await createImageBitmap(new Blob([await bytes(file)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(name.startsWith('3d/') ? {} : { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }) })); t.flipY = false; return [name, t];
+  })]); kit.road = Object.fromEntries(road); return kit;
+}
+const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240, TREE3D = 120; // pieces each way, detailed pieces each way, metres
+const BAY = 3, ROWS = [0, -5.6, -19.1, -24.7]; // the car park: metres between bays, and where its rows stand
+const STREETS = { x: 17.5, z: 3142.5, wide: 230, deep: 184 }; // where the city's streets run: one every `wide` metres across the map and every `deep` metres down it
 export const LAMP_GAP = 12, BORE = 8.15; // tunnel lights every 12 m; each bore's middle is this far from the centre line
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
 export const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -49,7 +62,7 @@ const tex = (c, srgb = true) => { const t = c.isTexture ? c : new T.CanvasTextur
 
 export class Highway {
   constructor(scene, world, kit, env) {
-    Object.assign(this, { scene, world, kit, chunks: new Map(), queue: [], shadows: true, pic: (n, srgb) => tex(kit.textures[kit.names[n]], srgb) });
+    Object.assign(this, { scene, world, kit, chunks: new Map(), queue: [], shadows: true, pic: (n, srgb) => tex(kit.road[n] ?? kit.textures[kit.names[n]], srgb) });
     this.materials(env); this.pieces(); this.root = new T.Group(); scene.add(this.root);
     this.far(); this.rest();
   }
@@ -57,22 +70,32 @@ export class Highway {
   materials(env) {
     const std = o => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: 1, ...o }), pic = this.pic, u = v => ({ value: v });
     // Hills: grass, forest floor, trees from above and rock, chosen by steepness, distance and what grows there.
-    const landU = { grass: u(pic('grass')), floorT: u(pic('floor')), rock: u(pic('rock')), rockN: u(pic('rock_n', false)), canopy: u(pic('canopy')), street: u(pic('asphalt')) };
+    const landU = { grass: u(pic('grass')), floorT: u(pic('floor')), rock: u(pic('rock')), rockN: u(pic('rock_n', false)), grassN: u(pic('grass_n', false)), canopy: u(pic('canopy')), street: u(pic('asphalt')) };
     const land = (key, extra) => patch(std({ roughness: 1, side: T.DoubleSide }), key, [
-      ['v', 'common', '@\nattribute vec3 mask; varying vec3 vMask, vP, vN;'], ['v', 'begin_vertex', '@\nvMask = mask; vP = position; vN = normal;'],
-      ['f', 'common', '@\nvarying vec3 vMask, vP, vN; uniform sampler2D grass, floorT, rock, rockN, canopy, street; vec3 triW; float rockK;\nvec3 tri(sampler2D t, float s) { return texture2D(t, vP.zy / s).rgb * triW.x + texture2D(t, vP.xz / s).rgb * triW.y + texture2D(t, vP.xy / s).rgb * triW.z; }'],
+      ['v', 'common', '@\nattribute vec3 mask; varying vec3 vMask, vP, vN; varying vec2 vMap;'], ['v', 'begin_vertex', '@\nvMask = mask; vMap = (modelMatrix * vec4(position, 1.)).xz; vP = position; vN = normal;'],
+      ['f', 'common', '@\nvarying vec3 vMask, vP, vN; uniform sampler2D grass, floorT, rock, rockN, grassN, canopy, street; varying vec2 vMap; vec3 triW; float rockK, grassK;\nvec3 tri(sampler2D t, float s) { return texture2D(t, vP.zy / s).rgb * triW.x + texture2D(t, vP.xz / s).rgb * triW.y + texture2D(t, vP.xy / s).rgb * triW.z; }'],
       ['f', 'map_fragment', `${extra}
         vec3 N = normalize(vN); triW = pow(abs(N), vec3(5.)); triW /= triW.x + triW.y + triW.z; float seen = length(vViewPosition);
-        vec3 wide = texture2D(grass, vP.xz / 60.).rgb, g = texture2D(grass, vP.zx / 6.).rgb; float patchy = wide.g * 2.4;
-        g = mix(g, wide, smoothstep(40., 260., seen) * .7) * vec3(.5, .62, .33) * (.6 + .45 * patchy);
-        vec3 under = texture2D(floorT, vP.xz / 5.).rgb * vec3(.42, .45, .3); float leafy = texture2D(canopy, vP.xz / 80. + .37).g;
+        vec3 wide = texture2D(grass, vP.xz / 60.).rgb, g = mix(texture2D(grass, vP.zx / 2.6).rgb, texture2D(grass, vP.xz / 3.7 + .31).rgb, smoothstep(.35, .65, gNoise(vP.xz * .37))); float patchy = wide.g * 2.4;
+        g = mix(g, wide, smoothstep(40., 260., seen) * .7) * vec3(.38, .57, .42) * (.6 + .45 * patchy);
+        vec3 under = mix(texture2D(floorT, vP.xz / 3.2).rgb, texture2D(floorT, vP.zx / 4.7 + .4).rgb, smoothstep(.35, .65, gNoise(vP.zx * .29))) * vec3(.42, .45, .3); float leafy = texture2D(canopy, vP.xz / 80. + .37).g;
         vec3 above = mix(texture2D(canopy, vP.xz / 40.).rgb, texture2D(canopy, vP.zx / 120.).rgb, .4) * vec3(1.5, 1.75, 1.2) * (.7 + 2.5 * leafy);
-        vec3 wood = mix(under, above, smoothstep(160., 380., seen)); vec3 c = mix(g, wood, smoothstep(.35, .65, vMask.x + (patchy - .8) * .3));
+        vec3 wood = mix(under, above, smoothstep(160., 380., seen)); float woody = smoothstep(.35, .65, vMask.x + (patchy - .8) * .3); vec3 c = mix(g, wood, woody);
         rockK = smoothstep(.3, .48, 1. - abs(N.y) + (patchy - .8) * .25); if (vMask.z > .5) rockK = 1.;
-        if (rockK > .01) c = mix(c, mix(tri(rock, 18.), tri(rock, 70.), smoothstep(100., 700., seen) * .6) * vec3(.62, .66, .6), rockK);
-        c = mix(c, texture2D(street, vP.xz / 12.).rgb * (.35 + .25 * wide.g), smoothstep(.4, .6, vMask.y)); diffuseColor.rgb *= c;`],
+        if (rockK > .01) c = mix(c, mix(mix(tri(rock, 14.), tri(rock, 53.), .35 + smoothstep(100., 700., seen) * .4) * vec3(.4, .41, .41), g * 1.1, smoothstep(.62, .85, N.y + (patchy - .8) * .4) * .8), rockK); grassK = (1. - rockK) * smoothstep(60., 20., seen);
+        float built = smoothstep(.4, .6, vMask.y);
+        if (built > .01) { // city blocks: streets with lines, kerbs and pavements; between them paving, parks and parking
+          vec2 s = vec2(mod(vMap.x + ${(STREETS.x + STREETS.wide / 2).toFixed(1)}, ${STREETS.wide}.) - ${(STREETS.wide / 2).toFixed(1)}, mod(vMap.y - ${(STREETS.z - STREETS.deep / 2).toFixed(1)}, ${STREETS.deep}.) - ${(STREETS.deep / 2).toFixed(1)}), a = abs(s); bool ns = a.x < a.y; float d = min(a.x, a.y), run = ns ? vMap.y : vMap.x, off = max(a.x, a.y), f = fwidth(ns ? vMap.x : vMap.y) + fwidth(run) * .15 + .004;
+          #define EDGE(x) smoothstep(-f, f, x)
+          #define MARK(x, w) clamp((w * .5 - abs(x)) / f + .5, 0., 1.) * min(1., w / f)
+          vec3 tar = texture2D(street, vP.xz / 4.).rgb * (.8 + .5 * wide.g), pave = texture2D(street, vP.zx / 5.).rgb * vec3(1.75, 1.72, 1.65); vec2 tile = abs(fract(vMap / 1.2) - .5); pave *= .85 - .25 * smoothstep(.47, .495, max(tile.x, tile.y)) * smoothstep(60., 20., seen);
+          vec3 road = tar * .3; float open = step(11., off); road = mix(road, vec3(.62), (MARK(d, .14) * step(fract(run / 10.), .5) + MARK(d - 6.5, .14)) * open); road = mix(road, vec3(.62), step(fract(d / .9), .5) * step(d, 6.) * step(abs(off - 12.5), 1.5) * .9);
+          vec2 lot = floor((vMap - vec2(${(-STREETS.x).toFixed(1)}, ${STREETS.z.toFixed(1)}) - 10.) / 46.); float h = gHash(lot + 3.7); vec3 bays = tar * .36; vec2 q = vec2(vMap.x, mod(vMap.y, 17.)); bays = mix(bays, vec3(.6), (MARK(fract(q.x / 2.8) * 2.8 - 1.4, .11) * step(q.y, 10.6) + MARK(q.y - 5.3, .11)) * .85);
+          vec3 yard = h < .3 ? g * 1.05 : h < .62 ? pave * vec3(.62, .6, .57) * (.8 + .3 * gHash(lot)) : bays;
+          vec3 block = mix(road, vec3(.42, .42, .4) * (.7 + .6 * pave.g), EDGE(d - 7.)); block = mix(block, pave * .62, EDGE(d - 7.3)); block = mix(block, yard, EDGE(d - 10.5)); c = mix(c, block, built); rockK *= 1. - built; grassK *= 1. - built; }
+        diffuseColor.rgb *= c;`],
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
-      ['f', 'normal_fragment_maps', '@\nif (rockK > .01 && seen < 500.) { vec3 t = tri(rockN, 18.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
+      ['f', 'normal_fragment_maps', '@\nif (grassK > .01) { vec2 n = texture2D(grassN, vP.zx / 2.6).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(n.y, 0., n.x, 0.)).xyz * grassK * .8); }\nif (rockK > .01 && seen < 700.) { vec3 t = tri(rockN, 14.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
     ], { ...landU, eye: this.eye = u(new T.Vector3()) }, 'out');
     this.land = land('land', ''); this.farLand = land('farland', `if (vMask.z < ${FAR_CUT}. && distance(vP.xz, eye.xz) < ${FAR_NEAR}.) discard;`.replace('vMask.z', 'vMask.z * 1000.'));
     // The far mesh uses mask.z for its distance to the road, so rock there comes from steepness alone.
@@ -80,25 +103,44 @@ export class Highway {
 
     // Road surface. Lines are drawn from real distances, so they stay sharp at any range.
     const ao = pic('asphalt'), an = pic('asphalt_n', false);
+    // The same photograph laid again and again would show; each patch of ground takes its piece from somewhere else, and patches melt into each other.
+    const LAID = `
+      vec4 gLay; float gMelt; void lay(vec2 p) { float k = gNoise(p * .23) * 7., i = floor(k), f = fract(k); gLay = vec4(sin(vec2(3., 7.) * i), sin(vec2(3., 7.) * (i + 1.))); gMelt = smoothstep(.25, .75, f); }
+      vec3 laid(sampler2D t, vec2 p) { vec2 x = dFdx(p), y = dFdy(p); return mix(textureGrad(t, p + gLay.xy, x, y).rgb, textureGrad(t, p + gLay.zw, x, y).rgb, gMelt); }`;
     const paint = `
       float across = vRoad.x, along = vRoad.y, side = abs(across), fx = fwidth(across) + .003, blur = smoothstep(30., 200., length(vViewPosition));
-      vec3 base = texture2D(asphaltT, vec2(across, along) / 6.).rgb; base = mix(base, texture2D(asphaltT, vec2(along, across) / 48.).rgb, .35 + .4 * blur) * vec3(.368, .352, .328);
-      float lane = min(min(abs(side - ${LANES[0]}), abs(side - ${LANES[1]})), abs(side - ${LANES[2]})); base *= 1. - .13 * smoothstep(.45, .1, abs(lane - .82)) + .05 * smoothstep(.3, 0., lane);
-      float worn = texture2D(asphaltT, vec2(across, along) / 3.).g, dash = step(fract(along / 24.), .3334);
+      vec2 here = vec2(across, along); lay(here); vec3 sharp = laid(asphaltT, here / 4.), old = laid(wornT, here / 3.) * vec3(2.05, 2.02, 2.15), wide = texture2D(asphaltT, here.yx / 48.).rgb;
+      float tired = smoothstep(.5, .72, gNoise(here * vec2(.09, .021) + 7.) + .22 * (gNoise(here * .8) - .5)); vec3 base = mix(mix(sharp, old, tired), wide, .22 + .35 * blur) * vec3(.352, .35, .342);
+      surf = mix(laid(asphaltN, here / 4.), laid(wornN, here / 3.), tired); surf.xy = (surf.xy * 2. - 1.) * (1. - .85 * blur);
+      { // repairs: rectangles cut out and filled with newer, darker asphalt, their edges sealed with tar; and the joints between paving passes
+        float strip = floor((across + 40.) / 3.6), cell = floor(along / 56.); vec2 id = vec2(strip, cell); float h = gHash(id + .7); vec2 q = vec2(fract((across + 40.) / 3.6) * 3.6 - 1.8, along - (cell + .5) * 56. + (gHash(id + 9.) - .5) * 22.), size = vec2(.75 + .75 * gHash(id + 4.), 1.5 + 13. * gHash(id + 2.));
+        vec2 e = size - abs(q); float in_ = min(e.x, e.y) + (gNoise(here * 5.) - .5) * .03, px = fwidth(in_) + .004, cut = smoothstep(-px, px, in_) * step(h, .17), seam = smoothstep(.035 + px, .02, abs(in_)) * step(h, .17);
+        base = mix(base, sharp * vec3(.2, .2, .205), cut * .8); base *= 1. - .6 * seam; float joint = min(abs(side - 5.12), abs(side - 8.72)) + (gNoise(vec2(along * 1.7, side)) - .5) * .05; base *= 1. - .42 * smoothstep(.02 + fx, .006, joint) * smoothstep(.35, .55, gNoise(vec2(along * .05, 3.))) * min(1., .03 / fx); }
+      float lane = min(min(abs(side - ${LANES[0]}), abs(side - ${LANES[1]})), abs(side - ${LANES[2]})); if (vRoad.z > .5) base *= 1. - .13 * smoothstep(.45, .1, abs(lane - .82)) - .1 * smoothstep(.42, 0., lane) * gNoise(vec2(across * 3., along * .25)); // tyres polish it, engines drip on it
+      float worn = sharp.g * .7 + .3 * gNoise(here * 2.3), dash = step(fract(along / 24.), .3334);
       #define LINE(at, w) clamp((w * .5 - abs(side - at)) / fx + .5, 0., 1.) * min(1., w / fx)
       float white = LINE(1.35, .2) + LINE(12.25, .2) + (LINE(5., .15) + LINE(8.6, .15)) * dash; white = clamp(white, 0., 1.) * smoothstep(.12, .42, worn + .12);
       white *= step(.5, vRoad.z);
+      if (vRoad.z < .5) { // the car park: rows of bays, and arrows for the way round
+        vec2 p = vec2(across - 140., along); float fz = fwidth(along) + .003, bays = 0.;
+        #define BAR(d, w, f) clamp((w * .5 - abs(d)) / f + .5, 0., 1.) * min(1., w / f)
+        ${ROWS.map(r => `bays = max(bays, BAR(fract(p.x / ${BAY}. + .5) * ${BAY}. - ${BAY}. * .5 + (fract(p.x / ${BAY}. + .5) < .5 ? 1. : -1.) * ${BAY / 2}, .11, fx) * step(abs(p.y - ${r.toFixed(1)}), 2.7) * step(abs(p.x), ${(BAY * 6.5 + .1).toFixed(2)}));`).join('\n        ')}
+        for (float r = -2.8; r > -24.; r -= 19.1) bays = max(bays, BAR(p.y - r, .11, fz) * step(abs(p.x), ${(BAY * 6.5 + .06).toFixed(2)}));
+        bays = max(bays, max(BAR(fract(p.y / ${BAY}. + .5) * ${BAY}. - ${BAY}. * .5 + (fract(p.y / ${BAY}. + .5) < .5 ? 1. : -1.) * ${BAY / 2}, .11, fz) * step(abs(p.x - 58.), 2.7), BAR(p.x - 60.75, .11, fx)) * step(abs(p.y), 31.6));
+        { vec2 a = vec2(mod(p.x + 6.5, 13.) - 6.5, p.y + 12.3); float on = step(abs(p.x), 19.6); float shaft = step(abs(a.y), .08) * step(abs(a.x + .5), 1.); float tip = step(abs(a.y), (1.3 - a.x) * .38) * step(.5, a.x) * step(a.x, 1.3); bays = max(bays, max(shaft, tip) * on); }
+        white = bays * smoothstep(.1, .4, worn + .1); }
       base = mix(base, vec3(.72, .72, .69), white * .92);
       // Wet: darker, with standing water in the hollows and wheel tracks. Snow: packed away where cars drive.
       float open = vBore.x > .5 ? smoothstep(.03, .4, vBore.y) : 1., damp = gAir.y * open, track = smoothstep(.42, .1, abs(lane - .82)) * step(side, 12.2), hollow = gNoise(vec2(across * .5, along * .11)) * .65 + gNoise(vec2(across, along) * .9) * .35;
       float pool = damp * smoothstep(.44, .84, hollow + track * .12); base *= 1. - .5 * damp;
       float drift = gNoise(vec2(across * 1.3, along * .35)), lies = gAir.z * open * clamp(1.04 - track * (.75 + .3 * drift) - .3 * smoothstep(12., 3., side) * drift, 0., 1.); base = mix(base, vec3(.6, .64, .7), lies * .95); pool *= 1. - lies;
       diffuseColor.rgb *= base;`;
-    this.road = patch(std({ roughness: .86, normalMap: an, normalScale: new T.Vector2(.55, .55), side: T.DoubleSide }), 'road', [
+    this.road = patch(std({ roughness: .86, side: T.DoubleSide }), 'road', [
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
-      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT; uniform float gFall;${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
-      ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(roughness - white * .25, .3, damp), .075, pool), .9, lies);'],
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
+      ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
       ['f', 'normal_fragment_maps', `@
+        { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y) * surf.x + normalize(b * s.x - a * t.x) * surf.y) * turn * .75 * (1. - .5 * white)); }
         { normal = normalize(mix(normal, nonPerturbedNormal, .55 * damp + .44 * pool)); float near = smoothstep(45., 4., length(vViewPosition)) * pool * gFall;
           if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
       ['f', 'lights_fragment_end', `@
@@ -110,7 +152,7 @@ export class Highway {
         { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
           float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
           reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; }`],
-    ], { asphaltT: u(ao), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });
+    ], { asphaltT: u(ao), asphaltN: u(an), wornT: u(pic('worn')), wornN: u(pic('worn_n', false)), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });
 
     // Tunnel lining: tiled lower walls, bare concrete above.
     this.lining = patch(std({ side: T.DoubleSide, roughness: .6 }), 'lining', [
@@ -138,17 +180,37 @@ export class Highway {
     this.tunnelMats = Object.fromEntries(Object.entries(this.kitMats).map(([k, m]) => { const c = m.clone(); c.envMapIntensity = .12; patch(c, 'kitdry', [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']]); return [k, c]; }));
 
     // Trees: photographed slices. Light wraps around the whole crown instead of catching the flat cards.
-    const leafy = (map, far) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : 'tree', [
+    const leafy = (map, far, full) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: far ? new T.Color(.72, .84, .48) : full ? new T.Color(1.12, 1.24, .92) : new T.Color(.98, 1.1, .64) }), far ? 'treefar' : full ? 'tree3d' : 'tree', [
       ...(far ? [['v', 'begin_vertex', '@\n{ vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vec2 d = normalize(cameraPosition.xz - c.xz); mat3 im = mat3(instanceMatrix); float s2 = dot(im[0], im[0]); transformed.xz = (transpose(im) * vec3(d.y, 0., -d.x)).xz * position.x / sqrt(s2); }']] : []),
-      ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'],
+      // Near the car every tree is a real 3D one; further off the flat pictures take over, one pixel at a time.
+      ...(far ? [] : [['v', 'common', '@\nuniform vec3 eye; varying float vAway;' + (full ? 'uniform float gTime;' : '')], ['f', 'common', '@\nvarying float vAway;' + (full ? 'uniform sampler2D leafN; uniform float bark;' : '')],
+        ['v', 'begin_vertex', `@\n{ vec2 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz; vAway = smoothstep(${TREE3D - 18}., ${TREE3D}., distance(c, eye.xz)); transformed *= vAway ${full ? '>= 1.' : '<= 0.'} ? 0. : 1.; ${full ? 'transformed.xz += vec2(sin(gTime * 1.1 + c.x), cos(gTime * .8 + c.y)) * .003 * position.y;' : ''} }`],
+        ['f', 'map_fragment', `if ((fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vAway) == ${!!full}) discard;\n@` + (full ? '\nbool isBark = min(vMapUv.x, vMapUv.y) > bark; if (isBark) diffuseColor.rgb *= vec3(1.9, 1.5, 2.3);' : '')]]),
+      ['f', 'normal_fragment_begin', `vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;
+        ${full ? `if (!isBark) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); float s = sign(ux.x * uy.y - ux.y * uy.x); vec3 r = normalize((px * uy.y - py * ux.y) * s + 1e-9), d = normalize((py * ux.x - px * uy.x) * s + 1e-9); vec2 l = texture2D(leafN, vMapUv).xy * 2. - 1.;
+          normal = normalize(mix(normal, r * l.x - d * l.y + normalize(cross(px, py)) * sqrt(max(0., 1. - dot(l, l))), .6)); }` : ''}`],
       ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
       ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * .22; }\n@'],
-    ], {}, 'tree');
+    ], { eye: this.eye, gTime: G.gTime, ...full }, 'tree');
     this.trees = Object.entries(this.kit.trees).map(([name, { tall, wide }]) => {
       const map = pic(name), quad = (list) => { const p = [], n = [], uv = [], ix = []; list.forEach(([a, panel], q) => { for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const px = Math.sin(a) * x * wide / 2, pz = -Math.cos(a) * x * wide / 2, l = Math.hypot(px, wide * .5 * (.35 + y), pz); if (list.length > 1) p.push(px, y * tall, pz); else p.push(x * wide / 2, y * tall, 0); n.push(px / l, wide * .5 * (.35 + y) / l, pz / l); uv.push((panel + (x + 1) / 2) / 4, 1 - y); } ix.push(...[0, 1, 2, 0, 2, 3].map(k => k + q * 4)); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g; };
       const far = quad([[0, 3]]); far.setAttribute('normal', new T.Float32BufferAttribute([0, .45, 0, 0, .45, 0, 0, .75, 0, 0, .75, 0], 3)); map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
-      return { name, tall, near: quad([0, 1, 2].map(k => [k * Math.PI / 3 + Math.PI / 2, k])), far, matNear: leafy(map), matFar: leafy(map, true) };
+      return { name, tall, near: quad([0, 1, 2].map(k => [k * Math.PI / 3 + Math.PI / 2, k])), far, matNear: leafy(map), matFar: leafy(map, true), full: this.tree3d(name, leafy) };
     });
+  }
+
+  // One batch of every kind of tree, filled with whichever stand near the car.
+  tree3d(name, leafy) {
+    const d = SHAPES[`./scenery/trees/${name}.json`], g = new T.BufferGeometry(); for (const [k, a, n] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2]]) g.setAttribute(k, new T.Float32BufferAttribute(d[a].flat(), n)); g.setIndex(d.ix);
+    const mat = leafy(this.pic('3d/' + name, true), false, { leafN: { value: this.pic('3d/' + name + '_n', false) }, bark: { value: d.bark ?? 2 } }), mesh = new T.InstancedMesh(g, mat, 2600); mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); return mesh;
+  }
+
+  plant(pos) {
+    const at = this.planted ??= new T.Vector3(1e9, 0, 0); if (Math.hypot(at.x - pos.x, at.z - pos.z) < 8 && this.grown === this.chunks.size) return; at.copy(pos); this.grown = this.chunks.size;
+    const ox = Math.round(pos.x / SNAP) * SNAP, oz = Math.round(pos.z / SNAP) * SNAP, n = this.trees.map(() => 0), far = (TREE3D + 10) ** 2; for (const t of this.trees) { if (!t.full.parent) this.scene.add(t.full); t.full.position.set(ox, 0, oz); t.full.updateMatrixWorld(); }
+    for (const g of this.chunks.values()) for (const [near, , k] of g.userData.lods) { const s = near.boundingSphere, gx = g.position.x, gz = g.position.z; if (Math.hypot(s.center.x + gx - pos.x, s.center.z + gz - pos.z) > s.radius + TREE3D + 10) continue;
+      const a = near.instanceMatrix.array, out = this.trees[k].full.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const x = a[i + 12] + gx, z = a[i + 14] + gz; if ((x - pos.x) ** 2 + (z - pos.z) ** 2 > far || n[k] >= 2600) continue; const o = n[k]++ * 16; for (let j = 0; j < 16; j++) out[o + j] = a[i + j]; out[o + 12] = x - ox; out[o + 14] = z - oz; } }
+    this.trees.forEach((t, k) => { t.full.count = n[k]; t.full.visible = n[k] > 0; t.full.instanceMatrix.needsUpdate = true; });
   }
 
   // Kit pieces by name, each a list of [geometry, material name].
@@ -273,7 +335,7 @@ export class Highway {
         for (let r = 1; r < m - 1; r++) for (let k = 0; k < n; k++) {
           const q = V[r * n + k], u = V[r * n + Math.max(0, k - 1)], e = V[r * n + Math.min(n - 1, k + 1)], f = V[(r + 1) * n + k], g = V[(r - 1) * n + k]; const ex = e[0] - u[0], ey = e[1] - u[1], ez = e[2] - u[2], fx = f[0] - g[0], fy = f[1] - g[1], fz = f[2] - g[2];
           let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(...q); N.push(nx / l, ny / l, nz / l);
-          const x = q[0] + origin.x, z = q[2] + origin.z; M.push(this.forest(x, z) * (kind === 1 ? 1 : smooth(20, 40, Math.abs(L[k]))), this.urban(x, z), 0);
+          const x = q[0] + origin.x, z = q[2] + origin.z; M.push(this.forest(x, z) * (kind === 1 ? 1 : smooth(20, 40, Math.abs(L[k]))), this.urban(x, z) * smooth(25, 33, Math.abs(L[k])), 0);
           if (r < m - 2 && k < n - 1) { const s = (r - 1) * n + k; I.push(s, s + n, s + 1, s + 1, s + n, s + n + 1); }
         }
         this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], mask: [M, 3] }, I), this.land, { cast: kind === 1 });
@@ -284,7 +346,12 @@ export class Highway {
       for (let k = 0; k < 2600; k++) {
         const f = rnd() * CHUNK, i = a0 + Math.floor(f), kind = kindAt(i), least = kind === 1 && kindAt(i - 2) === 1 && kindAt(i + 2) === 1 ? 0 : RAIL + 5, l = (k < 1500 ? least + rnd() ** 1.3 * (150 - least) : 130 + rnd() * 235) * (rnd() < .5 ? -1 : 1); if (k % 100 === 99) { yield; use(); }
         const j = w.at(i), p = w.pts[j], d = w.dir[j], t = (f % 1) * STEP_M, x = p.x - d.z * l + d.x * t, z = p.z + d.x * l + d.z * t; if (w.inPad(x, z, w.pad.r + 7)) continue;
-        const wood = this.forest(x, z), town = this.urban(x, z); if (town > .3) continue;
+        const wood = this.forest(x, z), town = this.urban(x, z);
+        if (town > .3) { // in the city: a planted strip beside the expressway, and trees along the pavements
+          const near = (v, wide) => Math.abs(((v % wide) + wide * 1.5) % wide - wide / 2), sx = near(x + STREETS.x, STREETS.wide), sz = near(z - STREETS.z, STREETS.deep), m = Math.min(sx, sz), strip = kind === 0 && Math.abs(l) > 19 && Math.abs(l) < 23.5, kerb = Math.abs(l) > 27 && m > 8.2 && m < 9.9 && Math.max(sx, sz) > 13;
+          if (!strip && !kerb || kind === 1) continue; const low = strip && rnd() < .6, s = 1.6 + rnd() * (low ? 1.6 : .9), name = low ? 'bush0' : 'small0', h = this.ground(i, l, kind);
+          lists[idx[name]].push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - .15, z - origin.z), qt.setFromAxisAngle(up, rnd() * 6.3), new T.Vector3(s, s, s))); continue;
+        }
         const pick = rnd(), edge = kind !== 1 && Math.abs(l) < 24; if (!edge && pick > wood * .97 + .018) continue;
         const h = this.ground(i, l, kind), slope = Math.abs(this.ground(i, l + 3, kind) - h) / 3; if (slope > 1.1 || h < 1) continue;
         if (kind === 2 && Math.abs(l) < 34 && h > p.y - 24) continue;
@@ -294,7 +361,7 @@ export class Highway {
         if (slope > .55 && Math.abs(l) > 26 && Math.abs(l) < 60 && rnd() < .12) cliffs.push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - 2.5, z - origin.z), qt.setFromAxisAngle(up, Math.atan2(-d.x, -d.z) + (l > 0 ? -1 : 1) * Math.PI / 2 + rnd() - .5), new T.Vector3(3 + rnd() * 2, 2.5 + rnd() * 2, 3)));
         else if (rnd() < .02) rocks.push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - .3, z - origin.z), qt.setFromAxisAngle(up, rnd() * 6), new T.Vector3(2, 2 + rnd() * 2, 2.4)));
       }
-      for (const [k, t] of this.trees.entries()) { yield; use(); if (!lists[k].length) continue; const near = new T.InstancedMesh(t.near, t.matNear, lists[k].length), far = new T.InstancedMesh(t.far, t.matFar, lists[k].length); lists[k].forEach((m, q) => near.setMatrixAt(q, m)); far.instanceMatrix = near.instanceMatrix; near.computeBoundingSphere(); far.boundingSphere = near.boundingSphere; near.castShadow = this.shadows; near.userData.tree = true; near.receiveShadow = true; group.add(near, far); group.userData.lods.push([near, far]); }
+      for (const [k, t] of this.trees.entries()) { yield; use(); if (!lists[k].length) continue; const near = new T.InstancedMesh(t.near, t.matNear, lists[k].length), far = new T.InstancedMesh(t.far, t.matFar, lists[k].length); lists[k].forEach((m, q) => near.setMatrixAt(q, m)); far.instanceMatrix = near.instanceMatrix; near.computeBoundingSphere(); far.boundingSphere = near.boundingSphere; near.castShadow = this.shadows; near.userData.tree = true; near.receiveShadow = true; group.add(near, far); group.userData.lods.push([near, far, k]); }
       yield; use();
       this.instanced(group, 'cliff', cliffs); this.instanced(group, 'boulder', rocks);
     }
@@ -363,9 +430,6 @@ export class Highway {
     for (const r of rows) for (let k = 0; k <= ring; k++) { const a = k / ring * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, along = (x - p.x) * d.x + (z - p.z) * d.z; P.push(x - o.x, p.y - .012, z - o.z); N.push(0, 1, 0); U.push((x - o.x) / 6, (z - o.z) / 6); R.push(40 + (x - p.x) * -d.z + (z - p.z) * d.x + 100, along, 0); B.push(0, 0); }
     for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < ring; k++) { const a = r * (ring + 1) + k, b = a + ring + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
     this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], uv: [U, 2], road: [R, 3], bore: [B, 2] }, I), this.road);
-    const lines = [], white = new T.MeshStandardMaterial({ color: 0xc9c9c2, roughness: .7, envMap: this.concrete.envMap, envMapIntensity: 1 }), bar = (lat, along, wide, long) => { const x = p.x - d.z * lat + d.x * along, z = p.z + d.x * lat + d.z * along; lines.push(new T.Matrix4().makeRotationY(Math.atan2(-d.x, -d.z)).setPosition(x - o.x, p.y + .004, z - o.z).multiply(new T.Matrix4().makeScale(wide, 1, long))); };
-    for (let k = -9; k <= 9; k++) bar(58, k * 3.4, .12, 5.6); bar(60.8, 0, .12, 0); bar(60.8, 0, .12, 61.3);
-    const flat = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), white, lines.length); lines.forEach((m, k) => flat.setMatrixAt(k, m)); flat.receiveShadow = true; group.add(flat);
     // Guardrail around it, open where it meets the road.
     const beam = [[0, .42], [.075, .5], [0, .58], [.075, .68], [0, .76]], pos = [], ix = [], posts = []; let run = 0;
     for (let k = 0; k <= 160; k++) { const a = k / 160 * Math.PI * 2, x = p.x + Math.cos(a) * p.r, z = p.z + Math.sin(a) * p.r, on = !(w.road(x, z).lat < RAIL + .3); if (!on) { run = 0; continue; } const base = pos.length / 3; for (const [q, h] of beam) pos.push(x - o.x - Math.cos(a) * q, p.y + h, z - o.z - Math.sin(a) * q); if (run++) for (let j = 0; j < 4; j++) ix.push(base + j, base + j + 1, base + j - 5, base + j + 1, base + j - 4, base + j - 5); posts.push(new T.Matrix4().makeRotationY(-a).setPosition(x - o.x + Math.cos(a) * .1, p.y - .05, z - o.z + Math.sin(a) * .1)); }
@@ -389,7 +453,7 @@ export class Highway {
     const w = this.world, q = w.road(pos.x, pos.z, this._q ??= {}), last = w.n / CHUNK; this.eye.value.copy(pos); if (q.lat !== Infinity) this.here = Math.floor(q.i / CHUNK); this.here ??= Math.floor(w.start / CHUNK);
     const gap = c => { const d = Math.abs(c - this.here); return Math.min(d, last - d); };
     for (const [c, g] of this.chunks) { const d = gap(c); if (d > REACH + 1) { this.root.remove(g); g.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); g.userData.own.forEach(x => x.dispose()); this.chunks.delete(c); } else for (const [near, far] of g.userData.lods) { near.visible = d <= NEAR; far.visible = d > NEAR; } }
-    const until = performance.now() + budget;
+    this.plant(pos); const until = performance.now() + budget;
     do {
       if (!this.job) { let best = null; for (let d = 0; d <= REACH && best === null; d++) for (const c of [this.here + d, this.here - d]) { const k = ((c % last) + last) % last; if (!this.chunks.has(k)) { best = k; break; } } if (best === null) return true; this.job = { c: best, steps: this.build(best) }; }
       const r = this.job.steps.next(); if (r.done) { this.chunks.set(this.job.c, r.value); this.root.add(r.value); this.job = null; }

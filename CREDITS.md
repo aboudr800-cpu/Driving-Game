@@ -24,6 +24,9 @@ recording are estimated from the nearest one.
 | BMW M4, engine and pops | Two recordings from outside the car supplied by the project owner; built by `tools/build_turns.py` | the player's own upload | not stated |
 | Lamborghini SVJ, engine and pops | Two recordings from outside the car supplied by the project owner; same tool | the player's own upload | not stated |
 | Exhaust pops, Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| City in the car park | [Ambience City Quiet Night Air Tone](https://freesound.org/s/427841/) | leonelmail | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Tyres of passing traffic | [Traffic passing by on freeway](https://freesound.org/s/795499/) | nickeverest69 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Lorries and buses | [Orion VII bus engine idle](https://freesound.org/s/733370/) | chungus43A | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Exhaust bangs, McLaren (`mclaren-*.wav`) | Cut from a clip of a 765LT supplied by the project owner; same tool | the player's own upload | not checked |
 | Low boom under the pops (`boom-*.wav`) | synthesised by `tools/build_backfires.py` | this project | |
 | McLaren 765LT | Two recordings, inside and outside the car, supplied by the project owner; built by `tools/build_765lt_sound.py`, which leaves the wind out | | not stated |
@@ -37,7 +40,7 @@ Packed by `tools/bake_trees.py` and `tools/build_kit.py` into `src/scenery/kit.b
 |---|---|
 | Trees and bushes | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01), [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Shrub 04](https://polyhaven.com/a/shrub_04), Poly Haven |
 | Road blocks, rocks | [Concrete Road Barrier](https://polyhaven.com/a/concrete_road_barrier), [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02), [Rock Face 02](https://polyhaven.com/a/rock_face_02), [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05), Poly Haven |
-| Ground, road, concrete | [Asphalt 04](https://polyhaven.com/a/asphalt_04), [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Forest Ground 04](https://polyhaven.com/a/forest_ground_04), [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02), [Concrete Layers 02](https://polyhaven.com/a/concrete_layers_02), Poly Haven |
+| Ground, road, concrete | [Asphalt 04](https://polyhaven.com/a/asphalt_04) and [Asphalt 02](https://polyhaven.com/a/asphalt_02) (4K, `src/scenery/road`), [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Forest Ground 04](https://polyhaven.com/a/forest_ground_04), [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05), [Concrete Layers 02](https://polyhaven.com/a/concrete_layers_02), Poly Haven |
 | Building fronts | Facade [001](https://ambientcg.com/view?id=Facade001), [006](https://ambientcg.com/view?id=Facade006), [018A](https://ambientcg.com/view?id=Facade018A), [019A](https://ambientcg.com/view?id=Facade019A), [020A](https://ambientcg.com/view?id=Facade020A), [021A](https://ambientcg.com/view?id=Facade021A), [023A](https://ambientcg.com/view?id=Facade023A), [025A](https://ambientcg.com/view?id=Facade025A), ambientCG |
 
 Lamp posts, guardrail posts, sign gantries, jet fans, tunnel mouths and bridge piers were modeled for this game in Blender.

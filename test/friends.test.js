@@ -43,7 +43,7 @@ const settle = (t, car, others, secs) => { for (let i = 0; i < secs / STEP; i++)
 test('every player gets traffic around them, wherever they are, and one shared crowd when together', () => {
   const a = make(0, 3000, LANES[1], 25), b = make(1, 9000, -LANES[1], 25), t = new Traffic(world, random()), r = shadow(b); r.take(readCar(packCar(b, 1, extra)), 0); settle(t, a, [r], .5); const near = c => t.list.filter(v => Math.hypot(v.x - c.pos.x, v.z - c.pos.z) < 700).length;
   assert.ok(near(a) > 60, `${near(a)}`); assert.ok(near(b) > 60, `${near(b)}`); assert.equal(t.spans.length, 2); const d = c => Math.min(...t.list.map(v => Math.hypot(v.x - c.pos.x, v.z - c.pos.z))); assert.ok(d(a) > 6 && d(b) > 6);
-  const near2 = new Traffic(world, random()), c = make(1, 3010, LANES[1], 25), q = shadow(c); q.take(readCar(packCar(c, 1, extra)), 0); settle(near2, a, [q], .5); assert.equal(near2.spans.length, 1); assert.ok(near2.list.length < 160);
+  const near2 = new Traffic(world, random()), c = make(1, 3010, LANES[1], 25), q = shadow(c); q.take(readCar(packCar(c, 1, extra)), 0); settle(near2, a, [q], .5); assert.equal(near2.spans.length, 1); assert.ok(near2.list.length < 280);
 });
 test('stretches of road join up across the start of the loop', () => { const t = new Traffic(world, random()); t.seats = [{ s: 100 }, { s: t.length - 300 }, { s: t.length / 2 }]; const s = t.stretches(); assert.equal(s.length, 2); assert.ok(s.some(p => p.half > 900 && Math.abs(t.far(p.mid - (t.length - 100))) < 1)); });
 test('a guest sees the same traffic as the host', () => {
@@ -81,4 +81,11 @@ test('voices and music fade and grow dull with distance, and stop', () => { for 
 test('room codes and names', () => {
   for (let i = 0; i < 50; i++) { const c = newCode(); assert.match(c, /^[A-HJ-NP-Z2-9]{6}$/); assert.equal(cleanCode(c), c); assert.equal(cleanCode(' ' + c.toLowerCase() + ' '), c); assert.equal(cleanCode(`https://x.example/ride/?room=${c}`), c); assert.equal(cleanCode(c.slice(0, 3) + '-' + c.slice(3)), c); }
   assert.equal(cleanName('  Sam\u0000\n  the   driver of a very long name '), 'Sam the driver of ');
+});
+test('3D trees: every picture square belongs to a tree, stands on the ground and stays light enough to draw by the hundred', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs'), dir = new URL('../src/scenery/trees/', import.meta.url), files = readdirSync(dir).filter(f => f.endsWith('.json')); assert.equal(files.length, 5);
+  for (const f of files) {
+    const j = JSON.parse(readFileSync(new URL(f, dir))), low = Math.min(...j.pos.map(p => p[1])); assert.ok(j.ix.length / 3 < 500, f); assert.ok(Math.max(...j.ix) < j.pos.length); assert.equal(j.pos.length, j.uv.length); assert.ok(j.uv.flat().every(v => v >= 0 && v <= 1), f); assert.ok(low > -.15 * j.tall && low < .2 * j.tall, `${f} ${low}`);
+    for (const e of ['.webp', '_n.webp']) assert.ok(readFileSync(new URL(f.replace('.json', e), dir)).length > 10000);
+  }
 });

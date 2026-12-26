@@ -17,6 +17,9 @@ npm run build:one   # one self-contained file: dist/index.html
 - `src/world.js`: the highway's shape, shared by the physics and the graphics
 - `src/scene.js`, `src/highway.js`, `src/city.js`, `src/effects.js`, `src/post.js`, `src/trafficModel.js`: sky and light, the camera (exposure, glow, film look), the road and hills built around the car as it drives, the city, smoke and skid marks
 - `src/scenery/kit.bin`: trees, rocks, road hardware and photo textures, packed by `tools/bake_trees.py` and `tools/build_kit.py`
+- `src/scenery/road`: the 4K road surfaces; `tools/sharpen_kit.py` makes them and the sharper ground and building pictures
+- `src/scenery/trees`: the 3D trees seen near the car, from `tools/bake_trees3d.py` then `tools/fray_trees.py`
+- `src/ambience`: city air, tyres and lorries, from `tools/build_ambience.py`
 - `src/realCar.js`, `src/models`: the detailed cars, converted by `tools/build_cars.py`
 - `src/carModel.js`: simple stand-in body, used when a detailed model cannot be loaded
 - `src/engines`, `src/pops`: engine loops, named by car and engine speed (`-off` is for slowing down), and exhaust pops; sources in `CREDITS.md`

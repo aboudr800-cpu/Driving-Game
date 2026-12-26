@@ -4,9 +4,9 @@ import * as T from 'three';
 export const GLINTS = 40;
 const LAMPS = 16, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
 // One set of values, handed to every material by reference: change it here and the whole world follows.
-export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0) }; // gAir: lightning, wet, snow, night
+export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSun: u(new T.Vector4(0, 1, 0, 1)) }; // gAir: lightning, wet, snow, night
 const HEAD = `
-uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform float gTime;
+uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime;
 float gHash(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + 1.), f.x), f.y); }
 // Low beams: bright ahead, cut off just above level so they do not light the sky.
@@ -24,7 +24,7 @@ const AFTER = `
   vec3 gP = cameraPosition - vViewPosition * mat3(viewMatrix), gN = geometryNormal * mat3(viewMatrix);
   for (int i = 0; i < ${LAMPS}; i++) { vec3 d = gLamp[i].xyz - gP; float across = dot(d.xz, d.xz); if (gLamp[i].w <= 0. || across > 1764. || d.y < 0.) continue;
     float r2 = dot(d, d); vec3 l = d / sqrt(r2); IncidentLight gl; gl.visible = true; gl.direction = normalize((viewMatrix * vec4(l, 0.)).xyz);
-    gl.color = vec3(1., .87, .7) * gLamp[i].w * gOpen * 190. / (r2 + 12.) * smoothstep(.1, .42, l.y) * smoothstep(1764., 900., across); RE_Direct(gl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
+    gl.color = vec3(1., .9, .76) * gLamp[i].w * gOpen * 190. / (r2 + 12.) * smoothstep(.1, .42, l.y) * smoothstep(1764., 900., across); RE_Direct(gl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
   reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.))); }`;
 // Rain darkens what faces up and makes it shine; snow lies on it. "tree" lets snow cling to rounder shapes.
 const SKYWARD = kind => `
@@ -41,11 +41,11 @@ T.MeshStandardMaterial.prototype.onBeforeCompile = function (s) { lit(s); };
 
 // Lights seen directly: soft round glows for lamps, headlights, tail lights and the red beacons on towers.
 export class Glows {
-  constructor(scene, beacons, max = 1100) {
+  constructor(scene, beacons, max = 2800) {
     Object.assign(this, { max, beacons, n: 0, pos: new Float32Array(max * 3), col: new Float32Array(max * 3), size: new Float32Array(max), scale: u(800), fog: u(0) }); const g = this.geo = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(this.pos, 3)); g.setAttribute('tint', new T.BufferAttribute(this.col, 3)); g.setAttribute('size', new T.BufferAttribute(this.size, 1)); for (const a of Object.values(g.attributes)) a.setUsage(T.DynamicDrawUsage);
     const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { scale: this.scale, fog: this.fog },
-      vertexShader: 'attribute vec3 tint; attribute float size; uniform float scale, fog; varying vec3 c; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); float d = length(p.xyz), px = size * scale / max(.5, -p.z) * (1. + min(2., d * fog * 2.)); c = tint * exp(-d * d * fog * fog) * min(1., px * px / 9.); p.xyz *= 1. - min(.45, d * .3) / d; gl_Position = projectionMatrix * p; gl_PointSize = clamp(px, 3., 420.); }',
+      vertexShader: 'attribute vec3 tint; attribute float size; uniform float scale, fog; varying vec3 c; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); float d = length(p.xyz), px = size * scale / max(.5, -p.z) * (1. + min(2., d * fog * 2.)); c = tint * exp(-d * d * fog * fog) * min(1., px / 3.); p.xyz *= 1. - min(.45, d * .3) / d; gl_Position = projectionMatrix * p; gl_PointSize = clamp(px, 3., 420.); }',
       fragmentShader: 'varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2.; float f = exp(-r * r * 26.) + .1 * exp(-r * r * 5.) * smoothstep(1., .6, r); gl_FragColor = vec4(c * f, 1.); }' });
     this.points = new T.Points(g, m); this.points.frustumCulled = false; this.points.renderOrder = 6; scene.add(this.points);
   }

@@ -4,7 +4,7 @@ import { carHull, hull, SEMI } from './shapes.js';
 import { LANES, MEDIAN, RAIL, STEP_M } from './world.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), G = 9.81;
-const SPAN = 760, MAX = 150, THINK = .1, FADE = 60; // metres of road kept busy each way, most vehicles, seconds between decisions
+const SPAN = 1300, MAX = 256, THINK = .1, FADE = 60; // metres of road kept busy each way, most vehicles, seconds between decisions
 const WANT = [36, 32.5, 29]; // m/s each lane likes to go: about 80, 73 and 65 mph
 // Share of traffic, size in metres, mass, how briskly it drives. Sizes match src/scenery/traffic.bin.
 export const KINDS = {

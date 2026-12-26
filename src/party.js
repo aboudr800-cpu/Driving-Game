@@ -50,11 +50,11 @@ export class Party {
     if (!on && !this.found) { this.found = true; setTimeout(() => this.room && this.slot(), 1500); } this.bumps = on ? set.bumps !== 'off' : this.bumps ?? true; this.game.locked(); this.draw();
   }
   // Newcomers park next to each other instead of inside each other.
-  slot() { const { car, world } = this.game, s = world.spawn(); if (Math.hypot(car.pos.x - s.x, car.pos.z - s.z) > 3 || car.vel.length() > 1) return; const n = this.room.list.filter(f => f.born < this.room.born).length, by = (n & 1 ? 1 : -1) * Math.ceil(n / 2) * 4.2; car.place({ x: s.x + Math.cos(s.yaw) * by, z: s.z - Math.sin(s.yaw) * by, yaw: s.yaw }); this.jump++; this.last.copy(car.pos); this.game.fresh(); }
+  slot() { const { car, world } = this.game, s = world.spawn(); if (Math.hypot(car.pos.x - s.x, car.pos.z - s.z) > 3 || car.vel.length() > 1) return; const n = this.room.list.filter(f => f.born < this.room.born).length, by = (n & 1 ? 1 : -1) * Math.ceil(n / 2) * 3; car.place({ x: s.x + Math.cos(s.yaw) * by, z: s.z - Math.sin(s.yaw) * by, yaw: s.yaw }); this.jump++; this.last.copy(car.pos); this.game.fresh(); }
   // Back to the car park where everyone starts, in the free space nearest to the middle.
   home() {
-    const { car, world } = this.game, s = world.spawn(), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw), taken = (x, z) => this.others.some(o => o.heard && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5); let best = s;
-    for (let n = 0; n < 24; n++) { const by = (n & 1 ? 1 : -1) * Math.ceil((n % 8) / 2) * 4.2, back = Math.floor(n / 8) * 8, x = s.x + rx * by + rz * -back, z = s.z + rz * by + rx * back; if (!taken(x, z)) { best = { x, z, yaw: s.yaw }; break; } }
+    const { car, world } = this.game, s = world.spawn(), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw), taken = (x, z) => this.others.some(o => o.heard && Math.hypot(o.pos.x - x, o.pos.z - z) < 2.6); let best = s;
+    for (let n = 0; n < 24; n++) { const by = (n & 1 ? 1 : -1) * Math.ceil((n % 8) / 2) * 3, back = [0, 5.6, 19.1][Math.floor(n / 8)], x = s.x + rx * by + rz * -back, z = s.z + rz * by + rx * back; if (!taken(x, z)) { best = { x, z, yaw: s.yaw }; break; } }
     car.place(best); this.jump++; this.last.copy(car.pos); for (const o of this.others) o.apart = false; this.game.fresh();
   }
   tellWorld(to) { const { weather: w, traffic, set } = this.game; this.sentWorld = performance.now(); this.room.say({ k: 'world', hour: w.hour, minutes: w.minutes, choice: w.choice, kind: w.kind, now: w.now, wet: w.wet, white: w.white, hurry: w.hurry ?? 0, amount: traffic.amount, bumps: set.bumps !== 'off' }, to); }
@@ -85,7 +85,8 @@ export class Party {
     const room = this.room; if (!room) return; const { car, traffic, music, stage } = this.game; if (now - this.sent < 32) return; this.sent = now;
     if (this.last.distanceToSquared(car.pos) > 100 + car.vel.lengthSq() * .5) this.jump++; this.last.copy(car.pos); const talk = this.voice.talking;
     room.each(packCar(car, performance.now(), { brake: (car.gear < 0 ? state.throttle : state.brake) > .05, beams: stage.mine > .05, near: talk.near, radio: talk.radio, channel: this.voice.channel, jump: this.jump, off: car.wheels.some(w => w.grounded && !w.paved) }));
-    if (room.host && now - this.sentRoad > 80) { this.sentRoad = now; const t = performance.now(); for (const f of this.crew.values()) if (f.car.heard) for (const b of packTraffic(traffic.around(f.car.pos.x, f.car.pos.z), t, TABLES)) room.quick(f.id, b); }
+    if (room.host && now - this.sentRoad > 80) { this.sentRoad = now; const wide = (this.turn = (this.turn ?? 0) + 1) % 4 ? 560 : undefined; // everything far off is told a quarter as often
+      const t = performance.now(); for (const f of this.crew.values()) if (f.car.heard) for (const b of packTraffic(traffic.around(f.car.pos.x, f.car.pos.z, wide), t, TABLES)) room.quick(f.id, b); }
     if (!room.host && traffic.reports.size) { room.say({ k: 'hits', list: [...traffic.reports.values()] }, room.hostId); traffic.reports.clear(); }
     if (room.host && now - this.sentWorld > (this.hasty ? 150 : 3000)) { this.hasty = false; this.tellWorld(); }
     if (this.dirty && now - (this.dressed ?? 0) > 200) { this.dirty = false; this.dressed = now; room.tell(this.about()); }

@@ -8,6 +8,9 @@ import TRACKHAWK from './engines/trackhawk.json';
 import REAL from './pops/real.json'; // cars with backfires of their own, and how long each lasts before its tail
 import MCLAREN from './engines/mclaren.json';
 import { buildLoop, RATE } from './engineLoops.js';
+import CITY from './ambience/city.mp3?inline';
+import TYRES from './ambience/tyres.mp3?inline';
+import DIESEL from './ambience/diesel.mp3?inline';
 
 // Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
 const POPS = { svj: [], m4: [], mclaren: [], boom: [], other: [] };
@@ -78,7 +81,7 @@ export class Sound {
     osc.connect(og).connect(this.cabin); osc.start(); this.whine = { osc, g: og };
     // The supercharger: 11.65 whines per turn of the engine, and two overtones.
     this.blower = [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(this.direct); osc.start(); return { h, osc, g }; });
-    this.noise = n;
+    this.noise = n; const load = async (key, data, whole) => { const raw = atob(data.slice(data.indexOf(',') + 1)), b = await c.decodeAudioData(Uint8Array.from(raw, k => k.charCodeAt(0)).buffer); b.whole = whole; this[key] = b; this.passing = null; }; load('calm', CITY, 26); load('roar', TYRES, 4); load('truck', DIESEL, 5.2046); // how long each is before it repeats
     this.setCar(spec);
   }
 
@@ -136,22 +139,30 @@ export class Sound {
     }
   }
 
+  // A loop from src/ambience: the files carry a quarter of a second of overlap at both ends.
+  around(b) { const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = .15; s.loopEnd = .15 + b.whole; s.start(0, .15 + Math.random() * b.whole); return s; }
+  // The city around the car park, far off: fades as you drive away, and a shut cabin keeps most of it out.
+  town(near, covered, inside) {
+    if (!this.ctx || !this.calm) return; const c = this.ctx; if (!this.city) { this.city = c.createGain(); this.city.gain.value = 0; this.around(this.calm).connect(this.city).connect(this.outer); }
+    this.city.gain.setTargetAtTime(near * (1 - covered) * (inside ? .7 : 1) * .5, c.currentTime, .6);
+  }
+
   // The closest few vehicles: tyres and engine, louder and brighter with speed, bending in pitch as they pass. And horns.
   traffic(traffic, camera, dt, covered, inside, friends = []) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, e = camera.matrixWorld.elements, ear = camera.position;
-    this.passing ??= Array.from({ length: 6 }, () => {
+    this.passing ??= Array.from({ length: 9 }, () => {
       const mk = (type, f) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; s.connect(b).connect(g); s.start(0, Math.random() * 2); return { s, b, g }; };
-      const tyre = mk('bandpass', 900), low = mk('lowpass', 160), o = c.createOscillator(), og = c.createGain(), pan = c.createStereoPanner(), out = c.createGain(); tyre.b.Q.value = .5; o.type = 'sawtooth'; o.frequency.value = 60; const of = c.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 320;
-      o.connect(of).connect(og).connect(out); tyre.g.connect(out); low.g.connect(out); out.gain.value = 0; out.connect(pan).connect(this.outer); o.start(); return { tyre, low, o, og, pan, out, who: null, d: 0 };
+      const tyre = mk('lowpass', 5000), low = mk('lowpass', 160), o = c.createOscillator(), og = c.createGain(), pan = c.createStereoPanner(), out = c.createGain(); tyre.b.Q.value = .3; if (this.roar) { tyre.s.stop(); tyre.s = this.around(this.roar); tyre.s.connect(tyre.b); } const rattle = c.createGain(); rattle.gain.value = 0; const truck = this.truck && this.around(this.truck); truck?.connect(rattle).connect(out); o.type = 'sawtooth'; o.frequency.value = 60; const of = c.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 320;
+      o.connect(of).connect(og).connect(out); tyre.g.connect(out); low.g.connect(out); out.gain.value = 0; out.connect(pan).connect(this.outer); o.start(); return { tyre, low, o, og, rattle, truck, pan, out, who: null, d: 0 };
     });
-    const near = [...traffic.list, ...friends].map(v => { const x = v.x - ear.x, z = v.z - ear.z; return { v, x, z, d: Math.max(1.5, Math.hypot(x, z, v.y + 1 - ear.y) - v.length * .3) }; }).filter(a => a.d < 110).sort((a, b) => a.d - b.d).slice(0, 6);
+    const near = [...traffic.list, ...friends].map(v => { const x = v.x - ear.x, z = v.z - ear.z; return { v, x, z, d: Math.max(1.5, Math.hypot(x, z, v.y + 1 - ear.y) - v.length * .3) }; }).filter(a => a.d < 190).sort((a, b) => a.d - b.d).slice(0, 9);
     for (const p of this.passing) if (!near.some(a => a.v === p.who)) { p.who = null; p.out.gain.setTargetAtTime(0, t, .06); }
     for (const a of near) {
       let p = this.passing.find(q => q.who === a.v); if (!p) { p = this.passing.find(q => !q.who); if (!p) continue; p.who = a.v; p.d = a.d; p.pull = 0; }
       const v = a.v.v, big = a.v.heavy ? 1.9 : a.v.slow ? 1.35 : 1, set = (q, x, k = .05) => q.setTargetAtTime(x, t, k);
-      if (dt > 0) p.pull += (clamp((p.d - a.d) / dt, -110, 110) - p.pull) * Math.min(1, dt * 9); p.d = a.d; const bend = clamp(340 / (340 - p.pull), .75, 1.45), near1 = 1 / (1 + (a.d / (6 + 5 * covered)) ** 1.5);
+      if (dt > 0) p.pull += (clamp((p.d - a.d) / dt, -110, 110) - p.pull) * Math.min(1, dt * 9); p.d = a.d; const bend = clamp(340 / (340 - p.pull), .75, 1.45), near1 = 1 / (1 + (a.d / (9 + 5 * covered)) ** 1.35);
       set(p.out.gain, near1 * (1 + covered * .5)); set(p.pan.pan, clamp((a.x * e[0] + a.z * e[2]) / (a.d + 2), -.85, .85));
-      set(p.tyre.g.gain, (v / 30) ** 1.6 * .5 * big); set(p.tyre.b.frequency, (500 + v * 17) * bend / Math.sqrt(big)); set(p.tyre.s.playbackRate, bend); set(p.low.g.gain, (v / 30) * .55 * big);
+      set(p.tyre.g.gain, (v / 30) ** 1.6 * .5 * big); set(p.tyre.b.frequency, clamp((1600 + v * 130) * bend * 14 / (14 + a.d), 350, 9000)); set(p.tyre.s.playbackRate, bend * (.72 + v * .009) / Math.sqrt(big)); set(p.rattle.gain, a.v.heavy ? .5 : a.v.slow ? .14 : 0, .1); if (p.truck) set(p.truck.playbackRate, (a.v.heavy ? 1.15 : 1.7) * (1 + v * .013) * bend * (1 + .06 * clamp(a.v.acc, -1, 1))); set(p.low.g.gain, (v / 30) * .55 * big);
       set(p.o.frequency, (a.v.heavy ? 38 + v * 1.1 : 52 + v * 2.2) * bend * (1 + .08 * clamp(a.v.acc, -1, 1))); set(p.og.gain, (a.v.heavy ? .24 : .1) * (.5 + .5 * clamp(a.v.acc, 0, 1)));
     }
     for (const h of traffic.honks.splice(0)) {
