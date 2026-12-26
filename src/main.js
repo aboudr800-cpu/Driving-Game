@@ -22,7 +22,7 @@ import { World } from './world.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, brightness: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -97,7 +97,7 @@ const FIELDS = [
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
-  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['shake', 'Camera shake', 0, 2, .1],
+  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['tone', 'Engine tone (deep to sharp)', -1, 1, .1], ['shake', 'Camera shake', 0, 2, .1],
 ];
 const show = (id, v) => id === 'hour' ? clock(v) : v;
 function drawSettings() {
@@ -191,7 +191,7 @@ function frame(now) {
       rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
-    sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, rig.name === 'cockpit');
+    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.update(car, rig.name === 'cockpit', muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, rig.name === 'cockpit');
     sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, rig.name === 'cockpit', weather.thunder(dt));
     rig.panel = rig.name === 'cockpit' ? dash.panel() : null; rig.update(dt, car, model.group, input, set, world);
     if (now - hudAt > 33) {

@@ -58,6 +58,22 @@ for r in LOOPS:
     if r > max(outs[False]): outs[False][r] = retune(ins[False][r], r)
 real = {k: set(outs[k]) for k in (False, True)}
 for off in (False, True): outs[off] = {r: outs[off].get(r) or fill({h: outs[off][h] for h in real[off]}, r) for r in LOOPS}
+# Outside, the same engine must keep its voice all the way up. Past 4,000 rpm the inside recording's beat differs, so most of
+# the top comes from the outside's own best-recorded speeds, and every speed is evened out with its neighbours, beat by beat.
+own = {r: outs[False][r] for r in (3100, 3700)}; mix = lambda a, b, w: tuple(np.exp(np.log(p + 1e-9) * (1 - w) + np.log(q + 1e-9) * w) for p, q in zip(a, b)); even = lambda r, k: (r[0] * k, r[1] * k, r[2] * k)
+for r, w in ((4300, .55), (5000, .75), (5700, .7), (6300, .65)):
+    up = moved(3700, *own[3700][:2], r); two = moved(3100, *own[3100][:2], r); mine = (*mix(even((*up, own[3700][2]), 1 / total(up)), even((*two, own[3100][2]), 1 / total(two)), .35)[:2], own[3700][2] / total(own[3700])); o = outs[False][r]; outs[False][r] = even(mix(even(o, 1 / total(o)), mine, w), total(o))
+for off in (False, True):
+    g = {r: even(v, 1 / total(v)) for r, v in outs[off].items()}; loud = np.array([20 * np.log10(total(outs[off][r])) for r in LOOPS]); fit = np.polyval(np.polyfit(np.log(LOOPS), loud, 2), np.log(LOOPS)); new = {}
+    for i, r in enumerate(LOOPS):
+        A = np.log(g[r][0] + 1e-6); n = min(len(A), 60); near = [np.log(g[LOOPS[j]][0] + 1e-6)[:60] for j in (i - 1, i + 1) if 0 < j < len(LOOPS) and i > 0]
+        for q in near: m = min(n, len(q)); A[:m] = A[:m] + .27 * (q[:m] - np.log(g[r][0] + 1e-6)[:m])
+        A = np.exp(A); h = np.arange(1, len(A) + 1) * r / 120; hn = np.arange(1, len(g[r][1]) + 1) * r / 120
+        A = A * 10 ** ((5 / (1 + (h / 210) ** 3) - 3 / (1 + (2600 / h) ** 3)) / 20)  # the exhaust's rumble, which a small microphone loses, and less glare
+        A[0] = min(A[0], .22 * A.max()); A[1] = min(A[1], .4 * A.max())  # no boom on the slowest beats
+        N = g[r][1]; N = np.minimum(N, 1.3 * np.median([np.interp(hn, np.arange(1, len(g[q][1]) + 1) * q / 120, g[q][1]) for q in (2600, 3100, 3700, 5000)], 0)) * .5 / np.sqrt(1 + (hn / 3000) ** 2)  # wind and road, which the game adds itself
+        new[r] = even((A, N, np.minimum(g[r][2], [.28, .11, .06])), 10 ** ((.4 * loud[i] + .6 * fit[i]) / 20))
+    outs[off] = new
 result = {}
 for view, g in got.items():
     top = max(total(g[False][r]) for r in LOOPS); result[view] = dict(phase=base64.b64encode(np.round(phase[view] / np.pi * 127).astype('i1').tobytes()).decode(), loops=[])

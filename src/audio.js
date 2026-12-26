@@ -44,6 +44,9 @@ export class Sound {
     this.direct = c.createGain(); this.direct.connect(comp); this.direct.connect(this.echo); // already recorded from the seat, so the cabin does not muffle it again
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // The player's taste in engine tone: deeper one way, sharper the other.
+    this.taste = [this.cabin, this.direct].map(to => { const low = c.createBiquadFilter(), high = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 170; high.type = 'highshelf'; high.frequency.value = 1100; low.connect(high).connect(to); return { low, high }; });
+    this.setTone(this.toneTaste ?? 0);
     const noise = (type, freq, q) => {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
       s.buffer = n; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
@@ -60,6 +63,9 @@ export class Sound {
     this.setCar(spec);
   }
 
+  // -1 deep to 1 sharp.
+  setTone(x) { this.toneTaste = x; this.taste?.forEach(t => { t.low.gain.value = -7 * x; t.high.gain.value = 7 * x; }); }
+
   setCar(spec) {
     this.spec = spec;
     if (!this.ctx) return;
@@ -73,7 +79,7 @@ export class Sound {
     this.engine = loops.map(({ buffer, ref, off, inside, loud, whine }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
       src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
-      src.connect(tone).connect(out).connect(inside ? this.direct : this.cabin); src.start(at);
+      src.connect(tone).connect(out).connect(this.taste[inside ? 1 : 0].low); src.start(at);
       return { src, tone, out, off, ref, inside, loud, whine };
     });
   }
