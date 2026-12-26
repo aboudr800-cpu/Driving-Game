@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CARS } from '../src/cars.js';
+import { Vehicle, STEP } from '../src/vehicle.js';
+import { World } from '../src/world.js';
+
+const MPH = 2.23694, idle = { steer: 0, throttle: 0, brake: 0, handbrake: false };
+// Endless flat tarmac, so figures do not depend on the track.
+const flat = () => ({
+  sample: (x, z, o = {}) => Object.assign(o, { h: 0, paved: true }), normal: (x, z, o) => o.set(0, 1, 0),
+  rail: (x, z, o) => Object.assign(o, { depth: 0 }), spawn: () => ({ x: 0, z: 0, yaw: 0 }), road: () => ({ lat: Infinity }),
+});
+const run = (car, sec, input, each) => { for (let t = 0; t < sec; t += STEP) { car.step({ ...idle, ...(typeof input === 'function' ? input(t) : input) }); if (each?.(t)) return t; } return Infinity; };
+const deg = r => r * 180 / Math.PI;
+
+for (const spec of CARS) test(spec.name, async t => {
+  await t.test('sits still when parked', () => {
+    const c = new Vehicle(spec, flat()); run(c, 5, {});
+    assert.ok(c.vel.length() < .02, `drifting at ${c.vel.length()}`);
+    assert.ok(Math.abs(c.pos.x) + Math.abs(c.pos.z) < .1 && c.up.y > .999);
+  });
+  await t.test('accelerates, tops out and stops like a fast car', () => {
+    const c = new Vehicle(spec, flat());
+    const t60 = run(c, 15, { throttle: 1 }, () => c.speed * MPH > 60);
+    run(c, 70, { throttle: 1 }); const top = c.speed * MPH, gear = c.gear;
+    const b = new Vehicle(spec, flat()); run(b, 30, { throttle: 1 }, () => b.speed * MPH > 70);
+    const z = b.pos.z; run(b, 10, { brake: 1 }, () => b.speed < .7);
+    const stop = Math.abs(b.pos.z - z) * 3.281;
+    t.diagnostic(`0-60 ${t60.toFixed(2)}s, top ${top.toFixed(0)} mph in gear ${gear}, 70-0 ${stop.toFixed(0)} ft, sideways ${c.pos.x.toFixed(2)} m`);
+    assert.ok(t60 > 2 && t60 < 4.5); assert.ok(top > 165 && top < 240); assert.ok(stop < 180 && stop > 90);
+    assert.ok(Math.abs(c.pos.x) < 1);
+  });
+  await t.test('full steering at speed corners without spinning', () => {
+    for (const mph of [40, 80, 130]) {
+      const c = new Vehicle(spec, flat()); run(c, 40, { throttle: 1 }, () => c.speed * MPH > mph);
+      let max = 0, minUp = 1, yaw = 0;
+      run(c, 3, () => ({ steer: 1, throttle: c.speed * MPH < mph ? .6 : 0 }), t => { max = Math.max(max, Math.abs(c.beta)); minUp = Math.min(minUp, c.up.y); yaw = c.ang.y; });
+      t.diagnostic(`${mph} mph: ${(Math.abs(yaw) * c.vel.length() / 9.81).toFixed(2)} g, body slip ${deg(max).toFixed(0)} deg, roll ${deg(Math.acos(minUp)).toFixed(1)} deg`);
+      assert.ok(yaw < -.1, 'turns right'); assert.ok(deg(max) < 22, `slip ${deg(max)}`); assert.ok(minUp > .97);
+    }
+  });
+  await t.test('handbrake starts a drift that holds and then recovers', () => {
+    const c = new Vehicle(spec, flat()); run(c, 40, { throttle: 1 }, () => c.speed * MPH > 55);
+    run(c, .7, { steer: 1, handbrake: true, throttle: .3 });
+    const angles = []; run(c, 3, { steer: .6, throttle: 1 }, () => { angles.push(deg(Math.abs(c.beta))); });
+    const speed = c.speed * MPH;
+    const held = angles.filter(a => a > 10).length / angles.length, max = Math.max(...angles);
+    run(c, 2.5, { throttle: .3 });
+    t.diagnostic(`max ${max.toFixed(0)} deg, sliding ${(held * 100).toFixed(0)}% of 3 s, ${speed.toFixed(0)} mph, after release ${deg(Math.abs(c.beta)).toFixed(1)} deg`);
+    assert.ok(max > 15 && max < 75); assert.ok(held > .5); assert.ok(deg(Math.abs(c.beta)) < 6); assert.ok(c.speed > 5);
+  });
+  await t.test('brake becomes reverse, and manual gears work', () => {
+    const c = new Vehicle(spec, flat()); run(c, 3, { brake: 1 });
+    assert.ok(c.speed < -3 && c.gear === -1);
+    const m = new Vehicle(spec, flat()); m.manual = true; run(m, 6, { throttle: 1 });
+    assert.equal(m.gear, 1); assert.ok(m.wheelRpm() < spec.redline * 1.05);
+    m.shiftBy(1); assert.equal(m.gear, 2);
+  });
+  await t.test('stays on the right side of the guardrail', () => {
+    const w = new World(), c = new Vehicle(spec, w);
+    run(c, 12, { throttle: 1, steer: .5 * w.outer }, () => {
+      assert.ok(Number.isFinite(c.pos.x)); const q = w.road(c.pos.x, c.pos.z);
+      assert.ok(!(q.lat * w.outer < Infinity && q.lat * w.outer > 11), `through the rail: ${q.lat}`);
+    });
+    assert.ok(c.up.y > .8);
+  });
+});
+
+// A simple driver follows the road, proving the whole loop is drivable.
+test('laps the whole track', t => {
+  const w = new World(), c = new Vehicle(CARS[0], w); let far = 0, last = 0, laps = 0, worst = 0;
+  const time = run(c, 240, () => {
+    const q = w.road(c.pos.x, c.pos.z), a = w.pts[(q.i + 8) % w.n], d = w.dir[(q.i + 8) % w.n];
+    const dx = a.x - d.z * 3.7 - c.pos.x, dz = a.z + d.x * 3.7 - c.pos.z;
+    const err = Math.atan2(dx * c.right.x + dz * c.right.z, dx * c.fwd.x + dz * c.fwd.z);
+    return { steer: Math.max(-1, Math.min(1, err * 4)), throttle: c.speed < 31 ? .7 : 0 };
+  }, t => { const q = w.road(c.pos.x, c.pos.z); worst = Math.max(worst, Math.abs(q.lat)); if (t > 20 && last > w.n - 20 && q.i < 20) laps++; last = q.i; return laps > 0; });
+  t.diagnostic(`${(w.length / 1609).toFixed(2)} miles in ${time.toFixed(0)} s, widest ${worst.toFixed(1)} m from centre`);
+  assert.equal(laps, 1); assert.ok(worst < 9.6);
+});

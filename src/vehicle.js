@@ -1,0 +1,302 @@
+// Car physics: a rigid body on four sprung wheels with a slip-based tyre model,
+// an engine and gearbox, and GTA-style driving assists on top.
+// Car space: +X right, +Y up, -Z forward. Fixed time step.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+
+export const STEP = 1 / 240;
+const G = 9.81, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const PEAK_LONG = .11, PEAK_LAT = .15, SLIDE_GRIP = .84;
+const SLOW = 3; // m/s: below this, slip is damped so a parked car stays still
+
+export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1 };
+
+// Fraction of peak grip for a normalised slip (1 = peak). Falls off gently, so slides are catchable.
+export const tyreCurve = r => r < 1 ? 1.5 * r - .5 * r ** 3 : SLIDE_GRIP + (1 - SLIDE_GRIP) / (1 + (.45 * (r - 1)) ** 2);
+
+export class Vehicle {
+  constructor(spec, world, tune = { ...DEFAULT_TUNE }) {
+    this.world = world; this.tune = tune;
+    this.pos = new Vector3(); this.quat = new Quaternion();
+    this.prevPos = new Vector3(); this.prevQuat = new Quaternion();
+    this.vel = new Vector3(); this.ang = new Vector3();
+    this.right = new Vector3(); this.up = new Vector3(); this.fwd = new Vector3();
+    this.force = new Vector3(); this.torque = new Vector3();
+    this.manual = false; this.assists = true;
+    this.setSpec(spec);
+    this.place(world.spawn());
+  }
+
+  setSpec(s) {
+    this.spec = s;
+    const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight, x = s.track / 2;
+    this.wheels = [[-x, front], [x, front], [-x, rear], [x, rear]].map(([wx, wz], i) => ({
+      x: wx, z: wz, front: i < 2, load: 0, omega: 0, spin: 0, steer: 0, comp: 0, prevComp: 0,
+      drop: 0, slip: 0, slide: 0, grounded: false, paved: true, contact: new Vector3(), normal: new Vector3(0, 1, 0),
+    }));
+    const m = s.mass / 12, { length: l, width: w, height: h } = s;
+    this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
+    this.travel = .2;
+    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0;
+    this.drifting = 0; this.beta = 0; this.hit = 0;
+  }
+
+  place({ x, z, yaw }) {
+    this.pos.set(x, this.world.sample(x, z).h + this.spec.cgHeight + .03, z);
+    const n = this.world.normal(x, z, new Vector3());
+    this.quat.setFromUnitVectors(new Vector3(0, 1, 0), n).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw));
+    this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
+    this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
+    for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
+    this.gear = 1; this.drifting = 0; this.shift = 0;
+  }
+
+  // Put the car back upright on the nearest bit of road.
+  reset() {
+    const q = this.world.road(this.pos.x, this.pos.z);
+    this.place(this.world.spawn(q.lat === Infinity ? 0 : q.i));
+  }
+
+  get speed() { return -(this.vel.x * -this.fwd.x + this.vel.y * -this.fwd.y + this.vel.z * -this.fwd.z); }
+  ratio(g = this.gear) { return g < 0 ? -this.spec.reverse * this.spec.final : this.spec.gears[g - 1] * this.spec.final; }
+
+  shiftBy(d) {
+    let g = this.gear + d;
+    if (g === 0) g += Math.sign(d); // reverse sits directly below first
+    if (g < -1 || g > this.spec.gears.length || this.shift > 0) return;
+    if (g < 0 && this.speed > 2 || this.gear < 0 && this.speed < -2) return;
+    if (d < 0 && g > 0 && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
+    this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
+  }
+
+  axleOmega() {
+    const [a, b, c, d] = this.wheels, f = this.spec.frontDrive;
+    return (a.omega + b.omega) / 2 * f + (c.omega + d.omega) / 2 * (1 - f);
+  }
+  wheelRpm(g = this.gear) { return this.axleOmega() * this.ratio(g) * 60 / (2 * Math.PI); }
+
+  engineTorque(rpm) {
+    const c = this.spec.curve;
+    if (rpm <= c[0][0]) return c[0][1] * this.spec.torque;
+    for (let i = 1; i < c.length; i++) if (rpm <= c[i][0]) {
+      const [r0, t0] = c[i - 1], [r1, t1] = c[i];
+      return (t0 + (t1 - t0) * (rpm - r0) / (r1 - r0)) * this.spec.torque;
+    }
+    return c.at(-1)[1] * this.spec.torque;
+  }
+
+  apply(f, at) {
+    this.force.add(f);
+    this.torque.add(_t.subVectors(at, this.pos).cross(f));
+  }
+
+  // input: { steer -1..1 (right positive), throttle 0..1, brake 0..1, handbrake bool }
+  step(input, dt = STEP) {
+    const s = this.spec, { tune } = this;
+    this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
+    _m.makeRotationFromQuaternion(this.quat).extractBasis(this.right, this.up, this.fwd); this.fwd.negate();
+    const vF = this.vel.dot(this.fwd), vR = this.vel.dot(this.right), v = this.vel.length();
+    const yawRate = this.ang.dot(this.up); // positive turns left
+    this.beta = v > 3 && vF > 0 ? Math.atan2(vR, vF) : 0;
+    this.force.set(0, -s.mass * G, 0); this.torque.set(0, 0, 0);
+
+    // Pedals. In automatic, brake doubles as reverse once stopped.
+    let gas = input.throttle, brake = input.brake;
+    if (!this.manual) {
+      if (this.gear > 0 && brake > .1 && gas < .1 && vF < .6) { this.gear = -1; this.sinceShift = 0; }
+      else if (this.gear < 0 && gas > .1 && vF > -.6) { this.gear = 1; this.sinceShift = 0; }
+      if (this.gear < 0) [gas, brake] = [brake, gas];
+    }
+    const hand = input.handbrake;
+    if (gas < .02 && brake < .02 && v < .5) brake = 1; // hold on hills
+
+    // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
+    const ab = Math.abs(this.beta);
+    if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || ab > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
+    else if (ab < .1 || gas < .1 && !hand || v < 5) this.drifting = Math.max(0, this.drifting - dt * 2.5);
+    const drift = this.drifting;
+
+    // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
+    const mu = s.grip * tune.grip, limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * 1.15, 0, s.steerLock);
+    const counter = this.assists ? this.beta * (.45 + .4 * drift) * tune.drift : 0;
+    const target = clamp(input.steer * limit + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
+    const rate = (4.2 + 3 * drift) * tune.steering * dt;
+    this.steer += clamp(target - this.steer, -rate, rate);
+
+    // Suspension.
+    const k = s.mass * (2 * Math.PI * s.ride) ** 2 / 4 * tune.stiffness, damp = 2 * .42 * Math.sqrt(k * s.mass / 4);
+    const down = s.downforce * v * v;
+    let grounded = 0;
+    for (const w of this.wheels) {
+      _p.copy(this.pos).addScaledVector(this.right, w.x).addScaledVector(this.fwd, -w.z);
+      const g = this.world.sample(_p.x, _p.z, _s);
+      this.world.normal(_p.x, _p.z, w.normal);
+      const slope = Math.max(.2, this.up.dot(w.normal));
+      const height = (_p.y - g.h) * w.normal.y / slope;
+      const sag = G / (2 * Math.PI * s.ride) ** 2 / tune.stiffness;
+      w.paved = g.paved;
+      w.comp = s.cgHeight + sag - height; // height is measured from the centre of mass
+      w.grounded = w.comp > 0 && this.up.y > .1;
+      if (w.prevComp === null) w.prevComp = w.comp;
+      const cd = (w.comp - w.prevComp) / dt; w.prevComp = w.comp;
+      w.load = 0;
+      w.drop = clamp(w.comp - sag, -.12, .14);
+      if (!w.grounded) continue;
+      grounded++;
+      const bump = Math.max(0, w.comp - this.travel) * k * 5; // bump stop
+      w.load = Math.max(0, k * w.comp + bump + damp * clamp(cd, -4, 4) * (cd > 0 ? .8 : 1.1));
+      w.contact.copy(_p).addScaledVector(this.up, -height);
+    }
+    for (let i = 0; i < 4; i += 2) { // anti-roll bars
+      const a = this.wheels[i], b = this.wheels[i + 1];
+      if (!a.grounded || !b.grounded) continue;
+      const t = clamp((a.comp - b.comp) * k * .4, -a.load, b.load);
+      a.load = Math.max(0, a.load + t); b.load = Math.max(0, b.load - t);
+    }
+    this.grounded = grounded;
+
+    // Engine and gearbox.
+    this.sinceShift += dt; this.shift = Math.max(0, this.shift - dt);
+    const ratio = this.ratio(), wheelRpm = Math.max(0, this.wheelRpm());
+    const launch = s.idle + gas * (s.redline * .42 - s.idle); // clutch slip when pulling away
+    const free = Math.abs(this.gear) === 1 ? Math.max(wheelRpm, launch) : Math.max(wheelRpm, s.idle);
+    this.rpm += (Math.min(free, s.redline * 1.02) - this.rpm) * Math.min(1, dt * (this.shift ? 14 : 28));
+    let cut = this.shift > 0 || wheelRpm > s.redline ? 0 : 1;
+    let slipMax = 0;
+    for (const w of this.wheels) if (!w.front || s.frontDrive) slipMax = Math.max(slipMax, w.slipLong ?? 0);
+    if (this.assists) { // traction control, relaxed while drifting
+      const allowed = PEAK_LONG * (1.8 + 2.7 * drift * tune.drift);
+      this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1);
+    } else this.tc = 1;
+    this.throttle = gas * cut;
+    const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
+    const enginebrake = gas < .05 && !this.shift && wheelRpm > s.idle * 1.2 ? s.torque * .13 * wheelRpm / s.redline : 0;
+    const drive = (engine - enginebrake) * ratio * .9;
+    if (!this.manual && this.gear > 0 && !this.shift && this.sinceShift > .35 && grounded > 1) {
+      const up = s.redline * (.42 + .55 * gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
+      if (wheelRpm > up && this.gear < s.gears.length && (slipMax < .3 || wheelRpm > s.redline * .97) && !(drift > .5 && wheelRpm < s.redline * .97)) this.shiftBy(1);
+      else if (this.gear > 1 && ground * this.ratio(this.gear - 1) < s.redline * (.28 + .42 * gas)) this.shiftBy(-1);
+    }
+
+    // Tyres.
+    const R = s.wheelRadius, brakeTotal = s.brake * s.mass * G * R * 1.15;
+    const toFront = s.frontDrive * (1 - .9 * drift); // all-wheel-drive cars send power rearwards in a drift
+    this.slideSound = 0;
+    for (const w of this.wheels) w.omega0 = w.omega; // so both sides of an axle see the same moment
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i], mate = this.wheels[i ^ 1];
+      w.steer = w.front ? this.steer : 0;
+      const share = (w.front ? toFront : 1 - toFront) / 2;
+      let torque = drive * share + (share ? (mate.omega0 - w.omega0) * s.diffLock * .2 : 0);
+      let stop = brake * brakeTotal * (w.front ? .31 : .19);
+      if (hand && !w.front) stop += brakeTotal * .8;
+      const inertia = 1.6 + share * .06 * ratio * ratio;
+      let stiffness = 0, Fx = 0;
+      if (w.grounded && w.load > 0) {
+        _f.copy(this.fwd).multiplyScalar(Math.cos(w.steer)).addScaledVector(this.right, Math.sin(w.steer));
+        _f.addScaledVector(w.normal, -_f.dot(w.normal)).normalize();
+        _r.crossVectors(_f, w.normal);
+        _v.subVectors(w.contact, this.pos); _v.crossVectors(this.ang, _v).add(this.vel);
+        const vl = _v.dot(_f), vs = _v.dot(_r), ref = Math.max(Math.abs(vl), SLOW);
+        const sl = (w.omega * R - vl) / ref, sy = -vs / ref;
+        const a = sl / PEAK_LONG, b = sy / PEAK_LAT, rho = Math.hypot(a, b);
+        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 : s.rearGrip);
+        if (!w.front) grip *= 1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift);
+        const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
+        Fx = n * a; const Fy = n * b;
+        stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
+        w.slipLong = Math.abs(sl); w.slip = rho;
+        w.slide = rho > 1.25 ? Math.min(1, (rho - 1.25) * .5) * Math.min(1, Math.hypot(vs, w.omega * R - vl) / 4) : 0;
+        // Side force acts part-way up to the centre of mass: visible body roll, but hard to flip.
+        _p.copy(w.contact);
+        this.apply(_v.copy(w.normal).multiplyScalar(w.load), _p);
+        this.apply(_v.copy(_f).multiplyScalar(Fx), _p);
+        _p.addScaledVector(this.up, s.cgHeight * .3);
+        this.apply(_v.copy(_r).multiplyScalar(Fy), _p);
+      } else { w.slip = w.slide = 0; w.slipLong = 0; }
+      if (this.assists && brake > 0 && !hand && v > 4 && w.slip > 1.15 && w.omega * R < vF) stop *= .25; // ABS
+      // Semi-implicit so the stiff tyre force stays stable at this step size.
+      const eff = inertia + dt * stiffness * R;
+      w.omega += dt * (torque - Fx * R) / eff;
+      const d = dt * stop / eff;
+      w.omega = Math.abs(w.omega) <= d ? 0 : w.omega - Math.sign(w.omega) * d;
+      w.spin = (w.spin + w.omega * dt) % (Math.PI * 2);
+      this.slideSound = Math.max(this.slideSound, w.paved ? w.slide : w.slide * .2);
+    }
+
+    // Air drag and downforce.
+    this.force.addScaledVector(this.vel, -.6 * s.dragArea * v - s.mass * .012 * G / Math.max(v, 1) * (grounded / 4));
+    if (grounded > 2) this.force.addScaledVector(this.up, -down);
+
+    // Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.
+    if (this.assists && grounded > 1 && v > 4) {
+      const want = clamp(-vF / s.wheelbase * Math.tan(input.steer * limit), -mu * G / v, mu * G / v);
+      const over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0;
+      let help = -over * (3.2 * (1 - drift) + .7 * drift);
+      if (ab > .5) help += -Math.sign(this.beta) * (ab - .5) * 16 * tune.drift - yawRate * 1.2;
+      this.torque.addScaledVector(this.up, help * this.inertia.y);
+    }
+    if (grounded === 0) { // level out gently in the air
+      _v.crossVectors(this.up, _y); this.torque.addScaledVector(_v, this.inertia.x * 3);
+      this.torque.addScaledVector(this.ang, -this.inertia.x * .8);
+    }
+
+    this.bodyContact(dt);
+
+    // Integrate.
+    this.vel.addScaledVector(this.force, dt / s.mass);
+    this.addSpin(this.torque, dt);
+    this.railContact();
+    this.pos.addScaledVector(this.vel, dt);
+    _q.set(this.ang.x * dt / 2, this.ang.y * dt / 2, this.ang.z * dt / 2, 0).multiply(this.quat);
+    this.quat.set(this.quat.x + _q.x, this.quat.y + _q.y, this.quat.z + _q.z, this.quat.w + _q.w).normalize();
+  }
+
+  // Angular impulse through the body-space inertia.
+  addSpin(torque, scale = 1) {
+    this.ang.addScaledVector(this.right, torque.dot(this.right) * scale / this.inertia.x)
+      .addScaledVector(this.up, torque.dot(this.up) * scale / this.inertia.y)
+      .addScaledVector(this.fwd, torque.dot(this.fwd) * scale / this.inertia.z);
+  }
+
+  // Stops the shell sinking into the ground after a hard landing or a roll.
+  bodyContact() {
+    const s = this.spec;
+    for (let i = 0; i < 8; i++) {
+      _p.copy(this.pos).addScaledVector(this.right, (i & 1 ? .5 : -.5) * s.width * .9)
+        .addScaledVector(this.fwd, (i & 2 ? .5 : -.5) * s.length * .92)
+        .addScaledVector(this.up, i & 4 ? s.height - s.cgHeight : .16 - s.cgHeight);
+      const depth = this.world.sample(_p.x, _p.z, _s).h - _p.y;
+      if (depth <= 0) continue;
+      _v.subVectors(_p, this.pos); _v.crossVectors(this.ang, _v).add(this.vel);
+      const N = clamp(depth * s.mass * 350 - _v.y * s.mass * 6, 0, s.mass * 60);
+      _v.y = 0; const l = _v.length();
+      _v.multiplyScalar(l > .01 ? -N * .35 / Math.max(l, 1) : 0); _v.y = N;
+      this.apply(_v, _p);
+    }
+  }
+
+  railContact() {
+    const s = this.spec;
+    for (let i = 0; i < 4; i++) {
+      _p.copy(this.pos).addScaledVector(this.right, (i & 1 ? .5 : -.5) * s.width).addScaledVector(this.fwd, (i & 2 ? .5 : -.5) * s.length);
+      const c = this.world.rail(_p.x, _p.z, _s);
+      if (!c.depth) continue;
+      _n.set(c.nx, 0, c.nz); _r.subVectors(_p, this.pos);
+      _v.crossVectors(this.ang, _r).add(this.vel);
+      const into = _v.dot(_n);
+      this.pos.addScaledVector(_n, c.depth * .5);
+      if (into >= 0) continue;
+      const arm = _t.crossVectors(_r, _n), inv = 1 / s.mass + arm.dot(this.up) ** 2 / this.inertia.y;
+      const J = -into * 1.12 / inv;
+      this.hit = Math.max(this.hit, -into);
+      _f.copy(_v).addScaledVector(_n, -into); _f.y = 0; // scraping friction
+      const l = _f.length(); if (l > .1) _f.multiplyScalar(-Math.min(.1 * J, l * s.mass * .2) / l); else _f.set(0, 0, 0);
+      _f.addScaledVector(_n, J);
+      this.vel.addScaledVector(_f, 1 / s.mass);
+      this.ang.addScaledVector(this.up, _r.cross(_f).dot(this.up) / this.inertia.y);
+    }
+  }
+}
+
+const _m = new Matrix4(), _q = new Quaternion(), _y = new Vector3(0, 1, 0), _s = {};
+const [_p, _v, _f, _r, _n, _t] = Array.from({ length: 6 }, () => new Vector3());
