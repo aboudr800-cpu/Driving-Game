@@ -110,3 +110,18 @@ test('automatic goes straight to the right gear', t => {
     if (mph === 60) t.diagnostic(`${spec.name}: cruising at 60 in gear ${cruise}, floored ${log.join(' to ')} after ${shifted.toFixed(2)} s`);
   }
 });
+
+test('automatic works down through the gears when slowing', t => {
+  for (const spec of CARS) for (const [name, brake] of [['coasting', 0], ['light braking', .25], ['hard braking', 1]]) {
+    const c = new Vehicle(spec, flat()); run(c, 40, { throttle: 1 }, () => c.speed * MPH > 100);
+    while (c.speed * MPH < 95) c.step({ steer: 0, throttle: 1, brake: 0, handbrake: false });
+    const log = [`${c.gear}`]; let last = c.gear;
+    run(c, 120, { throttle: 0, brake }, () => {
+      if (c.speed * MPH < 6) return;
+      if (c.gear !== last) { assert.equal(c.gear, last - 1, `${spec.name} ${name}: ${last} to ${c.gear}`); last = c.gear; log.push(`${last} at ${(c.speed * MPH).toFixed(0)}`); }
+      if (c.speed * MPH > 25 && c.sinceShift > .6) assert.ok(c.wheelRpm() > spec.redline * .24, `${spec.name} ${name} lugging in ${c.gear}`);
+      assert.ok(c.wheelRpm() < spec.redline * 1.03);
+    });
+    if (!spec.mods || spec.name.includes('standard')) t.diagnostic(`${spec.name}, ${name}: ${log.join(', ')} mph`);
+  }
+});

@@ -2,7 +2,7 @@ import numpy as np,wave
 SR=44100
 def load(n):
     w=wave.open(n+'.wav');return np.frombuffer(w.readframes(-1),np.int16)/32768.
-def track(x,t0,t1,cyl,lo,hi,hop=.05,N=8192,maxf=1400,emph=None):
+def track(x,t0,t1,cyl,lo,hi,hop=.05,N=8192,maxf=1400,third=False):
     """best rpm path through a segment, by how well engine-cycle harmonics line up"""
     ts=np.arange(t0,t1,hop);R=np.exp(np.linspace(np.log(lo),np.log(hi),420));fr=np.fft.rfftfreq(N*4,1/SR);sc=[]
     for t in ts:
@@ -11,7 +11,7 @@ def track(x,t0,t1,cyl,lo,hi,hop=.05,N=8192,maxf=1400,emph=None):
         r=[]
         for rp in R:
             f0=rp/120;K=int(min(maxf/f0,cyl*6));h=np.arange(1,K+1);ix=(h*f0/fr[1]).round().astype(int);mid=((h-.5)*f0/fr[1]).round().astype(int)
-            w=np.where(h%cyl==0,4.,np.where(h%(cyl//2)==0,2.,1.));r.append(((S[ix]*w).sum()/w.sum())-.5*S[mid].mean())
+            w=np.where(h%cyl==0,4.,np.where(h%(cyl//2)==0,2.,1.));w=np.where(h%3==0,w*2.5,.0) if third else w;r.append(((S[ix]*w).sum()/w.sum())-.5*S[mid].mean())
         sc.append(r)
     sc=np.array(sc);D=np.zeros_like(sc);B=np.zeros(sc.shape,int);D[0]=sc[0];n=len(R)
     j=np.arange(n);J=np.arange(-14,15)

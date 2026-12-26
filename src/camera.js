@@ -41,7 +41,7 @@ export class CameraRig {
       cam.up.copy(Y); cam.lookAt(target);
     } else {
       const e = car.spec.eye;
-      if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else v.set(0, car.spec.height * .86, -.75);
+      if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else if (car.spec.hood) v.fromArray(car.spec.hood); else v.set(0, car.spec.height * .86, -.75);
       v.y -= car.spec.cgHeight + car.spec.drop; v.applyQuaternion(body.quaternion);
       cam.position.copy(body.position).add(v);
       cam.quaternion.copy(body.quaternion)

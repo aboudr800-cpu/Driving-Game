@@ -2,6 +2,7 @@ import * as T from 'three';
 import { CameraRig } from './camera.js';
 import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS } from './cars.js';
 import { CarModel } from './carModel.js';
+import { hasModel, loadModels, RealCar } from './realCar.js';
 import { CONTROL_LIST, Input } from './input.js';
 import { buildScene, Effects } from './scene.js';
 import { Sound } from './audio.js';
@@ -48,7 +49,7 @@ function setCar(id) {
   const spec = fitted(id), here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { scene.remove(model.group); model.dispose(); }
-  car.setSpec(spec); car.place(here); model = new CarModel(spec); scene.add(model.group);
+  car.setSpec(spec); car.place(here); model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); scene.add(model.group);
   sound.setCar(spec); set.car = spec.id; save(); rig.fresh = true;
   document.querySelectorAll('#cars button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === spec.id));
   drawGarage();
@@ -157,6 +158,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
+await loadModels();
 setCar(set.car); resize();
-window.ride = { car, input, rig, set, effects, renderer }; // handy for testing from the console
+window.ride = { car, input, rig, set, effects, renderer, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);

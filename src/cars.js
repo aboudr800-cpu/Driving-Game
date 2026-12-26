@@ -23,7 +23,7 @@ export const CARS = [
     idle: 1000, redline: 8700, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967, .844], reverse: 3, final: 3.54,
     shiftTime: .08, frontDrive: .3, diffLock: 550, dragArea: .84, downforce: 2.4,
     grip: 1.4, rearGrip: 1.05, ride: 2.0, brake: 1.4, steerLock: .6,
-    eye: [-.38, .93, -.12], tuning: [1, 1.06, 1.15],
+    eye: [-.36, .905, -.16], hood: [0, 1.0, -1.5], tuning: [1, 1.06, 1.15],
     paints: [0x5fae16, 0xe0580a, 0xe8b800, 0xe4e4e0, 0x17181b, 0x4a1a78],
     sound: { bright: 1.25, whistle: 0 },
   },

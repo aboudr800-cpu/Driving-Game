@@ -1,8 +1,10 @@
-// Engines are real recordings held at fixed engine speeds (see CREDITS.md), blended as the revs change.
+// Engines are built from real recordings, one loop per engine speed (see CREDITS.md), blended as the revs change.
+// Each car has one set of loops for pulling and one (-off) for slowing down.
 // Tyres, wind and knocks are synthesised.
 const LOOPS = Object.entries(import.meta.glob('./engines/*.wav', { query: '?inline', import: 'default', eager: true }))
-  .map(([path, data]) => { const [, car, rpm, cycles] = path.match(/(\w+)-(\d+)-(\d+)\.wav$/); return { car, rpm: +rpm, cycles: +cycles, data }; })
+  .map(([path, data]) => { const [, car, rpm, cycles] = path.match(/(\w+)-(\d+)-(\d+)(?:-off)?\.wav$/); return { car, rpm: +rpm, cycles: +cycles, off: path.includes('-off'), data }; })
   .sort((a, b) => a.rpm - b.rpm);
+const POPS = Object.values(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true }));
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function readWav(ctx, uri) {
@@ -43,12 +45,13 @@ export class Sound {
     if (!this.ctx) return;
     this.engine?.forEach(e => { e.src.stop(); e.out.disconnect(); });
     const at = this.ctx.currentTime + .02; // all together: the loops stay in step, so blends never beat against each other
-    this.makePops(); this.heat = 0;
-    this.engine = LOOPS.filter(l => l.car === spec.id).map(({ cycles, data }) => {
+    this.pops ??= POPS.map(p => readWav(this.ctx, p));
+    this.heat = 0; this.slow = 0; this.wait = 0; this.tick = 0; this.lastV = undefined; this.seed = 7;
+    this.engine = LOOPS.filter(l => l.car === spec.id).map(({ cycles, data, off }) => {
       const c = this.ctx, src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
       src.buffer = readWav(c, data); src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
       src.connect(tone).connect(out).connect(this.cabin); src.start(at);
-      return { src, tone, out, ref: cycles * 120 / src.buffer.duration };
+      return { src, tone, out, off, ref: cycles * 120 / src.buffer.duration };
     });
   }
 
@@ -58,17 +61,21 @@ export class Sound {
     const { rpm, throttle, spec } = car, r = rpm / spec.redline, v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1);
     this.at = t;
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 : 18000, .1);
-    this.load = (this.load ?? 0) + (throttle - (this.load ?? 0)) * (1 - Math.exp(-dt / .045));
-    // Fade between the two recordings either side of the current engine speed.
-    const refs = this.engine.map(e => e.ref), hi = refs.findIndex(x => x > rpm), top = hi < 0 ? refs.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
-    const x = top === low ? 1 : clamp(Math.log(rpm / refs[low]) / Math.log(refs[top] / refs[low]));
-    this.engine.forEach((e, i) => {
-      const w = i === top ? x : i === low ? 1 - x : 0;
-      set(e.src.playbackRate, rpm / e.ref, .015);
-      set(e.out.gain, w * 2.1 * (.42 + .4 * this.load) * (.95 + .4 * r) * spec.sound.loud);
-      set(e.tone.frequency, (900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
-    });
-    if (spec.sound.pops) this.overrun(car, r, t, dt);
+    const push = Math.max(throttle, (car.blip ?? 0) * .7);
+    this.load = (this.load ?? 0) + (push - (this.load ?? 0)) * (1 - Math.exp(-dt / (push > (this.load ?? 0) ? .045 : .11)));
+    // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
+    for (const off of [false, true]) {
+      const set1 = this.engine.filter(e => e.off === off), hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
+      const x = top === low ? 1 : clamp(Math.log(rpm / set1[low].ref) / Math.log(set1[top].ref / set1[low].ref)), on = clamp(this.load * 2.2);
+      set1.forEach((e, i) => {
+        const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on);
+        set(e.src.playbackRate, rpm / e.ref, .018);
+        set(e.out.gain, w * 2.1 * (off ? .5 : .5 + .32 * this.load) * (.95 + .4 * r) * spec.sound.loud);
+        set(e.tone.frequency, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
+      });
+    }
+    // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
+    for (this.tick += dt; this.tick >= 1 / 120; this.tick -= 1 / 120) if (spec.sound.pops) this.overrun(car, r, v, t);
     set(this.intake.g.gain, .04 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, spec.id === 'trackhawk' ? rpm * .42 : 900 + rpm * .8);
     set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .03, .08);
@@ -80,51 +87,33 @@ export class Sound {
     set(this.dirt.g.gain, off ? Math.min(.6, v * .03) : 0);
   }
 
-  // Exhaust pops: a bang or two just after lifting off at high revs, then an uneven crackle that dies away.
-  // Timed in seconds, so it is the same at any frame rate.
-  overrun(car, r, t, dt) {
-    const pedal = car.pedal ?? car.throttle;
-    if (pedal > .6 && r > .45) this.heat = Math.min(1, (this.heat ?? 0) + dt * 1.6);
-    else if (pedal > .15) this.heat = Math.max(0, (this.heat ?? 0) - dt * .5);
-    const lifted = pedal < .08 && (this.lastPedal ?? 0) >= .08, up = car.gear > (this.lastGear ?? car.gear);
-    this.lastPedal = pedal; this.lastGear = car.gear;
-    if (up && pedal > .75 && r > .6) this.pop(t + .03, .55);
-    if (lifted && this.heat > .35 && r > .5) { // the bang
-      this.pop(t + .09 + Math.random() * .05, .75 + .25 * r);
-      if (Math.random() < .6) this.pop(t + .22 + Math.random() * .1, .6);
-      this.nextPop = t + .32;
-    }
-    if (pedal < .08 && this.heat > .05 && r > .3) {
-      if (t >= (this.nextPop ?? 0)) {
-        const burst = Math.random() < .3 ? 3 : 1; let at = t + .01; // sometimes a quick stutter
-        for (let i = 0; i < burst; i++) { this.pop(at, (.16 + .4 * Math.random() ** 2) * (.4 + .6 * this.heat)); at += .035 + Math.random() * .04; }
-        this.nextPop = at + .05 - Math.log(1 - Math.random()) * (.13 + .4 * (1 - this.heat));
-      }
-      this.heat = Math.max(0, this.heat - dt * .55);
-    }
+  random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+
+  // Unburnt fuel popping in a hot exhaust. It needs heat from pulling hard, and then follows how hard the car is
+  // slowing: the harder the deceleration and the higher the revs, the more and the louder the pops.
+  overrun(car, r, v, t) {
+    const step = 1 / 120, pedal = car.pedal ?? car.throttle, off = pedal < .06;
+    const slowing = clamp((this.lastV ?? v) - v, 0, .5) / step; this.lastV = v;
+    this.slow += (slowing - this.slow) * .06; // m/s2, smoothed over about 0.15 s
+    if (pedal > .5 && r > .4) this.heat = Math.min(1, this.heat + step * 1.2);
+    else this.heat = Math.max(0, this.heat - step * (off ? .3 : .15));
+    const shiftedDown = (car.blip ?? 0) > .9 && !(this.lastBlip > .9); this.lastBlip = car.blip ?? 0;
+    if (!off || r < .28 || this.heat < .04) { this.wait = .07 + this.random() * .06; return; }
+    const force = this.heat * clamp(.06 + this.slow / 6) * clamp((r - .2) * 1.7);
+    if (shiftedDown) this.wait = Math.min(this.wait, .02);
+    if ((this.wait -= step) > 0) return;
+    const big = this.random();
+    this.pop(t + this.random() * step, (.22 + .78 * big ** 2.2) * (.25 + .75 * force));
+    // Pops come in loose clusters with gaps between them, like a real overrun.
+    this.wait = this.random() < .2 + .6 * force ? .035 + this.random() * .075 : (.12 + this.random() * .3) / (.15 + 1.6 * force);
   }
 
-  // Each pop is a pressure spike ringing down the exhaust pipe with a short burst of noise.
-  makePops() {
-    const c = this.ctx, rate = c.sampleRate, base = this.spec.id === 'svj' ? 150 : this.spec.id === 'trackhawk' ? 88 : 112;
-    this.pops = Array.from({ length: 10 }, () => {
-      const n = Math.floor(rate * .22), b = c.createBuffer(1, n, rate), d = b.getChannelData(0), tune = base * (.88 + Math.random() * .24);
-      const modes = [[1, 1, .038], [2.1, .7, .026], [3.7, .5, .017], [6.3, .32, .011], [10.4, .2, .007]].map(([f, a, k]) => [tune * f * (.96 + Math.random() * .08), a * (.7 + Math.random() * .6), k]);
-      let low = 0, peak = 0;
-      for (let i = 0; i < n; i++) {
-        const t = i / rate, rise = Math.min(1, t / .0007); let v = 0;
-        for (const [f, a, k] of modes) v += a * Math.sin(2 * Math.PI * f * t) * Math.exp(-t / k);
-        low += (Math.random() * 2 - 1 - low) * (.12 + .5 * Math.exp(-t / .008)); // noise that darkens as it fades
-        v = Math.tanh((v + low * 1.9 * Math.exp(-t / .016)) * 1.5) * rise * Math.min(1, (n - i) / (rate * .02)); d[i] = v; peak = Math.max(peak, Math.abs(v));
-      }
-      for (let i = 0; i < n; i++) d[i] /= peak;
-      return b;
-    });
-  }
+  // One recorded backfire, pitched for the car's pipes.
   pop(at, level) {
-    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
-    s.buffer = this.pops[Math.floor(Math.random() * this.pops.length)]; s.playbackRate.value = .9 + Math.random() * .25;
-    f.type = 'lowpass'; f.frequency.value = 1400 + level * 6500; g.gain.value = level * .95; // quiet pops are duller
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), id = this.spec.id;
+    let i = Math.floor(this.random() * this.pops.length); if (i === this.lastPop) i = (i + 1) % this.pops.length; this.lastPop = i;
+    s.buffer = this.pops[i]; s.playbackRate.value = (id === 'svj' ? 1.08 : id === 'trackhawk' ? .74 : .9) * (.92 + this.random() * .16);
+    f.type = 'lowpass'; f.frequency.value = 1100 + level * 9000; g.gain.value = level * .9; // quiet pops are duller
     s.connect(f).connect(g).connect(this.cabin); s.start(Math.max(at, c.currentTime));
   }
 

@@ -38,7 +38,7 @@ export class Vehicle {
     this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
     this.travel = .2;
     this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
-    this.demand = 0; this.lastGas = 0; this.pedalMoving = 0;
+    this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
     this.drifting = 0; this.beta = 0; this.hit = 0;
   }
 
@@ -71,6 +71,7 @@ export class Vehicle {
   shiftTo(g) {
     if (g < 0 && this.speed > 2 || this.gear < 0 && this.speed < -2) return;
     if (g > 0 && g < this.gear && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
+    if (g > 0 && g < this.gear) this.blip = 1;
     this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
   }
 
@@ -183,17 +184,27 @@ export class Vehicle {
     this.pedalMoving = Math.max(0, this.pedalMoving - dt);
     if (gas > this.lastGas + .004) this.pedalMoving = .05; // still being pressed: wait to see how far
     this.lastGas = gas;
+    this.sport += (Math.max(gas, brake) - this.sport) * dt * (Math.max(gas, brake) > this.sport ? .8 : .07); // how hard it has been driven lately
+    this.blip = Math.max(0, this.blip - dt * 6); // short rev to match the lower gear
     if (!this.manual && this.gear > 0 && !this.shift && grounded > 1) {
       const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
-      const slipping = drift > .5 || slipMax > .3;
-      const upAt = s.redline * (slipping ? .97 : .36 + .61 * want ** 1.3), downTo = s.redline * (.24 + .58 * want ** 1.3);
+      const slipping = drift > .5 || slipMax > .3, coasting = gas < .05;
       let g = this.gear;
-      if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && g < top && this.sinceShift > .4) {
-        g++;
-        // Cruising: skip gears too, as long as the engine is not left lugging.
-        if (want < .4) while (g < top && ground * this.ratio(g) > upAt) g++;
-      } else if (this.pedalMoving === 0 && this.sinceShift > .25) {
-        while (g > 1 && ground * this.ratio(g - 1) < downTo) g--;
+      if (coasting) {
+        // Slowing down: never change up. Hold the gear, then work down one at a time so the engine stays in its
+        // useful range; higher when braking or after hard driving, lower when just rolling along.
+        const keep = s.redline * Math.min(.72, .33 + .14 * this.sport + .36 * brake);
+        if (wheelRpm > s.redline * .99 && g < top && this.sinceShift > .4) g++;
+        else if (g > 1 && this.sinceShift > s.shiftTime + .16 && ground * this.ratio(g - 1) < (g === 2 ? Math.min(keep, s.redline * .3) : keep)) g--;
+      } else {
+        const upAt = s.redline * (slipping ? .97 : .36 + .61 * want ** 1.3), downTo = s.redline * (.24 + .58 * want ** 1.3);
+        if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && g < top && this.sinceShift > .4) {
+          g++;
+          // Cruising: skip gears too, as long as the engine is not left lugging.
+          if (want < .4) while (g < top && ground * this.ratio(g) > upAt) g++;
+        } else if (this.pedalMoving === 0 && this.sinceShift > .25) {
+          while (g > 1 && ground * this.ratio(g - 1) < downTo) g--;
+        }
       }
       if (g !== this.gear) this.shiftTo(g);
     }
