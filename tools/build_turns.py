@@ -25,7 +25,7 @@ CARS = {
         cracks=[(12.100, .09), (12.405, .05), (12.455, .07), (12.535, .08), (12.622, .06), (12.725, .09), (12.905, .09), (15.500, .10), (15.728, .09), (15.940, .055), (15.998, .06), (16.080, .07), (16.155, .10), (16.328, .09), (17.683, .09), (17.955, .06), (18.087, .10), (18.250, .10), (18.542, .055), (18.598, .08), (20.082, .06), (20.232, .07), (20.400, .13), (20.563, .13), (20.718, .12), (20.935, .08), (22.632, .09), (22.795, .06), (22.878, .11), (23.132, .09)]),
     'm4': dict(fire=3, idle=905, whistle=(3300, 9000),
         on=[('pull', 13.95, 19.6, [4850, 5700, 6250, 6350]), ('pull', 20.0, 27.85, 4700, 7000), ('pull', 11.1, 13.6, 4600, 6900), ('pull', 9.62, 10.85, 4700, 7000), ('pull', 8.05, 9.45, 4300, 7000), ('pull', 7.05, 7.85, 4200, 6900), ('run', 12.68, 16.8, 4700, 7000), ('run', 9.8, 12.45, 4700, 7000), ('run', 8.2, 9.6, 4900, 7000), ('run', 5.55, 8.0, 4100, 7000), ('run', 4.35, 5.36, 3900, 7000), ('run', 1.6, 2.7, [1950, 2050, 2000, 1850, 1850])],
-        off=[('run', 17.0, 18.45, [6050, 5430]), ('run', 22.55, 24.65, [5010, 4500]), ('run', 27.65, 29.75, [5130, 4150]), ('run', 20.8, 22.05, [4680, 4330]), ('run', 25.05, 27.15, [4690, 4220]), ('run', 30.25, 37.3, [4800, 3780, 3120, 2600, 2130, 1800, 1400]), ('run', 38.05, 39.9, [1370, 1200, 1040, 940, 912], 18)],
+        off=[('run', 17.86, 18.45, [5700, 5430]), ('run', 22.55, 24.65, [5010, 4500]), ('run', 27.65, 29.75, [5130, 4150]), ('run', 20.8, 22.05, [4680, 4330]), ('run', 25.05, 27.15, [4690, 4220]), ('run', 30.25, 37.3, [4800, 3780, 3120, 2600, 2130, 1800, 1400]), ('run', 38.05, 39.9, [1370, 1200, 1040, 940, 912], 18)],
         still=[('pull', .2, 3.75, [905, 905], 18), ('run', 40.0, 41.8, [905, 905], 18)],
         refs=dict(on=[1920, 4400, 4900, 5400, 5900, 6400], off=[1150, 1500, 1950, 2500, 3100, 3700, 4300, 4800, 5300, 5900]),
         low=[1150, 1500, 2500, 3100, 3700], blips=[(1.28, 1.5)],
@@ -114,6 +114,17 @@ def loop(group, ref, tol=.035, want=2.2, over=2):
             s, c, n = runs[i % len(runs)]; m = n if i < len(runs) else max(5, int(n * rng.uniform(.6, 1))); parts.append(s.take(c + int(rng.integers(0, n - m + 1)), m, ref)); total += m - over; i += 1
     y = join(parts, F, round(total * L)); e = np.sqrt(np.convolve(np.r_[y, y, y] ** 2, np.ones(int(3 * L)) / int(3 * L), 'same')[len(y):2 * len(y)]); y = y * (e.mean() / e) ** .8  # evens out slow swells, which would be heard going round
     return y, len(parts), total, tol
+def settle(y, cycles, phase, calm):
+    """Makes a loop fit to be heard going round, and beside the others. Its engine tones are the lines a whole number of cycles apart: each
+    gets the phase that tone has in every loop, or two loops would cancel here and there as the revs pass from one to the next. What lies close
+    beside a line is that tone swelling and fading, the same way each time round: only `calm` of it stays, and the rest goes to the line."""
+    Y = np.fft.rfft(y); f = np.arange(len(Y)) * RATE / len(y); K = min(len(phase), (len(Y) - 1) // cycles); at = np.arange(1, K) * cycles; keep = np.interp(f, [0, 1200, 4000], [calm, calm, 1]); line = np.zeros(len(Y), bool); line[at] = True; w = max(1, cycles // 2 - 1)
+    P = np.abs(Y) ** 2; P[line] = 0; c = np.r_[0, np.cumsum(P * (1 - keep ** 2))]; lost = c[np.minimum(at + w + 1, len(Y))] - c[at - w]; mag = np.sqrt(np.abs(Y[at]) ** 2 + lost); Y = Y * keep; Y[0] = 0; Y[at] = mag * np.exp(1j * phase[1:K]); y = np.fft.irfft(Y, len(y))
+    out = np.zeros(len(y)); edges = [0, 150, 300, 600, 1200, 2500, RATE / 2]; F = np.fft.rfft(y); h = np.fft.rfft(np.roll(np.pad(np.hanning(int(.09 * RATE)) / np.hanning(int(.09 * RATE)).sum(), (0, len(y) - int(.09 * RATE))), -int(.045 * RATE)))
+    ramp = lambda e: 1 / (1 + np.exp(-(np.log(np.maximum(f, 1)) - np.log(max(e, 1))) / .06))
+    for a, b in zip(edges, edges[1:]):  # and any swell that is left, band by band
+        z = np.fft.irfft(F * ((ramp(a) if a else 1) - (ramp(b) if b < RATE / 2 else 0)), len(y)); e = np.sqrt(np.maximum(np.fft.irfft(np.fft.rfft(z ** 2) * h, len(y)), 1e-12)); out += z * (np.sqrt((z ** 2).mean()) / e) ** (.8 * (1 - calm))
+    return out
 def save(path, y, rms):
     path.parent.mkdir(parents=True, exist_ok=True); y = y * rms / np.sqrt((y ** 2).mean()); y = np.where(np.abs(y) > .75, np.sign(y) * (.75 + .24 * np.tanh((np.abs(y) - .75) / .24)), y); w = wave.open(str(path), 'wb'); w.setparams((1, 2, RATE, 0, 'NONE', '')); w.writeframes((y * 32767).astype('<i2').tobytes()); w.close()
 
@@ -137,9 +148,21 @@ if __name__ == '__main__':
     for s in made: print(s.name, 'lock', round(s.lock, 2), [int(v) for v in s.rpm[::SR // 3]])
     on, off, idle = made[:len(C['on'])], made[len(C['on']):-2], made[-2:]; align(off[-2::-1] + off[-1:], align(on, [])); align(idle, off[-1:])
     for f in (out / 'engines' / car).glob('*.wav'): f.unlink()
-    y, *info = loop(idle, C['idle'], .02, 5.5); print('idle', info); save(out / f'engines/{car}/idle-{C["idle"]}.wav', y, .15); done = {}
-    for kind, group in (('on', on), ('off', off)):
-        for ref in C['refs'][kind]: y, *info = loop(group, ref); done[kind, ref] = y; print(kind, ref, 'pieces', info[0], 'cycles', info[1], 'seconds', round(len(y) / RATE, 2), 'within', round(info[2], 3)); save(out / f'engines/{car}/{kind}-{ref}.wav', y, .15)
+    raw = {(kind, ref): loop(group, ref, want=3.2 if kind == 'off' else 2.2) for kind, group in (('on', on), ('off', off)) for ref in C['refs'][kind]}; raw['idle', C['idle']] = loop(idle, C['idle'], .02, 5.5); done = {}
+    lines = {k: np.fft.rfft(y)[np.arange(0, min(400, len(y) // 2 // n)) * n] for k, (y, _, n, _) in raw.items()}
+    # The phases every loop shares: of those the loops came with, and a few thousand made up, the ones that keep all of them as even as the recording, without a thump each cycle.
+    keys = [k for k in lines if k[0] != 'idle' and k[1] > 1900]; M = np.zeros((len(keys), 200))
+    for i, k in enumerate(keys): m = np.abs(lines[k])[:200]; M[i, 1:len(m)] = m[1:]
+    M /= np.sqrt((M ** 2).sum(1))[:, None]; thump = lambda t: float((np.fft.irfft(M * np.exp(1j * t[:200]), 1024) ** 4).mean() * 1024 ** 4 / 4)
+    tries = [np.r_[t, np.zeros(400 - len(t))] for t in [np.angle(lines[k]) for k in keys] + [rng.uniform(-np.pi, np.pi, 400) for _ in range(1000)]]; phase = min(tries, key=thump); best = first = thump(phase)
+    for n in range(6000):
+        t = phase.copy(); c = rng.integers(1, 40 if n % 2 else 120, 2); t[c] = rng.uniform(-np.pi, np.pi, 2); q = thump(t)
+        if q < best: phase, best = t, q
+    print('thump', first, 'to', best, 'as recorded', np.mean([thump(np.r_[np.angle(lines[k]), np.zeros(400)]) for k in keys]))
+    own = np.angle(lines['idle', C['idle']]); own = np.r_[own, np.zeros(400 - len(own))]
+    for (kind, ref), (y, *info) in raw.items():  # the idle keeps its own, and those just above it go over to the others step by step
+        k = np.clip(np.log(ref / C['idle']) / np.log(2300 / C['idle']), 0, 1); q = own + np.angle(np.exp(1j * (phase - own))) * k; y = settle(y, int(info[1]), q, 1 if kind == 'idle' else .35 if kind == 'off' else .6); done[kind, ref] = y
+        print(kind, ref, 'pieces', info[0], 'cycles', info[1], 'seconds', round(len(y) / RATE, 2), 'within', round(info[2], 3)); save(out / f'engines/{car}/{kind}-{ref}.wav', y, .15)
     # The pull's tone, low down: between that of the real loops either side, or below them of the moments the gas goes down.
     f = np.linspace(0, RATE / 2, 200); third = lambda y, sr: np.array([np.sqrt(np.mean(P[(q >= max(30, c / 1.3)) & (q <= max(60, c * 1.3))])) for P, q in [(np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2, np.fft.rfftfreq(len(y), 1 / sr))] for c in f])
     unit = lambda y: y / np.sqrt((y ** 2).mean()); blips = [X['run'][int(a * SR):int(b * SR)] for a, b in C['blips']]
