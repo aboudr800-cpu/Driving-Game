@@ -92,7 +92,9 @@ export class Highway {
       ['f', 'roughnessmap_fragment', 'float roughnessFactor = roughness - white * .25;'],
       ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + vec3(.7, .8, 1.) * vBore.y);
         reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + vec3(.5) * vBore.y * .1; }
-        { float o = underCar(); reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o; }`],
+        { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
+          float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
+          reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; }`],
     ], { asphaltT: u(ao), carPlace: carShade.place, carSize: carShade.size });
 
     // Tunnel lining: tiled lower walls, bare concrete above.

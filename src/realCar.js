@@ -90,7 +90,9 @@ export class RealCar {
     // Front and rear wheels can differ in size; the bigger rear one matches the physics.
     const size = spec.wheelRadius / m.rear.radius;
     this.wheels = [0, 1, 2, 3].map(i => {
-      const g = new T.Group(), side = new T.Group(), end = i < 2 ? 'F' : 'R', w = i < 2 ? m.front : m.rear, spin = fill(new T.Group(), 'wheel' + end); side.add(spin, fill(new T.Group(), 'caliper' + end));
+      const g = new T.Group(), side = new T.Group(), end = i < 2 ? 'F' : 'R', w = i < 2 ? m.front : m.rear, spin = new T.Group(), axle = new T.Group(), rest = new T.Group();
+      // Spin around the axle the model's wheel really has: tilted ones would wobble around a level one.
+      axle.rotation.z = w.lean ?? 0; axle.position.y = w.axle ?? 0; axle.updateMatrix(); rest.matrixAutoUpdate = false; rest.matrix.copy(axle.matrix).invert(); axle.add(spin.add(fill(rest, 'wheel' + end))); side.add(axle, fill(new T.Group(), 'caliper' + end));
       side.scale.set(i % 2 ? -size : size, size, size); if (mods.wide) side.scale.x *= 1.06; // the model is a left wheel
       g.add(side); Object.assign(g.userData, { spin, x: w.x + (mods.wide ? .025 : 0), radius: w.radius * size, ratio: m.rear.radius / w.radius }); root.add(g); return g;
     });

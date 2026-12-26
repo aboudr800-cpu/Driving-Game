@@ -211,7 +211,16 @@ for (g, mat), l in sorted(G.items()):
         part['wide'] = len(rows) > 65535; part['idx'] = put(inv.astype('<u4' if part['wide'] else '<u2')); parts.append(part)
 pics = []
 for b in images: pics.append([at, len(b)]); data.append(b + b'\0' * (-len(b) % 4)); at += len(b) + (-len(b) % 4)
-ends = {e: dict(radius=float((hi[2] - lo[2]) / 2 * S), width=float((hi[0] - lo[0]) * S), x=float((hi[0] + lo[0]) / 2 * S)) for e, (lo, hi) in tyre.items()}
+def lean(e):
+    """Some models have wheels that already lean in or out. Finds the real axle, so they can spin around it: the angle in radians and its height."""
+    P = np.concatenate([t[0].reshape(-1, 3) for (g, m), l in G.items() if g == 'wheel' + e for t in l]); x, y, z = turn((P - centre['wheel' + e]) * S).T  # measured the way round the game sees it
+    r = np.hypot(y, z); k = r > r.max() * .9; x, y, z = x[k], y[k], z[k]
+    def cost(a, h):
+        u = x * np.cos(a) + (y - h) * np.sin(a); q = np.hypot((y - h) * np.cos(a) - x * np.sin(a), z); b = np.round(u / .004).astype(int); b -= b.min(); n = np.bincount(b); return np.mean((q - (np.bincount(b, q) / np.maximum(n, 1))[b]) ** 2)
+    a, h, da, dh = 0., 0., np.radians(1), .003
+    for _ in range(6): _, a, h = min((cost(A, H), A, H) for A in a + da * np.arange(-5, 6) for H in h + dh * np.arange(-4, 5)); da /= 3; dh /= 3
+    print('@ wheel', e, 'leans', round(float(np.degrees(a)), 2), 'degrees, axle', round(h * 1000, 1), 'mm'); return dict(lean=float(a), axle=float(h))
+ends = {e: lean(e) | dict(radius=float((hi[2] - lo[2]) / 2 * S), width=float((hi[0] - lo[0]) * S), x=float((hi[0] + lo[0]) / 2 * S)) for e, (lo, hi) in tyre.items()}
 head = json.dumps(dict(parts=parts, mats=mats, images=pics, steering=dict(at=[float(v) for v in turn((rc - origin) * S)], axis=[float(v) for v in axis]), front=ends['F'], rear=ends['R']), separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 4) % 4)
 open(out, 'wb').write(gzip.compress(struct.pack('<I', len(head)) + head + b''.join(data), 9, mtime=0))
 print('@', car, 'scale', round(S, 4), 'tris', {g: sum(p['tris'] for p in parts if p['group'] == g) for g in centre}, 'parts', len(parts), 'pics', [p[1] // 1024 for p in pics], 'bytes', len(open(out, 'rb').read()))
