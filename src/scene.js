@@ -79,7 +79,7 @@ export function buildScene(renderer, world, kit) {
       highway.kitMats.glow.emissiveIntensity = .12 + .75 * lampsOn; city.board.emissiveIntensity = .22 + .2 * lampsOn;
       // Headlights: ours, and everyone else's.
       on = Math.max(w.beamsOn, Math.min(1, covered * 2)); stage.beams = on; const mine = mode === 'on' ? 1 : mode === 'off' ? 0 : on, f = _f.set(0, 0, -1).applyQuaternion(group.quaternion), up = _u.set(0, 1, 0).applyQuaternion(group.quaternion), r = _r.crossVectors(f, up); stage.mine = mine;
-      G.gBeamF.value.copy(f); G.gBeamU.value.copy(up); G.gBeamR.value.copy(r); G.gBeam.value.set(group.position.x, group.position.y, group.position.z, mine * 3.4); const spots = SPOTS[car.spec.id].front; onCar(car.spec, group, [0, spots[0][1], spots[0][2]], 1, _p); G.gBeam.value.x = _p.x; G.gBeam.value.y = _p.y; G.gBeam.value.z = _p.z;
+      G.gSide.value = world.road(group.position.x, group.position.z, q).lat < 0 ? -1 : 1; G.gBeamF.value.copy(f); G.gBeamU.value.copy(up); G.gBeamR.value.copy(r); G.gBeam.value.set(group.position.x, group.position.y, group.position.z, mine * 3.4); const spots = SPOTS[car.spec.id].front; onCar(car.spec, group, [0, spots[0][1], spots[0][2]], 1, _p); G.gBeam.value.x = _p.x; G.gBeam.value.y = _p.y; G.gBeam.value.z = _p.z;
       // Street lamps close enough to light something, and the glow of those further off.
       glows.start(); const list = lampsOn > .01 ? highway.lampsNear(world.road(group.position.x, group.position.z, q).i ?? 0) : []; G.gLamp.value.forEach((v, i) => { const p = list[i]; if (p) v.set(p.mid.x, p.mid.y, p.mid.z, lampsOn); else v.w = 0; });
       for (const p of list) for (const h of p.heads) glows.add(h.x, h.y, h.z, 1.5 * lampsOn, 1.2 * lampsOn, .82 * lampsOn, 1.5);
@@ -90,7 +90,7 @@ export function buildScene(renderer, world, kit) {
       glows.scale.value = height / 2 / Math.tan(camera.fov * Math.PI / 360); glows.finish(camera.position, dark, w.time); rain.update(dt, w.now, covered, camera, stage.rainLight, height);
       if (w.wet > .02) { // The nearest lamps ahead are mirrored in the road. The last few fade, so that none ever pops in.
         const e = camera.matrixWorld.elements, p = camera.position, n = G.gGlint.value.length, seen = glints.filter(g => (g[0] - p.x) * -e[8] + (g[2] - p.z) * -e[10] > -6).sort((a, b) => a[4] - b[4]), end = seen.length > n ? seen[n][4] : 1e9;
-        G.gGlint.value.forEach((v, i) => { const g = seen[i]; if (g) v.set(g[0], g[1], g[2], g[3] * Math.min(1, (end - g[4]) / (end * .3))); else v.w = 0; }); }
+        G.gGlint.value.forEach((v, i) => { const g = seen[i]; if (g) v.set(g[0], g[1], g[2], g[3] * Math.min(1, (end - g[4]) / (end * .3)) + 100 * g[5]); /* the hundreds say which side of the barrier it is on */ else v.w = 0; }); }
     },
     follow(pos, budget) { city.near(pos);
       sky.position.set(pos.x, 0, pos.z);

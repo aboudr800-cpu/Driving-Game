@@ -32,7 +32,7 @@ export async function loadTraffic() {
 
 export class TrafficModel {
   constructor(scene, { models, map, letters }, glows) {
-    this.glows = glows; this.glints = []; this.eye = new T.Vector3(); this.zoom = 1;
+    this.glows = glows; this.glints = []; this.side = 1; this.eye = new T.Vector3(); this.zoom = 1;
     const paintwork = new T.MeshPhysicalMaterial({ roughness: .5, metalness: 0, clearcoat: 1, clearcoatRoughness: .06 }); this.time = { value: 0 }; this.lamps = { value: 0 };
     paintwork.onBeforeCompile = s => {
       s.uniforms.skins = { value: map }; s.uniforms.time = this.time; s.uniforms.lamps = this.lamps;
@@ -65,8 +65,9 @@ export class TrafficModel {
     this.shade = new T.InstancedMesh(flat, shade, MAX * 2); this.shade.frustumCulled = false; this.shade.renderOrder = 1; this.shade.count = 0; this.group = new T.Group(); this.group.add(this.shade); scene.add(this.group);
     // Each vehicle's own headlights on the road ahead of it.
     this.pool = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { lamps: this.lamps },
-      vertexShader: 'varying vec2 p; varying float d; void main() { p = vec2(uv.x * 2. - 1., uv.y); vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.); d = length(v.xyz); gl_Position = projectionMatrix * v; }',
-      fragmentShader: 'varying vec2 p; varying float d; uniform float lamps; void main() { float w = .26 + .74 * p.y, a = exp(-p.x * p.x / (w * w) * 4.) * smoothstep(0., .12, p.y) * exp(-p.y * 3.4) * smoothstep(1., .7, p.y) * smoothstep(1., .75, abs(p.x)); gl_FragColor = vec4(vec3(1., .95, .87) * a * .034 * lamps * exp(-d * .0025), 1.); }' }), MAX);
+      vertexShader: 'attribute vec3 wall; varying vec2 p; varying float d, clear; void main() { p = vec2(uv.x * 2. - 1., uv.y); clear = mix(wall.x, wall.y, p.y) + p.x * 4.25 * wall.z; vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.); d = length(v.xyz); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'varying vec2 p; varying float d, clear; uniform float lamps; void main() { if (clear < .3) discard; float w = .26 + .74 * p.y, a = exp(-p.x * p.x / (w * w) * 4.) * smoothstep(0., .12, p.y) * exp(-p.y * 3.4) * smoothstep(1., .7, p.y) * smoothstep(1., .75, abs(p.x)); gl_FragColor = vec4(vec3(1., .95, .87) * a * .034 * lamps * exp(-d * .0025), 1.); }' }), MAX);
+    this.pool.geometry.setAttribute('wall', this.wall = new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3)); // metres from the middle of the road where the light starts and ends, and which way that grows: the barrier stops it
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.count = 0; this.group.add(this.pool);
     for (const m of models) {
       const g = m.geo; g.setAttribute('paint', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('state', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
@@ -86,20 +87,20 @@ export class TrafficModel {
     const on = this.lamps.value, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, spots = SPOTS[name], tilt = Math.sin(pitch), eye = this.eye, ex = eye.x - x, ez = eye.z - z, d = Math.hypot(ex, ez), facing = (ex * fx + ez * fz) / (d + .1), rise = tilt * len / 2; if (d > SEEN) return; const near = 1 - Math.min(1, Math.max(0, (d - 1120) / 180)); // lights grow out of the dark long before a car joins the road
     const lamp = ([w, h, b], s, r, g, bl, size, carry) => { const on = -b - back, come = near * Math.max(1, d / (size * 400)) ** carry; // a lamp smaller than a pixel still shines like one
       this.glows.add(x + fx * on + rx * w * s, y + h - sunk + tilt * on, z + fz * on + rz * w * s, r * come, g * come, bl * come, size); };
-    const shone = ([w, h], end, power) => { power *= (1 - (d / STREAKS) ** 2) * Math.max(1, d / 80) ** .7; for (const s of [-1, 1]) this.glints.push([x + fx * end + rx * w * s, y + h, z + fz * end + rz * w * s, power, d]); }; // each lamp has its own streak on a wet road
+    const shone = ([w, h], end, power) => { power *= (1 - (d / STREAKS) ** 2) * Math.max(1, d / 80) ** .7; for (const s of [-1, 1]) this.glints.push([x + fx * end + rx * w * s, y + h, z + fz * end + rz * w * s, power, d, this.side]); }; // each lamp has its own streak on a wet road
     if (front && on > .03) {
       if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62, .6); if (d < STREAKS) shone(spots.front[0], len * .5, .8 * on); }
-      if (d < 1000) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); this.pool.setMatrixAt(this.pool.count++, _m); }
+      if (d < 1000) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); const near = this.world.road(x + fx * len / 2, z + fz * len / 2, _a), far = this.world.road(x + fx * (len / 2 + 22), z + fz * (len / 2 + 22), _b); this.wall.setXYZ(this.pool.count, near.lat < Infinity ? near.lat * this.side : 99, far.lat < Infinity ? far.lat * this.side : 99, near.lat < Infinity ? (rz * near.dx - rx * near.dz) * this.side : 0); this.pool.setMatrixAt(this.pool.count++, _m); }
     }
     const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46, .95); if (d < STREAKS) shone(spots.rear[0], -len * .5, -red * .8); }
   }
 
   // k is how far the picture is between the last two physics steps.
   update(traffic, k, dt, friends = []) {
-    this.time.value += dt; for (const m of Object.values(this.kinds)) m.count = 0; this.shade.count = this.pool.count = 0; this.glints.length = 0;
+    this.world = traffic.world; this.time.value += dt; for (const m of Object.values(this.kinds)) m.count = 0; this.shade.count = this.pool.count = 0; this.glints.length = 0;
     for (const c of traffic.list) {
       if ((c.x - this.eye.x) ** 2 + (c.z - this.eye.z) ** 2 > SEEN * SEEN) continue; // near another player, far from us
-      const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k, yaw = c.pyaw + Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * k, q = traffic.world.road(x, z, _q); if (!(Math.abs(q.lat) < 40)) continue;
+      const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k, yaw = c.pyaw + Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * k, q = traffic.world.road(x, z, _q); if (!(Math.abs(q.lat) < 40)) continue; this.side = q.lat < 0 ? -1 : 1;
       const w = traffic.world, slope = (w.pts[(q.i + 1) % w.n].y - w.pts[q.i].y) / traffic.gap, along = -Math.sin(yaw) * q.dx - Math.cos(yaw) * q.dz, y = q.y + q.lat * q.bank, dist = c.roll - c.v * STEP * (1 - k);
       c.dive = (c.dive ?? 0) + ((c.loose ? -c.brake * 4 : c.acc) - (c.dive ?? 0)) * Math.min(1, dt * 5); const pitch = Math.atan(slope * along) + (c.heavy ? 0 : clamp(c.dive * .0045, -.03, .012)), roll = Math.atan(q.bank * along);
       if (!c.rig) { this.put(c.kind, x, y, z, yaw, pitch, roll, c.paint, dist, c.brake, c.signal); this.shine(c, c.kind, c.length, x, y, z, yaw, Math.atan(slope * along), true, true); continue; }
@@ -110,10 +111,10 @@ export class TrafficModel {
     }
     // Friends' cars have their own detailed models; here they only get lights and shade.
     for (const { car: c, model } of friends) {
-      const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
+      const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.side = traffic.world.road(p.x, p.z, _q).lat < 0 ? -1 : 1; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
       _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .3, 1, s.length + .4)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
-    for (const m of Object.values(this.kinds)) { if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
+    for (const m of Object.values(this.kinds)) { if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.wall.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
   }
 }
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {}, _a = {}, _b = {};

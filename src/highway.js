@@ -137,7 +137,7 @@ export class Highway {
       diffuseColor.rgb *= base;`;
     this.road = patch(std({ roughness: .86, side: T.DoubleSide }), 'road', [
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
-      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore; uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define BEAMED step(0., vRoad.x * gSide)\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
       ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
       ['f', 'normal_fragment_maps', `@
         { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y + 1e-12) * surf.x + normalize(b * s.x - a * t.x + 1e-12) * surf.y) * turn * .75 * (1. - .5 * white)); }
@@ -145,7 +145,8 @@ export class Highway {
           if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
       ['f', 'lights_fragment_end', `@
         if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
-          vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind == 0.) continue; vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 40000.) continue;
+          vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind * across <= 0.) continue; kind -= sign(kind) * 100.; // the barrier in the middle hides the lamps beyond it
+             vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 40000.) continue;
             vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * (1. - r2 / 40000.) * damp; } }`],
       ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
         reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + gDay * .7 * vBore.y * .1; }

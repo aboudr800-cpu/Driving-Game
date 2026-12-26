@@ -4,9 +4,9 @@ import * as T from 'three';
 export const GLINTS = 64;
 const LAMPS = 16, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
 // One set of values, handed to every material by reference: change it here and the whole world follows.
-export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSun: u(new T.Vector4(0, 1, 0, 1)) }; // gAir: lightning, wet, snow, night
+export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSide: u(1), gSun: u(new T.Vector4(0, 1, 0, 1)) }; // gAir: lightning, wet, snow, night
 const HEAD = `
-uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime;
+uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime, gSide;
 float gHash(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + 1.), f.x), f.y); }
 // Low beams: bright ahead, cut off just above level so they do not light the sky.
@@ -20,12 +20,15 @@ const AFTER = `
 #ifndef ROOFED
 #define ROOFED 1.
 #endif
+#ifndef BEAMED
+#define BEAMED 1.
+#endif
 { float gOpen = ROOFED; // under a car's roof the lamps, beams and lightning outside barely reach
   vec3 gP = cameraPosition - vViewPosition * mat3(viewMatrix), gN = geometryNormal * mat3(viewMatrix);
   for (int i = 0; i < ${LAMPS}; i++) { vec3 d = gLamp[i].xyz - gP; float across = dot(d.xz, d.xz); if (gLamp[i].w <= 0. || across > 1764. || d.y < 0.) continue;
     float r2 = dot(d, d); vec3 l = d / sqrt(r2); IncidentLight gl; gl.visible = true; gl.direction = normalize((viewMatrix * vec4(l, 0.)).xyz);
     gl.color = vec3(1., .9, .76) * gLamp[i].w * gOpen * 190. / (r2 + 12.) * smoothstep(.1, .42, l.y) * smoothstep(1764., 900., across); RE_Direct(gl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
-  reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.))); }`;
+  reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * BEAMED * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.))); }`;
 // Rain darkens what faces up and makes it shine; snow lies on it. "tree" lets snow cling to rounder shapes.
 const SKYWARD = kind => `
 { float up = (normal * mat3(viewMatrix)).y, damp = gAir.y * (.35 + .65 * max(up, 0.)), lies = gAir.z * ${kind === 'tree' ? 'smoothstep(.25, 1., up) * .62' : 'smoothstep(.45, .85, up) * .94'};
