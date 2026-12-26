@@ -43,3 +43,4 @@ th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid #fff
 .part { display: grid; grid-template-columns: 22px 1fr; gap: 12px; align-items: center; min-height: 52px; cursor: pointer; }
 .part input { width: 20px; height: 20px; }
 .part small { display: block; font-size: 14px; opacity: .8; line-height: 1.35; }
+a { color: inherit; }

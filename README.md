@@ -15,6 +15,7 @@ npm run build   # one self-contained file: dist/index.html
 - `src/vehicle.js`: car physics (suspension, tyres, engine, gearbox, driving assists)
 - `src/world.js`: track shape, shared by the physics and the graphics
 - `src/scene.js`, `src/carModel.js`: graphics; the car bodies are stand-ins
+- `src/engines`: engine recordings as loops, named by car and engine speed; sources in `CREDITS.md`
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
 ## Planned

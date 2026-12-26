@@ -13,7 +13,7 @@ export const CARS = [
     grip: 1.28, rearGrip: 1.12, ride: 1.6, brake: 1.25, steerLock: .62,
     eye: [-.37, 1.13, .12], tuning: [1, 1.18, 1.4],
     paints: [0x1746a2, 0x0f5132, 0xd8d9d6, 0x15171a, 0xc8a21b, 0x8f1414],
-    sound: { cylinders: 6, uneven: .06, body: 130, bright: .8, whistle: .5 },
+    sound: { bright: .8, whistle: .5 },
   },
   {
     id: 'svj', name: '2021 Lamborghini Aventador SVJ', note: 'V12, all-wheel drive',
@@ -25,7 +25,7 @@ export const CARS = [
     grip: 1.4, rearGrip: 1.05, ride: 2.0, brake: 1.4, steerLock: .6,
     eye: [-.38, .93, -.12], tuning: [1, 1.06, 1.15],
     paints: [0x5fae16, 0xe0580a, 0xe8b800, 0xe4e4e0, 0x17181b, 0x4a1a78],
-    sound: { cylinders: 12, uneven: .03, body: 210, bright: 1.25, whistle: 0 },
+    sound: { bright: 1.25, whistle: 0 },
   },
   {
     id: 'trackhawk', name: '2021 Jeep Trackhawk', note: 'Supercharged V8, all-wheel drive',
@@ -37,7 +37,7 @@ export const CARS = [
     grip: 1.14, rearGrip: 1.05, ride: 1.35, brake: 1.12, steerLock: .6,
     eye: [-.4, 1.46, .1], tuning: [1, 1.12, 1.3],
     paints: [0x9c1518, 0x1a1b1d, 0xdcdcd8, 0x55595d, 0x1b3a63, 0x3e4a35],
-    sound: { cylinders: 8, uneven: .3, body: 90, bright: .85, whistle: 1 },
+    sound: { bright: .85, whistle: 1 },
   },
 ];
 
@@ -62,8 +62,7 @@ export function fit(base, mods) {
   s.torque *= base.tuning[mods.engine] ?? 1;
   s.sound.whistle *= 1 + mods.engine * .5; s.sound.loud += mods.engine * .06;
   if (mods.exhaust) {
-    s.torque *= 1.03; s.sound.loud *= 1.35; s.sound.bright *= 1.4; s.sound.pops = 1; s.sound.uneven *= 1.3;
-    if (base.id === 'svj') s.sound.body *= 1.12; // higher, more like an F1 car
+    s.torque *= 1.03; s.sound.loud *= 1.35; s.sound.bright *= 1.4; s.sound.pops = 1;
   }
   if (mods.wing) { s.rearDownforce = 1.1; s.dragArea += .07; }
   if (mods.wide) { s.track += .06; s.width += .08; s.grip *= 1.05; s.dragArea += .02; s.mass += 10; }

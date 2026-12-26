@@ -1,4 +1,17 @@
-// Synthesised sound. The engine is short loops of exhaust pulses, crossfaded by engine speed.
+// Engines are real recordings held at fixed engine speeds (see CREDITS.md), blended as the revs change.
+// Tyres, wind and knocks are synthesised.
+const LOOPS = Object.entries(import.meta.glob('./engines/*.wav', { query: '?inline', import: 'default', eager: true }))
+  .map(([path, data]) => { const [, car, rpm] = path.match(/(\w+)-(\d+)\.wav$/); return { car, ref: +rpm, data }; })
+  .sort((a, b) => a.ref - b.ref);
+
+// The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
+function readWav(ctx, uri) {
+  const bytes = Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), c => c.charCodeAt(0)), view = new DataView(bytes.buffer);
+  const n = (bytes.length - 44) >> 1, buf = ctx.createBuffer(1, n, view.getUint32(24, true)), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = view.getInt16(44 + i * 2, true) / 32768;
+  return buf;
+}
+
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 export class Sound {
@@ -29,55 +42,35 @@ export class Sound {
     this.spec = spec;
     if (!this.ctx) return;
     this.engine?.forEach(e => { e.src.stop(); e.out.disconnect(); });
-    this.engine = [.18, .5, .95].map(f => {
-      const c = this.ctx, src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain(), ref = f * spec.redline;
-      src.buffer = this.loop(spec, ref); src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
-      src.connect(tone).connect(out).connect(this.cabin); src.start();
+    this.engine = LOOPS.filter(l => l.car === spec.id).map(({ ref, data }) => {
+      const c = this.ctx, src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
+      src.buffer = readWav(c, data); src.loop = true; tone.type = 'lowpass'; out.gain.value = 0;
+      src.connect(tone).connect(out).connect(this.cabin); src.start(0, Math.random() * src.buffer.duration);
       return { src, tone, out, ref };
     });
-  }
-
-  // Twelve engine cycles, each cylinder firing with its own strength, ringing through the exhaust.
-  loop({ sound: s }, rpm) {
-    const rate = this.ctx.sampleRate, cycles = 12, len = Math.round(cycles * 120 / rpm * rate), x = new Float32Array(len);
-    const each = Array.from({ length: s.cylinders }, (_, i) => ({ a: 1 + s.uneven * Math.sin(i * 2.4 + 1) * 1.6, t: s.uneven * .16 * Math.sin(i * 3.9) }));
-    for (let k = 0; k < cycles; k++) each.forEach((c, i) => {
-      const at = Math.floor((k + (i + c.t + 1) / s.cylinders) / cycles * len), a = c.a * (.93 + Math.random() * .14);
-      const width = rate * .0011 / s.bright;
-      for (let j = 0; j < width * 7; j++) x[(at + j) % len] += a * (Math.exp(-j / width) - .55 * Math.exp(-j / (width * 1.9))) * (1 + (Math.random() - .5) * .35);
-    });
-    const out = new Float32Array(len);
-    for (const [f, r, g] of [[s.body, .985, .1], [s.body * 2.7, .975, .1], [s.body * 6.1, .95, .12 * s.bright], [s.body * 13, .9, .1 * s.bright]]) {
-      const b = 2 * r * Math.cos(2 * Math.PI * f / rate); let y1 = 0, y2 = 0;
-      for (let pass = 0; pass < 2; pass++) for (let i = 0; i < len; i++) { // second pass makes the loop seamless
-        const y = x[i] + b * y1 - r * r * y2; y2 = y1; y1 = y; if (pass) out[i] += y * g;
-      }
-    }
-    let mean = 0, power = 0; for (const v of out) mean += v / len;
-    for (let i = 0; i < len; i++) { out[i] += x[i] * .5 - mean; power += out[i] ** 2 / len; }
-    const buf = this.ctx.createBuffer(1, len, rate), d = buf.getChannelData(0), k = .55 / Math.sqrt(power);
-    for (let i = 0; i < len; i++) d[i] = Math.tanh(out[i] * k) * .6;
-    return buf;
   }
 
   update(car, inside, volume) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k);
     const { rpm, throttle, spec } = car, r = rpm / spec.redline, v = car.vel.length(), wob = 1 + Math.sin(t * 31) * .004;
-    set(this.master.gain, volume * 1.5); set(this.cabin.frequency, inside ? 2600 : 18000, .1);
+    set(this.master.gain, volume * .85); set(this.cabin.frequency, inside ? 2600 : 18000, .1);
     this.load = (this.load ?? 0) + (throttle - (this.load ?? 0)) * .2;
-    const w = [clamp(1 - (r - .18) / .32), 0, clamp((r - .5) / .4)]; w[1] = clamp(1 - w[0] - w[2]);
+    // Fade between the two recordings either side of the current engine speed.
+    const refs = this.engine.map(e => e.ref), hi = refs.findIndex(x => x > rpm), top = hi < 0 ? refs.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
+    const x = top === low ? 1 : clamp(Math.log(rpm / refs[low]) / Math.log(refs[top] / refs[low]));
     this.engine.forEach((e, i) => {
+      const w = i === top ? x : i === low ? 1 - x : 0;
       set(e.src.playbackRate, rpm / e.ref * wob, .015);
-      set(e.out.gain, Math.sqrt(w[i]) * (.42 + .4 * this.load) * (.95 + .4 * r) * spec.sound.loud);
-      set(e.tone.frequency, (500 + 2600 * r + 7500 * this.load * (.35 + r)) * spec.sound.bright);
+      set(e.out.gain, Math.sqrt(w) * 2.1 * (.42 + .4 * this.load) * (.95 + .4 * r) * spec.sound.loud);
+      set(e.tone.frequency, (900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright);
     });
     // Crackles from the exhaust when lifting off at high revs.
     if (throttle > .5) this.hot = 1; else this.hot = Math.max(0, (this.hot ?? 0) - .012);
     if (spec.sound.pops && throttle < .05 && this.hot > .1 && r > .4 && Math.random() < .16 * this.hot) this.pop(r);
-    set(this.intake.g.gain, .1 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
+    set(this.intake.g.gain, .04 * this.load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, spec.id === 'trackhawk' ? rpm * .42 : 900 + rpm * .8);
-    set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .05, .08);
+    set(this.whine.g.gain, spec.sound.whistle * this.load * r * r * .03, .08);
     set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5)); set(this.wind.f.frequency, 350 + v * 9);
     set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) : 0);
     const slide = car.slideSound, off = car.wheels.some(x => x.grounded && !x.paved);
