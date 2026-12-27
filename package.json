@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "helper": "x86_64-w64-mingw32-g++ -O2 -s -static -Wall -o public/helper/for-a-ride-wheel-helper.exe tools/wheel-helper/helper.cpp -ldinput8 -ldxguid -lole32 -luuid -lws2_32 -lcrypt32 -ladvapi32",
     "build": "vite build --mode web",
     "build:web": "vite build --mode web",
     "build:one": "vite build",

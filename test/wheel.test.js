@@ -102,3 +102,24 @@ test('a real wheel turns the front wheels as far at speed as standing', () => {
   const c = make(); step(c, {}, .5); c.gear = 4; c.vel.copy(c.fwd).multiplyScalar(40); for (const q of c.wheels) q.omega = 40 / c.spec.wheelRadius; step(c, { steer: .1, wheel: { ...hands, catch: 0 } }, .15); assert.ok(Math.abs(c.steer - .1 * c.spec.steerLock) < .01, `${c.steer}`);
 });
 test('names and controls', () => { assert.equal(new Set(CONTROLS.map(c => c[0])).size, CONTROLS.length); for (const id of [G29, G29.replace('c24f', 'c262')]) for (const k of Object.keys(usual(id))) assert.ok(CONTROLS.some(c => c[0] === k), k); });
+test('strength is in newton metres: never more than was asked for, nothing at 0, all of it at 15', () => {
+  const peak = (nm, more = {}) => { const get = settings({ wheelNm: nm, ...more }), c = make(), f = new Feel(); step(c, {}, .5); c.gear = 3; c.vel.copy(c.fwd).multiplyScalar(28); for (const q of c.wheels) q.omega = 28 / c.spec.wheelRadius; let top = 0; for (let k = 0; k < 2 / STEP; k++) { c.step({ steer: .08, throttle: .3, brake: 0, handbrake: false, wheel: hands }); top = Math.max(top, Math.abs(f.update(STEP, c, { angle: 36, speed: 0 }, get))); } return top * get('wheelMost'); };
+  assert.equal(peak(0), 0); const full = peak(15), half = peak(7.5); assert.ok(full > 6 && full <= 15, `${full} N·m`); assert.ok(half <= 7.5 && half > 2.5, `${half} N·m`); assert.ok(peak(2) <= 2); assert.ok(peak(15, { wheelMost: 5 }) <= 5);
+  const get = settings({ wheelNm: 15 }), f = new Feel(), c = make(); step(c, {}, .5); let end = 0; for (let i = 0; i < 800; i++) end = f.update(.004, c, { angle: 500, speed: 0 }, get); assert.ok(end < -.98, `all of it at the end of the steering: ${end}`);
+});
+test('Simagic wheels are recognised, and a quarter turn tells how far any wheel turns', () => {
+  assert.ok(isWheel(pad('Alpha (Vendor: 0483 Product: 0522)', [0]))); assert.ok(isWheel(pad('GT Neo (Vendor: 3670 Product: 0500)', [0]))); assert.ok(!isWheel(pad('Gadget (Vendor: 0483 Product: 5750)', [0])));
+  const w = new Wheel(settings()), p = rest(); p.axes[0] = 1 / 3; read(w, [p]); assert.equal(w.quarter(), 540); p.axes[0] = 0; read(w, [p]); assert.equal(w.quarter(), null); p.axes[0] = -.3; read(w, [p]); assert.equal(w.quarter(), null);
+});
+test('the helper program: connects, keeps talking, says what is wrong, and lets go when closed', async () => {
+  let line; const Line = answer => class { constructor(at) { assert.equal(at, 'ws://127.0.0.1:47615'); line = this; this.sent = []; this.readyState = 1; setTimeout(() => answer ? this.onmessage({ data: answer }) : this.onerror({}), 1); } send(x) { this.sent.push(x); } close() { this.readyState = 3; } };
+  const f = new Force(); assert.equal(await f.helper(Line(null)), false); assert.equal(f.state, 'nohelper'); assert.equal(await f.helper(Line('none No wheel found.')), false); assert.equal(f.state, 'refused'); assert.equal(f.why, 'No wheel found.');
+  assert.equal(await f.helper(Line('wheel Simagic Alpha')), true); assert.equal(f.state, 'on'); assert.equal(f.name, 'Simagic Alpha'); for (let t = 1000; t < 1500; t += 4) { f.push(.5, t); await null; await null; await null; } assert.equal(line.sent[0], 'f -5000'); assert.ok(line.sent.length >= 7 && line.sent.length <= 11, `the same force again now and then: ${line.sent.length}`);
+  line.onclose(); assert.equal(f.state, 'nohelper'); assert.equal(f.drive, null); await f.helper(Line('wheel A')); await f.drop(); assert.equal(line.sent.at(-1), 'f 0'); assert.equal(line.readyState, 3);
+});
+test('in a slide the front tyres and the wheel in the car are seen turned the way the player steers', () => {
+  const flat = { slick: 1, sample: (x, z, o = {}) => Object.assign(o, { h: 0, paved: true }), normal: (x, z, o) => o.set(0, 1, 0), rail: (x, z, o = {}) => Object.assign(o, { depth: 0 }), spawn: () => ({ x: 0, z: 0, yaw: 0 }), road: () => ({ lat: 0, i: 0 }) };
+  for (const { id } of CARS) for (const dir of [-1, 1]) for (const wheel of [null, hands]) { const c = new Vehicle(fit(CARS.find(o => o.id === id), STOCK), flat); c.launch({ x: 0, z: 0, yaw: 0 }, 24); let slid = 0, against = 0, jump = 0, last;
+    for (let k = 0; k < 3.5 / STEP; k++) { const t = k * STEP, steer = dir * (t < 1.6 ? 1 : t < 2.6 ? .4 : .7); c.step({ steer, throttle: t < .6 ? 0 : .8, brake: 0, handbrake: t < .6, wheel }); if (Math.abs(c.beta) > .15 && t > .3) { slid++; if (c.facing * steer <= 0) against++; } if (last !== undefined && !wheel) jump = Math.max(jump, Math.abs(c.facing - last)); last = c.facing; if (wheel) assert.ok(Math.abs(c.facing - steer * c.spec.steerLock) < 1e-9); }
+    assert.ok(slid > 50, `${id} slides`); assert.equal(against, 0, `${id} ${dir}`); assert.ok(jump < .12, `${id} jumps ${jump}`); }
+});

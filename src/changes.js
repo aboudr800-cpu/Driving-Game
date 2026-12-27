@@ -1,5 +1,12 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-newtons', items: [
+    ['Force feedback for more wheels', 'New wheel helper for Windows, for wheels a browser cannot push by itself, like newer Simagic bases. Get it under Controls, Steering wheel.'],
+    ['Strength in newton metres', 'Set how hard your wheel may push, from 0 to 15 N·m.'],
+    ['Wheel reconnects by itself', 'After a reload, force feedback comes back without pressing Connect again.'],
+    ['Steering you can see', 'In a drift the steering wheel and front tires point the way you steer. With a real wheel, they follow your hands exactly.'],
+    ['Hide the steering wheel', 'New in the steering wheel settings: takes the wheel out of the car and moves the view in.'],
+  ] },
   { id: '2026-12-27-tunnels', items: [
     ['Clean tunnel entrances', 'No more grass across the road or stone poking through the ceiling at canyon tunnels.'],
     ['Trees stay put', 'Trees no longer vanish or flicker as you drive up to them.'],

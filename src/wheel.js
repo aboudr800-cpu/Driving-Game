@@ -5,12 +5,12 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => { 
 // The player's settings and their usual values.
 export const WHEEL_DEFAULTS = {
   wheelLock: 900, wheelSpan: 900, wheelDead: 0, wheelCurve: 1, wheelHelp: 0, wheelCatch: .5,
-  wheelForce: .6, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8, wheelEngine: .5, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelMin: .04, wheelSmooth: .15, wheelFlip: 'off',
+  wheelNm: 8, wheelMost: 15, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8, wheelEngine: .5, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelMin: .04, wheelSmooth: .15, wheelFlip: 'off',
   gasDead: .02, gasFull: 1, gasCurve: 1, brakeDead: .02, brakeFull: 1, brakeCurve: 1, clutchBite: .5, handDead: .05, gateClutch: 'off', wheelLights: 'on', wheelMap: null,
 };
 export const WHEEL_FIELDS = [
   ['Steering'], ['wheelLock', 'Rotation used by the car, degrees', 180, 1080, 10], ['wheelSpan', 'Rotation set in the wheel’s own software, degrees', 180, 2520, 10], ['wheelDead', 'Dead zone in the middle', 0, .1, .005], ['wheelCurve', 'Softness near the middle (1 is true to life)', 1, 2.5, .05], ['wheelHelp', 'Less steering at speed', 0, 1, .05], ['wheelCatch', 'Help catching slides', 0, 1, .05],
-  ['Force feedback'], ['wheelForce', 'Overall strength', 0, 1, .05], ['wheelAlign', 'Weight of the front tires', 0, 2, .05], ['wheelRoad', 'Bumps and road surface', 0, 2, .05], ['wheelSlip', 'Tires sliding', 0, 2, .05], ['wheelKick', 'Crashes and gear changes', 0, 2, .05], ['wheelEngine', 'Engine vibration', 0, 2, .05],
+  ['Force feedback'], ['wheelNm', 'Strongest force you want to feel, N·m', 0, 15, .5], ['wheelMost', 'Strongest force your wheel base can make, N·m', 2, 15, .5], ['wheelAlign', 'Weight of the front tires', 0, 2, .05], ['wheelRoad', 'Bumps and road surface', 0, 2, .05], ['wheelSlip', 'Tires sliding', 0, 2, .05], ['wheelKick', 'Crashes and gear changes', 0, 2, .05], ['wheelEngine', 'Engine vibration', 0, 2, .05],
   ['wheelDamp', 'Damping (slows quick turns)', 0, 1, .05], ['wheelRub', 'Friction (steady drag)', 0, 1, .05], ['wheelSpring', 'Centering spring', 0, 1, .05], ['wheelMin', 'Smallest force (raise it if the middle feels dead)', 0, .3, .01], ['wheelSmooth', 'Smoothing', 0, .9, .05],
   ['Pedals and handbrake'], ['gasDead', 'Gas dead zone', 0, .3, .01], ['gasFull', 'Gas travel for full power', .3, 1, .01], ['gasCurve', 'Gas curve (above 1 is gentler)', .5, 3, .05], ['brakeDead', 'Brake dead zone', 0, .3, .01], ['brakeFull', 'Brake travel for full force', .2, 1, .01], ['brakeCurve', 'Brake curve (above 1 is gentler)', .5, 3, .05], ['clutchBite', 'Clutch bite point', .15, .85, .05], ['handDead', 'Handbrake dead zone', 0, .4, .01],
 ];
@@ -23,12 +23,12 @@ export const CONTROLS = [
 ];
 const HELD = new Set(['steer', 'throttle', 'brake', 'clutch', 'handbrake', 'back', 'radio', 'near', 'ok', 'cancel']);
 
-const MAKERS = { '046d': 'Logitech', '044f': 'Thrustmaster', '0eb7': 'Fanatec', '346e': 'Moza', '0f0d': 'Hori', '3670': 'Cammus', '2433': 'Asetek', '1fc9': 'VRS' };
+const MAKERS = { '046d': 'Logitech', '044f': 'Thrustmaster', '0eb7': 'Fanatec', '346e': 'Moza', '0f0d': 'Hori', '3416': 'Cammus', '3670': 'Simagic', '2433': 'Asetek', '1fc9': 'VRS' };
 const LOGI = ['c24f', 'c262', 'c266', 'c267', 'c26e', 'c294', 'c298', 'c299', 'c29a', 'c29b', 'c295', 'c260', 'c261', 'c268', 'c26d'];
 export function idOf(id) { const m = /vendor:\s*([0-9a-f]{4})\s*product:\s*([0-9a-f]{4})/i.exec(id) ?? /^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i.exec(id); return m ? { vendor: m[1].toLowerCase().padStart(4, '0'), product: m[2].toLowerCase().padStart(4, '0') } : { vendor: '', product: '' }; }
 export function isWheel(p) {
-  if (!p) return false; const { vendor, product } = idOf(p.id); if (vendor === '046d') return LOGI.includes(product); if (p.mapping === 'standard' && !/wheel|racing/i.test(p.id)) return false;
-  return ['0eb7', '346e', '3670', '2433'].includes(vendor) || /wheel|racing|simucube|simagic|\bT(80|128|150|248|300|500|818)|\bTMX|\bTS-(PC|XW)|\bTX\b|driving force|pedals|shifter|handbrake|sim ?racing|VRS/i.test(p.id);
+  if (!p) return false; const { vendor, product } = idOf(p.id); if (vendor === '046d') return LOGI.includes(product); if (vendor === '0483' && product === '0522') return true; if (p.mapping === 'standard' && !/wheel|racing/i.test(p.id)) return false;
+  return ['0eb7', '346e', '3416', '3670', '2433'].includes(vendor) || /wheel|racing|simucube|simagic|\bT(80|128|150|248|300|500|818)|\bTMX|\bTS-(PC|XW)|\bTX\b|driving force|pedals|shifter|handbrake|sim ?racing|VRS/i.test(p.id);
 }
 export const nameOf = id => { const { vendor } = idOf(id), plain = id.replace(/\(.*?\)/g, '').replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '').trim(); return plain || MAKERS[vendor] || 'Steering wheel'; };
 
@@ -63,6 +63,8 @@ export class Wheel {
     const dt = (now - (this.sensed ?? now)) / 1000; if (dt < .001 && this.sensed) return; this.sensed = now; const angle = clamp(this.read(this.map().steer), -1.2, 1.2) * (this.span ?? this.get('wheelSpan')) / 2;
     if (dt > 0 && dt < .1) this.speed += ((angle - this.angle) / dt - this.speed) * Math.min(1, dt * 70); else this.speed = 0; this.angle = angle;
   }
+  // The player holds the wheel a quarter turn to the right: that tells how far it turns in all. Null if it is not held there.
+  quarter() { const x = this.read(this.map().steer); return x > .06 && x < 1.01 ? clamp(Math.round(180 / x / 10) * 10, 180, 2520) : null; }
   // Everything the wheel asks for at this moment; `events` gets the buttons that were just pressed.
   update(dt, events, quiet) {
     const map = this.map(), g = this.get, o = this.live; if (!this.main) { this.gate = null; return null; }
@@ -120,7 +122,7 @@ export class Feel {
     // The faster the car, the more the rim is steadied: on its own it would swing from side to side when let go.
     f -= clamp(turn * (.1 + .9 * get('wheelDamp') + .5 * (1 - moving) * ground + 1.6 * clamp((v - 12) / 50) * ground), -1, 1) * .55; f -= Math.tanh(turn * 14) * (.55 * get('wheelRub') + .12 * (1 - moving) * ground); f -= a * get('wheelSpring') * .9;
     if (this.limits !== false && Math.abs(a) > 1) f = -Math.sign(a) * clamp((Math.abs(a) - 1) * lock / 12 + .25) - turn * .5; // the end of the steering, where the wheel itself has no stop there
-    f *= get('wheelForce') * this.soft; this.clipped += ((Math.abs(f) > 1 ? 1 : 0) - this.clipped) * Math.min(1, dt * 4); f = clamp(f, -1, 1);
-    this.out += (f - this.out) * (1 - Math.exp(-dt / (.002 + .06 * get('wheelSmooth') ** 2))); const m = Math.abs(this.out), low = get('wheelMin') * clamp(m / .02) * (get('wheelForce') > 0 ? this.soft : 0); return Math.sign(this.out) * Math.min(1, low + m * (1 - low));
+    this.clipped += ((Math.abs(f) > 1 ? 1 : 0) - this.clipped) * Math.min(1, dt * 4); const strength = clamp(get('wheelNm') / get('wheelMost')); f = clamp(f, -1, 1) * strength * this.soft;
+    this.out += (f - this.out) * (1 - Math.exp(-dt / (.002 + .06 * get('wheelSmooth') ** 2))); const m = Math.abs(this.out), low = get('wheelMin') * clamp(m / .02) * Math.min(1, strength * 10) * this.soft; return Math.sign(this.out) * Math.min(strength, low + m * (1 - low)); // never more than was asked for
   }
 }

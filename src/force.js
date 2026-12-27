@@ -69,6 +69,16 @@ class Standard { // the USB standard for force feedback
   async stop() { await this.push(0); }
 }
 
+// The helper program on this computer, which passes the forces on through the wheel's own Windows driver. It lets go by itself if it hears nothing for a while.
+const HELPER = 'ws://127.0.0.1:47615';
+class Helper {
+  constructor(line) { this.line = line; this.beat = 50; }
+  push(f) { if (this.line.readyState !== 1) throw new Error('The helper was closed'); this.line.send('f ' + Math.round(clamp(-f) * 10000)); }
+  range() { return null; }
+  lights() {}
+  stop() { this.push(0); }
+}
+
 // Finds the language a device speaks, or null if none is known.
 export function driver(dev) {
   const out = outputs(dev), v = dev.vendorId; if (v === 0x046d) { if ([0xc262, 0xc26e, 0xc261, 0xc26d].includes(dev.productId)) return out.some(r => r.reportId === 0x11) ? new Plus(dev) : null; const r = out.find(r => bits(r) === 56) ?? out.find(r => r.reportId === 0x30) ?? out.find(r => bits(r) >= 56); if (r) return new Seven(dev, r); }
@@ -82,7 +92,7 @@ export class Force {
   // A wheel the player allowed before comes back by itself.
   async again() { if (!this.possible) return false; for (const d of await navigator.hid.getDevices().catch(() => [])) if (await this.take(d)) return true; return false; }
   async choose() {
-    const list = await navigator.hid.requestDevice({ filters: [0x046d, 0x044f, 0x0eb7, 0x346e, 0x3670, 0x2433].map(vendorId => ({ vendorId })).concat([{ usagePage: 0x0f }, { usagePage: 1, usage: 4 }, { usagePage: 1, usage: 5 }]) }); if (!list.length) { this.state = 'missed'; return false; }
+    const list = await navigator.hid.requestDevice({ filters: [0x046d, 0x044f, 0x0eb7, 0x346e, 0x3416, 0x3670, 0x2433].map(vendorId => ({ vendorId })).concat([{ vendorId: 0x0483, productId: 0x0522 }, { usagePage: 0x0f }, { usagePage: 1, usage: 4 }, { usagePage: 1, usage: 5 }]) }); if (!list.length) { this.state = 'missed'; return false; }
     // One wheel can show up as several devices, and only one of them may take forces.
     const same = (await navigator.hid.getDevices().catch(() => [])).filter(d => !list.includes(d) && list.some(l => l.vendorId === d.vendorId)); let failed = null; for (const d of [...list, ...same]) { if (await this.take(d)) return true; if (this.state === 'failed') failed = this.why; }
     this.name = list[0].productName || 'That device'; this.state = failed === null ? 'unknown' : 'failed'; this.why = failed; return false;
@@ -92,17 +102,24 @@ export class Force {
     try { if (!dev.opened) await dev.open(); await drive.open(); } catch (e) { this.state = 'failed'; this.why = e.message; try { await dev.close(); } catch { /* it was never open */ } return false; }
     this.dev = dev; this.drive = drive; this.state = 'on'; this.sent = null; this.bad = 0; navigator.hid.addEventListener('disconnect', this.gone ??= e => { if (e.device === this.dev) { this.drive = this.dev = null; this.state = 'none'; this.onChange?.(); } }); this.onChange?.(); return true;
   }
+  // Through the helper program instead of straight from the browser. Works with every wheel that works in other PC games.
+  async helper(Line = globalThis.WebSocket) {
+    await this.drop(); let line; const answer = await new Promise(done => { const late = setTimeout(() => done(null), 30000); const end = x => { clearTimeout(late); done(x); }; try { line = new Line(HELPER); } catch { end(null); return; } line.onmessage = e => end(String(e.data)); line.onerror = line.onclose = () => end(null); });
+    if (!answer?.startsWith('wheel ')) { this.state = answer ? 'refused' : 'nohelper'; this.why = answer?.replace(/^none /, ''); try { line?.close(); } catch { /* never open */ } return false; }
+    const drive = this.drive = new Helper(line); this.dev = { close: () => line.close() }; this.name = answer.slice(6); this.state = 'on'; this.sent = null; this.bad = 0;
+    const lost = why => { if (this.drive !== drive) return; this.drive = this.dev = null; this.state = why ? 'refused' : 'nohelper'; this.why = why; try { line.close(); } catch { /* closed */ } this.onChange?.(); }; line.onerror = null; line.onclose = () => lost(''); line.onmessage = e => lost(String(e.data).replace(/^none /, '')); this.onChange?.(); return true;
+  }
   async drop() { const { drive, dev } = this; this.drive = this.dev = null; this.state = 'none'; if (!drive) return; try { await drive.stop(); await dev.close(); } catch { /* unplugged */ } }
   // One message at a time and at most 400 a second. If one is still on its way the newest force goes out right after it.
   push(f, now = performance.now()) { this.want = f * this.flip; if (this.drive && !this.busy && !this.testing) this.flow(now); }
   async flow(now) {
-    if (now - this.at < 2.5 || this.want === this.sent) return; this.busy = true; this.at = now; const f = this.sent = this.want, d = this.drive;
+    if (now - this.at < 2.5 || this.want === this.sent && !(now - this.at > this.drive.beat)) return; this.busy = true; this.at = now; const f = this.sent = this.want, d = this.drive;
     try { await d.push(f); if (this.lit !== undefined && now - (this.litAt ?? 0) > 60) { this.litAt = now; await d.lights(this.lit); } this.bad = 0; } catch { if (++this.bad > 30 && this.drive === d) { await this.drop(); this.state = 'failed'; this.why = 'The wheel stopped answering.'; this.onChange?.(); } } this.busy = false;
   }
   async range(deg) { if (!this.drive || this.busy) return null; try { this.busy = true; return await this.drive.range(deg); } catch { return null; } finally { this.busy = false; } }
   // A gentle push to the right for a moment: if the wheel turns left instead, forces are turned round. `angle` gives the wheel's own angle in degrees.
   async test(angle) {
     if (!this.drive || this.testing) return null; this.testing = true; const wait = ms => new Promise(r => setTimeout(r, ms)), d = this.drive; let moved = 0;
-    try { while (this.busy) await wait(5); for (const f of [.18, .3, .42]) { const a = angle(); await d.push(f); await wait(260); moved = angle() - a; await d.push(0); await wait(120); if (Math.abs(moved) > 3) break; } if (Math.abs(moved) > 3) this.flip = moved > 0 ? 1 : -1; } catch { moved = NaN; } finally { try { await d.push(0); } catch { /* unplugged */ } this.testing = false; this.sent = null; } return moved;
+    try { while (this.busy) await wait(5); for (const f of [.06, .12, .2, .3, .42]) { const a = angle(); await d.push(f); await wait(260); moved = angle() - a; await d.push(0); await wait(120); if (Math.abs(moved) > 3) break; } if (Math.abs(moved) > 3) this.flip = moved > 0 ? 1 : -1; } catch { moved = NaN; } finally { try { await d.push(0); } catch { /* unplugged */ } this.testing = false; this.sent = null; } return moved;
   }
 }

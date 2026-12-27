@@ -133,9 +133,9 @@ export class CarModel {
     this.wheels.forEach((g, i) => {
       const w = car.wheels[i];
       g.position.set(w.x, car.spec.wheelRadius - car.spec.cgHeight + w.drop, w.z);
-      g.rotation.y = -w.steer; g.userData.spin.rotation.x = -w.spin;
+      g.rotation.y = -(w.front ? car.facing ?? w.steer : 0); g.userData.spin.rotation.x = -w.spin;
     });
-    this.rim.rotation.z = -(car.rimTurn ?? car.steer * 5);
+    this.rim.rotation.z = -(car.rimTurn ?? (car.facing ?? car.steer) * 5);
     this.brakeLight.emissiveIntensity = brake ? 5 : .5;
   }
 

@@ -162,6 +162,8 @@ function hem(m) {
   return m.hem = { N, S, nose, sill, low, tip, floor };
 }
 
+// How far a wheel is seen to be turned, between two steps of the car.
+const seen = (car, w, k) => w.front && car.facing !== undefined ? car.wasFacing + (car.facing - car.wasFacing) * k : w.prevSteer + (w.steer - w.prevSteer) * k;
 export class RealCar {
   constructor(spec) {
     const m = this.model = models[spec.id], root = this.group = new T.Group(), shell = this.shell = new T.Group(), { mods } = spec; root.add(shell);
@@ -315,13 +317,13 @@ export class RealCar {
   update(car, brake, k = 1, dt = 1 / 60) {
     const { carAt, carUp, carBack } = this.arch; carAt.value.copy(this.group.position); carUp.value.set(0, 1, 0).applyQuaternion(this.group.quaternion); carBack.value.set(0, 0, 1).applyQuaternion(this.group.quaternion);
     this.pane.open.value = car.window ?? 0;
-    { const w = car.wheels[0]; this.arch.lock.value.set(w.prevSteer + (w.steer - w.prevSteer) * k, this.wheels[0].userData.x); }
+    { this.arch.lock.value.set(seen(car, car.wheels[0], k), this.wheels[0].userData.x); }
     this.wheels.forEach((g, i) => {
       const w = car.wheels[i];
       g.position.set(Math.sign(w.x) * g.userData.x, g.userData.radius - car.spec.cgHeight + w.prevDrop + (w.drop - w.prevDrop) * k, w.z);
-      g.rotation.y = -(w.prevSteer + (w.steer - w.prevSteer) * k); g.userData.spin.rotation.x = -(w.spin - w.omega * STEP * (1 - k)) * g.userData.ratio;
+      g.rotation.y = -seen(car, w, k); g.userData.spin.rotation.x = -(w.spin - w.omega * STEP * (1 - k)) * g.userData.ratio;
     });
-    this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn = car.rimTurn ?? this.turn + (car.steer * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
+    this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn = car.rimTurn ?? this.turn + ((car.facing ?? car.steer) * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
     if (this.shift) { const l = this.shift, { lit: n, flash } = shiftLights(car.rpm, car.spec.redline); l.time = flash ? (l.time + dt) % .12 : 0; const on = flash ? l.time < .07 ? 10 : 0 : n, now = `${on} ${this.dim.toFixed(2)}`;
       if (now !== l.was) { l.was = now; for (const [v, i] of l.lamps) for (const k of v) { const c = i < on ? i < 4 ? [.05, 1, .12] : i < 8 ? [1, .5, .01] : [1, .015, .01] : [.008, .008, .009], b = i < on ? 1.9 * this.dim : 1; l.at.setXYZ(k, c[0] * b, c[1] * b, c[2] * b); } l.at.needsUpdate = true; } }
     for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);

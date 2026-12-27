@@ -1,5 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
+// Where the driver's eyes are. With the steering wheel hidden the view moves in over the dials, for players with a real wheel in front of them.
+export const seatOf = ({ eye: e }, set, v) => set.rimless === 'on' ? v.set(e[0], e[1] + set.seatHeight - .01, e[2] + set.seatBack - .27) : v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack);
 export const VIEWS = ['chase', 'cockpit', 'hood'];
 const v = new Vector3(), target = new Vector3(), Y = new Vector3(0, 1, 0), q = new Quaternion(), m = new Matrix4();
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -71,7 +73,7 @@ export class CameraRig {
       cam.quaternion.copy(body.quaternion).multiply(q.setFromAxisAngle(Y, Math.PI - lx)).multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - .06));
     } else {
       const e = car.spec.eye;
-      if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else if (car.spec.hood) v.fromArray(car.spec.hood); else v.set(0, car.spec.height * .86, -.75);
+      if (name === 'cockpit') seatOf(car.spec, set, v); else if (car.spec.hood) v.fromArray(car.spec.hood); else v.set(0, car.spec.height * .86, -.75);
       v.y -= car.spec.cgHeight + car.spec.drop; v.applyQuaternion(body.quaternion);
       cam.position.copy(body.position).add(v);
       cam.quaternion.copy(body.quaternion)

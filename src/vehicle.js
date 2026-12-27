@@ -112,7 +112,7 @@ export class Vehicle {
   step(input, dt = STEP) {
     const s = this.spec, { tune } = this;
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
-    for (const w of this.wheels) { w.prevDrop = w.drop; w.prevSteer = w.steer; }
+    for (const w of this.wheels) { w.prevDrop = w.drop; w.prevSteer = w.steer; } this.wasFacing = this.facing ?? 0;
     _m.makeRotationFromQuaternion(this.quat).extractBasis(this.right, this.up, this.fwd); this.fwd.negate();
     const vF = this.vel.dot(this.fwd), vR = this.vel.dot(this.right), v = this.vel.length();
     const yawRate = this.ang.dot(this.up); // positive turns left
@@ -161,6 +161,10 @@ export class Vehicle {
     const target = clamp(wheel * limit * (1 - donut * Math.min(1, ab / .5)) + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
     const rate = held ? 14 * dt : (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
+    // What is seen of it. The game steers into a slide by itself, but the wheel in the car and the front tyres are shown the way the player steers. Only with the
+    // stick let go do they follow the slide. A real steering wheel is always shown exactly as it is held.
+    this.asked = held ? asks : (this.asked ?? 0) + clamp(asks - (this.asked ?? 0), -dt * 7, dt * 7); const own = held ? 1 : clamp(Math.abs(this.asked) * 6, 0, 1) * clamp(Math.max(drift, (ab - .06) * 8), 0, 1); this.owned = held ? 1 : (this.owned ?? 0) + (own - (this.owned ?? 0)) * Math.min(1, dt * 14);
+    this.facing = mix(this.steer, this.asked * s.steerLock * (held ? 1 : .75), this.owned); if (own > .9 && this.facing * this.asked < 0) this.facing = 0;
 
     // Suspension.
     const k = s.mass * (2 * Math.PI * s.ride) ** 2 / 4 * tune.stiffness, damp = 2 * .42 * Math.sqrt(k * s.mass / 4);

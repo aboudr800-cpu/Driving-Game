@@ -8,7 +8,7 @@ export const CAR = 1, TRAFFIC = 2, PING = 3, PONG = 4, CAR_SIZE = 71, PER = 18, 
 export function packCar(car, t, extra) {
   const v = new DataView(new ArrayBuffer(CAR_SIZE)); let i = 0; const u8 = x => v.setUint8(i++, clamp(Math.round(x), 0, 255)), i16 = (x, k) => { v.setInt16(i, int(x, k, S)); i += 2; }, f32 = x => { v.setFloat32(i, x); i += 4; };
   u8(CAR); v.setFloat64(i, t); i += 8; f32(car.pos.x); f32(car.pos.y); f32(car.pos.z); for (const k of ['x', 'y', 'z', 'w']) i16(car.quat[k], S); for (const k of ['x', 'y', 'z']) i16(car.vel[k], 200); for (const k of ['x', 'y', 'z']) i16(car.ang[k], 1000);
-  i16(car.steer, 20000); i16(car.rpm, 2); u8(clamp(car.throttle ?? 0, 0, 1) * 255); u8(clamp(car.gear + 1, 0, 15)); u8((extra.brake ? 1 : 0) | (extra.beams ? 2 : 0) | (extra.near ? 4 : 0) | (extra.radio ? 8 : 0) | (car.grounded ? 16 : 0) | (extra.off ? 32 : 0)); u8(extra.channel ?? 1); u8((extra.jump ?? 0) % 256); u8((car.blip ?? 0) * 255);
+  i16(car.facing ?? car.steer, 20000); i16(car.rpm, 2); u8(clamp(car.throttle ?? 0, 0, 1) * 255); u8(clamp(car.gear + 1, 0, 15)); u8((extra.brake ? 1 : 0) | (extra.beams ? 2 : 0) | (extra.near ? 4 : 0) | (extra.radio ? 8 : 0) | (car.grounded ? 16 : 0) | (extra.off ? 32 : 0)); u8(extra.channel ?? 1); u8((extra.jump ?? 0) % 256); u8((car.blip ?? 0) * 255);
   for (const w of car.wheels) v.setInt8(i++, int(w.drop, 800, 127)); i16((car.wheels[0].omega + car.wheels[1].omega) / 2, 60); i16((car.wheels[2].omega + car.wheels[3].omega) / 2, 60); for (const a of [0, 2]) u8(Math.max(car.wheels[a].slide, car.wheels[a + 1].slide) * 255); u8(clamp(car.pedal ?? 0, 0, 1) * 255); u8(clamp(car.window ?? 0, 0, 1) * 255);
   return v.buffer;
 }

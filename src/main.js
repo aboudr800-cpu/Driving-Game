@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { burn, Gauge } from './gauge.js';
-import { CameraRig, inTube } from './camera.js';
+import { CameraRig, inTube, seatOf } from './camera.js';
 import { CARS, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, LOOK, MODS, NO_ROOF, STOCK, STRIPES } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
@@ -43,7 +43,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   map: 'highway', spot: 0, minimap: 'on', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelVia: 'browser', rimless: 'off',
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -167,16 +167,19 @@ function stopAsking() { if (!wheel.asking) return false; wheel.asking = null; $(
 addEventListener('keydown', e => { if (e.code === 'Escape' && stopAsking()) e.stopImmediatePropagation(); }, true);
 $('wheel-clear').onclick = () => { set.wheelMap = null; save(); drawWheel(); };
 async function lockWheel() { wheel.span = await force.range(set.wheelLock); const s = $('s-wheelSpan'); if (s) s.disabled = !!wheel.span; }
-const FORCES = { on: () => 'Force feedback is on.' + (wheel.span ? ' The game sets how far the wheel turns.' : ''), none: () => 'Off. Press Connect and pick your wheel from the list the browser shows. If nothing happens, close other programs that control the wheel.', missed: () => 'No wheel was picked. Press Connect, click your wheel in the list the browser shows, then click Connect there. If the wheel is not in that list, check that it is plugged in and in PC mode.', unknown: () => `${force.name || 'That device'} was picked, but the browser shows no way to send it forces. If your wheel is in the list more than once, try the other one. Its maker’s program may need to be open, with the wheel in PC mode.`, failed: () => `${force.name || 'The wheel'} did not answer${force.why ? ' (' + force.why + ')' : ''}. Unplug it and plug it back in, close other games, then connect again.` };
-const forceNote = () => { $('force-note').textContent = force.possible ? FORCES[force.state]() : 'This browser does not let websites send force feedback. Steering, pedals and buttons still work. For force feedback, open the game in Chrome or Edge.'; $('force-on').disabled = !force.possible; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; $('force-test').disabled = !force.possible; };
+const FORCES = { on: () => 'Force feedback is on' + (set.wheelVia === 'helper' ? ' through the helper.' : '.') + (wheel.span ? ' The game sets how far the wheel turns.' : ''), none: () => 'Off. Press Connect and pick your wheel from the list the browser shows. If nothing happens, close other programs that control the wheel.', missed: () => 'No wheel was picked. Press Connect, click your wheel in the list the browser shows, then click Connect there. If the wheel is not in that list, check that it is plugged in and in PC mode.', unknown: () => `${force.name || 'That device'} was picked, but this wheel does not take forces straight from a browser. Use the wheel helper below: download it, open it, then press Connect through the helper.`, failed: () => `${force.name || 'The wheel'} did not answer${force.why ? ' (' + force.why + ')' : ''}. Unplug it and plug it back in, close other games, then connect again, or use the wheel helper below.`, nohelper: () => 'The wheel helper is not running. Download it, open it and leave its window open, then press Connect through the helper. If the browser asks to reach apps on this device, allow it.', refused: () => `The helper is running, but: ${force.why || 'the wheel did not answer.'}` };
+const forceNote = () => { $('force-note').textContent = force.possible || force.state !== 'none' ? FORCES[force.state]() : 'This browser cannot send force feedback by itself. Use the wheel helper below, or open the game in Chrome or Edge.'; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; };
 const turned = () => { wheel.scan(input.all()); wheel.sense(performance.now()); return wheel.angle; };
 async function testForce() {
   $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move. If you felt it push to the left, set “Turn all forces the other way” to Yes.';
 }
 force.onChange = () => { forceNote(); if (force.state === 'on') lockWheel(); else wheel.span = null; };
-async function connectForce() { const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
-$('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); wheel.span = null; forceNote(); } else await connectForce(); };
-$('force-test').onclick = () => force.state === 'on' ? testForce() : connectForce(); // not connected yet: connecting ends with the test forceNote(); force.again();
+async function connectHelper() { $('force-note').textContent = 'Looking for the wheel helper. If the browser asks to reach apps on this device, allow it.'; const ok = await force.helper(); forceNote(); if (ok) { set.wheelVia = 'helper'; save(); wheel.span = null; await testForce(); } }
+async function connectForce() { set.wheelVia = 'browser'; save(); const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
+$('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); set.wheelVia = 'browser'; save(); wheel.span = null; forceNote(); } else if (force.possible) await connectForce(); else await connectHelper(); };
+$('force-test').onclick = () => force.state === 'on' ? testForce() : set.wheelVia === 'helper' || !force.possible ? connectHelper() : connectForce(); // not connected yet: connecting ends with the test
+$('force-helper').onclick = () => connectHelper(); forceNote(); if (set.wheelVia === 'helper') force.helper().then(forceNote); else force.again();
+$('wheel-match').onclick = () => { const q = wheel.quarter(); if (wheel.span) { $('wheel-note').textContent = 'The game already sets how far your wheel turns, so they match.'; return; } if (!wheel.main || !q) { $('wheel-note').textContent = 'Hold your wheel exactly a quarter turn to the right, then press this button again.'; return; } set.wheelSpan = q; save(); drawSettings(); $('wheel-note').textContent = `Matched. Your wheel turns ${q} degrees in all.`; };
 // The forces run on a clock of their own, much faster than the picture. Nothing pushes in the menu, or when the window is left.
 let felt = performance.now(); setInterval(() => {
   const now = performance.now(), dt = Math.min(.03, (now - felt) / 1000); felt = now; if (!force.drive || force.testing) return;
@@ -227,7 +230,7 @@ function drawSettings() {
   $('camera-set').innerHTML = slides(CAMERA) + '<button id="camera-defaults">Reset camera</button>';
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
   $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
-  $('wheel-set').innerHTML = pick('wheelFlip', 'Turn all forces the other way', yes) + pick('wheelLights', 'Shift lights on the wheel', yes) + pick('gateClutch', 'H-shifter needs the clutch', yes) + slides(WHEEL_FIELDS) + '<button id="wheel-defaults">Reset wheel sliders</button>'; if (wheel.span) $('s-wheelSpan').disabled = true;
+  $('wheel-set').innerHTML = pick('rimless', 'Hide the steering wheel and move the view in', yes) + pick('wheelFlip', 'Turn all forces the other way', yes) + pick('wheelLights', 'Shift lights on the wheel', yes) + pick('gateClutch', 'H-shifter needs the clutch', yes) + slides(WHEEL_FIELDS) + '<button id="wheel-defaults">Reset wheel sliders</button>'; if (wheel.span) $('s-wheelSpan').disabled = true;
   $('tuning').innerHTML = '<h2>Equipment</h2>' + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']]) + slides(CAR_FIELDS) + '<button id="stock">Reset car settings</button>'; lockSettings();
 }
 // In a friend's room these four belong to the host.
@@ -243,14 +246,14 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
   else if (id === 'minimap') set.minimap = e.target.value;
-  else if (['wheelFlip', 'wheelLights', 'gateClutch'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; }
+  else if (['wheelFlip', 'wheelLights', 'gateClutch', 'rimless'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; }
   else if (id === 'lights') set.lights = e.target.value;
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
   else if (id === 'mirrors') { set.mirrors = e.target.value; cabin.on = set.mirrors !== 'off'; }
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); $('defaults').focus(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); drawCard(); $('stock').focus(); };
@@ -386,7 +389,7 @@ function frame(now) {
   // Draw between physics steps so motion is smooth at any refresh rate.
   const k = rolling ? bank / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
-  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit');
+  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit'); if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
 
   others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car, camera.position);
   const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);
@@ -426,7 +429,7 @@ function frame(now) {
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);
-    if (inside) { const e = car.spec.eye; camera.updateMatrixWorld(); stage.highway.plainly(() => cabin.reflect(scene, camera, seat.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack - (model.mid ?? 0)), stage.glows, set.quality === 'ultra')); }
+    if (inside) { camera.updateMatrixWorld(); stage.highway.plainly(() => cabin.reflect(scene, camera, seatOf(car.spec, set, seat).setZ(seat.z - (model.mid ?? 0)), stage.glows, set.quality === 'ultra')); }
   }
   // Street lamps, headlights and tunnel lamps light the smoke too.
   effects.smokiness = set.smoke; effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; effects.sun.value.copy(stage.sun.position).normalize().transformDirection(camera.matrixWorldInverse); post.begin(); if (rig.fresh) post.fresh = true;
