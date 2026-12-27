@@ -42,11 +42,12 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
-  map: 'highway', spot: 0, minimap: 'on', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelVia: 'browser', rimless: 'off',
+  map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', rimless: 'off',
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
+if (!set.wheelQuiet) { set.wheelEngine = 0; set.wheelQuiet = true; } // engine vibration used to be on from the start; strong wheels turn it into a buzz
 wear(settle(set), set.car in set.mods ? set.car : set.car = CARS[0].id);
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch { /* same */ } };
 
@@ -173,7 +174,7 @@ const turned = () => { wheel.scan(input.all()); wheel.sense(performance.now()); 
 async function testForce() {
   $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move by itself. Let go of it and test again. It also checks the direction when you start driving.';
 }
-force.onChange = () => { forceNote(); guard.fresh(); if (force.state === 'on') lockWheel(); else wheel.span = null; };
+force.onChange = () => { forceNote(); guard.fresh(); if (set.wheelSure === (force.name || 'yes')) { guard.left = 0; feel.lag = guard.lag = set.wheelLag ?? .05; } if (force.state === 'on') lockWheel(); else wheel.span = null; }; // checked once, a wheel is not checked at every start
 async function connectHelper() { $('force-note').textContent = 'Looking for the wheel helper. If the browser asks to reach apps on this device, allow it.'; const ok = await force.helper(); forceNote(); if (ok) { set.wheelVia = 'helper'; save(); wheel.span = null; await testForce(); } }
 async function connectForce() { set.wheelVia = 'browser'; save(); const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
 $('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); set.wheelVia = 'browser'; save(); wheel.span = null; forceNote(); } else if (force.possible) await connectForce(); else await connectHelper(); };
@@ -182,8 +183,8 @@ $('force-helper').onclick = () => connectHelper(); forceNote(); if (set.wheelVia
 $('wheel-match').onclick = () => { const q = wheel.quarter(); if (wheel.span) { $('wheel-note').textContent = 'The game already sets how far your wheel turns, so they match.'; return; } if (!wheel.main || !q) { $('wheel-note').textContent = 'Hold your wheel exactly a quarter turn to the right, then press this button again.'; return; } set.wheelSpan = q; save(); drawSettings(); $('wheel-note').textContent = `Matched. Your wheel turns ${q} degrees in all.`; };
 // The forces run on a clock of their own, much faster than the picture. Nothing pushes in the menu, or when the window is left.
 let felt = performance.now(); setInterval(() => {
-  const now = performance.now(), dt = Math.min(.03, (now - felt) / 1000); felt = now; if (!force.drive || force.testing) return;
-  if (!playing || document.hidden || input.hands !== 'wheel') { feel.calm(); force.lit = 0; force.push(0, now); return; } turned(); const r = car.rpm / car.spec.redline; const check = set.wheelNm > 0 ? guard.update(dt, wheel.speed, set.wheelMost, () => { force.flip = -force.flip; set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); if ($('s-wheelFlip')) $('s-wheelFlip').value = set.wheelFlip; tip('Force feedback was pushing the wrong way. Fixed.'); }) : null; if (check !== null) { feel.calm(); feel.lag = guard.lag; if (!guard.left && !guard.sure) feel.ease = .4; force.push(check, now); return; } force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (r - .6) / .34)) : 0; force.push(feel.update(dt, car, wheel, k => set[k]), now);
+  const now = performance.now(), gap = (now - felt) / 1000, dt = Math.min(.03, gap); felt = now; if (!force.drive || force.testing) return;
+  if (!playing || document.hidden || input.hands !== 'wheel') { feel.calm(); force.lit = 0; force.push(0, now); return; } turned(); const r = car.rpm / car.spec.redline; const check = set.wheelNm > 0 ? guard.update(dt, wheel.speed, set.wheelMost, () => { force.flip = -force.flip; set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); if ($('s-wheelFlip')) $('s-wheelFlip').value = set.wheelFlip; tip('Force feedback was pushing the wrong way. Fixed.'); }, gap) : null; if (check !== null) { feel.calm(); feel.lag = guard.lag; if (!guard.left) { if (guard.sure) { set.wheelSure = force.name || 'yes'; set.wheelLag = guard.lag; save(); } else feel.ease = .4; } force.push(check, now); return; } force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (r - .6) / .34)) : 0; force.push(feel.update(dt, car, wheel, k => set[k], gap), now);
 }, 4);
 addEventListener('pagehide', () => { force.drop(); });
 // The page in the menu, while it is open: what the wheel and pedals are doing, and waiting for one to be chosen.
@@ -226,7 +227,7 @@ const timeRow = () => { const opt = (n, from, pad) => Array.from({ length: n }, 
 function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   const slides = list => list.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('');
-  $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
+  $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + pick('mapCorner', 'Mini map corner', [['bottom', 'Bottom left'], ['top', 'Top right, friends bottom left']]) + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
   $('camera-set').innerHTML = slides(CAMERA) + '<button id="camera-defaults">Reset camera</button>';
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
   $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
@@ -238,6 +239,7 @@ function lockSettings() {
   const shared = party.guest; for (const el of $('time').querySelectorAll('select')) el.disabled = shared; showTime(); for (const id of ['weather', 'minutes', 'traffic']) { const el = $('s-' + id); if (!el) continue; el.disabled = shared; if (shared) { const v = { weather: weather.choice, minutes: weather.minutes, traffic: traffic.amount }[id]; el.value = v; if (el.nextElementSibling) el.nextElementSibling.value = Math.round(v * 10) / 10; } }
   $('world-defaults').disabled = shared; $('world-set').querySelector('.note')?.remove(); if (shared) $('world-set').insertAdjacentHTML('afterbegin', '<p class="note">The host sets the weather, time and traffic for the whole room.</p>');
 }
+const corner = () => $('hud').classList.toggle('swap', set.mapCorner === 'top'); corner(); // the mini map and the list of friends trade places
 $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tuning').oninput = $('audio').oninput = $('wheel-set').oninput = e => {
   const id = e.target.id.slice(2);
   if (e.target.id.startsWith('t-')) weather.hour = set.hour = timeFrom(+$('t-hour').value, +$('t-min').value, $('t-half').value);
@@ -246,6 +248,7 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
   else if (id === 'minimap') set.minimap = e.target.value;
+  else if (id === 'mapCorner') { set.mapCorner = e.target.value; corner(); }
   else if (['wheelFlip', 'wheelLights', 'gateClutch', 'rimless'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; if (id === 'wheelFlip') guard.left = 0; }
   else if (id === 'lights') set.lights = e.target.value;
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
@@ -253,7 +256,7 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); $('defaults').focus(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); drawCard(); $('stock').focus(); };

@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-steady', items: [
+    ['No more shaking wheel', 'Racing wheels stay still when you load into a car, at any strength, even while the game loads.'],
+    ['No more buzz', 'Engine vibration is now off until you turn it up, and smooth roads feel smooth.'],
+    ['Move the mini map', 'Settings can put the mini map in the top right corner. The friends list then takes its old place.'],
+  ] },
   { id: '2026-12-27-upright', items: [
     ['Wheel no longer turns or shakes by itself', 'As you set off, the game checks which way and how fast your wheel answers, then sets the forces to suit it.'],
     ['Calmer force feedback', 'Forces build up gently, buzz less, and never spin the wheel up to a dangerous speed.'],
