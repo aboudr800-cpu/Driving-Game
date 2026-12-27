@@ -81,7 +81,7 @@ export class Cabin {
   angles = [u(0), u(0)];
 
   arm(mesh, w, angle, shape) {
-    const m = mesh.material, was = m.onBeforeCompile, key = m.customProgramCacheKey(); mesh.frustumCulled = false; mesh.castShadow = false;
+    const m = mesh.material, was = m.onBeforeCompile; m.userData.moves = true; const key = m.customProgramCacheKey(); mesh.frustumCulled = false; mesh.castShadow = false;
     m.onBeforeCompile = s => {
       was(s); Object.assign(s.uniforms, shape, { turn: angle, pivot: u(new T.Vector2(...w.pivot)), low: u(w.low) });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float turn, low; uniform vec2 pivot;${CURVE}vec2 swing(vec2 q) { float c = cos(turn), s = sin(turn); return vec2(c * q.x - s * q.y, s * q.x + c * q.y); }`)
@@ -111,7 +111,8 @@ export class Cabin {
   // Draws one mirror a frame, or all that are in sight when `all` is set.
   reflect(scene, camera, eye, glows, all) {
     if (!this.shown || !this.parts) return; this.aim(eye); const shell = this.model.shell; shell.updateWorldMatrix(true, false); _view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _field.setFromProjectionMatrix(_view);
-    const seen = this.mirrors.filter(m => _field.intersectsSphere(_ball.set(_a.copy(m.c).applyMatrix4(shell.matrixWorld), .16))); if (!seen.length) return; const todo = all ? seen : [seen.find(m => !m.fresh) ?? seen[this.turn++ % seen.length]], r = this.renderer, auto = r.shadowMap.autoUpdate, size = glows.scale.value, cam = this.camera;
+    const seen = this.mirrors.filter(m => _field.intersectsSphere(_ball.set(_a.copy(m.c).applyMatrix4(shell.matrixWorld), .16))); if (!seen.length) return; const now = performance.now(), gap = all ? 11 : 4; if (now - (this.drawn ?? 0) < gap && seen.every(m => m.fresh)) return; this.drawn = now; // no mirror needs more than about 80 pictures a second
+    const todo = all ? seen : [seen.find(m => !m.fresh) ?? seen[this.turn++ % seen.length]], r = this.renderer, auto = r.shadowMap.autoUpdate, size = glows.scale.value, cam = this.camera;
     r.shadowMap.autoUpdate = false; for (const m of this.mirrors) m.mesh.visible = false; for (const k of this.skins) k.visible = false;
     for (const m of todo) {
       cam.matrix.multiplyMatrices(shell.matrixWorld, m.cam); cam.matrixWorldNeedsUpdate = true; cam.updateMatrixWorld(true); cam.projectionMatrix.copy(m.proj); cam.projectionMatrixInverse.copy(m.proj).invert(); cam.near = m.near; cam.far = 1400; cam.fov = m.fov;

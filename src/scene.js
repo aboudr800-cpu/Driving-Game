@@ -70,7 +70,7 @@ export function buildScene(renderer, world, kit, canyon) {
   scene.environment = day; scene.environmentIntensity = 1; scene.add(sky); scene.fog = new T.FogExp2(0x8fa6bd, .000105);
   // Sharp shadows for the first 45 m, softer ones out to 700 m, so streets between towers are properly in shade.
   const sun = new SunLight(0xffffff, 1); sun.castShadow = true; sun.shadow.camera.far = 700; sun.shadow.bias = -.00006; sun.shadow.normalBias = .05;
-  Object.defineProperty(sun.shadow._cascadeSplits, 1, { get: () => 45, set() {} }); scene.add(sun);
+  Object.defineProperty(sun.shadow._cascadeSplits, 1, { get: () => 45, set() {} }); scene.add(sun); thrifty(renderer, sun.shadow);
   const lamps = Array.from({ length: 4 }, () => { const l = new T.PointLight(0xffffff, 0, 24, 1.7); scene.add(l); return l; });
 
   const highway = canyon ? new Gorge(scene, world, kit, day, canyon) : new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
@@ -116,4 +116,20 @@ export function buildScene(renderer, world, kit, canyon) {
     } };
   return stage;
 }
+// The sharp shadows close by are drawn afresh every frame. The wide map for 45 to 700 m costs as much again and hardly changes, so it is redone every
+// second frame, or as often as 80 times a second on a fast screen; at once when the view jumps. Between times it stays exactly as it was, together with
+// the matrix it was drawn with, so its shadows do not move.
+export function thrifty(renderer, shadow) {
+  const maps = renderer.shadowMap, draw = maps.render, count = shadow.getViewportCount.bind(shadow), update = shadow.updateMatrices.bind(shadow), kept = new T.Matrix4(), at = new T.Vector3(1e9, 0, 0), way = new T.Vector3(), sun = new T.Vector3(), p = new T.Vector3(), d = new T.Vector3(), l = new T.Vector3(); let near = false, busy = false, frames = 0, last = 0, fov = 0;
+  shadow.getViewportCount = () => busy && near ? 1 : count();
+  shadow.updateMatrices = (light, camera) => { if (near) kept.copy(shadow._matrices[1]); update(light, camera); if (near) shadow._matrices[1].copy(kept); };
+  maps.render = (lights, scene, camera) => {
+    const light = lights.find(o => o.shadow === shadow); if (!light || !maps.autoUpdate && !maps.needsUpdate) return draw.call(maps, lights, scene, camera);
+    const now = performance.now(), size = shadow.mapSize, map = shadow.map; p.setFromMatrixPosition(camera.matrixWorld); d.set(0, 0, -1).transformDirection(camera.matrixWorld); l.setFromMatrixPosition(light.matrixWorld).normalize();
+    near = !!map && map.width === size.x * 2 && map.height === size.y && frames < 3 && (frames < 1 || now - last < 12) && camera.fov === fov && p.distanceToSquared(at) < 36 && d.dot(way) > .9986 && l.dot(sun) > .9999995;
+    if (near) { frames++; map.scissorTest = true; map.scissor.set(0, 0, size.x, size.y); } else { frames = 0; last = now; fov = camera.fov; at.copy(p); way.copy(d); sun.copy(l); if (map) { map.scissorTest = false; map.scissor.set(0, 0, map.width, map.height); } }
+    busy = true; try { draw.call(maps, lights, scene, camera); } finally { busy = false; }
+  };
+}
+
 const _s = new T.Vector3(), _c = new T.Color(), _p = new T.Vector3(), _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();

@@ -68,7 +68,7 @@ const traffic = canyon ? new Backroad(world) : new Traffic(world), others = new 
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 const music = new Music(new Tube()), dash = new Dash(music), cabin = new Cabin(renderer), wipers = new Wipers(); wipers.mode = set.wipers; cabin.on = set.mirrors !== 'off';
 const pane = new Pane(); dash.pane = pane; const autopilot = new Autopilot(world); weather.onStrike = away => party.strike(away);
-let model, playing = false, muted = false;
+let model, playing = false, muted = false, away = false; // away: another tab or program is in front
 
 const QUALITY = { low: [.75, 1024, 0, 0, 0], medium: [1, 2048, 1, 4, 1], high: [1.5, 4096, 1, 4, 2], ultra: [2, 4096, 1, 4, 3] }; // picture scale, shadow detail, tree shadows, edge smoothing, sides of the reflection retaken per frame
 function resize() {
@@ -167,15 +167,16 @@ function stopAsking() { if (!wheel.asking) return false; wheel.asking = null; $(
 addEventListener('keydown', e => { if (e.code === 'Escape' && stopAsking()) e.stopImmediatePropagation(); }, true);
 $('wheel-clear').onclick = () => { set.wheelMap = null; save(); drawWheel(); };
 async function lockWheel() { wheel.span = await force.range(set.wheelLock); const s = $('s-wheelSpan'); if (s) s.disabled = !!wheel.span; }
-const FORCES = { on: () => 'Force feedback is on.' + (wheel.span ? ' The game sets how far the wheel turns.' : ''), none: () => 'Off. Press Connect and pick your wheel from the list the browser shows. If nothing happens, close other programs that control the wheel.', unknown: () => 'That device has no force feedback the game can use. If your wheel is in the list more than once, try the other one.', failed: () => 'The wheel did not answer. Unplug it and plug it back in, close other games, then connect again.' };
-const forceNote = () => { $('force-note').textContent = force.possible ? FORCES[force.state]() : 'This browser does not let websites send force feedback. Steering, pedals and buttons still work. For force feedback, open the game in Chrome or Edge.'; $('force-on').disabled = !force.possible; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; $('force-test').disabled = force.state !== 'on'; };
+const FORCES = { on: () => 'Force feedback is on.' + (wheel.span ? ' The game sets how far the wheel turns.' : ''), none: () => 'Off. Press Connect and pick your wheel from the list the browser shows. If nothing happens, close other programs that control the wheel.', missed: () => 'No wheel was picked. Press Connect, click your wheel in the list the browser shows, then click Connect there. If the wheel is not in that list, check that it is plugged in and in PC mode.', unknown: () => `${force.name || 'That device'} was picked, but the browser shows no way to send it forces. If your wheel is in the list more than once, try the other one. Its maker’s program may need to be open, with the wheel in PC mode.`, failed: () => `${force.name || 'The wheel'} did not answer${force.why ? ' (' + force.why + ')' : ''}. Unplug it and plug it back in, close other games, then connect again.` };
+const forceNote = () => { $('force-note').textContent = force.possible ? FORCES[force.state]() : 'This browser does not let websites send force feedback. Steering, pedals and buttons still work. For force feedback, open the game in Chrome or Edge.'; $('force-on').disabled = !force.possible; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; $('force-test').disabled = !force.possible; };
 const turned = () => { wheel.scan(input.all()); wheel.sense(performance.now()); return wheel.angle; };
 async function testForce() {
   $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move. If you felt it push to the left, set “Turn all forces the other way” to Yes.';
 }
 force.onChange = () => { forceNote(); if (force.state === 'on') lockWheel(); else wheel.span = null; };
-$('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); wheel.span = null; forceNote(); return; } const ok = await force.choose().catch(() => false); forceNote(); if (ok) { await lockWheel(); await testForce(); } };
-$('force-test').onclick = testForce; forceNote(); force.again();
+async function connectForce() { const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
+$('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); wheel.span = null; forceNote(); } else await connectForce(); };
+$('force-test').onclick = () => force.state === 'on' ? testForce() : connectForce(); // not connected yet: connecting ends with the test forceNote(); force.again();
 // The forces run on a clock of their own, much faster than the picture. Nothing pushes in the menu, or when the window is left.
 let felt = performance.now(); setInterval(() => {
   const now = performance.now(), dt = Math.min(.03, (now - felt) / 1000); felt = now; if (!force.drive || force.testing) return;
@@ -287,6 +288,11 @@ $('maps').onclick = e => {
 }; drawMaps();
 const party = new Party({ warm, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
+// The game goes quiet as soon as another tab or program is in front, and comes back with it. Friends' voices stay on, so a call goes on.
+function leave() {
+  const now = document.hidden || !document.hasFocus(); if (now === away) return; away = now; sound.hush(away); party.voice?.leave(away); const say = () => music.level(muted || away ? 0 : 1, set.musicVolume); say(); setTimeout(say, 120); // the video player drops what it is told too quickly
+}
+for (const e of ['focus', 'blur']) addEventListener(e, () => setTimeout(leave)); document.addEventListener('visibilitychange', leave);
 drawSettings(); if (/[?&]room=/.test(location.search)) { menu.show('friends', false); $('code').value = cleanCode(location.href); }
 input.onBlur = () => { // a click on the video takes the keyboard away for a moment; take it back instead of pausing
   if (playing) setTimeout(() => { if (document.activeElement?.id === 'tube') setTimeout(() => { document.activeElement?.blur(); window.focus(); }, 250); else if (!document.hasFocus()) play(false); }); };
@@ -335,6 +341,14 @@ const ACTIONS = {
   ...Object.fromEntries([1, 2, 3, 4, 5].map(n => ['channel' + n, () => { if (party.active) party.tune(n); }])),
 };
 
+// From the driver's seat the cabin covers a good part of the world. Its dark parts are put down first, in plain black, so that nothing behind them has to be
+// worked out; the real cabin is drawn over them straight after.
+const MASK = new T.MeshBasicMaterial({ color: 0x050505, side: T.DoubleSide, fog: false }), masked = [];
+function hollow(run) {
+  model.group.traverseVisible(o => { const m = o.material; if (o.isMesh && m.isMeshStandardMaterial && !m.transparent && !m.alphaTest && !m.polygonOffset && !m.userData.moves && !m.userData.outside && m.side === T.DoubleSide) masked.push(o, m); });
+  for (let i = 0; i < masked.length; i += 2) { masked[i].material = MASK; masked[i].renderOrder -= 10; }
+  try { run(); } finally { for (let i = 0; i < masked.length; i += 2) { masked[i].material = masked[i + 1]; masked[i].renderOrder += 10; } masked.length = 0; }
+}
 function draw(near, far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); renderer.render(scene, camera); }
 const gauge = new Gauge($('gauge'));
 // Light hanging in the air towards the sun, strongest when it stands low; and the cars near enough to matter to the motion blur, which leaves them sharp, ours first.
@@ -379,7 +393,7 @@ function frame(now) {
 
   underglow([model, ...friends.map(f => f.model)], camera.position, stage.dark, stage.covered);
 
-  effects.flames.update(dt, [{ car, group: model.group }, ...friends.map(f => ({ car: f.car, group: f.model.group }))], stage.glows, stage.dark);
+  effects.flames.update(dt, [{ car, group: model.group }, ...friends.map(f => ({ car: f.car, group: f.model.group }))], stage.dark);
   if (rolling) {
     const struck = effects.update(dt, car, weather.wet * (1 - stage.covered), traffic.list, friends), seat = playing && rig.name === 'cockpit';
     if (car.hit > 1) { sound.hit(car.hit); rig.shake = Math.min(1.5, car.hit / 6); input.rumble(car.hit / 10 * set.rumble, .5 * set.rumble, 180); } else if (struck) sound.hit(Math.min(4, struck * .25));
@@ -387,7 +401,7 @@ function frame(now) {
       rumbleAt = now; const rough = car.wheels.some(w => w.grounded && !w.paved) ? Math.min(.35, car.vel.length() * .02) : 0;
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
-    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.crackle = set.crackle; sound.hard = set.bangs; sound.update(car, seat, muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound), set.trafficSound);
+    if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.crackle = set.crackle; sound.hard = set.bangs; sound.update(car, seat, muted || away ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound), set.trafficSound);
     sound.town(canyon ? world.urban(car.pos.x, car.pos.z) * .8 : 1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; if (ears) { sound.echoes = set.canyonEcho; sound.canyon(ears.look(car.pos), _right.setFromMatrixColumn(camera.matrixWorld, 0), dt, stage.covered, seat, car.window ?? 0); } sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
   }
   if (playing) {
@@ -408,7 +422,7 @@ function frame(now) {
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
   stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt);
-  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
+  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted || away ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);
@@ -420,9 +434,9 @@ function frame(now) {
   for (const g of [model.glass, model.side]) if (g) g.depthWrite = !(playing && rig.name === 'cockpit'); // seen from outside the windows count as part of the car, so the motion blur leaves them sharp
   if (model.mats?.Banner) model.mats.Banner.visible = !(playing && rig.name === 'cockpit'); // a sun strip would hide half the road from the seat
   if (playing && rig.name === 'cockpit') {
-    draw(.5, 40000); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
+    effects.flames.without(() => hollow(() => draw(.5, 40000))); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); effects.flames.draw(renderer, camera, stage.glows); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
-  } else { draw(.3, 40000); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); }
+  } else { effects.flames.without(() => draw(.3, 40000)); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); effects.flames.draw(renderer, camera, stage.glows); }
   if (party.active) { camera.updateMatrixWorld(); party.names(camera, playing); }
   if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); }
   post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)), camera);

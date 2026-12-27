@@ -52,7 +52,9 @@ const P = n => 0x000f0000 | n;
 class Standard { // the USB standard for force feedback
   constructor(dev) {
     this.dev = dev; const find = (use, kind) => { for (const c of all(dev.collections)) if (c.usagePage === 0x0f && c.usage === use) for (const x of all([c])) if (x[kind]?.length) return fields(fullest(dev, kind, x[kind][0].reportId)); return null; };
-    this.effect = find(0x21, 'outputReports'); this.constant = find(0x73, 'outputReports'); this.run = find(0x77, 'outputReports'); this.gain = find(0x7d, 'outputReports'); this.control = find(0x95, 'outputReports') ?? find(0x96, 'outputReports'); this.make = find(0xab, 'featureReports'); this.loaded = find(0x89, 'featureReports'); this.ok = !!(this.effect && this.constant && this.run);
+    // Some systems list a wheel's messages without saying which part of the standard each belongs to. Then what a message contains tells them apart.
+    const ids = kind => [...new Set(all(dev.collections).flatMap(c => (c[kind] ?? []).map(r => r.reportId)))].map(id => fields(fullest(dev, kind, id))), has = (f, ...n) => n.some(k => f.list.some(q => q.use === P(k) || q.list?.includes(P(k)))), like = (kind, test) => ids(kind).find(test) ?? null;
+    const O = 'outputReports', F = 'featureReports'; this.effect = find(0x21, O) ?? like(O, f => has(f, 0x50) && has(f, 0x22, 0x52)); this.constant = find(0x73, O) ?? like(O, f => has(f, 0x70) && !has(f, 0x6f, 0x71, 0x72, 0x50)); this.run = find(0x77, O) ?? like(O, f => has(f, 0x79, 0x7a) && !has(f, 0x50)); this.gain = find(0x7d, O) ?? like(O, f => has(f, 0x7e) && !has(f, 0x50)); this.control = find(0x95, O) ?? find(0x96, O) ?? like(O, f => has(f, 0x97, 0x99, 0x9a)); this.make = find(0xab, F) ?? like(F, f => has(f, 0x26) && !has(f, 0x8c)); this.loaded = find(0x89, F) ?? like(F, f => has(f, 0x22) && has(f, 0x8c, 0x8d, 0xac)); this.ok = !!(this.effect && this.constant && this.run);
   }
   send(f, v) { return this.dev.sendReport(f.id, pack(f, v)); }
   async open() {
@@ -80,10 +82,13 @@ export class Force {
   // A wheel the player allowed before comes back by itself.
   async again() { if (!this.possible) return false; for (const d of await navigator.hid.getDevices().catch(() => [])) if (await this.take(d)) return true; return false; }
   async choose() {
-    const list = await navigator.hid.requestDevice({ filters: [0x046d, 0x044f, 0x0eb7, 0x346e, 0x3670, 0x2433].map(vendorId => ({ vendorId })).concat([{ usagePage: 0x0f }, { usagePage: 1, usage: 4 }, { usagePage: 1, usage: 5 }]) }); if (!list.length) return false; for (const d of list) if (await this.take(d)) return true; this.state = 'unknown'; return false;
+    const list = await navigator.hid.requestDevice({ filters: [0x046d, 0x044f, 0x0eb7, 0x346e, 0x3670, 0x2433].map(vendorId => ({ vendorId })).concat([{ usagePage: 0x0f }, { usagePage: 1, usage: 4 }, { usagePage: 1, usage: 5 }]) }); if (!list.length) { this.state = 'missed'; return false; }
+    // One wheel can show up as several devices, and only one of them may take forces.
+    const same = (await navigator.hid.getDevices().catch(() => [])).filter(d => !list.includes(d) && list.some(l => l.vendorId === d.vendorId)); let failed = null; for (const d of [...list, ...same]) { if (await this.take(d)) return true; if (this.state === 'failed') failed = this.why; }
+    this.name = list[0].productName || 'That device'; this.state = failed === null ? 'unknown' : 'failed'; this.why = failed; return false;
   }
   async take(dev) {
-    const drive = driver(dev); if (!drive) return false; await this.drop();
+    const drive = driver(dev); if (!drive) { if (!this.drive) this.state = 'unknown'; return false; } await this.drop();
     try { if (!dev.opened) await dev.open(); await drive.open(); } catch (e) { this.state = 'failed'; this.why = e.message; try { await dev.close(); } catch { /* it was never open */ } return false; }
     this.dev = dev; this.drive = drive; this.state = 'on'; this.sent = null; this.bad = 0; navigator.hid.addEventListener('disconnect', this.gone ??= e => { if (e.device === this.dev) { this.drive = this.dev = null; this.state = 'none'; this.onChange?.(); } }); this.onChange?.(); return true;
   }

@@ -43,6 +43,7 @@ export async function prepare(id) { if (MEASURED[id]) for (const j of jobs(id)) 
 const heard = id => !MEASURED[id] || jobs(id).every(j => j.made);
 
 export class Sound {
+  hush(on) { this.hushed = on; if (this.gate) this.gate.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, .04); }
   start(spec, volume) {
     if (this.ctx) { this.ctx.resume(); return; }
     const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -51,7 +52,7 @@ export class Sound {
     this.cabin = c.createBiquadFilter(); this.cabin.type = 'lowpass'; this.cabin.frequency.value = 18000;
     // Loud peaks are rounded off at the very end instead of clipping.
     const soft = c.createWaveShaper(), half = c.createGain(); half.gain.value = 1 / 3; soft.oversample = '2x'; soft.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 3, a = Math.abs(x); return a < .7 ? x : Math.sign(x) * (.7 + .29 * Math.tanh((a - .7) / .29)); });
-    this.post = c.createGain(); comp.connect(this.post).connect(this.master).connect(half).connect(soft).connect(c.destination);
+    this.post = c.createGain(); comp.connect(this.post).connect(this.master).connect(half).connect(soft).connect(this.gate = c.createGain()).connect(c.destination); this.gate.gain.value = this.hushed ? 0 : 1;
     // Music goes past the main volume, which has its own slider, and through a limiter, so it can be loud without breaking up.
     const cap = c.createDynamicsCompressor(), even = c.createGain(); cap.threshold.value = -7; cap.knee.value = 3; cap.ratio.value = 20; cap.attack.value = .002; cap.release.value = .12; even.gain.value = .66; this.tunes = c.createGain(); this.tunes.connect(cap).connect(even).connect(half);
     // In a tunnel the walls hand the sound back: fuller, louder, with more boom.

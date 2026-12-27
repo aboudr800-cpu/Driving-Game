@@ -108,6 +108,22 @@ const ROAD = `
   float drift = gNoise(vec2(across * 1.3, along * .35)), lies = gAir.z * open * clamp(1.04 - track * (.75 + .3 * drift) - .3 * smoothstep(12., 3., side) * drift, 0., 1.); base = mix(base, vec3(.6, .64, .7), lies * .95); pool *= 1. - lies;
   diffuseColor.rgb *= base;`;
 
+// The concrete bars at the head of the parking spaces stood on the painted lines. They move half a space along, into the middle, and an eighth fills the row.
+function bars(g) {
+  const p = g.attributes.position, ix = [...g.index.array], on = k => p.getX(k) < -7.39 && p.getX(k) > -7.61 && p.getY(k) < .16 && Math.abs(p.getZ(k)) < 9.6, first = new Map(), more = []; let n = p.count; const own = []; for (let k = 0; k < p.count; k++) if (on(k)) own.push(k);
+  for (const k of own) if (p.getZ(k) < -7.7) first.set(k, n++); for (let i = 0; i < ix.length; i += 3) if (first.has(ix[i])) for (let e = 0; e < 3; e++) more.push(first.get(ix[i + e]));
+  for (const [name, a] of Object.entries(g.attributes)) { const to = new a.array.constructor(n * a.itemSize); to.set(a.array.subarray(0, p.count * a.itemSize)); for (const [k, q] of first) for (let e = 0; e < a.itemSize; e++) to[q * a.itemSize + e] = a.array[k * a.itemSize + e]; g.setAttribute(name, new T.BufferAttribute(to, a.itemSize, a.normalized)); }
+  const q = g.attributes.position; for (const k of own) q.setZ(k, q.getZ(k) + 1.45); for (const k of first.values()) q.setZ(k, q.getZ(k) - 1.45); g.setIndex([...ix, ...more]); g.computeBoundingBox(); g.computeBoundingSphere();
+}
+
+// The stone front was made with an opening exactly as wide as the tunnel's lining, all the way through, so stones poked through the lining wherever the
+// road leans, climbs or bends. Behind the line where the lining starts, the stone now keeps well clear of it.
+function flare(g) {
+  const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); if (z >= 0 || y > 9.8 || Math.abs(x) > 10.4) continue;
+    if (z > -1) { p.setZ(k, 0); continue; } const up = Math.max(0, y - 3.2), l = Math.hypot(x / 7.77, up / 4.62) || 1; if (l > 1.05) continue; const grow = 1.09 / l; p.setX(k, x * grow); if (up) p.setY(k, 3.2 + up * grow); }
+  p.needsUpdate = true;
+}
+
 export class Gorge extends Highway {
   constructor(scene, world, kit, env, extra) {
     G.gRidgeT = { value: new T.DataTexture(new Float32Array([-1e4]), 1, 1, T.RedFormat, T.FloatType) }; G.gRidgeT.value.needsUpdate = true; T.ShaderChunk.common = T.ShaderChunk.common.includes('RIDGE') ? T.ShaderChunk.common : T.ShaderChunk.common + '\n#define RIDGE\n'; T.ShaderChunk.lights_pars_begin = RIDGE + T.ShaderChunk.lights_pars_begin;
@@ -142,14 +158,14 @@ export class Gorge extends Highway {
         ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.; { vec3 L = directLight.direction; reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * vec3(1.2, 1.15, .7) * (.4 * max(0., -dot(L, normal)) + 1.4 * pow(max(0., -dot(L, geometryViewDir)), 5.)) * vShade; reflectedLight.directDiffuse *= mix(.45, 1., vShade); reflectedLight.indirectDiffuse *= mix(.35, 1.2, vShade); }']].filter((e, i) => i), { eye: this.near, gTime: G.gTime }, 'tree')]; }
       return [k, patch(m, 'prop', SHADE, {}, 'out')];
     }));
-    this.propParts = {}; for (const p of kit.parts) (this.propParts[p.group] ??= []).push([p.geo, p.mat]);
+    this.propParts = {}; for (const p of kit.parts) (this.propParts[p.group] ??= []).push([p.geo, p.mat]); for (const [g] of this.propParts.mouth ?? []) flare(g);
     // The petrol stations have their own materials. What stands behind the shop's glass is lit by its lamps, and glass keeps its shine however clear it is.
     for (const [k, d] of Object.entries(station.mats)) {
       const t = station.textures, m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }); if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false); if (d.glow) { m.emissive = new T.Color(...d.glow); if (m.map) m.emissiveMap = m.map; }
       const more = d.clear ? [['f', 'opaque_fragment', 'diffuseColor.a = clamp(diffuseColor.a + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(.33)) * .8, 0., .9); outgoingLight /= mix(1., diffuseColor.a, .75);\n@']] : []; if (d.clear) { m.transparent = true; m.opacity = d.clear; m.depthWrite = false; }
       this.mats['gas:' + k] = patch(m, d.clear ? 'pane' : 'prop', [...SHADE, ...more], {}, 'out');
     }
-    for (const p of station.parts) (this.propParts[p.group] ??= []).push([p.geo, 'gas:' + p.mat]);
+    for (const p of station.parts) (this.propParts[p.group] ??= []).push([p.geo, 'gas:' + p.mat]); for (const [g, mat] of this.propParts.shop ?? []) if (mat === 'gas:slab') bars(g);
     for (const t of this.trees) if (t.name === 'bush0') for (const m of [t.matNear, t.matFar, t.full.material]) m.color.multiply(new T.Color(1.02, 1.12, .72)); // drier than in Japan
   }
 
@@ -173,7 +189,7 @@ export class Gorge extends Highway {
   // One stretch of road: 64 points, about 192 m. Written in steps, so building it never holds up a frame.
   *build({ r, a, b, key }) {
     const w = this.world, mid = w.pts[this.pt((a + b) >> 1, r)], origin = new T.Vector3(Math.round(mid.x), 0, Math.round(mid.z)), group = new T.Group(); group.position.copy(origin); group.userData = { own: [], lods: [], c: key };
-    const use = () => { this.origin = origin; this.r = r; }, kindAt = i => w.kind[this.pt(i, r)], runs = []; use(); for (let i = a; i < b;) { let e = i; while (e < b && kindAt(e) === kindAt(i)) e++; runs.push([i, e, kindAt(i)]); i = e; }
+    const use = () => { this.origin = origin; this.r = r; }, kindAt = i => { const k = w.kind[this.pt(i, r)]; return k === 1 && w.kind[this.pt(i + 1, r)] !== 1 ? 0 : k; /* a tunnel ends at its last point, where its stone front stands */ }, runs = []; use(); for (let i = a; i < b;) { let e = i; while (e < b && kindAt(e) === kindAt(i)) e++; runs.push([i, e, kindAt(i)]); i = e; }
     const joins = w.joins.filter(j => w.of[j.point] === r.k), ends = w.joins.filter(j => j.road === r.k), padOf = i => w.pads.find(p => r.k === 0 && Math.abs(w.apart(this.pt(i), p.at)) * 3 < YARD.along);
     { const P = [], N = [], R = [], B = [], S = [], I = [], v = new T.Vector3(), h = r.half; let rows = 0;
       for (const [f, e, kind] of runs) for (let i = f; i <= e; i++) {
@@ -207,6 +223,8 @@ export class Gorge extends Highway {
     const nor = prof.map(([x, y]) => { if (y <= 3.2) return [-Math.sign(x), 0]; const u = x / WALL ** 2, v = (y - 3.2) / 4.6 ** 2, l = Math.hypot(u, v); return [-u / l, -v / l]; }), girth = [0]; for (let k = 1; k < prof.length; k++) girth.push(girth[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
     const P = [], N = [], A = [], F = [], I = [], n = prof.length, v = new T.Vector3(), w = this.world;
     for (let i = a; i <= b; i++) { const base = P.length / 3, j = this.pt(i), t = this.tunnelAt(j) ?? this.tunnelAt(this.pt(i - 1)), d = w.dir[j]; prof.forEach(([x, y], k) => { this.spot(i, x, y, this.origin, v); P.push(v.x, v.y, v.z); N.push(-d.z * nor[k][0], nor[k][1], d.x * nor[k][0]); A.push(x, y, (i - r.from) * 3, girth[k]); F.push(nor[k][0], nor[k][1], t.color, .5 * Math.exp(-t.near / 9)); }); if (i > a) for (let k = 0; k < n - 1; k++) { const q = base + k; I.push(q, q + 1, q - n, q + 1, q + 1 - n, q - n); } }
+    // At each end a collar reaches out behind the stone front, so nothing shows between the two where the road leans or climbs.
+    for (const [i, s] of [[a, 1], [b, -1]]) { const j = this.pt(i), m = w.mouths.find(m => m.i === j && m.s === s); if (!m) continue; const base = P.length / 3, d = w.dir[j], t = this.tunnelAt(j) ?? this.tunnelAt(this.pt(i - 1)); prof.forEach(([x, y], k) => { for (const out of [0, .9]) { this.spot(i, x - nor[k][0] * out, y - nor[k][1] * out, this.origin, v); P.push(v.x, v.y, v.z); N.push(-d.x * s, 0, -d.z * s); A.push(x, Math.max(y, 3.6), (i - r.from) * 3, girth[k]); F.push(nor[k][0], nor[k][1], t.color, .5); } if (k) { const q = base + k * 2; I.push(q - 2, q - 1, q, q, q - 1, q + 1); } }); }
     this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], at: [A, 4], face: [F, 4] }, I), this.lining, { cast: true });
   }
 

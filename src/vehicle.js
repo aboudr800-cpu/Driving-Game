@@ -131,8 +131,8 @@ export class Vehicle {
     const held = input.wheel, aid = held ? held.catch : 1; let foot = input.clutch ?? 0;
     if (this.manual && input.gate != null) { if (input.gate && input.gate !== this.gear && input.gate <= s.gears.length && !this.shift && (!held?.strict || foot > .5)) this.shiftTo(input.gate, true); if (input.gate !== this.gear) foot = 1; } // between two gears nothing is driven
     // Burnout: both pedals held right down with the car standing. The front brakes hold it while the rear tyres spin and smoke.
-    const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < (this.burnout ? 7 : 5);
-    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 12) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1 && !this.manual) this.gear = 1;
+    const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < 7;
+    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 25) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1 && !this.manual) this.gear = 1;
     if (gas < .02 && brake < .02 && v < .5) brake = 1; // hold on hills
 
     // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.

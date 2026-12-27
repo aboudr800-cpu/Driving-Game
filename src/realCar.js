@@ -67,7 +67,7 @@ function tucked(m, arch) {
       { vec3 q = (modelMatrix * vec4(transformed, 1.)).xyz - carAt, side = cross(carUp, carBack); float y = dot(q, carUp), z = dot(q, carBack), x = dot(q, side); bool f = z < 0.; vec3 a = f ? archF : archR; y -= a.x; z -= a.y; vec3 along = carBack;
         if (f) { x -= sign(x) * lock.y; along = side * -sin(lock.x) + carBack * cos(lock.x); z = z * cos(lock.x) - x * sin(lock.x); } // measured the way the wheel points
         float r = length(vec2(y, z)); if (y > -.12 && r > a.z) { vec2 d = vec2(y, z) * (a.z / r - 1.); mvPosition.xyz += mat3(viewMatrix) * (carUp * d.x + along * d.y); gl_Position = projectionMatrix * mvPosition; } }`); };
-  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'tucked';
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'tucked'; m.userData.moves = true;
 }
 
 // Rain stands on the bodywork in drops and runs down its sides; snow settles on top. Only the outside gets it.
@@ -266,7 +266,7 @@ export class RealCar {
 
   material(d, mods, spec) {
     const o = { color: new T.Color(...d.color), metalness: d.metal, roughness: Math.max(.05, d.rough) }; // colours are stored linear
-    if (d.role === 'paint') { const wrap = this.wrap = d.map !== undefined ? { value: 1 } : null, p = new T.MeshPhysicalMaterial({ ...(wrap && { map: this.model.textures[d.map] }), color: spec.paint ?? 0x888888, metalness: wrap ? .15 : .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p);
+    if (d.role === 'paint') { const wrap = this.wrap = d.map !== undefined ? { value: 1 } : null, p = new T.MeshPhysicalMaterial({ ...(wrap && { map: this.model.textures[d.map] }), color: spec.paint ?? 0x888888, metalness: wrap ? .15 : .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); p.userData.outside = true;
       shaded(p, false, this.roof, true); if (wrap) { p.map.anisotropy = 16; const own = p.onBeforeCompile, key = p.customProgramCacheKey(); p.onBeforeCompile = s => { own(s); s.uniforms.wrap = wrap; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float wrap;').replace('#include <map_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv).rgb, wrap);'); }; p.customProgramCacheKey = () => key + 'wrap'; } // a printed livery, or plain paint in its place
       return striped(p, this.hues.body, this.hues.stripe, this.hues.band, carbonOn(spec.id, mods)); }
     if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide }); this.screenTint = { value: 1 }; // the windscreen's share of the tint

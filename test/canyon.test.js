@@ -46,6 +46,14 @@ test('no tree grows where a far-off ridge would leave it in the air', async () =
   for (const { list } of out) for (let i = 0; i < list.length; i += 6) { if (list[i] > 3) continue; const [x, y, z] = [list[i + 1], list[i + 2], list[i + 3]]; if (world.urban(x, z) > .3) continue; trees++; const e = (a, b) => (world.terrain(x + a, z + b) + world.terrain(x - a, z - b)) / 2; assert.ok(y + .3 - e(12, 0) < 1.25 && y + .3 - e(0, 12) < 1.25); } assert.ok(trees > 300, `${trees}`);
 });
 
+test('no grass and no land in the way at any tunnel mouth', () => {
+  const out = []; globalThis.self.postMessage = m => out.push(m); const seen = new Set(), q = {};
+  for (const m of world.mouths) for (const [size, kind] of [[16, 'grass'], [128, 'piece']]) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const x0 = (Math.floor(m.x / size) + a) * size, z0 = (Math.floor(m.z / size) + b) * size, id = `${kind} ${x0} ${z0}`; if (seen.has(id) || kind === 'piece' && Math.hypot(x0 + 64 - m.x, z0 + 64 - m.z) > 95) continue; seen.add(id); self.onmessage({ data: { do: kind, id, x0, z0, size, count: 2000 } }); }
+  let blades = 0, near = 0; for (const d of out) { const [kind, x0, z0] = String(d.id).split(' '); if (kind === 'grass') { for (let i = 0; i < d.list.length; i += 4) { const x = d.list[i] + +x0, z = d.list[i + 2] + +z0; world.road(x, z, q); blades++; assert.ok(!(Math.abs(q.lat) < world.half[q.i]) || world.kind[q.i] === 1 && d.list[i + 1] > q.y + 9, `a blade on the road at ${q.i}`); } continue; }
+    for (let i = 0; i < d.pos.length; i += 3) { const x = d.pos[i] + +x0 + 64, y = d.pos[i + 1], z = d.pos[i + 2] + +z0 + 64; for (const m of world.mouths) { const ex = x - m.x, ez = z - m.z, on = ex * m.dx + ez * m.dz, by = ez * m.dx - ex * m.dz; if (on < -.02 || on > 4 || Math.abs(by) > 7.4) continue; near++; world.road(x, z, q); const up = y - q.y - q.lat * q.bank; assert.ok(up < .03 || up > 8, `land ${up} m above the road at mouth ${m.i}`); } } }
+  assert.ok(blades > 5000 && near > 100, `${blades} ${near}`);
+});
+
 test('an invisible barrier follows every road, with ways out only into the stations and the town', () => {
   world.mx = undefined; const stop = (x, z) => world.rail(x, z, {}).depth > 0;
   for (let i = 0; i < world.n; i += 2) for (const l of [-1, -.5, 0, .5, 1]) { const p = world.pts[i], d = world.dir[i], q = l * (world.half[i] - .15); assert.ok(!stop(p.x - d.z * q, p.z + d.x * q), `the road is free at ${i}`); }

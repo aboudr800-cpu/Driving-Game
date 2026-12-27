@@ -6,12 +6,26 @@ import SMOKE_B from './smoke/b.webp';
 
 export class Effects {
   constructor(scene, world) {
-    this.world = world; this.max = 3000; this.head = 0; this.last = [null, null, null, null];
-    const g = new T.BufferGeometry(); this.pos = new Float32Array(this.max * 18); this.alpha = new Float32Array(this.max * 6);
-    g.setAttribute('position', new T.BufferAttribute(this.pos, 3)); g.setAttribute('alpha', new T.BufferAttribute(this.alpha, 1));
-    this.marks = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      side: T.DoubleSide, vertexShader: 'attribute float alpha;varying float a;void main(){a=alpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(.012,.012,.013,a);}' }));
+    this.world = world; this.max = 6000; this.head = 0; this.last = [null, null, null, null]; this.fresh_ = [];
+    const g = new T.BufferGeometry(); this.pos = new Float32Array(this.max * 18); this.tread = new Float32Array(this.max * 24); this.aside = new Float32Array(this.max * 6);
+    g.setAttribute('position', new T.BufferAttribute(this.pos, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('tread', new T.BufferAttribute(this.tread, 4).setUsage(T.DynamicDrawUsage)); g.setAttribute('aside', new T.BufferAttribute(this.aside, 1).setUsage(T.DynamicDrawUsage)); g.setDrawRange(0, 0);
+    // Rubber left on asphalt. It darkens whatever it lies on, by day, by lamplight and in shade alike, and never lights it up. `tread`: metres across from the
+    // middle, metres along, half the width, and how much rubber. `aside`: 1 where the tyre was sliding sideways.
+    this.marks = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: T.DoubleSide,
+      blending: T.CustomBlending, blendSrc: T.ZeroFactor, blendDst: T.SrcColorFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+      vertexShader: 'attribute vec4 tread;attribute float aside;varying float side;varying vec4 t;varying vec2 at;varying float away;void main(){t=tread;side=aside;at=position.xz;vec4 p=modelViewMatrix*vec4(position,1.);away=-p.z;gl_Position=projectionMatrix*p;}',
+      fragmentShader: `varying float side;varying vec4 t;varying vec2 at;varying float away;
+        float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+        float n(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
+        void main(){float w=t.z,u=t.x/max(w,.01),a=t.w;vec2 s=vec2(t.x,t.y);
+          float px=fwidth(t.x),fine=1.-smoothstep(.008,.03,px),mid=1.-smoothstep(.05,.2,px); // detail finer than a pixel gives way to its average
+          float edge=1.-smoothstep(.78,1.,abs(u)+(n(vec2(s.y*9.,u*2.+7.))-.5)*.22*mid);                      // worn, uneven sides
+          float groove=smoothstep(.30,.42,abs(fract((u*.5+.5)*5.)-.5)),ribs=1.-groove*.62*(1.-side)*mid*step(abs(u),.8);   // the grooves of the tread leave clean stripes
+          float streak=n(vec2(s.x*70.,s.y*1.7))*.6+n(vec2(s.x*190.,s.y*4.))*.4;streak=mix(.5,streak,mid);   // drawn out along the way it slid
+          float grain=mix(.5,n(at*95.)*.55+n(at*230.)*.45,fine);                                              // only the tops of the stones take the rubber
+          float patchy=.78+.44*n(vec2(s.y*.9,3.))*n(vec2(s.y*.23,9.))*1.6,wall=mix(.82,1.12,smoothstep(.35,.85,abs(u))); // the shoulders press hardest
+          float k=clamp(a*edge*ribs*patchy*wall*(.42+.9*streak)*mix(.6,1.25,smoothstep(.25,.7,grain)),0.,.9)*exp(-away*.0016);
+          gl_FragColor=vec4(vec3(1.)-k*vec3(.93,.945,.955),1.);}` }));
     this.marks.frustumCulled = false; scene.add(this.marks);
 
     // Smoke: a puff worked out as a real fluid and photographed 64 times while it billows out and comes apart (tools/build_smoke.py), lit from
@@ -65,16 +79,18 @@ export class Effects {
       const dirt = !w.paved, on = w.grounded && (dirt ? car.vel.length() > 5 && w.slip > .5 : w.slide > .12);
       const slides = on && !dirt ? w.slide : 0, was = this.heat.get(w) ?? 0, hot = Math.min(1, Math.max(0, was + dt * (slides > .3 ? slides * .55 : -.4))); this.heat.set(w, hot);
       if (!on) { last[i] = null; return; }
-      const strength = (dirt ? .25 : Math.min(.75, w.slide * .8)) * (1 - wet * .8);
       const level = this.smokiness ?? 1, thick = w.slide * (.25 + .75 * hot); if (Math.random() < dt * (dirt ? 12 : 6 + 11 * thick) * Math.min(1, level * 1.4)) this.puff(w.contact, car.vel, (dirt ? .16 : .05 + .21 * thick) * level * Math.min(1, w.slide * 1.6) * (1 - wet * .65), dirt ? 1 : 0, false, dirt ? .3 : hot);
+      if (dirt) { last[i] = null; return; } // only asphalt takes rubber
       const L = last[i];
-      if (L && L.c.distanceToSquared(w.contact) < .09) return;
-      _a.copy(car.vel).setY(0); if (_a.lengthSq() < .5) _a.copy(car.fwd); _a.cross(w.normal).normalize().multiplyScalar(.12);
-      const now = { c: w.contact.clone(), l: w.contact.clone().sub(_a).addScaledVector(w.normal, .022), r: w.contact.clone().add(_a).addScaledVector(w.normal, .022), a: strength };
-      if (L && L.c.distanceToSquared(now.c) < 16) {
-        const k = this.head; this.head = (k + 1) % this.max;
-        [L.l, L.r, now.l, L.r, now.r, now.l].forEach((v, j) => v.toArray(this.pos, k * 18 + j * 3));
-        this.alpha.set([L.a, L.a, now.a, L.a, now.a, now.a], k * 6); dirty = true;
+      if (L && L.c.distanceToSquared(w.contact) < .04) return;
+      // Across the way it moves: a rolling or spinning tyre leaves its width, one going sideways the length of its footprint as well.
+      _a.copy(L ? _b.copy(w.contact).sub(L.c) : car.vel).setY(0); if (_a.lengthSq() < .01) _a.copy(car.fwd); _a.normalize(); const turn = Math.min(1, Math.abs(_a.dot(car.right))), half = (w.front ? .125 : .15) * Math.sqrt(1 - turn * turn) + .1 * turn;
+      _a.cross(w.normal).normalize().multiplyScalar(half); const l = w.contact.clone().sub(_a), r = w.contact.clone().add(_a); if (!this.world.sample(l.x, l.z, _s).paved || !this.world.sample(r.x, r.z, _s).paved) { last[i] = null; return; }
+      const joined = L && L.c.distanceToSquared(w.contact) < 16, rubber = joined ? Math.min(.98, (w.slide - .1) * 1.25) * (1 - wet * .75) : 0;
+      const now = { c: w.contact.clone(), l: l.addScaledVector(w.normal, .022), r: r.addScaledVector(w.normal, .022), h: half, a: rubber, t: turn, on: joined ? (L.on + L.c.distanceTo(w.contact)) % 4096 : Math.random() * 900 };
+      if (joined && now.on > L.on) {
+        const k = this.head; this.head = (k + 1) % this.max; const put = (v, e, j, side) => { v.toArray(this.pos, k * 18 + j * 3); this.tread.set([e.h * side, e.on, e.h, e.a], k * 24 + j * 4); this.aside[k * 6 + j] = e.t; };
+        put(L.l, L, 0, -1); put(L.r, L, 1, 1); put(now.l, now, 2, -1); put(L.r, L, 3, 1); put(now.r, now, 4, 1); put(now.l, now, 5, -1); this.fresh_.push(k); dirty = true;
       }
       last[i] = now;
     });
@@ -84,7 +100,7 @@ export class Effects {
   update(dt, car, wet = 0, traffic = [], friends = []) {
     let dirty = this.lay(dt, car, wet, this.last); for (const f of friends) if (f.car.pos.distanceToSquared(car.pos) < 90000) dirty = this.lay(dt, f.car, wet, f.last) || dirty;
     if (wet > .2) for (const c of traffic) if (c.v > 9 && Math.hypot(c.x - car.pos.x, c.z - car.pos.z) < 85 && Math.random() < dt * (c.heavy ? 18 : 9) * wet) { const l = c.length * .46, s = (Math.random() - .5) * c.width; this.puff(_b.set(c.x + Math.sin(c.yaw) * l + Math.cos(c.yaw) * s, c.y, c.z + Math.cos(c.yaw) * l - Math.sin(c.yaw) * s), _c.set(-Math.sin(c.yaw) * c.v, 0, -Math.cos(c.yaw) * c.v), (c.heavy ? .055 : .034) * wet, 0, true); }
-    if (dirty) { this.marks.geometry.attributes.position.needsUpdate = true; this.marks.geometry.attributes.alpha.needsUpdate = true; }
+    if (dirty) { const g = this.marks.geometry; for (const [n, size] of [['position', 18], ['tread', 24], ['aside', 6]]) { const a = g.attributes[n]; for (const k of this.fresh_) a.addUpdateRange(k * size, size); a.needsUpdate = true; } this.fresh_.length = 0; this.laid = Math.max(this.laid ?? 0, this.head * 6, this.head < (this.was ?? 0) ? this.max * 6 : 0); this.was = this.head; g.setDrawRange(0, this.laid); } // only what is new goes to the graphics card
 
     this.p.forEach((p, i) => {
       if (p.life <= 0) { this.sd[i * 3 + 1] = 0; return; }

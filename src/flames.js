@@ -2,6 +2,7 @@
 // The SVJ burns hotter, as in photos of the real one: a white-hot jet with sharp blue and violet edges.
 import * as T from 'three';
 import { onCar, SPOTS } from './shapes.js';
+import { Glows } from './lights.js';
 
 const MAX = 48, PUFFS = 2, HOT = { svj: true };
 export class Flames {
@@ -25,7 +26,14 @@ export class Flames {
           if (k.w < .5) { float w = n(vec2(q.x * 2. + k.z * 31., q.y * 4. - k.x * 9.)); float x = abs(q.x + (w - .5) * .7 * q.y), wide = mix(.42, .95, smoothstep(0., .35, q.y)) * pow(1. - q.y, .6); a = smoothstep(wide, wide * .25, x) * smoothstep(1., .75, q.y + (w - .5) * .5); hot = smoothstep(.55, 0., q.y) * smoothstep(wide * .8, 0., x); }
           else { vec2 p = vec2(q.x, q.y * 2. - 1.); float r = length(p), t = n(normalize(p + 1e-4) * 2.6 + k.z * 40.); a = smoothstep(.45 + .5 * t, .08, r); hot = smoothstep(.4, 0., r); a *= .8; }
           vec3 c = mix(vec3(1.5, .36, .05), vec3(2.2, 1.5, .8), hot) + vec3(.1, .22, .9) * smoothstep(.3, 0., q.y) * (1. - hot) * (1. - k.w); gl_FragColor = vec4(c * a * fade * (.6 + 1.5 * k.y), 1.); }` });
-    this.mesh = new T.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.visible = false; scene.add(this.mesh); this.lit = [];
+    this.mesh = new T.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.visible = false; scene.add(this.mesh); this.lit = []; this.shine = new Glows(scene, [], MAX * 2); this.shine.points.visible = false;
+  }
+
+  // Fire has no depth of its own, so the motion blur would take it for the road behind it and drag it out into a long smear. It is left out of the
+  // picture of the world, and drawn over it once the blur is done.
+  without(run) { const f = [this.mesh, this.shine.points], seen = f.map(o => o.visible); f.forEach(o => { o.visible = false; }); try { run(); } finally { f.forEach((o, i) => { o.visible = seen[i]; }); } }
+  draw(renderer, camera, world) {
+    if (!this.mesh.visible && !this.shine.points.visible) return; this.shine.scale.value = world.scale.value; this.shine.fog.value = world.fog.value; const auto = renderer.autoClear; renderer.autoClear = false; for (const o of [this.mesh, this.shine.points]) if (o.visible) renderer.render(o, camera); renderer.autoClear = auto;
   }
 
   // One of the SVJ's: a long jet of fire from the pipe that flickers for as long as the bang holds, with a ball of fire bursting off it at the start.
@@ -39,7 +47,8 @@ export class Flames {
   }
 
   // `cars` holds { car, group }; each car's `bangs` are the pops its exhaust just made: `loud`, 0 to 1, and `long`, the seconds it holds.
-  update(dt, cars, glows, dark = 0) {
+  update(dt, cars, dark = 0) {
+    const glows = this.shine; glows.start();
     this.gain.value = 1.5 - .95 * dark; // the eye opens up at night, and the blue would wash out to white
     for (const { car, group } of cars) for (const { loud, long } of car.bangs.splice(0)) for (const tip of SPOTS[car.spec.id]?.tips ?? []) for (const side of SPOTS[car.spec.id].single ? [1] : [-1, 1]) if (Math.random() < .55 + loud * .4 || HOT[car.spec.id]) this.lit.push({ car, group, tip, side, age: 0, hot: HOT[car.spec.id], life: HOT[car.spec.id] ? .09 + long * .9 + Math.random() * .03 : .06 + .08 * loud + Math.random() * .03, loud: loud * (.75 + Math.random() * .4), seed: Math.random() });
     if (this.lit.length > MAX) this.lit.splice(0, this.lit.length - MAX); let i = 0;
@@ -48,7 +57,7 @@ export class Flames {
       for (const round of [0, 1]) { this.at.setXYZ(i, _p.x, _p.y, _p.z); this.go.setXYZ(i, _d.x, _d.y, _d.z); this.look.setXYZW(i, f.age / f.life, f.loud, f.seed, round); i++; }
       const k = (1 - f.age / f.life) * f.loud; glows?.add(_p.x + _d.x * .4, _p.y + _d.y * .4, _p.z + _d.z * .4, .8 * k, .36 * k, .1 * k, 1.15); f.age += dt; return true;
     });
-    this.geo.instanceCount = i; this.mesh.visible = i > 0; if (i) this.at.needsUpdate = this.go.needsUpdate = this.look.needsUpdate = true;
+    glows.points.visible = glows.n > 0; if (glows.n) glows.finish(_p, 0, 0); this.geo.instanceCount = i; this.mesh.visible = i > 0; if (i) this.at.needsUpdate = this.go.needsUpdate = this.look.needsUpdate = true;
   }
 }
 const BACK = [0, .06, 1], _p = new T.Vector3(), _d = new T.Vector3(), _c = new T.Vector3();

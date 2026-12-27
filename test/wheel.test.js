@@ -69,6 +69,16 @@ test('wheels that follow the USB standard', async () => {
   await p.push(1); assert.deepEqual(d.sent.at(-1), [5, 3, -10000 & 255, -10000 >> 8 & 255]); await p.push(-.5); assert.deepEqual(d.sent.at(-1), [5, 3, 5000 & 255, 5000 >> 8]);
   assert.deepEqual([...pack(fields({ reportId: 1, items: [item(1, 4, 1, -8, 7), item(2, 12, 1, 0, 4095)] }), { 1: -3, 2: 0xabc })], [0xcd, 0xab]); assert.equal(driver(device(0x1234, 1, plain(3, 8))), null);
 });
+test('a wheel whose messages are listed without their place in the standard works just the same', async () => {
+  const [top] = standard(), flat = [{ ...top, children: [], outputReports: top.children.flatMap(c => c.outputReports), featureReports: top.children.flatMap(c => c.featureReports) }]; const go = async list => { const d = device(0x346e, 4, list), p = driver(d); assert.ok(p); await p.open(); await p.push(.7); return d.sent; }; assert.deepEqual(await go(flat), await go(standard()));
+});
+test('connecting tells apart no pick, no way to send forces and no answer, and tries every part of the wheel', async () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), hid = { addEventListener() {}, getDevices: async () => hid.known, requestDevice: async () => hid.pick, known: [], pick: [] }; Object.defineProperty(globalThis, 'navigator', { value: { hid }, configurable: true });
+  try {
+    const f = new Force(); assert.equal(await f.choose(), false); assert.equal(f.state, 'missed'); const plainOne = device(0x346e, 4, plain(3, 8)), good = device(0x346e, 4, standard()); hid.pick = [plainOne]; assert.equal(await f.choose(), false); assert.equal(f.state, 'unknown');
+    hid.known = [plainOne, good]; assert.equal(await f.choose(), true); assert.equal(f.state, 'on'); await f.drop(); const dead = device(0x346e, 4, standard()); dead.open = async () => { throw new Error('in use'); }; hid.pick = [dead, plainOne]; hid.known = []; assert.equal(await f.choose(), false); assert.equal(f.state, 'failed'); assert.equal(f.why, 'in use');
+  } finally { if (was) Object.defineProperty(globalThis, 'navigator', was); else delete globalThis.navigator; }
+});
 test('the force goes out one message at a time, stops when let go, and the test finds which way the wheel pushes', async () => {
   const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator'); Object.defineProperty(globalThis, 'navigator', { value: { hid: { addEventListener() {} } }, configurable: true });
   try {

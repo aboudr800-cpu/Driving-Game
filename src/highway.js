@@ -20,7 +20,7 @@ export async function loadKit(size = 4096) {
     const t = new T.Texture(await createImageBitmap(new Blob([await bytes(file)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(name.startsWith('3d/') ? {} : { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }) })); t.flipY = false; return [name, t];
   })]); kit.road = Object.fromEntries(road); kit.close = close; return kit;
 }
-const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240, TREE3D = 120, LITE = 50, CLOSE = 36; // pieces each way, detailed pieces each way, metres
+const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240, TREE3D = 120, LITE = 50, CLOSE = 36, MOST = 512; // pieces each way, detailed pieces each way, metres
 const BAY = 3, ROWS = [0, -5.6, -19.1, -24.7]; // the car park: metres between bays, and where its rows stand
 const STREETS = { x: 17.5, z: 3142.5, wide: 230, deep: 184 }; // where the city's streets run: one every `wide` metres across the map and every `deep` metres down it
 export const LAMP_GAP = 12, BORE = 8.15; // tunnel lights every 12 m; each bore's middle is this far from the centre line
@@ -245,7 +245,7 @@ export class Highway {
       ['v', 'begin_vertex', '@\n{ vec2 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz; vDeep = deep; vAway = closeTo > 0. ? smoothstep(closeTo - 6., closeTo, distance(c, eye.xz)) : 1.; transformed *= vAway >= 1. ? 0. : 1.; transformed.xz += vec2(sin(gTime * 1.1 + c.x), cos(gTime * .8 + c.y)) * .003 * position.y; }'],
       ['f', 'map_fragment', 'if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vAway) discard;\n@'],
       ['f', 'aomap_fragment', '@\nreflectedLight.directDiffuse *= mix(.5, 1., vDeep); reflectedLight.indirectDiffuse *= mix(.45, 1.1, vDeep); reflectedLight.indirectSpecular *= vDeep * .6;']], { eye: this.eye, closeTo: this.closeTo, gTime: G.gTime }, 'tree');
-    const list = [[d.leaf, this.leafy(pics[kind + '_twig'], false, close, name)], [d.trunk, wood]].map(([g, mat]) => { const m = new T.InstancedMesh(g, mat, 160); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; return m; }); list[1].instanceMatrix = list[0].instanceMatrix; list.tall = d.tall; list[0].instanceMatrix.setUsage(T.DynamicDrawUsage); (this.fine ??= []).push(...list); return list;
+    const list = [[d.leaf, this.leafy(pics[kind + '_twig'], false, close, name)], [d.trunk, wood]].map(([g, mat]) => { const m = new T.InstancedMesh(g, mat, MOST); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; return m; }); list[1].instanceMatrix = list[0].instanceMatrix; list.tall = d.tall; list[0].instanceMatrix.setUsage(T.DynamicDrawUsage); (this.fine ??= []).push(...list); return list;
   }
 
   plant(pos) {
@@ -253,14 +253,14 @@ export class Highway {
     const ox = Math.round(pos.x / SNAP) * SNAP, oz = Math.round(pos.z / SNAP) * SNAP, n = this.trees.map(() => 0), few = this.trees.map(() => 0), far = (TREE3D + 10) ** 2; for (const t of this.trees) for (const m of [t.full, t.lite, ...(t.close ?? [])]) if (m) { if (!m.parent) this.scene.add(m); m.position.set(ox, 0, oz); m.updateMatrixWorld(); }
     const by = this.trees.map(() => 0), reach = (this.closeTo.value + 10) ** 2 * (this.closeTo.value > 0);
     for (const g of this.chunks.values()) for (const [near, , k] of g.userData.lods) { const s = near.boundingSphere, gx = g.position.x, gz = g.position.z; if (Math.hypot(s.center.x + gx - pos.x, s.center.z + gz - pos.z) > s.radius + TREE3D + 10) continue;
-      const a = near.instanceMatrix.array, t = this.trees[k]; for (let i = 0; i < a.length; i += 16) { const x = a[i + 12] + gx, z = a[i + 14] + gz; const d2 = (x - pos.x) ** 2 + (z - pos.z) ** 2, lite = t.lite && d2 > LITE * LITE, count = lite ? few : n, out = (lite ? t.lite : t.full).instanceMatrix.array; if (d2 > far || count[k] >= 2600) continue; if (t.close && d2 < reach && by[k] < 160) { const c = by[k]++ * 16, v = t.near160 ??= new Float32Array(2560); for (let j = 0; j < 16; j++) v[c + j] = a[i + j]; v[c + 12] = x - ox; v[c + 14] = z - oz; } const o = count[k]++ * 16; for (let j = 0; j < 16; j++) out[o + j] = a[i + j]; out[o + 12] = x - ox; out[o + 14] = z - oz; } }
+      const a = near.instanceMatrix.array, t = this.trees[k]; for (let i = 0; i < a.length; i += 16) { const x = a[i + 12] + gx, z = a[i + 14] + gz; const d2 = (x - pos.x) ** 2 + (z - pos.z) ** 2, lite = t.lite && d2 > LITE * LITE, count = lite ? few : n, out = (lite ? t.lite : t.full).instanceMatrix.array; if (d2 > far || count[k] >= 2600) continue; if (t.close && d2 < reach && by[k] < MOST) { const c = by[k]++ * 16, v = t.besides ??= new Float32Array(MOST * 16); for (let j = 0; j < 16; j++) v[c + j] = a[i + j]; v[c + 12] = x - ox; v[c + 14] = z - oz; } const o = count[k]++ * 16; for (let j = 0; j < 16; j++) out[o + j] = a[i + j]; out[o + 12] = x - ox; out[o + 14] = z - oz; } }
     this.trees.forEach((t, k) => { for (const [m, c] of [[t.full, n[k]], [t.lite, few[k]]]) if (m) { m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; } t.beside = by[k]; });
   }
   // The finest trees are heavy, so only those this camera can see are drawn at all. Called once a frame, when the camera stands where it will.
   look(camera) {
-    _see.setFromProjectionMatrix(_all.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const near = this.closeTo.value, eye = camera.position;
+    _see.setFromProjectionMatrix(_all.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const near = this.closeTo.value, eye = this.eye.value; // the same place the shaders measure from: any other would leave trees that neither version draws
     for (const t of this.trees) {
-      if (!t.close) continue; const from = t.near160, [leaf, trunk] = t.close, to = leaf.instanceMatrix.array; let n = 0; for (let i = 0; i < (t.beside ?? 0) * 16 && near > 0; i += 16) {
+      if (!t.close) continue; const from = t.besides, [leaf, trunk] = t.close, to = leaf.instanceMatrix.array; let n = 0; for (let i = 0; i < (t.beside ?? 0) * 16 && near > 0; i += 16) {
         const x = from[i + 12] + leaf.position.x, z = from[i + 14] + leaf.position.z, tall = Math.hypot(from[i + 4], from[i + 5], from[i + 6]) * t.close.tall; if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > near * near) continue; _ball.center.set(x, from[i + 13] + tall / 2, z); _ball.radius = tall * .62; if (!_see.intersectsSphere(_ball)) continue; for (let j = 0; j < 16; j++) to[n + j] = from[i + j]; n += 16; }
       leaf.count = trunk.count = n / 16; leaf.visible = trunk.visible = n > 0; if (n) { leaf.instanceMatrix.clearUpdateRanges(); leaf.instanceMatrix.addUpdateRange(0, n); leaf.instanceMatrix.needsUpdate = true; }
     }

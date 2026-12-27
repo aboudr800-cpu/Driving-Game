@@ -12,7 +12,7 @@ function clump(n) {
     for (const [t, half] of [[0, 1], [.5, .85], [1, 0]]) { const out = lean * t * t * tall, y = tall * t * (1 - .18 * lean * t); for (const s of half ? [-1, 1] : [0]) { P.push(x + dx * out - dz * w * half * s, y, z + dz * out + dx * w * half * s); N.push(-dx * (.4 - .5 * t) - dz * s * .4, 1, -dz * (.4 - .5 * t) + dx * s * .4); } }
     I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4);
   }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setIndex(I); return g;
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setIndex(I); g.userData.plain = new T.Uint16BufferAttribute(Array.from({ length: n }, (_, b) => [b * 5, b * 5 + 1, b * 5 + 4]).flat(), 1); return g; // `plain`: the same blades without the bend, for further off
 }
 
 const GROW = size => `
@@ -50,5 +50,5 @@ export class Grass {
     g.boundingSphere = new T.Sphere(new T.Vector3(PLOT / 2, (lo + hi) / 2 + .2, PLOT / 2), Math.hypot(PLOT * .75, (hi - lo) / 2 + .5)); p.n = list.length / 4; const m = p.mesh = new T.Mesh(g, this.mat); m.position.set(p.x0, 0, p.z0); m.receiveShadow = true; m.updateMatrixWorld(true); m.updateMatrixWorld = () => {}; this.group.add(m);
   }
   // Thick close by, thinner and wider further off.
-  update(pos) { for (const p of this.plots.values()) if (p.mesh) { const d = Math.max(0, Math.hypot(p.x0 + PLOT / 2 - pos.x, p.z0 + PLOT / 2 - pos.z) - 10); p.mesh.geometry.instanceCount = Math.ceil(p.n * Math.min(1, this.thick * (d < 14 ? 1 : d < 34 ? .6 : .32))); p.mesh.visible = d < FIELD; } }
+  update(pos) { for (const p of this.plots.values()) if (p.mesh) { const d = Math.max(0, Math.hypot(p.x0 + PLOT / 2 - pos.x, p.z0 + PLOT / 2 - pos.z) - 10); p.mesh.geometry.instanceCount = Math.ceil(p.n * Math.min(1, this.thick * (d < 14 ? 1 : d < 34 ? .6 : .32))); const ix = d < 30 ? this.shape.index : this.shape.userData.plain; if (p.mesh.geometry.index !== ix) p.mesh.geometry.setIndex(ix); p.mesh.visible = d < FIELD; } }
 }

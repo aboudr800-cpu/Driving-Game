@@ -1,5 +1,16 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-tunnels', items: [
+    ['Clean tunnel entrances', 'No more grass across the road or stone poking through the ceiling at canyon tunnels.'],
+    ['Trees stay put', 'Trees no longer vanish or flicker as you drive up to them.'],
+    ['Smoother driving', 'Less hidden work every frame, most of all from the driver’s seat. The picture is the same.'],
+    ['Realistic tire marks', 'Dark rubber with tread lines and worn edges, only on asphalt.'],
+    ['NASCAR exhaust flame', 'Flames on every car stay sharp at any speed instead of smearing along the road.'],
+    ['Porsche GT2 RS', 'More grip, 50% more downforce, firmer springs and stronger brakes as standard.'],
+    ['Quiet in the background', 'The game goes silent when another tab or window is in front. Friends’ voices stay on.'],
+    ['Force feedback', 'More wheels are recognized, the test button always works, and the game says what went wrong if a wheel cannot connect.'],
+    ['Gas station parking', 'The concrete bars now sit in the middle of each parking space.'],
+  ] },
   { id: '2026-12-27-wheel', items: [
     ['Steering wheel support', 'Drive with a wheel, pedals, clutch, H-shifter and handbrake. Set them up under Controls, Steering wheel. The wheel on screen turns with yours.'],
     ['Force feedback', 'Feel the front tires grip and let go, bumps, slides, crashes, gear changes and the engine. Every part has its own slider. Needs Chrome, Edge or another browser that allows it.'],
