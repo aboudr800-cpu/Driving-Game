@@ -101,8 +101,8 @@ for name, x, z in (('top', 740, 222), ('bottom', 392, 925)):
     pads.append(dict(name=name, at=int(best[1]), side=int(best[2]))); print('station', name, best, p[best[1]].round(), r['y'][best[1]].round(1))
 
 # Heights: each is stored as its difference from what its neighbours suggest, high and low bytes apart, which packs small.
-FINE = .06; v = np.round((H + 40) / FINE).astype(np.int64); g = np.pad(v, ((1, 0), (1, 0))); e = (g[1:, 1:] - g[1:, :-1] - g[:-1, 1:] + g[:-1, :-1]) ; z = ((e << 1) ^ (e >> 63)).astype(np.uint16); flow = np.clip(np.log2(L['flow'][1::2, 1::2] / 16. + 1) * 14, 0, 255).astype(np.uint8)
-head = dict(n=N, size=SIZE, fine=FINE, low=-40, flow=N // 2, roads=[dict(n=len(r['p']), loop=r['loop'], half=r['half']) for r in roads], joins=joins, pads=pads); j = json.dumps(head).encode(); j += b' ' * (-len(j) % 4)
+FINE = .06; LOW = round(float(H[0, 0]), 2); v = np.round((H - LOW) / FINE).astype(np.int64); g = np.pad(v, ((1, 0), (1, 0))); e = (g[1:, 1:] - g[1:, :-1] - g[:-1, 1:] + g[:-1, :-1]) ; z = ((e << 1) ^ (e >> 63)).astype(np.uint16); flow = np.clip(np.log2(L['flow'][1::2, 1::2] / 16. + 1) * 14, 0, 255).astype(np.uint8)
+head = dict(n=N, size=SIZE, fine=FINE, low=LOW, flow=N // 2, roads=[dict(n=len(r['p']), loop=r['loop'], half=r['half']) for r in roads], joins=joins, pads=pads); j = json.dumps(head).encode(); j += b' ' * (-len(j) % 4)
 body = np.uint32(len(j)).tobytes() + j + b''.join(np.column_stack([r['p'][:, 0], r['y'], r['p'][:, 1]]).astype('<f4').tobytes() for r in roads) + (z >> 8).astype(np.uint8).tobytes() + (z & 255).astype(np.uint8).tobytes() + flow.tobytes()
 data = gzip.compress(body, 9, mtime=0); open(FILE, 'wb').write(data); print('file', round(len(data) / 1e6, 1), 'MB')
 np.savez(OUT + '/roads.npz', **{f'p{i}': np.column_stack([r['p'][:, 0], r['y'], r['p'][:, 1]]) for i, r in enumerate(roads)})
