@@ -18,6 +18,6 @@ export function toSixty(s, tune = DEFAULT_TUNE) {
 export const tuned = (s, tune) => ({ ...s, torque: s.torque * (tune.power ?? 1), grip: s.grip * (tune.grip ?? 1) });
 export function rate(s) {
   const ton = horsepower(s) / (s.mass / 1000), hold = s.grip + (s.downforce + (s.rearDownforce ?? 0) * .4) * .06 + (s.drop ?? 0) * 1.2, pull = Math.min(1, s.frontDrive ? .9 : .72) * s.grip * (1 + (s.bite ?? 0));
-  const score = Math.round(clamp(400 + 190 * Math.log(ton / 60) + (hold - 1.3) * 160, 100, 999)), name = score > 980 ? 'X' : score > 900 ? 'S2' : score > 800 ? 'S1' : score > 700 ? 'A' : score > 600 ? 'B' : 'C';
+  const raw = 400 + 190 * Math.log(ton / 60) + (hold - 1.3) * 160, score = Math.round(Math.max(100, raw > 940 ? 940 + 59 * (1 - Math.exp((940 - raw) / 59)) : raw)), name = raw > 980 ? 'X' : score > 900 ? 'S2' : score > 800 ? 'S1' : score > 700 ? 'A' : score > 600 ? 'B' : 'C';
   return { score, name, top: Math.round(topSpeed(s)), pounds: Math.round(s.mass * 2.2046), hp: horsepower(s), bars: { Speed: clamp(topSpeed(s) / 330), Acceleration: clamp(Math.log(ton / 90) / 2.7), Launch: clamp((pull - .6) / 1.1), Handling: clamp((hold - 1) / .75), Braking: clamp((s.brake * s.grip - .9) / 1.1) } };
 }

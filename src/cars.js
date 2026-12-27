@@ -92,14 +92,14 @@ export const CARS = [
     sound: { bright: 1.1, whistle: .5, gain: .9 }, livery: true, // known for its first colour, so it starts in that one
   },
   {
-    id: 'nascar', name: '2018 NASCAR Camaro ZL1', note: '750 hp pushrod V8, rear-wheel drive, six-speed',
-    mass: 1510, nose: .107, wheelbase: 2.794, track: 1.6, frontWeight: 0.5, cgHeight: 0.42,
+    id: 'nascar', name: '2018 NASCAR Camaro ZL1', note: '900 hp pushrod V8, rear-wheel drive, six-speed',
+    mass: 1480, nose: .107, wheelbase: 2.794, track: 1.6, frontWeight: 0.5, cgHeight: 0.42,
     length: 5.01, width: 1.95, height: 1.39, wheelRadius: 0.352,
-    torque: 800, curve: [[900, .4], [2000, .62], [3500, .84], [5000, .98], [5800, 1], [6600, .98], [7000, .94], [7300, .82]],
-    idle: 900, redline: 7000, gears: [2.67, 2.05, 1.53, 1.195, .95, .8], reverse: 2.9, final: 3.6,
-    shiftTime: .1, frontDrive: 0, diffLock: 620, dragArea: 1.0, downforce: 2.6,
-    grip: 1.38, rearGrip: 1.13, ride: 2.05, brake: 1.36, steerLock: .6,
-    eye: [-.42, 1.035, .27], hood: [0, 1.12, -.75], tuning: [1, 1.25, 1.6, 2.05],
+    torque: 985, curve: [[900, .4], [2000, .62], [3500, .84], [5000, .98], [5800, 1], [6600, .98], [7000, .94], [7300, .82]],
+    idle: 900, redline: 7000, gears: [2.67, 2.05, 1.53, 1.195, .95, .75], reverse: 2.9, final: 3.3,
+    shiftTime: .08, frontDrive: 0, diffLock: 620, dragArea: .84, downforce: 2.6,
+    grip: 1.46, rearGrip: 1.2, ride: 2.05, brake: 1.36, steerLock: .6,
+    eye: [-.42, 1.035, .27], hood: [0, 1.12, -.75], tuning: [1, 1.3, 1.72, 2.25],
     paints: [0xf4f5f7, 0x15161a, 0xb80f16, 0x0b4fb3, 0xf0c000, 0xe75900],
     sound: { bright: 1.1, whistle: 0, gain: .95 }, livery: true, wrap: true, netted: true, // its first colour is the race livery; and there is a net where the driver's window would be
   },

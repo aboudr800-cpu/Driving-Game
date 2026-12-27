@@ -1,5 +1,12 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-news', items: [
+    ['No more freeze when changing cars', 'The next car is made ready in the background and swapped in when done, for you and for friends who see you change.'],
+    ['Cars sorted by class', 'The Cars page now runs from the lowest class rating to the highest.'],
+    ['Faster NASCAR', 'More power, less drag and better launch grip in all four engine versions. Top speed now runs from 227 mph stock to 323 mph with the race tune, the fastest of the regular tunes in the game.'],
+    ['Less tire smoke', 'There is less of it, you can see through it, it clears sooner and it stays out of the camera. A new slider under Settings sets how much you want.'],
+    ['Update news for everyone', 'What changed now also shows the first time you open a new version, and players in the same room find out about an update together.'],
+  ] },
   { id: '2026-12-27-nascar', items: [
     ['New car: 2018 NASCAR Camaro ZL1', 'The number 47 stock car, with its own V8 recordings and backfires, side pipes, a digital race dash, window net, touchscreen and four engine tunes. Pick another paint color to swap the livery for a plain body.'],
     ['Your garage is remembered', 'Every car now keeps its own tuning sliders as well as its paint, parts and look. If you share a computer, each player name has its own garage.'],

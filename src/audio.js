@@ -19,9 +19,9 @@ for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { que
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function samples(uri) {
-  const bytes = Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), c => c.charCodeAt(0)), view = new DataView(bytes.buffer);
-  const n = (bytes.length - 44) >> 1, data = new Float32Array(n);
-  for (let i = 0; i < n; i++) data[i] = view.getInt16(44 + i * 2, true) / 32768;
+  const text = atob(uri.slice(uri.indexOf(',') + 1)), bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i); const view = new DataView(bytes.buffer);
+  const n = (bytes.length - 44) >> 1, data = new Float32Array(n), whole = new Int16Array(bytes.buffer, 44, n);
+  for (let i = 0; i < n; i++) data[i] = whole[i] / 32768;
   return { data, rate: view.getUint32(24, true) };
 }
 function readWav(ctx, uri) { const { data, rate } = samples(uri), buf = ctx.createBuffer(1, data.length, rate); buf.copyToChannel(data, 0); return buf; }
@@ -39,6 +39,7 @@ const turns = id => [false, true].flatMap(inside => [false, true].flatMap(off =>
 const jobs = id => built[id] ??= idles(id).concat(turns(id), Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, whine: l.whine, loud: l.whine ? 10 ** (l.level * .45 / 20) : undefined, make() { return this.made ??= buildLoop(l, m.phase, i + 1); } }))));
 // Builds a car's loops a little at a time while the menu is showing, so starting to drive never stalls.
 export async function prepare(id) { if (MEASURED[id]) for (const j of jobs(id)) if (!j.made) { j.make(); await new Promise(r => setTimeout(r, 4)); } }
+const heard = id => !MEASURED[id] || jobs(id).every(j => j.made);
 
 export class Sound {
   start(spec, volume) {
@@ -122,7 +123,7 @@ export class Sound {
     for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.turbo?.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
     for (const o of list) {
       let f = this.far.get(o.id); if (!f) {
-        if (o.d > 300 || !o.car.spec) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.outer);
+        if (o.d > 300 || !o.car.spec || !heard(o.car.spec.id)) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.outer);
         squeal.buffer = this.noise; squeal.loop = true; band.type = 'bandpass'; band.frequency.value = 980; band.Q.value = 7; skid.gain.value = 0; squeal.connect(band).connect(skid).connect(dull); squeal.start(0, Math.random() * 2); const blower = MEASURED[o.car.spec.id]?.outside?.loops.some(l => l.whine) ? [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(dull); osc.start(); return { h, osc, g }; }) : [];
         f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull), turbo: o.car.spec.sound.turbo ? new Turbo(c, o.car.spec.id, readWav, dull) : null }; this.far.set(o.id, f);
       }

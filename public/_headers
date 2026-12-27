@@ -1,0 +1,9 @@
+# The page itself is always checked for a newer one; everything it loads has a name of its own for every version, so browsers may keep that.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/version.json
+  Cache-Control: no-store
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

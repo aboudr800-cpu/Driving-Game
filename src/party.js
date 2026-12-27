@@ -21,7 +21,7 @@ export class Party {
   constructor(game) { Object.assign(this, { game, room: null, crew: new Map(), jump: 0, guest: false, found: false, sent: 0, sentRoad: 0, sentWorld: 0, mail: [] }); this.voice = new Voice(game.sound); this.last = new T.Vector3(); this.menu(); }
   get active() { return !!this.room; }
   get others() { return this._others ??= []; }
-  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: s.mods, look: s.look }; }
+  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: s.mods, look: s.look, mark: this.game.updates?.own }; }
 
   join(code, make) {
     this.leave(); const { set, save, sound, car } = this.game; Object.assign(this, { code, made: make, guest: false, found: false, since: performance.now(), note: '' }); this.last.copy(car.pos); save(); sound.start(car.spec, set.volume); this.game.together(true);
@@ -34,13 +34,21 @@ export class Party {
 
   // Who is here.
   friend(id, m, first) {
+    if (typeof m.mark === 'string' && m.mark !== this.game.updates?.own) this.game.updates?.hint();
     const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const spec = { ...fit(base, { ...DEFAULT_MODS[base.id], ...mods }), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look) }, key = spec.id + JSON.stringify(mods);
     let f = this.crew.get(id); if (!f) { f = { id, car: new Remote(id), last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: 4.6, acc: 0 } }; this.crew.set(id, f); this.voice.add(id); } const name = cleanName(m.name) || 'Driver';
-    if (f.key !== key) { this.strip(f); f.key = key; f.car.setSpec(spec); f.sound.length = spec.length; f.model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); f.model.light?.removeFromParent(); f.model.setInside?.(false); f.model.group.visible = false; this.game.scene.add(f.model.group); prepare(spec.id); }
-    else if (f.car.spec.paint !== spec.paint) { f.car.spec.paint = spec.paint; f.model.setPaint(spec.paint); } if (f.lookKey !== JSON.stringify(spec.look)) { f.lookKey = JSON.stringify(spec.look); f.car.spec.look = spec.look; f.model.setLook?.(spec.look); } f.name = name;
+    f.want = spec; if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
     this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; } this.draw();
   }
   gone(id, quietly) { const f = this.crew.get(id); if (!f) return; this.strip(f); f.label?.remove(); this.crew.delete(id); this.voice.remove(id); this._others = [...this.crew.values()].map(o => o.car); if (!quietly) { this.game.tip(`${f.name} left`); this.draw(); } }
+  // Their car as they have it now. The one they had stays until the new one is ready to be drawn and heard.
+  async dress(f, spec) {
+    const { key } = f; f.busy = true; if (!f.car.spec) { f.car.setSpec(spec); f.sound.length = spec.length; }
+    const model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); model.light?.removeFromParent(); model.setInside?.(false); await Promise.all([this.game.warm(model), prepare(spec.id)]);
+    if (f.key !== key || this.crew.get(f.id) !== f) { model.dispose(); return; }
+    this.strip(f); f.busy = false; if (f.car.spec !== spec) f.car.setSpec(spec); f.sound.length = spec.length; f.model = model; f.lookKey = null; model.group.visible = false; this.game.scene.add(model.group); this.paint(f);
+  }
+  paint(f) { const { paint, look } = f.want, now = JSON.stringify(look); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); } }
   strip(f) { if (!f.model) return; this.game.scene.remove(f.model.group); f.model.dispose(); f.model = null; }
 
   // The host's computer runs the traffic, the weather and the clock.

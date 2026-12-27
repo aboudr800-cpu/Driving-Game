@@ -25,6 +25,7 @@ import { Menu } from './menu.js';
 import { rate, toSixty, tuned } from './rating.js';
 import { changes } from './changes.js';
 import { watch } from './fresh.js';
+import { keep as keepShaders, ready } from './ready.js';
 import { Showcase } from './showcase.js';
 import { cleanCode } from './wire.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
@@ -34,7 +35,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -73,14 +74,18 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-function setCar(id) {
+const build = spec => new (hasModel(spec.id) ? RealCar : CarModel)(spec), warm = m => ready(m, { renderer, scene, camera, target: () => post.scene }); let turn = 0, coming = null;
+// A different car is made ready first, while the one before it stays; only the last one asked for is used. Resolves to whether it was.
+async function setCar(id) {
+  const mine = ++turn; let next = null, spec; coming = id; $('cars').querySelectorAll('button').forEach(b => { b.ariaBusy = String(b.dataset.id === id && !!model && id !== car.spec.id); });
+  if (model && id !== car.spec.id) { spec = fitted(id); next = build(spec); await Promise.all([warm(next), prepare(id)]); if (mine !== turn) { next.dispose(); return false; } }
   wear(set, id); for (const k of TUNING) { const el = $('s-' + k); if (el) { el.value = set[k]; el.nextElementSibling.value = set[k]; } }
-  const spec = fitted(id), here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
+  spec ??= fitted(id); const here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
-  if (model) { scene.remove(model.group); model.dispose(); }
-  car.setSpec(spec); car.place(here); model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); scene.add(model.group); dash.fit(model); cabin.fit(model, spec);
-  sound.setCar(spec); prepare(spec.id); party.changed(); set.car = spec.id; save(); rig.fresh = true;
-  drawGarage();
+  if (model) { keepShaders(renderer); scene.remove(model.group); model.dispose(); }
+  car.setSpec(spec); car.place(here); model = next ?? build(spec); scene.add(model.group); dash.fit(model); cabin.fit(model, spec);
+  sound.setCar(spec); prepare(spec.id); party.changed(); set.car = spec.id; save(); rig.fresh = true; coming = null;
+  drawGarage(); return true;
 }
 
 function drawGarage() {
@@ -95,9 +100,10 @@ function drawGarage() {
 }
 // The car's name, its class and what it can do, beside the car itself.
 const PHOTOS = import.meta.glob('./thumbs/*.webp', { query: '?inline', import: 'default', eager: true }), badge = r => `<span class="class" data-class="${r.name}"><i>${r.name}</i><b>${r.score}</b></span>`;
+const ranked = () => CARS.map(c => ({ c, q: rate(tuned(fitted(c.id), set.tunes[c.id])) })).sort((a, b) => a.q.score - b.q.score); // the lowest class first
 function drawCard() {
   drawFigures();
-  $('cars').innerHTML = CARS.map(c => { const q = rate(tuned(fitted(c.id), set.tunes[c.id])); return `<button data-id="${c.id}" aria-pressed="${c.id === car.spec.id}"><img src="${PHOTOS[`./thumbs/${c.id}.webp`]}" alt="">${badge(q)}<b>${c.name}</b><small>${c.note}</small></button>`; }).join('');
+  $('cars').innerHTML = ranked().map(({ c, q }) => `<button data-id="${c.id}" aria-pressed="${c.id === car.spec.id}"><img src="${PHOTOS[`./thumbs/${c.id}.webp`]}" alt="">${badge(q)}<b>${c.name}</b><small>${c.note}</small></button>`).join('');
 }
 function drawFigures() {
   // Beside each figure stands how far the fitted parts have moved it from the stock car.
@@ -125,7 +131,7 @@ $('garage').onclick = e => {
   if (e.target.id === 'g-random') { paintCar(worn().paint = Math.floor(Math.random() * 0xffffff)); save(); drawGarage(); $('g-random').focus(); }
   if (e.target.id === 'g-factory') { const c = CARS.find(c => c.id === car.spec.id); Object.assign(worn(), LOOK, { paint: c.livery ? null : worn().paint }); if (c.livery) paintCar(c.paints[0]); dress(); save(); drawGarage(); $('g-factory').focus(); }
 };
-$('cars').onclick = e => { const b = e.target.closest('button'); if (b) { setCar(b.dataset.id); $('cars').querySelector(`[data-id="${b.dataset.id}"]`).focus(); } };
+$('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id).then(done => { if (done && (document.activeElement === document.body || $('cars').contains(document.activeElement))) $('cars').querySelector(`[data-id="${b.dataset.id}"]`).focus(); }); };
 // Keybinds: a ready-made layout, or the player's own, made by pressing a button in the table and then the key it should be.
 function drawBinds(wait) {
   const l = layout(set.binds), cell = (kind, a) => `<td><button data-kind="${kind}" data-act="${a}" aria-label="Change">${wait?.kind === kind && wait.act === a ? kind === 'pad' ? 'Press a button…' : 'Press a key…' : label(l, kind, a) || '–'}</button></td>`;
@@ -156,7 +162,7 @@ const FIELDS = [
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
-  ['Picture'], ['brightness', 'Brightness', .5, 1.6, .05], ['blur', 'Motion blur', 0, 1, .1], ['shake', 'Camera shake', 0, 2, .1],
+  ['Picture'], ['brightness', 'Brightness', .5, 1.6, .05], ['blur', 'Motion blur', 0, 1, .1], ['smoke', 'Tire smoke', 0, 2, .1], ['shake', 'Camera shake', 0, 2, .1],
 ];
 // The time of day as on a wall clock: hour, minutes, and AM or PM.
 const timeParts = h => { const m = Math.round((h % 24 + 24) % 24 * 60) % 1440, q = Math.floor(m / 60); return [q % 12 || 12, m % 60, q < 12 ? 'AM' : 'PM']; };
@@ -207,7 +213,7 @@ function play(on) {
 }
 $('drive').onclick = () => play(true); $('back-home').onclick = () => { ACTIONS.home(); play(true); };
 // A shared game does not stop while someone is in the menu, or while their window is hidden: a worker's clock keeps ticking then.
-const party = new Party({ car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
+const party = new Party({ warm, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
 drawSettings(); if (/[?&]room=/.test(location.search)) { menu.show('friends', false); $('code').value = cleanCode(location.href); }
 input.onBlur = () => { // a click on the video takes the keyboard away for a moment; take it back instead of pausing
@@ -239,7 +245,7 @@ const ACTIONS = {
   menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip('Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   go: () => { if (!playing) play(true); }, up: () => { if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
-  car: () => { setCar(CARS[(CARS.findIndex(c => c.id === car.spec.id) + 1) % CARS.length].id); tip(car.spec.name); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
+  car: () => { const all = ranked(), next = all[(all.findIndex(q => q.c.id === (coming ?? car.spec.id)) + 1) % all.length].c; tip(next.name); setCar(next.id); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
   wipers: () => { const i = WIPERS.findIndex(w => w[0] === set.wipers); set.wipers = wipers.mode = WIPERS[(i + 1) % WIPERS.length][0]; save(); drawSettings(); tip('Wipers: ' + WIPERS.find(w => w[0] === set.wipers)[1].toLowerCase()); },
   window: () => { pane.press(); tip(pane.moving ? pane.way > 0 ? 'Window opening' : 'Window closing' : 'Window stopped'); },
   glance: () => { if (rig.name === 'cockpit') rig.glance = !rig.glance; else tip('Switch to the driver’s seat to see the dash'); },
@@ -320,7 +326,7 @@ function frame(now) {
     if (inside) { const e = car.spec.eye; camera.updateMatrixWorld(); cabin.reflect(scene, camera, seat.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack - (model.mid ?? 0)), stage.glows, set.quality === 'ultra'); }
   }
   // Street lamps, headlights and tunnel lamps light the smoke too.
-  effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; effects.sun.value.copy(stage.sun.position).normalize().transformDirection(camera.matrixWorldInverse); post.begin(); if (rig.fresh) post.fresh = true;
+  effects.smokiness = set.smoke; effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; effects.sun.value.copy(stage.sun.position).normalize().transformDirection(camera.matrixWorldInverse); post.begin(); if (rig.fresh) post.fresh = true;
   // From the driver's seat, draw the world first and then the cabin over it: far hills and close buttons both stay crisp.
   for (const g of [model.glass, model.side]) if (g) g.depthWrite = !(playing && rig.name === 'cockpit'); // seen from outside the windows count as part of the car, so the motion blur leaves them sharp
   if (model.mats?.Banner) model.mats.Banner.visible = !(playing && rig.name === 'cockpit'); // a sun strip would hide half the road from the seat
@@ -336,4 +342,4 @@ function frame(now) {
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
 window.ride = { KINDS, party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
-if (__VERSION__) watch(__VERSION__, changes[0].id);
+if (__VERSION__) party.game.updates = watch(__VERSION__, changes);
