@@ -20,7 +20,7 @@ export class Menu {
   step(d) { this.show(TABS[(TABS.indexOf(this.tab) + d + TABS.length) % TABS.length]); }
   part(sub) { this.sub = sub; this.root.dataset.sub = sub; for (const b of this.root.querySelectorAll('[data-sub]:is(button)')) b.setAttribute('aria-pressed', b.dataset.sub === sub); }
   // Everything on this page that can be chosen.
-  reach() { return [...$(this.tab).querySelectorAll('button,input,select,summary,a[href]')].filter(e => !e.disabled && e.type !== 'file' && e.offsetParent && e.getClientRects().length); }
+  reach() { return [...$(this.tab).querySelectorAll('button,input,select,summary,a[href]'), ...$('fresh').querySelectorAll('button')].filter(e => !e.disabled && e.type !== 'file' && e.offsetParent && e.getClientRects().length); }
 
   // The nearest thing in that direction, leaning towards what lies straight ahead.
   go(dir) {

@@ -78,6 +78,18 @@ export const CARS = [
     paints: [0xf0c000, 0xe8e8e4, 0xa9adb3, 0x15161a, 0x9c1016, 0x24306e],
     sound: { bright: 1.05, whistle: .5, turbo: 1.7, gain: .88 },
   },
+  {
+    id: 'rx7', name: '1997 Mazda RX-7 VeilSide Fortune', note: 'Turbo twin-rotor, rear-wheel drive, right-hand drive',
+    mass: 1290, wheelbase: 2.425, track: 1.6, frontWeight: 0.5, cgHeight: 0.43,
+    length: 4.4, width: 1.96, height: 1.15, wheelRadius: 0.315,
+    torque: 400, curve: [[1000, .34], [2500, .5], [3500, .72], [4500, .9], [5500, 1], [6500, 1], [7500, .96], [8500, .87], [9300, .75]],
+    idle: 1700, redline: 9000, gears: [3.483, 2.015, 1.391, 1, .719], reverse: 3.288, final: 4.1,
+    shiftTime: .2, frontDrive: 0, diffLock: 480, dragArea: .74, downforce: 1.1,
+    grip: 1.22, rearGrip: 1.04, ride: 1.95, brake: 1.3, steerLock: .64,
+    eye: [.362, .898, .352], hood: [0, .92, -.6], tuning: [1, 1.35, 1.85, 2.5],
+    paints: [0xe75900, 0x15161a, 0xe8e8e4, 0xb80f16, 0x24306e, 0xf0c000],
+    sound: { bright: 1.1, whistle: .5, gain: .9 }, livery: true, // known for its first colour, so it starts in that one
+  },
 ];
 
 export const MODS = [
@@ -88,7 +100,10 @@ export const MODS = [
   ['wheels', 'Forged wheels', 'Lighter, so the car picks up speed quicker'],
   ['splitter', 'Carbon front splitter', 'A blade under the nose; more grip at speed'],
   ['skirts', 'Carbon side skirts', 'Blades along the sills; a little more grip at speed'],
+  ['hood', 'Carbon hood', 'Lighter nose, in bare carbon weave'],
+  ['roof', 'Carbon roof', 'Less weight up high, in bare carbon weave'],
 ];
+export const NO_ROOF = ['svj']; // open on top
 export const ENGINES = ['Standard', 'Street tune', 'Full build', 'Race tune'];
 export const enginesOf = base => base.swap ? [...ENGINES, base.swap.name] : ENGINES;
 
@@ -97,14 +112,14 @@ export const FINISHES = ['Gloss', 'Metallic', 'Pearlescent', 'Satin', 'Matte', '
 export const LOOK = { paint: null, second: null, rim: null, caliper: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false };
 export const FACTORY = {
   m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, part: 'grille and lower trim' },
-  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' },
+  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, part: 'hood, roof, door panels and wing' },
 };
 // Only what a look may hold, whoever it came from: old settings or a friend's computer.
 export function cleanLook(l) {
   const hex = (v, d) => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d, pick = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length ? v : 0; l ??= {};
   return { ...Object.fromEntries(['paint', 'second', 'rim', 'caliper'].map(k => [k, hex(l[k], null)])), stripe: hex(l.stripe, LOOK.stripe), glow: hex(l.glow, LOOK.glow), ...Object.fromEntries(['paintFin', 'secondFin', 'rimFin', 'caliperFin', 'stripeFin'].map(k => [k, Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= FINISHES.length ? l[k] : LOOK[k]])), stripes: pick(l.stripes, STRIPES), tint: Number.isFinite(l.tint) ? Math.min(1, Math.max(0, l.tint)) : LOOK.tint, under: l.under === true };
 }
-export const STOCK = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false };
+export const STOCK = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false };
 export const DEFAULT_MODS = {
   m4: { engine: 2, exhaust: true, wing: true, wide: true, lowered: true, wheels: true },
   svj: { ...STOCK, exhaust: true },
@@ -112,6 +127,7 @@ export const DEFAULT_MODS = {
   mclaren: { ...STOCK },
   gt2rs: { ...STOCK },
   nismo: { ...STOCK },
+  rx7: { ...STOCK },
 };
 
 // Returns the car's handling data with its chosen parts fitted.
@@ -135,6 +151,7 @@ export function fit(base, mods) {
   if (mods.wheels) { s.wheelInertia = 1.05; s.mass -= 18; s.grip *= 1.01; }
   if (mods.splitter) { s.downforce += .22; s.dragArea += .012; }
   if (mods.skirts) { s.downforce += .12; s.dragArea += .006; }
+  if (mods.hood) s.mass -= 8; if (mods.roof && !NO_ROOF.includes(base.id)) { s.mass -= 6; s.cgHeight -= .004; }
   if (step) { const watts = horsepower(s) * 745.7, v = Math.cbrt(watts * .94 / (.6 * s.dragArea)), longer = Math.min(1, s.redline * .97 * Math.PI / 30 * s.wheelRadius / (v * s.gears.at(-1) * s.final)), n = s.gears.length - 1; s.gears = s.gears.map((g, i) => g * longer ** (i / n)); }
   return s;
 }

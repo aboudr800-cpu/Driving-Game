@@ -1,5 +1,5 @@
 """Cuts the wipers and the mirror glass out of a finished car model so the game can move and light them on their own,
-and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk|mclaren|gt2rs|nismo> <model.bin>
+and measures the windscreen so the blades can follow its curve. Run after build_cars.py: split_moving.py <m4|svj|trackhawk|mclaren|gt2rs|nismo|rx7> <model.bin>
 Needs numpy and scipy."""
 import gzip, json, struct, sys, numpy as np
 from scipy.sparse import coo_matrix
@@ -18,6 +18,7 @@ SPEC = {
                   sweep=[1.5, 1.42], pivots=[(-.613, .845, -.845), (-.112, .85, -1.04)]),
     # Right-hand drive: the arms turn about their right ends and sweep the other way.
     'nismo': dict(metal=['Meshesunderbody1Mtl'], box=[(-.7, .86, -1.0), (.62, .95, -.79)], glass='Mesheswindows1Mtl', second=lambda a, b: a[0] < -.1, skip=lambda a, b: False, sweep=[-1.5, -1.42], pivots=[(.562, .885, -.873), (.058, .892, -.983)]),
+    'rx7': dict(metal=['WiperA', 'WiperB'], box=[(-.8, .6, -1.0), (.8, .9, -.4)], glass='ext_glass_tint', second=lambda a, b: False, skip=lambda a, b: False, sweep=[-1.5, -1.45], pivots=[(.535, .725, -.700), (.014, .725, -.812)]),
 }[car]; way = np.sign(SPEC['sweep'][0])
 # Mirror glass by place, left, middle, right: material, box, and which way it looks (0 when the file has it inside out).
 SIDE = lambda m, lo, hi: [(m, lo, hi, 1), None, (m, (-hi[0], *lo[1:]), (-lo[0], *hi[1:]), 1)]
@@ -58,7 +59,7 @@ for p in body:
     v, t = place(p), index(p); sets = [[], []]
     for q in pieces(v, t):
         P = v[t[q]].reshape(-1, 3); a, b = P.min(0), P.max(0)
-        if (a > SPEC['box'][0]).all() and (b < SPEC['box'][1]).all() and not SPEC['skip'](a, b): i = int(SPEC['second'](a, b)); sets[i].append(q); got[i].append(P)
+        if (a > SPEC['box'][0]).all() and (b < SPEC['box'][1]).all() and not SPEC['skip'](a, b): i = int(p['mat'] == 'WiperB' or SPEC['second'](a, b)); sets[i].append(q); got[i].append(P)
     for i in (0, 1):
         if sets[i]: take(p, np.concatenate(sets[i]), f'wiper{i}')
     k = np.concatenate([np.array([], int)] + sets[0] + sets[1])
@@ -73,7 +74,7 @@ for i in (0, 1):
 # Mirror glass: left, middle, right.
 for p in body:
     v, t = place(p), index(p)
-    if p['mat'] == {'svj': 'Mirror', 'mclaren': 'mirror', 'nismo': 'Mirror'}.get(car):
+    if p['mat'] == {'svj': 'Mirror', 'mclaren': 'mirror', 'nismo': 'Mirror', 'rx7': 'mirror'}.get(car):
         if car == 'nismo':
             x = v[t][..., 0].mean(1); [take(p, np.where(k)[0], f'mirror{i}', 'Mirror') for i, k in enumerate((x < -.5, np.abs(x) <= .5, x > .5))]
         else:

@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs|nismo <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7 <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -47,6 +47,15 @@ CARS = {
         refs=dict(on=[5300, 5800, 6300, 6800, 7300, 7800, 8200], off=[1750, 2100, 2600, 3200, 3900, 4600, 5200, 5700, 6200, 6800]),
         low=[1750, 2100, 2600, 3200, 3900, 4600], blips=[(2.4, 2.7)],
         pops=[(15.9, 17.75, [5920, 5560]), (19.0, 20.5, [6460, 6000]), (21.5, 24.0, [6640, 5820]), (24.9, 27.2, [7300, 6060]), (28.3, 30.4, [7600, 5600])], cracks=None),
+    # Two rotors, each firing once a turn, so two bangs a turn; the loudest line is at twice that. It never pulls below 5000 in the recordings.
+    'rx7': dict(even=1.1, fire=2, idle=1760,
+        on=[('pull', 5.65, 6.5, [6310, 9100], 8), ('pull', 7.0, 9.42, [5080, 7300, 9050], 8), ('pull', 9.95, 12.3, [6100, 7750, 9020], 8), ('pull', 12.85, 17.1, [6400, 7500, 8400, 8980], 8), ('pull', 17.75, 29.2, [7180, 7900, 8480, 8950, 9350, 9690], 8),
+            ('run', 8.55, 9.18, [6350, 9150], 8), ('run', 9.72, 11.4, [5480, 7300, 8950], 8), ('run', 11.98, 14.18, [6200, 7750, 9000], 8), ('run', 15.1, 19.0, [6680, 7550, 8350, 9010], 8)],
+        off=[('run', 20.25, 21.95, [7090, 6580], 8), ('run', 22.7, 24.85, [7600, 6800], 8), ('run', 26.65, 29.3, [7220, 6700, 6150], 8), ('run', 30.75, 33.5, [7270, 6300, 5300], 8), ('run', 34.5, 36.7, [7000, 5600, 4080], 8), ('run', 36.85, 39.3, [3930, 3050, 2650, 2150, 1850], 8)],
+        still=[('pull', .2, 2.8, [1760, 1760], 8), ('run', .2, 4.4, [1760, 1760], 8)],
+        refs=dict(on=[5400, 5900, 6500, 7100, 7700, 8300, 8800, 9300], off=[2000, 2400, 2900, 3500, 4200, 4900, 5500, 6100, 6700, 7300]),
+        low=[2000, 2400, 2900, 3500, 4200, 4900], blips=[(5.05, 5.45)],
+        pops=[(20.1, 21.95, [7110, 6580]), (22.65, 24.85, [7620, 6800]), (26.62, 29.3, [7230, 6700, 6150]), (30.7, 33.5, [7300, 6300, 5300]), (34.5, 36.7, [7000, 5600, 4080])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):
@@ -67,7 +76,7 @@ def speed(x, lo, hi=None, line=FIRE):
     guide, lo, hi = (lo, min(lo) * .92, max(lo) * 1.08) if hi is None else (None, lo, hi)
     N = 4096; F = 32768; n = len(x) // HOP; pad = np.pad(x, (N // 2, N)); R = np.exp(np.arange(np.log(lo), np.log(hi), .0022)); J = len(R); j = np.arange(J); k = np.ones(301) / 301
     L = np.log(np.array([np.abs(np.fft.rfft(pad[i * HOP:i * HOP + N] * np.hanning(N), F)[:5200]) ** 2 for i in range(n)]) + 1e-10); L = np.clip(L - np.array([np.convolve(np.pad(s, 150, mode='edge'), k, 'valid') for s in L]), -2, 5)
-    at = lambda o: L[:, np.minimum(np.round(R * o / 60 * F / SR).astype(int), 5199)]; u = FIRE / 6; sc = (3 * at(6 * u) + 2 * at(12 * u) + 1.2 * at(3 * u) + at(18 * u) + .8 * at(24 * u) + .7 * at(9 * u)) / 8.7 - .1 * sum(at(o * u) for o in ((4, 5, 7, 8, 10) if FIRE == 6 else (5, 7, 10, 11, 13)))
+    at = lambda o: L[:, np.minimum(np.round(R * o / 60 * F / SR).astype(int), 5199)]; u = FIRE / 6; sc = (3 * at(6 * u) + 2 * at(12 * u) + 1.2 * at(3 * u) + at(18 * u) + .8 * at(24 * u) + .7 * at(9 * u)) / 8.7 - .1 * sum(at(o * u) for o in ({6: (4, 5, 7, 8, 10), 3: (5, 7, 10, 11, 13), 2: (4.5, 7.5, 10.5, 13.5, 16.5)}[FIRE]))
     if line != FIRE: sc = sc + .6 * at(line)
     if guide: sc = sc - np.maximum(0, abs(np.log(R[None] / np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(guide)), guide)[:, None])) - .04) * 60
     D = sc[0].copy(); B = []; S = 14; q = np.arange(-S, S + 1)

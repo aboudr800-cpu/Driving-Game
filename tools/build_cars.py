@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo|rx7 model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -50,7 +50,20 @@ CONF = {
                        'Achterlicht_wit': dict(color=[.6, .6, .62], metal=0, rough=.25, glow=[0, 0, 0]), 'kentekenlicht': dict(color=[.7, .7, .7], metal=0, rough=.3, glow=[.6, .58, .5]), 'Wheel1A': dict(metal=0, rough=.88), 'brakes': dict(metal=.8, rough=.32), 'Rims.FL': dict(color=[.012, .012, .013], metal=.6, rough=.25, coat=1),
                        'paint1Mtl': dict(metal=0, rough=.3, coat=1), 'ColouredMtl': dict(metal=0, rough=.7)}),
     'nismo': dict(wheelbase=2.72, edge=.12, ratio={}, drop=('',), roles={}, fix={}),  # see nismo.py
+    # By the maker of the Lamborghini's model, and as thorough: only its thickest meshes are thinned out. Its black panels are a paint of their own. The needles,
+    # the glass over the dials and the old radio go: the game draws the dials, and a touchscreen fills the radio's place and the pocket under it.
+    'rx7': dict(wheelbase=2.425, edge=.12, roles={'paint_2': 'paint', 'ext_glass_tint': 'glass', 'ext_glass': 'lens', 'ext_glass_rear_tinted': 'lens', 'ext_headlights_glass': 'lens', 'tailight': 'brake', 'VS_RIM_ALUM': 'rim'},
+                ratio={'Object_36': .22, 'Object_40': .4, 'Object_318': .35, 'Object_254': .4, 'Object_350': .5, 'Object_60': .5, 'Object_74': .5, 'Object_158': .5, 'Object_224': .5, 'Object_84': .75, 'Object_172': .5, 'Object_246': .6, 'Object_126': .6, 'Object_302': .4},
+                drop=('-',),
+                fix={'ext_smooth_plastic': dict(color=[.014, .014, .015], metal=0, rough=.6, grain=1), 'ext_glossy_plastic': dict(color=[.011, .011, .012], metal=0, rough=.42), 'int_smooth_plastic': dict(color=[.013, .013, .014], metal=0, rough=.62), 'int_rough_plastic': dict(color=[.016, .016, .017], metal=0, rough=.7, grain=1),
+                     'paint': dict(color=[.006, .006, .007], metal=0, rough=.12, coat=1), 'black': dict(color=[.008, .008, .008], metal=0, rough=.85), 'plastics': dict(color=[.012, .012, .013], metal=0, rough=.45), 'carbonblack': dict(color=[.022, .022, .024], metal=.3, rough=.32, coat=1), 'int_veil': dict(color=[.01, .01, .011], metal=0, rough=.7),
+                     'VS_RIM_ALUM': dict(color=[.74, .75, .77], metal=1, rough=.16), 'VS_RIM_CHROME': dict(color=[.84, .85, .87], metal=1, rough=.05), 'VS_RIM_PLASTIC': dict(color=[.02, .02, .021], metal=0, rough=.4), 'ext_tyres': dict(metal=0, rough=.88), 'ext_ap_caliper': dict(color=[.55, .008, .01], metal=.15, rough=.35, coat=1),
+                     'ext_ap_disc_front': dict(metal=.8, rough=.32), 'ext_ap_disc_rear': dict(metal=.8, rough=.32), 'ext_ap_disc_hub': dict(metal=.6, rough=.35), 'material': dict(color=[.6, .6, .61], metal=1, rough=.22), 'ext_metal': dict(color=[.1, .1, .11], metal=.7, rough=.4), 'ext_vs_nuts': dict(color=[.02, .02, .021], metal=.4, rough=.35),
+                     'headlight_L': dict(color=[.8, .82, .85], metal=.4, rough=.12, glow=[1.2, 1.25, 1.35]), 'headlight_R': dict(color=[.8, .82, .85], metal=.4, rough=.12, glow=[1.2, 1.25, 1.35]), 'ext_vs_headlights_chrome': dict(color=[.5, .5, .52], metal=1, rough=.12), 'tailight': dict(color=[.3, .004, .003], metal=0, rough=.25, glow=[0, 0, 0]),
+                     'ext_indicator_glass': dict(color=[.6, .13, .01], metal=0, rough=.2), 'ext_reflector': dict(color=[.3, .006, .005], metal=0, rough=.2), 'ext_reverse_lights': dict(color=[.7, .7, .72], metal=.4, rough=.15), 'int_belt': dict(color=[.02, .02, .021], metal=0, rough=.8), 'int_carpet_pattern': dict(color=[.012, .012, .013], metal=0, rough=.95),
+                     'int_speaker': dict(metal=0, rough=.85), 'int_indicators': dict(color=[.06, .06, .06], metal=0, rough=.5), 'int_dash_warning_symbols': dict(color=[.08, .08, .08], metal=0, rough=.5), 'int_storage_cover': dict(color=[.014, .014, .015], metal=0, rough=.6), 'INT_N2O_Paint': dict(color=[.004, .02, .42], metal=.3, rough=.3, coat=1), 'INT_N2O_Alu': dict(color=[.5, .5, .52], metal=1, rough=.32), 'WiperA': dict(color=[.012, .012, .013], metal=0, rough=.5), 'WiperB': dict(color=[.012, .012, .013], metal=0, rough=.5), 'Bezel': dict(color=[.012, .012, .013], metal=0, rough=.3)}),
 }[car]
+if car == 'rx7': CONF['skip'] = {346, 44, 136, 138, 250, 324, 28, 54, 72, 128, 328, 102, 314, 310, 152, 76, 58, 114, 120, 130, 268, 273, 298}
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
 short = lambda n: n.split('2021')[-1].split('2018')[-1].replace('_Wheel1A_3D_3DWheel1A_Material', 'Wheel')
 
@@ -109,6 +122,9 @@ G = defaultdict(list); raws = []  # (group, material) -> triangles
 for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
     n = label(o); up = o.parent.parent.name if o.parent and o.parent.parent else ''
     if n.startswith(CONF['drop']) or up.startswith('RIM_LR.001'): continue
+    if int(n[7:] or 0 if n.startswith('Object_') and n[7:].isdigit() else 0) in CONF.get('skip', ()):
+        if n == 'Object_298': radio = tris(o)[0]
+        continue
     if car == 'svj' and n.startswith(WHEEL) and (o.matrix_world @ mathutils.Vector(o.bound_box[0])).x < 0: continue  # the right side is a mirror image
     mat = short(o.data.materials[0].name); raws.append((n, mat[:-4] if car in ('trackhawk', 'gt2rs') and mat[-4:-3] == '.' else mat  # Blender numbers a repeated name
                  , *tris(o)))
@@ -158,6 +174,19 @@ for name, mat, *t in raws:
                 elif inside([.24, -.70, 1.09], [.53, -.66, 1.175]) and w.sum() <= 50: k[w] = 3  # the printed needles too
             add('steering', mat, t, k == 1); add('body', 'screen', t, k == 2); add('body', mat, t, k == 0)
         else: add('body', mat, t)
+    elif car == 'rx7':
+        n = int(name[7:]); e = 'F' if c[:, 1].mean() < 0 else 'R'; ok = np.linalg.norm(np.cross(t[0][:, 1] - t[0][:, 0], t[0][:, 2] - t[0][:, 0]), axis=1) > 1e-12
+        if n in range(10, 17) or n in range(46, 53) or n in range(174, 181) or n in range(236, 243):
+            if left.all(): add('wheel' + e, mat, t)
+        elif mat in ('ext_ap_caliper', 'ext_ap_logo'):
+            if left.all(): add('caliper' + e, mat, t)
+        elif n in (4, 6, 8, 22, 56, 82, 110, 160, 186): add('steering', mat, t)
+        elif mat == 'int_gauge_cluster': add('body', 'cluster', t)
+        elif n in (224, 266): add('body', 'WiperA', t)
+        elif n in (158, 194): add('body', 'WiperB', t)
+        elif n == 78: add('body', mat, t, left)  # the driver's window opens, so nothing is stuck on it
+        elif n == 244: add('body', mat, t, np.abs(c[:, 0]) > .3)
+        else: add('body', mat, t, ok)
     elif car == 'gt2rs':
         up = next(o for o in bpy.context.scene.objects if o.name == name).parent.name; e = 'F' if '.Ft.' in up else 'R'
         if 'wheel' in up:
@@ -188,6 +217,13 @@ if car == 'trackhawk':  # its dials are only moulded in, so lay a display over t
     z = lambda h: -.676 - .29 * (h - 1.1) + .009; a, b = 1.092, 1.198; q = np.array([[.243, z(a), a], [.553, z(a), a], [.553, z(b), b], [.243, z(b), b]]); add('body', 'cluster', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .96, .28], (2, 3, 1)), np.zeros((2, 3, 2))))
 if car == 'gt2rs':  # nor has it a picture on its screen
     y = lambda h: -.127 + .316 * (.757 - h) + .003; a, b = .690, .791; q = np.array([[-.083, y(a), a], [.083, y(a), a], [.083, y(b), b], [-.083, y(b), b]]) / .308; add('body', 'screen', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .953, .302], (2, 3, 1)), np.zeros((2, 3, 2))))
+if car == 'rx7':  # a touchscreen in the dash, tilted towards the driver like the radio it replaces
+    n = np.array([-.21, .94, .27]); n /= np.linalg.norm(n); r = np.cross([0, 0, 1.], n); r /= np.linalg.norm(r); u = np.cross(n, r); r = -r if r[0] < 0 else r; q = radio.reshape(-1, 3); a, b, f = q @ r, q @ u, (q @ n).max() - .001
+    a0, a1, b0, b1 = a.min() + .004, a.max() - .004, b.min() - .066, b.max() - .002; at = lambda x, y, z: x * r + y * u + z * n
+    def slab(g, a0, a1, b0, b1, lo, hi):
+        V = [at(x, y, z) for z in (lo, hi) for y in (b0, b1) for x in (a0, a1)]; Q = [(4, 5, 7, 6)] + ([] if g == 'screen' else [(0, 4, 6, 2), (5, 1, 3, 7), (6, 7, 3, 2), (0, 1, 5, 4)]); P = np.array([[V[i] for i in t] for k in Q for t in ((k[0], k[1], k[2]), (k[0], k[2], k[3]))]); N = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); N /= np.linalg.norm(N, axis=1)[:, None]
+        out = N @ n; mid = P.mean((0, 1)); flip = ((P.mean(1) - at((a0 + a1) / 2, (b0 + b1) / 2, (lo + hi) / 2)) * N).sum(1) < 0; P[flip] = P[flip][:, ::-1]; N[flip] *= -1; add('body', g, (P, np.repeat(N[:, None], 3, 1), np.zeros((len(P), 3, 2))))
+    slab('Bezel', a0, a1, b0, b1, f - .03, f); m = .006; slab('screen', a0 + m, a1 - m, b0 + m, b1 - m, f - .001, f + .0006); print('@ screen', a1 - a0 - 2 * m, b1 - b0 - 2 * m, (b1 - b0 - 2 * m) / (a1 - a0 - 2 * m) * 1024)
 if car == 'nismo': import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import nismo; CONF['roles'].update(nismo.ROLES); CONF['fix'].update(nismo.FIX); G.update(nismo.build(gltf, blob, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/models/gt2rs.bin')))
 CONF['roles'].update(cluster='cluster', screen='screen', lens='lens')
 
@@ -257,6 +293,7 @@ def material(name):
     r.update(color=[round(float(v), 4) for v in c[:3]], metal=round(float(metal), 3), rough=round(float(rough), 3))
     if name in PICS: r.update(map=image(PICS[name]), repeat=[1, 1])
     if role: r['role'] = role
+    if car == 'rx7' and not role and not any(k in name.lower() for k in ('chrome', 'mirror', 'rim_')): r['rough'] = max(r['rough'], .28 if name.startswith('ext') else .5)  # the file leaves most stickers and buttons mirror smooth
     r.update(CONF['fix'].get(name, {})); return r
 
 def split(P, N, U, most):

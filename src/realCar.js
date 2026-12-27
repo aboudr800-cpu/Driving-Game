@@ -60,7 +60,7 @@ function leather() {
 }
 
 // The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
-const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]] };
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]] };
 // A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
 function tucked(m, arch) {
   const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -125,15 +125,31 @@ export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([pa
 }));
 
 // Which materials wear the second colour, and the calipers'. `where` keeps it to some of a material that is used all over the car.
-const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'] };
-const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper' };
+const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'], rx7: ['paint'] };
+const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper', rx7: 'ext_ap_caliper' };
+// The hood and the roof of each car seen from above: how far out from the middle the panel reaches at each distance along the car, then how high it lies at least.
+const PANELS = {
+  m4: { hood: [[[-2.31, .33], [-2.13, .5], [-2, .68], [-1.9, .757], [-1.7, .782], [-1.35, .8], [-.72, .785]], .6] },
+  svj: { hood: [[[-2.3, .02], [-2.297, .1], [-2.23, .37], [-2.17, .545], [-2.03, .6], [-1.9, .655], [-1.7, .715], [-1.55, .765], [-1.37, .81], [-1.28, .81]], .45] },
+  trackhawk: { hood: [[[-2.215, .25], [-2.15, .5], [-2.05, .68], [-1.95, .79], [-1.85, .806], [-1.4, .845], [-1.15, .83], [-1.05, .77]], .9], roof: [[[-.38, .66], [-.2, .63], [0, .615], [.5, .6], [1.3, .58], [1.72, .56]], 1.4] },
+  mclaren: { hood: [[[-2.34, .02], [-2.336, .12], [-2.32, .21], [-2.28, .29], [-2.2, .36], [-2, .475], [-1.8, .58], [-1.65, .66], [-1.55, .69], [-1.45, .7], [-1.38, .68], [-1.28, .63]], .45], roof: [[[-.52, .57], [.265, .54]], 1.03] },
+  gt2rs: { hood: [[[-2.092, .1], [-2.07, .28], [-2, .4], [-1.9, .46], [-1.8, .5], [-1.5, .578], [-1.2, .652], [-1, .688], [-.7, .705]], .55], roof: [[[-.215, .555], [-.15, .54], [.895, .47]], 1.15] },
+  nismo: { hood: [[[-2.187, .3], [-2.1, .5], [-2.02, .66], [-1.95, .692], [-1.7, .717], [-1.5, .736], [-1.2, .738], [-1, .726], [-.77, .7]], .55], roof: [[[-.27, .5], [.92, .475]], 1.15] },
+  rx7: { hood: [[[-1.905, .03], [-1.89, .2], [-1.835, .4], [-1.6, .42], [-1.4, .468], [-1.2, .525], [-1, .598], [-.8, .66], [-.55, .73]], .42], roof: [[[-.06, .57], [.05, .585], [.2, .57], [.6, .56], [.8, .6], [.812, .5]], .98] },
+};
+// A shader line that turns those panels to carbon, whatever they are painted.
+function carbonOn(id, mods) {
+  const bits = ['hood', 'roof'].filter(k => mods[k] && PANELS[id]?.[k]).map(k => { const [line, low] = PANELS[id][k], n = x => x.toFixed(4); let out = '-1.';
+    for (let i = line.length - 1; i > 0; i--) { const [a, u] = line[i - 1], [b, w] = line[i]; out = `z < ${n(b)} ? mix(${n(u)}, ${n(w)}, (z - ${n(a)}) / ${n(b - a)}) : ${out}`; } return `{ float z = vAt.z, w = z < ${n(line[0][0])} ? -1. : ${out}; if (abs(vAt.x) < w && vAt.y > ${n(low)} && normalize(vFace).y > .2) { tone = vec4(vec3(.012), 1.); kind = 7; } }`; });
+  return [bits.join('\n'), bits.length ? id + !!mods.hood + !!mods.roof : ''];
+}
 // Lets the colour and finish be chosen while driving. `tint` colours the picture on the part, instead of covering it. The finish travels in the fourth number, with half added when a colour is chosen.
-const hued = (m, hue, where = 'true', tint = false) => finished(m, { hue }, `if (${where}) { kind = int(floor(hue.a + .01)); tone = vec4(hue.rgb${tint ? ' * diffuseColor.rgb' : ''}, step(.25, fract(hue.a))); }`, where + tint);
+const hued = (m, hue, where = 'true', tint = false, [carbon, key] = ['', '']) => finished(m, { hue }, `if (${where}) { kind = int(floor(hue.a + .01)); tone = vec4(hue.rgb${tint ? ' * diffuseColor.rgb' : ''}, step(.25, fract(hue.a))); }\n${carbon}`, where + tint + key);
 // The body, with painted stripes laid over it by where each spot is on the car.
-const striped = (m, body, stripe, band) => finished(m, { body, stripe, band }, `kind = int(body.a + .5); if (band.x > .5) { float x = abs(vAt.x), y = vAt.y, e = fwidth(x) + 1e-4, f = fwidth(y) + 1e-4, k;
+const striped = (m, body, stripe, band, [carbon, key]) => finished(m, { body, stripe, band }, `kind = int(body.a + .5); if (band.x > .5) { float x = abs(vAt.x), y = vAt.y, e = fwidth(x) + 1e-4, f = fwidth(y) + 1e-4, k;
       #define BAND(v, a, b, w) (smoothstep(a - w, a + w, v) * smoothstep(b + w, b - w, v))
       if (band.x < 1.5) k = BAND(x, .07, .29, e); else if (band.x < 2.5) k = max(smoothstep(.2 + e, .2 - e, x), BAND(x, .235, .26, e)); else k = max(BAND(y, .3, .4, f), BAND(y, .425, .44, f)) * step(.55, x) * smoothstep(.3, .4, abs(vFace.x));
-      tone = vec4(stripe.rgb, k); if (k > .5) kind = int(stripe.a + .5); }`, 'body');
+      tone = vec4(stripe.rgb, k); if (k > .5) kind = int(stripe.a + .5); }\n${carbon}`, 'body' + key);
 // The body's outline close to the ground, seen from above, for parts that have to follow it.
 function hem(m) {
   if (m.hem) return m.hem; const N = 24, half = 1.1, S = .05, nose = new Array(N * 2 + 1).fill(9), sill = new Array(121).fill(0); let low = 9, tip = 9, floor = 9;
@@ -197,8 +213,16 @@ export class RealCar {
     if (mods.wing && spec.id === 'gt2rs') { // a gurney flap along the back of its own wing
       const a = box(1.5, .035, .008, 0, 1.325, 2.262); a.rotation.x = -.25;
     }
+    if (mods.wing && spec.id === 'rx7') { // the same along the VeilSide wing
+      const a = box(1.44, .045, .008, 0, 1.068, 2.165); a.rotation.x = -.2;
+    }
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); // a trace of light off the seats and the sky behind
     this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
+    if (mods.roof && spec.id === 'm4') { // its roof is one sheet of glass: lay a carbon one over it
+      const src = m.parts.find(p => p.group === 'body' && m.mats[p.mat].role === 'glass').geo, a = src.attributes.position, at = src.index.array, keep = []; for (let i = 0; i < at.length; i += 3) { const [p, q, r] = [at[i], at[i + 1], at[i + 2]], z = (a.getZ(p) + a.getZ(q) + a.getZ(r)) / 3, x = Math.max(...[p, q, r].map(k => Math.abs(a.getX(k)))), y = Math.min(a.getY(p), a.getY(q), a.getY(r)); if (z > -.17 && z < 1.235 && x < .56 && y > 1.24) keep.push(p, q, r); }
+      const g = this.own(new T.BufferGeometry()); g.setIndex(keep); for (const k of ['position', 'normal', 'shade']) g.setAttribute(k, src.attributes[k]); const p = this.extra(new T.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const top = new T.Mesh(g, finished(shaded(p, false, this.roof, true), {}, 'kind = 7;', 'sheet')); top.position.y = .002; top.castShadow = top.receiveShadow = true; shell.add(top);
+    }
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
     // Underglow: a pool of coloured light on the road, strongest along the edges of the car.
@@ -239,12 +263,12 @@ export class RealCar {
 
   material(d, mods, spec) {
     const o = { color: new T.Color(...d.color), metalness: d.metal, roughness: Math.max(.05, d.rough) }; // colours are stored linear
-    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return striped(shaded(p, false, this.roof, true), this.hues.body, this.hues.stripe, this.hues.band); }
+    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return striped(shaded(p, false, this.roof, true), this.hues.body, this.hues.stripe, this.hues.band, carbonOn(spec.id, mods)); }
     if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }); this.screenTint = { value: 1 }; // the windscreen's share of the tint
       g.onBeforeCompile = s => { s.uniforms.roof = this.roof; s.uniforms.screenTint = this.screenTint; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vScreen;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvScreen = step(abs(normal.x), .75) * step(position.z, ${(spec.eye[2] - this.mid).toFixed(3)});`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vScreen; uniform float screenTint;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= mix(1., screenTint, clamp(vScreen, 0., 1.));'); rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass' + spec.id; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {
-      const c = this.canvas = document.createElement('canvas'); c.width = spec.id === 'nismo' ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390 }[spec.id] ?? 400;
+      const c = this.canvas = document.createElement('canvas'); c.width = spec.id === 'nismo' || spec.id === 'rx7' ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390, rx7: 648 }[spec.id] ?? 400;
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
       return this.dials = new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
@@ -262,12 +286,12 @@ export class RealCar {
     if (d.role === 'brake') { m.emissive.set(0xff1408); (this.brakes ??= []).push(m); }
     if (d.role === 'trim') (this.trims ??= []).push(m);
     shaded(m, d.grain, this.roof); const name = d.name;
-    if (d.role === 'rim') return hued(m, this.hues.rim, 'true', !!o.map && spec.id === 'nismo'); if (SECOND[spec.id]?.includes(name)) return hued(m, this.hues.second, WHERE[spec.id]); if (CALIPER[spec.id] === name) return hued(m, this.hues.caliper); return m;
+    if (d.role === 'rim') return hued(m, this.hues.rim, 'true', !!o.map && spec.id === 'nismo'); if (SECOND[spec.id]?.includes(name)) return hued(m, this.hues.second, WHERE[spec.id], false, carbonOn(spec.id, mods)); if (CALIPER[spec.id] === name) return hued(m, this.hues.caliper); return m;
   }
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654, nismo: 600 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654, nismo: 600, rx7: 709 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
@@ -300,7 +324,7 @@ export class RealCar {
   drawCluster(car, mph, gear) {
     const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
-    x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 400); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
+    x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 648); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); if (car.spec.id === 'rx7') return this.veilDials(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {
       const a = k => from + (to - from) * k;
       x.lineWidth = R * .09; x.strokeStyle = '#22262b'; x.beginPath(); x.arc(cx, cy, R, from, to); x.stroke();
@@ -351,6 +375,24 @@ export class RealCar {
     face(1229, 212, 159, 10, mph / 200, i => i * 20, 1, 4, .13); text('mph', 20, 1229, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(1184, 272, 90, 46); text(mph, 38, 1229, 297, '#ff9a3c');
     face(674, 285, 73, 2, .45, i => ['C', '', 'H'][i], .92, 2, .24); text('TEMP', 14, 674, 336, '#9aa0a6'); face(1448, 285, 73, 2, .8, i => ['E', '', 'F'][i], 1, 2, .24); text('FUEL', 14, 1448, 336, '#9aa0a6');
     face(79, 147, 76, 5, front, i => i * 10, 1, 2, .22); text('FRONT', 14, 79, 192, '#9aa0a6'); text('TORQUE', 14, 79, 208, '#9aa0a6'); face(272, 147, 76, 4, .15 + blow * .75, i => i * 5, 1, 5, .22); text('BOOST', 14, 272, 194, '#9aa0a6'); text('psi', 13, 272, 210, '#9aa0a6'); face(464, 147, 76, 4, .5, i => 100 + i * 50, .9, 2, .2); text('OIL °F', 14, 464, 196, '#9aa0a6');
+    this.tex.needsUpdate = true;
+  }
+
+  // The RX-7's white VeilSide dials: rev counter, speed to its right, and boost, water and fuel to its left.
+  veilDials(x, car, mph, gear, text) {
+    x.textAlign = 'center'; x.textBaseline = 'middle'; const { redline } = car.spec, gas = car.throttle ?? 0, INK = '#26282b', A = Math.PI * .75, B = Math.PI * 2.25;
+    const blow = this.boost = (this.boost ?? 0) + (Math.min(1, Math.max(0, (car.rpm - 2600) / 2200)) * gas - (this.boost ?? 0)) * .12;
+    const dial = (cx, cy, R, n, value, label, hot, fine, big, name) => {
+      const at = k => A + (B - A) * k, g = x.createRadialGradient(cx, cy, R * .1, cx, cy, R); g.addColorStop(0, '#e9e8e4'); g.addColorStop(.8, '#d2d1cd'); g.addColorStop(1, '#a5a4a1'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
+      if (hot < 1) { x.lineWidth = R * .13; x.strokeStyle = '#d0201c'; x.beginPath(); x.arc(cx, cy, R * .88, at(hot), B); x.stroke(); }
+      for (let i = 0; i <= n * fine; i++) { const t = at(i / n / fine), c = Math.cos(t), s = Math.sin(t), long = i % fine ? .88 : .82; x.lineWidth = Math.max(2, R * (i % fine ? .01 : .02)); x.strokeStyle = INK; x.beginPath(); x.moveTo(cx + c * R * long, cy + s * R * long); x.lineTo(cx + c * R * .94, cy + s * R * .94); x.stroke(); if (!(i % fine)) text(label(i / fine), R * big, cx + c * R * .65, cy + s * R * .65, INK, 'italic 700'); }
+      if (name) text(name, R * .17, cx, cy + R * .62, INK, 700); return () => {
+        const t = at(Math.max(0, Math.min(1, value))), c = Math.cos(t), s = Math.sin(t), w = R * .022; x.fillStyle = '#c8140f'; x.beginPath(); x.moveTo(cx - c * R * .2 - s * w, cy - s * R * .2 + c * w); x.lineTo(cx + c * R * .86, cy + s * R * .86); x.lineTo(cx - c * R * .2 + s * w, cy - s * R * .2 - c * w); x.fill(); x.fillStyle = '#17181a'; x.beginPath(); x.arc(cx, cy, R * .09, 0, 7); x.fill(); };
+    };
+    const lcd = (cx, cy, w, h, s, px) => { x.fillStyle = '#1c0505'; x.fillRect(cx - w / 2, cy - h / 2, w, h); text(s, px, cx, cy + 2, '#ff4a34', 700); };
+    const revs = dial(799, 280, 280, 10, car.rpm / 10000, i => i, redline / 10000, 5, .16, ''); text('x1000 r/min', 22, 799, 200, INK, 700); text('VeilSide', 32, 799, 370, INK, 'italic 700'); lcd(799, 452, 116, 92, gear, 80); revs();
+    const pace = dial(1311, 352, 227, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 4, .15, ''); text('mph', 24, 1311, 285, INK, 700); lcd(1311, 480, 150, 72, mph, 62); pace();
+    dial(371, 234, 103, 4, .1 + blow * .8, i => i * 5, 1, 5, .26, 'PSI')(); dial(378, 543, 103, 2, .46, i => ['C', '', 'H'][i], .9, 4, .28, 'WATER')(); dial(108, 407, 108, 2, .8, i => ['E', '', 'F'][i], 1, 4, .28, 'FUEL')();
     this.tex.needsUpdate = true;
   }
 

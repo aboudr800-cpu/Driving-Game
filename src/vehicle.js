@@ -52,7 +52,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
-    this.gear = 1; this.drifting = 0; this.shift = 0; this.donut = this.burnout = 0; this.revs = .3;
+    this.gear = 1; this.drifting = 0; this.held = 0; this.landing = this.aloft = 0; this.shift = 0; this.donut = this.burnout = 0; this.revs = .3;
   }
 
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
@@ -83,7 +83,7 @@ export class Vehicle {
     if (g < 0 && this.speed > 2 || !forced && this.gear < 0 && this.speed < -2) return;
     if (!forced && g > 0 && g < this.gear && this.wheelRpm(g) > this.spec.redline * 1.03) return; // protects the engine
     if (g > 0 && g < this.gear) this.blip = 1;
-    this.flare = g < 0 || this.gear < 0 ? 0 : Math.sign(this.gear - g); this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
+    this.flare = g < 0 || this.gear < 0 ? 0 : Math.sign(this.gear - g); this.rose = this.gear > 0 && g > this.gear; this.gear = g; this.shift = this.spec.shiftTime; this.sinceShift = 0;
   }
 
   axleOmega() {
@@ -147,13 +147,19 @@ export class Vehicle {
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
     const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), limit = clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + PEAK_LAT * mix(1.15, 1.5, real), 0, s.steerLock);
     const counter = this.assists ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift * (1 - donut) + this.beta * 1.15 * donut : 0; // in a donut the front wheels follow the slide, so they do not drag the car to a stop
-    const target = clamp(input.steer * limit * (1 - donut * Math.min(1, ab / .5)) + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
+    // Letting go of the wheel in a slide must not throw the car straight: with the gas on, the lock it was held at bleeds away over a moment instead of
+    // vanishing. Steering further in, or across to the other side, counts at once. How long it takes goes by the player's snap-back setting.
+    const { snap } = tune, asks = input.steer, hangs = this.assists && !donut && gas > .2 && ab > .12 ? Math.min(1, drift * 2) : 0;
+    this.held = hangs && asks * this.held >= 0 && Math.abs(asks) < Math.abs(this.held) ? Math.sign(this.held) * Math.max(Math.abs(asks), Math.abs(this.held) - dt * mix(12, .22 + 1.6 * snap ** 1.5, hangs)) : asks; const wheel = this.held;
+    const target = clamp(wheel * limit * (1 - donut * Math.min(1, ab / .5)) + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
     const rate = (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
 
     // Suspension.
     const k = s.mass * (2 * Math.PI * s.ride) ** 2 / 4 * tune.stiffness, damp = 2 * .42 * Math.sqrt(k * s.mass / 4);
     const down = s.downforce * v * v;
+    // Coming down from the air the dampers firm right up on the way back out, so the springs give the landing back slowly instead of throwing the car up again.
+    this.aloft = this.grounded === 0 ? (this.aloft ?? 0) + dt : 0; if (this.aloft > .08) this.landing = 1; else if (this.grounded > 1) this.landing = Math.max(0, (this.landing ?? 0) - dt / 1.1); const firm = Math.min(1, (this.landing ?? 0) * 2);
     let grounded = 0;
     for (const w of this.wheels) {
       _p.copy(this.pos).addScaledVector(this.right, w.x).addScaledVector(this.fwd, -w.z);
@@ -171,8 +177,8 @@ export class Vehicle {
       w.drop = clamp(w.comp - sag, -.12, .14);
       if (!w.grounded) continue;
       grounded++;
-      const bump = Math.max(0, w.comp - this.travel) * k * 5; // bump stop
-      w.load = Math.max(0, k * w.comp + bump + damp * clamp(cd, -4, 4) * (cd > 0 ? .8 : 1.1));
+      const bump = Math.max(0, w.comp - this.travel) * k * (cd < 0 ? 1.2 : 5); // bump stop: soft rubber, which swallows most of what it takes
+      w.load = Math.max(0, k * w.comp + bump + damp * clamp(cd, -4, 4) * (cd > 0 ? .8 + .5 * firm : 1.1 + 2.4 * firm));
       w.contact.copy(_p).addScaledVector(this.up, -height);
     }
     for (let i = 0; i < 4; i += 2) { // anti-roll bars
@@ -236,7 +242,7 @@ export class Vehicle {
           g++;
           // Cruising: skip gears too, as long as the engine is not left lugging.
           if (want < .4) while (g < top && ground * this.ratio(g) > upAt) g++;
-        } else if (this.pedalMoving === 0 && this.sinceShift > .25) {
+        } else if (this.pedalMoving === 0 && this.sinceShift > (this.rose && want > .8 && drift < .1 ? 1.2 : .25)) { // spinning wheels may have forced it up: not straight back down again
           while (g > 1 && ground * this.ratio(g - 1) < downTo) g--;
         }
       }
@@ -306,13 +312,13 @@ export class Vehicle {
       if (v > 3.4 + 1.4 * this.revs) this.force.addScaledVector(this.vel, -s.mass * 5 * donut * (1 - (3.4 + 1.4 * this.revs) / v)); // and keeps it from running wide
       if (v > .5) this.force.addScaledVector(_v.crossVectors(this.up, this.vel).normalize(), -this.donutTo * s.mass * (4 + 1.6 * this.revs) * donut * Math.min(1, v / 3)); // helps the path bend round with the car, so the circle stays tight without stopping it
     } else if (this.assists && grounded > 1 && v > 4) {
-      const want = clamp(-vF / s.wheelbase * Math.tan(input.steer * limit), -mu * G / v, mu * G / v);
+      const want = clamp(-vF / s.wheelbase * Math.tan(wheel * limit), -mu * G / v, mu * G / v);
       const over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0;
       let help = -over * (mix(3.2, 1.3, real) * (1 - drift) + mix(.7, .45, real) * drift);
       // How far the tail may come out goes by how far the wheel is turned: a little lock is a small slide, not a spin.
       // The limit opens at once but closes slowly, so easing off or crossing the wheel in the middle of a slide lets the car come
       // back by itself instead of being yanked straight. The player sets how hard it pulls and how fast it closes.
-      const { snap } = tune, asked = mix(.24 + .46 * Math.min(1, Math.abs(input.steer)), .5, clamp((v - 20) / 10, 0, 1));
+      const asked = mix(.24 + .46 * Math.min(1, Math.abs(wheel)), .5, clamp((v - 20) / 10, 0, 1));
       this.room = Math.max(asked, (this.room ?? asked) - dt * (.08 + .5 * snap * snap)); const past = Math.min(ab - this.room, .8);
       if (past > 0) help += (-Math.sign(this.beta) * past * mix(16, 11, real) * tune.drift - yawRate * 1.2 * Math.min(1, past / .12)) * mix(snap, Math.min(1, snap * 3), clamp(past / .3, 0, 1));
       this.torque.addScaledVector(this.up, help * this.inertia.y);

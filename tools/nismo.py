@@ -175,8 +175,20 @@ def build(gltf, blob, porsche):
         if 'wheel' in name:
             if c[:, 0].mean() > 0 or c[:, 2].mean() < 0: continue  # the left rear one serves all round: the front pair were drawn turned
             hub = np.array([0, (P[..., 1].min() + P[..., 1].max()) / 2, (P[..., 2].min() + P[..., 2].max()) / 2]); r = np.hypot(c[:, 1] - hub[1], c[:, 2] - hub[2]); T = pic(gltf['materials'][[m['name'] for m in gltf['materials']].index(name)]['pbrMetallicRoughness']['baseColorTexture']['index']); shade = T[((1 - u[:, 1]) * T.shape[0]).astype(int) % T.shape[0], (u[:, 0] * T.shape[1]).astype(int) % T.shape[1], :3].max(1)
-            tyre = r > .232; hole = ~tyre & (shade < 12) & (r > .06) & (r < .19); print('@ wheel', 'tyre', tyre.sum(), 'holes', hole.sum(), 'rim', (~tyre & ~hole).sum(), 'hub', hub)
-            for g, z in (('wheelR', 0), ('wheelF', -2.72)): add(g, 'Tyre', P[tyre] + [0, 0, z], N[tyre], U[tyre]); add(g, 'Rim', P[~tyre & ~hole] + [0, 0, z], N[~tyre & ~hole], U[~tyre & ~hole]); add(g, 'Disc', *smooth(lathe(hub + [-.755, 0, z], [-1, 0, 0], [(-.014, .10), (-.014, .163), (.014, .163), (.014, .085), (.05, .08), (.05, .001)], 48)))
+            tyre = np.hypot(P[..., 1] - hub[1], P[..., 2] - hub[2]).min(1) > .234  # whole rings at a time, or the edge of the rim comes out in teeth
+            hole = ~tyre & (shade < 12) & (r > .06) & (r < .19); print('@ wheel', 'tyre', tyre.sum(), 'holes', hole.sum(), 'rim', (~tyre & ~hole).sum(), 'hub', hub)
+            # The original turns only 24 sides: halve every edge twice, bending the outer ones round the hub, so tyre and rim come out round.
+            def rounder(p, n, u):
+                for _ in range(2):
+                    # The picture is laid on flat from the side, so it must be bent along with the metal: `flat` says how far it moves for a step across the wheel.
+                    e1, e2, u1, u2 = p[:, 1, 1:] - p[:, 0, 1:], p[:, 2, 1:] - p[:, 0, 1:], u[:, 1] - u[:, 0], u[:, 2] - u[:, 0]; det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]; faces = np.abs(det) > .35 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1); det = np.where(faces & (np.abs(det) > 1e-12), det, np.inf)
+                    flat = np.stack([(u1 * e2[:, 1:] - u2 * e1[:, 1:]) / det[:, None], (u2 * e1[:, :1] - u1 * e2[:, :1]) / det[:, None]], 1)
+                    def mid(x, y):
+                        q = (p[:, x] + p[:, y]) / 2; d = [p[:, k, 1:] - hub[1:] for k in (x, y)]; rr = [np.hypot(*e.T) for e in d]; m = q[:, 1:] - hub[1:]; k = (rr[0] > .19) & (rr[1] > .19); chord = q[:, 1:].copy(); q[k, 1:] = hub[1:] + m[k] * ((rr[0] + rr[1])[k] / 2 / np.hypot(*m[k].T))[:, None]; w = n[:, x] + n[:, y]; return q, w / np.maximum(np.linalg.norm(w, axis=-1, keepdims=True), 1e-9), (u[:, x] + u[:, y]) / 2 + np.einsum('ni,nij->nj', q[:, 1:] - chord, flat)
+                    A, B, C = [(p[:, k], n[:, k], u[:, k]) for k in range(3)]; D, E, F = mid(0, 1), mid(1, 2), mid(2, 0); p, n, u = [np.concatenate([np.stack([t[k] for t in tri], 1) for tri in ((A, D, F), (D, B, E), (F, E, C), (D, E, F))]) for k in range(3)]
+                return p, n, u
+            whole = {'Tyre': rounder(P[tyre], N[tyre], U[tyre]), 'Rim': rounder(P[~tyre & ~hole], N[~tyre & ~hole], U[~tyre & ~hole])}
+            for g, z in (('wheelR', 0), ('wheelF', -2.72)): [add(g, k, p + [0, 0, z], n, u) for k, (p, n, u) in whole.items()]; add(g, 'Disc', *smooth(lathe(hub + [-.755, 0, z], [-1, 0, 0], [(-.014, .10), (-.014, .163), (.014, .163), (.014, .085), (.05, .08), (.05, .001)], 48)))
             for g, z, a in (('caliperR', 0, -35), ('caliperF', -2.72, 35)): add(g, 'Calliper', *smooth(turned(block(hub + [-.755, 0, z + (.135 if z == 0 else -.135) * -1], [.085, .17, .055], .02), hub + [-.755, 0, z], x=a)))
             continue
         if 'hood' in name:

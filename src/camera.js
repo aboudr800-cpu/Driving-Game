@@ -66,6 +66,9 @@ export class CameraRig {
       const rise = room.pitch - pitch, near = room.length < this.far || rise > this.rise; this.far += (room.length - this.far) * ease(near ? 16 : 3.5); this.rise += (rise - this.rise) * ease(near ? 16 : 3.5); if (Math.abs(this.far - d) < .01) this.far = d;
       boom(target, a, pitch + this.rise, Math.min(d, this.far), body.position, world, cam.position);
       cam.position.y = Math.max(cam.position.y, world.sample(cam.position.x, cam.position.z).h + .4); cam.up.copy(Y); cam.lookAt(target);
+    } else if (input.back) { // looking back from the seat or the hood: straight out from the tail, not at the inside of the car
+      const s = car.spec; v.set(0, s.height * .72 - s.cgHeight - s.drop, s.wheelbase * (s.frontWeight - .5) + s.length / 2 + .3).applyQuaternion(body.quaternion); cam.position.copy(body.position).add(v);
+      cam.quaternion.copy(body.quaternion).multiply(q.setFromAxisAngle(Y, Math.PI - lx)).multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - .06));
     } else {
       const e = car.spec.eye;
       if (name === 'cockpit') v.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack); else if (car.spec.hood) v.fromArray(car.spec.hood); else v.set(0, car.spec.height * .86, -.75);
@@ -76,7 +79,7 @@ export class CameraRig {
         .multiply(q.setFromAxisAngle(v.set(1, 0, 0), -ly - (name === 'cockpit' ? GAZE : .03)));
     }
     // Leaning over to read the touchscreen; `panel` is its middle and the direction it faces, in the world.
-    this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit') this.lean = 0;
+    this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit' || input.back) this.lean = 0;
     if (this.lean > .002 && this.panel) { const { at, out, up, wide, high } = this.panel, k = this.lean, far = Math.max(wide * 1.02 / Math.min(cam.aspect, 2), high * .62) / Math.tan(cam.fov * Math.PI / 360) ; target.copy(at).addScaledVector(out, far); cam.up.copy(up); m.lookAt(target, at, up); cam.position.lerp(target, k); cam.quaternion.slerp(q.setFromRotationMatrix(m), k); cam.up.copy(Y); }
     const s = (this.shake * .05 + Math.max(0, speed - 45) * .00012) * set.shake;
     if (s) cam.position.add(v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(s));

@@ -15,6 +15,7 @@ They are for private, non-commercial use only.
 | Porsche 911 GT2 RS | [Porsche 911 GT2 RS With Angle Eyes](https://sketchfab.com/3d-models/porsche-911-gt2-rs-with-angle-eyes-41419345868e406eaec8a271e33de3c1) | COOL601 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Nismo 400R, body and wheels | [1997 Nissan Skyline GT-R Nismo 400R (R33)](https://sketchfab.com/3d-models/1997-nissan-skyline-gt-r-nismo-400r-r33-48f158eaf3514ea7ab63030e50b033a3) | DisneyCars | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Nismo 400R, cabin | Built by `tools/nismo.py`; its bucket seats are from the Porsche model above | this project, COOL601 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (seats) |
+| Mazda RX-7 VeilSide Fortune | [1997 VeilSide Fortune Mazda RX-7 FD Tokyo Drift](https://sketchfab.com/3d-models/1997-veilside-fortune-mazda-rx-7-fd-tokyo-drift-25c8f83edab0404db891436c537d7087) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sounds
 
@@ -28,6 +29,7 @@ recording are estimated from the nearest one.
 | Lamborghini SVJ, engine and pops | Two recordings from outside the car supplied by the project owner; same tool | the player's own upload | not stated |
 | Porsche 911 GT2 RS, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
+| Mazda RX-7, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, turbo and blow-off | [RB26 turbo flutter stututu](https://www.myinstants.com/en/instant/rb26-turbo-flutter-stututu-33089/), chosen by the player; cut up by `tools/build_flutter.py` and `tools/build_spool.py` | not stated | not stated |
 | Exhaust pops, Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | City in the car park | [Ambience City Quiet Night Air Tone](https://freesound.org/s/427841/) | leonelmail | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
