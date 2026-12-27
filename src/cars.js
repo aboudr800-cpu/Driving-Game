@@ -88,6 +88,8 @@ export const CARS = [
     shiftTime: .2, frontDrive: 0, diffLock: 480, dragArea: .74, downforce: 1.1,
     grip: 1.22, rearGrip: 1.04, ride: 1.95, brake: 1.3, steerLock: .64,
     eye: [.362, .898, .352], hood: [0, .92, -.6], tuning: [1, 1.35, 1.85, 2.5],
+    // The drift tune: a four-rotor with one big turbo, and a car set up to live sideways.
+    swap: { name: 'Drift tune, 1,850 hp', drift: true, torque: 1690, curve: [[1000, .3], [2500, .55], [3500, .8], [4500, .95], [5500, 1], [7000, 1], [8000, .96], [9000, .87], [9800, .74]], redline: 9500 },
     paints: [0xe75900, 0x15161a, 0xe8e8e4, 0xb80f16, 0x24306e, 0xf0c000],
     sound: { bright: 1.1, whistle: .5, gain: .9 }, livery: true, // known for its first colour, so it starts in that one
   },
@@ -166,7 +168,10 @@ export function fit(base, mods) {
   if (mods.splitter) { s.downforce += .22; s.dragArea += .012; }
   if (mods.skirts) { s.downforce += .12; s.dragArea += .006; }
   if (mods.hood) s.mass -= 8; if (mods.roof && !NO_ROOF.includes(base.id)) { s.mass -= 6; s.cgHeight -= .004; }
-  if (step) { const watts = horsepower(s) * 745.7, v = Math.cbrt(watts * .94 / (.6 * s.dragArea)), longer = Math.min(1, s.redline * .97 * Math.PI / 30 * s.wheelRadius / (v * s.gears.at(-1) * s.final)), n = s.gears.length - 1; s.gears = s.gears.map((g, i) => g * longer ** (i / n)); }
+  // A drift car wants the opposite of a race car: wide sticky tyres to carry speed through the slide, much more steering lock, both rear wheels
+  // turning together, and short gears so the engine stays on boost all through a long corner. `slide` is how much further the tail may hang out.
+  if (big?.drift) Object.assign(s, { bite: .04, grip: s.grip * 1.03, rearGrip: s.rearGrip * 1.21, steerLock: .98, diffLock: 1400, slide: .22, mass: s.mass - 40, wheelInertia: s.wheelInertia * .9, cgHeight: s.cgHeight - .02, shiftTime: .09 });
+  if (step) { const watts = horsepower(s) * 745.7, v = Math.min(big?.drift ? 92 : 999, Math.cbrt(watts * .94 / (.6 * s.dragArea))), longer = Math.min(1, s.redline * .97 * Math.PI / 30 * s.wheelRadius / (v * s.gears.at(-1) * s.final)), n = s.gears.length - 1; s.gears = s.gears.map((g, i) => g * longer ** (i / n)); }
   return s;
 }
 

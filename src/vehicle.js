@@ -338,7 +338,7 @@ export class Vehicle {
       // How far the tail may come out goes by how far the wheel is turned: a little lock is a small slide, not a spin.
       // The limit opens at once but closes slowly, so easing off or crossing the wheel in the middle of a slide lets the car come
       // back by itself instead of being yanked straight. The player sets how hard it pulls and how fast it closes.
-      const asked = mix(.24 + .46 * Math.min(1, Math.abs(wheel)), .5, clamp((v - 20) / 10, 0, 1));
+      const asked = mix(.24 + .46 * Math.min(1, Math.abs(wheel)), .5, clamp((v - 20) / 10, 0, 1)) + (s.slide ?? 0) * Math.min(1, .35 + Math.abs(wheel));
       this.room = Math.max(asked, (this.room ?? asked) - dt * (.08 + .5 * snap * snap)); const past = Math.min(ab - this.room, .8);
       if (past > 0) help += (-Math.sign(this.beta) * past * mix(16, 11, real) * tune.drift - yawRate * 1.2 * Math.min(1, past / .12)) * mix(snap, Math.min(1, snap * 3), clamp(past / .3, 0, 1)) * aid;
       this.torque.addScaledVector(this.up, help * this.inertia.y);

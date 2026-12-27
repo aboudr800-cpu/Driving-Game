@@ -135,8 +135,9 @@ test('the 400R spools up with the revs, blows off once per lift or shift on boos
 });
 
 test('every engine tune is clearly quicker and faster than the one before, and the M4 has one past 2,000 horsepower', async () => {
-  const { enginesOf, horsepower } = await import('../src/cars.js'); assert.ok(horsepower(mod(CARS.find(c => c.id === 'm4'), { ...STOCK, engine: 4 })) > 2000); assert.ok(!CARS.some(c => c.id !== 'm4' && c.swap));
-  for (const base of CARS) { let t = 99, top = 0; for (const engine of enginesOf(base).keys()) { const c = new Vehicle(mod(base, { ...STOCK, engine }), park); c.launch({ x: 0, z: 0, yaw: 0 }, 27); let s = 0, at = 0; for (; s < 40; s += STEP) { c.step({ ...go, throttle: 1 }); if (!at && c.speed > 62) at = s; } assert.ok(at && at < t * .93, `${base.id} ${engine}: 60 to 140 mph in ${at}, was ${t}`); assert.ok(c.speed > top * 1.03, `${base.id} ${engine} tops at ${c.speed * 2.237}`); t = at; top = c.speed; } }
+  const { enginesOf, horsepower } = await import('../src/cars.js'); assert.ok(horsepower(mod(CARS.find(c => c.id === 'm4'), { ...STOCK, engine: 4 })) > 2000); assert.ok(!CARS.some(c => !['m4', 'rx7'].includes(c.id) && c.swap));
+  for (const base of CARS) { let t = 99, top = 0; for (const engine of enginesOf(base).keys()) { if (engine > 3 && base.swap.drift) continue; // built to slide, not for top speed
+    const c = new Vehicle(mod(base, { ...STOCK, engine }), park); c.launch({ x: 0, z: 0, yaw: 0 }, 27); let s = 0, at = 0; for (; s < 40; s += STEP) { c.step({ ...go, throttle: 1 }); if (!at && c.speed > 62) at = s; } assert.ok(at && at < t * .93, `${base.id} ${engine}: 60 to 140 mph in ${at}, was ${t}`); assert.ok(c.speed > top * 1.03, `${base.id} ${engine} tops at ${c.speed * 2.237}`); t = at; top = c.speed; } }
 });
 
 test('the middle barrier opens about every three miles, wide enough to cross, with ends that stop a car', () => {
@@ -203,4 +204,16 @@ test('a car on its side, its roof or its nose gets back on its wheels by itself,
 });
 test('hard cornering, drifts and jumps never set off the roll back', () => {
   for (const { id } of CARS) { const c = new Vehicle(fit(id, FULL), park); c.launch({ x: 0, z: 0, yaw: 0 }, 35); for (let i = 0; i < 6 / STEP; i++) { const t = i * STEP; if (i === Math.round(3 / STEP)) c.pos.y += 1.5; c.step({ steer: Math.sin(t * 3) > 0 ? 1 : -1, throttle: 1, brake: 0, handbrake: t > 1 && t < 1.6 }); assert.ok(!c.righting, `${id} at ${t}`); } }
+});
+
+test('the RX-7 has a drift tune past 1,800 horsepower that holds a longer, wider slide than its race tune, and never spins', async () => {
+  const { horsepower } = await import('../src/cars.js'), base = CARS.find(c => c.id === 'rx7'), hp = horsepower(mod(base, { ...STOCK, engine: 4 })); assert.ok(hp > 1800 && hp < 1950, `${hp}`); assert.match(enginesOf(base)[4], /Drift/);
+  const slide = (engine, v, steer, gas) => { const c = new Vehicle(mod(base, { ...STOCK, engine }), park); c.launch({ x: 0, z: 0, yaw: 0 }, v); let sum = 0, n = 0, top = 0, low = 999; for (let t = 0; t < 8; t += STEP) { const start = t < .6; c.step({ ...go, steer: start ? 1 : steer, throttle: start ? .3 : gas, handbrake: start && t > .1 }); const a = Math.abs(c.beta) * 57.3; if (t > 2) { sum += a; n++; low = Math.min(low, a); } top = Math.max(top, a); } return { mean: sum / n, top, low }; };
+  let drift = 0, race = 0; for (const v of [18, 30, 42]) for (const [steer, gas] of [[.25, 1], [.6, .5], [.6, 1], [1, 1]]) { const d = slide(4, v, steer, gas); assert.ok(d.top < 85 && d.low > 12, `${v} ${steer} ${gas}: ${JSON.stringify(d)}`); drift += d.mean; race += slide(3, v, steer, gas).mean; } assert.ok(drift > race * 1.1, `${drift} against ${race}`);
+  const c = new Vehicle(mod(base, { ...STOCK, engine: 4 }), park); c.launch({ x: 0, z: 0, yaw: 0 }, 5); for (let i = 0; i < 6 / STEP; i++) c.step({ ...go, throttle: 1 }); assert.ok(Math.abs(c.beta) < .03 && c.speed > 40, 'and it still goes straight when asked');
+});
+
+test('trees beyond the cabin are drawn from the seat, whatever distance the camera was last set to', async () => {
+  const T = await import('three'), { inView } = await import('../src/inView.js'), cam = new T.PerspectiveCamera(70, 1.6, .04, 20); cam.updateMatrixWorld(); const see = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), ball = (x, z) => new T.Sphere(new T.Vector3(x, 0, z), 5);
+  assert.equal(see.intersectsSphere(ball(0, -30)), false); for (const z of [-10, -26, -36, -46]) assert.ok(inView(see, ball(0, z))); assert.ok(!inView(see, ball(0, 20)) && !inView(see, ball(80, -30)));
 });
