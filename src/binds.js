@@ -2,7 +2,7 @@
 // with buttons numbered as in the browser's standard gamepad layout.
 export const GROUPS = [
   ['Driving', [['throttle', 'Accelerate'], ['brake', 'Brake, reverse'], ['left', 'Steer left'], ['right', 'Steer right'], ['handbrake', 'Handbrake'], ['up', 'Shift up'], ['down', 'Shift down'], ['gearbox', 'Automatic or manual']]],
-  ['View', [['camera', 'Change view'], ['back', 'Look back'], ['glance', 'Look at the dash screen']]],
+  ['View', [['camera', 'Change view'], ['back', 'Look back'], ['glance', 'Look at the dash screen'], ['map', 'Map'], ['minimap', 'Mini map on or off']]],
   ['Car', [['reset', 'Back to road'], ['home', 'Back to the start'], ['car', 'Next car'], ['wipers', 'Wipers'], ['window', 'Driver’s window']]],
   ['Sound', [['music', 'Play or pause music'], ['track', 'Next song'], ['trackBack', 'Previous song'], ['mute', 'Mute']]],
   ['With friends', [['radio', 'Talk on the radio (hold)'], ['near', 'Talk to cars nearby (hold)']]],
@@ -10,16 +10,20 @@ export const GROUPS = [
 ];
 export const NAMES = Object.fromEntries(GROUPS.flatMap(g => g[1]));
 // These need the button held on a controller, so a tap of the same button can do something else.
-export const HOLDS = { home: .6, window: .35 };
+export const HOLDS = { home: .6, window: .35, map: .35, minimap: .35 };
 // These last as long as the key is down, and do nothing at the moment it is pressed.
 export const STEADY = new Set(['throttle', 'brake', 'left', 'right', 'handbrake', 'back', 'radio', 'near']);
 const channels = Object.fromEntries([1, 2, 3, 4, 5].map(n => ['channel' + n, ['Digit' + n]]));
-const keys = { throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'], up: ['KeyE'], down: ['KeyQ'], gearbox: ['KeyT'], camera: ['KeyC'], back: ['KeyB'], glance: ['KeyV'], reset: ['KeyR'], home: ['KeyH', 'Home'], car: ['KeyN'], wipers: ['KeyI'], window: ['KeyO'], music: ['KeyK'], track: ['KeyL'], trackBack: ['KeyJ'], mute: ['KeyM'], radio: ['KeyF'], near: ['KeyX'], menu: ['KeyP'], ...channels };
+const keys = { throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'], up: ['KeyE'], down: ['KeyQ'], gearbox: ['KeyT'], camera: ['KeyC'], back: ['KeyB'], glance: ['KeyV'], reset: ['KeyR'], home: ['KeyH', 'Home'], car: ['KeyN'], wipers: ['KeyI'], window: ['KeyO'], music: ['KeyK'], track: ['KeyL'], trackBack: ['KeyJ'], mute: ['KeyM'], radio: ['KeyF'], near: ['KeyX'], map: ['KeyG'], minimap: ['KeyZ'], menu: ['KeyP'], ...channels };
 export const PRESETS = {
-  standard: { name: 'Default', keys, pad: { throttle: [7], brake: [6], handbrake: [5], up: [0], down: [2], gearbox: [12], camera: [3], back: [1], glance: [11], reset: [8], home: [8], car: [15], window: [13], music: [13], track: [14], radio: [4], near: [10], menu: [9] } },
-  forza: { name: 'Forza Horizon', keys: { ...keys, camera: ['Tab'], home: ['Home'] }, pad: { throttle: [7], brake: [6], handbrake: [0], up: [1], down: [2], gearbox: [12], camera: [5], back: [11], reset: [3], home: [8], car: [15], window: [13], music: [13], track: [14], radio: [4], near: [10], menu: [9] } },
+  standard: { name: 'Default', keys, pad: { throttle: [7], brake: [6], handbrake: [5], up: [0], down: [2], gearbox: [12], camera: [3], back: [1], glance: [11], reset: [8], home: [8], car: [15], window: [13], music: [13], track: [14], radio: [4], near: [10], map: [12], minimap: [15], menu: [9] } },
+  forza: { name: 'Forza Horizon', keys: { ...keys, camera: ['Tab'], home: ['Home'] }, pad: { throttle: [7], brake: [6], handbrake: [0], up: [1], down: [2], gearbox: [12], camera: [5], back: [11], reset: [3], home: [8], car: [15], window: [13], music: [13], track: [14], radio: [4], near: [10], map: [12], minimap: [15], menu: [9] } },
 };
-export const layout = b => b?.preset === 'custom' && b.keys && b.pad ? b : PRESETS[b?.preset] ?? PRESETS.standard;
+export const layout = b => b?.preset === 'custom' && b.keys && b.pad ? whole(b) : PRESETS[b?.preset] ?? PRESETS.standard;
+// A player's own layout from before an action existed gets that action's usual key, unless they gave that key another job.
+function whole(b) {
+  const o = { ...b }; for (const kind of ['keys', 'pad']) { const map = o[kind] = { ...b[kind] }; for (const [a, codes] of Object.entries(PRESETS.standard[kind])) if (!map[a]) map[a] = codes.filter(c => !Object.entries(map).some(([q, l]) => (kind === 'keys' || !!HOLDS[q] === !!HOLDS[a]) && l?.includes(c))); } return o;
+}
 const copy = l => Object.fromEntries(['keys', 'pad'].map(k => [k, Object.fromEntries(Object.entries(l[k]).map(([a, v]) => [a, [...v]]))]));
 // Puts a key or button on an action, taking it off whatever had it. The result is the player's own layout.
 export function rebind(binds, kind, action, code) {

@@ -58,7 +58,7 @@ export function buildCity(scene, world, highway, kit, env) {
     const tall = centre(x, z), r = rnd(), y = world.terrain(x, z) - 1.5, base = tall > .25 && r < .18 + tall * .5 ? 45 + tall * (60 + 110 * rnd() ** 2) : r < .75 ? 9 + rnd() * 18 + tall * 22 : 6 + rnd() * 7;
     const layer = base > 60 ? [0, 4, 5, 6, 7, 0][Math.floor(rnd() * 6)] : base > 22 ? [1, 2, 3, 6, 4, 0][Math.floor(rnd() * 6)] : 1 + Math.floor(rnd() * 3), h = Math.round(base / STOREY) * STOREY;
     const w = base > 60 ? 24 + rnd() * 14 : 14 + rnd() * 20, d = base > 60 ? 24 + rnd() * 14 : 14 + rnd() * 20, tint = .72 + rnd() * .5, hue = rnd(), warm = [tint * (1 + (hue - .5) * .14), tint, tint * (1 - (hue - .5) * .16)];
-    put(x, z, w, h + 1.5, d, y, 0, layer, warm);
+    put(x, z, w, h + 1.5, d, y, 0, layer, warm); world.build?.(x, z, w / 2, d / 2);
     if (base > 105) for (const s of [-1, 1]) beacons.push({ x: x + s * w * .46, y: y + h + 3, z: z - s * d * .46 });
     dress(x, z, w, h + 1.5, d, y, layer, warm, base, tall, Math.min(road, distance(x, z)));
     // Signs on the walls that face the expressway, above the height of its barriers.

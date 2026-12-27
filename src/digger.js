@@ -1,6 +1,6 @@
 // Runs beside the game, on a processor core of its own: shapes the canyon's land piece by piece, says what grows where, and works out how far
 // the mountains' shadows reach. The game never waits for it.
-import { Canyon } from './canyon.js';
+import { Canyon, LID } from './canyon.js';
 import { noise, smooth } from './world.js';
 
 const N = 64; let world, high, cut; // squares along each side of a piece of land; heights 4 m apart, with the roads cut into them
@@ -18,21 +18,31 @@ function piece({ x0, z0, size }) {
   const s = size / N, n = N + 3, H = new Float32Array(n * n), cx = x0 + size / 2, cz = z0 + size / 2, far = size > 1024; let lo = 1e9, hi = -1e9;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s; let h = far ? world.raw(x, z) : world.terrain(x, z);
-    { const q = world.road(x, z, at), a = Math.abs(q.lat); if (a < 40 && world.kind[q.i] === 0 && q.past < s) { const off = a - world.half[q.i]; if (off < Math.max(2, s * .9)) h = Math.min(h, q.y + Math.max(-8, Math.min(8, q.lat)) * q.bank - .1 - .16 * Math.max(0, s - 1)); } else if (a < 40 && world.kind[q.i] === 2) h = Math.min(h, q.y - 3); }
+    { const q = world.road(x, z, at), a = Math.abs(q.lat); if (a < 40 && world.kind[q.i] !== 2 && !world.bored(q) && q.past < s) { const off = a - world.half[q.i]; if (off < Math.max(2, s * .9)) h = Math.min(h, q.y + Math.max(-8, Math.min(8, q.lat)) * q.bank - .1 - .16 * Math.max(0, s - 1)); } else if (a < 40 && world.kind[q.i] === 2) h = Math.min(h, q.y - 3); }
     if (s > 1) for (const p of world.pads) if (world.yard(p, x, z) < s) h = Math.min(h, p.y - .1 - .16 * (s - 1));
     H[j * n + i] = h;
   }
-  const V = (N + 1) ** 2, pos = new Float32Array((V + 4 * (N + 1)) * 3), nor = new Int8Array((V + 4 * (N + 1)) * 4);
+  const V = (N + 1) ** 2, rim = V + 4 * (N + 1); let pos = new Float32Array(rim * 3), nor = new Int8Array(rim * 4);
   for (let j = 0, k = 0; j <= N; j++) for (let i = 0; i <= N; i++, k++) {
     const c = (j + 1) * n + i + 1, y = H[c], nx = (H[c - 1] - H[c + 1]) / (2 * s), nz = (H[c - n] - H[c + n]) / (2 * s), l = 127 / Math.hypot(nx, 1, nz); if (y < lo) lo = y; if (y > hi) hi = y;
     pos[k * 3] = i * s - size / 2; pos[k * 3 + 1] = y; pos[k * 3 + 2] = j * s - size / 2; nor[k * 4] = nx * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = nz * l;
   }
+  const mouths = s <= 16 ? world.mouths.filter(m => Math.abs(m.x - cx) < size / 2 + 24 && Math.abs(m.z - cz) < size / 2 + 24) : [];
+  const open = (x, z) => { const q = world.road(x, z, at), a = Math.abs(q.lat); return a < 9 + s && world.bored(q) || mouths.some(m => Math.abs((x - m.x) * m.dx + (z - m.z) * m.dz) < s + 2 && Math.abs((x - m.x) * m.dz - (z - m.z) * m.dx) < 14 + s); }; // no skirt may hang into a tunnel
   // A skirt hangs from the rim, so no gap shows where a fine piece meets a coarse one.
-  for (let e = 0, k = V; e < 4; e++) for (let i = 0; i <= N; i++, k++) { const o = e === 0 ? i : e === 1 ? N * (N + 1) + i : e === 2 ? i * (N + 1) : i * (N + 1) + N; pos[k * 3] = pos[o * 3]; pos[k * 3 + 1] = pos[o * 3 + 1] - 1.2 * s - 1; pos[k * 3 + 2] = pos[o * 3 + 2]; nor.copyWithin(k * 4, o * 4, o * 4 + 4); }
-  // Leave the tunnels' mouths open.
-  const holes = []; if (s <= 16) for (const m of world.mouths) { if (Math.abs(m.x - cx) > size / 2 + 24 || Math.abs(m.z - cz) > size / 2 + 24) continue;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 0, b = 0, near = 1e9, up = false; for (let k = 0; k < 4; k++) { const x = x0 + (i + (k & 1)) * s - m.x, z = z0 + (j + (k >> 1)) * s - m.z, on = x * m.dx + z * m.dz; near = Math.min(near, Math.abs(z * m.dx - x * m.dz)); if (on > 0) a++; else b++; if (H[(j + 1 + (k >> 1)) * n + i + 1 + (k & 1)] > m.y + 1) up = true; } if (near < 8.4 && a && b && up) holes.push(j * N + i); } }
-  return [{ pos, nor, lo, hi, holes }, [pos.buffer, nor.buffer]];
+  for (let e = 0, k = V; e < 4; e++) for (let i = 0; i <= N; i++, k++) { const o = e === 0 ? i : e === 1 ? N * (N + 1) + i : e === 2 ? i * (N + 1) : i * (N + 1) + N; pos[k * 3] = pos[o * 3]; pos[k * 3 + 1] = pos[o * 3 + 1] - (open(pos[o * 3] + cx, pos[o * 3 + 2] + cz) ? 0 : 1.2 * s + 1); pos[k * 3 + 2] = pos[o * 3 + 2]; nor.copyWithin(k * 4, o * 4, o * 4 + 4); }
+  // At a tunnel's mouth the land is cut along the stone front: the ground in front runs up to it, the hill starts behind its coping, and the opening is left free.
+  const holes = [], P = [], M = [], more = [], edge = 13.1;
+  for (const m of mouths) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const c = [0, 1, 2, 3].map(k => { const x = x0 + (i + (k & 1)) * s, z = z0 + (j + (k >> 1)) * s, ex = x - m.x, ez = z - m.z; return { x, z, y: H[(j + 1 + (k >> 1)) * n + i + 1 + (k & 1)], on: ex * m.dx + ez * m.dz, by: ez * m.dx - ex * m.dz }; });
+    if (c.every(p => p.on > 0) || c.every(p => p.on <= 0) || Math.min(...c.map(p => p.by)) > edge || Math.max(...c.map(p => p.by)) < -edge || !c.some(p => p.y > m.y + 1 || p.on > 0) || Math.abs(c[0].on) > 3 * s + 1) continue; holes.push(j * N + i);
+    const add = list => { const b = rim + P.length / 3, [p, q, r] = list, ux = q.x - p.x, uy = q.y - p.y, uz = q.z - p.z, vx = r.x - p.x, vy = r.y - p.y, vz = r.z - p.z; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = 127 / (Math.hypot(nx, ny, nz) || 1) * (ny < 0 ? -1 : 1); for (const o of list) { P.push(o.x - cx, o.y, o.z - cz); M.push(nx * l, ny * l, nz * l, 0); } more.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); };
+    const to = (p, y) => ({ x: p.x - m.dx * p.on, z: p.z - m.dz * p.on, y }), foot = p => { const x = p.x - m.dx * (p.on + .3), z = p.z - m.dz * (p.on + .3); return Math.abs(p.by) < 8.4 ? Math.min(m.y - .12, p.on > 0 ? 1e9 : p.y) : world.terrain(x, z); };
+    add(c.map(p => p.on > 0 ? to(p, foot(p)) : p)); add(c.map(p => p.on > 0 ? p : to(p, m.y + LID)));
+    const side = c.map(p => p.by); if (Math.min(...side) > 8 || Math.max(...side) < -8) { const l = c.reduce((a, p) => p.by < a.by ? p : a), r = c.reduce((a, p) => p.by > a.by ? p : a), w = [to(l, foot(l)), to(r, foot(r)), to(l, m.y + LID), to(r, m.y + LID)]; add(w); add([w[1], w[0], w[3], w[2]]); }
+  }
+  if (P.length) { const a = new Float32Array(pos.length + P.length), b = new Int8Array(nor.length + M.length); a.set(pos); a.set(P, pos.length); b.set(nor); b.set(M, nor.length); pos = a; nor = b; }
+  return [{ pos, nor, lo, hi, holes, more }, [pos.buffer, nor.buffer]];
 }
 
 // What stands in one square of ground, 64 m a side when fine and 256 m when not: [kind, x, y, z, turn, size] each.
@@ -41,19 +51,20 @@ function grove({ x0, z0, size, fine }) {
   const rnd = random(Math.imul(x0 | 0, 73856093) ^ Math.imul(z0 | 0, 19349663) ^ (fine ? 5 : 0)), out = [], c = {};
   const spot = (count, take) => { for (let k = 0; k < count; k++) { const x = x0 + rnd() * size, z = z0 + rnd() * size, q = world.road(x, z, at), a = Math.abs(q.lat), kind = a < Infinity ? world.kind[q.i] : 0, clear = kind === 1 ? 99 : a - (a < Infinity ? world.half[q.i] : 0); if (kind === 2 && a < 9 || world.yard(world.pads[0], x, z) < 1.5 || world.yard(world.pads[1], x, z) < 1.5) continue; if (world.mouths.some(m => Math.hypot(m.x - x, m.z - z) < 17)) continue; take(x, z, clear, q); } };
   const slope = (x, z, h) => Math.max(Math.abs(world.terrain(x + 1.5, z) - h), Math.abs(world.terrain(x, z + 1.5) - h)) / 1.5;
+  const crest = (x, z, h) => Math.max(h - (world.terrain(x + 12, z) + world.terrain(x - 12, z)) / 2, h - (world.terrain(x, z + 12) + world.terrain(x, z - 12)) / 2); // sharp ridges are drawn a little lower from far off, which would leave a tree in the air
   if (!fine) spot(2600, (x, z, clear) => { // trees and the bigger bushes: 0 fir, 1 the other fir, 2 young, 3 round, 4 bush
     if (clear < 4.5) return; const town = world.urban(x, z); world.cover(x, z, c); const r = rnd();
     if (town > .3) { const gap = (v, w) => Math.abs(((v % w) + w * 1.5) % w - w / 2), sx = gap(x + 17.5, 230), sz = gap(z - 3142.5, 184), m = Math.min(sx, sz); if (!(m > 8.2 && m < 9.9 && Math.max(sx, sz) > 13) || rnd() > .8) return; const h = world.terrain(x, z); out.push(3, x, h - .15, z, rnd() * 6.3, 1.6 + rnd() * .9); return; }
-    const tree = r < c.wood * .42, bush = !tree && rnd() < .06 + c.bush * .74 * (c.wood > .5 ? .5 : 1); if (!tree && !bush) return; const h = world.terrain(x, z); if (h < 2.5) return; const sl = slope(x, z, h); if (sl > (tree ? 1.05 : 1.5)) return; if (tree && clear < 7) return;
+    const tree = r < c.wood * .42, bush = !tree && rnd() < .06 + c.bush * .74 * (c.wood > .5 ? .5 : 1); if (!tree && !bush) return; const h = world.terrain(x, z); if (h < 2.5) return; const sl = slope(x, z, h); if (sl > (tree ? 1.05 : 1.5)) return; if (tree && (clear < 7 || crest(x, z, h) > 1.2)) return;
     if (tree) { const p = rnd(), k = h < 60 && p < .5 ? 3 : p < .4 ? 0 : p < .68 ? 1 : p < .9 ? 2 : 3; out.push(k, x, h - .3, z, rnd() * 6.3, k === 2 ? .7 + rnd() * .9 : k === 3 ? 1.2 + rnd() * 1.2 : .7 + rnd() * .65); }
     else out.push(4, x, h - .2, z, rnd() * 6.3, 1.1 + rnd() ** 2 * 2.4);
   });
-  else spot(420, (x, z, clear) => { // small things, seen from close by: 0-5 shrubs, 6-8 grass, 9-11 stones, 12 dead trunks
+  else spot(560, (x, z, clear) => { // small things, seen from close by: 0-5 shrubs, 6-8 grass, 9-11 stones, 12 dead trunks
     if (clear < 2.6) return; if (world.urban(x, z) > .3) return; const h = world.terrain(x, z); if (h < 1.2) return; world.cover(x, z, c); const sl = slope(x, z, h), r = rnd();
     if (sl > .6 && sl < 1.7 && r < .1 || r < .035 || sl < .7 && clear > 2.8 && clear < 9 && r < .09) { const big = rnd() ** 4, k = 9 + Math.floor(rnd() * 3); out.push(k, x, h - .12 - big * .5, z, rnd() * 6.3, k === 11 ? .4 + big * 3 : .15 + rnd() * .35 + big * 1.8); return; }
     if (r > .9985 && clear > 12 && sl < .9) { out.push(12, x, h - .3, z, rnd() * 6.3, 1.5 + rnd() * 1.6); return; }
-    if (sl > 1.3) return; if (rnd() < .3 + c.bush * .6) { const p = rnd(), k = p < .16 ? 0 : p < .3 ? 1 : p < .48 ? 2 : p < .62 ? 3 : p < .82 ? 4 : 5; out.push(k, x, h - .06, z, rnd() * 6.3, k < 2 ? .7 + rnd() * .8 : k < 4 ? 2 + rnd() * 2 : 1.4 + rnd() * 1.6); }
-    else if (clear > 2.6 && rnd() < .75) for (let a = 0; a < 3; a++) { const X = x + rnd() * 1.6 - .8, Z = z + rnd() * 1.6 - .8; out.push(6 + Math.floor(rnd() * 3), X, world.terrain(X, Z) - .03, Z, rnd() * 6.3, 1.1 + rnd() * 1.1); }
+    if (sl > 1.3) return; if (rnd() < .22 + c.bush * .5) { const p = rnd(), k = p < .16 ? 0 : p < .3 ? 1 : p < .48 ? 2 : p < .62 ? 3 : p < .82 ? 4 : 5; out.push(k, x, h - .06, z, rnd() * 6.3, k < 2 ? .7 + rnd() * .8 : k < 4 ? 2 + rnd() * 2 : 1.4 + rnd() * 1.6); }
+    else if (sl < 1) for (let a = 0; a < 5; a++) { const X = x + rnd() * 2.6 - 1.3, Z = z + rnd() * 2.6 - 1.3; out.push(6 + Math.floor(rnd() * 3), X, world.terrain(X, Z) - .03, Z, rnd() * 6.3, 1.1 + rnd() * 1.1); }
   });
   const list = Float32Array.from(out); return [{ list }, [list.buffer]];
 }

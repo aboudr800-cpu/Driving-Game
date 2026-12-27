@@ -35,11 +35,12 @@ import { Canyon } from './canyon.js';
 import { loadCanyon } from './gorge.js';
 import { Backroad } from './backroad.js';
 import { Ears } from './echo.js';
+import { css, Maps } from './map.js';
 import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
-  map: 'highway', spot: 0, canyonEcho: 1, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
+  map: 'highway', spot: 0, minimap: 'on', canyonEcho: 1, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
   distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
@@ -177,7 +178,7 @@ const timeRow = () => { const opt = (n, from, pad) => Array.from({ length: n }, 
 function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   const slides = list => list.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('');
-  $('settings').innerHTML = timeRow() + pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('weather', 'Weather', WEATHERS) + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']])
+  $('settings').innerHTML = timeRow() + pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('weather', 'Weather', WEATHERS) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']])
     + slides(FIELDS)
     + '<button id="defaults">Reset settings</button>';
   $('audio').innerHTML = slides(AUDIO);
@@ -195,6 +196,7 @@ $('settings').oninput = $('tuning').oninput = $('audio').oninput = e => {
   else if (id === 'quality') { set.quality = e.target.value; resize(); }
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
+  else if (id === 'minimap') set.minimap = e.target.value;
   else if (id === 'lights') set.lights = e.target.value;
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
   else if (id === 'mirrors') { set.mirrors = e.target.value; cabin.on = set.mirrors !== 'off'; }
@@ -261,8 +263,11 @@ $('music').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) mu
 dash.onAdd = tab => { play(false); menu.show('music', false); const to = $(tab === 'youtube' ? 'link' : 'add-songs'); to.scrollIntoView({ block: 'center' }); to.focus(); };
 
 const seat = new T.Vector3();
+const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z) => canyon ? world.urban(x, z) : stage.highway.urban(x, z)), heading = f => Math.atan2(-f.x, -f.z);
+const mine = () => { const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion); return { x: p.x, z: p.z, yaw: heading(f), speed: Math.abs(car.speed) }; }, theirs = () => [...party.crew.values()].filter(f => f.car.heard && f.car.quiet < 6).map(f => ({ x: f.car.pos.x, z: f.car.pos.z, yaw: heading(f.car.fwd), name: f.name, color: css(f.want?.paint ?? 0x2f9bff) }));
 const ACTIONS = {
-  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
+  map: () => { maps.open = !maps.open; $('map-hint').textContent = [label(input.layout, 'keys', 'map'), input.padName && label(input.layout, 'pad', 'map')].filter(Boolean).join(' or ') + ' to close'; }, minimap: () => { set.minimap = set.minimap === 'off' ? 'on' : 'off'; save(); drawSettings(); tip(set.minimap === 'off' ? 'Mini map off' : 'Mini map on'); },
+  menu: () => { if (playing && maps.open) maps.open = false; else play(!playing); }, camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   go: () => { if (!playing) play(true); }, up: () => { if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { const all = ranked(), next = all[(all.findIndex(q => q.c.id === (coming ?? car.spec.id)) + 1) % all.length].c; tip(next.name); setCar(next.id); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
@@ -277,9 +282,11 @@ function draw(near, far) { camera.near = near; camera.far = far; camera.updatePr
 const gauge = new Gauge($('gauge'));
 // Light hanging in the air towards the sun, strongest when it stands low; and the cars near enough to matter to the motion blur, which leaves them sharp, ours first.
 const ray = new T.Color(), sunray = () => { const low = 1 - Math.min(1, Math.max(0, stage.sun.position.y) * 1.25); return ray.copy(stage.sunlight).multiplyScalar(stage.shafts * (.012 + .075 * low)); };
+// In the air or on its side a car no longer stands on the ground below it, so its box goes by the car itself.
+function aloft(box, at, quat, s, back = 0) { const u = new T.Vector3(0, 1, 0).applyQuaternion(quat), f = new T.Vector3(0, 0, -1).applyQuaternion(quat), h = s.cgHeight + .1, y = at.y - u.y * h, off = y - box.y; if (off < .12 && u.dot(box.up) > .995) return box; return Object.assign(box, { x: at.x - u.x * h - f.x * back, y: y - f.y * back, z: at.z - u.z * h - f.z * back, up: u, fwd: f, height: s.height + .5 }); }
 function moving(friends, k) {
-  const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion), back = model.mid ?? 0, up = (x, z) => world.normal(x, z, new T.Vector3()), list = [{ x: p.x - f.x * back, y: world.sample(p.x, p.z).h, z: p.z - f.z * back, yaw: Math.atan2(-f.x, -f.z), length: car.spec.length, width: car.spec.width + .2, height: car.spec.height + .9, up: up(p.x, p.z) }];
-  for (const o of friends) { const c = o.car, g = o.model.group.position; if (!c.spec) continue; f.set(0, 0, -1).applyQuaternion(o.model.group.quaternion); list.push({ x: g.x, y: g.y - c.spec.cgHeight, z: g.z, yaw: Math.atan2(-f.x, -f.z), length: c.spec.length, width: c.spec.width + .2, height: c.spec.height + .9, up: up(g.x, g.z) }); }
+  const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion), back = model.mid ?? 0, up = (x, z) => world.normal(x, z, new T.Vector3()), list = [{ x: p.x - f.x * back, y: world.sample(p.x, p.z).h, z: p.z - f.z * back, yaw: Math.atan2(-f.x, -f.z), length: car.spec.length, width: car.spec.width + .2, height: car.spec.height + .9, up: up(p.x, p.z) }]; aloft(list[0], p, model.group.quaternion, car.spec, back);
+  for (const o of friends) { const c = o.car, g = o.model.group.position; if (!c.spec) continue; f.set(0, 0, -1).applyQuaternion(o.model.group.quaternion); list.push(aloft({ x: g.x, y: g.y - c.spec.cgHeight, z: g.z, yaw: Math.atan2(-f.x, -f.z), length: c.spec.length, width: c.spec.width + .2, height: c.spec.height + .9, up: up(g.x, g.z) }, g, o.model.group.quaternion, c.spec)); }
   const near = []; for (const c of traffic.list) { const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < 14400) near.push([d, c]); } near.sort((a, b) => a[0] - b[0]);
   for (const [, c] of near.slice(0, 12 - list.length)) { const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k; list.push({ x, y: world.sample(x, z).h, z, yaw: c.yaw, length: c.length, width: c.width + .2, height: (c.height ?? 1.9) + .3, up: up(x, z) }); } return list;
 }
@@ -325,7 +332,7 @@ function frame(now) {
   }
   if (playing) {
     rig.panel = rig.name === 'cockpit' ? dash.panel() : null; rig.update(dt, car, model.group, input, set, world);
-    gauge.turn(car);
+    gauge.turn(car); maps.update(now, set.minimap !== 'off', mine, theirs);
     if (now - hudAt > 33) {
       hudAt = now; party.hud(); const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear;
       gauge.draw(car, mph); $('gauge').hidden = rig.name === 'cockpit'; // the car's own dials show it
@@ -363,6 +370,6 @@ function frame(now) {
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
 try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessionStorage.removeItem('for-a-ride-room'); party.join(code, false); } } catch { /* no storage, no joining again */ }
-window.ride = { KINDS, party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { maps, ears, KINDS, party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);

@@ -120,7 +120,7 @@ export class Sound {
 
   // Rock faces throwing the sound back, on the map that has them.
   canyon(walls, right, dt, covered, inside, open) {
-    if (!this.ctx) return; if (!this.valley) { this.valley = new Valley(this.ctx, this.comp); for (const from of [this.cabin, this.direct, this.shut]) from.connect(this.valley.in); }
+    if (!this.ctx) return; if (!this.valley) { this.valley = new Valley(this.ctx, this.comp); const steady = this.ctx.createGain(); steady.gain.value = .7; for (const from of [this.cabin, this.direct]) from.connect(steady); steady.connect(this.valley.in); this.shut.connect(this.valley.in); }
     this.valley.update(walls, right, dt, (1 - covered) * (inside ? .5 + .5 * open : 1) * (this.echoes ?? 1));
   }
 

@@ -1,5 +1,17 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-posts', items: [
+    ['Map and mini map', 'A mini map in the corner shows the road as a clean white line, with the gas stations and your friends on it. Press G for the full map and Z to turn the mini map on or off, or hold up and right on the D-pad.'],
+    ['A city you can drive in', 'Four streets now lead from the canyon loop into the city, its streets are smooth, and its buildings are solid.'],
+    ['Smoother canyon roads', 'Short bumps are gone. The hills, dips and banked bends are still there.'],
+    ['Greener canyon', 'Grass, more bushes and greener trees on all but the steep rock.'],
+    ['Stay on the canyon roads', 'Invisible barriers run along both sides in line with the orange posts, with openings at the gas stations, the city streets and where roads meet.'],
+    ['Clearer canyon echo', 'A few separate, brighter bounces off the rock, quieter than your car, in place of the dull wash that muffled it.'],
+    ['No blur on a flying car', 'Motion blur leaves your car sharp in the air and on its side as well.'],
+    ['White carbon is white', 'Light colors on carbon fiber and forged carbon come out as light as you pick them, with the weave still showing.'],
+    ['Tunnels, lights and signs', 'No rock poking into tunnels, no gaps above their entrances, street lights on the ground and off the road, and signs clear of the rock.'],
+    ['Scenery loads earlier', 'Boulders, bushes and trees show from much further away and grow in smoothly.'],
+  ] },
   { id: '2026-12-27-canyon', items: [
     ['New map: Canyon', '26 miles of road between the sea and a city: a fast loop around the outside, and tight mountain roads with hairpins, bridges and stone tunnels through the middle. Pick it on the new Map page. The highway is still there, unchanged.'],
     ['Two gas stations to meet at', 'One near the north end and one near the south. Start from either, or go back to it from the menu.'],

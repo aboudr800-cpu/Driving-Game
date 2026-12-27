@@ -6,7 +6,7 @@ import { Backroad } from '../src/backroad.js';
 import { CARS, fit, STOCK } from '../src/cars.js';
 import { Canyon, PARAPET, STEEL, STONE, unpack } from '../src/canyon.js';
 import { Autopilot } from '../src/autopilot.js';
-import { answer, Ears, RAYS, wall } from '../src/echo.js';
+import { answer, Ears, pick, RAYS, wall } from '../src/echo.js';
 import { Vehicle } from '../src/vehicle.js';
 
 const file = zlib.gunzipSync(fs.readFileSync(new URL('../src/scenery/canyon.bin', import.meta.url))), world = new Canyon(unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
@@ -36,7 +36,21 @@ test('autopilot keeps to its lane through bends', () => { const c = car(world.sp
 test('the canyon answers back: near walls soon and loud, open country hardly at all', () => {
   const flat = { terrain: () => 0 }, cliff = { terrain: x => x > 100 ? (x - 100) * 4 : 0 }, near = { terrain: x => x > 15 ? (x - 15) * 4 : 0 }, east = Math.PI / 2;
   assert.equal(wall(flat, 0, .5, 0, 1).back, 0); const w = wall(cliff, 0, .5, 0, east), n = wall(near, 0, .5, 0, east); assert.ok(Math.abs(w.far - 100) < 4 && w.back > .9); assert.equal(wall(cliff, 0, .5, 0, -east).back, 0);
-  assert.ok(Math.abs(answer(w).delay - 200 / 343) < .03); assert.ok(answer(n).level > answer(w).level * 1.5 && answer(w).level > .08); assert.ok(answer(n).tone > answer(w).tone);
-  const heard = i => { const p = world.pts[i], e = new Ears(world); e.look({ x: p.x, y: p.y + .5, z: p.z }, RAYS); return e.walls.reduce((s, q) => s + answer(q).level, 0); }; let canyon = 0, plain = 1e9; for (let i = world.roads[1].from; i < world.n; i += 40) canyon = Math.max(canyon, heard(i)); for (let i = 0; i < world.roads[0].n; i += 80) plain = Math.min(plain, heard(i)); assert.ok(canyon > .47 && plain < .05, `${canyon} and ${plain}`);
+  assert.ok(Math.abs(answer(w).delay - .12 - 200 / 343) < .03); assert.ok(answer(n).level > .08 && answer(w).level > .08); assert.ok(answer(n).tone > answer(w).tone); assert.ok(answer({ far: 8, back: 1 }).level < answer(n).level); const chosen = pick([{ far: 60, back: 1 }, { far: 61, back: .9 }, { far: 90, back: .8 }, { far: 130, back: .8 }, { far: 200, back: .9 }]); assert.deepEqual(chosen, [0, 2, 3]);
+  const heard = i => { const p = world.pts[i], e = new Ears(world); e.look({ x: p.x, y: p.y + .5, z: p.z }, RAYS); return pick(e.walls).reduce((s, q) => s + answer(e.walls[q]).level, 0); }; let canyon = 0, plain = 1e9; for (let i = world.roads[1].from; i < world.n; i += 40) canyon = Math.max(canyon, heard(i)); for (let i = 0; i < world.roads[0].n; i += 80) plain = Math.min(plain, heard(i)); assert.ok(canyon > .3 && canyon < 1 && plain < .05, `${canyon} and ${plain}`);
 });
 test('the car goes back to the road from anywhere', () => { for (const [x, z] of [[900, 900], [-5200, 3000]]) { const c = car({ x, z, yaw: 0 }); c.reset(); assert.ok(Math.abs(world.road(c.pos.x, c.pos.z).lat) < 60, `${c.pos.x} ${c.pos.z}`); } });
+test('no tree grows where a far-off ridge would leave it in the air', async () => {
+  const src = fs.readFileSync(new URL('../src/digger.js', import.meta.url), 'utf8'), out = []; globalThis.self = { postMessage: m => out.push(m) }; await import('../src/digger.js'); assert.ok(src.includes('crest('));
+  self.onmessage({ data: { land: unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)) } }); let trees = 0; for (let k = 0; k < 40; k++) self.onmessage({ data: { do: 'grove', id: k, x0: -4096 + (k % 8) * 1024, z0: -3000 + Math.floor(k / 8) * 1024, size: 256, fine: false } });
+  for (const { list } of out) for (let i = 0; i < list.length; i += 6) { if (list[i] > 3) continue; const [x, y, z] = [list[i + 1], list[i + 2], list[i + 3]]; if (world.urban(x, z) > .3) continue; trees++; const e = (a, b) => (world.terrain(x + a, z + b) + world.terrain(x - a, z - b)) / 2; assert.ok(y + .3 - e(12, 0) < 1.25 && y + .3 - e(0, 12) < 1.25); } assert.ok(trees > 300, `${trees}`);
+});
+
+test('an invisible barrier follows every road, with ways out only into the stations and the town', () => {
+  world.mx = undefined; const stop = (x, z) => world.rail(x, z, {}).depth > 0;
+  for (let i = 0; i < world.n; i += 2) for (const l of [-1, -.5, 0, .5, 1]) { const p = world.pts[i], d = world.dir[i], q = l * (world.half[i] - .15); assert.ok(!stop(p.x - d.z * q, p.z + d.x * q), `the road is free at ${i}`); }
+  let town = 0; const S = .5, key = (a, b) => (a + 32768) * 65536 + b + 32768, seen = new Set(), at = [], far = []; for (const j of [...world.pads.map(p => p.at), ...world.gates.map(g => g.at), ...world.joins.flatMap(j => [j.point, j.tip])]) for (let k = -60; k <= 60; k++) { const p = world.pts[world.step(j, k)]; at.push([Math.round(p.x / S), Math.round(p.z / S)]); }
+  while (at.length) { const [a, b] = at.pop(), k = key(a, b); if (seen.has(k)) continue; seen.add(k); if (seen.size > 9e5) break; const x = a * S, z = b * S; if (stop(x, z)) continue; const q = world.road(x, z, {}), out = Math.abs(q.lat) - world.half[q.i], yard = Math.min(...world.pads.map(p => world.yard(p, x, z))); if (!(out < 6) && world.urban(x, z) > .2) { town++; continue; } if (!(out < 9) && yard > 2) { far.push(`${q.i}`); continue; } if (Math.abs(q.lat) < 1 && yard > 2 && ![...world.pads.map(p => p.at), ...world.gates.map(g => g.at), ...world.joins.flatMap(j => [j.point, j.tip])].some(j => Math.hypot(world.pts[j].x - x, world.pts[j].z - z) < 150)) continue; at.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); }
+  assert.deepEqual([...new Set(far)], []); let bare = 0; for (const k of [0, 1]) for (let i = 0; i < world.n; i++) if (world.edge[k][i] > 1e8) bare++; assert.ok(bare > 90 && bare < 140, `${bare} open points`); assert.ok(town > 100);
+  let rough = 0, all = 0; for (const [x, z0] of world.gates.map(g => [g.x, world.pts[g.at].z])) for (let z = z0; z > z0 - 400; z -= 2) { const h = d => world.sample(x + 3, z + d, {}).h; all++; if (Math.abs(h(3) - 2 * h(0) + h(-3)) / 9 > .02) rough++; } assert.ok(rough < all * .03, `${rough} rough spots in the streets`);
+});
