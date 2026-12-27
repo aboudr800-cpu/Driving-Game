@@ -1,0 +1,126 @@
+// A steering wheel, its pedals, and any separate pedals, shifters or handbrake. Each is a game device of its own to the browser; every control in the game
+// remembers which device, which axis or button, and where it rests and where it ends.
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+
+// The player's settings and their usual values.
+export const WHEEL_DEFAULTS = {
+  wheelLock: 900, wheelSpan: 900, wheelDead: 0, wheelCurve: 1, wheelHelp: 0, wheelCatch: .5,
+  wheelForce: .6, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8, wheelEngine: .5, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelMin: .04, wheelSmooth: .15, wheelFlip: 'off',
+  gasDead: .02, gasFull: 1, gasCurve: 1, brakeDead: .02, brakeFull: 1, brakeCurve: 1, clutchBite: .5, handDead: .05, gateClutch: 'off', wheelLights: 'on', wheelMap: null,
+};
+export const WHEEL_FIELDS = [
+  ['Steering'], ['wheelLock', 'Rotation used by the car, degrees', 180, 1080, 10], ['wheelSpan', 'Rotation set in the wheel’s own software, degrees', 180, 2520, 10], ['wheelDead', 'Dead zone in the middle', 0, .1, .005], ['wheelCurve', 'Softness near the middle (1 is true to life)', 1, 2.5, .05], ['wheelHelp', 'Less steering at speed', 0, 1, .05], ['wheelCatch', 'Help catching slides', 0, 1, .05],
+  ['Force feedback'], ['wheelForce', 'Overall strength', 0, 1, .05], ['wheelAlign', 'Weight of the front tires', 0, 2, .05], ['wheelRoad', 'Bumps and road surface', 0, 2, .05], ['wheelSlip', 'Tires sliding', 0, 2, .05], ['wheelKick', 'Crashes and gear changes', 0, 2, .05], ['wheelEngine', 'Engine vibration', 0, 2, .05],
+  ['wheelDamp', 'Damping (slows quick turns)', 0, 1, .05], ['wheelRub', 'Friction (steady drag)', 0, 1, .05], ['wheelSpring', 'Centering spring', 0, 1, .05], ['wheelMin', 'Smallest force (raise it if the middle feels dead)', 0, .3, .01], ['wheelSmooth', 'Smoothing', 0, .9, .05],
+  ['Pedals and handbrake'], ['gasDead', 'Gas dead zone', 0, .3, .01], ['gasFull', 'Gas travel for full power', .3, 1, .01], ['gasCurve', 'Gas curve (above 1 is gentler)', .5, 3, .05], ['brakeDead', 'Brake dead zone', 0, .3, .01], ['brakeFull', 'Brake travel for full force', .2, 1, .01], ['brakeCurve', 'Brake curve (above 1 is gentler)', .5, 3, .05], ['clutchBite', 'Clutch bite point', .15, .85, .05], ['handDead', 'Handbrake dead zone', 0, .4, .01],
+];
+// What can be put on the wheel. [name, label, kind]
+export const CONTROLS = [
+  ['steer', 'Steering', 'turn'], ['throttle', 'Gas', 'pedal'], ['brake', 'Brake', 'pedal'], ['clutch', 'Clutch', 'pedal'], ['handbrake', 'Handbrake', 'pedal'],
+  ['up', 'Shift up'], ['down', 'Shift down'], ...[1, 2, 3, 4, 5, 6, 7].map(n => ['gear' + n, 'H-shifter ' + ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'][n - 1]]), ['gearR', 'H-shifter reverse'],
+  ['camera', 'Change view'], ['back', 'Look back'], ['glance', 'Look at the dash screen'], ['reset', 'Back to road'], ['gearbox', 'Automatic or manual'], ['wipers', 'Wipers'], ['music', 'Play or pause music'], ['track', 'Next song'], ['map', 'Map'], ['radio', 'Talk on the radio (hold)'], ['near', 'Talk to cars nearby (hold)'], ['menu', 'Pause'],
+  ['ok', 'Menu: choose'], ['cancel', 'Menu: back'],
+];
+const HELD = new Set(['steer', 'throttle', 'brake', 'clutch', 'handbrake', 'back', 'radio', 'near', 'ok', 'cancel']);
+
+const MAKERS = { '046d': 'Logitech', '044f': 'Thrustmaster', '0eb7': 'Fanatec', '346e': 'Moza', '0f0d': 'Hori', '3670': 'Cammus', '2433': 'Asetek', '1fc9': 'VRS' };
+const LOGI = ['c24f', 'c262', 'c266', 'c267', 'c26e', 'c294', 'c298', 'c299', 'c29a', 'c29b', 'c295', 'c260', 'c261', 'c268', 'c26d'];
+export function idOf(id) { const m = /vendor:\s*([0-9a-f]{4})\s*product:\s*([0-9a-f]{4})/i.exec(id) ?? /^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i.exec(id); return m ? { vendor: m[1].toLowerCase().padStart(4, '0'), product: m[2].toLowerCase().padStart(4, '0') } : { vendor: '', product: '' }; }
+export function isWheel(p) {
+  if (!p) return false; const { vendor, product } = idOf(p.id); if (vendor === '046d') return LOGI.includes(product); if (p.mapping === 'standard' && !/wheel|racing/i.test(p.id)) return false;
+  return ['0eb7', '346e', '3670', '2433'].includes(vendor) || /wheel|racing|simucube|simagic|\bT(80|128|150|248|300|500|818)|\bTMX|\bTS-(PC|XW)|\bTX\b|driving force|pedals|shifter|handbrake|sim ?racing|VRS/i.test(p.id);
+}
+export const nameOf = id => { const { vendor } = idOf(id), plain = id.replace(/\(.*?\)/g, '').replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '').trim(); return plain || MAKERS[vendor] || 'Steering wheel'; };
+
+const axis = (i, rest, full) => ({ kind: 'axis', i, rest, full }), button = i => ({ kind: 'button', i });
+// How the wheels whose layout is known are wired. Everything can be changed by hand.
+export function usual(id) {
+  const { vendor, product } = idOf(id), on = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { dev: id, ...v }]));
+  const g29 = { ok: button(0), cancel: button(2), back: button(1), camera: button(3), up: button(4), down: button(5), near: button(7), radio: button(6), reset: button(8), menu: button(9), map: button(10), glance: button(11), ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => ['gear' + n, button(11 + n)])), gearR: button(18) };
+  if (vendor === '046d' && ['c24f', 'c266', 'c267', 'c260', 'c29b', 'c299'].includes(product)) return on({ steer: axis(0, 0, 1), clutch: axis(1, 1, -1), throttle: axis(2, 1, -1), brake: axis(5, 1, -1), ...g29 });
+  if (vendor === '046d' && ['c262', 'c26e', 'c261', 'c26d'].includes(product)) return on({ steer: axis(0, 0, 1), throttle: axis(1, 1, -1), brake: axis(2, 1, -1), clutch: axis(5, 1, -1), ok: button(0), cancel: button(1), back: button(2), camera: button(3), up: button(4), down: button(5), menu: button(6), reset: button(7), glance: button(8), map: button(9) });
+  return on({ steer: axis(0, 0, 1) });
+}
+
+export class Wheel {
+  constructor(get) { this.get = get; this.was = {}; this.first = new Map(); this.angle = 0; this.speed = 0; this.gate = null; this.list = []; this.live = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: 0 }; }
+  // Which devices belong to the wheel: known wheels, and whatever the player has put a control on.
+  owns(p) { const m = this.get('wheelMap'); return isWheel(p) || !!m && Object.values(m).some(b => b?.dev === p.id && p.mapping !== 'standard'); }
+  scan(all) { this.list = all.filter(p => p?.connected && this.owns(p)); this.main = this.list.find(p => p.id === this.map().steer?.dev) ?? this.list.find(isWheel) ?? null; return this.list; }
+  get name() { return this.main ? nameOf(this.main.id) : ''; }
+  // The player's layout, or the usual one for the wheel that is plugged in.
+  map() { const own = this.get('wheelMap'); if (own) return own; const w = this.list.find(isWheel); if (!w) return {}; if (this.auto?.id !== w.id) this.auto = { id: w.id, map: usual(w.id) }; return this.auto.map; }
+  // Until it first moves, a pedal reports the middle of its travel, whatever it is really doing: that counts as at rest.
+  woken(p, i) { const k = p.id + i, v = p.axes[i] ?? 0; if (!this.first.has(k)) this.first.set(k, v); if (this.first.get(k) !== v) this.first.set(k, NaN); return Number.isNaN(this.first.get(k)); }
+  // How far a control is pressed, 0 to 1. Steering runs from -1 to 1.
+  read(b) {
+    const p = b && this.list.find(p => p.id === b.dev); if (!p) return 0; if (b.kind === 'button') return p.buttons[b.i]?.value ?? 0;
+    const v = p.axes[b.i] ?? 0, awake = this.woken(p, b.i); if (b.rest !== 0 && v === 0 && !awake) return 0; return b.step ? Math.abs(v - b.full) < .08 ? 1 : 0 : (v - b.rest) / (b.full - b.rest || 1);
+  }
+
+  // How far round the wheel stands, in degrees, and how fast it is turning. Forces are worked out more often than pictures are drawn, so this is asked for on its own too.
+  sense(now) {
+    const dt = (now - (this.sensed ?? now)) / 1000; if (dt < .001 && this.sensed) return; this.sensed = now; const angle = clamp(this.read(this.map().steer), -1.2, 1.2) * (this.span ?? this.get('wheelSpan')) / 2;
+    if (dt > 0 && dt < .1) this.speed += ((angle - this.angle) / dt - this.speed) * Math.min(1, dt * 70); else this.speed = 0; this.angle = angle;
+  }
+  // Everything the wheel asks for at this moment; `events` gets the buttons that were just pressed.
+  update(dt, events, quiet) {
+    const map = this.map(), g = this.get, o = this.live; if (!this.main) { this.gate = null; return null; }
+    this.sense(performance.now()); const turn = this.angle / (g('wheelLock') / 2), m = Math.abs(turn), dead = g('wheelDead'); this.past = Math.max(0, m - 1) * Math.sign(turn); o.steer = m <= dead ? 0 : Math.sign(turn) * Math.min(1, (m - dead) / (1 - dead)) ** g('wheelCurve');
+    const pedal = (name, dead, full, curve) => clamp((clamp(this.read(map[name])) - dead) / Math.max(.05, full - dead)) ** curve;
+    o.throttle = pedal('throttle', g('gasDead'), g('gasFull'), g('gasCurve')); o.brake = pedal('brake', g('brakeDead'), g('brakeFull'), g('brakeCurve')); o.handbrake = pedal('handbrake', g('handDead'), 1, 1);
+    const c = clamp(this.read(map.clutch)), bite = g('clutchBite'); o.clutch = smooth((c - (bite - .15)) / .3); o.foot = c; // 0 gripping, 1 let go of the engine
+    o.back = this.read(map.back) > .5; o.radio = this.read(map.radio) > .5; o.near = this.read(map.near) > .5; o.ok = this.read(map.ok) > .5; o.cancel = this.read(map.cancel) > .5;
+    let gate = null; for (const [name, b] of Object.entries(map)) { if (!b || name === 'steer') continue; const on = this.read(b) > .5, just = on && !this.was[name]; this.was[name] = on; if (/^gear/.test(name)) { if (on) gate = name === 'gearR' ? -1 : +name.slice(4); } else if (just && !quiet && !HELD.has(name)) { if (name === 'up' || name === 'down') this.gated = false; events.push(name); } else if (just && quiet && name === 'menu' && !this.asking) events.push('menu'); }
+    if (gate !== null) this.gated = true; o.gate = this.gated ? gate ?? 0 : null; return o; // null: no H-shifter; 0: between gears
+  }
+  // The steering wheel's cross of buttons for the menu, wherever the browser put it.
+  cross() {
+    const o = { x: 0, y: 0 }; for (const p of this.list) for (let i = 4; i < p.axes.length; i++) { const v = p.axes[i], k = p.id + '#' + i; if (Math.abs(v) > 1.1) (this.hats ??= new Set()).add(k); else if (this.hats?.has(k) && Math.abs((v + 1) * 3.5 - Math.round((v + 1) * 3.5)) < .05) { const a = Math.round((v + 1) * 3.5) * Math.PI / 4; o.x = Math.round(Math.sin(a) * 1.2); o.y = -Math.round(Math.cos(a) * 1.2); } } return o;
+  }
+
+  // Finding a control: remembers how everything stands, then waits for one thing to move. Pedals are followed down and back up again.
+  ask(name, all) { this.asking = { name, kind: CONTROLS.find(c => c[0] === name)[2] ?? 'button', from: all.map(p => p && { id: p.id, axes: [...p.axes], buttons: p.buttons.map(b => b.value > .5) }), best: null }; }
+  // Looks again; gives the control once it is certain.
+  watch(all) {
+    const q = this.asking; if (!q) return null; const done = b => { this.asking = null; return b; };
+    for (const p of all) {
+      if (!p?.connected || p.mapping === 'standard' && !isWheel(p)) continue; const from = q.from.find(f => f?.id === p.id); if (!from) { q.from.push({ id: p.id, axes: [...p.axes], buttons: p.buttons.map(b => b.value > .5) }); continue; }
+      p.buttons.forEach((b, i) => { if (!(b.value > .5)) from.buttons[i] = false; }); const b = p.buttons.findIndex((b, i) => b.value > .5 && !from.buttons[i]); if (b >= 0 && q.kind !== 'turn') return done({ dev: p.id, kind: 'button', i: b });
+      for (let i = 0; i < p.axes.length; i++) { const v = p.axes[i]; let rest = from.axes[i]; if (rest === 0 && q.kind !== 'turn' && !from.seen?.[i]) { if (v === 0) continue; (from.seen ??= {})[i] = true; rest = from.axes[i] = v; } const far = Math.abs(v - rest); // a pedal that had not moved yet: its first real value is about where it rests
+        if (q.kind === 'button') { if (far > .25 && (Math.abs(rest) > 1.1 || Math.abs(rest) > .95 && far > 1.5)) return done({ dev: p.id, kind: 'axis', i, rest, full: v, step: true }); continue; }
+        if (Math.abs(rest) > 1.1) continue; // the cross of buttons
+        if (q.kind === 'turn') { if (far > .12 && Math.abs(v) > .12) return done({ dev: p.id, kind: 'axis', i, rest: 0, full: v < 0 ? -1 : 1 }); continue; }
+        if (far > .25 && (!q.best || q.best.dev === p.id && q.best.i === i || far > q.best.far + .3)) { if (q.best?.dev !== p.id || q.best.i !== i) q.best = { dev: p.id, i, rest, full: v, far }; if (far > q.best.far) Object.assign(q.best, { far, full: v }); } } }
+    // Done once it has come back to where it started and stays there: that is its real resting place.
+    const b = q.best, p = b && all.find(p => p?.id === b.dev); if (p) { const v = p.axes[b.i]; q.still = Math.abs(v - (q.last ?? 9)) < .003 ? (q.still ?? 0) + 1 : 0; q.last = v; if (b.far > .5 && Math.abs(v - b.rest) < b.far * .3 && q.still > 6) return done({ dev: b.dev, kind: 'axis', i: b.i, rest: v, full: b.full }); }
+    return null;
+  }
+}
+export const describe = (b, main) => !b ? 'Not set' : (b.kind === 'button' ? 'Button ' + (b.i + 1) : 'Axis ' + (b.i + 1)) + (main && b.dev !== main ? ', ' + nameOf(b.dev) : '');
+
+// What the driver would feel through the rim, from what the front tyres and the car are really doing. Positive pushes to the right; 1 is the most the wheel can do.
+export class Feel {
+  constructor() { this.out = 0; this.t = 0; this.kick = 0; this.soft = 0; this.rough = 0; this.clipped = 0; }
+  // A fresh start, or a car that was just put somewhere else: the force comes back gently.
+  calm() { this.soft = 0; this.out = 0; this.kick = 0; }
+  update(dt, car, wheel, get) {
+    if (!(dt > 0)) return this.out; const s = car.spec, v = car.vel.length(), front = car.wheels.filter(w => w.front), on = front.filter(w => w.grounded), lock = get('wheelLock') / 2, a = wheel.angle / lock, turn = wheel.speed / 360; this.t += dt; this.soft = Math.min(1, this.soft + dt * .8);
+    // The tyres' own side force, times how far behind the steering axis it acts. As they start to slide that distance shrinks, so the wheel goes light just before the front lets go.
+    const still = s.mass * 9.81 * s.frontWeight, moving = clamp(v / 4); let align = 0, slide = 0, bump = 0, loose = 0;
+    for (const w of on) { align -= (w.side ?? 0) / still * (.36 + .64 * Math.max(0, 1 - Math.abs(w.skid ?? 0) / 1.35)); slide = Math.max(slide, clamp((Math.abs(w.skid ?? 0) - .9) * 1.2)); if (!w.paved) loose += .5; }
+    if (front.length > 1) bump = clamp(((front[0].jolt ?? 0) - (front[1].jolt ?? 0)) * (front[0].x < 0 ? 1 : -1) * .5, -1, 1) + clamp(((front[0].jolt ?? 0) + (front[1].jolt ?? 0)) * .06, -.2, .2) * Math.sin(this.t * 170);
+    this.rough += (Math.random() * 2 - 1 - this.rough) * Math.min(1, dt * (30 + v * 5)); const ground = on.length / 2;
+    if (car.shift > 0 && !this.shifting) this.kick += .22 * Math.sign(Math.sin(this.t * 91)); this.shifting = car.shift > 0; if (car.hit > 1 && car.hit !== this.last) { const side = car.right.x * (car.vel.x - (this.vx ?? 0)) + car.right.z * (car.vel.z - (this.vz ?? 0)); this.kick = clamp(this.kick + (Math.sign(side) || 1) * Math.min(1.6, car.hit / 6), -2, 2); } this.last = car.hit; this.vx = car.vel.x; this.vz = car.vel.z; this.kick *= Math.exp(-dt * 9);
+    const rev = clamp(car.rpm / s.redline), hz = Math.min(48, 12 + car.rpm / 160), hum = Math.sin(this.t * hz * 6.283);
+    let f = align * moving * .85 / (1 + Math.max(0, v - 35) / 35) * get('wheelAlign')
+      + (bump * .55 * clamp(v / 6) + this.rough * (loose * .38 * clamp(v / 9) + .025 * clamp(v / 30)) * ground) * get('wheelRoad')
+      + Math.sin(this.t * 26 * 6.283) * slide * clamp(v / 8) * .16 * get('wheelSlip') * ground
+      + this.kick * .6 * get('wheelKick') + hum * (.018 + .05 * rev * (car.throttle ?? 0) + (car.limiter ? .08 : 0)) * (1 - clamp(v / 60) * .6) * get('wheelEngine');
+    // The faster the car, the more the rim is steadied: on its own it would swing from side to side when let go.
+    f -= clamp(turn * (.1 + .9 * get('wheelDamp') + .5 * (1 - moving) * ground + 1.6 * clamp((v - 12) / 50) * ground), -1, 1) * .55; f -= Math.tanh(turn * 14) * (.55 * get('wheelRub') + .12 * (1 - moving) * ground); f -= a * get('wheelSpring') * .9;
+    if (this.limits !== false && Math.abs(a) > 1) f = -Math.sign(a) * clamp((Math.abs(a) - 1) * lock / 12 + .25) - turn * .5; // the end of the steering, where the wheel itself has no stop there
+    f *= get('wheelForce') * this.soft; this.clipped += ((Math.abs(f) > 1 ? 1 : 0) - this.clipped) * Math.min(1, dt * 4); f = clamp(f, -1, 1);
+    this.out += (f - this.out) * (1 - Math.exp(-dt / (.002 + .06 * get('wheelSmooth') ** 2))); const m = Math.abs(this.out), low = get('wheelMin') * clamp(m / .02) * (get('wheelForce') > 0 ? this.soft : 0); return Math.sign(this.out) * Math.min(1, low + m * (1 - low));
+  }
+}

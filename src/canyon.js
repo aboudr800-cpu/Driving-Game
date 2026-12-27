@@ -10,7 +10,7 @@ export const AWAY = SHOULDER + .3; // where nothing stands beside the road, an i
 export const YARD = { along: 50, deep: 56 }; // a station's paved ground: metres each way along the road, and back from it
 // What stands on a station's ground, seen from its middle: metres along the road, metres away from it, half sizes of each.
 export const CANOPY = { v: -11 }, SHOP = { v: 21 }, ISLANDS = [[-5.4, -4.1], [5.4, -4.1], [-5.4, 4.1], [5.4, 4.1]], TOTEM = { u: 42, v: -24 };
-const SOLID = [[0, SHOP.v, 11.2, 5.9], [TOTEM.u, TOTEM.v, .7, 1.8], ...ISLANDS.map(([v, u]) => [u, CANOPY.v + v, 3.1, .7]), ...[-5.4, 5.4].flatMap(v => [-8.2, 0, 8.2].map(u => [u, CANOPY.v + v, .4, .4]))];
+const SOLID = [[0, SHOP.v, 11.2, 5.9], [TOTEM.u, TOTEM.v, .7, 1.8], ...ISLANDS.map(([v, u]) => [u, CANOPY.v + v, 3.1, .7]), ...[-5.4, 5.4].flatMap(v => [-8.2, 0, 8.2].map(u => [u, CANOPY.v + v, .42, .42]))];
 export const APART = 100000;
 const CELL = 32, REACH = 64, CUT = 2.7, FILL = 1.05; // APART keeps places on different roads far from each other when traffic measures distances
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -183,10 +183,16 @@ export class Canyon {
   stub() { return null; }
   // Whether a car this far from the middle can not reach anything solid.
   free(q, out, reach) { return !lonely(q, this.pads, this.pts[q.i].x, this.pts[q.i].z) && out < this.half[q.i] - reach + .5; }
+  // The solid things of a station close to a point, as boxes: middle, the two ways they run, and half their size along each. The car tests its whole outline
+  // against these, because a post is narrow enough to slip in between its corners.
+  solids(x, z, reach) {
+    const pad = this.pads.find(p => Math.abs(p.x - x) < 70 && Math.abs(p.z - z) < 70); if (!pad) return []; const s = pad.side, dx = x - pad.x, dz = z - pad.z, U = dx * pad.dx + dz * pad.dz, V = (dz * pad.dx - dx * pad.dz) * s;
+    return SOLID.filter(([u, v, a, b]) => Math.hypot(Math.max(0, Math.abs(U - u) - a), Math.max(0, Math.abs(V - v) - b)) < reach).map(([u, v, a, b]) => ({ x: pad.x + pad.dx * u - pad.dz * s * v, z: pad.z + pad.dz * u + pad.dx * s * v, ux: pad.dx, uz: pad.dz, a, b }));
+  }
   // Depth past whatever stands beside the road, and the direction that pushes back. Off the road, ground too steep to climb pushes back as well.
   // In town the barrier holds from behind as well.
   rail(x, z, out, side = 0) {
-    const q = this.road(x, z, out); out.depth = 0; const pad = lonely(q, this.pads, x, z); if (pad) for (const [u, v, a, b] of SOLID) { // pumps, posts and the shop
+    const q = this.road(x, z, out); out.depth = 0; const pad = lonely(q, this.pads, x, z); if (pad && side !== null) for (const [u, v, a, b] of SOLID) { // pumps, posts and the shop
       const s = pad.side, dx = x - pad.x, dz = z - pad.z, pu = dx * pad.dx + dz * pad.dz - u, pv = (dz * pad.dx - dx * pad.dz) * s - v, ou = a - Math.abs(pu), ov = b - Math.abs(pv); if (ou <= 0 || ov <= 0) continue;
       const along = ou < ov, e = Math.sign(along ? pu : pv) || 1; out.depth = Math.min(ou, ov); out.nx = e * (along ? pad.dx : -pad.dz * s); out.nz = e * (along ? pad.dz : pad.dx * s); return out; }
     if (pad && (!(Math.abs(q.lat) < Infinity) || q.lat * pad.side > this.half[q.i] + AWAY)) { // the edge of a station's paving, except towards the road

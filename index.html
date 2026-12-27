@@ -100,7 +100,21 @@
     </details>
   </div></section>
 
-  <section id="controls" class="panel" role="tabpanel" aria-labelledby="tab-controls" hidden><div class="scroll"><h2>Controls</h2>
+  <section id="controls" class="panel" role="tabpanel" aria-labelledby="tab-controls" hidden>
+    <div class="subs" role="group" aria-label="Controls section"><button data-page="pads">Controller and keys</button><button data-page="wheel">Steering wheel</button></div>
+    <div class="scroll" id="wheel" hidden><h2>Steering wheel</h2>
+      <p id="wheel-name" role="status"></p>
+      <div id="wheel-live"></div>
+      <h2>Force feedback</h2>
+      <p id="force-note" role="status"></p>
+      <div class="pair"><button id="force-on">Connect force feedback</button><button id="force-test">Test the force</button></div>
+      <div id="wheel-set"></div>
+      <h2>Wheel, pedals and buttons</h2>
+      <p>Select one, then turn, press or shift what you want to use. Press pedals all the way down and let them go again. Pedals, shifters and handbrakes with their own USB plug work too.</p><p id="wheel-note" role="status"></p>
+      <table id="wheel-binds"><tbody></tbody></table>
+      <button id="wheel-clear">Reset the wheel’s buttons and pedals</button>
+    </div>
+    <div class="scroll" id="pads"><h2>Controls</h2>
     <label class="row">Layout<select id="layout"></select></label>
     <p>To change one, select it and press the key or button you want.</p><p id="bind-note" role="status"></p>
     <table id="binds">

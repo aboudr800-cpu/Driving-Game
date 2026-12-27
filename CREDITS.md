@@ -48,6 +48,7 @@ Packed by `tools/bake_trees.py` and `tools/build_kit.py` into `src/scenery/kit.b
 
 | Used for | From |
 |---|---|
+| Trees close to the road | Made from the same Fir Tree 01, Fir Sapling Medium and Tree Small 02 scans with `tools/grow_trees.py` and `tools/twig_sheets.py`, Poly Haven |
 | Trees and bushes | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01), [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Shrub 04](https://polyhaven.com/a/shrub_04), Poly Haven |
 | Canyon map: rock, soil and stone walls | [Rock Face 03](https://polyhaven.com/a/rock_face_03), [Cliff Side](https://polyhaven.com/a/cliff_side), [Rocks Ground 08](https://polyhaven.com/a/rocks_ground_08), [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks), [Rocky Trail](https://polyhaven.com/a/rocky_trail), [Broken Wall](https://polyhaven.com/a/broken_wall), Poly Haven (`src/scenery/canyon`) |
 | Canyon map: gas stations | [Stacked Stone Wall](https://polyhaven.com/a/stacked_stone_wall), [White Stucco 02](https://polyhaven.com/a/white_stucco_02), [Floor Tiles 06](https://polyhaven.com/a/floor_tiles_06), [Box Profile Metal Sheet](https://polyhaven.com/a/box_profile_metal_sheet), [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001), [Cash Register 01](https://polyhaven.com/a/CashRegister_01), [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit), [Small LPG Tank](https://polyhaven.com/a/small_lpg_tank), [Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01), [Security Camera 01](https://polyhaven.com/a/security_camera_01), [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01), [Plastic Crate 01](https://polyhaven.com/a/plastic_crate_01), [Planter Box 01](https://polyhaven.com/a/planter_box_01), Poly Haven (`src/scenery/canyon/station.bin`) |
@@ -79,3 +80,7 @@ Wednesday Night [Funk Fusion] (Pro Sensory), Funked Up (Joth), Down to Business 
 
 
 The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specimen/Michroma) (SIL Open Font License, `src/fonts/MICHROMA-LICENSE.txt`), after a drawing by the project owner. The menu uses [Barlow Condensed](https://github.com/jpt/barlow) (SIL Open Font License, `src/fonts/BARLOW-LICENSE.txt`).
+
+## Steering wheels
+
+The message formats in `src/force.js` were learned from the open Linux drivers for these wheels: hid-lg4ff, hid-logitech-hidpp and hid-pidff in the Linux kernel, [hid-fanatecff](https://github.com/gotzl/hid-fanatecff) and [hid-tmff2](https://github.com/Kimplul/hid-tmff2). No code was copied.

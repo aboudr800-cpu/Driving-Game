@@ -1,8 +1,10 @@
 // Controller, keyboard and mouse. What each key and button does comes from binds.js.
 import { HOLDS, layout, STEADY } from './binds.js';
+import { Wheel, WHEEL_DEFAULTS } from './wheel.js';
 
 export class Input {
-  constructor(canvas) {
+  constructor(canvas, get = k => WHEEL_DEFAULTS[k]) {
+    this.wheel = new Wheel(get); this.hands = 'pad'; // which of them is being driven with: 'pad' for a controller or the keyboard, or 'wheel'
     this.down = new Set(); this.events = []; this.look = { x: 0, y: 0 }; this.mouse = { x: 0, y: 0, at: -1e9, held: false };
     this.keySteer = 0; this.pressed = {}; this.live = false; this.capture = null; this.bind(); this.padName = ''; this.talk = { near: false, radio: false }; this.pane = false;
     this.state = { steer: 0, throttle: 0, brake: 0, handbrake: false };
@@ -32,9 +34,23 @@ export class Input {
   // Waits for the next key or button and hands it to `done`, or nothing if Esc is pressed.
   listen(kind, done) { this.capture?.done(null); this.capture = { kind, done, clear: false }; }
 
-  pad() { try { return [...navigator.getGamepads()].find(p => p?.connected && p.buttons.length > 9); } catch { return null; } }
+  all() { try { return [...navigator.getGamepads()].filter(p => p?.connected); } catch { return []; } }
+  pad() { return this.all().find(p => p.buttons.length > 9 && !this.wheel.owns(p)) ?? null; }
+  // For the menu, a steering wheel can stand in for a controller: its cross of buttons, choose, back, and the paddles for the pages.
+  menuPad() {
+    const p = this.pad(), w = this.wheel; if (p && p.buttons.some(b => b.value > .5) || p && p.axes.some(a => Math.abs(a) > .5) || !w.main || w.asking) return w.asking ? null : p;
+    const m = w.map(), c = w.cross(), on = x => ({ value: x ? 1 : 0 }), b = Array.from({ length: 16 }, () => on(false)); b[0] = on(w.read(m.ok) > .5); b[1] = on(w.read(m.cancel) > .5); b[4] = on(w.read(m.down) > .5); b[5] = on(w.read(m.up) > .5); b[12] = on(c.y < 0); b[13] = on(c.y > 0); b[14] = on(c.x < 0); b[15] = on(c.x > 0); return { axes: [0, 0, 0, 0], buttons: b };
+  }
+  // The wheel takes over as soon as it is turned or a pedal goes down, and hands back when the controller or the keys are used.
+  drive(dt, s, other) {
+    const all = this.all(); this.wheel.scan(all); s.wheel = null; s.gate = null; s.clutch = 0; const o = this.wheel.update(dt, this.events, this.inMenu || !!this.wheel.asking), g = this.wheel.get; if (!o) { this.hands = 'pad'; return; }
+    if (other) { this.hands = 'pad'; this.held = this.wheel.angle; } else if (Math.abs(this.wheel.angle - (this.held ?? this.wheel.angle)) > 6 || o.throttle + o.brake + o.clutch > .15) this.hands = 'wheel'; this.held ??= this.wheel.angle;
+    this.back ||= o.back; this.talk.radio ||= o.radio; this.talk.near ||= o.near; if (this.hands !== 'wheel') return;
+    s.steer = o.steer; s.throttle = Math.max(s.throttle, o.throttle); s.brake = Math.max(s.brake, o.brake); s.handbrake ||= o.handbrake > .35; s.clutch = o.clutch; s.gate = o.gate; s.wheel = { help: g('wheelHelp'), catch: g('wheelCatch'), strict: g('gateClutch') === 'on' };
+  }
 
-  update(dt, speed, options) {
+  update(dt, speed, options) { const s = this.hold(dt, speed, options); this.drive(dt, s, Math.abs(s.steer) > .05 || s.throttle > .05 || s.brake > .05); return s; }
+  hold(dt, speed, options) {
     const k = a => !!this.layout.keys[a]?.some(c => this.down.has(c)), s = this.state, p = this.pad();
     // Keys are on/off, so ease the steering in, more slowly at speed.
     const want = (k('right') ? 1 : 0) - (k('left') ? 1 : 0);

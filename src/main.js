@@ -7,6 +7,8 @@ import { hasModel, loadModels, RealCar } from './realCar.js';
 import { underglow } from './lights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
+import { CONTROLS, describe, Feel, WHEEL_DEFAULTS, WHEEL_FIELDS } from './wheel.js';
+import { Force } from './force.js';
 import { Effects } from './effects.js';
 import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
@@ -41,7 +43,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   map: 'highway', spot: 0, minimap: 'on', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE,
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -59,7 +61,7 @@ const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
 const fine = set.quality === 'low' ? 2048 : 4096, [kit, vehicles, , canyon] = await Promise.all([loadKit(fine), loadTraffic(), loadModels(), set.map === 'canyon' ? loadCanyon(fine) : null]);
 const world = canyon ? new Canyon(canyon.land, set.spot ? 1 : 0) : new World(), stage = buildScene(renderer, world, kit, canyon), { scene } = stage;
-const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
+const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas, k => set[k]), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
 const weather = new Weather(); weather.hour = set.hour; weather.minutes = +set.minutes; weather.choose(set.weather, true);
 const traffic = canyon ? new Backroad(world) : new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic;
@@ -76,7 +78,7 @@ function resize() {
   post.setSize(renderer.domElement.width, renderer.domElement.height, smooth);
   effects.scale.value = renderer.domElement.height;
   if (stage.sun.shadow.mapSize.x !== shadow) { stage.sun.shadow.mapSize.set(shadow, shadow); stage.sun.shadow.map?.dispose(); stage.sun.shadow.map = null; }
-  stage.highway.setShadows(!!trees);
+  stage.highway.setShadows(!!trees); stage.highway.closeTo.value = { low: 0, medium: 26, high: 36 }[set.quality] ?? 46; if (stage.highway.grass) stage.highway.grass.thick = { low: 0, medium: .4, high: .75 }[set.quality] ?? 1;
 }
 addEventListener('resize', resize);
 
@@ -151,6 +153,44 @@ $('keys').onclick = e => {
   input.listen(kind, code => { $('bind-note').textContent = ''; if (code === null) drawBinds(); else useBinds(rebind(set.binds, kind, act, code)); $('keys').querySelector(`[data-kind="${kind}"][data-act="${act}"]`)?.focus(); }); drawBinds({ kind, act });
 };
 input.bind(set.binds); drawBinds();
+// The steering wheel: which button or pedal does what, and the forces sent back to it.
+const wheel = input.wheel, force = new Force(), feel = new Feel(); force.flip = set.wheelFlip === 'on' ? -1 : 1;
+function drawWheel() {
+  const map = wheel.map(), q = wheel.asking; $('wheel-binds').tBodies[0].innerHTML = CONTROLS.map(([a, name, kind]) => `<tr><td>${name}</td><td><button data-put="${a}">${q?.name === a ? kind === 'turn' ? 'Turn it to the right…' : kind ? 'Press and let go…' : 'Press it…' : describe(map[a], wheel.main?.id)}</button></td><td>${map[a] && a !== 'steer' ? `<button data-off="${a}" aria-label="Clear ${name.toLowerCase()}">Clear</button>` : ''}</td></tr>`).join('');
+}
+function assign(name, b) { set.wheelMap = { ...wheel.map(), [name]: b }; wheel.was[name] = true; opened = true; save(); drawWheel(); $('wheel-binds').querySelector(`[data-put="${name}"]`)?.focus(); }
+$('wheel-binds').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.off) { assign(b.dataset.off, null); return; }
+  const a = b.dataset.put; if (wheel.asking?.name === a) { stopAsking(); return; } wheel.ask(a, input.all()); $('wheel-note').textContent = a === 'steer' ? 'Turn the wheel a quarter turn to the right. Esc cancels.' : 'Waiting. Esc cancels.'; drawWheel(); $('wheel-binds').querySelector(`[data-put="${a}"]`).focus();
+};
+function stopAsking() { if (!wheel.asking) return false; wheel.asking = null; $('wheel-note').textContent = ''; opened = true; drawWheel(); return true; }
+addEventListener('keydown', e => { if (e.code === 'Escape' && stopAsking()) e.stopImmediatePropagation(); }, true);
+$('wheel-clear').onclick = () => { set.wheelMap = null; save(); drawWheel(); };
+async function lockWheel() { wheel.span = await force.range(set.wheelLock); const s = $('s-wheelSpan'); if (s) s.disabled = !!wheel.span; }
+const FORCES = { on: () => 'Force feedback is on.' + (wheel.span ? ' The game sets how far the wheel turns.' : ''), none: () => 'Off. Press Connect and pick your wheel from the list the browser shows. If nothing happens, close other programs that control the wheel.', unknown: () => 'That device has no force feedback the game can use. If your wheel is in the list more than once, try the other one.', failed: () => 'The wheel did not answer. Unplug it and plug it back in, close other games, then connect again.' };
+const forceNote = () => { $('force-note').textContent = force.possible ? FORCES[force.state]() : 'This browser does not let websites send force feedback. Steering, pedals and buttons still work. For force feedback, open the game in Chrome or Edge.'; $('force-on').disabled = !force.possible; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; $('force-test').disabled = force.state !== 'on'; };
+const turned = () => { wheel.scan(input.all()); wheel.sense(performance.now()); return wheel.angle; };
+async function testForce() {
+  $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move. If you felt it push to the left, set “Turn all forces the other way” to Yes.';
+}
+force.onChange = () => { forceNote(); if (force.state === 'on') lockWheel(); else wheel.span = null; };
+$('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); wheel.span = null; forceNote(); return; } const ok = await force.choose().catch(() => false); forceNote(); if (ok) { await lockWheel(); await testForce(); } };
+$('force-test').onclick = testForce; forceNote(); force.again();
+// The forces run on a clock of their own, much faster than the picture. Nothing pushes in the menu, or when the window is left.
+let felt = performance.now(); setInterval(() => {
+  const now = performance.now(), dt = Math.min(.03, (now - felt) / 1000); felt = now; if (!force.drive || force.testing) return;
+  if (!playing || document.hidden || input.hands !== 'wheel') { feel.calm(); force.lit = 0; force.push(0, now); return; } turned(); const r = car.rpm / car.spec.redline; force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (r - .6) / .34)) : 0; force.push(feel.update(dt, car, wheel, k => set[k]), now);
+}, 4);
+addEventListener('pagehide', () => { force.drop(); });
+// The page in the menu, while it is open: what the wheel and pedals are doing, and waiting for one to be chosen.
+let wheelAt = 0, wheelWas;
+function showWheel(now) {
+  if (menu.tab !== 'controls' || menu.paper !== 'wheel') { stopAsking(); return; }
+  if (wheel.asking) { const { name } = wheel.asking, b = wheel.watch(input.all()); if (b) { $('wheel-note').textContent = 'Set.'; assign(name, b); } }
+  if (now - wheelAt < 40) return; wheelAt = now; const id = wheel.list.map(p => p.id).join(); if (id !== wheelWas) { wheelWas = id; drawWheel(); $('wheel-name').textContent = wheel.main ? wheel.name + ' is connected.' : 'No wheel found yet. Plug it in, then turn it or press one of its buttons. If it still does not show up, set the steering below by hand.'; }
+  if (!$('wheel-live').firstChild) $('wheel-live').innerHTML = [['steer', 'Steering'], ['throttle', 'Gas'], ['brake', 'Brake'], ['foot', 'Clutch'], ['handbrake', 'Handbrake']].map(([k, t]) => `<div><span>${t}</span><i><b data-live="${k}"></b></i><em></em></div>`).join('');
+  for (const e of $('wheel-live').querySelectorAll('b')) { const k = e.dataset.live, v = wheel.main ? wheel.live[k] ?? 0 : 0; e.style.left = k === 'steer' ? 50 + Math.min(0, v) * 50 + '%' : 0; e.style.width = Math.abs(v) * (k === 'steer' ? 50 : 100) + '%'; e.parentNode.nextElementSibling.textContent = k === 'steer' ? Math.round(wheel.main ? wheel.angle : 0) + '°' : Math.round(v * 100) + '%'; }
+}
 // What belongs to the car stands in the Garage; cameras and the world have tabs of their own; the rest is in Settings.
 const CAR_FIELDS = [
   ['Handling'], ['realism', 'Realism', 0, 1, .05], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['snap', 'Drift snap-back (0 is off)', 0, 1, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
@@ -185,7 +225,8 @@ function drawSettings() {
   $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
   $('camera-set').innerHTML = slides(CAMERA) + '<button id="camera-defaults">Reset camera</button>';
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
-  $('audio').innerHTML = slides(AUDIO);
+  $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
+  $('wheel-set').innerHTML = pick('wheelFlip', 'Turn all forces the other way', yes) + pick('wheelLights', 'Shift lights on the wheel', yes) + pick('gateClutch', 'H-shifter needs the clutch', yes) + slides(WHEEL_FIELDS) + '<button id="wheel-defaults">Reset wheel sliders</button>'; if (wheel.span) $('s-wheelSpan').disabled = true;
   $('tuning').innerHTML = '<h2>Equipment</h2>' + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']]) + slides(CAR_FIELDS) + '<button id="stock">Reset car settings</button>'; lockSettings();
 }
 // In a friend's room these four belong to the host.
@@ -193,7 +234,7 @@ function lockSettings() {
   const shared = party.guest; for (const el of $('time').querySelectorAll('select')) el.disabled = shared; showTime(); for (const id of ['weather', 'minutes', 'traffic']) { const el = $('s-' + id); if (!el) continue; el.disabled = shared; if (shared) { const v = { weather: weather.choice, minutes: weather.minutes, traffic: traffic.amount }[id]; el.value = v; if (el.nextElementSibling) el.nextElementSibling.value = Math.round(v * 10) / 10; } }
   $('world-defaults').disabled = shared; $('world-set').querySelector('.note')?.remove(); if (shared) $('world-set').insertAdjacentHTML('afterbegin', '<p class="note">The host sets the weather, time and traffic for the whole room.</p>');
 }
-$('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tuning').oninput = $('audio').oninput = e => {
+$('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tuning').oninput = $('audio').oninput = $('wheel-set').oninput = e => {
   const id = e.target.id.slice(2);
   if (e.target.id.startsWith('t-')) weather.hour = set.hour = timeFrom(+$('t-hour').value, +$('t-min').value, $('t-half').value);
   else if (id === 'manual') car.manual = set.manual = e.target.value === 'true';
@@ -201,16 +242,19 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
   else if (id === 'minimap') set.minimap = e.target.value;
+  else if (['wheelFlip', 'wheelLights', 'gateClutch'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; }
   else if (id === 'lights') set.lights = e.target.value;
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
   else if (id === 'mirrors') { set.mirrors = e.target.value; cabin.on = set.mirrors !== 'off'; }
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); $('defaults').focus(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); drawCard(); $('stock').focus(); };
+$('wheel-set').onclick = e => { if (e.target.id !== 'wheel-defaults') return; for (const [k] of WHEEL_FIELDS.filter(f => f[1])) set[k] = DEFAULTS[k]; save(); lockWheel(); drawSettings(); $('wheel-defaults').focus(); };
+$('wheel-set').onchange = e => { if (e.target.id === 's-wheelLock') lockWheel(); };
 $('tuning').onchange = () => drawCard();
 // A name that has its own garage on this computer gets it back.
 $('player').addEventListener('change', () => { const found = changeOwner(set, set.name); if (found) { paints = colors(); setCar(car.spec.id); drawCard(); tip(`${set.name || 'Driver'}’s garage`); } save(); });
@@ -280,7 +324,7 @@ const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z)
 const mine = () => { const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion); return { x: p.x, z: p.z, yaw: heading(f), look: heading(camera.getWorldDirection(_f)), speed: Math.abs(car.speed) }; }, theirs = () => [...party.crew.values()].filter(f => f.car.heard && f.car.quiet < 6).map(f => ({ x: f.car.pos.x, z: f.car.pos.z, yaw: heading(f.car.fwd), name: f.name, color: css(f.want?.paint ?? 0x2f9bff) }));
 const ACTIONS = {
   map: () => { maps.open = !maps.open; Object.assign(maps.view, { zoom: 1, want: 1, own: false }); $('map-hint').textContent = (input.padName ? 'Right stick up and down to zoom, ' : 'Mouse wheel or + and − to zoom, drag to move, ') + [label(input.layout, 'keys', 'map'), input.padName && label(input.layout, 'pad', 'map')].filter(Boolean).join(' or ') + ' to close'; }, minimap: () => { set.minimap = set.minimap === 'off' ? 'on' : 'off'; save(); drawSettings(); tip(set.minimap === 'off' ? 'Mini map off' : 'Mini map on'); },
-  menu: () => { if (playing && maps.open) maps.open = false; else play(!playing); }, camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
+  menu: () => { if (playing && maps.open) maps.open = false; else play(!playing); }, camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); feel.calm(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); feel.calm(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   go: () => { if (!playing) play(true); }, up: () => { if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { const all = ranked(), next = all[(all.findIndex(q => q.c.id === (coming ?? car.spec.id)) + 1) % all.length].c; tip(next.name); setCar(next.id); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
@@ -311,6 +355,8 @@ function advance(now) {
   input.inMenu = !playing; const state = input.update(dt, car.vel.length(), set);
   if (playing && maps.open) { const h = c => input.down.has(c), by = (h('Equal') || h('NumpadAdd') ? 1 : 0) - (h('Minus') || h('NumpadSubtract') ? 1 : 0) - input.look.y; if (by) maps.closer(by * 2.4 * dt); input.look.x = input.look.y = 0; }
   for (const e of input.events.splice(0)) if (playing || e === 'menu' || e === 'car') ACTIONS[e]?.();
+  // A gear put in with the H-shifter means the driver wants to change gears by hand.
+  if (playing && state.gate && state.gate !== wheel.gateWas && !car.manual) ACTIONS.gearbox(); wheel.gateWas = state.gate; car.rimTurn = playing && input.hands === 'wheel' ? Math.max(-set.wheelLock, Math.min(set.wheelLock, wheel.angle * 2)) * Math.PI / 360 : undefined;
   const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
   pane.update(dt, playing && input.pane); car.window = car.spec.netted ? .6 : pane.at; sound.winding = pane.moving;
   if (rolling) {
@@ -355,18 +401,18 @@ function frame(now) {
   } else { // the player's own camera behind the menu
     show.update(dt, camera, model.group.position, world, input.pad(), menu.clear, menu.tab === 'showroom' ? .75 : .4); inTube(camera.position, model.group.position, world); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
     rig.fresh = true; if (party.active && now - hudAt > 400) { hudAt = now; party.draw(); }
-    if (!input.capture) menu.pad(input.pad(), dt, opened); opened = false;
+    showWheel(now); if (!input.capture) menu.pad(input.menuPad(), dt, opened); opened = false;
     const hint = input.padName ? menu.clear ? 'Right stick  Turn     Left stick  Move     LB RB  Down, up     Triggers  Zoom     R3  Center     Y  Show menu' : 'LB RB  Change page     A  Select     B  Back     Right stick and triggers  Camera     Y  Hide menu' : menu.clear ? 'Drag  Turn     W A S D  Move     Q E  Down, up     Wheel  Zoom     R  Center     H  Show menu' : 'Esc  Drive     Drag and wheel  Camera     H  Hide menu'; if ($('pad').textContent !== hint) $('pad').textContent = hint;
     const [h12, min, half] = timeParts(weather.hour), clock = `${party.active ? 'Room ' + party.code + '   ' : ''}${h12}:${String(min).padStart(2, '0')} ${half}`; if ($('now').textContent !== clock) { $('now').textContent = clock; $('with').textContent = party.active ? `In room ${party.code}` : 'Make a room or join one'; }
   }
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
-  stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4]);
-  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
+  stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt);
+  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);
-    if (inside) { const e = car.spec.eye; camera.updateMatrixWorld(); cabin.reflect(scene, camera, seat.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack - (model.mid ?? 0)), stage.glows, set.quality === 'ultra'); }
+    if (inside) { const e = car.spec.eye; camera.updateMatrixWorld(); stage.highway.plainly(() => cabin.reflect(scene, camera, seat.set(e[0], e[1] + set.seatHeight, e[2] + set.seatBack - (model.mid ?? 0)), stage.glows, set.quality === 'ultra')); }
   }
   // Street lamps, headlights and tunnel lamps light the smoke too.
   effects.smokiness = set.smoke; effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; effects.sun.value.copy(stage.sun.position).normalize().transformDirection(camera.matrixWorldInverse); post.begin(); if (rig.fresh) post.fresh = true;
@@ -384,6 +430,6 @@ function frame(now) {
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
 try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessionStorage.removeItem('for-a-ride-room'); party.join(code, false); } } catch { /* no storage, no joining again */ }
-window.ride = { maps, ears, KINDS, party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
+window.ride = { maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);

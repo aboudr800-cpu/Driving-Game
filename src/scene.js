@@ -55,14 +55,16 @@ export function buildScene(renderer, world, kit, canyon) {
     vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `varying vec2 p; uniform samplerCube from; uniform int face; void main() { vec3 d = face == 0 ? vec3(1., -p.y, -p.x) : face == 1 ? vec3(-1., -p.y, p.x) : face == 2 ? vec3(p.x, 1., p.y) : face == 3 ? vec3(p.x, -1., -p.y) : face == 4 ? vec3(p.x, -p.y, 1.) : vec3(-p.x, -p.y, -1.);
       vec3 c = textureLod(from, d, 0.).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); gl_FragColor = vec4(clamp(c, 0., 900.), 1.); }` })), basin = new T.Scene(); wash.frustumCulled = false; basin.add(wash); cube.texture.minFilter = cube.texture.magFilter = T.NearestFilter;
-  const reflect = (pos, car, faces) => {
+  // So many sides a second and no more, however fast the screen is: a quick one would retake the whole picture over a hundred times a second, which nobody can see.
+  let owed = 0; const share = (faces, dt) => { owed = Math.min(faces, owed + dt * 75 * faces); const n = Math.floor(owed); owed -= n; return n; };
+  const reflect = (pos, car, faces, dt = .02) => {
     if (!faces) { scene.environment = day; return; }
-    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; });
+    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh, ...(highway.fine ?? [])], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; }); const closeTo = highway.closeTo?.value; if (closeTo) highway.closeTo.value = 0;
     if (eye.position.distanceToSquared(pos) > 2500) ready = false; // the car was moved
     if (!ready) { eye.position.copy(pos); eye.position.y += .5; eye.update(renderer, scene); side = 6; ready = true; }
-    else for (let k = 0; k < faces && side < 6; k++, side++) { if (!side) { eye.position.copy(pos); eye.position.y += .5; eye.updateMatrixWorld(); } renderer.setRenderTarget(cube, side); renderer.render(scene, eye.children[side]); }
+    else for (let k = 0, now = share(faces, dt); k < now && side < 6; k++, side++) { if (!side) { eye.position.copy(pos); eye.position.y += .5; eye.updateMatrixWorld(); } renderer.setRenderTarget(cube, side); renderer.render(scene, eye.children[side]); }
     if (side === 6) { live.reverse(); for (let k = 0; k < 6; k++) { wash.material.uniforms.face.value = k; renderer.setRenderTarget(whole, k); renderer.render(basin, flat); } live[0] = pm.fromCubemap(whole.texture, live[0]); scene.environment = live[0].texture; side = 0; }
-    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; air.showSunDisc.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; });
+    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; air.showSunDisc.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; }); if (closeTo) highway.closeTo.value = closeTo;
   };
 
   scene.environment = day; scene.environmentIntensity = 1; scene.add(sky); scene.fog = new T.FogExp2(0x8fa6bd, .000105);

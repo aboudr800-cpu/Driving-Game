@@ -54,3 +54,13 @@ test('an invisible barrier follows every road, with ways out only into the stati
   assert.deepEqual([...new Set(far)], []); let bare = 0; for (const k of [0, 1]) for (let i = 0; i < world.n; i++) if (world.edge[k][i] > 1e8) bare++; assert.ok(bare > 90 && bare < 140, `${bare} open points`); assert.ok(town > 100);
   let rough = 0, all = 0; for (const [x, z0] of world.gates.map(g => [g.x, world.pts[g.at].z])) for (let z = z0; z > z0 - 400; z -= 2) { const h = d => world.sample(x + 3, z + d, {}).h; all++; if (Math.abs(h(3) - 2 * h(0) + h(-3)) / 9 > .02) rough++; } assert.ok(rough < all * .03, `${rough} rough spots in the streets`);
 });
+
+test('no car can drive into a pillar or a pump, wherever it meets it', () => {
+  const p = world.pads[0], spot = (u, v) => ({ x: p.x + p.dx * u - p.dz * p.side * v, z: p.z + p.dz * u + p.dx * p.side * v });
+  for (const { id } of CARS) for (const [u, v, a, b] of [[0, -16.4, .42, .42], [8.2, -5.6, .42, .42], [4.1, -16.4, 3.1, .7]]) for (const miss of [0, .35, -.6]) for (const turn of [0, .35]) {
+    const c = new Vehicle(fit(CARS.find(o => o.id === id), STOCK), world), post = spot(u, v), yaw = Math.atan2(-p.dx, -p.dz) + turn + (v > -10 ? Math.PI : 0), f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }; let worst = 0;
+    c.place({ x: post.x - f.x * (6.5 + (a > 1 ? 3 : 0)) - f.z * miss, z: post.z - f.z * (6.5 + (a > 1 ? 3 : 0)) + f.x * miss, yaw }); for (let i = 0; i < 700; i++) { c.step({ steer: 0, throttle: .5, brake: 0, handbrake: false });
+      const dx = post.x - c.pos.x, dz = post.z - c.pos.z, ahead = Math.abs(dx * c.fwd.x + dz * c.fwd.z), aside = Math.abs(dx * c.right.x + dz * c.right.z); if (a < 1) worst = Math.max(worst, Math.min(c.spec.length / 2 - ahead, c.spec.width / 2 - aside)); }
+    assert.ok(worst < .12, `${id}, ${miss} off, turned ${turn}: the pillar's middle got ${worst.toFixed(2)} m into the car`); assert.ok(Math.abs(c.pos.y - p.y) < 1.5, id);
+  }
+});

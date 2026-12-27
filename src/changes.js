@@ -1,5 +1,13 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-wheel', items: [
+    ['Steering wheel support', 'Drive with a wheel, pedals, clutch, H-shifter and handbrake. Set them up under Controls, Steering wheel. The wheel on screen turns with yours.'],
+    ['Force feedback', 'Feel the front tires grip and let go, bumps, slides, crashes, gear changes and the engine. Every part has its own slider. Needs Chrome, Edge or another browser that allows it.'],
+    ['Lifelike trees', 'Trees near the road now have real bark, branches and leaves up close, on both maps.'],
+    ['Grass on the canyon map', 'Real blades of grass near the road, fuller bushes and more natural road cracks.'],
+    ['Smoother canyon', 'The canyon map now draws far fewer hidden details, so it should run faster.'],
+    ['Gas station pillars', 'You now touch the pillars and pumps exactly where you see them.'],
+  ] },
   { id: '2026-12-27-dash', items: [
     ['Cleaner dash screens', 'The screens in every car are sharper and fit more. The RX-7, M4 and 765LT screens are straight, with nothing cut off at the edges.'],
     ['More on the dash', 'Longer song lists, one-tap sound presets, and what is playing with its buttons along the bottom of most pages.'],

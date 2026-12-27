@@ -57,12 +57,12 @@ button:hover { background: #ffffff2e; }
 .bar meter { appearance: none; width: 100%; height: 7px; border: 0; background: linear-gradient(90deg, var(--ink) calc(var(--v) * 100%), #ffffff2b 0); } .bar meter::-webkit-meter-inner-element, .bar meter::-webkit-meter-bar { display: none; } .bar meter::-moz-meter-bar { background: none; }
 #menu footer { padding: 8px var(--edge) 14px; min-height: 48px; } #pad { margin: 0 !important; white-space: pre-wrap; font-weight: 600; font-size: 16px; }
 
-:is(#settings, #camera-set, #world-set, #tuning, #audio) h2, #menu :is(#settings, #camera-set, #world-set, #tuning, #audio) h2 { font-size: 22px; margin: 22px 0 4px; } #menu #tuning h2:first-child, #menu #audio h2:first-child { margin-top: 0; }
-:is(#settings, #camera-set, #world-set, #tuning, #audio, .fields) label, #voice-set label { display: grid; grid-template-columns: 1fr 160px 3em; gap: 12px; align-items: center; min-height: 46px; }
+:is(#settings, #camera-set, #world-set, #tuning, #audio, #wheel-set) h2, #menu :is(#settings, #camera-set, #world-set, #tuning, #audio, #wheel-set) h2 { font-size: 22px; margin: 22px 0 4px; } #menu #tuning h2:first-child, #menu #audio h2:first-child { margin-top: 0; }
+:is(#settings, #camera-set, #world-set, #tuning, #audio, #wheel-set, .fields) label, #voice-set label { display: grid; grid-template-columns: 1fr 160px 3em; gap: 12px; align-items: center; min-height: 46px; }
 :is(#settings, #camera-set, #world-set, #tuning) select, #voice-set select { grid-column: 2 / -1; }
 #menu select { padding: 0 10px; background: var(--field); }
-:is(#settings, #camera-set, #world-set, #tuning, #audio, .fields) output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-:is(.panel) .scroll button { padding: 0 16px; } #defaults, #stock, #quiet { margin-top: 12px; }
+:is(#settings, #camera-set, #world-set, #tuning, #audio, #wheel-set, .fields) output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+:is(.panel) .scroll button { padding: 0 16px; } #defaults, #stock, #quiet, #wheel-defaults { margin-top: 12px; }
 input { accent-color: var(--go); width: 100%; }
 table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid #ffffff1a; vertical-align: top; }
 #garage .two { display: grid; grid-template-columns: 56px 1fr; gap: 6px; } #garage .two select, #garage .row select { min-width: 0; width: 100%; }
@@ -94,3 +94,8 @@ a { color: inherit; } details { padding: 12px 0; } summary { cursor: pointer; fo
 #fresh p { grid-column: 1 / -1; margin: 0; } #fresh b { display: block; font: italic 700 20px/1.2 Barlow, sans-serif; margin-bottom: 2px; } #news { grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; max-height: min(320px, 38vh); overflow-y: auto; font-size: 15px; color: #c9cdd1; } #news[hidden] { display: none; } #news li + li { margin-top: 8px; } #fresh #news b { font: 600 16px/1.3 Barlow, sans-serif; margin: 0; color: #fff; } #fresh button { font-weight: 600; } #update { background: #fff; color: #101215; } #update:hover { background: #dfe2e5; }
 #card dl { margin: 0 0 10px; } #card dl div { display: flex; justify-content: space-between; line-height: 1.55; } #card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; } #card em { font-style: normal; font-size: 15px; margin-right: 10px; } #card .gain { color: #6fd08c; } #card .loss { color: #ff8f73; }
 #cars button[aria-busy=true] { opacity: .55; cursor: progress; }
+
+/* The steering wheel page. */
+#wheel-binds { width: 100%; border-collapse: collapse; margin: 0 0 14px; } #wheel-binds td { padding: 3px 8px 3px 0; vertical-align: middle; } #wheel-binds td:nth-child(2) { width: 46%; } #wheel-binds button { width: 100%; min-height: 36px; padding: 4px 8px; font-size: 15px; } #wheel-note { color: #ffb59c; min-height: 1.4em; }
+#wheel-live { display: grid; gap: 8px; margin: 0 0 22px; } #wheel-live div { display: grid; grid-template-columns: 96px 1fr 58px; gap: 12px; align-items: center; } #wheel-live i { position: relative; height: 10px; background: var(--field); overflow: hidden; } #wheel-live b { position: absolute; top: 0; bottom: 0; background: var(--go); } #wheel-live em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+#wheel .pair { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } #wheel .pair button { padding: 0 18px; } #wheel :disabled { opacity: .45; cursor: default; }

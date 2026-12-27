@@ -135,7 +135,7 @@ export class CarModel {
       g.position.set(w.x, car.spec.wheelRadius - car.spec.cgHeight + w.drop, w.z);
       g.rotation.y = -w.steer; g.userData.spin.rotation.x = -w.spin;
     });
-    this.rim.rotation.z = -car.steer * 5;
+    this.rim.rotation.z = -(car.rimTurn ?? car.steer * 5);
     this.brakeLight.emissiveIntensity = brake ? 5 : .5;
   }
 

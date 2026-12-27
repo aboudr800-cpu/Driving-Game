@@ -7,9 +7,9 @@ const tell = e => { for (const t of ['input', 'change']) e.dispatchEvent(new Eve
 export class Menu {
   constructor(leave) {
     this.root = $('menu'); this.leave = leave; this.was = {}; this.tab = 'home'; this.sub = 'parts';
-    this.root.addEventListener('click', e => { const b = e.target.closest('[data-to],[data-sub]'); if (!b) return; if (b.dataset.to) this.show(b.dataset.to, b.getAttribute('role') !== 'tab'); else this.part(b.dataset.sub); });
+    this.root.addEventListener('click', e => { const b = e.target.closest('[data-to],[data-sub],[data-page]:is(button)'); if (!b) return; if (b.dataset.page) { this.page(b.dataset.page); return; } if (b.dataset.to) this.show(b.dataset.to, b.getAttribute('role') !== 'tab'); else this.part(b.dataset.sub); });
     $('tabs').addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); this.step(d); $('tab-' + this.tab).focus(); } });
-    this.show('home', false); this.part('parts');
+    this.show('home', false); this.part('parts'); this.page('pads');
   }
   show(tab, focus = true) {
     this.tab = tab; this.root.dataset.tab = tab; for (const t of TABS) { $(t).hidden = t !== tab; const b = $('tab-' + t); b.setAttribute('aria-selected', t === tab); b.tabIndex = t === tab ? 0 : -1; } $('tab-' + tab).scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -19,6 +19,8 @@ export class Menu {
   hide(on) { this.clear = on; this.root.classList.toggle('clear', on); }
   step(d) { this.show(TABS[(TABS.indexOf(this.tab) + d + TABS.length) % TABS.length]); }
   part(sub) { this.sub = sub; this.root.dataset.sub = sub; for (const b of this.root.querySelectorAll('[data-sub]:is(button)')) b.setAttribute('aria-pressed', b.dataset.sub === sub); }
+  // Controls has two pages: controller and keyboard, and the steering wheel.
+  page(name) { this.paper = name; $('pads').hidden = name !== 'pads'; $('wheel').hidden = name !== 'wheel'; for (const b of $('controls').querySelectorAll('[data-page]')) b.setAttribute('aria-pressed', b.dataset.page === name); }
   // Everything on this page that can be chosen.
   reach() { return [...$(this.tab).querySelectorAll('button,input,select,summary,a[href]'), ...$('fresh').querySelectorAll('button')].filter(e => !e.disabled && e.type !== 'file' && e.offsetParent && e.getClientRects().length); }
 

@@ -4,7 +4,8 @@ import * as T from 'three';
 import { bytes } from './bytes.js';
 import { CANOPY, ISLANDS, PARAPET, SHOP, SHOULDER, STEEL, STONE, TOTEM, unpack, WALL, YARD } from './canyon.js';
 import Digger from './digger.js?worker&inline';
-import { BLOCKS, canvas, carShade, Highway, LAID, LAMPLIGHT, patch, random, ROAD_END, tex, UNDER } from './highway.js';
+import { BLOCKS, canvas, carShade, Highway, LAID, LAMPLIGHT, patch, random, ROAD_END, still, tex, UNDER } from './highway.js';
+import { Grass, PLOT } from './grass.js';
 import { G, lit, neon } from './lights.js';
 import { read } from './realCar.js';
 import LAND from './scenery/canyon.bin?inline';
@@ -78,7 +79,7 @@ const ROAD = `
   float tired = smoothstep(.42, .68, gNoise(here * vec2(.09, .021) + 7.) + .22 * (gNoise(here * .8) - .5)); vec3 base = mix(mix(sharp, old, tired), wide, .22 + .35 * blur) * vec3(.4, .395, .38);
   surf = mix(laid(asphaltN, here / 4.), laid(wornN, here / 3.), tired); surf.xy = (surf.xy * 2. - 1.) * (1. - .85 * blur);
   { // cracks filled with tar wander over old asphalt; and here and there a patch of newer
-    vec2 p = here * .42 + 1.7 * vec2(gNoise(here * .7), gNoise(here * .7 + 50.)); float a = abs(gNoise(p) - .5), w = fwidth(a) + .004; base *= 1. - .5 * smoothstep(.007 + w, .002, a) * smoothstep(.6, .7, gNoise(here * .043 + 3.)) * min(1., .012 / w);
+    vec2 p = here * .55 + 1.7 * vec2(gNoise(here * .7), gNoise(here * .7 + 50.)); float a = abs(gNoise(p) - .5), w = fwidth(a) + .004; base *= 1. - .34 * smoothstep(.0045 + w, .001, a) * smoothstep(.66, .78, gNoise(here * .043 + 3.)) * min(1., .009 / w);
     float cell = floor(along / 48.); vec2 id = vec2(step(0., across), cell); float h = gHash(id + .7); vec2 q = vec2(side - half_ * .4, along - (cell + .5) * 48. + (gHash(id + 9.) - .5) * 22.), size = vec2(.8 + .8 * gHash(id + 4.), 1.5 + 11. * gHash(id + 2.)); vec2 e = size - abs(q); float in_ = min(e.x, e.y) + (gNoise(here * 5.) - .5) * .03, px = fwidth(in_) + .004, cut = smoothstep(-px, px, in_) * step(h, .16), seam = smoothstep(.035 + px, .02, abs(in_)) * step(h, .16); base = mix(base, sharp * vec3(.21, .21, .215), cut * .8); base *= 1. - .6 * seam; }
   float lane = abs(side - (half_ > 5.5 ? 2.15 : 1.85)), edge = half_ > 5.5 ? 4.2 : 3.65; if (yard < .5) base *= 1. - .13 * smoothstep(.45, .1, abs(lane - .8)) - .08 * smoothstep(.42, 0., lane) * gNoise(vec2(across * 3., along * .25));
   float worn = sharp.g * .7 + .3 * gNoise(here * 2.3), meet = vBore.x < .5 ? vBore.y : 99., white = 0., yellow = 0.;
@@ -124,6 +125,7 @@ export class Gorge extends Highway {
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize((viewMatrix * vec4(normalize(lookN + crown * .8 + bump * smoothstep(900., 200., seen)), 0.)).xyz); vec3 nonPerturbedNormal = normal;'], ['f', 'normal_fragment_maps', ''],
       ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= openK * mix(1., .62 + .5 * crag.w, rockK); reflectedLight.directSpecular *= .25; reflectedLight.indirectSpecular *= .15 + .85 * gAir.y * .5;'],
     ], { ...land, faceT: this.faceT, growT: this.growT, street: u(this.pic('asphalt')) }, 'out');
+    this.grass = new Grass(SIZE, this.eye, this.growT, land.scrubT, env); this.grass.thick = Gorge.thick ?? 1; this.scene.add(this.grass.group); (this.fine ??= []).push(this.grass.group);
     this.ground_ = ground(false); this.farLand = ground(true);
     this.road = patch(std({ roughness: .88, side: T.DoubleSide }), 'gorgeroad', [
       ['v', 'common', '@\nattribute vec4 road; attribute vec2 bore; attribute float stop; varying vec4 vRoad; varying vec3 vWorldAt; varying vec2 vBore; varying float vStop;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vStop = stop; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
@@ -308,7 +310,7 @@ export class Gorge extends Highway {
   }
   dug(n, d) {
     n.asked = false; const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new T.BufferAttribute(d.nor, 4, true)); if (d.holes.length) { const net = this.net.array, a = new net.constructor(net.length + d.more.length); a.set(net); a.set(d.more, net.length); for (const h of d.holes) a.fill(0, h * 6, h * 6 + 6); g.setIndex(new T.BufferAttribute(a, 1)); } else g.setIndex(this.net);
-    n.lo = d.lo; n.hi = d.hi; g.boundingSphere = new T.Sphere(new T.Vector3(0, (d.lo + d.hi) / 2, 0), Math.hypot(n.size * .708, (d.hi - d.lo) / 2 + n.size / 32)); const m = n.mesh = new T.Mesh(g, this.ground_); m.position.set(n.x0 + n.size / 2, 0, n.z0 + n.size / 2); m.castShadow = m.receiveShadow = true; m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); this.tiles.set(n.key, n); this.stale = true;
+    n.lo = d.lo; n.hi = d.hi; g.boundingSphere = new T.Sphere(new T.Vector3(0, (d.lo + d.hi) / 2, 0), Math.hypot(n.size * .708, (d.hi - d.lo) / 2 + n.size / 32)); const m = n.mesh = new T.Mesh(g, this.ground_); m.position.set(n.x0 + n.size / 2, 0, n.z0 + n.size / 2); m.castShadow = m.receiveShadow = true; m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(still(m)); this.tiles.set(n.key, n); this.stale = true;
   }
 
   // Trees and bushes of one square, 256 m a side.
@@ -323,11 +325,13 @@ export class Gorge extends Highway {
 
   // Small plants and stones around the car, gathered anew every few metres.
   scatter(pos) {
-    const names = ['shrub0', 'shrub1', 'shrub2', 'shrub3', 'shrub4', 'shrub5', 'tuft0', 'tuft1', 'tuft2', 'stone0', 'stone1', 'stone2', 'snag', 'stone0~far', 'stone1~far', 'stone2~far'], max = [500, 500, 700, 700, 1000, 700, 2600, 2600, 2600, 200, 200, 200, 80, 1400, 1400, 1400];
-    this.bits ??= names.map((n, k) => { let first; return this.propParts[n].map(([geo, mat]) => { const m = new T.InstancedMesh(geo, this.mats[mat], max[k]); if (first) m.instanceMatrix = first; else first = m.instanceMatrix; m.frustumCulled = false; m.castShadow = k < 6 || k > 8 && k < 13; m.receiveShadow = true; m.count = 0; this.scene.add(m); return m; }); });
+    const names = ['shrub0', 'shrub1', 'shrub2', 'shrub3', 'shrub4', 'shrub5', 'tuft0', 'tuft1', 'tuft2', 'stone0', 'stone1', 'stone2', 'snag', 'stone0~far', 'stone1~far', 'stone2~far', ...[1200, 420].flatMap(n => [0, 1, 2, 3, 4, 5].map(k => `shrub${k}~${n}`))], max = [90, 90, 120, 120, 160, 120, 2600, 2600, 2600, 200, 200, 200, 80, 1400, 1400, 1400, 400, 400, 500, 500, 700, 500, 700, 700, 900, 900, 1300, 900];
+    for (const n of names.slice(16)) this.propParts[n] ??= this.propParts[n.split('~')[0]].map(([g, mat]) => [thin(g, +n.split('~')[1]), mat]);
+    // Only what is close enough for its shadow to show casts one, and only what is far off counts for the reflections in a car.
+    this.bits ??= names.map((n, k) => { let first; return this.propParts[n].map(([geo, mat]) => { const m = new T.InstancedMesh(geo, this.mats[mat], max[k]); if (first) m.instanceMatrix = first; else first = m.instanceMatrix; m.frustumCulled = false; m.castShadow = k < 6 || k > 8 && k < 13 || k > 15 && k < 22; m.receiveShadow = true; m.count = 0; this.scene.add(m); if (k < 13) this.fine.push(m); return m; }); });
     const o = [Math.round(pos.x), 0, Math.round(pos.z)], count = names.map(() => 0), M = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(), e = new T.Euler();
     const cells = [...this.brush.values()].filter(c => c.list).map(c => [Math.hypot(c.x0 + BIT / 2 - pos.x, c.z0 + BIT / 2 - pos.z), c]).sort((a, b) => a[0] - b[0]);
-    for (const [off, c] of cells) for (const list of off < 180 ? [c.large, c.small] : [c.large]) for (let i = 0; i < list.length; i += 6) { let k = list[i]; const x = list[i + 1], z = list[i + 3], d = Math.hypot(x - pos.x, z - pos.z), r = reach(k, list[i + 5]); if (d > r) continue; if (k > 8 && k < 12 && d > 60) k += 4; if (count[k] >= max[k]) continue; const a = list[i + 4], b = list[i + 5] * Math.min(1, (r - d) / (r * .18)); if (k === 12) e.set(0, a, 1.45 + Math.sin(a * 9) * .12); else if (k > 8) e.set(Math.sin(a * 7) * .25, a, Math.cos(a * 5) * .25); else e.set(0, a, 0); M.compose(p.set(x - o[0], list[i + 2], z - o[2]), q.setFromEuler(e), s.set(b, b * (k > 8 && k !== 12 ? .8 + .3 * Math.sin(a * 3) : 1), b)); M.toArray(this.bits[k][0].instanceMatrix.array, count[k]++ * 16); }
+    for (const [off, c] of cells) for (const list of off < 180 ? [c.large, c.small] : [c.large]) for (let i = 0; i < list.length; i += 6) { let k = list[i]; const x = list[i + 1], z = list[i + 3], d = Math.hypot(x - pos.x, z - pos.z), r = reach(k, list[i + 5]); if (d > r) continue; if (k > 8 && k < 12 && d > 60) k += 4; else if (k < 6 && (d > 26 || count[k] >= max[k])) k += d < 85 && count[k + 16] < max[k + 16] ? 16 : 22; if (count[k] >= max[k]) continue; const a = list[i + 4], b = list[i + 5] * Math.min(1, (r - d) / (r * .18)); if (k === 12) e.set(0, a, 1.45 + Math.sin(a * 9) * .12); else if (k > 8 && k < 16) e.set(Math.sin(a * 7) * .25, a, Math.cos(a * 5) * .25); else e.set(0, a, 0); M.compose(p.set(x - o[0], list[i + 2], z - o[2]), q.setFromEuler(e), s.set(b, b * (k > 8 && k < 16 && k !== 12 ? .8 + .3 * Math.sin(a * 3) : 1), b)); M.toArray(this.bits[k][0].instanceMatrix.array, count[k]++ * 16); }
     this.bits.forEach((l, k) => { for (const m of l) { m.position.set(...o); m.count = count[k]; m.visible = count[k] > 0; } l[0].instanceMatrix.needsUpdate = true; }); return count;
   }
 
@@ -342,20 +346,29 @@ export class Gorge extends Highway {
       for (const [k, g] of this.chunks) { if (g.userData.cell) { const c = g.userData.cell, d = Math.hypot(c.x0 + GROVE / 2 - pos.x, c.z0 + GROVE / 2 - pos.z) < 420; for (const [near, far] of g.userData.lods) { near.visible = d; far.visible = !d; } } else { const s = g.userData.s; if (Math.hypot(s.x - pos.x, s.z - pos.z) > SEEN + 300) { this.root.remove(g); g.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); g.userData.own.forEach(x => x.dispose()); this.chunks.delete(k); } } }
       this.missing = this.stretches.filter(s => !this.chunks.has(s.key) && Math.hypot(s.x - pos.x, s.z - pos.z) < SEEN).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z));
     }
+    if (this.grass && (moved > 5 || this.lawnOf !== this.grass.thick)) { this.lawnOf = this.grass.thick; this.lawn = this.grass.want(pos); } this.grass?.update(pos);
     // Four orders at a time, so the nearest always comes next.
     while (this.busy < 4) {
+      const lawn = this.lawn?.[0]; if (lawn && (lawn.d < 40 || !this.want.length || this.id % 2)) { this.lawn.shift(); this.grass.plots.set(lawn.key, lawn); this.busy++; this.ask({ do: 'grass', x0: lawn.x0, z0: lawn.z0, size: PLOT, count: 2000 }, d => { this.busy--; this.grass.lay(lawn, d); }); continue; }
       const brush = this.brush.want, woods = this.woods.want, t = this.want.find(a => !a[1].asked); let job = null;
       if (t && (t[0] < 1.6 || !brush.length && !woods.length || this.id % 3)) { const n = t[1]; n.asked = true; job = [{ do: 'piece', x0: n.x0, z0: n.z0, size: n.size }, d => this.dug(n, d)]; }
-      else if (brush.length || woods.length) { const fine = brush.length > 0 && (brush[0].d < 100 || !woods.length || this.id % 2 === 0), c = (fine ? brush : woods).shift(); (fine ? this.brush : this.woods).set(c.key, c); job = [{ do: 'grove', x0: c.x0, z0: c.z0, size: c.size, fine }, d => { if (fine) { Object.assign(c, this.sorted(d.list)); if (Math.hypot(c.x0 + BIT / 2 - this.sx, c.z0 + BIT / 2 - this.sz) < 130) this.strewn = null; } else if (this.woods.has(c.key)) { const g = this.grow(c, d.list); this.chunks.set(c.key, g); this.root.add(g); this.stale = true; } }]; }
+      else if (brush.length || woods.length) { const fine = brush.length > 0 && (brush[0].d < 100 || !woods.length || this.id % 2 === 0), c = (fine ? brush : woods).shift(); (fine ? this.brush : this.woods).set(c.key, c); job = [{ do: 'grove', x0: c.x0, z0: c.z0, size: c.size, fine }, d => { if (fine) { Object.assign(c, this.sorted(d.list)); if (Math.hypot(c.x0 + BIT / 2 - this.sx, c.z0 + BIT / 2 - this.sz) < 130) this.strewn = null; } else if (this.woods.has(c.key)) { const g = this.grow(c, d.list); this.chunks.set(c.key, g); this.root.add(still(g)); this.stale = true; } }]; }
       if (!job) break; this.busy++; this.ask(job[0], d => { this.busy--; job[1](d); });
     }
     if (!this.strewn || Math.hypot(this.strewn.x - pos.x, this.strewn.z - pos.z) > 7) { this.strewn = pos.clone(); this.scatter(pos); }
     this.plant(pos); const until = performance.now() + budget;
-    do { if (!this.job) { const s = this.missing.shift(); if (!s) break; if (this.chunks.has(s.key)) continue; this.job = { s, steps: this.build(s) }; } const r = this.job.steps.next(); if (r.done) { r.value.userData.s = this.job.s; this.chunks.set(this.job.s.key, r.value); this.root.add(r.value); this.job = null; } } while (performance.now() < until);
+    do { if (!this.job) { const s = this.missing.shift(); if (!s) break; if (this.chunks.has(s.key)) continue; this.job = { s, steps: this.build(s) }; } const r = this.job.steps.next(); if (r.done) { r.value.userData.s = this.job.s; this.chunks.set(this.job.s.key, r.value); this.root.add(still(r.value)); this.job = null; } } while (performance.now() < until);
     return !this.job && !this.missing.length && !this.busy && this.still && !this.woods.want.length && !this.brush.want.length;
   }
 }
 // From how far off a small thing is worth drawing: grass close by, big bushes and boulders long before you reach them. It grows in over the last stretch, so nothing pops up.
 const reach = (k, size) => k < 6 ? Math.min(300, 70 + size * 60) : k < 9 ? 60 : k < 12 ? Math.min(400, 60 + size * 190) : 300;
+// A lighter version of a bush: some of its twigs, each a little bigger, so that the whole keeps its shape and fullness.
+function thin(g, want) {
+  const ix = g.index.array, n = g.attributes.position.count, up = Int32Array.from({ length: n }, (_, i) => i), top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; for (let i = 0; i < ix.length; i += 3) { up[top(ix[i])] = top(ix[i + 1]); up[top(ix[i + 1])] = top(ix[i + 2]); }
+  const parts = new Map(); for (let i = 0; i < ix.length; i += 3) { const k = top(ix[i]); parts.get(k)?.push(i) ?? parts.set(k, [i]); } const rnd = random(5), list = [...parts.values()].map(p => [rnd(), p]).sort((a, b) => a[0] - b[0]), keep = []; let sum = 0; for (const [, p] of list) { if (sum + p.length > want * 1.15 && sum) continue; keep.push(p); sum += p.length; if (sum >= want) break; }
+  const grow = Math.min(2, Math.sqrt(ix.length / 3 / sum)), pos = g.attributes.position.clone(), out = []; for (const p of keep) { const own = new Set(), c = [0, 0, 0]; for (const i of p) for (let a = 0; a < 3; a++) { own.add(ix[i + a]); out.push(ix[i + a]); } for (const v of own) { c[0] += pos.getX(v); c[1] += pos.getY(v); c[2] += pos.getZ(v); } c.forEach((_, a) => { c[a] /= own.size; }); for (const v of own) pos.setXYZ(v, c[0] + (pos.getX(v) - c[0]) * grow, Math.max(0, c[1] + (pos.getY(v) - c[1]) * grow), c[2] + (pos.getZ(v) - c[2]) * grow); }
+  const t = new T.BufferGeometry(); for (const k in g.attributes) t.setAttribute(k, k === 'position' ? pos : g.attributes[k]); t.setIndex(out); return t;
+}
 const UP = new T.Vector3(0, 1, 0), ORIGIN = { x: 0, y: 0, z: 0 };
 const NAMES = ['Coyote', 'Red Rock', 'Lookout', 'Bridgewater', 'Eagle', 'Miners', 'Stonegate', 'Thunder', 'Juniper', 'Copper', 'Mission', 'Saddleback', 'Condor', 'Granite', 'Whitewater', 'Serpent', 'Sunset', 'Pioneer'];

@@ -99,7 +99,18 @@ function rim() {
   const idx = Uint32Array.from(I); return [{ P, M, I: idx }, [P.buffer, M.buffer, idx.buffer]];
 }
 
-const DO = { piece, grove, maps, shade, rim };
+// Where blades of grass stand in one square: x and z from its corner, height, turn. In no order, so that drawing fewer thins it evenly.
+function grass({ x0, z0, size, count }) {
+  const rnd = random(Math.imul(x0 | 0, 83492791) ^ Math.imul(z0 | 0, 19349663)), out = new Float32Array(count * 4); let n = 0, lo = 1e9, hi = -1e9;
+  const none = world.pads.some(p => world.yard(p, x0 + size / 2, z0 + size / 2) < -size) || world.sea(x0 + size / 2, z0 + size / 2); if (!none) for (let k = 0; k < count; k++) {
+    const x = x0 + rnd() * size, z = z0 + rnd() * size, turn = rnd() * 6.283, q = world.road(x, z, at), a = Math.abs(q.lat), kind = a < Infinity ? world.kind[q.i] : 0, clear = kind === 1 ? 99 : a - (a < Infinity ? world.half[q.i] : 0);
+    if (clear < 1.5 + 1.1 * rnd() || kind === 2 && a < 9 || world.yard(world.pads[0], x, z) < 1 || world.yard(world.pads[1], x, z) < 1) continue; const h = world.terrain(x, z); if (h < 3.4) continue;
+    const sl = Math.max(Math.abs(world.terrain(x + .8, z) - h), Math.abs(world.terrain(x, z + .8) - h)) / .8; if (sl > .62) continue; out.set([x - x0, h, z - z0, turn], n++ * 4); lo = Math.min(lo, h); hi = Math.max(hi, h);
+  }
+  const list = out.slice(0, n * 4); return [{ list, lo, hi }, [list.buffer]];
+}
+
+const DO = { piece, grove, grass, maps, shade, rim };
 self.onmessage = ({ data }) => {
   if (data.land) { world = new Canyon(data.land); const n = world.m; cut = world.h.slice(); for (const p of world.pts) { const i0 = Math.floor((p.x + world.size / 2) / world.cell), j0 = Math.floor((p.z + world.size / 2) / world.cell); for (let b = -7; b <= 7; b++) for (let a = -7; a <= 7; a++) { const k = (j0 + b) * n + i0 + a; if (cut[k] === world.h[k]) cut[k] = world.terrain((i0 + a + .5) * world.cell - world.size / 2, (j0 + b + .5) * world.cell - world.size / 2) + 1e-5; } } return; }
   const [reply, move] = DO[data.do](data); self.postMessage({ id: data.id, ...reply }, move);
