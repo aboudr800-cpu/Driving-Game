@@ -250,14 +250,14 @@ canvas.addEventListener('wheel', e => { if (seated() && dash.under(e, camera)) {
 let shown = -1;
 function drawSongs() {
   if (shown === music.version) return; shown = music.version; const rows = (kind, list) => list.map((s, i) => `<li><span></span><button data-kind="${kind}" data-i="${i}">Remove</button></li>`).join('');
-  $('songs').innerHTML = rows('mine', music.mine); $('links').innerHTML = rows('youtube', music.links); [...music.mine, ...music.links].forEach((s, i) => { $('music').querySelectorAll('li span')[i].textContent = s.title + (s.artist ? ', ' + s.artist : ''); });
+  $('songs').innerHTML = rows('mine', music.mine); $('links').innerHTML = rows('youtube', music.links); [...music.mine, ...music.links.map(l => music.label(l))].forEach((s, i) => { $('music').querySelectorAll('li span')[i].textContent = s.title + (s.artist ? ', ' + s.artist : ''); });
   $('song-volume').value = Math.round(music.volume * 100); $('song-volume').nextElementSibling.value = Math.round(music.volume * 100) + '%';
   $('tube-note').textContent = music.tube.blocked ? 'YouTube is blocked on this copy of the game. Links you add are kept, and play on the game’s own website.' : '';
 }
 async function addSongs(files) { const n = await music.addFiles(files); $('song-note').textContent = n ? `Added ${n} ${n === 1 ? 'song' : 'songs'}. ${music.note}` : 'No music files found in that selection.'; if (n && !music.playing) { music.tab = 'mine'; dash.page = 'music'; } }
 $('add-songs').onclick = () => $('song-files').click(); $('song-files').onchange = e => { addSongs([...e.target.files]); e.target.value = ''; };
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) addSongs([...e.dataTransfer.files]); });
-$('link-form').onsubmit = e => { e.preventDefault(); const ok = music.addLink($('link').value); $('link-note').textContent = ok ? 'Added.' : 'That does not look like a YouTube link.'; if (ok) { $('link').value = ''; music.tab = 'youtube'; dash.page = 'music'; } };
+$('link-form').onsubmit = e => { e.preventDefault(); const ok = music.addLink($('link').value); $('link-note').textContent = ok ? 'Added. Pick it on the YouTube page of the car’s screen.' : 'That does not look like a YouTube link.'; if (ok) { $('link').value = ''; music.tab = 'youtube'; music.open = -1; dash.page = 'music'; } };
 $('song-volume').oninput = e => { music.setVolume(+e.target.value / 100); $('song-volume').nextElementSibling.value = Math.round(music.volume * 100) + '%'; };
 $('music').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) music.remove(b.dataset.kind, +b.dataset.i); };
 dash.onAdd = tab => { play(false); menu.show('music', false); const to = $(tab === 'youtube' ? 'link' : 'add-songs'); to.scrollIntoView({ block: 'center' }); to.focus(); };
@@ -295,8 +295,8 @@ let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0;
 // Moves the world on to this moment, without drawing.
 function advance(now) {
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
-  const state = input.update(dt, car.vel.length(), set);
-  for (const e of input.events.splice(0)) if (playing || e === 'menu' || e === 'car' && !input.pad()?.buttons.some(b => b.value > .5)) ACTIONS[e]?.(); // in the menu a controller's buttons move about in it
+  input.inMenu = !playing; const state = input.update(dt, car.vel.length(), set);
+  for (const e of input.events.splice(0)) if (playing || e === 'menu' || e === 'car') ACTIONS[e]?.();
   const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
   pane.update(dt, playing && input.pane); car.window = car.spec.netted ? .6 : pane.at; sound.winding = pane.moving;
   if (rolling) {

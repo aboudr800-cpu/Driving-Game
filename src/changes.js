@@ -1,5 +1,9 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-playlists', items: [
+    ['YouTube playlists on the dash', 'A playlist opens as a list of its songs with names and covers. Pick any song, skip back and forward, or shuffle inside it. Save several under Music and switch between them on the YouTube page of the dash.'],
+    ['Menu with the D-pad', 'Moving through the menu with the D-pad no longer changes your car.'],
+  ] },
   { id: '2026-12-27-stations', items: [
     ['New gas stations', 'Both canyon stations are rebuilt: a food mart you can see into, with stocked shelves, drink fridges and a counter, stone and plaster walls, detailed pumps and a paneled canopy. The Food Mart sign stands clear of the building.'],
     ['400R mirrors', 'The door mirrors have smooth, rounded glass in a black frame, with no red paint showing through.'],

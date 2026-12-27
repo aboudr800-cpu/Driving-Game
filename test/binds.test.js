@@ -55,3 +55,9 @@ for (const base of CARS) test(`${base.name}: in manual every change goes through
   assert.ok(most > spec.redline * 1.1, 'past the redline'); assert.ok(c.speed < fast && c.speed > 5 && skew < .1);
   const d = new Vehicle(spec, flat); d.manual = true; go(d, 2, { throttle: .3 }); while (d.gear < top) d.shiftBy(1); assert.equal(d.gear, top); go(d, 1, { throttle: 1 }); assert.ok(d.rpm >= spec.idle * .95 && Number.isFinite(d.speed));
 });
+test('buttons that move about in the menu do nothing else, there or on letting go afterwards', () => {
+  const i = make(); buttons[15].value = 1; assert.deepEqual(tick(i, 5), []); buttons[15].value = 0; assert.deepEqual(tick(i), ['car'], 'on the road it changes the car');
+  i.inMenu = true; for (const b of [12, 13, 14, 15]) for (const n of [3, 60]) { buttons[b].value = 1; assert.deepEqual(tick(i, n), []); buttons[b].value = 0; assert.deepEqual(tick(i), []); } buttons[9].value = 1; assert.deepEqual(tick(i, 3), ['menu']); buttons[9].value = 0; tick(i);
+  buttons[15].value = 1; tick(i, 3); i.inMenu = false; assert.deepEqual(tick(i, 60), []); buttons[15].value = 0; assert.deepEqual(tick(i), []);
+  buttons[15].value = 1; tick(i, 3); i.inMenu = true; tick(i); buttons[15].value = 0; assert.deepEqual(tick(i), []);
+});

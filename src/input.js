@@ -60,6 +60,7 @@ export class Input {
         const acts = this.buttons[i] ?? [], hold = acts.find(a => HOLDS[a]), taps = acts.filter(a => !HOLDS[a] && !STEADY.has(a)), was = this.pressed[i] ?? 0, long = HOLDS[hold];
         if (b(i) > .5) {
           const now = this.pressed[i] = was + dt + 1e-6; if (!was && i === 0) start = true;
+          if (this.inMenu) { this.pressed[i] = 1e9; if (!was && taps.includes('menu')) this.events.push('menu'); continue; } // there the buttons move about in the menu, and letting go of one later counts for nothing either
           if (hold) { if (was <= long && now > long) this.events.push(hold); if (hold === 'window' && now > long) this.pane = true; } else if (!was) this.events.push(...taps);
         } else { if (hold && was > 0 && was <= long) this.events.push(...taps); this.pressed[i] = 0; }
       }

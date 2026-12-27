@@ -1,6 +1,7 @@
 {
-  // Cloudflare: serve the website build as plain files.
+  // Cloudflare: serve the website build as plain files. worker/index.js only answers addresses no file has: YouTube song names and covers.
   "name": "driving-game",
+  "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./dist-web" }
 }

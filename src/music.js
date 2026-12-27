@@ -45,19 +45,51 @@ const Shelf = {
 export const LOUDEST = 1.5;
 export const tubeLoud = v => clamp(v / LOUDEST) ** .3; // most of its loudness comes early on the slider
 
+// Names and covers of YouTube songs. They come from the game's own website (worker/index.js); wherever that is missing, a song's name is learned when it first plays.
+const NAMES = 'for-a-ride-names', MOST = 3000;
+export class Names {
+  constructor(get = (...a) => fetch(...a)) { Object.assign(this, { get, known: new Map(), asked: new Map(), line: [], art_: new Map(), onChange: null }); try { this.known = new Map(JSON.parse(localStorage.getItem(NAMES)) ?? []); } catch { /* storage may be blocked */ } }
+  // { title, artist } if known. Otherwise it is asked for, and onChange tells when it is here.
+  of(id) { const k = this.known.get(id); if (k) return { title: k[0], artist: k[1] }; const now = Date.now(); if (now - (this.asked.get(id) ?? -1e9) > 60000) { this.asked.set(id, now); this.line.push(id); this.timer ??= setTimeout(() => this.ask(), 60); } return null; }
+  learn(id, title, artist = '') { const k = this.known.get(id); if (!title || k && k[0] === title && k[1] === artist) return; this.known.delete(id); this.known.set(id, [title, artist]); while (this.known.size > MOST) this.known.delete(this.known.keys().next().value); clearTimeout(this.saving); this.saving = setTimeout(() => { try { localStorage.setItem(NAMES, JSON.stringify([...this.known])); } catch { /* same */ } }, 500); this.saving?.unref?.(); this.onChange?.(); }
+  async ask() {
+    this.timer = null; const all = this.line.splice(0); for (let i = 0; i < all.length; i += 20) { const ids = all.slice(i, i + 20); try { const r = await this.get('youtube/names?ids=' + ids.join()); if (!r.ok) throw new Error(r.status); const got = await r.json(); for (const id of ids) { if (got[id]) this.learn(id, String(got[id].title), String(got[id].artist ?? '')); else if (got[id] === false) this.asked.set(id, Infinity); } } catch { /* asked again later */ } }
+  }
+  // The cover as a picture, or null while it is on its way or when there is none.
+  art(id) { let a = this.art_.get(id); if (!a) { a = { pic: null }; this.art_.set(id, a); if (this.art_.size > 150) { const [old, b] = this.art_.entries().next().value; b.pic?.close?.(); this.art_.delete(old); } this.get('youtube/cover/' + id).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b)).then(p => { a.pic = p; this.onChange?.(); }).catch(() => {}); } return a.pic; }
+}
+
 export class Music {
-  constructor(tube) {
-    Object.assign(this, { tube, tab: 'radio', source: 'radio', index: 0, playing: false, held: false, shuffle: false, order: null, volume: .6, mine: [], links: [], note: '', version: 0, bad: new Set() });
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { this.volume = clamp(+s.volume || 0, 0, LOUDEST); this.shuffle = !!s.shuffle; this.links = (Array.isArray(s.links) ? s.links : []).filter(l => parseTube(l.id ?? 'https://youtube.com/playlist?list=' + l.list)).map(l => ({ id: l.id, list: l.list, title: String(l.title ?? ''), artist: String(l.artist ?? '') })); } } catch { /* storage may be blocked */ }
+  constructor(tube, names = new Names()) {
+    Object.assign(this, { tube, names, tab: 'radio', source: 'radio', index: 0, song: -1, open: -1, playing: false, held: false, shuffle: false, order: null, volume: .6, mine: [], links: [], note: '', version: 0, bad: new Set() });
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { this.volume = clamp(+s.volume || 0, 0, LOUDEST); this.shuffle = !!s.shuffle; this.links = (Array.isArray(s.links) ? s.links : []).filter(l => parseTube(l.id ?? 'https://youtube.com/playlist?list=' + l.list)).map(l => ({ id: l.id, list: l.list, title: String(l.title ?? ''), artist: String(l.artist ?? ''), ...(l.list && Array.isArray(l.songs) ? { songs: l.songs.filter(i => ID.test(i)) } : {}) })); } } catch { /* storage may be blocked */ }
     const el = this.el = new Audio(); el.preload = 'auto';
     el.onended = () => this.go(1); el.onerror = () => { if (this.url && el.src === this.url) this.fail(); };
     this.ready = Shelf.run('readonly', s => s.getAll()).then(l => { this.mine = [...l, ...this.mine]; this.touch(); }).catch(() => {});
-    if (tube) { tube.onInfo = i => { const l = this.links[this.index]; if (this.source !== 'youtube' || !l) return; if (i.error) { this.tube.stop(); this.bad.add(l); const next = this.links.findIndex(o => !this.bad.has(o)), note = [101, 150, 153].includes(i.error) ? `The owner of “${l.title}” does not allow it to play outside YouTube.` : `YouTube cannot play “${l.title}”.`; if (next >= 0) this.play('youtube', next); else { this.playing = false; this.bad.clear(); } this.note = note; this.touch(); return; } if (i.title && l.title !== i.title) { l.title = i.title; l.artist = i.author ?? ''; this.save(); } if (i.ended) this.go(1); this.touch(); }; tube.onBlocked = why => { if (this.source === 'youtube') { const was = this.before ?? { source: 'radio', index: 0 }; Object.assign(this, was); if (this.playing && this.url && !this.held) this.el.play().catch(() => {}); if (why) this.note = why; } this.touch(); }; }
+    names.onChange = () => this.touch();
+    if (tube) { tube.onInfo = i => {
+      const l = this.links[this.index]; if (this.source !== 'youtube' || !l) return; if (i.songs) { if (l.list && !l.songs) this.listed(l, i.songs, i.at); return; } if (i.error) { this.refused(l, i.error); return; }
+      if (i.title) { if (ID.test(i.id ?? '')) names.learn(i.id, i.title, i.author ?? ''); if (!l.list && l.title !== i.title) { l.title = i.title; l.artist = i.author ?? ''; this.save(); } } if (i.ended) this.go(1); this.touch();
+    }; tube.onBlocked = why => { if (this.source === 'youtube') { const was = this.before ?? { source: 'radio', index: 0 }; Object.assign(this, was); if (this.playing && this.url && !this.held) this.el.play().catch(() => {}); if (why) this.note = why; } this.touch(); }; }
+  }
+  // A video YouTube will not play here: say why, and go on to the next that may.
+  refused(l, error) {
+    const title = this.now?.title ?? l.title, note = [101, 150, 153].includes(error) ? `The owner of “${title}” does not allow it to play outside YouTube.` : `YouTube cannot play “${title}”.`;
+    if (l.list && !l.songs) { if ((this.missed = (this.missed ?? 0) + 1) < 6) { this.tube.send('nextVideo'); return; } this.missed = 0; } this.tube.pause(); let next = -1;
+    if (l.songs?.length) { this.bad.add(l.songs[this.song]); for (let k = 1, at = this.song; k < l.songs.length && next < 0; k++) { at = step(at, 1, l.songs.length, this.order); if (!this.bad.has(l.songs[at])) next = at; } if (next >= 0) this.play('youtube', this.index, next); }
+    if (next < 0) { this.bad.add(l); next = this.links.findIndex(o => !this.bad.has(o)); if (next >= 0) this.play('youtube', next); else { this.tube.stop(); this.playing = false; this.bad.clear(); } } this.note = l.list && !l.songs ? 'YouTube did not open this playlist. Make sure it is set to Public or Unlisted.' : note; this.touch();
   }
   touch() { this.version++; }
   save() { try { localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, shuffle: this.shuffle, links: this.links })); } catch { /* same */ } this.touch(); }
   list(source = this.source) { return source === 'radio' ? RADIO : source === 'mine' ? this.mine : this.links; }
-  get now() { return this.list()[this.index]; }
+  // The YouTube playlist being played, and the songs in it once YouTube has listed them. `song` is the place in that list.
+  get playlist() { const l = this.source === 'youtube' && this.links[this.index]; return l && l.list ? l : null; }
+  get now() { const l = this.playlist; return l?.songs?.[this.song] ? this.track(l, this.song) : this.list()[this.index]; }
+  get count() { return this.playlist?.songs?.length || this.list().length; }
+  get place() { return this.playlist?.songs?.length ? Math.max(0, this.song) : this.index; }
+  track(l, i) { const id = l.songs[i], n = this.names.of(id); return { id, title: n?.title ?? 'Song ' + (i + 1), artist: n?.artist ?? '', bad: this.bad.has(id) }; }
+  // A saved link as it is shown: playlists by their own name, not that of the song that happened to play first.
+  label(l) { const n = l.list && this.names.of(l.list); return { title: n ? n.title : l.list && l.songs ? 'YouTube playlist' : l.title, artist: l.list ? l.songs ? `Playlist, ${l.songs.length} ${l.songs.length === 1 ? 'song' : 'songs'}` : 'Playlist' : l.artist }; }
   get time() { return this.source === 'youtube' ? this.tube.time : this.el.currentTime || 0; }
   get length() { return this.source === 'youtube' ? this.tube.length : Number.isFinite(this.el.duration) ? this.el.duration : 0; }
 
@@ -68,11 +100,12 @@ export class Music {
   get video() { return this.source === 'youtube' ? this.tube?.now ?? this.now?.id ?? null : null; }
   setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 20) / 20; this.level(); this.save(); }
 
-  async play(source, index) {
-    const item = this.list(source)[index], turn = this.turn = (this.turn ?? 0) + 1; if (!item) return;
+  // `song` is a place in a YouTube playlist. Without it a playlist starts where its link points, or anywhere when shuffled.
+  async play(source, index, song) {
+    const item = this.list(source)[index], turn = this.turn = (this.turn ?? 0) + 1, was = this.playlist; if (!item) return;
     if (source === 'youtube' && this.source !== 'youtube') this.before = { source: this.source, index: this.index, playing: this.playing && !!this.url }; // to go back to if YouTube is blocked
-    if (source !== this.source || !this.order || this.order.length !== this.list(source).length) this.order = null; Object.assign(this, { source, index, playing: true, note: '' }); this.mix(); this.touch();
-    if (source === 'youtube') { this.el.pause(); this.tube?.play(item); this.level(); return; }
+    if (source !== this.source) this.order = null; Object.assign(this, { source, index, playing: true, note: '' }); const n = this.playlist?.songs?.length; this.song = n ? song ?? (this.shuffle ? Math.floor(Math.random() * n) : Math.max(0, item.songs.indexOf(item.id))) : -1; if (this.playlist !== was || this.order?.length !== this.count) this.order = null; this.mix(); this.touch();
+    if (source === 'youtube') { this.el.pause(); this.tube?.play(n ? { id: item.songs[this.song] } : item); this.level(); return; }
     this.tube?.stop(); this.el.pause();
     try {
       // Fetched whole and played from memory: that way the sound may be mixed with the rest wherever the page is hosted.
@@ -84,11 +117,14 @@ export class Music {
     if (e?.name === 'NotAllowedError') { this.playing = false; this.touch(); return; } this.bad.add(this.now); const all = this.list().every(i => this.bad.has(i));
     if (all) { this.playing = false; this.note = this.source === 'radio' ? 'The music files are missing next to this page' : 'This browser cannot play these files'; this.bad.clear(); this.touch(); } else this.go(1);
   }
-  mix() { if (!this.shuffle) { this.order = null; return; } const n = this.list().length; if (this.order?.length === n) return; this.order = [...Array(n).keys()].filter(i => i !== this.index); for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; } this.order.unshift(this.index); }
+  mix() { if (!this.shuffle) { this.order = null; return; } const n = this.count; if (this.order?.length === n) return; this.order = [...Array(n).keys()].filter(i => i !== this.place); for (let i = this.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.order[i], this.order[j]] = [this.order[j], this.order[i]]; } this.order.unshift(this.place); }
   setShuffle(on) { this.shuffle = on; this.order = null; this.mix(); this.save(); }
-  go(by) { if (by < 0 && this.time > 4) { this.seek(0); return; } this.play(this.source, step(this.index, by, this.list().length, this.order)); }
+  go(by) { if (by < 0 && this.time > 4) { this.seek(0); return; } const l = this.playlist; if (!l) this.play(this.source, step(this.index, by, this.count, this.order)); else if (l.songs?.length) this.play('youtube', this.index, step(this.song, by, this.count, this.order)); else this.tube.send(by < 0 ? 'previousVideo' : 'nextVideo'); }
+  // Asks YouTube for a playlist's songs again, after it was changed there.
+  refresh(i) { const l = this.links[i]; if (!l?.list) return; const at = this.playlist === l ? l.songs?.[this.song] : null; delete l.songs; this.back = at; this.tube.stop(); this.play('youtube', i); }
+  listed(l, songs, at) { l.songs = songs.slice(0, 500); this.save(); const back = this.back ? l.songs.indexOf(this.back) : -1; this.back = null; this.play('youtube', this.index, back >= 0 ? back : this.shuffle ? undefined : Math.min(Math.max(0, at), l.songs.length - 1)); }
   toggle() {
-    if (this.playing) { this.playing = false; this.source === 'youtube' ? this.tube.pause() : this.el.pause(); } else if (this.source === 'youtube' ? !this.tube.item : !this.url) { this.play(this.source, this.index); return; }
+    if (this.playing) { this.playing = false; this.source === 'youtube' ? this.tube.pause() : this.el.pause(); } else if (this.source === 'youtube' ? !this.tube.item : !this.url) { this.play(this.source, this.index, this.song >= 0 ? this.song : undefined); return; }
     else { this.playing = true; this.source === 'youtube' ? this.tube.resume() : this.el.play().catch(e => this.fail(e)); } this.touch();
   }
   seek(k) { const t = k * this.length; if (this.source === 'youtube') this.tube.seek(t); else if (this.url) this.el.currentTime = t; this.touch(); }
@@ -100,10 +136,10 @@ export class Music {
       if (!f.type.startsWith('audio/') && !EXT.test(f.name)) continue; const song = { ...readTags(await f.slice(0, 3e6).arrayBuffer(), f.name), blob: f };
       try { song.key = await Shelf.run('readwrite', s => s.add(song)); } catch { this.note = 'Added for now, but this browser will not keep it'; } this.mine.push(song); added++; } this.touch(); return added;
   }
-  addLink(text) { const l = parseTube(text); if (!l) return false; const at = this.links.findIndex(o => o.id === l.id && o.list === l.list); if (at < 0) this.links.push({ ...l, title: l.id ? 'Video ' + l.id : 'Playlist', artist: 'YouTube' }); this.save(); return true; }
+  addLink(text) { const l = parseTube(text); if (!l) return false; const at = this.links.findIndex(o => o.id === l.id && o.list === l.list); if (at < 0) this.links.push({ ...l, title: l.list ? 'YouTube playlist' : 'Video ' + l.id, artist: 'YouTube' }); this.save(); return true; }
   remove(source, i) {
-    const list = this.list(source), gone = list[i], here = this.source === source; if (!gone || source === 'radio') return; list.splice(i, 1); if (gone.key) Shelf.run('readwrite', s => s.delete(gone.key)).catch(() => {});
-    if (here && this.index === i) { this.el.pause(); this.tube?.stop(); this.playing = false; if (this.url) { URL.revokeObjectURL(this.url); this.url = null; } this.source = 'radio'; this.index = 0; } else if (here && this.index > i) this.index--; this.order = null; this.mix(); this.save();
+    const list = this.list(source), gone = list[i], here = this.source === source; if (!gone || source === 'radio') return; list.splice(i, 1); if (source === 'youtube') this.open = -1; if (gone.key) Shelf.run('readwrite', s => s.delete(gone.key)).catch(() => {});
+    if (here && this.index === i) { this.el.pause(); this.tube?.stop(); this.playing = false; if (this.url) { URL.revokeObjectURL(this.url); this.url = null; } this.source = 'radio'; this.index = 0; this.song = -1; } else if (here && this.index > i) this.index--; this.order = null; this.mix(); this.save();
   }
 }
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -116,13 +152,17 @@ export class Tube {
     addEventListener('securitypolicyviolation', e => { if (this.frame && /^(frame|child|default)-src/.test(e.effectiveDirective || e.violatedDirective) && /youtube/.test(e.blockedURI)) this.block(); });
     addEventListener('message', e => {
       if (!this.frame || e.source !== this.frame.contentWindow || e.origin !== HOST) return; let m; try { m = JSON.parse(e.data); } catch { return; } this.live = true; clearTimeout(this.wait); const i = m.info; if (m.event === 'onError') { this.onInfo?.({ error: +i || 5 }); return; } if (!i || typeof i !== 'object') return;
-      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0; if (i.playerState !== undefined) this.state = i.playerState; if (i.muted !== undefined) this.muted = !!i.muted; if (i.volume >= 0) this.heard = i.volume; if (i.volume >= 0 && this.live && Math.round(i.volume) !== this.vSent) this.vSent = null; const v = i.videoData; if (ID.test(v?.video_id ?? '')) this.now = v.video_id; if (v?.title || ended) this.onInfo?.({ title: v?.title, author: v?.author, ended: ended && !this.item?.list });
+      if (i.currentTime >= 0) this.time = i.currentTime; if (i.duration > 0) this.length = i.duration; const ended = i.playerState === 0 && this.state !== 0 && !(performance.now() - this.began < 1500); if (i.playerState !== undefined) this.state = i.playerState; if (i.muted !== undefined) this.muted = !!i.muted; if (i.volume >= 0) this.heard = i.volume; if (i.volume >= 0 && this.live && Math.round(i.volume) !== this.vSent) this.vSent = null; const v = i.videoData, list = this.item?.list, mine = ID.test(v?.video_id ?? '') && (list || v.video_id === this.item?.id); if (mine) this.now = v.video_id; if (mine && v.title || ended) this.onInfo?.({ id: mine ? v.video_id : null, title: mine ? v.title : '', author: v?.author, ended: ended && !list });
+      if (list && Array.isArray(i.playlist)) { const songs = i.playlist.filter(id => ID.test(id)); if (songs.length) this.onInfo?.({ songs, at: i.playlistIndex | 0 }); } // last, as it moves the player on
     }); this.host = HOST;
   }
   block() { this.blocked = true; this.stop(); this.onBlocked?.(); }
   send(func, ...args) { this.frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 1, channel: 'widget' }), this.host); }
   play(item) {
-    if (this.blocked) { this.onBlocked?.(); return false; } this.stop(); this.item = item; this.now = item.id ?? null; this.time = this.length = 0; this.state = -1; this.live = false; this.muted = undefined; this.vSent = null; const q = new URLSearchParams({ autoplay: 1, enablejsapi: 1, playsinline: 1, rel: 0, controls: 0, disablekb: 1 }); if (/^https?:/.test(location.origin)) q.set('origin', location.origin); if (item.from > 1) q.set('start', Math.floor(item.from)); if (item.list) { q.set('list', item.list); q.set('listType', 'playlist'); }
+    if (this.blocked) { this.onBlocked?.(); return false; } this.began = performance.now();
+    if (this.frame && this.live && item.id && !item.list && !(item.from > 1)) { // the player is already here: only the video changes, without a gap
+      clearTimeout(this.wait); Object.assign(this, { item, now: item.id, time: 0, length: 0, state: -1 }); this.send('loadVideoById', item.id); const f = this.frame; this.wait = setTimeout(() => { if (this.frame === f && this.item === item && this.state === -1 && !this.time) { this.live = false; this.play(item); } }, 9000); return true; }
+    this.stop(); this.item = item; this.now = item.id ?? null; this.time = this.length = 0; this.state = -1; this.live = false; this.muted = undefined; this.vSent = null; const q = new URLSearchParams({ autoplay: 1, enablejsapi: 1, playsinline: 1, rel: 0, controls: 0, disablekb: 1 }); if (/^https?:/.test(location.origin)) q.set('origin', location.origin); if (item.from > 1) q.set('start', Math.floor(item.from)); if (item.list) { q.set('list', item.list); q.set('listType', 'playlist'); }
     const f = this.frame = document.createElement('iframe'); if (this.name === 'tube') f.id = 'tube'; else f.className = 'tube'; f.tabIndex = -1; f.title = this.name === 'tube' ? 'YouTube video' : 'A friend’s YouTube video'; f.allow = 'autoplay; encrypted-media'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = `${this.host}/embed/${item.id ?? 'videoseries'}?${q}`;
     f.onload = () => { if (this.frame !== f) return; let n = 0; const hello = setInterval(() => { if (this.frame !== f || this.live && n > 1 || n++ > 20) { clearInterval(hello); return; } f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), this.host); for (const e of ['onStateChange', 'onError']) this.send('addEventListener', e); this.volume(this.v); }, 300); };
     this.wait = setTimeout(() => { if (this.frame === f && !this.live) { this.stop(); this.onBlocked?.('YouTube did not answer. Check the internet connection or an ad blocker, then try again.'); } }, 15000); document.body.append(f); return true;
