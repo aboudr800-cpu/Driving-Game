@@ -14,7 +14,8 @@ SPEC = {
     'trackhawk': dict(metal=['Coloured_Material'], box=[(-.8, 1.02, -1.35), (.8, 1.3, -.7)], glass='Window_Material', second=lambda a, b: a[0] > .2 or a[0] > -.1 and a[1] < 1.18, skip=lambda a, b: False, sweep=[1.5, 1.4], pivots=[(-.622, 1.133, -1.072), (-.066, 1.152, -1.165)]),
     # One long blade. Its arm lies across the whole foot of the glass.
     'mclaren': dict(metal=['rain_wap'], box=[(-.6, .6, -1.6), (.6, .85, -1.2)], glass='ext_black_44', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.62, 1.62], pivots=[(-.395, .727, -1.405)] * 2),
-    'gt2rs': dict(metal=['Coloured'], box=[(-.68, .80, -1.075), (.7, .95, -.66)], glass='GlassMtl', second=lambda a, b: a[0] > -.15 and not (.06 < a[0] < .11 and a[2] > -.96), skip=lambda a, b: False, sweep=[1.5, 1.42], pivots=[(-.613, .845, -.845), (-.112, .85, -1.04)]),
+    'gt2rs': dict(metal=['Coloured'], box=[(-.68, .80, -1.075), (.7, .95, -.66)], glass='GlassMtl', second=lambda a, b: a[0] > -.15 and not (.06 < a[0] < .11 and a[2] > -.96), skip=lambda a, b: b[1] < .832 or b[2] < -1.04 or a[0] > .665,  # the bonnet's hinges and the washer jets
+                  sweep=[1.5, 1.42], pivots=[(-.613, .845, -.845), (-.112, .85, -1.04)]),
     # Right-hand drive: the arms turn about their right ends and sweep the other way.
     'nismo': dict(metal=['Meshesunderbody1Mtl'], box=[(-.7, .86, -1.0), (.62, .95, -.79)], glass='Mesheswindows1Mtl', second=lambda a, b: a[0] < -.1, skip=lambda a, b: False, sweep=[-1.5, -1.42], pivots=[(.562, .885, -.873), (.058, .892, -.983)]),
 }[car]; way = np.sign(SPEC['sweep'][0])

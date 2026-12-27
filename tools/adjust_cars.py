@@ -36,6 +36,7 @@ head['window'] = dict(sill=[float(a), float(b)], slide=[float(-top * s), -top - 
 if car == 'trackhawk':
     at = np.array(head['steering']['at']); move('body', 'InteriorA_Material', 'steering', at + (-.16, -.17, .015), at + (.16, -.08, .09), at)
     move('wiper0', 'Coloured_Material', 'wiper1', (0, 1.17, -1.18), (.03, 1.21, -1.14))
+if car == 'gt2rs': at = np.array(head['steering']['at']); move('body', 'wire_141007058', 'steering', at - .06, at + .06, at)  # the crest in the middle of the wheel
 if car == 'mclaren':  # the housing behind the gauges reaches through their screen
     for p in head['parts']:
         if p['group'] != 'body' or p['mat'] != 'ext_black': continue

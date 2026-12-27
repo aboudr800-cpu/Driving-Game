@@ -125,3 +125,9 @@ test('every change down on the move pops, cold or hot, on the gas or off, unless
   for (const pedal of [0, .3, 1]) { const p = at(drive({}, down(pedal, 25), 4, 1)); assert.ok(p.length >= 1 && p.length <= 6, `${pedal} ${p.length}`); assert.ok(p[0][1] > .34 && p[0][1] < .95); }
   assert.equal(at(drive({}, down(.3, 25), 4, 0)).length, 0); assert.equal(at(drive({}, down(.3, 2), 4, 1)).length, 0);
 });
+
+test('the turbo spools up under load, flutters once per lift or shift, and never on the limiter or at a gentle cruise', async () => {
+  const { Spool } = await import('../src/turbo.js'); const s = new Spool(); let vents = 0; const run = (sec, rpm, gas) => { for (let i = 0; i < sec * 120; i++) if (s.update(1 / 120, rpm, gas, 8200)) vents++; };
+  run(2, 1500, 0); assert.ok(s.spin < .01); run(.3, 6000, 1); const early = s.spin; run(2, 8200, 1); assert.ok(early < .65 && s.spin > .95); assert.equal(vents, 0); run(.2, 7000, 0); assert.equal(vents, 1); run(1.5, 6000, 1); run(3, 5000, 0); assert.equal(vents, 2); assert.ok(s.spin < .01);
+  run(3, 3000, .25); run(1, 3000, 0); assert.equal(vents, 2);
+});
