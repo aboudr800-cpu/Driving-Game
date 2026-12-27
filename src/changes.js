@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-look', items: [
+    ['Camera stays where you hold it', 'Hold a mouse button and move to look around: the view now stays put until you let go, then swings back.'],
+  ] },
   { id: '2026-12-27-news', items: [
     ['No more freeze when changing cars', 'The next car is made ready in the background and swapped in when done, for you and for friends who see you change.'],
     ['Cars sorted by class', 'The Cars page now runs from the lowest class rating to the highest.'],

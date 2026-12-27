@@ -3,7 +3,7 @@ import { HOLDS, layout, STEADY } from './binds.js';
 
 export class Input {
   constructor(canvas) {
-    this.down = new Set(); this.events = []; this.look = { x: 0, y: 0 }; this.mouse = { x: 0, y: 0, at: -1e9 };
+    this.down = new Set(); this.events = []; this.look = { x: 0, y: 0 }; this.mouse = { x: 0, y: 0, at: -1e9, held: false };
     this.keySteer = 0; this.pressed = {}; this.live = false; this.capture = null; this.bind(); this.padName = ''; this.talk = { near: false, radio: false }; this.pane = false;
     this.state = { steer: 0, throttle: 0, brake: 0, handbrake: false };
     addEventListener('keydown', e => {
@@ -17,8 +17,8 @@ export class Input {
     addEventListener('keyup', e => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.onBlur?.(); });
     let drag = false;
-    canvas.addEventListener('pointerdown', e => { if (this.onPress?.(e)) return; drag = true; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointerup', () => { drag = false; });
+    canvas.addEventListener('pointerdown', e => { if (this.onPress?.(e)) return; drag = this.mouse.held = true; canvas.setPointerCapture(e.pointerId); });
+    const drop = () => { if (drag) this.mouse.at = performance.now(); drag = this.mouse.held = false; }; for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(e, drop); addEventListener('blur', drop);
     canvas.addEventListener('pointermove', e => {
       if (!drag) { this.onHover?.(e); return; }
       this.mouse.x += e.movementX * .005; this.mouse.y += e.movementY * .004; this.mouse.at = performance.now();

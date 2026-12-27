@@ -36,7 +36,7 @@ export class CameraRig {
 
   update(dt, car, body, input, set, world) {
     const cam = this.camera, name = this.name, ease = r => 1 - Math.exp(-r * dt);
-    const speed = car.vel.length(), recent = performance.now() - input.mouse.at < 1500;
+    const speed = car.vel.length(), recent = input.mouse.held || performance.now() - input.mouse.at < 600; // stays wherever it is put for as long as the button is down
     if (!recent) { input.mouse.x *= 1 - ease(5); input.mouse.y *= 1 - ease(5); }
     input.mouse.y = Math.max(-.7, Math.min(.9, input.mouse.y));
     this.lookX += (input.look.x * (name === 'chase' ? Math.PI * .9 : 1.7) - this.lookX) * ease(9);
