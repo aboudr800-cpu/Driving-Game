@@ -1,5 +1,9 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-dash', items: [
+    ['Cleaner dash screens', 'The screens in every car are sharper and fit more. The RX-7, M4 and 765LT screens are straight, with nothing cut off at the edges.'],
+    ['More on the dash', 'Longer song lists, one-tap sound presets, and what is playing with its buttons along the bottom of most pages.'],
+  ] },
   { id: '2026-12-27-neon', items: [
     ['Neon gas stations', 'Both stations have a new look with pink and blue neon. The light falls on the ground, the pumps and your car, and shows in wet roads, puddles, glass and paint.'],
     ['Better big map', 'The city now shows on the big map, and you can zoom: mouse wheel, + and −, or the right stick. Drag with the mouse to move around.'],

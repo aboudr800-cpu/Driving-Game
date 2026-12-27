@@ -249,7 +249,7 @@ input.onBlur = () => { // a click on the video takes the keyboard away for a mom
 // The dash screen, worked with the mouse from the driver's seat.
 // The dash has the music sliders too; both change the same settings.
 const KNOBS = ['musicVolume', 'bass', 'mids', 'treble', 'sub', 'balance', 'speakers', 'speedLoud'];
-dash.knobs = { list: KNOBS.map(k => AUDIO.find(f => f[0] === k)), get: id => set[id], set(id, v) { if (set[id] === v) return; set[id] = v; save(); const e = $('s-' + id); if (e) { e.value = v; e.nextElementSibling.value = v; } }, reset() { for (const k of KNOBS) this.set(k, DEFAULTS[k]); } }; addEventListener('pointerup', () => { dash.grip = null; });
+dash.knobs = { list: KNOBS.map(k => AUDIO.find(f => f[0] === k)), get: id => set[id], base: id => DEFAULTS[id], set(id, v) { if (set[id] === v) return; set[id] = v; save(); const e = $('s-' + id); if (e) { e.value = v; e.nextElementSibling.value = v; } } }; addEventListener('pointerup', () => { dash.grip = null; });
 const seated = () => playing && rig.name === 'cockpit';
 input.onPress = e => { const p = seated() && e.button === 0 && dash.under(e, camera); if (!p) return false; dash.press(p); return true; };
 input.onHover = e => { canvas.style.cursor = seated() && dash.point(dash.under(e, camera)) ? 'pointer' : ''; };

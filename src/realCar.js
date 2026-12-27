@@ -296,7 +296,7 @@ export class RealCar {
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654, nismo: 600, rx7: 709, nascar: 645 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); const k = this.screenScale = 1.2, [w, h] = { svj: [1280, 725], trackhawk: [1280, 965], mclaren: [800, 1221], gt2rs: [1280, 817], nismo: [1280, 750], rx7: [1280, 886], nascar: [1280, 806] }[spec.id] ?? [1280, 489]; c.width = w * k; c.height = Math.round(h * k); this.screenPad = { svj: [65, 48], mclaren: [20, 12] }[spec.id] ?? [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
