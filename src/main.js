@@ -31,11 +31,15 @@ import { Showcase } from './showcase.js';
 import { cleanCode } from './wire.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
 import { World } from './world.js';
+import { Canyon } from './canyon.js';
+import { loadCanyon } from './gorge.js';
+import { Backroad } from './backroad.js';
+import { Ears } from './echo.js';
 import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
-  car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
+  map: 'highway', spot: 0, canyonEcho: 1, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
   distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE,
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
@@ -52,12 +56,12 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
-const [kit, vehicles] = await Promise.all([loadKit(set.quality === 'low' ? 2048 : 4096), loadTraffic(), loadModels()]);
-const world = new World(), stage = buildScene(renderer, world, kit), { scene } = stage;
+const fine = set.quality === 'low' ? 2048 : 4096, [kit, vehicles, , canyon] = await Promise.all([loadKit(fine), loadTraffic(), loadModels(), set.map === 'canyon' ? loadCanyon(fine) : null]);
+const world = canyon ? new Canyon(canyon.land, set.spot ? 1 : 0) : new World(), stage = buildScene(renderer, world, kit, canyon), { scene } = stage;
 const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
 const weather = new Weather(); weather.hour = set.hour; weather.minutes = +set.minutes; weather.choose(set.weather, true);
-const traffic = new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic;
+const traffic = canyon ? new Backroad(world) : new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic;
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 const music = new Music(new Tube()), dash = new Dash(music), cabin = new Cabin(renderer), wipers = new Wipers(); wipers.mode = set.wipers; cabin.on = set.mirrors !== 'off';
 const pane = new Pane(); dash.pane = pane; const autopilot = new Autopilot(world); weather.onStrike = away => party.strike(away);
@@ -154,7 +158,7 @@ const AUDIO = [
   ['Overall'], ['volume', 'Volume', 0, 1, .05],
   ['Your car'], ['tone', 'Engine tone (deep to sharp)', -1, 1, .1], ['crackle', 'Exhaust pops and bangs, seconds', .5, 12, .5], ['bangs', 'Exhaust aggressiveness', 0, 2, .1],
   ['Other players'], ['crewCars', 'Their cars', 0, 3, .1], ['voices', 'Their voices', 0, 2, .1], ['theirMusic', 'Their music', 0, 2, .1],
-  ['World'], ['trafficSound', 'Traffic', 0, 2, .1], ['rainSound', 'Rain', 0, 2, .05],
+  ['World'], ['trafficSound', 'Traffic', 0, 2, .1], ['rainSound', 'Rain', 0, 2, .05], ['canyonEcho', 'Canyon echo', 0, 2, .05],
 ];
 const SOUND_SET = AUDIO.filter(f => f[1]).map(f => f[0]);
 const CAR_SET = ['manual', 'lights', 'wipers', 'mirrors', ...CAR_FIELDS.filter(f => f[1]).map(f => f[0])];
@@ -197,7 +201,7 @@ $('settings').oninput = $('tuning').oninput = $('audio').oninput = e => {
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'view', 'name', 'binds', ...CAR_SET, ...SOUND_SET].map(k => [k, set[k]]))); if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); save(); drawSettings(); resize(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', ...CAR_SET, ...SOUND_SET].map(k => [k, set[k]]))); if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); save(); drawSettings(); resize(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); drawCard(); $('stock').focus(); };
 $('tuning').onchange = () => drawCard();
 // A name that has its own garage on this computer gets it back.
@@ -214,7 +218,22 @@ function play(on) {
 }
 $('drive').onclick = () => play(true); $('back-home').onclick = () => { ACTIONS.home(); play(true); };
 // A shared game does not stop while someone is in the menu, or while their window is hidden: a worker's clock keeps ticking then.
-const party = new Party({ warm, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
+const ears = canyon && new Ears(world), HERE = canyon ? 'canyon' : 'highway', side = () => world.home ? 'south' : 'north';
+// Another map is another page load, so only one is ever in memory. A room is joined again on the other side.
+function travel(map, spot, room) {
+  if (!party.guest) set.hour = Math.round(weather.hour * 60) / 60 % 24; set.map = map; set.spot = spot; save(); try { if (room) sessionStorage.setItem('for-a-ride-room', room); } catch { /* then they join by hand */ }
+  history.replaceState?.(null, '', room ? '?room=' + room : location.pathname); $('map-note').textContent = 'Loading the map'; tip('Loading the map', 9000); location.reload();
+}
+function drawMaps() {
+  for (const b of $('maps').querySelectorAll('[data-map]')) b.setAttribute('aria-pressed', b.dataset.map === HERE && (b.dataset.spot === undefined || +b.dataset.spot === world.home));
+  $('where').textContent = canyon ? '26 miles of coast, canyons and mountain roads' : '33 miles of city, mountains and tunnels'; $('back-name').textContent = canyon ? 'Gas station' : 'Rest area'; $('back-note').textContent = canyon ? `Start again from the ${side()} one` : 'Start again from the car park';
+}
+$('maps').onclick = e => {
+  const b = e.target.closest('[data-map]'); if (!b) return; const { map, spot } = b.dataset, to = spot === undefined ? canyon ? world.home : set.spot : +spot;
+  if (map !== HERE) { if (party.guest) $('map-note').textContent = 'The host picks the map for the whole room.'; else if (party.active) party.move(map, to); else travel(map, to); return; }
+  if (canyon) world.home = set.spot = to; save(); drawMaps(); if (spot !== undefined) ACTIONS.home(); play(true);
+}; drawMaps();
+const party = new Party({ warm, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
 drawSettings(); if (/[?&]room=/.test(location.search)) { menu.show('friends', false); $('code').value = cleanCode(location.href); }
 input.onBlur = () => { // a click on the video takes the keyboard away for a moment; take it back instead of pausing
@@ -243,7 +262,7 @@ dash.onAdd = tab => { play(false); menu.show('music', false); const to = $(tab =
 
 const seat = new T.Vector3();
 const ACTIONS = {
-  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip('Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
+  menu: () => play(!playing), camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
   go: () => { if (!playing) play(true); }, up: () => { if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { const all = ranked(), next = all[(all.findIndex(q => q.c.id === (coming ?? car.spec.id)) + 1) % all.length].c; tip(next.name); setCar(next.id); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
@@ -264,7 +283,7 @@ function moving(friends, k) {
   const near = []; for (const c of traffic.list) { const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < 14400) near.push([d, c]); } near.sort((a, b) => a[0] - b[0]);
   for (const [, c] of near.slice(0, 12 - list.length)) { const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k; list.push({ x, y: world.sample(x, z).h, z, yaw: c.yaw, length: c.length, width: c.width + .2, height: (c.height ?? 1.9) + .3, up: up(x, z) }); } return list;
 }
-const _f = new T.Vector3();
+const _f = new T.Vector3(), _right = new T.Vector3();
 let last = performance.now(), bank = 0, lastV = 0, hudAt = 0, rumbleAt = 0;
 // Moves the world on to this moment, without drawing.
 function advance(now) {
@@ -275,7 +294,7 @@ function advance(now) {
   pane.update(dt, playing && input.pane); car.window = car.spec.netted ? .6 : pane.at; sound.winding = pane.moving;
   if (rolling) {
     bank += dt; car.hit = 0;
-    while (bank >= STEP) { car.step(drive); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; } traffic.tidy(); party.send(now, drive);
+    while (bank >= STEP) { car.step(drive); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; } traffic.tidy(); if (car.pos.y < 0 && world.sea?.(car.pos.x, car.pos.z)) { car.reset(); rig.fresh = true; tip('Out of the water'); } party.send(now, drive);
     const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v;
   }
   { const hold = weather.minutes; if (!rolling) weather.minutes = 0; weather.step(dt); weather.minutes = hold; } // the menu only hurries the weather along, so a choice made there shows at once; the clock waits
@@ -302,7 +321,7 @@ function frame(now) {
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
     if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.crackle = set.crackle; sound.hard = set.bangs; sound.update(car, seat, muted ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound), set.trafficSound);
-    sound.town(1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
+    sound.town(canyon ? world.urban(car.pos.x, car.pos.z) * .8 : 1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; if (ears) { sound.echoes = set.canyonEcho; sound.canyon(ears.look(car.pos), _right.setFromMatrixColumn(camera.matrixWorld, 0), dt, stage.covered, seat, car.window ?? 0); } sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
   }
   if (playing) {
     rig.panel = rig.name === 'cockpit' ? dash.panel() : null; rig.update(dt, car, model.group, input, set, world);
@@ -343,6 +362,7 @@ function frame(now) {
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
+try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessionStorage.removeItem('for-a-ride-room'); party.join(code, false); } } catch { /* no storage, no joining again */ }
 window.ride = { KINDS, party, gauge, autopilot, car, input, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);

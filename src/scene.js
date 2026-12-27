@@ -4,14 +4,14 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { buildCity } from './city.js';
 import { Clouds, READ, slots } from './clouds.js';
-import { BORE, Highway, LAMP_GAP } from './highway.js';
+import { Highway } from './highway.js';
+import { Gorge } from './gorge.js';
 import { Falling, G, Glows } from './lights.js';
 import { onCar, SPOTS } from './shapes.js';
-import { STEP_M } from './world.js';
 
 // Air scatters light: far things grow pale and bluish even on a clear day, more so towards the sun.
 T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );', 'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - min( fogDensity, .00012 ) * .85 * vFogDepth );');
-const ZERO = new T.Vector3(), MOON = new T.Vector3(-.42, .56, -.71).normalize();
+const MOON = new T.Vector3(-.42, .56, -.71).normalize();
 // Distant shadows are drawn on a much coarser grid than near ones, so they need more slack to avoid striping.
 T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('sunLightShadow.shadowBias,', 'sunLightShadow.shadowBias * ( i == 0 ? 1.0 : 16.0 ),');
 
@@ -35,7 +35,7 @@ const HEAVENS = `
 // The sky makes its own cloud noise just before it is first drawn; the clouds need it sooner.
 const shootNoise = (renderer, sky) => { const s = new T.Scene(), t = new T.WebGLRenderTarget(4, 4), into = sky.parent; s.add(sky); renderer.setRenderTarget(t); renderer.render(s, new T.PerspectiveCamera()); renderer.setRenderTarget(null); s.remove(sky); into?.add(sky); t.dispose(); };
 
-export function buildScene(renderer, world, kit) {
+export function buildScene(renderer, world, kit, canyon) {
   const scene = new T.Scene(), sky = new Sky(), air = sky.material.uniforms, u = v => ({ value: v }); sky.scale.setScalar(36000); sky.frustumCulled = false;
   Object.entries({ rayleigh: 1.3, mieCoefficient: .0028, mieDirectionalG: .8 }).forEach(([k, v]) => { air[k].value = v; });
   Object.assign(air, { horizon: u(new T.Color()), gloom: u(0), mist: u(0), night: u(0), flash: u(0), moonAt: u(MOON), cover: u(0), sunlight: u(new T.Color()), ...slots() }); air.cloudCoverage.value = 0;
@@ -71,7 +71,7 @@ export function buildScene(renderer, world, kit) {
   Object.defineProperty(sun.shadow._cascadeSplits, 1, { get: () => 45, set() {} }); scene.add(sun);
   const lamps = Array.from({ length: 4 }, () => { const l = new T.PointLight(0xffffff, 0, 24, 1.7); scene.add(l); return l; });
 
-  const highway = new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
+  const highway = canyon ? new Gorge(scene, world, kit, day, canyon) : new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
   let covered = 0, mark = null, since = 0, on = 0, lampsOn = 0, dark = 0, haze = .75;
   const stage = { scene, sun, clouds, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; }, get shafts() { return (1 - covered) * (1 - air.gloom.value) * (1 - dark); }, sunlight: air.sunlight.value,
     // Sets sun, moon, sky, fog and lamps for this moment. `mode` is the headlight switch: auto, on or off.
@@ -108,7 +108,7 @@ export function buildScene(renderer, world, kit) {
       scene.environmentIntensity = scene.environment === day ? 1 - .85 * covered : 1;
       lamps.forEach((l, k) => {
         l.intensity = t ? covered * 14 : 0; if (!t) return; l.color.setHex(t.color === 2 ? 0xffa24a : 0xeef6ff);
-        const m = (q.i + q.t) * STEP_M, base = Math.round((m - 6) / LAMP_GAP) + (k >> 1) - ((m - 6) / LAMP_GAP > Math.round((m - 6) / LAMP_GAP) ? 0 : 1); highway.spot((base * LAMP_GAP + 6) / STEP_M, (q.lat < 0 ? -1 : 1) * BORE + (k & 1 ? 6.2 : -6.2), 5.3, ZERO, l.position);
+        highway.boreLamp(q, k, l.position);
       });
       return highway.update(pos, budget);
     } };

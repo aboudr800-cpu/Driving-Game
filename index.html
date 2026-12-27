@@ -26,18 +26,28 @@
 <main id="menu" data-tab="home">
   <header>
     <h1>For a Ride</h1>
-    <nav id="tabs" role="tablist" aria-label="Menu"><button role="tab" id="tab-home" data-to="home" aria-controls="home">Home</button><button role="tab" id="tab-showroom" data-to="showroom" aria-controls="showroom">Cars</button><button role="tab" id="tab-workshop" data-to="workshop" aria-controls="workshop">Garage</button><button role="tab" id="tab-friends" data-to="friends" aria-controls="friends">Multiplayer</button><button role="tab" id="tab-sound" data-to="sound" aria-controls="sound">Audio</button><button role="tab" id="tab-music" data-to="music" aria-controls="music">Music</button><button role="tab" id="tab-options" data-to="options" aria-controls="options">Settings</button><button role="tab" id="tab-controls" data-to="controls" aria-controls="controls">Controls</button></nav>
+    <nav id="tabs" role="tablist" aria-label="Menu"><button role="tab" id="tab-home" data-to="home" aria-controls="home">Home</button><button role="tab" id="tab-maps" data-to="maps" aria-controls="maps">Map</button><button role="tab" id="tab-showroom" data-to="showroom" aria-controls="showroom">Cars</button><button role="tab" id="tab-workshop" data-to="workshop" aria-controls="workshop">Garage</button><button role="tab" id="tab-friends" data-to="friends" aria-controls="friends">Multiplayer</button><button role="tab" id="tab-sound" data-to="sound" aria-controls="sound">Audio</button><button role="tab" id="tab-music" data-to="music" aria-controls="music">Music</button><button role="tab" id="tab-options" data-to="options" aria-controls="options">Settings</button><button role="tab" id="tab-controls" data-to="controls" aria-controls="controls">Controls</button></nav>
     <p id="now"></p>
   </header>
 
   <section id="home" role="tabpanel" aria-labelledby="tab-home">
     <div class="tiles">
-      <button id="drive" class="tile big"><b>Drive</b><small>33 miles of city, mountains and tunnels</small></button>
+      <button id="drive" class="tile big"><b>Drive</b><small id="where"></small></button>
       <button class="tile" data-to="showroom"><b>Cars</b><small>Pick what you drive</small></button>
       <button class="tile" data-to="workshop"><b>Garage</b><small>Tune it and paint it</small></button>
       <button class="tile" data-to="friends"><b>Multiplayer</b><small id="with">Make a room or join one</small></button>
-      <button class="tile" id="back-home"><b>Rest area</b><small>Start again from the car park</small></button>
+      <button class="tile" id="back-home"><b id="back-name">Rest area</b><small id="back-note">Start again from the car park</small></button>
     </div>
+  </section>
+
+  <section id="maps" role="tabpanel" aria-labelledby="tab-maps" hidden>
+    <div class="tiles">
+      <button class="tile map" data-map="highway"><img src="src/scenery/maps/highway.webp" alt=""><b>Highway</b><small>33 miles of city, mountains and tunnels</small></button>
+      <button class="tile map" data-map="canyon"><img src="src/scenery/maps/canyon.webp" alt=""><b>Canyon</b><small>26 miles of coast, canyons and mountain roads</small></button>
+      <button class="tile" data-map="canyon" data-spot="0"><b>North station</b><small>Canyon, between the city and the mountains</small></button>
+      <button class="tile" data-map="canyon" data-spot="1"><b>South station</b><small>Canyon, by the sea</small></button>
+    </div>
+    <p id="map-note" role="status"></p>
   </section>
 
   <section id="showroom" role="tabpanel" aria-labelledby="tab-showroom" hidden><div id="cars" role="group" aria-label="Car"></div></section>
@@ -81,7 +91,7 @@
     <div id="settings"></div>
     <details><summary>Credits</summary>
     <p>Music: songs by Holizna, Pro Sensory, MrAmogus, Hitctrl, Ragnar Random, Joth, Zane Little Music, Snabisch, TAD and isaiah658, all from <a href="https://opengameart.org">OpenGameArt</a> (CC0).</p><p>BMW model: <a href="https://sketchfab.com/3d-models/bmw-m4-widebody-wwwvecarzcom-a5687befab084efdba9a5c99a9a8ad4c">BMW M4 Widebody</a> by vecarz (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>), adapted. McLaren model: <a href="https://sketchfab.com/3d-models/mclaren-765lt-wwwvecarzcom-2c9a88b5c2c845509cc18b2cfe631954">Mclaren 765LT</a> by vecarz (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>), adapted. Jeep model: <a href="https://sketchfab.com/3d-models/2018-jeep-grand-cherokee-trackhawk-032f67b38e7c4302b9b05b1875077186">2018 Jeep Grand Cherokee Trackhawk</a> by Ddiaz Design (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>), adapted. Lamborghini model: <a href="https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873">Lamborghini Aventador SVJ Roadster</a> by VTDAT23 (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), adapted. Porsche model: <a href="https://sketchfab.com/3d-models/porsche-911-gt2-rs-with-angle-eyes-41419345868e406eaec8a271e33de3c1">Porsche 911 GT2 RS With Angle Eyes</a> by COOL601 (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), adapted. NASCAR model: <a href="https://sketchfab.com/3d-models/nascar-camaro-2018-wwwvecarzcom-449ad2cd67d14a688ec02e924b3a9101">Nascar Camaro 2018 | www.vecarz.com</a> by vecarz (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), adapted. Nissan model: <a href="https://sketchfab.com/3d-models/1997-nissan-skyline-gt-r-nismo-400r-r33-48f158eaf3514ea7ab63030e50b033a3">1997 Nissan Skyline GT-R Nismo 400R (R33)</a> by DisneyCars (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), adapted, with the Porsche model’s seats. Mazda model: <a href="https://sketchfab.com/3d-models/1997-veilside-fortune-mazda-rx-7-fd-tokyo-drift-25c8f83edab0404db891436c537d7087">1997 VeilSide Fortune Mazda RX-7 FD Tokyo Drift</a> by VTDAT23 (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), adapted.</p>
-    <p>Trees, rocks, road and ground textures come from <a href="https://polyhaven.com">Poly Haven</a> and building fronts from <a href="https://ambientcg.com">ambientCG</a> (all CC0).</p>
+    <p>Trees, plants, rocks, road and ground textures come from <a href="https://polyhaven.com">Poly Haven</a> and building fronts from <a href="https://ambientcg.com">ambientCG</a> (all CC0).</p>
     <p>Engine sounds were rebuilt from Freesound recordings. BMW: <a href="https://freesound.org/people/ikbenraar/sounds/415276/">BMWM3</a> by ikbenraar (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and Andreabarata (CC0). Lamborghini: cheesepuff (CC0). Lamborghini, Jeep, McLaren, Porsche, Nissan and Mazda: from recordings supplied by the game's owner. Exhaust pops: <a href="https://freesound.org/people/Jonas_Jocys/sounds/457733/">Audi R8</a> by Jonas_Jocys (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
     </details>
   </div></section>

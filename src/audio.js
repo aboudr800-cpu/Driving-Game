@@ -9,6 +9,7 @@ import REAL from './pops/real.json'; // cars with backfires of their own, and ho
 import MCLAREN from './engines/mclaren.json';
 import { buildLoop, RATE } from './engineLoops.js';
 import { Turbo } from './turbo.js';
+import { Valley } from './echo.js';
 import CITY from './ambience/city.mp3?inline';
 import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
@@ -65,6 +66,7 @@ export class Sound {
     this.direct = c.createGain(); this.direct.connect(room); this.direct.connect(this.echo); // already recorded from the seat, so the cabin does not muffle it again
     // Backfires have a way of their own past the compressor, which would flatten them. In a tunnel they ring the most.
     this.bang = c.createGain(); this.shut = c.createBiquadFilter(); this.shut.type = 'lowpass'; this.shut.frequency.value = 18000; const ring = c.createGain(); ring.gain.value = 1.5; this.bang.connect(this.shut).connect(this.post); this.shut.connect(ring).connect(this.echo);
+    this.comp = comp;
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // The player's taste in engine tone: deeper one way, sharper the other.
@@ -114,6 +116,12 @@ export class Sound {
     set(this.skid.g.gain, slide * .5, .05); set(this.skid2.g.gain, slide * slide * .28, .05);
     set(this.skid.f.frequency, 760 + Math.min(420, v * 9) + Math.sin(t * 23) * 25);
     set(this.dirt.g.gain, off ? Math.min(.6, v * .03) : 0);
+  }
+
+  // Rock faces throwing the sound back, on the map that has them.
+  canyon(walls, right, dt, covered, inside, open) {
+    if (!this.ctx) return; if (!this.valley) { this.valley = new Valley(this.ctx, this.comp); for (const from of [this.cabin, this.direct, this.shut]) from.connect(this.valley.in); }
+    this.valley.update(walls, right, dt, (1 - covered) * (inside ? .5 + .5 * open : 1) * (this.echoes ?? 1));
   }
 
   // Friends' cars: their engines, exhausts and tyres, from where they are. `list` holds { id, car, x, z, d } as seen from the ear.

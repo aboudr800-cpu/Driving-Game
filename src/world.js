@@ -190,6 +190,8 @@ export class World {
   }
 
   // Lane 0 is the rest area; a negative lane is on the other side, facing the other way.
+  step(i, k) { return this.at(i + k); } // the point k further along
+  lanes() { return LANES; } // the middle of each lane
   spawn(i = this.start, lane = 0) {
     const p = this.pts[i], d = this.dir[i], yaw = Math.atan2(-d.x, -d.z) + (lane < 0 ? Math.PI : 0);
     return lane ? { x: p.x - d.z * lane, z: p.z + d.x * lane, yaw } : { x: this.pad.x, z: this.pad.z, yaw };

@@ -22,19 +22,20 @@ const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 2
 const BAY = 3, ROWS = [0, -5.6, -19.1, -24.7]; // the car park: metres between bays, and where its rows stand
 const STREETS = { x: 17.5, z: 3142.5, wide: 230, deep: 184 }; // where the city's streets run: one every `wide` metres across the map and every `deep` metres down it
 export const LAMP_GAP = 12, BORE = 8.15; // tunnel lights every 12 m; each bore's middle is this far from the centre line
-const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
+export const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
+const ORIGIN = { x: 0, y: 0, z: 0 };
 export const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 // Adds code to a standard material. Each entry is [stage, marker, replacement]; "@" in the replacement stands for the marker itself.
 // `kind` says how rain and snow treat it (see lights.js).
-function patch(m, key, edits, uniforms = {}, kind) {
+export function patch(m, key, edits, uniforms = {}, kind) {
   m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); for (const [stage, mark, code] of edits) { const k = stage === 'v' ? 'vertexShader' : 'fragmentShader', tag = `#include <${mark}>`; s[k] = s[k].replace(tag, code.replace('@', tag)); } lit(s, kind); };
   m.customProgramCacheKey = () => key; return m;
 }
 
 // Light from the rows of lamps on both walls of a tunnel, worked out exactly for every pixel.
 // p is across the bore, up, and along; n is the way the surface faces in the same terms.
-const LAMPLIGHT = `
+export const LAMPLIGHT = `
 vec3 lampColor(float kind) { return kind > 1.5 ? vec3(1., .62, .27) : vec3(.93, .97, 1.); }
 float lamplight(vec3 p, vec3 n) {
   float e = .05, base = floor(p.z / ${LAMP_GAP}.) * ${LAMP_GAP}. + 6.;
@@ -48,7 +49,7 @@ float lamplight(vec3 p, vec3 n) {
 // How much sky light the car blocks from the ground beneath it. This is what makes it sit on the road. It ends a hand's width outside the
 // body: any further and it looks like a shadow that never moves.
 export const carShade = { place: { value: new T.Vector4(0, -999, 0, 0) }, size: { value: new T.Vector4(1, 2.3, .8, 1.4) } }; // middle and heading; half width, half length, half track, half wheelbase
-const UNDER = `
+export const UNDER = `
 uniform vec4 carPlace, carSize; varying vec3 vWorldAt;
 float underCar() {
   vec3 d = vWorldAt - carPlace.xyz; if (abs(d.y) > 2.) return 1.;
@@ -58,7 +59,43 @@ float underCar() {
   return mix(open, 1., smoothstep(.1, 1.4, d.y));
 }`;
 
-const tex = (c, srgb = true) => { const t = c.isTexture ? c : new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
+// The same photograph laid again and again would show; each patch of ground takes its piece from somewhere else, and patches melt into each other.
+export const LAID = `
+vec4 gLay; float gMelt; void lay(vec2 p) { float k = gNoise(p * .23) * 7., i = floor(k), f = fract(k); gLay = vec4(sin(vec2(3., 7.) * i), sin(vec2(3., 7.) * (i + 1.))); gMelt = smoothstep(.25, .75, f); }
+vec3 laid(sampler2D t, vec2 p) { vec2 x = dFdx(p), y = dFdy(p); return mix(textureGrad(t, p + gLay.xy, x, y).rgb, textureGrad(t, p + gLay.zw, x, y).rgb, gMelt); }`;
+
+// The last steps of a road surface: shine, ripples, streaks of light on wet asphalt, tunnel lamps and the shade under the car. `across` is the place across the bore.
+export const ROAD_END = across => [
+  ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
+  ['f', 'normal_fragment_maps', `@
+    { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y + 1e-12) * surf.x + normalize(b * s.x - a * t.x + 1e-12) * surf.y) * turn * .75 * (1. - .5 * white)); }
+    { normal = normalize(mix(normal, nonPerturbedNormal, .55 * damp + .44 * pool)); float near = smoothstep(45., 4., length(vViewPosition)) * pool * gFall;
+      if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
+  ['f', 'lights_fragment_end', `@
+    if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
+      vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind * across <= 0. && vRoad.z < 1.5) continue; kind -= sign(kind) * 100.; // the barrier in the middle hides the lamps beyond it
+         vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 40000.) continue;
+        float stray = log(max(d.y, .05) * length(vViewPosition) / (max(cameraPosition.y - at.y, .05) * sqrt(r2))); // 0 where a mirror would show the lamp; keeps the streak from running all the way to your feet
+        vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * exp(-1.1 * stray * stray) * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * (1. - r2 / 40000.) * damp; } }`],
+  ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(${across}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
+    reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + gDay * .7 * vBore.y * .1; }
+    { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
+      float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
+      reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; reflectedLight.directDiffuse += gUnder; }`],
+  // How much of its surroundings the wet road mirrors here. post.js reads it from the picture's alpha and draws the reflection.
+  ['f', 'opaque_fragment', '@\n{ float face = max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.); gl_FragColor.a = 1. - damp * (.04 + .96 * pow(1. - face, 5.)) * mix(.42, 1., pool) * (1. - lies) * (1. - white * .4); }'],
+];
+
+// City ground, seen from above: streets with lines, kerbs and pavements; between them paving, parks and parking. Needs vMap, vP, seen, wide and g; gives `block`.
+export const BLOCKS = `vec2 s = vec2(mod(vMap.x + ${(STREETS.x + STREETS.wide / 2).toFixed(1)}, ${STREETS.wide}.) - ${(STREETS.wide / 2).toFixed(1)}, mod(vMap.y - ${(STREETS.z - STREETS.deep / 2).toFixed(1)}, ${STREETS.deep}.) - ${(STREETS.deep / 2).toFixed(1)}), a = abs(s); bool ns = a.x < a.y; float d = min(a.x, a.y), run = ns ? vMap.y : vMap.x, off = max(a.x, a.y), f = fwidth(ns ? vMap.x : vMap.y) + fwidth(run) * .15 + .004;
+          #define EDGE(x) smoothstep(-f, f, x)
+          #define MARK(x, w) clamp((w * .5 - abs(x)) / f + .5, 0., 1.) * min(1., w / f)
+          vec3 tar = texture2D(street, vP.xz / 4.).rgb * (.8 + .5 * wide.g), pave = texture2D(street, vP.zx / 5.).rgb * vec3(1.75, 1.72, 1.65); vec2 tile = abs(fract(vMap / 1.2) - .5); pave *= .85 - .25 * smoothstep(.47, .495, max(tile.x, tile.y)) * smoothstep(60., 20., seen);
+          vec3 road = tar * .3; float open = step(11., off); road = mix(road, vec3(.62), (MARK(d, .14) * step(fract(run / 10.), .5) + MARK(d - 6.5, .14)) * open); road = mix(road, vec3(.62), step(fract(d / .9), .5) * step(d, 6.) * step(abs(off - 12.5), 1.5) * .9);
+          vec2 lot = floor((vMap - vec2(${(-STREETS.x).toFixed(1)}, ${STREETS.z.toFixed(1)}) - 10.) / 46.); float h = gHash(lot + 3.7); vec3 bays = tar * .36; vec2 q = vec2(vMap.x, mod(vMap.y, 17.)); bays = mix(bays, vec3(.6), (MARK(fract(q.x / 2.8) * 2.8 - 1.4, .11) * step(q.y, 10.6) + MARK(q.y - 5.3, .11)) * .85);
+          vec3 yard = h < .3 ? g * 1.05 : h < .62 ? pave * vec3(.62, .6, .57) * (.8 + .3 * gHash(lot)) : bays;
+          vec3 block = mix(road, vec3(.42, .42, .4) * (.7 + .6 * pave.g), EDGE(d - 7.)); block = mix(block, pave * .62, EDGE(d - 7.3)); block = mix(block, yard, EDGE(d - 10.5));`;
+export const tex = (c, srgb = true) => { const t = c.isTexture ? c : new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
 
 export class Highway {
   constructor(scene, world, kit, env) {
@@ -90,14 +127,7 @@ export class Highway {
         if (rockK > .01) c = mix(c, mix(mix(tri(rock, 14.), tri(rock, 53.), .35 + smoothstep(100., 700., seen) * .4) * vec3(.4, .41, .41), g * 1.1, smoothstep(.62, .85, N.y + (patchy - .8) * .4) * .8), rockK); { float snowy = smoothstep(790., 930., tall) * smoothstep(.5, .8, N.y); c = mix(c, vec3(.62, .66, .72), snowy); woodK = woody * far_ * (1. - rockK) * (1. - snowy); } grassK = (1. - rockK) * smoothstep(60., 20., seen);
         float built = smoothstep(.4, .6, vMask.y);
         if (built > .01) { // city blocks: streets with lines, kerbs and pavements; between them paving, parks and parking
-          vec2 s = vec2(mod(vMap.x + ${(STREETS.x + STREETS.wide / 2).toFixed(1)}, ${STREETS.wide}.) - ${(STREETS.wide / 2).toFixed(1)}, mod(vMap.y - ${(STREETS.z - STREETS.deep / 2).toFixed(1)}, ${STREETS.deep}.) - ${(STREETS.deep / 2).toFixed(1)}), a = abs(s); bool ns = a.x < a.y; float d = min(a.x, a.y), run = ns ? vMap.y : vMap.x, off = max(a.x, a.y), f = fwidth(ns ? vMap.x : vMap.y) + fwidth(run) * .15 + .004;
-          #define EDGE(x) smoothstep(-f, f, x)
-          #define MARK(x, w) clamp((w * .5 - abs(x)) / f + .5, 0., 1.) * min(1., w / f)
-          vec3 tar = texture2D(street, vP.xz / 4.).rgb * (.8 + .5 * wide.g), pave = texture2D(street, vP.zx / 5.).rgb * vec3(1.75, 1.72, 1.65); vec2 tile = abs(fract(vMap / 1.2) - .5); pave *= .85 - .25 * smoothstep(.47, .495, max(tile.x, tile.y)) * smoothstep(60., 20., seen);
-          vec3 road = tar * .3; float open = step(11., off); road = mix(road, vec3(.62), (MARK(d, .14) * step(fract(run / 10.), .5) + MARK(d - 6.5, .14)) * open); road = mix(road, vec3(.62), step(fract(d / .9), .5) * step(d, 6.) * step(abs(off - 12.5), 1.5) * .9);
-          vec2 lot = floor((vMap - vec2(${(-STREETS.x).toFixed(1)}, ${STREETS.z.toFixed(1)}) - 10.) / 46.); float h = gHash(lot + 3.7); vec3 bays = tar * .36; vec2 q = vec2(vMap.x, mod(vMap.y, 17.)); bays = mix(bays, vec3(.6), (MARK(fract(q.x / 2.8) * 2.8 - 1.4, .11) * step(q.y, 10.6) + MARK(q.y - 5.3, .11)) * .85);
-          vec3 yard = h < .3 ? g * 1.05 : h < .62 ? pave * vec3(.62, .6, .57) * (.8 + .3 * gHash(lot)) : bays;
-          vec3 block = mix(road, vec3(.42, .42, .4) * (.7 + .6 * pave.g), EDGE(d - 7.)); block = mix(block, pave * .62, EDGE(d - 7.3)); block = mix(block, yard, EDGE(d - 10.5)); c = mix(c, block, built); rockK *= 1. - built; grassK *= 1. - built; }
+          ${BLOCKS} c = mix(c, block, built); rockK *= 1. - built; grassK *= 1. - built; }
         diffuseColor.rgb *= c;`],
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
       ['f', 'normal_fragment_maps', '@\nif (woodK > .01) normal = normalize(normal + (viewMatrix * vec4(crown.x, 0., crown.y, 0.)).xyz * woodK * .6);\nif (grassK > .01) { vec2 n = texture2D(grassN, vP.zx / 2.6).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(n.y, 0., n.x, 0.)).xyz * grassK * .8); }\nif (rockK > .01 && seen < 700.) { vec3 t = tri(rockN, 14.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
@@ -108,10 +138,7 @@ export class Highway {
 
     // Road surface. Lines are drawn from real distances, so they stay sharp at any range.
     const ao = pic('asphalt'), an = pic('asphalt_n', false);
-    // The same photograph laid again and again would show; each patch of ground takes its piece from somewhere else, and patches melt into each other.
-    const LAID = `
-      vec4 gLay; float gMelt; void lay(vec2 p) { float k = gNoise(p * .23) * 7., i = floor(k), f = fract(k); gLay = vec4(sin(vec2(3., 7.) * i), sin(vec2(3., 7.) * (i + 1.))); gMelt = smoothstep(.25, .75, f); }
-      vec3 laid(sampler2D t, vec2 p) { vec2 x = dFdx(p), y = dFdy(p); return mix(textureGrad(t, p + gLay.xy, x, y).rgb, textureGrad(t, p + gLay.zw, x, y).rgb, gMelt); }`;
+    // The same photograph laid again and again would show (see LAID).
     const paint = `
       float across = vRoad.x, along = vRoad.y, side = abs(across), fx = fwidth(across) + .003, blur = smoothstep(30., 200., length(vViewPosition));
       vec2 here = vec2(across, along); lay(here); vec3 sharp = laid(asphaltT, here / 4.), old = laid(wornT, here / 3.) * vec3(2.05, 2.02, 2.15), wide = texture2D(asphaltT, here.yx / 48.).rgb;
@@ -143,24 +170,7 @@ export class Highway {
     this.road = patch(std({ roughness: .86, side: T.DoubleSide }), 'road', [
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
       ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define UNDER_LATER\n#define BEAMED max(step(0., vRoad.x * gSide), step(1.5, vRoad.z))\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
-      ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
-      ['f', 'normal_fragment_maps', `@
-        { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y + 1e-12) * surf.x + normalize(b * s.x - a * t.x + 1e-12) * surf.y) * turn * .75 * (1. - .5 * white)); }
-        { normal = normalize(mix(normal, nonPerturbedNormal, .55 * damp + .44 * pool)); float near = smoothstep(45., 4., length(vViewPosition)) * pool * gFall;
-          if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
-      ['f', 'lights_fragment_end', `@
-        if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
-          vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind * across <= 0. && vRoad.z < 1.5) continue; kind -= sign(kind) * 100.; // the barrier in the middle hides the lamps beyond it
-             vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 40000.) continue;
-            float stray = log(max(d.y, .05) * length(vViewPosition) / (max(cameraPosition.y - at.y, .05) * sqrt(r2))); // 0 where a mirror would show the lamp; keeps the streak from running all the way to your feet
-            vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * exp(-1.1 * stray * stray) * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * (1. - r2 / 40000.) * damp; } }`],
-      ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
-        reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + gDay * .7 * vBore.y * .1; }
-        { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
-          float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
-          reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; reflectedLight.directDiffuse += gUnder; }`],
-      // How much of its surroundings the wet road mirrors here. post.js reads it from the picture's alpha and draws the reflection.
-      ['f', 'opaque_fragment', '@\n{ float face = max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.); gl_FragColor.a = 1. - damp * (.04 + .96 * pow(1. - face, 5.)) * mix(.42, 1., pool) * (1. - lies) * (1. - white * .4); }'],
+      ...ROAD_END(`side - ${BORE}`),
     ], { asphaltT: u(ao), asphaltN: u(an), wornT: u(pic('worn')), wornN: u(pic('worn_n', false)), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });
 
     // Tunnel lining: tiled lower walls, bare concrete above.
@@ -287,6 +297,9 @@ export class Highway {
     if (!kind && Math.abs(lat) < RAIL) return p.y + lat * b - .3;
     let h = w.beside(x, z, lat, p.y, b, kind); if (w.inPad(x, z, w.pad.r + 3)) h = Math.min(h, w.pad.y - .35); return h;
   }
+
+  // The k-th of the four tunnel lamps nearest to a place on the road.
+  boreLamp(q, k, out) { const m = (q.i + q.t) * STEP_M, base = Math.round((m - 6) / LAMP_GAP) + (k >> 1) - ((m - 6) / LAMP_GAP > Math.round((m - 6) / LAMP_GAP) ? 0 : 1); return this.spot((base * LAMP_GAP + 6) / STEP_M, (q.lat < 0 ? -1 : 1) * BORE + (k & 1 ? 6.2 : -6.2), 5.3, ORIGIN, out); }
 
   hasLamp(i) { // at road points 6, 18, 30 and so on
     const w = this.world, j = w.at(i); if (w.open[j] || w.open[w.at(j - 1)] || w.kind[j] === 1) return false; const p = w.pts[j]; if (this.urban(p.x, p.z) > .4 || Math.min(w.at(j - w.start), w.at(w.start - j)) < 60) return true;

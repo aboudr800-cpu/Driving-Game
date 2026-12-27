@@ -10,7 +10,6 @@ import { TABLES } from './traffic.js';
 import { REACH, Voice } from './voice.js';
 import { KINDS } from './weather.js';
 import { CAR, cleanCode, cleanName, newCode, packCar, packTraffic, readCar, readTraffic, TRAFFIC } from './wire.js';
-import { LANES } from './world.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), num = (x, or = 0) => Number.isFinite(x) ? x : or;
 const LETTER = { near: 'Talking to cars nearby', radio: 'Talking on the radio' };
@@ -65,7 +64,9 @@ export class Party {
     for (let n = 0; n < 24; n++) { const by = (n & 1 ? 1 : -1) * Math.ceil((n % 8) / 2) * 3, back = [0, 5.6, 19.1][Math.floor(n / 8)], x = s.x + rx * by + rz * -back, z = s.z + rz * by + rx * back; if (!taken(x, z)) { best = { x, z, yaw: s.yaw }; break; } }
     car.place(best); this.jump++; this.last.copy(car.pos); for (const o of this.others) o.apart = false; this.game.fresh();
   }
-  tellWorld(to) { const { weather: w, traffic, set } = this.game; this.sentWorld = performance.now(); this.room.say({ k: 'world', hour: w.hour, minutes: w.minutes, choice: w.choice, kind: w.kind, now: w.now, wet: w.wet, white: w.white, hurry: w.hurry ?? 0, amount: traffic.amount, bumps: set.bumps !== 'off' }, to); }
+  tellWorld(to) { const { weather: w, traffic, set, world } = this.game; this.sentWorld = performance.now(); this.room.say({ k: 'world', map: world.name === 'canyon' ? 'canyon' : 'highway', spot: world.home ?? 0, hour: w.hour, minutes: w.minutes, choice: w.choice, kind: w.kind, now: w.now, wet: w.wet, white: w.white, hurry: w.hurry ?? 0, amount: traffic.amount, bumps: set.bumps !== 'off' }, to); }
+  // Everyone in a room drives on the same map, the host's: moving to another one loads it for all of them, and they meet again there.
+  move(map, spot) { if (!this.room?.host) return; this.room.say({ k: 'map', map, spot }); setTimeout(() => this.game.travel(map, spot, this.code), 400); }
   changed() { this.dirty = true; } // the car, its paint or parts, or the player's name
   strike(away) { if (this.room?.host) this.room.say({ k: 'strike', away }); }
 
@@ -74,7 +75,9 @@ export class Party {
     if (m.k === 'song') this.voice.told(id, m.song);
     else if (m.k === 'hits' && this.room.host && Array.isArray(m.list)) for (const h of m.list.slice(0, 20)) traffic.struck(h ?? {});
     else if (m.k === 'strike' && boss) w.strike(clamp(num(m.away, 900), 100, 5000));
+    else if (m.k === 'map' && boss) this.game.travel(m.map === 'canyon' ? 'canyon' : 'highway', m.spot ? 1 : 0, this.code);
     else if (m.k === 'world' && boss) {
+      const map = m.map === 'canyon' ? 'canyon' : 'highway'; if (map !== (this.game.world.name === 'canyon' ? 'canyon' : 'highway')) { this.game.travel(map, m.spot ? 1 : 0, this.code); return; }
       const first = !this.told; this.told = true; const hour = ((num(m.hour, 12) % 24) + 24) % 24; if (Math.abs(hour - w.hour) > .01) w.hour = hour; w.minutes = clamp(num(m.minutes), 0, 1e4); w.choice = m.choice in KINDS ? m.choice : 'auto'; if (m.kind in KINDS) w.kind = m.kind; w.hurry = m.hurry ? 1 : 0; const k = first ? 1 : .35; for (const n in w.now) w.now[n] += (clamp(num(m.now?.[n], w.now[n]), 0, 20) - w.now[n]) * k; w.wet = clamp(num(m.wet), 0, 1); w.white = clamp(num(m.white), 0, 1);
       traffic.amount = clamp(num(m.amount, 1), 0, 2); this.bumps = !!m.bumps; this.game.locked();
     }
@@ -133,9 +136,9 @@ export class Party {
   // Next to a friend: behind them on the road, or beside them when they are parked.
   visit(id) {
     const f = this.crew.get(id); if (!f?.car.heard) return; const { car, world, traffic } = this.game, r = f.car, q = world.road(r.pos.x, r.pos.z, {}), busy = (x, z, room) => traffic.list.some(c => Math.hypot(c.x - x, c.z - z) < room + c.length / 2) || this.others.some(o => Math.hypot(o.pos.x - x, o.pos.z - z) < 6);
-    if (Math.abs(q.lat) < LANES[2] + 3) {
-      const side = q.lat < 0 ? -1 : 1, by = LANES.map(l => [Math.abs(l - Math.abs(q.lat)), l]).sort((a, b) => a[0] - b[0]).map(a => a[1]); let best = null;
-      for (let n = 3; n < 30 && !best; n++) for (const l of by) { const p = world.spawn(world.at(q.i - n * side), l * side); if (!busy(p.x, p.z, 9)) { best = p; break; } } best ??= world.spawn(world.at(q.i - 4 * side), by[0] * side); const v = clamp(r.vel.length(), 0, 60); car.launch(best, v);
+    const lanes = q.lat < Infinity ? world.lanes(q.i) : []; if (Math.abs(q.lat) < lanes.at(-1) + 3) {
+      const side = q.lat < 0 ? -1 : 1, by = lanes.map(l => [Math.abs(l - Math.abs(q.lat)), l]).sort((a, b) => a[0] - b[0]).map(a => a[1]); let best = null;
+      for (let n = 3; n < 30 && !best; n++) for (const l of by) { const p = world.spawn(world.step(q.i, -n * side), l * side); if (!busy(p.x, p.z, 9)) { best = p; break; } } best ??= world.spawn(world.step(q.i, -4 * side), by[0] * side); const v = clamp(r.vel.length(), 0, 60); car.launch(best, v);
     } else { const yaw = Math.atan2(-r.fwd.x, -r.fwd.z), spots = [[4, 0], [-4, 0], [8, 0], [-8, 0], [0, 9], [4, 9]].map(([a, b]) => ({ x: r.pos.x + Math.cos(yaw) * a + Math.sin(yaw) * b, z: r.pos.z - Math.sin(yaw) * a + Math.cos(yaw) * b, yaw })); const level = p => Math.abs(world.sample(p.x, p.z).h - (r.pos.y - r.spec.cgHeight)) < .6; car.launch(spots.find(p => !busy(p.x, p.z, 4) && level(p)) ?? spots.find(level) ?? spots[0], 0); }
     this.jump++; this.last.copy(car.pos); for (const o of this.others) o.apart = false; this.game.fresh();
   }

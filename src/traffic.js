@@ -45,6 +45,21 @@ export class Traffic {
 
   far(d) { const L = this.length; return d > L / 2 ? d - L : d < -L / 2 ? d + L : d; } // the short way round the loop
 
+  // What differs between maps; backroad.js answers these for the canyon's two-lane roads.
+  norm(s) { return ((s % this.length) + this.length) % this.length; } // the same place, counted from the start of the loop
+  along(q) { return (q.i + q.t) * this.gap; }
+  away(s, mid) { return this.far(this.norm(s - mid)); } // metres from one place to another
+  mid(c, lane = c.lane) { return LANES[lane]; }
+  get lanes() { return 3; }
+  share(kind, lane) { return KINDS[kind].slow && lane === 0 ? 0 : KINDS[kind].share * (KINDS[kind].slow ? lane === 2 ? 2.2 : .5 : 1); }
+  wish(lane) { return WANT[lane]; }
+  limit() { return 99; }
+  crossing(p) { return Math.abs(p.at) < 4.2 && this.world.open?.[Math.floor(p.s / this.gap) % this.world.n]; }
+  sane(lat) { return lat > LANES[0] - 2 && lat < LANES[2] + 3.5; }
+  spacing() { return 88 / Math.max(this.amount, .01); }
+  hidden() { return true; }
+  jump(c, s) { c.s = s; c.fs = 0; }
+
   // A point on the road: s metres round the loop, lat metres right of the middle.
   spot(s, lat, out) {
     const w = this.world, f = ((s / this.gap) % w.n + w.n) % w.n, i = Math.floor(f), j = (i + 1) % w.n, t = f - i, a = w.pts[i], b = w.pts[j], p = w.dir[i], q = w.dir[j];
@@ -54,9 +69,9 @@ export class Traffic {
 
   add(side, lane, s, v) {
     if (this.list.length >= MAX * this.spans.reduce((n, p) => n + p.half / SPAN, 0)) return null;
-    let kind = this.pick(NAMES.map(n => [n, KINDS[n].slow && lane === 0 ? 0 : KINDS[n].share * (KINDS[n].slow ? lane === 2 ? 2.2 : .5 : 1)])); const k = KINDS[kind];
-    const want = Math.min(WANT[lane] + (this.rnd() - .5) * 5, k.heavy ? 27 : k.slow ? 29.5 : 99), c = {
-      kind, ...k, side, lane, lat: LANES[lane], from: LANES[lane], move: 1, s: ((s % this.length) + this.length) % this.length, v: v ?? want, want, acc: 0, brake: 0, signal: 0, wait: this.rnd() * 3, think: this.rnd(),
+    let kind = this.pick(NAMES.map(n => [n, this.share(n, lane, s)])); const k = KINDS[kind];
+    const want = Math.min(this.wish(lane, s) + (this.rnd() - .5) * 5, k.heavy ? 27 : k.slow ? 29.5 : 99), c = {
+      kind, ...k, side, lane, lat: this.mid({ s: this.norm(s) }, lane), from: this.mid({ s: this.norm(s) }, lane), move: 1, s: this.norm(s), v: v ?? want, want, acc: 0, brake: 0, signal: 0, wait: this.rnd() * 3, think: this.rnd(),
       paint: k.own ? PAINT_LIST[0] : this.pick(k.heavy ? [...PAINTS.slice(0, 1), [0x7d1012, 14], [0x15305f, 14], [0x0c0d0f, 8]] : kind === 'van' ? [[0xf2f2ee, 6], [0xa9adb1, 1], [0x15305f, 1]] : PAINTS), load: this.pick(LOADS), roll: 0, loose: null, stuck: 0, honk: 0, drift: this.rnd() * 6,
       x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, id: this.last = this.last % 65535 + 1,
     };
@@ -72,7 +87,7 @@ export class Traffic {
     let best = 1e9, who = null; 
     for (const o of this.near[c.side > 0 ? 1 : 0]) {
       if (o === c) continue; const d = this.far(o.s - c.s) * c.side * dir; if (d <= -1 || d > 180) continue;
-      if (Math.abs(o.lat - lat) > (o.width + width) / 2 + .25 && !(o.move < 1 && Math.abs(LANES[o.lane] - lat) < 1.6)) continue;
+      if (Math.abs(o.lat - lat) > (o.width + width) / 2 + .25 && !(o.move < 1 && Math.abs(this.mid(o) - lat) < 1.6)) continue;
       const gap = d - (o.length + c.length) / 2; if (gap < best) { best = gap; who = o; }
     }
     return who ? { gap: best, v: who.v, who } : null;
@@ -80,7 +95,7 @@ export class Traffic {
 
   // The usual car-following rule: aim for a wanted speed, but keep a time gap to whoever is ahead.
   follow(c, ahead, want = c.want) {
-    want *= this.pace;
+    want = Math.min(want, this.limit(c)) * this.pace;
     const free = 1 - (c.v / Math.max(want, 1)) ** 4; if (!ahead) return c.pull * free;
     const dv = c.v - ahead.v, keep = 2.5 + Math.max(0, c.v * (c.heavy ? 1.7 : 1.25) + c.v * dv / (2 * Math.sqrt(c.pull * 2.6)));
     return clamp(c.pull * (free - (keep / Math.max(ahead.gap, .3)) ** 2), c.heavy ? -6 : -8.5, c.pull);
@@ -97,7 +112,7 @@ export class Traffic {
 
   think(c) {
     c.room = this.yield(c);
-    const own = LANES[c.lane], ahead = this.next(c, c.move < 1 ? own : c.lat, 1); c.acc = this.follow(c, ahead);
+    const own = this.mid(c), ahead = this.next(c, c.move < 1 ? own : c.lat, 1); c.acc = this.follow(c, ahead);
     if (c.move < 1) { const a = this.next(c, c.lat, 1); if (a) c.acc = Math.min(c.acc, this.follow(c, a)); return; }
     c.wait -= THINK; c.signal = c.hazard ? 2 : 0;
     // Change lanes when held up, or drift back out of the fast lane when it is free.
@@ -105,8 +120,8 @@ export class Traffic {
     if (c.wait <= 0) {
       c.wait = .8 + this.rnd(); const speed = c.v;
       for (const l of [c.lane - 1, c.lane + 1]) {
-        if (l < 0 || l > 2 || l === 0 && c.slow) continue; const outer = l > c.lane; if (!held && !(outer && c.lane === 0 && this.rnd() < .12)) continue;
-        const a = this.next(c, LANES[l], 1), b = this.next(c, LANES[l], -1);
+        if (l < 0 || l >= this.lanes || l === 0 && c.slow) continue; const outer = l > c.lane; if (!held && !(outer && c.lane === 0 && this.rnd() < .12)) continue;
+        const a = this.next(c, this.mid(c, l), 1), b = this.next(c, this.mid(c, l), -1);
         if (a && a.gap < 4 + speed * .35 + Math.max(0, speed - a.v) * 2) continue; if (b && b.gap < 5 + b.v * .35 + Math.max(0, b.v - speed) * 2.4) continue;
         const g = held ? this.follow(c, a) - c.acc : 1; if (g > gain) { gain = g; best = l; }
       }
@@ -120,14 +135,14 @@ export class Traffic {
   // One physics step. `car` is the player's Vehicle; `others` are friends' cars, which drivers see and make room for as well.
   step(dt, car, others = []) {
     const q = this.world.road(car.pos.x, car.pos.z, _q);
-    if (q.lat < Infinity) { this.at = (q.i + q.t) * this.gap; this.lat = q.lat; }
+    if (q.lat < Infinity) { this.at = this.along(q); this.lat = q.lat; }
     this.hit = 0; this.silence = (this.silence ?? 0) + dt;
     if (!this.led && (this.wait -= dt) <= 0) {
       this.wait += THINK; if (this.wait < -THINK) this.wait = 0;
       this.near = [[], []]; for (const c of this.list) this.near[c.side > 0 ? 1 : 0].push(c);
       this.seats = [this.seat(car, { s: this.at, lat: this.lat })]; for (const o of others) if (o.heard && o.spec) this.seats.push(this.seat(o)); this.seats = this.seats.filter(Boolean);
       for (const p of this.seats) if (Math.abs(p.at) < RAIL) this.near[p.side > 0 ? 1 : 0].push(p); // everyone can see the players
-      for (const p of this.seats) if (p.at !== undefined && Math.abs(p.at) < 4.2 && this.world.open?.[Math.floor(p.s / this.gap) % this.world.n]) this.near[p.side > 0 ? 0 : 1].push({ ...p, side: -p.side, lat: -p.lat, v: 0 }); // someone crossing over is seen from both sides
+      for (const p of this.seats) if (p.at !== undefined && this.crossing(p)) this.near[p.side > 0 ? 0 : 1].push({ ...p, side: -p.side, lat: -p.lat, v: 0 }); // someone crossing over is seen from both sides
       for (const c of this.list) if (!c.loose) this.think(c);
       this.populate();
     }
@@ -142,7 +157,7 @@ export class Traffic {
   seat(car, known) {
     const q = this.world.road(car.pos.x, car.pos.z, _w); if (q.lat === Infinity) return known ? { player: true, s: known.s, at: known.lat, lat: 1e3, side: known.lat < 0 ? -1 : 1, v: 0, move: 1, length: 1, width: 1 } : null;
     const side = q.lat < 0 ? -1 : 1, v = (car.vel.x * q.dx + car.vel.z * q.dz) * side, f = car.fwd, turn = Math.abs(f.x * q.dz - f.z * q.dx), { length, width } = car.spec;
-    return { player: true, s: (q.i + q.t) * this.gap, at: q.lat, lat: Math.abs(q.lat), side, v: Math.max(0, v), move: 1, length: length * (1 - turn) + width * turn, width: width * (1 - turn) + length * turn };
+    return { player: true, s: this.along(q), at: q.lat, lat: Math.abs(q.lat), side, v: Math.max(0, v), move: 1, length: length * (1 - turn) + width * turn, width: width * (1 - turn) + length * turn };
   }
 
   // Following another computer's traffic: `news` is what it said, `age` seconds ago.
@@ -152,18 +167,18 @@ export class Traffic {
       if (n.loose && !(Math.abs(this.world.road(n.loose.x, n.loose.z, _w).lat) < Infinity)) continue; // nowhere near the road: a garbled message
       let c = known.get(n.id); const k = KINDS[n.kind], v = Math.max(0, n.v + n.acc * age), s = n.s + (n.v + v) / 2 * age * n.side; if (n.honk && c && !c.heard) this.honks.push(c);
       if (c && c.kind !== n.kind) { this.list.splice(this.list.indexOf(c), 1); c = null; }
-      if (!c) { c = { ...k, ...n, loose: null, want: Math.max(n.v, 26), wait: 3, think: 0, roll: 0, stuck: 0, honk: 0, drift: n.id % 6, x: 0, y: 0, z: 0, yaw: 0, fs: 0, fl: 0, fx: 0, fz: 0, fy: 0, mine: 0, s: ((s % this.length) + this.length) % this.length }; this.pose(c); if (n.loose) this.let(c, n.loose, age); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); known.set(c.id, c); }
+      if (!c) { c = { ...k, ...n, loose: null, want: Math.max(n.v, 26), wait: 3, think: 0, roll: 0, stuck: 0, honk: 0, drift: n.id % 6, x: 0, y: 0, z: 0, yaw: 0, fs: 0, fl: 0, fx: 0, fz: 0, fy: 0, mine: 0, s: this.norm(s) }; this.pose(c); if (n.loose) this.let(c, n.loose, age); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); known.set(c.id, c); }
       c.heard = n.honk; c.old = 0; if (c.mine > 0) continue; // we just hit it: our own picture is the newer one
-      Object.assign(c, { signal: n.signal, hazard: n.hazard, v, acc: n.acc, lane: n.lane, from: n.from });
+      Object.assign(c, { signal: n.signal, hazard: n.hazard, v, acc: n.acc, lane: n.lane, from: n.from, side: n.side });
       if (n.loose) { const { x, z, yaw } = c; this.let(c, n.loose, age); const ex = x - c.x, ez = z - c.z; if (ex * ex + ez * ez < 400) { c.fx = c.x - x; c.fz = c.z - z; c.fy = wrap(c.yaw - yaw); c.x = x; c.z = z; c.yaw = yaw; } continue; }
-      if (c.loose) { const q = this.world.road(c.x, c.z, _w); if (Math.abs(q.lat) < Infinity) { c.s = (q.i + q.t) * this.gap; c.lat = Math.abs(q.lat); } c.loose = null; c.fx = c.fz = c.fy = 0; }
-      const e = this.far(s - c.s); if (Math.abs(e) > 25) { c.s = s; c.fs = 0; } else c.fs = e; c.move = n.move < 1 ? Math.min(1, n.move + age / (c.heavy ? 5.5 : 3.6)) : 1; c.fl = n.move < 1 ? 0 : clamp(n.lat - c.lat, -9, 9);
+      if (c.loose) { const q = this.world.road(c.x, c.z, _w); if (Math.abs(q.lat) < Infinity) { c.s = this.along(q); c.lat = Math.abs(q.lat); } c.loose = null; c.fx = c.fz = c.fy = 0; }
+      const e = this.far(s - c.s); if (Math.abs(e) > 25) this.jump(c, s); else c.fs = e; c.move = n.move < 1 ? Math.min(1, n.move + age / (c.heavy ? 5.5 : 3.6)) : 1; c.fl = n.move < 1 ? 0 : clamp(n.lat - c.lat, -9, 9);
     }
   }
   let(c, m, age) { c.x = m.x + m.vx * age; c.z = m.z + m.vz * age; c.yaw = m.yaw + m.w * age; c.loose = { vx: m.vx, vz: m.vz, w: m.w, t: c.loose?.t ?? .3 }; c.fs = c.fl = 0; }
   // Glide to where the other computer says it is, and forget vehicles it no longer mentions.
   settle(c, dt) {
-    const k = Math.min(1, dt * 7); if (c.loose) { const a = c.fx * k, b = c.fz * k, y = c.fy * k; c.x += a; c.z += b; c.yaw += y; c.fx -= a; c.fz -= b; c.fy -= y; } else { const a = c.fs * k, b = c.fl * k; c.s = (c.s + a + this.length) % this.length; c.lat += b; c.fs -= a; c.fl -= b; }
+    const k = Math.min(1, dt * 7); if (c.loose) { const a = c.fx * k, b = c.fz * k, y = c.fy * k; c.x += a; c.z += b; c.yaw += y; c.fx -= a; c.fz -= b; c.fy -= y; } else { const a = c.fs * k, b = c.fl * k; c.s = this.norm(c.s + a); c.lat += b; c.fs -= a; c.fl -= b; }
     c.mine = Math.max(0, c.mine - dt); if (this.silence < .6 && (c.old += dt) > 1.5) this.gone = true; // when the host goes silent everyone just drives on
   }
   tidy() { if (!this.gone) return; this.gone = false; this.list = this.list.filter(c => !(c.old > 1.5)); }
@@ -176,13 +191,13 @@ export class Traffic {
 
   cruise(c, dt) {
     c.brake += ((c.acc < -.9 || c.v < .3 ? 1 : 0) - c.brake) * Math.min(1, dt * 12);
-    c.v = Math.max(0, c.v + c.acc * dt); c.s += c.v * c.side * dt; if (c.s < 0) c.s += this.length; else if (c.s >= this.length) c.s -= this.length; c.roll += c.v * dt;
+    c.v = Math.max(0, c.v + c.acc * dt); c.s = this.norm(c.s + c.v * c.side * dt); c.roll += c.v * dt;
     const was = c.lat; let slip = 0;
     if (c.move < 1) {
       c.move = Math.min(1, c.move + dt / (c.heavy ? 5.5 : 3.6) * Math.min(1, c.v / 6)); const t = Math.max(0, c.move), e = t * t * t * (t * (t * 6 - 15) + 10);
-      c.shy = 0; const to = c.from + (LANES[c.lane] - c.from) * e; c.lat = this.led ? c.lat + clamp((to - c.lat) * dt * 9, -3 * dt, 3 * dt) : to; if (c.move >= 1) c.signal = 0; // following another computer: ease in, in case we heard of it late
+      c.shy = 0; const to = c.from + (this.mid(c) - c.from) * e; c.lat = this.led ? c.lat + clamp((to - c.lat) * dt * 9, -3 * dt, 3 * dt) : to; if (c.move >= 1) c.signal = 0; // following another computer: ease in, in case we heard of it late
     } else if (!this.led) { // nobody holds a perfectly straight line, and nobody likes a car right beside them
-      const shy = c.shy ?? 0; c.shy = shy + clamp((c.room ?? 0) - shy, -.8 * dt, .8 * dt) * Math.min(1, c.v / 6); c.lat += c.shy - shy + (LANES[c.lane] + c.shy + Math.sin(c.roll * .012 + c.drift) * .13 - c.lat) * dt * .5;
+      const shy = c.shy ?? 0; c.shy = shy + clamp((c.room ?? 0) - shy, -.8 * dt, .8 * dt) * Math.min(1, c.v / 6); c.lat += c.shy - shy + (this.mid(c) + c.shy + Math.sin(c.roll * .012 + c.drift) * .13 - c.lat) * dt * .5;
     }
     if (c.v > .5) slip = Math.atan2(c.lat - was, c.v * dt);
     c.slip = (c.slip ?? 0) + (clamp(slip, -.12, .12) - (c.slip ?? 0)) * Math.min(1, dt * 6); this.pose(c);
@@ -192,11 +207,11 @@ export class Traffic {
   slide(c, dt) {
     const m = c.loose, w = this.world; m.t += dt; const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw); let f = -(m.vx * sin + m.vz * cos), r = m.vx * cos - m.vz * sin; // forwards and to the right
     const q = w.road(c.x, c.z, _r), side = c.side, lat = q.lat * side, head = Math.atan2(-q.dx * side, -q.dz * side), off = wrap(c.yaw - head), grip = 7.5 * dt;
-    if (Math.abs(q.lat) < Infinity) { c.s = (q.i + q.t) * this.gap; c.lat = clamp(lat, MEDIAN, RAIL); }
-    const awake = m.t > .7, calm = Math.abs(off) < .9; let lane = 0; for (let l = 1; l < 3; l++) if (Math.abs(LANES[l] - lat) < Math.abs(LANES[lane] - lat)) lane = l; c.lane = lane;
+    if (Math.abs(q.lat) < Infinity) { c.s = this.along(q); c.lat = clamp(lat, MEDIAN, RAIL); }
+    const awake = m.t > .7, calm = Math.abs(off) < .9; let lane = 0; for (let l = 1; l < this.lanes; l++) if (Math.abs(this.mid(c, l) - lat) < Math.abs(this.mid(c, lane) - lat)) lane = l; c.lane = lane;
     // Braking while startled or facing the wrong way; otherwise back up to a steady pace.
     const target = awake && calm ? Math.min(c.want, 22) : 0, push = target > f ? c.pull * 1.2 : -5; c.brake = push < 0 && Math.abs(f) > .2 ? 1 : 0; const df = clamp(target - f, -Math.abs(push) * dt, Math.abs(push) * dt); f += df; r -= clamp(r, -grip, grip);
-    const aim = awake && calm ? clamp(-off * 1.4 + clamp((lat - LANES[lane]) * .12, -.35, .35), -.6, .6) : 0, bend = clamp(aim, -Math.min(.6, 5 / Math.max(f, 1)), Math.min(.6, 5 / Math.max(f, 1))) * Math.min(1, Math.abs(f) / 4);
+    const aim = awake && calm ? clamp(-off * 1.4 + clamp((lat - this.mid(c, lane)) * .12, -.35, .35), -.6, .6) : 0, bend = clamp(aim, -Math.min(.6, 5 / Math.max(f, 1)), Math.min(.6, 5 / Math.max(f, 1))) * Math.min(1, Math.abs(f) / 4);
     m.w += clamp(bend - m.w, -5.5 * dt, 5.5 * dt); c.yaw += m.w * dt; m.vx = -f * sin + r * cos; m.vz = -f * cos - r * sin; c.x += m.vx * dt; c.z += m.vz * dt; c.roll += f * dt; c.v = Math.max(0, f); c.hazard = !calm && m.t > 1.5;
     c.signal = c.hazard ? 2 : 0;
     // Barriers.
@@ -207,7 +222,7 @@ export class Traffic {
       const I = inertia(c), arm = oz * h.nx - ox * h.nz, J = -into * 1.1 / (1 / c.mass + arm * arm / I); m.vx += h.nx * J / c.mass; m.vz += h.nz * J / c.mass; m.w += arm * J / I;
     }
     if (Math.abs(q.lat) < RAIL + 1) c.y = q.y + q.lat * q.bank;
-    if (awake && Math.abs(off) < .1 && Math.abs(r) < .8 && Math.abs(m.w) < .2 && lat > LANES[0] - 2 && lat < LANES[2] + 3.5) { c.loose = null; c.hazard = false; c.from = c.lat; c.move = 0; c.slip = -off; c.wait = 6; }
+    if (awake && Math.abs(off) < .1 && Math.abs(r) < .8 && Math.abs(m.w) < .2 && this.sane(lat)) { c.loose = null; c.hazard = false; c.from = c.lat; c.move = 0; c.slip = -off; c.wait = 6; }
   }
 
   // The player's car against everyone close, and knocked vehicles against each other.
@@ -264,12 +279,12 @@ export class Traffic {
   populate() {
     const spans = this.spans = this.stretches(); if (this.amount <= 0) { this.list = this.list.filter(c => this.seats.some(p => Math.abs(this.far(c.s - p.s)) < 260)); return; }
     this.list = this.list.filter(c => spans.some(p => { const d = Math.abs(this.far(c.s - p.mid)); return d < p.half + FADE; }) && !(c.hazard && this.seats.every(p => Math.abs(this.far(c.s - p.s)) > 160)));
-    const every = 88 / Math.max(this.amount, .01); spans.forEach((p, i) => this.fill(p, i, every));
+    spans.forEach((p, i) => this.fill(p, p.key ?? i, this.spacing(p)));
   }
   fill({ mid, half }, n, every) {
-    const rel = s => this.far(((s - mid) % this.length + this.length) % this.length), clear = (side, r) => !this.seats.some(p => p.side === side && Math.abs(this.far(p.s - mid) - r) < 55);
-    for (const side of [1, -1]) for (let lane = 0; lane < 3; lane++) {
-      let lo = 1e9, hi = -1e9; for (const c of this.list) if (c.side === side && (c.lane === lane || Math.abs(c.lat - LANES[lane]) < 2.4)) { const r = rel(c.s); if (Math.abs(r) > half + FADE) continue; lo = Math.min(lo, r - c.length / 2); hi = Math.max(hi, r + c.length / 2); }
+    const rel = s => this.away(s, mid), clear = (side, r) => this.hidden(mid + r) && !this.seats.some(p => p.side === side && Math.abs(this.far(p.s - mid) - r) < 55);
+    for (const side of [1, -1]) for (let lane = 0; lane < this.lanes; lane++) {
+      let lo = 1e9, hi = -1e9; for (const c of this.list) if (c.side === side && (c.lane === lane || Math.abs(c.lat - this.mid(c, lane)) < 2.4)) { const r = rel(c.s); if (Math.abs(r) > half + FADE) continue; lo = Math.min(lo, r - c.length / 2); hi = Math.max(hi, r + c.length / 2); }
       const e = this.edges[`${n}/${lane + side * 4}`] ??= [this.space(every), this.space(every)];
       if (hi < lo) { // an empty lane: fill it from one end to the other, leaving room around the players
         for (let r = -half + this.space(every) * this.rnd(); r < half; r += this.space(every) + 12) if (clear(side, r)) this.add(side, lane, mid + r); continue;

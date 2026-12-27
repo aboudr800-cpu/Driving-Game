@@ -6,6 +6,7 @@ import { lit } from './lights.js';
 
 const FLOORS = [9, 6, 6, 6, 15, 12, 15, 10], STOREY = 3.4, GRID = 46;
 const SIGNS = ['カラオケ', 'ラーメン', '居酒屋', '薬局', 'ホテル', '電器館', '珈琲', '書店', '寿司', '写真館', '歯科', '不動産', '酒場', '銀行', '温泉', '駐車場'];
+const ENGLISH = ['HOTEL', 'DINER', 'BANK', 'BOOKS', 'COFFEE', 'PIZZA', 'GYM', 'PARKING', 'MUSIC', 'TACOS', 'DENTIST', 'LAUNDRY', 'BAR', 'MOTEL', 'BAKERY', 'PHARMACY'];
 const INK = [['#c8102e', '#fff'], ['#f6c700', '#1a1a1a'], ['#0b4ea2', '#fff'], ['#fff', '#c8102e'], ['#17864b', '#fff'], ['#1b1b1f', '#ffd34d'], ['#e85d04', '#fff'], ['#fff', '#0b4ea2']];
 
 // How deep each front's windows sit behind its pillars and ledges, in metres.
@@ -21,8 +22,9 @@ function layers(pics, size, srgb) {
 export function buildCity(scene, world, highway, kit, env) {
   const rnd = random(77), tiles = new Map(), signs = [], beacons = [], pic = n => kit.textures[kit.names[n]].image, q = {}, group = new T.Group();
   const put = (x, z, w, h, d, y, yaw, layer, tint, bare, small) => { const k = small ? Math.floor(x / 420) + ',' + Math.floor(z / 420) + ',small' : Math.floor(x / 1200) + ',' + Math.floor(z / 1200); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push({ x, z, w, h, d, y, yaw, layer, tint, bare }); };
-  const centre = (x, z) => Math.max(smooth(2600, 300, Math.hypot(x + 900, (z - 5600) * 1.4)), .8 * smooth(1700, 200, Math.hypot(x - 4300, (z - 5500) * 1.3)), .7 * smooth(1500, 200, Math.hypot(x + 5400, (z - 5000) * 1.3)));
-  const way = world.pts.filter((p, i) => i % 8 === 0 && p.z > 2300), distance = (x, z) => { let m = 1e12; for (const p of way) { const v = (p.x - x) ** 2 + (p.z - z) ** 2; if (v < m) m = v; } return Math.sqrt(m); };
+  const inland = world.name === 'canyon', from = inland ? -6936 : 3000, until = inland ? 2000 : 6900, edge = inland ? 6100 : 11200; // the canyon map's town lies in its northern valley
+  const centre = inland ? (x, z) => .75 * smooth(1500, 250, Math.hypot(x + 900, z + 3400)) : (x, z) => Math.max(smooth(2600, 300, Math.hypot(x + 900, (z - 5600) * 1.4)), .8 * smooth(1700, 200, Math.hypot(x - 4300, (z - 5500) * 1.3)), .7 * smooth(1500, 200, Math.hypot(x + 5400, (z - 5000) * 1.3)));
+  const way = world.pts.filter((p, i) => i % 8 === 0 && (inland || p.z > 2300)), distance = (x, z) => { let m = 1e12; for (const p of way) { const v = (p.x - x) ** 2 + (p.z - z) ** 2; if (v < m) m = v; } return Math.sqrt(m); };
   // What makes a box a building: a wall round the roof, machines on it, ledges, fins, balconies, a canopy over the door, a pavement to stand on.
   // Near the expressway every building gets the lot; far away only what changes its outline.
   const dress = (x, z, w, h, d, y, layer, tint, base, tall, road) => {
@@ -49,7 +51,7 @@ export function buildCity(scene, world, highway, kit, env) {
     { const s = some() ? 1 : -1, wide = Math.min(w * .5, 9); part(0, 3.9, s * (d / 2 + 1.1), wide, .3, 2.4, dark, 1.3); part(0, 0, s * (d / 2 + .1), wide * .8, 3.6, .3, dark, .7); } // the door and its canopy
     part(0, .75, 0, w + 7, .95, d + 7, stone, .55); // the pavement
   };
-  for (let gx = -11200; gx < 11200; gx += GRID) for (let gz = 3000; gz < 6900; gz += GRID) {
+  for (let gx = -11200; gx < edge; gx += GRID) for (let gz = from; gz < until; gz += GRID) {
     if (Math.round(gx / GRID) % 5 === 0 || Math.round(gz / GRID) % 4 === 0) continue; // streets (highway.js paints them on the ground)
     const x = gx + rnd() * 9, z = gz + rnd() * 9, town = highway.urban(x, z); if (town < .45 || rnd() > .55 + town * .4) continue;
     const road = Math.abs(world.road(x, z, q).lat); if (road < 44 || world.inPad(x, z, world.pad.r + 34)) continue;
@@ -109,7 +111,7 @@ export function buildCity(scene, world, highway, kit, env) {
 
   // One sheet of sixteen upright signs and sixteen wide ones.
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 2048; c.height = 1024; const font = '"Yu Gothic UI","Hiragino Sans","Noto Sans JP","IPAGothic",sans-serif';
-  SIGNS.forEach((word, i) => { const [bg, fg] = INK[(i * 5) % 8]; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = bg; x.fillRect(i * 128, 0, 128, 512); x.fillStyle = fg; const n = word.length, s = Math.min(112, 480 / n); x.font = `700 ${s}px ${font}`; [...word].forEach((ch, k) => x.fillText(ch === 'ー' ? '｜' : ch, i * 128 + 64, 256 + (k - (n - 1) / 2) * s));
+  (inland ? ENGLISH : SIGNS).forEach((word, i) => { const [bg, fg] = INK[(i * 5) % 8]; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = bg; x.fillRect(i * 128, 0, 128, 512); x.fillStyle = fg; const n = word.length, s = Math.min(112, 480 / n); x.font = `700 ${s}px ${font}`; [...word].forEach((ch, k) => x.fillText(ch === 'ー' ? '｜' : ch, i * 128 + 64, 256 + (k - (n - 1) / 2) * s));
     const u = i % 8 * 256, v = 512 + Math.floor(i / 8) * 256; x.fillStyle = INK[(i * 3 + 1) % 8][0]; x.fillRect(u, v, 256, 256); x.fillStyle = INK[(i * 3 + 1) % 8][1]; const f = Math.min(110, 230 / n); x.font = `700 ${f}px ${font}`; x.fillText(word, u + 128, v + 128); });
   const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 16; const P = [], N = [], U = [], I = [];
   for (const s of signs) { const w = s.wide ? 9 : 2, h = s.wide ? 5 : 8, cx = Math.cos(s.yaw), sx = Math.sin(s.yaw), b = P.length / 3; for (const [a, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(s.x + cx * a * w / 2, s.y + (v - .5) * h, s.z - sx * a * w / 2); N.push(sx, 0, cx); const u0 = s.wide ? s.k % 8 / 8 : s.k / 16, uw = s.wide ? 1 / 8 : 1 / 16, v0 = s.wide ? (s.k < 8 ? .25 : 0) : .5; U.push(u0 + (a + 1) / 2 * uw, v0 + v * (s.wide ? .25 : .5)); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }

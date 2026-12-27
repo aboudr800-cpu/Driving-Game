@@ -7,10 +7,10 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Keeps a point inside the tube the car is driving through: it slides along the wall and under the lamps and fans
 // instead of passing through them. Outside tunnels nothing changes.
 const GAZE = .1; // how far down the driver looks, the same in every car
-const WALL = 7.75 - .45, SPRING = 3.2, CROWN = 2.6, MID = 8.15, qa = {}, qb = {};
+const WALL = 7.75 - .45, SPRING = 3.2, CROWN = 2.6, BORE = 8.15, qa = {}, qb = {};
 export function inTube(p, car, world) {
   const own = world.road(car.x, car.z, qa), here = world.road(p.x, p.z, qb), inside = r => Math.abs(r.lat) < 40 && world.kind[r.i] === 1; if (!(Math.abs(own.lat) < 17) || !(inside(own) || inside(here))) return p;
-  const s = own.lat < 0 ? -1 : 1, up = p.y - here.y - here.lat * here.bank, across = (here.lat + up * here.bank) * s - MID; let x = across, y = Math.max(.35, up);
+  const s = own.lat < 0 ? -1 : 1, MID = world.roads ? 0 : BORE, up = p.y - here.y - here.lat * here.bank, across = (here.lat + up * here.bank) * s - MID; let x = across, y = Math.max(.35, up);
   if (y <= SPRING) x = Math.max(-WALL, Math.min(WALL, x)); else { const r = Math.hypot(x / WALL, (y - SPRING) / CROWN); if (r > 1) { x /= r; y = SPRING + (y - SPRING) / r; } }
   const d = (x - across) * s - (y - up) * here.bank; p.x -= here.dz * d; p.z += here.dx * d; p.y += y - up + d * here.bank; return p;
 }

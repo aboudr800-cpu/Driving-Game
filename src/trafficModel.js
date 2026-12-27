@@ -103,7 +103,7 @@ export class TrafficModel {
     for (const c of traffic.list) {
       if ((c.x - this.eye.x) ** 2 + (c.z - this.eye.z) ** 2 > SEEN * SEEN) continue; // near another player, far from us
       const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k, yaw = c.pyaw + Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * k, q = traffic.world.road(x, z, _q); if (!(Math.abs(q.lat) < 40)) continue; this.side = q.lat < 0 ? -1 : 1;
-      const w = traffic.world, slope = (w.pts[(q.i + 1) % w.n].y - w.pts[q.i].y) / traffic.gap, along = -Math.sin(yaw) * q.dx - Math.cos(yaw) * q.dz, y = q.y + q.lat * q.bank, dist = c.roll - c.v * STEP * (1 - k);
+      const w = traffic.world, slope = (w.pts[w.step(q.i, 1)].y - w.pts[q.i].y) / traffic.gap, along = -Math.sin(yaw) * q.dx - Math.cos(yaw) * q.dz, y = q.y + q.lat * q.bank, dist = c.roll - c.v * STEP * (1 - k);
       c.dive = (c.dive ?? 0) + ((c.loose ? -c.brake * 4 : c.acc) - (c.dive ?? 0)) * Math.min(1, dt * 5); const pitch = Math.atan(slope * along) + (c.heavy ? 0 : clamp(c.dive * .0045, -.03, .012)), roll = Math.atan(q.bank * along);
       if (!c.rig) { this.put(c.kind, x, y, z, yaw, pitch, roll, c.paint, dist, c.brake, c.signal); this.shine(c, c.kind, c.length, x, y, z, yaw, Math.atan(slope * along), true, true); continue; }
       // The semi's cab leads and its trailer follows the same road behind it.

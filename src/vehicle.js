@@ -17,6 +17,7 @@ export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, powe
 // Fraction of peak grip for a normalised slip (1 = peak). Falls off gently, so slides are catchable.
 export const tyreCurve = r => r < 1 ? 1.5 * r - .5 * r ** 3 : SLIDE_GRIP + (1 - SLIDE_GRIP) / (1 + (.45 * (r - 1)) ** 2);
 
+const lane = (w, i) => { const l = w.lanes?.(i) ?? LANES; return l[1] ?? l[0]; };
 export class Vehicle {
   constructor(spec, world, tune = { ...DEFAULT_TUNE }) {
     this.world = world; this.tune = tune;
@@ -65,7 +66,7 @@ export class Vehicle {
   // Put the car back upright on the nearest bit of road.
   reset() {
     const q = this.world.road(this.pos.x, this.pos.z);
-    this.place(q.lat === Infinity ? this.world.spawn() : this.world.spawn(q.i, q.lat < 0 ? -LANES[1] : LANES[1]));
+    this.place(q.lat === Infinity ? this.world.spawn() : this.world.spawn(q.i, (q.lat < 0 ? -1 : 1) * lane(this.world, q.i)));
   }
 
   get speed() { return -(this.vel.x * -this.fwd.x + this.vel.y * -this.fwd.y + this.vel.z * -this.fwd.z); }
@@ -382,7 +383,7 @@ export class Vehicle {
   }
 
   railContact() {
-    const s = this.spec, w = this.world, side = w.side?.(this.pos.x, this.pos.z), out = Math.abs(w.road?.(this.pos.x, this.pos.z, _s).lat ?? 0), reach = s.length * .6; if (out > MEDIAN + reach && out < RAIL - reach) return; // nowhere near either barrier
+    const s = this.spec, w = this.world, side = w.side?.(this.pos.x, this.pos.z), out = Math.abs(w.road?.(this.pos.x, this.pos.z, _s).lat ?? 0), reach = s.length * .6; if (w.free ? out < Infinity && w.free(_s, out, reach) : out > MEDIAN + reach && out < RAIL - reach) return; // nowhere near either barrier
     // The car's real outline, seen from above; of its front half and its back half, the point that is furthest in.
     const shape = carHull(s) ?? [[-s.width / 2, -s.length / 2], [s.width / 2, -s.length / 2], [-s.width / 2, s.length / 2], [s.width / 2, s.length / 2]], most = [0, 0], at = [null, null];
     for (const h of shape) { _p.copy(this.pos).addScaledVector(this.right, h[0]).addScaledVector(this.fwd, -h[1]); const k = h[1] < 0 ? 0 : 1, { depth } = w.rail(_p.x, _p.z, _s, side); if (depth > most[k]) { most[k] = depth; at[k] = h; } }
