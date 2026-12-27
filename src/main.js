@@ -4,6 +4,7 @@ import { CameraRig, inTube } from './camera.js';
 import { CARS, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, LOOK, MODS, NO_ROOF, STOCK, STRIPES } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
+import { underglow } from './lights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
 import { Effects } from './effects.js';
@@ -289,6 +290,8 @@ function frame(now) {
 
   others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car, camera.position);
   const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);
+
+  underglow([model, ...friends.map(f => f.model)], camera.position, stage.dark, stage.covered);
 
   effects.flames.update(dt, [{ car, group: model.group }, ...friends.map(f => ({ car: f.car, group: f.model.group }))], stage.glows, stage.dark);
   if (rolling) {

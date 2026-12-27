@@ -2,11 +2,22 @@
 import * as T from 'three';
 
 export const GLINTS = 64;
-const LAMPS = 16, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
+const LAMPS = 16, UNDERS = 6, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
 // One set of values, handed to every material by reference: change it here and the whole world follows.
-export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSide: u(1), gSun: u(new T.Vector4(0, 1, 0, 1)) }; // gAir: lightning, wet, snow, night
+export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSide: u(1), gSun: u(new T.Vector4(0, 1, 0, 1)), gUnderN: u(0), gUnderAt: u(v4(UNDERS)), gUnderF: u(v4(UNDERS)), gUnderU: u(v4(UNDERS)), gUnderC: u(v4(UNDERS)) }; // gAir: lightning, wet, snow, night
 const HEAD = `
-uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime, gSide;
+uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime, gSide; uniform int gUnderN; uniform vec4 gUnderAt[${UNDERS}], gUnderF[${UNDERS}], gUnderU[${UNDERS}], gUnderC[${UNDERS}]; vec3 gUnder = vec3(0.);
+// Underglow: a tube of light round the underside of a car, shining on whatever is close: road, wheels, kerbs, the car beside it.
+// The nearest point of the tube lights each spot. A wet road also shows the tube itself, stretched towards the eye.
+vec2 gRim(vec2 p, vec2 b) { vec2 a = abs(p), s = vec2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.); vec2 c = min(a, b); if (a.x < b.x && a.y < b.y) { if (b.x - a.x < b.y - a.y) c.x = b.x; else c.y = b.y; } return c * s; }
+vec3 gUnderglow(vec3 p, vec3 n, vec3 eye, float wet) {
+  vec3 sum = vec3(0.); for (int i = 0; i < ${UNDERS}; i++) { if (i >= gUnderN) break; vec3 d = p - gUnderAt[i].xyz; if (dot(d, d) > 30.) continue;
+    vec3 F = gUnderF[i].xyz, U = gUnderU[i].xyz, R = cross(F, U); vec2 size = vec2(gUnderF[i].w, gUnderU[i].w), q = vec2(dot(d, R), dot(d, F)); float h = dot(d, U);
+    vec2 c = gRim(q, size) - q; vec3 l = R * c.x + F * c.y + U * (.15 - h); float r2 = dot(l, l), r = sqrt(r2 + 1e-5), face = max(0., dot(n, l) / r * .8 + .2);
+    float light = face * 1.3 / (1. + 7.5 * r2) * smoothstep(2.6, .6, r) * smoothstep(.75, .2, h); // the sills keep it from climbing the doors
+    sum += gUnderC[i].rgb * light;
+    if (wet > .03 && n.y > .8) { vec3 v = reflect(normalize(p - eye), n); float t = (.13 - h) / max(dot(v, U), .02); if (t > 0. && t < 5.) { vec2 at = q + vec2(dot(v, R), dot(v, F)) * t; float off = length(gRim(at, size) - at), soft = .11 + .14 * t; gUnder += gUnderC[i].rgb * wet * .11 * exp(-off * off / (soft * soft)) * smoothstep(5., 1., t); } } }
+  return sum; }
 float gHash(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + 1.), f.x), f.y); }
 // Low beams: bright ahead, cut off just above level so they do not light the sky.
@@ -28,7 +39,12 @@ const AFTER = `
   for (int i = 0; i < ${LAMPS}; i++) { vec3 d = gLamp[i].xyz - gP; float across = dot(d.xz, d.xz); if (gLamp[i].w <= 0. || across > 1764. || d.y < 0.) continue;
     float r2 = dot(d, d); vec3 l = d / sqrt(r2); IncidentLight gl; gl.visible = true; gl.direction = normalize((viewMatrix * vec4(l, 0.)).xyz);
     gl.color = vec3(1., .9, .76) * gLamp[i].w * gOpen * 190. / (r2 + 12.) * smoothstep(.1, .42, l.y) * smoothstep(1764., 900., across); RE_Direct(gl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
-  reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * BEAMED * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.))); }`;
+  reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * BEAMED * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.)));
+  if (gUnderN > 0) { vec3 sum = gUnderglow(gP, gN, cameraPosition, gAir.y * ROOFED); sum *= material.diffuseContribution; gUnder += sum;
+#ifndef UNDER_LATER
+    reflectedLight.directDiffuse += gUnder;
+#endif
+  } }`;
 // Rain darkens what faces up and makes it shine; snow lies on it. "tree" lets snow cling to rounder shapes.
 const SKYWARD = kind => `
 { float up = (normal * mat3(viewMatrix)).y, damp = gAir.y * (.35 + .65 * max(up, 0.)), lies = gAir.z * ${kind === 'tree' ? 'smoothstep(.25, 1., up) * .62' : 'smoothstep(.45, .85, up) * .94'};
@@ -46,6 +62,14 @@ export function lit(s, kind) {
 }
 // Materials without changes of their own get the shared lights too.
 T.MeshStandardMaterial.prototype.onBeforeCompile = function (s) { lit(s); };
+
+// Tell every surface about the cars that carry underglow, nearest first. Each: { model, eye distance }.
+const _m = new T.Vector3(), _c = new T.Color();
+export function underglow(models, eye, dark, covered) {
+  const list = models.filter(m => m?.look?.under && m.group.visible).map(m => [m, m.group.position.distanceToSquared(eye)]).filter(a => a[1] < 40000).sort((a, b) => a[1] - b[1]).slice(0, UNDERS); G.gUnderN.value = list.length;
+  list.forEach(([m, d], i) => { m.shell.updateWorldMatrix(true, false); const e = m.shell.matrixWorld.elements, { width, length } = m.spec, fade = 1 - Math.max(0, Math.sqrt(d) - 150) / 50, k = (.35 + 1.25 * Math.max(dark, covered)) * fade; _c.set(m.look.glow);
+    _m.set(0, 0, 0).applyMatrix4(m.shell.matrixWorld); G.gUnderAt.value[i].set(_m.x, _m.y, _m.z, 1); G.gUnderF.value[i].set(-e[8], -e[9], -e[10], width / 2 - .2); G.gUnderU.value[i].set(e[4], e[5], e[6], length / 2 - .38); G.gUnderC.value[i].set(_c.r * k, _c.g * k, _c.b * k, 0); });
+}
 
 // Lights seen directly: soft round glows for lamps, headlights, tail lights and the red beacons on towers.
 export class Glows {

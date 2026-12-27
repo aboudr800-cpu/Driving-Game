@@ -88,11 +88,13 @@ export class TrafficModel {
     const lamp = ([w, h, b], s, r, g, bl, size, carry) => { const on = -b - back, come = near * Math.max(1, d / (size * 400)) ** carry; // a lamp smaller than a pixel still shines like one
       this.glows.add(x + fx * on + rx * w * s, y + h - sunk + tilt * on, z + fz * on + rz * w * s, r * come, g * come, bl * come, size); };
     const shone = ([w, h], end, power) => { power *= (1 - (d / STREAKS) ** 2) * Math.max(1, d / 80) ** .7; for (const s of [-1, 1]) this.glints.push([x + fx * end + rx * w * s, y + h, z + fz * end + rz * w * s, power, d, this.side]); }; // each lamp has its own streak on a wet road
+    // Lamps point along the road: they fade as they turn side on, and a wet road only mirrors the ones that shine towards you.
+    const turned = (f, from, to) => { const k = Math.min(1, Math.max(0, (f - from) / (to - from))); return k * k * (3 - 2 * k); };
     if (front && on > .03) {
-      if (facing > -.1) { const a = on * (.5 + 4.2 * Math.max(0, facing) ** 6); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62, .6); if (d < STREAKS) shone(spots.front[0], len * .5, .8 * on); }
+      if (facing > .02) { const a = on * (.5 * turned(facing, .02, .4) + 4.2 * facing ** 6), m = turned(facing, .3, .85); for (const p of spots.front) for (const s of [-1, 1]) lamp(p, s, a, a * .94, a * .84, .62, .6); if (d < STREAKS && m > .01) shone(spots.front[0], len * .5, .8 * on * m); }
       if (d < 1000) { _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(x + fx * (len / 2 + 11), y + .035 + rise * 1.9 * (len / 2 + 11) / len, z + fz * (len / 2 + 11)); _m.scale(_v.set(8.5, 1, 22)); const near = this.world.road(x + fx * len / 2, z + fz * len / 2, _a), far = this.world.road(x + fx * (len / 2 + 22), z + fz * (len / 2 + 22), _b); this.wall.setXYZ(this.pool.count, near.lat < Infinity ? near.lat * this.side : 99, far.lat < Infinity ? far.lat * this.side : 99, near.lat < Infinity ? (rz * near.dx - rx * near.dz) * this.side : 0); this.pool.setMatrixAt(this.pool.count++, _m); }
     }
-    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)); if (rear && red > .1 && facing < .1) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46, .95); if (d < STREAKS) shone(spots.rear[0], -len * .5, -red * .8); }
+    const red = Math.max(on * .4, c.brake * (.5 + .4 * on)) * turned(-facing, -.02, .35), m = turned(-facing, .3, .85); if (rear && red > .02) { for (const p of spots.rear) for (const s of [-1, 1]) lamp(p, s, red * 1.5, red * .06, red * .03, .46, .95); if (d < STREAKS && m > .01) shone(spots.rear[0], -len * .5, -red * .22 * m); }
   }
 
   // k is how far the picture is between the last two physics steps.
@@ -110,8 +112,8 @@ export class TrafficModel {
       }
     }
     // Friends' cars have their own detailed models; here they only get lights and shade.
-    for (const { car: c, model } of friends) {
-      const p = model.group.position, s = c.spec, f = c.fwd, yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.side = traffic.world.road(p.x, p.z, _q).lat < 0 ? -1 : 1; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
+    for (const { car: c, model } of friends) { // lamps follow the body as it is drawn, so they can never sit beside it
+      const p = model.group.position, s = c.spec, f = _v.set(0, 0, -1).applyQuaternion(model.group.quaternion).clone(), yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.side = traffic.world.road(p.x, p.z, _q).lat < 0 ? -1 : 1; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
       _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .3, 1, s.length + .4)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
     for (const m of Object.values(this.kinds)) { if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.wall.needsUpdate = true; this.pool.visible = this.lamps.value > .03;

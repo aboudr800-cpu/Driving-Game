@@ -142,7 +142,7 @@ export class Highway {
       diffuseColor.rgb *= base;`;
     this.road = patch(std({ roughness: .86, side: T.DoubleSide }), 'road', [
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
-      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define BEAMED max(step(0., vRoad.x * gSide), step(1.5, vRoad.z))\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define UNDER_LATER\n#define BEAMED max(step(0., vRoad.x * gSide), step(1.5, vRoad.z))\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
       ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
       ['f', 'normal_fragment_maps', `@
         { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y + 1e-12) * surf.x + normalize(b * s.x - a * t.x + 1e-12) * surf.y) * turn * .75 * (1. - .5 * white)); }
@@ -152,12 +152,13 @@ export class Highway {
         if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
           vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind * across <= 0. && vRoad.z < 1.5) continue; kind -= sign(kind) * 100.; // the barrier in the middle hides the lamps beyond it
              vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 40000.) continue;
-            vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * (1. - r2 / 40000.) * damp; } }`],
-      ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
+            float stray = log(max(d.y, .05) * length(vViewPosition) / (max(cameraPosition.y - at.y, .05) * sqrt(r2))); // 0 where a mirror would show the lamp; keeps the streak from running all the way to your feet
+            vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * exp(-1.1 * stray * stray) * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * (1. - r2 / 40000.) * damp; } }`],
+      ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
         reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular = lampColor(vBore.x) * e * .12 + gDay * .7 * vBore.y * .1; }
         { // keep the colour of the light and only dim it: taking away the blue of the sky alone would leave a brown patch
           float o = underCar(); const vec3 Y = vec3(.2126, .7152, .0722); float sunny = dot(reflectedLight.directDiffuse, Y), sky = dot(reflectedLight.indirectDiffuse, Y), k = (sunny * mix(o, 1., .35) + sky * o) / max(sunny + sky, 1e-5);
-          reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; }`],
+          reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; reflectedLight.directSpecular *= o; reflectedLight.indirectSpecular *= o; reflectedLight.directDiffuse += gUnder; }`],
       // How much of its surroundings the wet road mirrors here. post.js reads it from the picture's alpha and draws the reflection.
       ['f', 'opaque_fragment', '@\n{ float face = max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.); gl_FragColor.a = 1. - damp * (.04 + .96 * pow(1. - face, 5.)) * mix(.42, 1., pool) * (1. - lies) * (1. - white * .4); }'],
     ], { asphaltT: u(ao), asphaltN: u(an), wornT: u(pic('worn')), wornN: u(pic('worn_n', false)), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });

@@ -228,11 +228,7 @@ export class RealCar {
     }
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
-    // Underglow: a pool of coloured light on the road, strongest along the edges of the car.
-    const wide = spec.width + 2, long = spec.length + 1.8, g = this.under = new T.Mesh(this.own(new T.PlaneGeometry(wide, long)), this.extra(new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { tone: { value: new T.Color() }, size: { value: new T.Vector4(wide / 2, long / 2, spec.width / 2 - .12, spec.length / 2 - .2) } },
-      vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'varying vec2 at; uniform vec3 tone; uniform vec4 size; void main() { vec2 q = abs(at) - size.zw + .25; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .25, k = d > 0. ? exp(-d * 3.) : exp(d * 2.2); vec2 e = smoothstep(size.xy, size.xy - .45, abs(at)); gl_FragColor = vec4(tone * k * e.x * e.y, 1.); }' })));
-    g.rotation.x = -Math.PI / 2; g.position.set(0, .03, 0); g.renderOrder = 1; g.visible = false; shell.add(g);
+    this.spec = spec;
     this.setLook(spec.look ?? LOOK);
   }
   // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
@@ -259,9 +255,8 @@ export class RealCar {
   setLook(l) {
     this.look = l; const c = new T.Color(), h = this.hues; for (const k of ['second', 'rim', 'caliper']) { c.set(l[k] ?? 0); h[k].value.set(c.r, c.g, c.b, l[k + 'Fin'] + (l[k] === null ? 0 : .5)); }
     c.set(l.stripe); h.stripe.value.set(c.r, c.g, c.b, l.stripeFin || 1); h.body.value.set(0, 0, 0, l.paintFin || 1); h.band.value.x = l.stripes;
-    this.under.visible = l.under; this.glowing(); this.tinted();
+    this.tinted();
   }
-  glowing() { this.under.material.uniforms.tone.value.set(this.look.glow).multiplyScalar(.62 * (.1 + .9 * (1 - this.dim) / .84)); }
   // Seen from the seat the glass takes less light away than it seems to from outside, and the windscreen is always the clearest.
   tinted() { const t = this.look?.tint ?? LOOK.tint, on = this.inside, out = t < .35 ? .12 + t / .35 * .43 : .55 + (t - .35) / .65 * .43, own = t < .35 ? t / .35 * .06 : .06 + (t - .35) / .65 * .54; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? own : out; this.screenTint.value = on ? .4 : .75; }
 
@@ -314,7 +309,7 @@ export class RealCar {
   // Under a roof it is much darker than outside; the open SVJ less so. Direct sun still falls in, with its shadows.
   shadeCabin() { const d = this.dim, open = this.airy; this.light.intensity = this.inside ? .22 * d * d * (1 - .8 * this.cover) : 0; if (this.inside) { this.roof.value.x = open ? .6 : .42; this.roof.value.y = (open ? .72 : .6) * (.8 + .2 * d); } else { this.roof.value.x = this.roof.value.y = 1; } }
   // Screens and lamps turn down after dark, when eyes are more sensitive.
-  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.glowing(); this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.shadeCabin(); }
+  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.shadeCabin(); }
 
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
