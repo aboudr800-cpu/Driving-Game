@@ -106,23 +106,27 @@ export const describe = (b, main) => !b ? 'Not set' : (b.kind === 'button' ? 'Bu
 // from it: the wheel whips round by itself. So before the first real force, and again if the wheel ever spins up on its own, a few faint pulses go out and
 // how the wheel answers decides. Hands on the wheel do not matter: they do not move in time with the pulses.
 // They also tell how long a force takes to arrive, which sets how firmly the wheel can be steadied without shaking it.
-const BEAT = .3, BEATS = 4, LOOK = .032;
+const BEAT = .3, BEATS = 4, LOOK = .032, ENOUGH = 5; // ENOUGH: the seconds after which real forces come on, whatever the check has found
 export class Guard {
   constructor() { this.lag = .05; this.fresh(); }
-  fresh() { this.left = 4; this.t = 0; this.wild = 0; this.log = []; this.bends = {}; this.push = 1; }
-  // The force to send instead of the real one, or null once all is well. `turned` is called when forces must go the other way.
+  fresh() { this.left = 4; this.t = 0; this.spent = 0; this.wild = 0; this.log = []; this.bends = {}; this.push = 1; }
+  // The force to send instead of the real one, or null once all is well. `turned` is called when forces must go the other way. `gap` is how long it really was since the last call.
   update(dt, speed, most, turned, gap = dt) {
-    // While the page stutters, as it does when a car loads, pulses would arrive at the wrong moments: it waits for a smooth second first.
-    this.calmFor = gap > .03 ? 0 : (this.calmFor ?? 1) + dt; if (this.left && this.calmFor < 1) { this.t = 0; this.log = []; return 0; }
     if (!this.left) { this.wild = Math.abs(speed) > 950 ? this.wild + dt : 0; if (this.wild < .1) return null; this.fresh(); }
-    this.log.push([this.t, speed]); this.t += dt; if (this.t < BEAT * BEATS) return (Math.sign(Math.cos(this.t / BEAT * 2 * Math.PI)) || 1) * Math.min(.3, this.push / most); // about 1 N·m, more only if nothing moved
-    const { mean, sure, lag } = this.judge(); if (Math.abs(mean) < 60) this.push = Math.min(this.push * 1.35, Math.max(2, most * .12)); this.t = 0; this.log = []; this.sure = Math.abs(mean) >= 6 && sure; if (!this.sure) { this.left--; return 0; } this.left = 0; this.lag = Math.max(.03, lag); if (mean < 0) turned(); return 0;
+    // A page hiccups now and then, on some computers all the time. Only the moments right around one are left out of the judging; the check itself goes on, and never holds the forces back for long.
+    if ((this.spent += gap) > ENOUGH) { this.left = 0; this.sure = false; this.lag = .05; return null; }
+    if (gap > .15) { this.t = 0; this.log = []; return 0; } // a real freeze, such as a car loading
+    this.t += gap; this.log.push([this.t, speed]); if (this.t < BEAT * BEATS) return (Math.sign(Math.cos(this.t / BEAT * 2 * Math.PI)) || 1) * Math.min(.3, this.push / most); // about 1 N·m, more only if nothing moved
+    const { mean, sure, lag, seen } = this.judge(); if (seen && Math.abs(mean) < 60) this.push = Math.min(this.push * 1.35, Math.max(2, most * .12)); this.t = 0; this.log = []; this.sure = Math.abs(mean) >= 6 && sure; if (!this.sure) { if (seen) this.left--; return this.left ? 0 : null; } this.left = 0; this.lag = Math.max(.03, lag); if (mean < 0) turned(); return 0;
   }
   // Each time the pulse flips, the wheel's speed bends the same way a moment later. Hands and springs change slowly next to that. The moment at which it bends most is the delay.
   judge() {
-    const log = this.log, step = this.t / log.length, at = t => log[Math.max(0, Math.min(log.length - 1, Math.round(t / step)))][1]; let top = { mean: 0, sure: false, lag: .05 };
-    for (let lag = 0; lag <= .112; lag += .008) { const bends = this.bends[lag] ??= []; for (let k = 0; k < BEATS * 2; k++) { const e = BEAT * (.25 + k / 2) + lag; if (e + LOOK < this.t) bends.push((k % 2 ? 1 : -1) * (at(e + LOOK) - 2 * at(e) + at(e - LOOK))); }
-      const mean = bends.reduce((s, x) => s + x, 0) / bends.length, off = Math.sqrt(bends.reduce((s, x) => s + (x - mean) ** 2, 0) / bends.length / (bends.length - 1)); if (Math.abs(mean) > Math.abs(top.mean)) top = { mean, sure: Math.abs(mean) > off * (this.left > 1 ? 3.6 : 2.2), lag }; }
+    const log = this.log, holes = [], at = t => { let a = 0, b = log.length - 1; while (a < b) { const m = a + b >> 1; if (log[m][0] < t) a = m + 1; else b = m; } return log[a][1]; }; let top = { mean: 0, sure: false, lag: .05, seen: false };
+    for (let i = 1; i < log.length; i++) if (log[i][0] - log[i - 1][0] > .02) holes.push([log[i - 1][0], log[i][0]]);
+    // An edge counts if no hiccup fell between just before its pulse was sent and the last look at its answer, at any delay. So every delay is judged by the same edges.
+    const edges = Array.from({ length: BEATS * 2 }, (_, k) => [BEAT * (.25 + k / 2), k % 2 ? 1 : -1]).filter(([e]) => e + LOOK < this.t && !holes.some(([a, b]) => b > e - LOOK && a < e + .112 + LOOK));
+    for (let n = 0; n <= 14; n++) { const lag = n * .008, bends = this.bends[n] ??= []; for (const [e0, way] of edges) { const e = e0 + lag; if (e + LOOK < this.t) bends.push(way * (at(e + LOOK) - 2 * at(e) + at(e - LOOK))); }
+      if (bends.length < 5) continue; const mean = bends.reduce((s, x) => s + x, 0) / bends.length, off = Math.sqrt(bends.reduce((s, x) => s + (x - mean) ** 2, 0) / bends.length / (bends.length - 1)); if (Math.abs(mean) > Math.abs(top.mean)) top = { mean, sure: Math.abs(mean) > off * (this.left > 1 ? 3.8 : 2.7), lag, seen: true }; }
     return top;
   }
 }

@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-force', items: [
+    ['Force feedback is back', 'The last update could leave racing wheels without any force. Forces now always come on within a few seconds.'],
+  ] },
   { id: '2026-12-27-drift', items: [
     ['Trees no longer flash', 'Trees beside the road stay visible from the driver\'s seat, and change to their detailed version smoothly.'],
     ['RX-7 drift tune', 'A new engine choice in the garage: 1,850 hp, with a setup made for long slides.'],
