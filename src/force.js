@@ -117,9 +117,11 @@ export class Force {
     try { await d.push(f); if (this.lit !== undefined && now - (this.litAt ?? 0) > 60) { this.litAt = now; await d.lights(this.lit); } this.bad = 0; } catch { if (++this.bad > 30 && this.drive === d) { await this.drop(); this.state = 'failed'; this.why = 'The wheel stopped answering.'; this.onChange?.(); } } this.busy = false;
   }
   async range(deg) { if (!this.drive || this.busy) return null; try { this.busy = true; return await this.drive.range(deg); } catch { return null; } finally { this.busy = false; } }
-  // A gentle push to the right for a moment: if the wheel turns left instead, forces are turned round. `angle` gives the wheel's own angle in degrees.
+  // A gentle push to the right, then one to the left: if the wheel answers the other way round, so are the forces from then on. A wheel that is being held or
+  // turned by hand does not answer both, and then nothing is changed. `angle` gives the wheel's own angle in degrees.
   async test(angle) {
     if (!this.drive || this.testing) return null; this.testing = true; const wait = ms => new Promise(r => setTimeout(r, ms)), d = this.drive; let moved = 0;
-    try { while (this.busy) await wait(5); for (const f of [.06, .12, .2, .3, .42]) { const a = angle(); await d.push(f); await wait(260); moved = angle() - a; await d.push(0); await wait(120); if (Math.abs(moved) > 3) break; } if (Math.abs(moved) > 3) this.flip = moved > 0 ? 1 : -1; } catch { moved = NaN; } finally { try { await d.push(0); } catch { /* unplugged */ } this.testing = false; this.sent = null; } return moved;
+    const nudge = async f => { const a = angle(); for (let i = 0; i < 9; i++) { await d.push(f); await wait(20); } const m = angle() - a; await d.push(0); await wait(160); return m; };
+    try { while (this.busy) await wait(5); for (const f of [.05, .1, .18, .3, .42]) { const r = await nudge(f), l = await nudge(-f); if (Math.abs(r) > 2 && Math.abs(l) > 2 && r * l < 0) { moved = (r - l) / 2; if (Math.abs(moved) > 3) break; } if (Math.abs(r) > 40 || Math.abs(l) > 40) break; } if (Math.abs(moved) > 3) this.flip = moved > 0 ? 1 : -1; } catch { moved = NaN; } finally { try { await d.push(0); } catch { /* unplugged */ } this.testing = false; this.sent = null; } return moved;
   }
 }

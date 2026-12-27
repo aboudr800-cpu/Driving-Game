@@ -194,3 +194,13 @@ test('standing on the handbrake the engine revs with the pedal and the car stays
   hold(1.5, .4); const some = c.rpm; hold(1.5, 1); const all = c.rpm; assert.ok(some > c.spec.idle * 1.5 && all > some + 800 && all < c.spec.redline * 1.03, `${id} ${some} ${all}`); hold(2, 0); assert.ok(c.rpm < some, `${id} fell to ${c.rpm}`);
   assert.ok(Math.hypot(c.pos.x - x, c.pos.z - z) < .1, `${id} crept ${Math.hypot(c.pos.x - x, c.pos.z - z)}`); hold(1, 1); hold(2, 1, false); assert.ok(c.vel.length() > 6, `${id} only ${c.vel.length()}`);
 } });
+
+test('a car on its side, its roof or its nose gets back on its wheels by itself, gently, on any ground', () => {
+  for (const { id } of CARS) for (const [x, z, a] of [[0, 1, 1.5], [0, 1, -1.5], [0, 1, 3.14], [0, 1, 2.2], [1, 0, 1.3], [1, 0, -1.3]]) for (const [ground, spot] of [[park, { x: 0, z: 0, yaw: 0 }], [world, world.spawn(900, 6.8)], [world, world.spawn(2100, 15)]]) for (const gas of [0, 1]) {
+    const c = new Vehicle(fit(id, STOCK), ground); c.launch(spot, 0); c.quat.multiply(c.quat.clone().setFromAxisAngle(c.vel.clone().set(x, 0, z), a)); c.pos.y += x ? 2.4 : 1; const y = c.pos.y; let high = 0, late = 0;
+    for (let i = 0; i < 5 / STEP; i++) { c.step({ steer: 0, throttle: i * STEP > 4 ? 0 : gas && i * STEP < 1 ? 1 : 0, brake: 0, handbrake: false }); high = Math.max(high, c.pos.y - y); if (c.up.y < .85) late = i * STEP; }
+    const at = `${id} ${x} ${a} gas ${gas} ${ground === park ? 'flat' : 'road'}`; assert.ok(c.up.y > .95 && c.grounded === 4, `${at}: up ${c.up.y}, ${c.grounded} wheels down`); assert.ok(late < 3.5, `${at} took ${late}`); assert.ok(high < .8, `${at} was thrown ${high} m up`); }
+});
+test('hard cornering, drifts and jumps never set off the roll back', () => {
+  for (const { id } of CARS) { const c = new Vehicle(fit(id, FULL), park); c.launch({ x: 0, z: 0, yaw: 0 }, 35); for (let i = 0; i < 6 / STEP; i++) { const t = i * STEP; if (i === Math.round(3 / STEP)) c.pos.y += 1.5; c.step({ steer: Math.sin(t * 3) > 0 ? 1 : -1, throttle: 1, brake: 0, handbrake: t > 1 && t < 1.6 }); assert.ok(!c.righting, `${id} at ${t}`); } }
+});

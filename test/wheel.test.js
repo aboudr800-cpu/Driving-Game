@@ -1,7 +1,7 @@
 // Steering wheels: finding and reading them, the messages that push the rim, and a car driven with three pedals and a shifter.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CONTROLS, describe, Feel, isWheel, usual, Wheel, WHEEL_DEFAULTS, WHEEL_FIELDS } from '../src/wheel.js';
+import { CONTROLS, describe, Feel, Guard, isWheel, usual, Wheel, WHEEL_DEFAULTS, WHEEL_FIELDS } from '../src/wheel.js';
 import { driver, fields, Force, pack } from '../src/force.js';
 import { Input } from '../src/input.js';
 import { CARS, fit, STOCK } from '../src/cars.js';
@@ -122,4 +122,22 @@ test('in a slide the front tyres and the wheel in the car are seen turned the wa
   for (const { id } of CARS) for (const dir of [-1, 1]) for (const wheel of [null, hands]) { const c = new Vehicle(fit(CARS.find(o => o.id === id), STOCK), flat); c.launch({ x: 0, z: 0, yaw: 0 }, 24); let slid = 0, against = 0, jump = 0, last;
     for (let k = 0; k < 3.5 / STEP; k++) { const t = k * STEP, steer = dir * (t < 1.6 ? 1 : t < 2.6 ? .4 : .7); c.step({ steer, throttle: t < .6 ? 0 : .8, brake: 0, handbrake: t < .6, wheel }); if (Math.abs(c.beta) > .15 && t > .3) { slid++; if (c.facing * steer <= 0) against++; } if (last !== undefined && !wheel) jump = Math.max(jump, Math.abs(c.facing - last)); last = c.facing; if (wheel) assert.ok(Math.abs(c.facing - steer * c.spec.steerLock) < 1e-9); }
     assert.ok(slid > 50, `${id} slides`); assert.equal(against, 0, `${id} ${dir}`); assert.ok(jump < .12, `${id} jumps ${jump}`); }
+});
+test('forces that push the wrong way are found out before they can whip the wheel round, whatever the hands do', () => {
+  let s = 11; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; let wrong = 0, unsure = 0, runs = 0, top = 0;
+  for (const most of [15, 5]) for (const sign of [1, -1]) for (const hold of [0, .5, 1.5]) for (let r = 0; r < 25; r++) { // a rim on a motor, with the delays of a real one
+    const J = .03 + rnd() * .04, g = new Guard(), w = new Wheel(settings({ wheelMost: most })), p = pad(G29, [0, 0, 0, 0, 0, 0]), out = [], into = [], amp = hold ? 70 * rnd() : 0, hz = .3 + rnd() * 1.2, ph = rnd() * 6; w.scan([p]); let a = 0, v = 0, tq = 0, flip = 1, done = 0;
+    for (let ms = 0; ms < 6000; ms++) { if (ms % 8 === 0) into.push([ms + 8 + rnd() * 6, a]); while (into[0]?.[0] <= ms) p.axes[0] = into.shift()[1] / 450; if (ms % 4 === 0) { w.sense(ms + 1); const f = g.update(.004, w.speed, most, () => { flip = -flip; }); if (f === null) { done = ms; break; } out.push([ms + 6, f * sign * flip]); } while (out[0]?.[0] <= ms) tq = out.shift()[1] * most;
+      const want = amp * Math.sin(ms / 1000 * hz * 6.283 + ph) - amp * Math.sin(ph); v += (tq - hold * 4 * (a - want) / 57.3 - hold * .25 * v - Math.tanh(v * 8) * .12) / J * .001; a += v * .0573; if (!hold) top = Math.max(top, Math.abs(v * 57.3)); }
+    runs++; assert.ok(done > 1000 && done < 5000, `${done} ms`); if (g.sure === false) unsure++; else if (sign * flip !== 1) wrong++; else assert.ok(g.lag >= .016, `taking the delay for shorter than it is would shake the wheel: ${g.lag}`); }
+  assert.ok(unsure <= runs * .08, `${unsure} of ${runs} not settled`); assert.ok(wrong <= runs * .01, `${wrong} of ${runs} the wrong way`); assert.ok(top < 450, `a loose wheel is spun to ${top} degrees a second`);
+});
+test('the connection test changes nothing when the wheel is held or turned by hand', async () => {
+  const f = new Force(); f.drive = { push: async () => {} }; f.flip = -1; let a = 0; assert.ok(Math.abs(await f.test(() => a += .4)) <= 3); assert.equal(f.flip, -1);
+});
+test('late forces do not shake a parked wheel, held or loose, light or heavy', () => {
+  const swing = ({ delay, J, hold, nm, kick = 4 }) => { const w = new Wheel(settings({ wheelNm: nm })), get = w.get, g = new Guard(), f = new Feel(), c = make(), p = pad(G29, [0, 0, 0, 0, 0, 0]); w.scan([p]); step(c, {}, .5); let a = kick, v = 0, tq = 0, lo = 1e9, hi = -1e9; const into = [], out = [];
+    for (let ms = 0; ms < 5000; ms++) { if (ms % 16 === 0) into.push([ms + delay / 2, a]); while (into[0]?.[0] <= ms) p.axes[0] = into.shift()[1] / 450; if (ms % 4 === 0) { w.sense(ms + 1); let x = g.update(.004, w.speed, 15, () => assert.fail('it was the right way')); if (x === null) x = f.update(.004, c, w, get); else { f.calm(); f.lag = g.lag; } out.push([ms + delay / 2, x]); } while (out[0]?.[0] <= ms) tq = out.shift()[1] * 15;
+      v += (tq - hold * 4 * a / 57.3 - hold * .25 * v - Math.tanh(v * 8) * .12) / J * .001; a += v * .0573; if (ms > 3500) { lo = Math.min(lo, a); hi = Math.max(hi, a); } } return hi - lo; };
+  for (const delay of [10, 30, 46]) for (const J of [.03, .065]) for (const hold of [0, .3, 1]) for (const nm of [4, 8, 15]) { const s = swing({ delay, J, hold, nm }); assert.ok(s < 5, `${delay} ms, ${J}, held ${hold}, ${nm} N·m: ${s} degrees`); }
 });

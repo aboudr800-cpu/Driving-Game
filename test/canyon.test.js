@@ -72,3 +72,7 @@ test('no car can drive into a pillar or a pump, wherever it meets it', () => {
     assert.ok(worst < .12, `${id}, ${miss} off, turned ${turn}: the pillar's middle got ${worst.toFixed(2)} m into the car`); assert.ok(Math.abs(c.pos.y - p.y) < 1.5, id);
   }
 });
+test('barriers and bridge edges do not roll a car over', () => {
+  let over = 0, all = 0; for (const { id } of CARS) for (const i of [4826, 9498, 8350, 1042, 2500, 6100]) for (const v of [20, 40]) for (const a of [-.9, -.3, .3, .9]) { const c = new Vehicle(fit(CARS.find(c => c.id === id), STOCK), world), p = world.spawn(i, 1.5); p.yaw += a; c.launch(p, v); let low = 1; for (let k = 0; k < 270; k++) { c.step({ steer: -Math.sign(a), throttle: 1, brake: 0, handbrake: false }); low = Math.min(low, c.up.y); } all++; if (low < .6) over++; }
+  assert.ok(over <= all * .01, `${over} of ${all}`);
+});

@@ -53,7 +53,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
-    this.gear = 1; this.drifting = 0; this.held = 0; this.landing = this.aloft = 0; this.shift = 0; this.donut = this.burnout = this.neutral = 0; this.revs = .3;
+    this.gear = 1; this.drifting = 0; this.held = 0; this.righting = this.tipped = 0; this.landing = this.aloft = 0; this.shift = 0; this.donut = this.burnout = this.neutral = 0; this.revs = .3;
   }
 
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
@@ -348,11 +348,14 @@ export class Vehicle {
       this.torque.addScaledVector(this.ang, -this.inertia.x * .8);
     }
 
+    // Two wheels lifted, after a barrier or a ridge: the car is caught and set down again instead of rolling right over.
+    if (grounded < 4 && this.up.y > .2) { if (grounded) this.world.normal(this.pos.x, this.pos.z, _n); else _n.copy(_y); const lean = _v.crossVectors(this.up, _n).dot(this.fwd), far = Math.abs(lean) - .07; if (far > 0) this.torque.addScaledVector(this.fwd, this.inertia.z * (Math.sign(lean) * far * 130 - this.ang.dot(this.fwd) * Math.min(9, far * 90))); }
+
     this.bodyContact(dt);
 
     // Integrate.
     this.vel.addScaledVector(this.force, dt / s.mass);
-    this.addSpin(this.torque, dt);
+    this.addSpin(this.torque, dt); this.rightItself(dt);
     this.railContact(input);
     this.pos.addScaledVector(this.vel, dt);
     _q.set(this.ang.x * dt / 2, this.ang.y * dt / 2, this.ang.z * dt / 2, 0).multiply(this.quat);
@@ -366,15 +369,24 @@ export class Vehicle {
       .addScaledVector(this.fwd, torque.dot(this.fwd) * scale / this.inertia.z);
   }
 
+  // A car that has come to rest on its side, its roof or its nose rolls back onto its wheels by itself, the short way round.
+  rightItself(dt) {
+    const n = this.world.normal(this.pos.x, this.pos.z, _n), level = this.up.dot(n);
+    if (!this.righting) { this.tipped = level < .75 && this.grounded < 3 && this.touch && this.vel.length() < 8 ? (this.tipped ?? 0) + dt : 0; if (this.tipped < .7) return; this.righting = dt; }
+    this.righting += dt; if (level > .93 || this.righting > 5) { this.ang.multiplyScalar(.3); this.righting = this.tipped = 0; this.landing = 1; return; }
+    _r.crossVectors(this.up, n); if (_r.length() < .15) _r.copy(this.fwd); _r.normalize(); // flat on the roof either way is as short: over its side
+    const pace = 2.6 * Math.min(1, this.righting * 3) * clamp((1 - level) * 4, .35, 1); this.ang.lerp(_r.multiplyScalar(pace), Math.min(1, dt * 25)); const slow = Math.exp(-dt * 3); this.vel.x *= slow; this.vel.z *= slow; this.vel.y = Math.min(this.vel.y, 2.5);
+  }
+
   // Stops the shell sinking into the ground after a hard landing or a roll.
   bodyContact() {
-    const s = this.spec;
+    const s = this.spec; this.touch = this.grounded > 0;
     for (let i = 0; i < 8; i++) {
       _p.copy(this.pos).addScaledVector(this.right, (i & 1 ? .5 : -.5) * s.width * .9)
         .addScaledVector(this.fwd, (i & 2 ? .5 : -.5) * s.length * .92)
         .addScaledVector(this.up, i & 4 ? s.height - s.cgHeight : .16 - s.cgHeight);
       const depth = this.world.sample(_p.x, _p.z, _s).h - _p.y;
-      if (depth <= 0) continue;
+      if (depth <= 0) continue; this.touch = true;
       _v.subVectors(_p, this.pos); _v.crossVectors(this.ang, _v).add(this.vel);
       const N = clamp(depth * s.mass * 350 - _v.y * s.mass * 6, 0, s.mass * 60);
       _v.y = 0; const l = _v.length();

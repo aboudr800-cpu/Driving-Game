@@ -1,5 +1,12 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-upright', items: [
+    ['Wheel no longer turns or shakes by itself', 'As you set off, the game checks which way and how fast your wheel answers, then sets the forces to suit it.'],
+    ['Calmer force feedback', 'Forces build up gently, buzz less, and never spin the wheel up to a dangerous speed.'],
+    ['Barriers do not flip cars', 'Hitting a canyon barrier or the edge of a bridge no longer rolls the car over.'],
+    ['Clear windows from the seat', 'Window tint shows from outside only, with no more shadows in first person.'],
+    ['Cars roll back over', 'A car that ends up on its side or roof turns itself back onto its wheels after a moment.'],
+  ] },
   { id: '2026-12-27-newtons', items: [
     ['Force feedback for more wheels', 'New wheel helper for Windows, for wheels a browser cannot push by itself, like newer Simagic bases. Get it under Controls, Steering wheel.'],
     ['Strength in newton metres', 'Set how hard your wheel may push, from 0 to 15 N·m.'],

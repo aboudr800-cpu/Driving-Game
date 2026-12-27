@@ -259,8 +259,8 @@ export class RealCar {
     c.set(l.stripe); h.stripe.value.set(c.r, c.g, c.b, l.stripeFin || 1); h.body.value.set(0, 0, 0, l.paintFin || 1); h.band.value.x = l.stripes;
     this.tinted();
   }
-  // Seen from the seat the glass takes less light away than it seems to from outside, and the windscreen is always the clearest.
-  tinted() { const t = this.look?.tint ?? LOOK.tint, on = this.inside, out = t < .35 ? .12 + t / .35 * .43 : .55 + (t - .35) / .65 * .43, own = t < .35 ? t / .35 * .06 : .06 + (t - .35) / .65 * .54; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? own : out; this.screenTint.value = on ? .4 : .75; }
+  // Seen from the seat the glass is perfectly clear, whatever the tint. From outside the windscreen is always the clearest.
+  tinted() { const t = this.look?.tint ?? LOOK.tint, on = this.inside, out = t < .35 ? .12 + t / .35 * .43 : .55 + (t - .35) / .65 * .43; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? 0 : out; this.screenTint.value = on ? .4 : .75; }
 
   dim = 1;
   extra(m) { (this.extras ??= []).push(m); return m; }

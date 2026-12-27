@@ -177,7 +177,11 @@ export class Canyon {
     else { out.h = kind === 1 && on < 3 ? q.y + q.lat * q.bank : this.terrain(x, z); if (on < 1.2 && !kind) out.h = mix(q.y + q.lat * q.bank, out.h, smooth(0, 1.2, on)); }
     return out;
   }
-  normal(x, z, out) { const e = .35, s = this._s ??= {}, hx = this.sample(x + e, z, s).h - this.sample(x - e, z, s).h, hz = this.sample(x, z + e, s).h - this.sample(x, z - e, s).h; return out.set(-hx / (2 * e), 1, -hz / (2 * e)).normalize(); }
+  // Which way the ground faces. A sheer drop or a wall right beside a point, such as the edge of a bridge, says nothing about the ground at the point itself.
+  normal(x, z, out) {
+    const e = .35, s = this._s ??= {}, h = this.sample(x, z, s).h, lean = (a, b) => { a -= h; b = h - b; const p = Math.abs(a) > .7, q = Math.abs(b) > .7; return p && q ? 0 : p ? b * 2 : q ? a * 2 : a + b; };
+    const hx = lean(this.sample(x + e, z, s).h, this.sample(x - e, z, s).h), hz = lean(this.sample(x, z + e, s).h, this.sample(x, z - e, s).h); return out.set(-hx / (2 * e), 1, -hz / (2 * e)).normalize();
+  }
 
   side(x, z) { this.mx = x; this.mz = z; this.my = null; return this.road(x, z, this._r ??= {}).lat < 0 ? -1 : 1; }
   stub() { return null; }

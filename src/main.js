@@ -7,7 +7,7 @@ import { hasModel, loadModels, RealCar } from './realCar.js';
 import { underglow } from './lights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
-import { CONTROLS, describe, Feel, WHEEL_DEFAULTS, WHEEL_FIELDS } from './wheel.js';
+import { CONTROLS, describe, Feel, Guard, WHEEL_DEFAULTS, WHEEL_FIELDS } from './wheel.js';
 import { Force } from './force.js';
 import { Effects } from './effects.js';
 import { carShade, loadKit } from './highway.js';
@@ -154,7 +154,7 @@ $('keys').onclick = e => {
 };
 input.bind(set.binds); drawBinds();
 // The steering wheel: which button or pedal does what, and the forces sent back to it.
-const wheel = input.wheel, force = new Force(), feel = new Feel(); force.flip = set.wheelFlip === 'on' ? -1 : 1;
+const wheel = input.wheel, force = new Force(), feel = new Feel(), guard = new Guard(); force.flip = set.wheelFlip === 'on' ? -1 : 1;
 function drawWheel() {
   const map = wheel.map(), q = wheel.asking; $('wheel-binds').tBodies[0].innerHTML = CONTROLS.map(([a, name, kind]) => `<tr><td>${name}</td><td><button data-put="${a}">${q?.name === a ? kind === 'turn' ? 'Turn it to the right…' : kind ? 'Press and let go…' : 'Press it…' : describe(map[a], wheel.main?.id)}</button></td><td>${map[a] && a !== 'steer' ? `<button data-off="${a}" aria-label="Clear ${name.toLowerCase()}">Clear</button>` : ''}</td></tr>`).join('');
 }
@@ -171,9 +171,9 @@ const FORCES = { on: () => 'Force feedback is on' + (set.wheelVia === 'helper' ?
 const forceNote = () => { $('force-note').textContent = force.possible || force.state !== 'none' ? FORCES[force.state]() : 'This browser cannot send force feedback by itself. Use the wheel helper below, or open the game in Chrome or Edge.'; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; };
 const turned = () => { wheel.scan(input.all()); wheel.sense(performance.now()); return wheel.angle; };
 async function testForce() {
-  $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move. If you felt it push to the left, set “Turn all forces the other way” to Yes.';
+  $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move by itself. Let go of it and test again. It also checks the direction when you start driving.';
 }
-force.onChange = () => { forceNote(); if (force.state === 'on') lockWheel(); else wheel.span = null; };
+force.onChange = () => { forceNote(); guard.fresh(); if (force.state === 'on') lockWheel(); else wheel.span = null; };
 async function connectHelper() { $('force-note').textContent = 'Looking for the wheel helper. If the browser asks to reach apps on this device, allow it.'; const ok = await force.helper(); forceNote(); if (ok) { set.wheelVia = 'helper'; save(); wheel.span = null; await testForce(); } }
 async function connectForce() { set.wheelVia = 'browser'; save(); const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
 $('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); set.wheelVia = 'browser'; save(); wheel.span = null; forceNote(); } else if (force.possible) await connectForce(); else await connectHelper(); };
@@ -183,7 +183,7 @@ $('wheel-match').onclick = () => { const q = wheel.quarter(); if (wheel.span) { 
 // The forces run on a clock of their own, much faster than the picture. Nothing pushes in the menu, or when the window is left.
 let felt = performance.now(); setInterval(() => {
   const now = performance.now(), dt = Math.min(.03, (now - felt) / 1000); felt = now; if (!force.drive || force.testing) return;
-  if (!playing || document.hidden || input.hands !== 'wheel') { feel.calm(); force.lit = 0; force.push(0, now); return; } turned(); const r = car.rpm / car.spec.redline; force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (r - .6) / .34)) : 0; force.push(feel.update(dt, car, wheel, k => set[k]), now);
+  if (!playing || document.hidden || input.hands !== 'wheel') { feel.calm(); force.lit = 0; force.push(0, now); return; } turned(); const r = car.rpm / car.spec.redline; const check = set.wheelNm > 0 ? guard.update(dt, wheel.speed, set.wheelMost, () => { force.flip = -force.flip; set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); if ($('s-wheelFlip')) $('s-wheelFlip').value = set.wheelFlip; tip('Force feedback was pushing the wrong way. Fixed.'); }) : null; if (check !== null) { feel.calm(); feel.lag = guard.lag; if (!guard.left && !guard.sure) feel.ease = .4; force.push(check, now); return; } force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (r - .6) / .34)) : 0; force.push(feel.update(dt, car, wheel, k => set[k]), now);
 }, 4);
 addEventListener('pagehide', () => { force.drop(); });
 // The page in the menu, while it is open: what the wheel and pedals are doing, and waiting for one to be chosen.
@@ -246,7 +246,7 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
   else if (id === 'minimap') set.minimap = e.target.value;
-  else if (['wheelFlip', 'wheelLights', 'gateClutch', 'rimless'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; }
+  else if (['wheelFlip', 'wheelLights', 'gateClutch', 'rimless'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; if (id === 'wheelFlip') guard.left = 0; }
   else if (id === 'lights') set.lights = e.target.value;
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
   else if (id === 'mirrors') { set.mirrors = e.target.value; cabin.on = set.mirrors !== 'off'; }
