@@ -10,7 +10,7 @@ export const AWAY = SHOULDER + .3; // where nothing stands beside the road, an i
 export const YARD = { along: 50, deep: 56 }; // a station's paved ground: metres each way along the road, and back from it
 // What stands on a station's ground, seen from its middle: metres along the road, metres away from it, half sizes of each.
 export const CANOPY = { v: -11 }, SHOP = { v: 21 }, ISLANDS = [[-5.4, -4.1], [5.4, -4.1], [-5.4, 4.1], [5.4, 4.1]], TOTEM = { u: 42, v: -24 };
-const SOLID = [[0, SHOP.v, 11.2, 5.9], [TOTEM.u, TOTEM.v, .7, 1.8], ...ISLANDS.map(([v, u]) => [u, CANOPY.v + v, 3.1, .7]), ...[-5.4, 5.4].flatMap(v => [-8.2, 0, 8.2].map(u => [u, CANOPY.v + v, .3, .3]))];
+const SOLID = [[0, SHOP.v, 11.2, 5.9], [TOTEM.u, TOTEM.v, .7, 1.8], ...ISLANDS.map(([v, u]) => [u, CANOPY.v + v, 3.1, .7]), ...[-5.4, 5.4].flatMap(v => [-8.2, 0, 8.2].map(u => [u, CANOPY.v + v, .4, .4]))];
 export const APART = 100000;
 const CELL = 32, REACH = 64, CUT = 2.7, FILL = 1.05; // APART keeps places on different roads far from each other when traffic measures distances
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.max(a, Math.min(b, x));

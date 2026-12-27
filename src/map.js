@@ -11,18 +11,20 @@ export function runs(world, Path = Path2D) {
   } }
   // The streets of a town that can be driven.
   if (world.gates) for (const [along, at, step] of [[true, -17.5, 230], [false, 3142.5, 184]]) for (let c = at % step - step * 60; c < 6100; c += step) { let pts = []; const end = () => { if (pts.length > 2) { const path = new Path(), a = pts[0], b = pts.at(-1); path.moveTo(a.x, a.z); path.lineTo(b.x, b.z); out.push({ path, pts, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, reach: Math.hypot(b.x - a.x, b.z - a.z) / 2, half: 6, tunnel: false, loop: false, street: true }); } pts = []; };
-    for (let t = -6100; t < 100; t += 24) { const x = along ? c : t, z = along ? t : c; if (Math.abs(x) < 6100 && z > -6100 && z < 0 && world.urban(x, z) > .35 && !(Math.abs(world.road(x, z, _q).lat) < 6)) { pts.push({ x, z }); if (pts.length > 24) { const l = pts.at(-1); end(); pts.push(l); } } else end(); } end(); }
+    for (let t = -6100; t < (along ? 100 : 6100); t += 24) { const x = along ? c : t, z = along ? t : c; if (Math.abs(x) < 6100 && z > -6100 && z < 0 && world.urban(x, z) > .35 && !(Math.abs(world.road(x, z, _q).lat) < 6)) { pts.push({ x, z }); if (pts.length > 24) { const l = pts.at(-1); end(); pts.push(l); } } else end(); } end(); }
   return out;
 }
 // Where a friend out of view is shown: on the edge, in the right direction.
 export const pin = (x, y, edge) => { const d = Math.hypot(x, y); return d <= edge ? { x, y, off: false } : { x: x / d * edge, y: y / d * edge, off: true }; };
+
+const middle = list => { const l = list.filter(r => r.street), n = l.length; return n ? { x: l.reduce((a, r) => a + r.x, 0) / n, z: l.reduce((a, r) => a + r.z, 0) / n } : null; };
 
 export class Maps {
   // `town` says how much of a town there is at a place, 0 to 1.
   constructor(world, small, big, town = () => 0) {
     Object.assign(this, { world, small, big, town, runs: runs(world), open: false, land: null }); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of world.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
     const canyon = !!world.roads; this.mid = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }; this.span = Math.max(x1 - x0, z1 - z0) + 1500; this.box = { x: x1 - x0 + 900, z: z1 - z0 + 900 };
-    this.places = canyon ? world.pads.map((p, k) => ({ x: p.x, z: p.z, name: k ? 'South station' : 'North station' })) : [{ x: world.pad.x, z: world.pad.z, name: 'Rest area' }]; this.relief();
+    this.places = canyon ? world.pads.map((p, k) => ({ x: p.x, z: p.z, name: k ? 'South station' : 'North station' })) : [{ x: world.pad.x, z: world.pad.z, name: 'Rest area' }]; this.city = middle(this.runs); this.relief();
   }
   // The land from above, lit from the north-west: worked out in small slices, so the game never waits for it.
   async relief(n = 512) {
@@ -48,7 +50,9 @@ export class Maps {
     const flat = (px, pz, out) => { const dx = px - me.x, dz = pz - me.z, side = (dx * c - dz * s) / reach, on = Math.max(-.62, -(dx * s + dz * c) / reach), w = 1 / (1 + on * .62); out.w = w; out.x = R + side * R * 1.25 * w; out.y = foot - on * R * 1.75 * w; return out; };
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.save(); x.beginPath(); x.arc(R, R, R - 2 * k, 0, TAU); x.clip(); const P = {}, Q = {}, wide = R * .062;
     // Each run of road is one ribbon, narrower as it goes away, on a soft shadow that keeps it readable over bright ground.
-    const near = this.runs.filter(r => Math.hypot(r.x - me.x, r.z - me.z) < reach * 1.9 + r.reach), ribbon = (r, more) => { const L = [], M = []; for (let i = 0; i < r.pts.length; i++) { const p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)]; if ((p.x - me.x) * s + (p.z - me.z) * c > reach * .6) { if (L.length) break; continue; } flat(p.x, p.z, P); flat(a.x, a.z, Q); const ax = Q.x, ay = Q.y; flat(b.x, b.z, Q); let nx = -(Q.y - ay), ny = Q.x - ax; const l = Math.hypot(nx, ny) || 1, h = (wide * (r.loop ? 1 : .78) * P.w + more) / 2; nx *= h / l; ny *= h / l; L.push(P.x + nx, P.y + ny); M.push(P.x - nx, P.y - ny); }
+    // Streets are only shown to somebody who is in among them; from the road, a town would be a net of lines nobody can turn into.
+    const w = this.world, road = this.city && w.road(me.x, me.z, _q), inside = this.city && !(Math.abs(road.lat) < w.half[road.i] + 14) && w.urban(me.x, me.z) > .25;
+    const near = this.runs.filter(r => (inside || !r.street) && Math.hypot(r.x - me.x, r.z - me.z) < reach * 1.9 + r.reach), ribbon = (r, more) => { const L = [], M = []; for (let i = 0; i < r.pts.length; i++) { const p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)]; if ((p.x - me.x) * s + (p.z - me.z) * c > reach * .6) { if (L.length) break; continue; } flat(p.x, p.z, P); flat(a.x, a.z, Q); const ax = Q.x, ay = Q.y; flat(b.x, b.z, Q); let nx = -(Q.y - ay), ny = Q.x - ax; const l = Math.hypot(nx, ny) || 1, h = (wide * (r.loop ? 1 : .78) * P.w + more) / 2; nx *= h / l; ny *= h / l; L.push(P.x + nx, P.y + ny); M.push(P.x - nx, P.y - ny); }
       if (L.length < 4) return; x.moveTo(L[0], L[1]); for (let i = 2; i < L.length; i += 2) x.lineTo(L[i], L[i + 1]); for (let i = M.length - 2; i >= 0; i -= 2) x.lineTo(M[i], M[i + 1]); x.closePath(); };
     for (const [more, color] of [[3 * k, '#0006'], [0, '#fff']]) for (const under of [true, false]) { x.beginPath(); for (const r of near) if (r.tunnel === under) ribbon(r, more); x.fillStyle = more ? color : under ? '#c9ced4' : color; x.fill('nonzero'); }
     const fade = x.createRadialGradient(R, R, R * .62, R, R, R * .98); fade.addColorStop(0, '#000'); fade.addColorStop(1, '#0000'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = fade; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; x.restore();
@@ -61,8 +65,9 @@ export class Maps {
   // The whole map, north up, with names.
   full(me, others) {
     const { x, W, H, k } = this.fit(this.big); if (!W) return; const m = 30 * k, z = Math.min((W - m) / this.box.x, (H - m) / this.box.z), X = v => W / 2 + (v - this.mid.x) * z, Z = v => H / 2 + (v - this.mid.z) * z, key = W + ',' + H + ',' + !!this.land;
-    if (this.drawn !== key) { this.drawn = key; const c = this.still = document.createElement('canvas'); c.width = W; c.height = H; const y = c.getContext('2d'); y.fillStyle = '#16191d'; y.fillRect(0, 0, W, H); y.translate(W / 2, H / 2); y.scale(z, z); y.translate(-this.mid.x, -this.mid.z); y.imageSmoothingQuality = 'high'; this.ground(y); this.roads(y, this.runs, z, 4 * k); }
+    if (this.drawn !== key) { this.drawn = key; const c = this.still = document.createElement('canvas'); c.width = W; c.height = H; const y = c.getContext('2d'); y.fillStyle = '#16191d'; y.fillRect(0, 0, W, H); y.translate(W / 2, H / 2); y.scale(z, z); y.translate(-this.mid.x, -this.mid.z); y.imageSmoothingQuality = 'high'; this.ground(y); this.roads(y, this.runs.filter(r => !r.street), z, 4 * k); }
     x.drawImage(this.still, 0, 0); const word = (s, px, py, size, color = '#fff') => { x.font = `700 ${size * k}px Barlow, sans-serif`; const half = x.measureText(s).width / 2 + 6 * k; px = clamp(px, half, W - half); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 4 * k; x.lineJoin = 'round'; x.strokeStyle = '#000c'; x.strokeText(s, px, py); x.fillStyle = color; x.fillText(s, px, py); };
+    if (this.city) word('City', X(this.city.x), Z(this.city.z), 17, '#e6e8ea');
     for (const p of this.places) { this.pump(x, X(p.x), Z(p.z), 11 * k); word(p.name, X(p.x), Z(p.z) + 23 * k, 16); }
     for (const o of others) { this.arrow(x, X(o.x), Z(o.z), -o.yaw, 9 * k, o.color); word(o.name, X(o.x), Z(o.z) - 22 * k, 15); }
     this.arrow(x, X(me.x), Z(me.z), -me.yaw, 12 * k); word('You', X(me.x), Z(me.z) - 26 * k, 16);

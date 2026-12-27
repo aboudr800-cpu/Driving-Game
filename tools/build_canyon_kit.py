@@ -125,42 +125,6 @@ finish('parapet', 2.5)
 tube('orange', [(0, 0, -.3), (0, 0, 1.15)], .045, 10); tube('white', [(0, 0, .82), (0, 0, 1.0)], .048, 10); tube('orange', [(0, 0, 1.15), (0, 0, 1.17)], [.045, .02], 10); finish('marker')
 box('steel', 0, 0, .33, .12, .1, .9, .006); box('steel', -.09, 0, .62, .1, .12, .3, .006); finish('railpost')
 
-# The petrol station, all lit up: canopy, pumps, shop and price sign. The road is on the -X side.
-for x in (-5.4, 5.4):
-    for y in (-8.2, 0, 8.2): box('white', x, y, 2.6, .42, .42, 5.2, .03); box('dark', x, y, .55, .46, .46, 1.1, .02)
-box('white', 0, 0, 5.75, 15.6, 25.4, .16, .02); box('white', 0, 0, 5.28, 15.2, 25, .1, 0); box('dark', 0, 0, 5.9, 15, 24.8, .2, 0)
-for s in (-1, 1): box('white', s * 7.8, 0, 5.62, .14, 25.6, .95, .02); box('band', s * 7.88, 0, 5.5, .06, 25.7, .34, .01); box('glow', s * 7.9, 0, 5.24, .06, 25.7, .06, 0); box('white', 0, s * 12.8, 5.62, 15.6, .14, .95, .02); box('band', 0, s * 12.88, 5.5, 15.7, .06, .34, .01); box('glow', 0, s * 12.9, 5.24, 15.7, .06, .06, 0)
-for x in (-6, -2, 2, 6):
-    for y in np.linspace(-10.4, 10.4, 6): box('steel', x, y, 5.21, .8, .8, .05, .01); box('glow', x, y, 5.18, .62, .62, .02, 0)
-finish('canopy', 3, 4)
-box('concrete', 0, 0, .09, 1.35, 6.2, .18, .05)
-for y in (-1.55, 1.55):
-    box('white', 0, y, 1.12, .62, 1.02, 1.9, .05); box('band', 0, y, 1.97, .66, 1.06, .3, .03); box('dark', 0, y, .32, .66, 1.06, .3, .02)
-    for s in (-1, 1): box('dark', s * .315, y, 1.5, .03, .72, .42, .01); box('screen', s * .333, y, 1.55, .01, .5, .22, 0); box('dark', s * .32, y - .28, 1.0, .06, .16, .4, .01); box('yellow', s * .32, y + .02, 1.0, .06, .16, .4, .01); tube('dark', [(s * .34, y - .28, 1.1), (s * .5, y - .34, .8), (s * .5, y - .42, .45), (s * .4, y - .5, .8), (s * .3, y - .5, 1.7)], .018, 8); tube('dark', [(s * .34, y + .02, 1.1), (s * .52, y + .1, .75), (s * .5, y + .3, .42), (s * .4, y + .48, .8), (s * .3, y + .5, 1.7)], .018, 8)
-for y in (-2.9, 2.9): tube('yellow', [(0, y, 0), (0, y, 1.0)], .085, 14); tube('yellow', [(0, y, 1.0), (0, y, 1.05)], [.085, .03], 14)
-box('dark', 0, 0, .62, .4, .4, .85, .03); tube('steel', [(0, 0, 1.0), (0, 0, 1.12)], .2, 14)
-finish('pumps')
-D, L_ = 9.5, 22  # shop: depth away from the road, length along it; its front faces the road
-box('stucco', .15, 0, 2.2, D - .3, L_, 4.4, .02); box('white', 0, 0, 4.55, D + .9, L_ + .9, .5, .03); box('band', -(D / 2 + .47), 0, 4.55, .05, L_ + .95, .24, 0); box('dark', 0, 0, 4.86, D, L_, .14, 0); box('stucco', -D / 2 + .1, 0, .28, .3, L_ + .06, .56, .02)
-for k in range(9):
-    y = -L_ / 2 + 1.3 + k * 2.42
-    if k == 4: box('inside', -D / 2 - .015, y, 1.55, .02, 2.1, 2.9, 0); box('glass', -D / 2 - .05, y - .5, 1.35, .04, .98, 2.5, 0); box('glass', -D / 2 - .05, y + .5, 1.35, .04, .98, 2.5, 0); box('steel', -D / 2 - .09, y - .1, 1.2, .04, .03, .9, 0); box('steel', -D / 2 - .09, y + .1, 1.2, .04, .03, .9, 0)
-    else:
-        box('inside', -D / 2 - .06, y, 1.85, .02, 2.2, 2.3, 0)
-        for r in range(3): # shelves full of things, seen against the light
-            box('dark', -D / 2 - .075, y, .98 + r * .5, .012, 2.0, .03, 0); q = y - .95
-            while q < y + .9: w = rnd.uniform(.07, .2); box(('band', 'white', 'yellow', 'orange', 'dark', 'screen')[rnd.integers(6)], -D / 2 - .072, q + w / 2, .98 + r * .5 + .13, .01, w * .9, rnd.uniform(.14, .27), 0); q += w
-    for e in (-1.19, 1.19): box('steel', -D / 2 - .1, y + e, 1.75, .1, .07, 3.0, .01)
-box('steel', -D / 2 - .1, 0, 3.16, .12, L_ - .4, .1, .01); box('steel', -D / 2 - .1, 0, .62, .12, L_ - .4, .08, .01)
-for y in np.linspace(-9, 9, 5): box('dark', -D / 2 - .62, y, 4.27, .5, .5, .06, .01); box('glow', -D / 2 - .62, y, 4.235, .36, .36, .02, 0)
-box('concrete', -D / 2 - .9, 0, .08, 2.0, L_ + .8, .16, .03)
-for y in (-9.4, 8.2): box('dark', -D / 2 - .7, y, .7, .75, .75, 1.1, .05); box('steel', -D / 2 - .7, y, 1.3, .8, .8, .1, .04)
-for k in range(3): box('white', -D / 2 - .75, 5.1 + k * .95, 1.05, .8, .9, 1.8, .03); box('screen', -D / 2 - 1.16, 5.1 + k * .95, 1.12, .02, .76, 1.35, 0)
-box('steel', 1.5, -5, 5.35, 2.2, 2.6, .95, .04); box('steel', 1.8, 4, 5.3, 1.6, 1.6, .8, .04); tube('steel', [(3, 0, 4.8), (3, 0, 6)], .11, 12)
-finish('shop', 3, 3)
-for x in (-1.25, 1.25): box('steel', x, 0, 3.6, .22, .22, 7.2, .02)
-box('dark', 0, 0, 7.0, 3.3, .42, 5.0, .06); box('concrete', 0, 0, .15, 3.6, 1.2, .5, .05); finish('totem')
-
 head = dict(images=[], names=names, mats=mats, parts=parts, trees={}); blob = b''.join(data); o = len(blob)
 for im in images: im += b'\0' * (-len(im) % 4); head['images'].append([o, len(im)]); data.append(im); o += len(im)
 j = json.dumps(head).encode(); j += b' ' * (-len(j) % 4); z = gzip.compress(len(j).to_bytes(4, 'little') + j + b''.join(data), 9, mtime=0); open(f'{out}/kit.bin', 'wb').write(z); print('@ kit', round(len(z) / 1e6, 1), 'MB')

@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-stations', items: [
+    ['New gas stations', 'Both canyon stations are rebuilt: a food mart you can see into, with stocked shelves, drink fridges and a counter, stone and plaster walls, detailed pumps and a paneled canopy. The Food Mart sign stands clear of the building.'],
+    ['400R mirrors', 'The door mirrors have smooth, rounded glass in a black frame, with no red paint showing through.'],
+    ['Cleaner maps', 'The mini map shows only the roads inside the barriers. City streets appear on it once you are in the city. The striped patch at the top of the full map is gone.'],
+  ] },
   { id: '2026-12-27-posts', items: [
     ['Map and mini map', 'A mini map in the corner shows the road as a clean white line, with the gas stations and your friends on it. Press G for the full map and Z to turn the mini map on or off, or hold up and right on the D-pad.'],
     ['A city you can drive in', 'Four streets now lead from the canyon loop into the city, its streets are smooth, and its buildings are solid.'],

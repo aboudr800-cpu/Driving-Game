@@ -9,16 +9,18 @@ import { G, lit } from './lights.js';
 import { read } from './realCar.js';
 import LAND from './scenery/canyon.bin?inline';
 import KIT from './scenery/canyon/kit.bin?inline';
+import STATION from './scenery/canyon/station.bin?inline';
 const PICS = import.meta.glob('./scenery/canyon/*.webp', { eager: true, import: 'default' });
 
 const RUN = 64, SEEN = 2600, ROOT = 4096, SMALL = 32, BIT = 64, GROVE = 256, WOODS = 2200, FINE = 400, LAMPS = 12, SIZE = 12288; // road points in one piece; metres
+const INDOORS = /^gas:(goods|in\w+|tiles|lit|print|pane|glow|letter|redletter)$/; // casts no shadow of its own
 const v2 = n => n.toFixed(2);
 
 // Everything the map needs from disk. `size` shrinks the pictures for slower graphics cards.
 export async function loadCanyon(size = 4096) {
-  const [land, kit, ...pics] = await Promise.all([bytes(LAND).then(b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(unpack), read(KIT), ...Object.entries(PICS).map(async ([k, file]) => {
+  const [land, kit, station, ...pics] = await Promise.all([bytes(LAND).then(b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(unpack), read(KIT), read(STATION), ...Object.entries(PICS).map(async ([k, file]) => {
     const name = k.match(/(\w+)\.webp/)[1], image = await createImageBitmap(new Blob([await bytes(file)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(size < 4096 ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' } : {}) }), t = new T.Texture(image); t.flipY = false; return [name, tex(t, !name.endsWith('_n'))]; })]);
-  return { land, kit, pics: Object.fromEntries(pics) };
+  return { land, kit, station, pics: Object.fromEntries(pics) };
 }
 
 // Mountains keep the sun out of canyons long after it has risen. Every surface asks how high the shadow of the ridges reaches where it stands.
@@ -110,7 +112,7 @@ export class Gorge extends Highway {
   }
 
   materials(env) {
-    super.materials(env); this.env = env; const { kit, pics } = Gorge.extra, u = v => ({ value: v }), std = o => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: 1, ...o }), blank = (n, v) => { const t = new T.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
+    super.materials(env); this.env = env; const { kit, pics, station } = Gorge.extra, u = v => ({ value: v }), std = o => new T.MeshStandardMaterial({ envMap: env, envMapIntensity: 1, ...o }), blank = (n, v) => { const t = new T.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
     this.faceT = u(blank(1, [128, 128, 255, 255])); this.growT = u(blank(1, [0, 0, 0, 0])); this.prop = kit;
     const land = { cragT: u(pics.crag), cragN: u(pics.crag_n), strataT: u(pics.strata), strataN: u(pics.strata_n), scrubT: u(pics.scrub), scrubN: u(pics.scrub_n), dirtT: u(pics.dirt), gravelT: u(pics.gravel), gravelN: u(pics.gravel_n) };
     const ground = far => patch(std({ roughness: 1, side: T.DoubleSide }), 'gorge' + far, [
@@ -137,6 +139,13 @@ export class Gorge extends Highway {
       return [k, patch(m, 'prop', SHADE, {}, 'out')];
     }));
     this.propParts = {}; for (const p of kit.parts) (this.propParts[p.group] ??= []).push([p.geo, p.mat]);
+    // The petrol stations have their own materials. What stands behind the shop's glass is lit by its lamps, and glass keeps its shine however clear it is.
+    for (const [k, d] of Object.entries(station.mats)) {
+      const t = station.textures, m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }); if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false); if (d.glow) { m.emissive = new T.Color(...d.glow); if (m.map) m.emissiveMap = m.map; }
+      const more = d.clear ? [['f', 'opaque_fragment', 'diffuseColor.a = clamp(diffuseColor.a + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(.33)) * .8, 0., .9); outgoingLight /= mix(1., diffuseColor.a, .75);\n@']] : []; if (d.clear) { m.transparent = true; m.opacity = d.clear; m.depthWrite = false; }
+      this.mats['gas:' + k] = patch(m, d.clear ? 'pane' : 'prop', [...SHADE, ...more], {}, 'out');
+    }
+    for (const p of station.parts) (this.propParts[p.group] ??= []).push([p.geo, 'gas:' + p.mat]);
     for (const t of this.trees) if (t.name === 'bush0') for (const m of [t.matNear, t.matFar, t.full.material]) m.color.multiply(new T.Color(1.02, 1.12, .72)); // drier than in Japan
   }
 
@@ -152,7 +161,7 @@ export class Gorge extends Highway {
     const j = this.pt(Math.floor(i)), k = this.pt(Math.floor(i) + 1), t = i % 1, w = this.world, dx = w.dir[j].x * (1 - t) + w.dir[k].x * t, dz = w.dir[j].z * (1 - t) + w.dir[k].z * t, b = lean ? w.bank[j] : 0, g = lean ? (w.pts[k].y - w.pts[j].y) / w.roads[w.of[j]].gap : 0, m = new T.Matrix4();
     const X = new T.Vector3(-dz, b, dx).normalize(), Z = new T.Vector3(-dx, -g, -dz).normalize(), Y = new T.Vector3().crossVectors(Z, X); if (turn) { X.negate(); Z.negate(); } return m.makeBasis(X.multiplyScalar(sx), Y.multiplyScalar(sy), Z.multiplyScalar(scale)).setPosition(this.spot(i, lat, up));
   }
-  prop_(group, name, list, { shadow = true } = {}) { if (!list.length) return; let first; for (const [geo, mat] of this.propParts[name]) { const m = new T.InstancedMesh(geo, this.mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); } }
+  prop_(group, name, list, { shadow = true } = {}) { if (!list.length) return; let first; for (const [geo, mat] of this.propParts[name]) { const m = new T.InstancedMesh(geo, this.mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow && !INDOORS.test(mat); m.receiveShadow = true; if (mat === 'gas:pane') m.renderOrder = 2; m.computeBoundingSphere(); group.add(m); } }
 
   tunnelAt(i) { const w = this.world, k = w.tunnels.findIndex(t => i >= t.from && i <= t.to); if (k < 0) return null; const t = w.tunnels[k]; return { k, t, near: Math.min(i - t.from, t.to - i) * 3, color: k % 3 === 1 ? 2 : 1 }; }
   boreLamp(q, k, out) { const r = this.world.roads[this.world.of[q.i]], m = (q.i - r.from + q.t) * 3, f = (m - 6) / LAMPS, base = Math.round(f) + (k >> 1) - (f > Math.round(f) ? 0 : 1); this.r = r; return this.spot(r.from + (base * LAMPS + 6) / 3, k & 1 ? 6.2 : -6.2, 5.3, ORIGIN, out); }
@@ -215,7 +224,7 @@ export class Gorge extends Highway {
   lampsNear(here) {
     const w = this.world, i = Math.round(here), r = w.roads[w.of[w.at(i)]]; if (this.lampMid === i >> 2) return this.lampList; this.lampMid = i >> 2; this.r = r; const zero = ORIGIN, p = w.pts[w.at(i)], list = [];
     for (const q of w.roads) for (const k of this.lampPoints(q)) { const o = w.pts[k], d = Math.hypot(o.x - p.x, o.z - p.z); if (d > 900) continue; this.r = q; const f = this.lampFoot(k); if (!f) continue; const { l, up } = f, y = up + 10.2; list.push({ d, mid: this.spot(f.i, l * .6, y - .15, zero), heads: [this.spot(f.i, l - 3.7, y, zero), this.spot(f.i, l + 3.7, y, zero)] }); }
-    for (const a of w.pads) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 1500) for (const [u, v] of [[-7, CANOPY.v], [7, CANOPY.v], [0, SHOP.v - 8]]) { const at = this.onPad(a, u, v, 6.6); list.push({ d: d * .5, mid: at, heads: v < 0 ? [-10, -4, 4, 10].map(e => this.onPad(a, e, v + (e % 3 ? 5 : -5), 5.1)) : [] }); } }
+    for (const a of w.pads) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 1500) for (const [u, v] of [[-7, CANOPY.v], [7, CANOPY.v], [0, SHOP.v - 8]]) { const at = this.onPad(a, u, v, 6.6); list.push({ d: d * .5, mid: at, heads: v < 0 ? [-10.4, -2.08, 2.08, 10.4].map(e => this.onPad(a, e, v + Math.sign(u) * 6, 5.15)) : [] }); } }
     return this.lampList = list.sort((a, b) => a.d - b.d);
   }
 
@@ -232,8 +241,7 @@ export class Gorge extends Highway {
       this.mesh(group, this.geometry({ position: [P, 3], normal: [N, 3], road: [R, 4], bore: [B, 2], stop: [S, 1] }, I), this.road);
       this.prop_(group, 'canopy', [this.padStand(p, 0, CANOPY.v)]); this.prop_(group, 'pumps', ISLANDS.map(([v, u]) => this.padStand(p, u, CANOPY.v + v))); this.prop_(group, 'shop', [this.padStand(p, 0, SHOP.v)]); this.prop_(group, 'totem', [this.padStand(p, TOTEM.u, TOTEM.v)]);
       const name = p.name === 'top' ? 'SUMMIT GAS' : 'COASTLINE GAS', put = (draw, W, H, u, v, up, turn, px = 1024) => { const t = tex(canvas(px, Math.round(px * H / W), draw)), m = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .5, roughness: .4, envMap: this.env })); m.applyMatrix4(this.padStand(p, u, v, turn, up)); group.add(m); (this.signsLit ??= []).push(m.material); };
-      const word = (bg, fg, text) => (x, W, H) => { x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `italic 800 ${H * .66}px "Arial Narrow",Arial,sans-serif`; x.fillText(text, W / 2, H * .54, W * .92); };
-      put(word('#f2f2ee', '#a5160f', name), 9, .8, 0, CANOPY.v - 7.98, 5.68, -Math.PI / 2, 2048); put(word('#f2f2ee', '#a5160f', name), 8, .8, -12.98, CANOPY.v, 5.68, p.side > 0 ? Math.PI : 0, 2048); put(word('#f2f2ee', '#a5160f', name), 8, .8, 12.98, CANOPY.v, 5.68, p.side > 0 ? 0 : Math.PI, 2048); put(word('#7a100b', '#fff7e6', 'FOOD MART'), 8, .9, 0, SHOP.v - 5.33, 4.55, -Math.PI / 2, 2048);
+      const sign = 'name' + (p.name === 'top' ? 0 : 1); this.prop_(group, sign, [this.padStand(p, 0, CANOPY.v - 7.87, 0, 5.8), ...[-1, 1].map(e => this.padStand(p, 12.92 * e, CANOPY.v, 0, 5.8).multiply(new T.Matrix4().makeRotationY(-e * p.side * Math.PI / 2)))]); this.prop_(group, 'mart', [this.padStand(p, 0, SHOP.v - 6.14, 0, 4.55)]);
       const prices = (x, W, H) => { x.fillStyle = '#12100f'; x.fillRect(0, 0, W, H); x.fillStyle = '#a5160f'; x.fillRect(0, 0, W, H * .27); x.fillStyle = '#fff7e6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `italic 800 ${H * .13}px Arial,sans-serif`; x.fillText(name.split(' ')[0], W / 2, H * .1, W * .9); x.fillText('GAS', W / 2, H * .205); [['Regular', '4.59'], ['Plus', '4.79'], ['Premium', '4.99']].forEach(([a, b], k) => { const y = H * (.38 + k * .22); x.textAlign = 'left'; x.fillStyle = '#d9d5cb'; x.font = `600 ${H * .05}px Arial,sans-serif`; x.fillText(a, W * .07, y - H * .015); x.textAlign = 'right'; x.fillStyle = '#ffb52e'; x.font = `700 ${H * .125}px "Courier New",monospace`; x.fillText(b, W * .94, y + H * .03); }); };
       for (const e of [0, Math.PI]) put(prices, 3.1, 4.8, TOTEM.u + (e ? .23 : -.23) * p.side, TOTEM.v, 7, e, 768); // one face for each direction of traffic
       this.root.add(group);
@@ -315,7 +323,7 @@ export class Gorge extends Highway {
   }
 
   update(pos, budget = 2) {
-    const w = this.world; this.eye.value.copy(pos); this.near.value.copy(pos); const moved = Math.hypot(pos.x - (this.sx ?? 1e9), pos.z - (this.sz ?? 1e9)), night = G.gAir.value.w; for (const [k, v] of [['glow', .12 + 1.1 * night], ['inside', .25 + .75 * night], ['screen', .3 + .7 * night]]) this.mats[k].emissiveIntensity = v; for (const m of this.signsLit ?? []) m.emissiveIntensity = .06 + .6 * night;
+    const w = this.world; this.eye.value.copy(pos); this.near.value.copy(pos); const moved = Math.hypot(pos.x - (this.sx ?? 1e9), pos.z - (this.sz ?? 1e9)), night = G.gAir.value.w; for (const [k, v] of [['glow', .3 + .9 * night], ['letter', .1 + .7 * night], ['redletter', .1 + .8 * night], ['lit', .3 + .4 * night], ...['goods', 'tiles', 'inwall', 'inwhite', 'indark'].map(k => [k, .55 + .3 * night])]) this.mats['gas:' + k].emissiveIntensity = v; for (const m of this.signsLit ?? []) m.emissiveIntensity = .06 + .6 * night;
     const sun = G.gSun.value; if (this.mapped && !this.shading && Math.hypot(sun.x - this.sunAt.x, sun.y - this.sunAt.y, sun.z - this.sunAt.z) > .004) { this.shading = true; this.sunAt.set(sun.x, sun.y, sun.z); this.ask({ do: 'shade', sun: [sun.x, sun.y, sun.z] }, d => { const t = new T.DataTexture(d.ridge, d.n, d.n, T.RedFormat, T.FloatType); t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; G.gRidgeT.value.dispose(); G.gRidgeT.value = t; this.shading = false; }); }
     if (moved > 5 || this.stale || !this.want) {
       const quick = moved < 60 && moved > .1 ? 260 / moved : 0, ax = pos.x + (pos.x - this.sx || 0) * quick, az = pos.z + (pos.z - this.sz || 0) * quick; if (moved > 5) { this.ax = ax; this.az = az; } // what lies ahead of the car comes first
