@@ -14,8 +14,8 @@ import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
 
 // Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
-const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], boom: [], other: [] };
-for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|mclaren|boom)-/)?.[1] ?? 'other'].push(data);
+const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], boom: [], other: [] };
+for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|mclaren|boom)-/)?.[1] ?? 'other'].push(data);
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function samples(uri) {
@@ -27,10 +27,10 @@ function samples(uri) {
 function readWav(ctx, uri) { const { data, rate } = samples(uri), buf = ctx.createBuffer(1, data.length, rate); buf.copyToChannel(data, 0); return buf; }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, mclaren: 4 }; // the same for the cars with backfires of their own
+const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, mclaren: 4 }; // the same for the cars with backfires of their own
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
-const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {} }, built = {};
+const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {} }, built = {};
 // Real idles, heard whenever the engine is near that speed: the same loop for both views, with or without gas.
 const IDLES = {}; for (const [path, data] of Object.entries(import.meta.glob('./engines/idle/*.wav', { query: '?inline', import: 'default', eager: true }))) { const [, id, rpm] = path.match(/(\w+)-(\d+)\.wav$/); IDLES[id] = { rpm: +rpm, make() { return this.made ??= { data: samples(data).data, rpm: this.rpm }; } }; }
 const idles = id => IDLES[id] ? [false, true].flatMap(inside => [false, true].map(off => ({ inside, off, raw: true, own: IDLES[id], get made() { return this.own.made; }, make() { return this.own.make(); } }))) : [];
@@ -135,7 +135,7 @@ export class Sound {
   weather(now, wet, speed, covered, inside, strikes) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, out = 1 - covered, set = (p, v) => p.setTargetAtTime(v, t, .15);
     if (!this.rain) { const mk = (type, f, q, to) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(to); s.start(0, Math.random() * 2); return { b, g }; }; this.rain = { hiss: mk('highpass', 2600, .3, this.outer), roof: mk('bandpass', 620, .6, this.direct), gust: mk('bandpass', 260, .9, this.outer), tyres: mk('bandpass', 3200, .5, this.outer) }; }
-    const r = this.rain; set(r.hiss.g.gain, now.rain * out * .075); set(r.roof.g.gain, inside ? now.rain * out * (.12 + speed * .0022) : 0); set(r.gust.g.gain, Math.max(0, now.wind - 3) * .012 * out * (1 + .6 * Math.sin(t * .7) * Math.sin(t * .23))); set(r.tyres.g.gain, wet * out * Math.min(.13, speed * .0032));
+    const r = this.rain, level = this.rainLevel ?? 1; set(r.hiss.g.gain, now.rain * out * .028 * level); set(r.roof.g.gain, inside ? now.rain * out * (.045 + speed * .0008) * level : 0); set(r.gust.g.gain, Math.max(0, now.wind - 3) * .012 * out * (1 + .6 * Math.sin(t * .7) * Math.sin(t * .23))); set(r.tyres.g.gain, wet * out * Math.min(.055, speed * .0014) * level);
     for (const away of strikes) {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), loud = .95 / (1 + away / 700), long = 2.5 + away / 700; s.buffer = this.noise; s.loop = true; s.playbackRate.value = .5; f.type = 'lowpass'; f.frequency.setValueAtTime(away < 900 ? 1900 : 420, t); f.frequency.exponentialRampToValueAtTime(75, t + long * .6);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + (away < 900 ? .02 : .35)); for (let k = 1; k < 9; k++) g.gain.linearRampToValueAtTime(loud * (1 - k / 9) ** 1.4 * (.45 + Math.random() * .75), t + long * k / 9); g.gain.linearRampToValueAtTime(0, t + long); s.connect(f).connect(g).connect(this.cabin); s.start(t); s.stop(t + long + .1);

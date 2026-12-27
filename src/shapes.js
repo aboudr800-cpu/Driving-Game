@@ -10,6 +10,7 @@ export const SPOTS = {
   gt2rs: { front: [[.69, .69, -1.76]], rear: [[.53, .78, 2.08], [.74, .78, 1.93]], tips: [[.545, .373, 2.24]] },
   nismo: { front: [[.6, .62, -2.1]], rear: [[.435, .77, 2.26], [.595, .77, 2.24]], tips: [[-.405, .265, 2.35]], single: true },
   rx7: { front: [[.615, .484, -1.76]], rear: [[.61, .697, 2.1], [.7, .693, 2.07]], tips: [[.533, .21, 2.22]], single: true },
+  nascar: { front: [[.68, .65, -2.0]], rear: [[.4, .87, 2.52], [.68, .86, 2.47]], tips: [[.975, .165, .635], [.975, .165, .865]], single: true, way: [1, .02, .25] }, // its pipes come out on the right, ahead of the rear wheel
   sedan: { front: [[.64, .67, -2.32]], rear: [[.67, .75, 2.4]] },
   hatch: { front: [[.6, .78, -2.08]], rear: [[.62, .94, 2.13]] },
   compact: { front: [[.5, .67, -1.57]], rear: [[.63, .81, 1.73]] },

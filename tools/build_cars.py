@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo|rx7 model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo|rx7|nascar model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -62,6 +62,13 @@ CONF = {
                      'headlight_L': dict(color=[.8, .82, .85], metal=.4, rough=.12, glow=[1.2, 1.25, 1.35]), 'headlight_R': dict(color=[.8, .82, .85], metal=.4, rough=.12, glow=[1.2, 1.25, 1.35]), 'ext_vs_headlights_chrome': dict(color=[.5, .5, .52], metal=1, rough=.12), 'tailight': dict(color=[.3, .004, .003], metal=0, rough=.25, glow=[0, 0, 0]),
                      'ext_indicator_glass': dict(color=[.6, .13, .01], metal=0, rough=.2), 'ext_reflector': dict(color=[.3, .006, .005], metal=0, rough=.2), 'ext_reverse_lights': dict(color=[.7, .7, .72], metal=.4, rough=.15), 'int_belt': dict(color=[.02, .02, .021], metal=0, rough=.8), 'int_carpet_pattern': dict(color=[.012, .012, .013], metal=0, rough=.95),
                      'int_speaker': dict(metal=0, rough=.85), 'int_indicators': dict(color=[.06, .06, .06], metal=0, rough=.5), 'int_dash_warning_symbols': dict(color=[.08, .08, .08], metal=0, rough=.5), 'int_storage_cover': dict(color=[.014, .014, .015], metal=0, rough=.6), 'INT_N2O_Paint': dict(color=[.004, .02, .42], metal=.3, rough=.3, coat=1), 'INT_N2O_Alu': dict(color=[.5, .5, .52], metal=1, rough=.32), 'WiperA': dict(color=[.012, .012, .013], metal=0, rough=.5), 'WiperB': dict(color=[.012, .012, .013], metal=0, rough=.5), 'Bezel': dict(color=[.012, .012, .013], metal=0, rough=.3)}),
+    # A stock car: one big picture of the livery covers the body, lamps and grille alike, so the pieces are told apart by where they lie on it. Nose the other way round in the file.
+    'nascar': dict(wheelbase=2.794, edge=.12, ratio={'Wheel_cap': .3}, drop=('GroundShadow', 'Wheel_003', 'Wheel_004', '2014_Nascar_wheel_010', '2014_Nascar_wheel_011', 'Wheel_cap_007', 'Wheel_cap_008'),
+                   roles={'paint': 'paint', 'Glass': 'glass', 'Tail': 'brake', 'Wheel': 'rim', 'Fin': 'lens'},
+                   fix={'paint': dict(metal=0, rough=.3, coat=1), 'Tail': dict(metal=0, rough=.2, coat=1, glow=[0, 0, 0]), 'Head': dict(metal=0, rough=.15, coat=1, glow=[.5, .52, .56]), 'Grille': dict(metal=0, rough=.5), 'Trim': dict(metal=0, rough=.4), 'Blade': dict(color=[.012, .012, .013], metal=0, rough=.45), 'Banner': dict(metal=0, rough=.3),
+                        'Wheel': dict(metal=.35, rough=.42), 'Hub': dict(metal=.6, rough=.35), 'Disc': dict(color=[.3, .3, .31], metal=.9, rough=.35), 'Calliper': dict(color=[.05, .05, .053], metal=.3, rough=.4, coat=1), 'Tyre': dict(metal=0, rough=.9), 'Inside_frame_baked': dict(metal=0, rough=.55), 'black_trim': dict(color=[.012, .012, .013], metal=0, rough=.85, grain=1),
+                        'Carbon_Fiber': dict(color=[.02, .02, .021], metal=0, rough=.4, coat=1), 'Carbon_Fiber_0': dict(color=[.16, .16, .165], metal=.8, rough=.35), 'Carbon_Fiber_1': dict(color=[.05, .05, .052], metal=.6, rough=.45), 'Material_4096_0': dict(color=[.02, .02, .021], metal=0, rough=.7), 'Pipe': dict(metal=.85, rough=.35), 'WiperA': dict(color=[.012, .012, .013], metal=0, rough=.5),
+                        'Bezel': dict(color=[.012, .012, .013], metal=0, rough=.3), 'Mirror': dict(color=[.8, .8, .8], metal=1, rough=0)}),
 }[car]
 if car == 'rx7': CONF['skip'] = {346, 44, 136, 138, 250, 324, 28, 54, 72, 128, 328, 102, 314, 310, 152, 76, 58, 114, 120, 130, 268, 273, 298}
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
@@ -105,6 +112,7 @@ def tris(o):
     if me.uv_layers: u = np.empty(len(me.loops) * 2); me.uv_layers[0].uv.foreach_get('vector', u); U = u.reshape(-1, 2)
     P, N, U = P.reshape(-1, 3, 3), N.reshape(-1, 3, 3), U[L].reshape(-1, 3, 2)
     if car == 'mclaren' and not rolls(o.name): P[..., 0] *= -1; N[..., 0] *= -1; P, N, U = P[:, ::-1], N[:, ::-1], U[:, ::-1]; P, U, N = letters(o, P, U, N)
+    if car == 'nascar': P[..., :2] *= -1; N[..., :2] *= -1
     if np.linalg.det(R) < 0: P, N, U = P[:, ::-1], N[:, ::-1], U[:, ::-1]
     return P, N, U
 
@@ -187,6 +195,29 @@ for name, mat, *t in raws:
         elif n == 78: add('body', mat, t, left)  # the driver's window opens, so nothing is stuck on it
         elif n == 244: add('body', mat, t, np.abs(c[:, 0]) > .3)
         else: add('body', mat, t, ok)
+    elif car == 'nascar':
+        e = 'F' if c[:, 1].mean() < -.2 else 'R'; at = t[2].mean(1) * (1536, -1536) + (0, 1536); inside = lambda *b: np.any([(at[:, 0] > x0) & (at[:, 0] < x1) & (at[:, 1] > y0) & (at[:, 1] < y1) for x0, y0, x1, y1 in b], 0)
+        if name.startswith('Wheel_0'): lab = pieces(t[0]); disc = np.bincount(lab)[lab] == 120; add('wheel' + e, 'Disc', t, disc); add('wheel' + e, 'Wheel', t, ~disc)
+        elif name.startswith('Wheel_cap'): add('wheel' + e, 'Hub', t)
+        elif name.startswith('2014'): add('wheel' + e, 'Tyre', t)
+        elif name.startswith('CAMARO_Body'):
+            m = np.array(['paint'] * len(c), object); m[inside((262, 140, 410, 250), (1062, 138, 1275, 178), (1120, 180, 1215, 275), (935, 378, 1003, 500), (935, 890, 1003, 1005))] = 'Trim'; m[inside((10, 1400, 380, 1530), (140, 1290, 440, 1370), (262, 1105, 402, 1232))] = 'Grille'
+            m[inside((446, 86, 1062, 146.5), (447, 1233.5, 1056, 1280), (1348, 450, 1532, 500)) | (at[:, 0] < 150) & (c[:, 1] > 2.1) & (c[:, 2] > .957)] = 'Blade'; m[inside((640, 376, 935, 452), (640, 922, 935, 1000)) & (c[:, 2] < .75)] = 'Head'; m[inside((1013, 1405, 1175, 1455), (1350, 1405, 1536, 1455), (1467, 297, 1536, 355), (1452, 1030, 1536, 1088))] = 'Tail'
+            for k in set(m): add('body', k, t, m == k)
+        elif name.startswith('Object007'): add('body', 'Banner', t)
+        elif name.startswith(('RearGlassTrim', 'RoofCamera', 'Object008')): add('body', 'Trim', t)
+        elif name.startswith('SharkGlass'): add('body', 'Fin', t)
+        elif name.startswith('Glass-Rear_GlassName'): add('body', 'Strip', t)
+        elif name.startswith(('Glass-', 'CAMARO_Glass')):  # one skin of glass, and the painted edge and rivets over it as a picture with holes
+            lab = pieces(t[0]); n = np.bincount(lab)[lab]; skin = np.ones(len(c), bool)
+            for l in np.unique(lab):
+                k = lab == l
+                if not name.startswith('Glass-') and (t[1][k].mean((0, 1)) @ (t[0][k].mean((0, 1)) - [0, 0, .8])) < 0: skin[k] = False  # the inner of two skins
+            add('body', 'Glass', t, skin & (n > 40)); add('body', 'Edge' if 'side window' not in name else 'EdgeS', t, skin)
+        elif name.startswith('CAMARO_SteeringWheel'): add('steering', mat, t)
+        elif name.startswith('CAMARO_Interior_Side'): add('body', 'Pipe', t)
+        elif name.startswith('CAMARO_GaugeCluster_Material #4096'): lab = pieces(t[0]); x = -c[:, 0]; add('body', mat, t, ~((np.bincount(lab)[lab] == 142) & (x > -.15) & (x < .02)))  # a touchscreen takes the place of ten of the switches
+        else: add('body', mat.split('.')[0], t)
     elif car == 'gt2rs':
         up = next(o for o in bpy.context.scene.objects if o.name == name).parent.name; e = 'F' if '.Ft.' in up else 'R'
         if 'wheel' in up:
@@ -217,6 +248,11 @@ if car == 'trackhawk':  # its dials are only moulded in, so lay a display over t
     z = lambda h: -.676 - .29 * (h - 1.1) + .009; a, b = 1.092, 1.198; q = np.array([[.243, z(a), a], [.553, z(a), a], [.553, z(b), b], [.243, z(b), b]]); add('body', 'cluster', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .96, .28], (2, 3, 1)), np.zeros((2, 3, 2))))
 if car == 'gt2rs':  # nor has it a picture on its screen
     y = lambda h: -.127 + .316 * (.757 - h) + .003; a, b = .690, .791; q = np.array([[-.083, y(a), a], [.083, y(a), a], [.083, y(b), b], [-.083, y(b), b]]) / .308; add('body', 'screen', (q[[[0, 2, 1], [0, 3, 2]]], np.tile([0, .953, .302], (2, 3, 1)), np.zeros((2, 3, 2))))
+if car == 'rx7':  # its nose hangs 2 cm off the road, which any bump or braking puts through it: draw the lowest part up a little
+    lo = min(t[0][..., 2].min() for (g, m), l in G.items() if g == 'wheelF' for t in l); ax = np.mean([t[0].reshape(-1, 3).mean(0)[1] for (g, m), l in G.items() if g == 'wheelF' for t in l])
+    for (g, m), l in G.items():
+        if g == 'body':
+            for i, t in enumerate(l): P = t[0].copy(); k = np.clip((ax + .3 - P[..., 1]) / .55, 0, 1); P[..., 2] += .046 * k * k * (3 - 2 * k) * np.clip(1 - (P[..., 2] - lo) / .3, 0, 1); l[i] = (P, *t[1:])
 if car == 'rx7':  # a touchscreen in the dash, tilted towards the driver like the radio it replaces
     n = np.array([-.21, .94, .27]); n /= np.linalg.norm(n); r = np.cross([0, 0, 1.], n); r /= np.linalg.norm(r); u = np.cross(n, r); r = -r if r[0] < 0 else r; q = radio.reshape(-1, 3); a, b, f = q @ r, q @ u, (q @ n).max() - .001
     a0, a1, b0, b1 = a.min() + .004, a.max() - .004, b.min() - .066, b.max() - .002; at = lambda x, y, z: x * r + y * u + z * n
@@ -224,6 +260,18 @@ if car == 'rx7':  # a touchscreen in the dash, tilted towards the driver like th
         V = [at(x, y, z) for z in (lo, hi) for y in (b0, b1) for x in (a0, a1)]; Q = [(4, 5, 7, 6)] + ([] if g == 'screen' else [(0, 4, 6, 2), (5, 1, 3, 7), (6, 7, 3, 2), (0, 1, 5, 4)]); P = np.array([[V[i] for i in t] for k in Q for t in ((k[0], k[1], k[2]), (k[0], k[2], k[3]))]); N = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); N /= np.linalg.norm(N, axis=1)[:, None]
         out = N @ n; mid = P.mean((0, 1)); flip = ((P.mean(1) - at((a0 + a1) / 2, (b0 + b1) / 2, (lo + hi) / 2)) * N).sum(1) < 0; P[flip] = P[flip][:, ::-1]; N[flip] *= -1; add('body', g, (P, np.repeat(N[:, None], 3, 1), np.zeros((len(P), 3, 2))))
     slab('Bezel', a0, a1, b0, b1, f - .03, f); m = .006; slab('screen', a0 + m, a1 - m, b0 + m, b1 - m, f - .001, f + .0006); print('@ screen', a1 - a0 - 2 * m, b1 - b0 - 2 * m, (b1 - b0 - 2 * m) / (a1 - a0 - 2 * m) * 1024)
+if car == 'nascar':  # what the file lacks: the digital dash, a touchscreen, glass in the mirror, brake callipers, and the wiper these cars carry when it rains. x to the right, y up, z back
+    import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from nismo import block, pipe, lathe, smooth
+    def put_in(g, m, P, flat=False):
+        P, N = smooth(P, 1 if flat else 42); f = lambda V: np.stack([-V[..., 0], V[..., 2], V[..., 1]], -1); G[g, m].append((f(P), f(N), np.zeros((len(P), 3, 2))))
+    def face(g, m, x0, x1, y0, y1, z): A, B, C, D = (np.array([x, y, z(x, y)]) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))); put_in(g, m, np.array([[A, B, C], [A, C, D]]), True)
+    face('body', 'cluster', -.566, -.262, .748, .846, lambda x, y: -.558 - .225 * (y - .76) + .0025)
+    y, z = .791, -.553; turn_ = np.degrees(np.arctan(.245)); put_in('body', 'Bezel', block((-.0735, y, z - .005), (.170, .110, .014), .004, x=-turn_)); face('body', 'screen', -.1545, .0075, .740, .842, lambda x, y: -.5517 - .245 * (y - .791) + .008)
+    face('body', 'Mirror', -.194, .198, 1.156, 1.222, lambda x, y: -.302 + .09 * x + .0025 + .002)
+    for g, z in (('caliperF', -1.6), ('caliperR', 1.195)): put_in(g, 'Calliper', block((-.785, .36, z + .118), (.12, .16, .07), .02))
+    W0 = np.array([-.5, .945, -1.045]); up = np.array([0, .46, .888]); up /= np.linalg.norm(up); lift = np.array([0, up[2], -up[1]])
+    glassy = lambda x, q: W0 + np.array([x + .5, 0, 0]) + up * q + lift * (.028 * (1 - (x / .5) ** 2))  # follows the bow of the glass
+    put_in('body', 'WiperA', np.concatenate([lathe(W0 - lift * .015, lift, [(0, 0), (0, .02), (.03, .018), (.034, 0)], 20), pipe([glassy(x, .008) + lift * h for x, h in ((-.5, .02), (-.44, .034), (-.3, .034), (-.18, .024))], [.007, .0065, .005, .004]), pipe([glassy(x, .008) + lift * .010 for x in np.linspace(-.38, .07, 10)], .0062, 8)]))
 if car == 'nismo': import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import nismo; CONF['roles'].update(nismo.ROLES); CONF['fix'].update(nismo.FIX); G.update(nismo.build(gltf, blob, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/models/gt2rs.bin')))
 CONF['roles'].update(cluster='cluster', screen='screen', lens='lens')
 
@@ -261,11 +309,15 @@ MATS = {short(m['name']): m for m in gltf['materials']}; MATS.update({k: MATS['W
 if car == 'nismo':
     for m in ('Meshesunderbody1Mtl', 'Meshescarbon1Mtl', 'Meshestrim21Mtl'): MATS[m]['alphaMode'] = 'OPAQUE'
     MATS.update({k: MATS[f'Meshes{v}1Mtl'] for k, v in dict(Tyre='wheel4', Rim='wheel4', Tail='underbody', Head='underbody').items()}); PICS['Badge'] = nismo.badges()
-images, data, parts, mats = [], [], [], {}
+if car == 'nascar': MATS.update({k: MATS['car_body_1'] for k in ('paint', 'Tail', 'Head', 'Grille', 'Trim', 'Banner', 'Wheel')}, Tyre=MATS['rubber_0'], Hub=MATS['orig_19_-_Default'], Pipe=MATS['Side_Pipes'], Strip=MATS[''], Edge=MATS['MainGlass'], EdgeS=MATS['GLASS_side_window'])
+images, data, parts, mats, made = [], [], [], {}, {}
 def picture(i):
     im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]
     return np.array(Image.open(io.BytesIO(blob[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGBA'))
 def image(a, alpha=False, quality=88):
+    if a.shape[0] == 4096 and car == 'nascar':  # the livery, once for everything that wears it
+        if 'big' not in made: b = io.BytesIO(); Image.fromarray(a[..., :3]).resize((3072, 3072), Image.LANCZOS).save(b, 'WEBP', quality=86, method=6); images.append(b.getvalue()); made['big'] = len(images) - 1
+        return made['big']
     p = Image.fromarray(a if alpha else a[..., :3]); p.thumbnail((1024, 1024)); b = io.BytesIO(); p.save(b, 'WEBP', quality=quality, method=6); b = b.getvalue()
     if b not in images: images.append(b)
     return images.index(b)
@@ -279,8 +331,10 @@ def material(name):
     if x.get('KHR_materials_clearcoat', {}).get('clearcoatFactor', 0) > .5: r['coat'] = 1
     if x.get('KHR_materials_specular', {}).get('specularFactor', 1) < .2: r['dull'] = 1
     t = p.get('baseColorTexture'); n = m.get('normalTexture'); rep = lambda t: t.get('extensions', {}).get('KHR_texture_transform', {}).get('scale', [1, 1])
-    if t and role not in ('cluster', 'screen', 'paint'):
-        a = picture(t['index']); see = m.get('alphaMode', 'OPAQUE') != 'OPAQUE'; A = a[..., 3]
+    if t and (role not in ('cluster', 'screen', 'paint', 'glass', 'lens') or car == 'nascar' and role == 'paint'):
+        a = picture(t['index'])
+        if car == 'nascar' and name == 'Edge': a = a.copy(); a[400:556, 105:920, 3] = 0  # the black band under the sun strip hides half the road from the seat
+        see = m.get('alphaMode', 'OPAQUE') != 'OPAQUE'; A = a[..., 3]
         if np.ptp(A) < 20 and see and A.mean() < 250: r['alpha'] = float(A.mean() / 255)
         cut = see and np.ptp(A) >= 20
         if not cut and a[..., :3].std((0, 1)).max() < 1.5: c[:3] = (np.array(c[:3]) * linear(a[..., :3].mean((0, 1)) / 255)).tolist()  # one flat colour

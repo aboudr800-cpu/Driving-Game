@@ -60,11 +60,13 @@ function leather() {
 }
 
 // The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
-const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]] };
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]], nascar: [[0, .45, .985, 1], [0, .46, .985, 1]] };
 // A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
 function tucked(m, arch) {
-  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      { vec3 q = cameraPosition - carAt - vViewPosition * mat3(viewMatrix); float y = dot(q, carUp), z = dot(q, carBack); vec3 a = z < 0. ? archF : archR; y -= a.x; z -= a.y; if (y > -.12 && y * y + z * z > a.z * a.z) discard; }`); };
+  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR; uniform vec2 lock;').replace('#include <project_vertex>', `#include <project_vertex>
+      { vec3 q = (modelMatrix * vec4(transformed, 1.)).xyz - carAt, side = cross(carUp, carBack); float y = dot(q, carUp), z = dot(q, carBack), x = dot(q, side); bool f = z < 0.; vec3 a = f ? archF : archR; y -= a.x; z -= a.y; vec3 along = carBack;
+        if (f) { x -= sign(x) * lock.y; along = side * -sin(lock.x) + carBack * cos(lock.x); z = z * cos(lock.x) - x * sin(lock.x); } // measured the way the wheel points
+        float r = length(vec2(y, z)); if (y > -.12 && r > a.z) { vec2 d = vec2(y, z) * (a.z / r - 1.); mvPosition.xyz += mat3(viewMatrix) * (carUp * d.x + along * d.y); gl_Position = projectionMatrix * mvPosition; } }`); };
   const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'tucked';
 }
 
@@ -125,8 +127,8 @@ export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([pa
 }));
 
 // Which materials wear the second colour, and the calipers'. `where` keeps it to some of a material that is used all over the car.
-const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'], rx7: ['paint'] };
-const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper', rx7: 'ext_ap_caliper' };
+const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'], rx7: ['paint'], nascar: ['Blade'] };
+const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper', rx7: 'ext_ap_caliper', nascar: 'Calliper' };
 // The hood and the roof of each car seen from above: how far out from the middle the panel reaches at each distance along the car, then how high it lies at least.
 const PANELS = {
   m4: { hood: [[[-2.31, .33], [-2.13, .5], [-2, .68], [-1.9, .757], [-1.7, .782], [-1.35, .8], [-.72, .785]], .6] },
@@ -136,6 +138,7 @@ const PANELS = {
   gt2rs: { hood: [[[-2.092, .1], [-2.07, .28], [-2, .4], [-1.9, .46], [-1.8, .5], [-1.5, .578], [-1.2, .652], [-1, .688], [-.7, .705]], .55], roof: [[[-.215, .555], [-.15, .54], [.895, .47]], 1.15] },
   nismo: { hood: [[[-2.187, .3], [-2.1, .5], [-2.02, .66], [-1.95, .692], [-1.7, .717], [-1.5, .736], [-1.2, .738], [-1, .726], [-.77, .7]], .55], roof: [[[-.27, .5], [.92, .475]], 1.15] },
   rx7: { hood: [[[-1.905, .03], [-1.89, .2], [-1.835, .4], [-1.6, .42], [-1.4, .468], [-1.2, .525], [-1, .598], [-.8, .66], [-.55, .73]], .42], roof: [[[-.06, .57], [.05, .585], [.2, .57], [.6, .56], [.8, .6], [.812, .5]], .98] },
+  nascar: { hood: [[[-2.27, .03], [-2.186, .378], [-2.1, .549], [-2.014, .673], [-1.928, .763], [-1.843, .81], [-1.671, .84], [-1.499, .862], [-1.242, .88], [-.984, .885], [-.89, .87]], .66], roof: [[[-.3, .12], [-.205, .5], [-.12, .575], [0, .565], [.29, .552], [1.17, .548], [1.3, .54]], 1.22] },
 };
 // A shader line that turns those panels to carbon, whatever they are painted.
 function carbonOn(id, mods) {
@@ -163,7 +166,7 @@ export class RealCar {
   constructor(spec) {
     const m = this.model = models[spec.id], root = this.group = new T.Group(), shell = this.shell = new T.Group(), { mods } = spec; root.add(shell);
     this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; const hue = () => ({ value: new T.Vector4() }); this.hues = { second: hue(), rim: hue(), caliper: hue(), body: hue(), stripe: hue(), band: hue() }; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
-    this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.material(v, mods, spec)]));
+    this.first = spec.paints?.[0]; this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.lamps(k, this.material(v, mods, spec), spec)]));
     const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } return g; };
     fill(shell, 'body');
     // Parts that cabin.js works: wiper arms with a material each, mirror glass, and the windows.
@@ -181,7 +184,7 @@ export class RealCar {
 
     // Front and rear wheels can differ in size; the bigger rear one matches the physics.
     const size = spec.wheelRadius / m.rear.radius, arch = ARCH[spec.id], hub = r => r - spec.cgHeight - spec.drop, back = (w, i) => spec.wheelbase * (i ? spec.frontWeight : spec.frontWeight - 1);
-    this.arch = { carAt: { value: new T.Vector3() }, carUp: { value: new T.Vector3() }, carBack: { value: new T.Vector3() } }; [m.front, m.rear].forEach((w, i) => { this.arch[i ? 'archR' : 'archF'] = { value: new T.Vector3(hub(w.radius * size) + arch[i][0], back(w, i), arch[i][1]) }; });
+    this.arch = { carAt: { value: new T.Vector3() }, carUp: { value: new T.Vector3() }, carBack: { value: new T.Vector3() }, lock: { value: new T.Vector2() } }; [m.front, m.rear].forEach((w, i) => { this.arch[i ? 'archR' : 'archF'] = { value: new T.Vector3(hub(w.radius * size) + arch[i][0], back(w, i), arch[i][1]) }; });
     const rolls = new Set(m.parts.filter(p => /^wheel/.test(p.group)).map(p => p.mat)); for (const p of m.parts) if (!/^wheel/.test(p.group)) rolls.delete(p.mat); for (const k of rolls) if (this.mats[k].isMeshStandardMaterial) tucked(this.mats[k], this.arch);
     this.wheels = [0, 1, 2, 3].map(i => {
       const g = new T.Group(), side = new T.Group(), end = i < 2 ? 'F' : 'R', w = i < 2 ? m.front : m.rear, spin = new T.Group(), axle = new T.Group(), rest = new T.Group();
@@ -232,6 +235,11 @@ export class RealCar {
     g.rotation.x = -Math.PI / 2; g.position.set(0, .03, 0); g.renderOrder = 1; g.visible = false; shell.add(g);
     this.setLook(spec.look ?? LOOK);
   }
+  // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
+  lamps(name, m, spec) {
+    if (!spec.wrap || (name !== 'Tail' && name !== 'Head')) return m; const paint = this.lampPaint ??= { value: new T.Color(1, 1, 1) }, own = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.onBeforeCompile = s => { own(s); s.uniforms.around = paint; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 around;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat red = smoothstep(.06, .3, diffuseColor.r - diffuseColor.g); diffuseColor.rgb *= mix(vec3(1.), around, smoothstep(.45, .7, min(diffuseColor.g, diffuseColor.b)));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= red;'); }; m.customProgramCacheKey = () => key + 'lamps'; return m;
+  }
   // A flat blade that follows the bottom of the nose, and hangs on two rods.
   splitter(shell, mat, spec) {
     const { N, S, nose, low, tip } = hem(this.model), pts = []; let end = N; while (end > 6 && !(Math.max(nose[N + end], nose[N - end]) < tip + .85)) end--;
@@ -263,12 +271,14 @@ export class RealCar {
 
   material(d, mods, spec) {
     const o = { color: new T.Color(...d.color), metalness: d.metal, roughness: Math.max(.05, d.rough) }; // colours are stored linear
-    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return striped(shaded(p, false, this.roof, true), this.hues.body, this.hues.stripe, this.hues.band, carbonOn(spec.id, mods)); }
-    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }); this.screenTint = { value: 1 }; // the windscreen's share of the tint
+    if (d.role === 'paint') { const wrap = this.wrap = d.map !== undefined ? { value: 1 } : null, p = new T.MeshPhysicalMaterial({ ...(wrap && { map: this.model.textures[d.map] }), color: spec.paint ?? 0x888888, metalness: wrap ? .15 : .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p);
+      shaded(p, false, this.roof, true); if (wrap) { p.map.anisotropy = 16; const own = p.onBeforeCompile, key = p.customProgramCacheKey(); p.onBeforeCompile = s => { own(s); s.uniforms.wrap = wrap; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float wrap;').replace('#include <map_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv).rgb, wrap);'); }; p.customProgramCacheKey = () => key + 'wrap'; } // a printed livery, or plain paint in its place
+      return striped(p, this.hues.body, this.hues.stripe, this.hues.band, carbonOn(spec.id, mods)); }
+    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide }); this.screenTint = { value: 1 }; // the windscreen's share of the tint
       g.onBeforeCompile = s => { s.uniforms.roof = this.roof; s.uniforms.screenTint = this.screenTint; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vScreen;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvScreen = step(abs(normal.x), .75) * step(position.z, ${(spec.eye[2] - this.mid).toFixed(3)});`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vScreen; uniform float screenTint;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= mix(1., screenTint, clamp(vScreen, 0., 1.));'); rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass' + spec.id; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {
-      const c = this.canvas = document.createElement('canvas'); c.width = spec.id === 'nismo' || spec.id === 'rx7' ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390, rx7: 648 }[spec.id] ?? 400;
+      const c = this.canvas = document.createElement('canvas'); c.width = ['nismo', 'rx7', 'nascar'].includes(spec.id) ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390, rx7: 648, nascar: 495 }[spec.id] ?? 400;
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
       return this.dials = new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
@@ -291,13 +301,13 @@ export class RealCar {
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654, nismo: 600, rx7: 709 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); c.width = spec.id === 'mclaren' ? 640 : 1024; c.height = { svj: 580, trackhawk: 772, mclaren: 977, gt2rs: 654, nismo: 600, rx7: 709, nascar: 645 }[spec.id] ?? 408; this.screenPad = spec.id === 'svj' ? [52, 38] : [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
   }
 
   setPaint(hex) { // the stitching and piping follow the paint, as if ordered to match
-    for (const p of this.paints) p.color.set(hex);
+    for (const p of this.paints) p.color.set(hex); if (this.wrap) { this.wrap.value = +(hex === this.first); this.lampPaint.value.set(hex === this.first ? 0xffffff : hex); }
     for (const t of this.trims ?? []) { const h = t.color.set(hex).getHSL({}); t.color.setHSL(h.h, h.s, Math.min(.5, Math.max(.16, h.l * .8))); }
   }
   setInside(on) { if (this.inside === on) return; this.inside = on; this.tinted(); this.shadeCabin(); }
@@ -310,6 +320,7 @@ export class RealCar {
   update(car, brake, k = 1, dt = 1 / 60) {
     const { carAt, carUp, carBack } = this.arch; carAt.value.copy(this.group.position); carUp.value.set(0, 1, 0).applyQuaternion(this.group.quaternion); carBack.value.set(0, 0, 1).applyQuaternion(this.group.quaternion);
     this.pane.open.value = car.window ?? 0;
+    { const w = car.wheels[0]; this.arch.lock.value.set(w.prevSteer + (w.steer - w.prevSteer) * k, this.wheels[0].userData.x); }
     this.wheels.forEach((g, i) => {
       const w = car.wheels[i];
       g.position.set(Math.sign(w.x) * g.userData.x, g.userData.radius - car.spec.cgHeight + w.prevDrop + (w.drop - w.prevDrop) * k, w.z);
@@ -324,7 +335,7 @@ export class RealCar {
   drawCluster(car, mph, gear) {
     const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
-    x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 648); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); if (car.spec.id === 'rx7') return this.veilDials(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
+    x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 648); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); if (car.spec.id === 'rx7') return this.veilDials(x, car, mph, gear, text); if (car.spec.id === 'nascar') return this.raceDash(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {
       const a = k => from + (to - from) * k;
       x.lineWidth = R * .09; x.strokeStyle = '#22262b'; x.beginPath(); x.arc(cx, cy, R, from, to); x.stroke();
@@ -393,6 +404,20 @@ export class RealCar {
     const revs = dial(799, 280, 280, 10, car.rpm / 10000, i => i, redline / 10000, 5, .16, ''); text('x1000 r/min', 22, 799, 200, INK, 700); text('VeilSide', 32, 799, 370, INK, 'italic 700'); lcd(799, 452, 116, 92, gear, 80); revs();
     const pace = dial(1311, 352, 227, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 4, .15, ''); text('mph', 24, 1311, 285, INK, 700); lcd(1311, 480, 150, 72, mph, 62); pace();
     dial(371, 234, 103, 4, .1 + blow * .8, i => i * 5, 1, 5, .26, 'PSI')(); dial(378, 543, 103, 2, .46, i => ['C', '', 'H'][i], .9, 4, .28, 'WATER')(); dial(108, 407, 108, 2, .8, i => ['E', '', 'F'][i], 1, 4, .28, 'FUEL')();
+    this.tex.needsUpdate = true;
+  }
+
+  // The Camaro's digital race dash: shift lights over a rev bar, the gear in the middle, speed and revs beside it, and the engine's health at the ends.
+  raceDash(x, car, mph, gear, text) {
+    x.textBaseline = 'middle'; x.textAlign = 'center'; const { redline } = car.spec, L = 60, W = 1416, MAX = 8000, { lit, flash } = shiftLights(car.rpm, redline), now = performance.now() / 1000, on = flash ? now % .12 < .07 ? 10 : 0 : lit, ease = (k, v) => this[k] = (this[k] ?? v) + (v - (this[k] ?? v)) * .04;
+    for (let i = 0; i < 10; i++) { x.fillStyle = i < on ? i < 4 ? '#19e04a' : i < 8 ? '#ffc400' : '#ff2415' : '#15181b'; x.beginPath(); x.roundRect(L + i * W / 10 + 5, 14, W / 10 - 10, 34, 8); x.fill(); }
+    const at = v => L + W * v / MAX; x.fillStyle = '#14171a'; x.fillRect(L, 64, W, 74); x.fillStyle = '#4a0d0a'; x.fillRect(at(redline), 64, L + W - at(redline), 74);
+    const end = at(Math.min(MAX, car.rpm)), g = x.createLinearGradient(L, 0, L + W, 0); g.addColorStop(0, '#0f8f3a'); g.addColorStop(.6, '#25d35a'); g.addColorStop(.78, '#f4c20d'); g.addColorStop(.875, '#ff2d1a'); x.fillStyle = g; x.fillRect(L, 64, end - L, 74); x.fillStyle = '#fff'; x.fillRect(end - 4, 60, 7, 82);
+    for (let i = 0; i <= 16; i++) { x.fillStyle = '#050608'; x.fillRect(at(i * 500) - 1.5, i % 2 ? 112 : 64, 3, i % 2 ? 26 : 74); if (!(i % 2)) text(i / 2, 34, at(i * 500), 162, i * 500 >= redline ? '#ff5a48' : '#cfd3d6', 700); }
+    x.strokeStyle = '#2a2f34'; x.lineWidth = 3; x.beginPath(); x.roundRect(642, 192, 252, 288, 16); x.stroke(); text(gear, 250, 768, 346, '#ffffff', 800);
+    text(mph, 170, 468, 312, '#ffffff', 700); text('MPH', 32, 468, 432, '#8d949a', 700); text(Math.round(car.rpm / 10) * 10, 112, 1068, 322, '#ffffff', 700); text('RPM', 32, 1068, 432, '#8d949a', 700);
+    const box = (cx, cy, name, value, bad) => { x.fillStyle = bad ? '#5a0f0a' : '#101316'; x.beginPath(); x.roundRect(cx - 112, cy - 64, 224, 128, 12); x.fill(); text(name, 26, cx, cy - 36, '#8d949a', 700); text(value, 62, cx, cy + 18, '#7fe3ff', 700); };
+    const oil = ease('oil', 22 + 58 * Math.min(1, car.rpm / 5000)); box(172, 262, 'WATER °F', Math.round(ease('water', 196 + 18 * (car.throttle ?? 0)))); box(172, 404, 'OIL °F', Math.round(ease('hot', 228 + 14 * Math.min(1, car.rpm / 7000)))); box(1364, 262, 'OIL PSI', Math.round(oil)); box(1364, 404, 'FUEL PSI', 74);
     this.tex.needsUpdate = true;
   }
 

@@ -11,7 +11,7 @@ import { Pane } from '../src/pane.js';
 import { carHull, hull } from '../src/shapes.js';
 import { overlap, Traffic } from '../src/traffic.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from '../src/vehicle.js';
-import { beside, carry, spill } from '../src/voice.js';
+import { beside, carry, facing, spill } from '../src/voice.js';
 import { packCar, readCar } from '../src/wire.js';
 import { LANES, RAIL, World } from '../src/world.js';
 
@@ -25,14 +25,14 @@ test('outlines let cars pass closer than plain boxes, but still touch when they 
   const h = overlap(a, at(1.7, .4, 'sedan', .9, 2.31)); assert.ok(h.nx > .9 && h.depth > .1 && h.depth < .3 && h.x > .7 && h.x < 1.1, JSON.stringify(h));
 });
 test('every outline is convex and as wide as its model', () => {
-  for (const n of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'sedan', 'hatch', 'suv', 'pickup', 'van', 'semi', 'trailer']) { const H = hull(n); let side = 0; H.forEach((p, i) => { const q = H[(i + 1) % H.length], r = H[(i + 2) % H.length], d = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]); if (Math.abs(d) < 1e-4) return; assert.ok(!side || d * side > 0, `${n} ${i}`); side = d; }); }
-  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7']) assert.ok(carHull(fit(id, STOCK)).length > 8);
+  for (const n of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'sedan', 'hatch', 'suv', 'pickup', 'van', 'semi', 'trailer']) { const H = hull(n); let side = 0; H.forEach((p, i) => { const q = H[(i + 1) % H.length], r = H[(i + 2) % H.length], d = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]); if (Math.abs(d) < 1e-4) return; assert.ok(!side || d * side > 0, `${n} ${i}`); side = d; }); }
+  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar']) assert.ok(carHull(fit(id, STOCK)).length > 8);
 });
 test('a semi is solid along its cab and trailer, on bends too', () => {
   const t = new Traffic(world, () => .5); t.step(STEP, { pos: world.spawn(3000, 5), vel: { x: 0, y: 0, z: 0 }, spec: fit('m4', STOCK), fwd: { x: 0, z: -1 }, ang: {} }, []); const c = { ...t.list[0], kind: 'semi', heavy: true, rig: true, length: 20.6, width: 2.6 }, [a, b] = t.bodies(c); const d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d > 9.5 && d < 10.1, `${d}`);
 });
 test('the handbrake lowers the revs a little and never drops to idle', () => {
-  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7']) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(3000, 5); c.place(p); while (c.speed < 32) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) c.step({ ...go, throttle: .3 }); const was = c.rpm, gear = c.gear; let low = 1e9; for (let i = 0; i < .7 / STEP; i++) { c.step({ ...go, handbrake: true }); low = Math.min(low, c.rpm); } assert.ok(low > was * .6 && low > c.spec.idle * 1.5, `${id} fell from ${was} to ${low}`); assert.ok(c.rpm < was, `${id} did not drop`); assert.equal(c.gear, gear); }
+  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar']) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(3000, 5); c.place(p); while (c.speed < 32) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) c.step({ ...go, throttle: .3 }); const was = c.rpm, gear = c.gear; let low = 1e9; for (let i = 0; i < .7 / STEP; i++) { c.step({ ...go, handbrake: true }); low = Math.min(low, c.rpm); } assert.ok(low > was * .6 && low > c.spec.idle * 1.5, `${id} fell from ${was} to ${low}`); assert.ok(c.rpm < was, `${id} did not drop`); assert.equal(c.gear, gear); }
 });
 test('the window runs all the way on a tap and stops where a held button is let go', () => {
   const p = new Pane(); p.press(); for (let i = 0; i < 200; i++) p.update(1 / 60, i < 5); assert.equal(p.at, 1); p.press(); for (let i = 0; i < 60; i++) p.update(1 / 60, true); p.update(1 / 60, false); const at = p.at; assert.ok(at > .5 && at < .7, `${at}`); for (let i = 0; i < 60; i++) p.update(1 / 60, false); assert.equal(p.at, at); p.set(0); for (let i = 0; i < 200; i++) p.update(1 / 60, false); assert.equal(p.at, 0);
@@ -54,20 +54,20 @@ test('the player sets how aggressive the exhaust is', () => { const of = h => { 
 test('the driver sits the same way in every car', () => { for (const s of CARS) assert.equal(s.gaze, undefined); });
 
 test('every car does donuts on full gas and full lock, stays in the car park, and stops when you brake', () => {
-  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7']) for (const lock of [1, -1]) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(); c.place(p); let turned = 0, rpm = 0, n = 0, slide = 0, far = 0; const mid = { x: 0, z: 0 };
+  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar']) for (const lock of [1, -1]) { const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(); c.place(p); let turned = 0, rpm = 0, n = 0, slide = 0, far = 0; const mid = { x: 0, z: 0 };
     for (let i = 0; i < 9 / STEP; i++) { c.step({ ...go, throttle: 1, steer: lock }); if (i * STEP > 2) { turned += c.ang.y * STEP; rpm += c.rpm; slide += c.slideSound; n++; } far = Math.max(far, Math.hypot(c.pos.x - p.x, c.pos.z - p.z)); assert.ok(c.up.y > .95, `${id} tipped`); }
     assert.ok(-turned * lock > 2 * Math.PI, `${id} only turned ${turned}`); assert.ok(rpm / n > c.spec.redline * .6, `${id} revs ${rpm / n}`); assert.ok(slide / n > .4, `${id} slide ${slide / n}`); assert.ok(far < 30, `${id} wandered ${far} m`); assert.ok(c.gear <= 2);
     for (let i = 0; i < 2.5 / STEP; i++) c.step({ ...go, brake: .3 }); assert.ok(Math.abs(c.ang.y) < .3, `${id} still spinning ${c.ang.y}`); }
 });
 test('in a donut the pedal sets the revs and the spin, and the revs settle below the limiter', () => {
-  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7']) { const seen = [.3, .6, 1].map(gas => { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn()); let rpm = 0, spin = 0, low = 1e9, high = 0, n = 0; for (let i = 0; i < 7 / STEP; i++) { c.step({ ...go, steer: 1, throttle: i * STEP < .8 ? Math.max(gas, .7) : gas }); if (i * STEP > 3) { rpm += c.rpm; spin -= c.ang.y; n++; low = Math.min(low, c.rpm); high = Math.max(high, c.rpm); } } assert.ok(high - low < 300 && high < c.spec.redline * .95, `${id} revs ${low} to ${high}`); return [rpm / n, spin / n]; });
+  for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar']) { const seen = [.3, .6, 1].map(gas => { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn()); let rpm = 0, spin = 0, low = 1e9, high = 0, n = 0; for (let i = 0; i < 7 / STEP; i++) { c.step({ ...go, steer: 1, throttle: i * STEP < .8 ? Math.max(gas, .7) : gas }); if (i * STEP > 3) { rpm += c.rpm; spin -= c.ang.y; n++; low = Math.min(low, c.rpm); high = Math.max(high, c.rpm); } } assert.ok(high - low < 300 && high < c.spec.redline * .95, `${id} revs ${low} to ${high}`); return [rpm / n, spin / n]; });
     for (const i of [0, 1]) { assert.ok(seen[i + 1][0] > seen[i][0] + 700, `${id} revs ${seen}`); assert.ok(seen[i + 1][1] > seen[i][1] + .05, `${id} spin ${seen}`); } assert.ok(seen[2][1] > 1.8 && seen[0][1] > .7, `${id} spin ${seen}`); }
 });
-test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 2.4)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } const f = new Vehicle(fit(id, STOCK), park); f.launch({ x: 0, z: 0, yaw: 0 }, 17); for (let i = 0; i < 60; i++) { f.step({ ...go, throttle: 1, steer: 1 }); assert.equal(f.donut, 0); } } });
+test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 2.4)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } const f = new Vehicle(fit(id, STOCK), park); f.launch({ x: 0, z: 0, yaw: 0 }, 17); for (let i = 0; i < 60; i++) { f.step({ ...go, throttle: 1, steer: 1 }); assert.equal(f.donut, 0); } } });
 test('the whole volume slider works on YouTube, up to its own full volume', () => { assert.equal(tubeLoud(LOUDEST), 1); assert.ok(tubeLoud(.4) > .5 && tubeLoud(1.2) > tubeLoud(.8) && tubeLoud(0) === 0); });
 
 test('arriving beside a friend at speed keeps all four wheels on the road, uphill, downhill and in bends', () => {
-  const hop = go2 => { let worst = 0; for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7']) for (let i = 200; i < world.n; i += 397) for (const v of [15, 45]) { const c = new Vehicle(fit(id, STOCK), world); go2(c, world.spawn(i, 6.8), v); for (let k = 0; k < .6 / STEP; k++) { c.step({ ...go, throttle: .2 }); const h = c.pos.y - world.sample(c.pos.x, c.pos.z).h - c.spec.cgHeight; worst = Math.max(worst, Math.abs(h)); } } return worst; };
+  const hop = go2 => { let worst = 0; for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar']) for (let i = 200; i < world.n; i += 397) for (const v of [15, 45]) { const c = new Vehicle(fit(id, STOCK), world); go2(c, world.spawn(i, 6.8), v); for (let k = 0; k < .6 / STEP; k++) { c.step({ ...go, throttle: .2 }); const h = c.pos.y - world.sample(c.pos.x, c.pos.z).h - c.spec.cgHeight; worst = Math.max(worst, Math.abs(h)); } } return worst; };
   const now = hop((c, p, v) => c.launch(p, v)), before = hop((c, p, v) => { c.place(p); c.vel.set(-Math.sin(p.yaw) * v, 0, -Math.cos(p.yaw) * v); for (const w of c.wheels) w.omega = v / c.spec.wheelRadius; });
   assert.ok(now < .06, `hops ${now} m, was ${before}`); assert.ok(before > now * 1.5, `${before} against ${now}`);
 });
@@ -170,3 +170,27 @@ test('every car comes down from a jump and stays down, all about equally well', 
 test('every part shows on the performance card', async () => { const { rate, toSixty } = await import('../src/rating.js'), { NO_ROOF, MODS } = await import('../src/cars.js'), card = s => JSON.stringify([rate(s), toSixty(s).toFixed(2)]);
   for (const { id } of CARS) { const stock = fit(id, STOCK); for (const [k] of MODS) if (k !== 'roof' || !NO_ROOF.includes(id)) assert.notEqual(card(fit(id, { ...STOCK, [k]: true })), card(stock), `${id} ${k}`);
     let was = 99; for (const engine of [0, 1, 2, 3]) { const t = toSixty(fit(id, { ...STOCK, engine })); assert.ok(t < was, `${id} ${engine}`); was = t; } } });
+
+test('every car keeps its own tuning and paint, and every player name its own garage', async () => {
+  const { settle, wear, keep, changeOwner } = await import('../src/garage.js'), set = settle({ name: 'Ann', grip: 1.2 }), again = o => settle(JSON.parse(JSON.stringify(o)));
+  assert.equal(set.tunes.m4.grip, 1.2); assert.ok(Number.isInteger(set.looks.m4.paint)); assert.equal(set.looks.nascar.paint, null);
+  wear(set, 'm4'); set.grip = 1.5; keep(set, 'm4'); wear(set, 'svj'); assert.equal(set.grip, 1.2); wear(set, 'm4'); assert.equal(set.grip, 1.5);
+  set.looks.m4.paint = 0x123456; set.mods.m4.engine = 1; assert.equal(changeOwner(set, 'ann '), false); assert.equal(changeOwner(set, 'Bob'), false); assert.equal(set.tunes.m4.grip, 1.5);
+  set.looks.m4.paint = 0xabcdef; set.mods.m4.engine = 3; wear(set, 'm4'); set.grip = .8; keep(set, 'm4'); const later = again(set);
+  assert.equal(changeOwner(later, 'Ann'), true); assert.deepEqual([later.looks.m4.paint, later.mods.m4.engine, later.tunes.m4.grip], [0x123456, 1, 1.5]);
+  assert.equal(changeOwner(later, 'BOB'), true); assert.deepEqual([later.looks.m4.paint, later.mods.m4.engine, later.tunes.m4.grip], [0xabcdef, 3, .8]);
+  assert.equal(changeOwner(later, '__proto__'), false);
+});
+
+test('the wheel sets how wide a donut is, on every car, and it holds from a rolling start', () => { for (const { id } of CARS) {
+  const ring = (steer, from) => { let way = 0, turn = 0, held = 1; run(id, STOCK, 9, t => [t < 1.2 ? 1 : steer, 1], (c, t) => { if (!t && from) c.launch({ x: 0, z: 0, yaw: 0 }, from); if (t > 6) { way += c.vel.length(); turn += Math.abs(c.ang.y); held = Math.min(held, c.donut); } }); assert.ok(held > .9, `${id} ${steer} from ${from} let go`); return way / turn; };
+  const [tight, mid, wide] = [1, .6, .35].map(k => ring(k, 0)); assert.ok(tight < 3.5 && mid > tight * 1.6 && wide > mid * 1.6 && wide < 20, `${id} ${tight} ${mid} ${wide}`); assert.ok(ring(.6, 9) < 10);
+} });
+test('a friend’s video is louder in front of you than behind, and the same on both sides', () => { const right = { x: 1, z: 0 }; assert.equal(facing(0, -30, right), 1); assert.ok(facing(0, 30, right) < .5); assert.ok(Math.abs(facing(30, 0, right) - facing(-30, 0, right)) < 1e-9); assert.ok(facing(0, 2, right) > .99); });
+test('no car pushes its nose through the road, however hard it brakes', () => { for (const base of CARS) for (const mods of [STOCK, { ...STOCK, lowered: true, splitter: true }]) { const s = fit(base.id, mods); let low = 9; run(base.id, mods, 4, t => [0, t < 1 ? 1 : 0, t < 1 ? 0 : 1], (c, t) => { if (!t) c.launch({ x: 0, z: 0, yaw: 0 }, 50); if (t > .5) low = Math.min(low, c.pos.y + (s.nose - s.cgHeight - s.drop) * c.up.y + c.fwd.y * (s.wheelbase * (1 - s.frontWeight) + .75)); }); assert.ok(low > 0, `${base.id} ${low}`); } });
+
+test('standing on the handbrake the engine revs with the pedal and the car stays put, then it pulls away', () => { for (const { id } of CARS) for (const manual of [false, true]) {
+  const c = new Vehicle(fit(id, STOCK), world), p = world.spawn(3000, 2.4), hold = (sec, throttle, handbrake = true) => { for (let i = 0; i < sec / STEP; i++) c.step({ ...go, throttle, handbrake }); }; c.place(p); c.manual = manual; hold(.5, 0); const x = c.pos.x, z = c.pos.z;
+  hold(1.5, .4); const some = c.rpm; hold(1.5, 1); const all = c.rpm; assert.ok(some > c.spec.idle * 1.5 && all > some + 800 && all < c.spec.redline * 1.03, `${id} ${some} ${all}`); hold(2, 0); assert.ok(c.rpm < some, `${id} fell to ${c.rpm}`);
+  assert.ok(Math.hypot(c.pos.x - x, c.pos.z - z) < .1, `${id} crept ${Math.hypot(c.pos.x - x, c.pos.z - z)}`); hold(1, 1); hold(2, 1, false); assert.ok(c.vel.length() > 6, `${id} only ${c.vel.length()}`);
+} });

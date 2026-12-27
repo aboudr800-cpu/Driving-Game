@@ -1,6 +1,8 @@
 // Skid marks, tyre smoke and knock-over cones.
 import * as T from 'three';
 import { Flames } from './flames.js';
+import SMOKE_A from './smoke/a.webp';
+import SMOKE_B from './smoke/b.webp';
 
 export class Effects {
   constructor(scene, world) {
@@ -12,21 +14,27 @@ export class Effects {
       fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(.012,.012,.013,a);}' }));
     this.marks.frustumCulled = false; scene.add(this.marks);
 
-    // Smoke: torn, softly lit wisps. A tyre that has only just let go gives a thin haze low by the wheel; it takes a second or two of
-    // spinning for it to get hot and smoke properly. Each wisp spreads, thins and comes apart into shreds as it goes.
+    // Smoke: a puff worked out as a real fluid and photographed 64 times while it billows out and comes apart (tools/build_smoke.py), lit from
+    // six sides so that it takes the sun from wherever that stands. A tyre that has only just let go gives a thin haze low by the wheel; it
+    // takes a second or two of spinning for it to get hot and smoke properly.
     this.puffs = 480; this.next = 0; const s = new T.BufferGeometry();
     this.p = Array.from({ length: this.puffs }, () => ({ life: 0, v: new T.Vector3(), tint: 0 })); this.heat = new WeakMap();
     this.sp = new Float32Array(this.puffs * 3); this.sd = new Float32Array(this.puffs * 3); this.sk = new Float32Array(this.puffs * 3);
-    s.setAttribute('position', new T.BufferAttribute(this.sp, 3)); s.setAttribute('data', new T.BufferAttribute(this.sd, 3)); s.setAttribute('kind', new T.BufferAttribute(this.sk, 3)); // kind: which piece of the cloud picture and how it is turned, and how far gone
+    s.setAttribute('position', new T.BufferAttribute(this.sp, 3)); s.setAttribute('data', new T.BufferAttribute(this.sd, 3)); s.setAttribute('kind', new T.BufferAttribute(this.sk, 3)); // kind: how it is turned and whether mirrored, and how far through its pictures it is
     this.scale = { value: 800 }; this.light = { value: 1 }; this.sun = { value: new T.Vector3(0, 1, 0) }; // how lit the smoke is, and from where on the screen
-    this.smoke = new T.Points(s, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { scale: this.scale, light: this.light, sun: this.sun, cloud: { value: cloud() } },
-      vertexShader: 'attribute vec3 data, kind;uniform float scale;varying vec2 d;varying vec3 k;varying float close;void main(){d=data.yz;k=kind;vec4 p=modelViewMatrix*vec4(position,1.);close=smoothstep(.6,2.2,-p.z);gl_Position=projectionMatrix*p;vec4 n=projectionMatrix*vec4(p.xy,min(p.z+data.x*.6,p.z*.4),1.);gl_Position.z=n.z/n.w*gl_Position.w;gl_PointSize=min(700.,data.x*scale/max(.5,-p.z));}',
-      fragmentShader: `varying vec2 d;varying vec3 k;varying float close;uniform float light;uniform vec3 sun;uniform sampler2D cloud;
-        void main(){vec2 c=vec2(gl_PointCoord.x-.5,.5-gl_PointCoord.y);float l=length(c)*2.;if(l>1.||d.x<=0.)discard;
-          float a=k.x*6.2831,s=sin(a),o=cos(a);vec2 q=mat2(o,s,-s,o)*c*.42+vec2(k.y,k.y*7.3);float n=texture2D(cloud,q).r*.65+texture2D(cloud,q*2.3+.37).r*.35;
-          float body=1.-l*l,f=smoothstep(.0,.5,body*1.15+(n-.5)*1.9-.42-k.z*.45)*smoothstep(1.,.55,l);
-          vec2 e=vec2(texture2D(cloud,q+vec2(.02,0.)).r,texture2D(cloud,q+vec2(0.,.02)).r)-texture2D(cloud,q).r;vec3 m=normalize(vec3(c*1.6-mat2(o,-s,s,o)*e*5.,.75));
-          float lit=.5+.5*dot(m,sun);gl_FragColor=vec4(mix(mix(vec3(.5,.61,.8),vec3(.86,.87,.88),lit),vec3(.5,.44,.33)*(.7+.4*lit),d.y)*light,f*d.x*close);
+    const sheet = url => { const t = new T.TextureLoader().load(url); t.flipY = false; t.generateMipmaps = false; t.minFilter = T.LinearFilter; return { value: t }; };
+    this.smoke = new T.Points(s, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { scale: this.scale, light: this.light, sun: this.sun, sheetA: sheet(SMOKE_A), sheetB: sheet(SMOKE_B) },
+      vertexShader: 'attribute vec3 data, kind;uniform float scale;varying vec2 d;varying vec3 k;varying float close;void main(){d=data.yz;k=kind;vec4 p=modelViewMatrix*vec4(position,1.);close=smoothstep(.6,2.6,-p.z);gl_Position=projectionMatrix*p;vec4 n=projectionMatrix*vec4(p.xy,min(p.z+data.x*.35,p.z*.4),1.);gl_Position.z=n.z/n.w*gl_Position.w;gl_PointSize=min(1000.,data.x*scale/max(.5,-p.z));}',
+      fragmentShader: `varying vec2 d;varying vec3 k;varying float close;uniform float light;uniform vec3 sun;uniform sampler2D sheetA,sheetB;
+        vec2 cell(vec2 q,float n){n=min(n,63.);return (vec2(mod(n,8.),floor(n/8.))+clamp(q,.004,.996))/8.;}
+        void main(){if(d.x<=0.)discard;float a=k.x*6.2831,s=sin(a),o=cos(a),way=k.y>.5?-1.:1.;mat2 turn=mat2(o,s,-s,o);vec2 c=turn*(gl_PointCoord-.5)*vec2(1.);c.x*=way;if(max(abs(c.x),abs(c.y))>.498)discard;c+=.5;
+          float n=clamp(k.z,0.,1.)*62.9,f=fract(n);n=floor(n);vec2 p=cell(c,n),q=cell(c,n+1.);vec3 A=mix(texture2D(sheetA,p).rgb,texture2D(sheetA,q).rgb,f),B=mix(texture2D(sheetB,p).rgb,texture2D(sheetB,q).rgb,f);
+          float thick=max(0.,B.b-.03)/.97;if(thick<.004)discard;
+          vec2 l=turn*vec2(sun.x,-sun.y);l.x*=way;l.y=-l.y;vec2 h=turn*vec2(0.,-1.);h.x*=way;h.y=-h.y; // the light and the sky, seen the way this picture is turned
+          float direct=A.r*max(l.x,0.)+A.g*max(-l.x,0.)+A.b*max(l.y,0.)+B.r*max(-l.y,0.)+B.g*max(sun.z,0.)+(1.-thick*.75)*max(-sun.z,0.);
+          float sky=A.r*max(h.x,0.)+A.g*max(-h.x,0.)+A.b*max(h.y,0.)+B.r*max(-h.y,0.);
+          direct=smoothstep(.12,.95,direct);sky=smoothstep(.1,.9,sky);vec3 lit=vec3(.97,1.,1.04)*direct*1.15+vec3(.7,.85,1.08)*(.3+.62*sky);lit=mix(lit,lit*vec3(.72,.6,.42),d.y);
+          gl_FragColor=vec4(lit*light*1.18,min(.92,thick*d.x)*close);
           #include <colorspace_fragment>
         }` }));
     this.flames = new Flames(scene);
@@ -44,7 +52,7 @@ export class Effects {
   // `spray` is water thrown up by the tyres: a thin mist that stays low and is gone sooner than smoke.
   puff(at, vel, amount, dirt, spray = false, hot = 0) {
     const i = this.next; this.next = (i + 1) % this.puffs; const p = this.p[i], back = Math.random() * .016; // spread along the way travelled, so they join into a trail
-    p.life = 1; p.spray = spray; p.amount = amount; p.tint = dirt; p.hot = hot; p.long = spray ? .9 : 1.1 + hot * .9 + Math.random() * .5; p.v.copy(vel).multiplyScalar(.16).add(_a.set((Math.random() - .5) * 1.3, (.25 + Math.random() * .55 + hot * .35) * (spray ? .8 : 1), (Math.random() - .5) * 1.3));
+    p.life = 1; p.spray = spray; p.amount = amount; p.tint = dirt; p.hot = hot; p.long = spray ? .9 : 1.5 + hot * 1.5 + Math.random() * .8; p.big = .8 + Math.random() * .5; p.v.copy(vel).multiplyScalar(.16).add(_a.set((Math.random() - .5) * 1.3, (.25 + Math.random() * .55 + hot * .35) * (spray ? .8 : 1), (Math.random() - .5) * 1.3));
     this.sp.set([at.x - vel.x * back, at.y + .12, at.z - vel.z * back], i * 3); this.sk.set([Math.random(), Math.random(), 0], i * 3);
   }
 
@@ -57,7 +65,7 @@ export class Effects {
       const slides = on && !dirt ? w.slide : 0, was = this.heat.get(w) ?? 0, hot = Math.min(1, Math.max(0, was + dt * (slides > .3 ? slides * .55 : -.4))); this.heat.set(w, hot);
       if (!on) { last[i] = null; return; }
       const strength = (dirt ? .25 : Math.min(.75, w.slide * .8)) * (1 - wet * .8);
-      const thick = w.slide * (.25 + .75 * hot); if (Math.random() < dt * (dirt ? 25 : 12 + 30 * thick)) this.puff(w.contact, car.vel, dirt ? .2 : (.05 + .17 * thick) * Math.min(1, w.slide * 1.6) * (1 - wet * .65), dirt ? 1 : 0, false, dirt ? .3 : hot);
+      const thick = w.slide * (.25 + .75 * hot); if (Math.random() < dt * (dirt ? 18 : 10 + 24 * thick)) this.puff(w.contact, car.vel, dirt ? .3 : (.1 + .5 * thick) * Math.min(1, w.slide * 1.6) * (1 - wet * .65), dirt ? 1 : 0, false, dirt ? .3 : hot);
       const L = last[i];
       if (L && L.c.distanceToSquared(w.contact) < .09) return;
       _a.copy(car.vel).setY(0); if (_a.lengthSq() < .5) _a.copy(car.fwd); _a.cross(w.normal).normalize().multiplyScalar(.12);
@@ -81,8 +89,8 @@ export class Effects {
       if (p.life <= 0) { this.sd[i * 3 + 1] = 0; return; }
       p.life -= dt / p.long; const age = 1 - p.life;
       this.sp[i * 3] += p.v.x * dt; this.sp[i * 3 + 1] += p.v.y * dt; this.sp[i * 3 + 2] += p.v.z * dt; p.v.multiplyScalar(1 - dt * 1.2);
-      this.sk[i * 3] += dt * (this.sk[i * 3 + 1] - .5) * .09; this.sk[i * 3 + 2] = p.spray ? .3 : age;
-      this.sd.set([p.spray ? .5 + age * 2.3 : .55 + Math.sqrt(age) * (1.3 + 1.7 * p.hot), Math.min(1, age * 14) * Math.max(0, p.life) ** 1.3 * p.amount * (p.spray ? 1.3 : 1), p.tint], i * 3);
+      this.sk[i * 3] += dt * (this.sk[i * 3 + 1] - .5) * .09; this.sk[i * 3 + 2] = p.spray ? .55 + age * .4 : age ** .7;
+      this.sd.set([p.spray ? .7 + age * 2.8 : (.75 + Math.sqrt(age) * (1.7 + 2.1 * p.hot)) * p.big, Math.min(1, age * 16) * Math.max(0, p.life) ** 1.4 * p.amount * (p.spray ? 1.6 : 1), p.tint], i * 3);
     });
     this.smoke.geometry.attributes.position.needsUpdate = true; this.smoke.geometry.attributes.data.needsUpdate = this.smoke.geometry.attributes.kind.needsUpdate = true;
 
@@ -103,8 +111,3 @@ export class Effects {
   }
 }
 const _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3(), _q = new T.Quaternion(), _s = {};
-// A cloudy picture that repeats without a seam: layers of soft noise, each finer than the last.
-function cloud(n = 128) {
-  const d = new Float32Array(n * n); let part = .5; for (let g = 4; g <= 64; g *= 2, part *= .55) { const v = Float32Array.from({ length: g * g }, Math.random), at = (x, y) => v[(y % g) * g + x % g]; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x * g / n, Y = y * g / n, i = X | 0, j = Y | 0, a = (X - i) ** 2 * (3 - 2 * (X - i)), b = (Y - j) ** 2 * (3 - 2 * (Y - j)); d[y * n + x] += part * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b); } }
-  let lo = 9, hi = 0; for (const v of d) { lo = Math.min(lo, v); hi = Math.max(hi, v); } const t = new T.DataTexture(Uint8Array.from(d, v => (v - lo) / (hi - lo) * 255), n, n, T.RedFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
-}

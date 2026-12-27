@@ -3,10 +3,11 @@
 // These are the standard cars; MODS below change them.
 // curve: [rpm, fraction of peak torque]
 // eye: 25 cm above and 42 cm behind the middle of the steering wheel in every car, so the same field of view looks the same in each.
+// `nose` is how far the lowest part of the front hangs above the road.
 export const CARS = [
   {
     id: 'm4', name: '2026 BMW M4 Competition', note: 'Twin-turbo six, rear-wheel drive',
-    mass: 1730, wheelbase: 2.857, track: 1.61, frontWeight: 0.52, cgHeight: 0.5,
+    mass: 1730, nose: .11, wheelbase: 2.857, track: 1.61, frontWeight: 0.52, cgHeight: 0.5,
     length: 4.8, width: 1.89, height: 1.39, wheelRadius: 0.345,
     torque: 650, curve: [[800, .45], [2200, .88], [2750, 1], [5500, 1], [6250, .88], [7300, .7]],
     idle: 905, redline: 7200, gears: [5, 3.2, 2.143, 1.72, 1.313, 1, .823, .64], reverse: 3.5, final: 3.154,
@@ -20,7 +21,7 @@ export const CARS = [
   },
   {
     id: 'svj', name: '2021 Lamborghini Aventador SVJ Roadster', note: 'V12, all-wheel drive',
-    mass: 1690, wheelbase: 2.7, track: 1.7, frontWeight: 0.43, cgHeight: 0.42,
+    mass: 1690, nose: .05, wheelbase: 2.7, track: 1.7, frontWeight: 0.43, cgHeight: 0.42,
     length: 4.94, width: 2.09, height: 1.14, wheelRadius: 0.35,
     torque: 730, curve: [[1000, .55], [3000, .78], [5000, .93], [6750, 1], [8500, .871], [8800, .8]],
     idle: 805, redline: 8700, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967, .844], reverse: 3, final: 3.54,
@@ -32,7 +33,7 @@ export const CARS = [
   },
   {
     id: 'trackhawk', name: '2018 Jeep Trackhawk', note: 'Supercharged V8, all-wheel drive',
-    mass: 2430, wheelbase: 2.915, track: 1.63, frontWeight: 0.55, cgHeight: 0.66,
+    mass: 2430, nose: .125, wheelbase: 2.915, track: 1.63, frontWeight: 0.55, cgHeight: 0.66,
     length: 4.81, width: 1.95, height: 1.73, wheelRadius: 0.385,
     torque: 875, curve: [[700, .55], [2000, .85], [3500, .96], [4800, 1], [6000, .959], [6300, .85]],
     idle: 700, redline: 6200, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], reverse: 3.3, final: 3.7,
@@ -44,7 +45,7 @@ export const CARS = [
   },
   {
     id: 'mclaren', name: '2021 McLaren 765LT', note: 'Twin-turbo V8, rear-wheel drive',
-    mass: 1415, wheelbase: 2.67, track: 1.64, frontWeight: 0.42, cgHeight: 0.42,
+    mass: 1415, nose: .108, wheelbase: 2.67, track: 1.64, frontWeight: 0.42, cgHeight: 0.42,
     length: 4.6, width: 1.93, height: 1.19, wheelRadius: 0.348,
     torque: 800, curve: [[1000, .4], [2500, .72], [4000, .93], [5500, 1], [6500, .97], [7500, .895], [8300, .78]],
     idle: 950, redline: 8250, gears: [3.98, 2.61, 1.91, 1.48, 1.16, .91, .69], reverse: 3.2, final: 3.9,
@@ -56,7 +57,7 @@ export const CARS = [
   },
   {
     id: 'gt2rs', name: '2018 Porsche 911 GT2 RS', note: 'Twin-turbo flat six, rear-wheel drive',
-    mass: 1545, wheelbase: 2.453, track: 1.57, frontWeight: 0.39, cgHeight: 0.44,
+    mass: 1545, nose: .085, wheelbase: 2.453, track: 1.57, frontWeight: 0.39, cgHeight: 0.44,
     length: 4.55, width: 1.88, height: 1.3, wheelRadius: 0.363,
     torque: 750, curve: [[850, .4], [1800, .75], [2500, 1], [4500, 1], [5500, .97], [6500, .97], [7000, .93], [7300, .85]],
     idle: 855, redline: 7200, gears: [3.91, 2.29, 1.58, 1.18, .94, .79, .62], reverse: 3.55, final: 3.96,
@@ -68,7 +69,7 @@ export const CARS = [
   },
   {
     id: 'nismo', name: '1997 Nissan Nismo 400R', note: 'Twin-turbo straight six, all-wheel drive, right-hand drive',
-    mass: 1550, wheelbase: 2.72, track: 1.5, frontWeight: 0.55, cgHeight: 0.46,
+    mass: 1550, nose: .106, wheelbase: 2.72, track: 1.5, frontWeight: 0.55, cgHeight: 0.46,
     length: 4.69, width: 1.84, height: 1.33, wheelRadius: 0.304,
     torque: 480, curve: [[1000, .4], [2000, .56], [3000, .8], [4000, .98], [4400, 1], [6000, .97], [6800, .87], [7600, .76], [8300, .62]],
     idle: 1500, redline: 8200, gears: [3.214, 1.925, 1.302, 1, .752], reverse: 3.369, final: 4.111,
@@ -80,7 +81,7 @@ export const CARS = [
   },
   {
     id: 'rx7', name: '1997 Mazda RX-7 VeilSide Fortune', note: 'Turbo twin-rotor, rear-wheel drive, right-hand drive',
-    mass: 1290, wheelbase: 2.425, track: 1.6, frontWeight: 0.5, cgHeight: 0.43,
+    mass: 1290, nose: .066, wheelbase: 2.425, track: 1.6, frontWeight: 0.5, cgHeight: 0.43,
     length: 4.4, width: 1.96, height: 1.15, wheelRadius: 0.315,
     torque: 400, curve: [[1000, .34], [2500, .5], [3500, .72], [4500, .9], [5500, 1], [6500, 1], [7500, .96], [8500, .87], [9300, .75]],
     idle: 1700, redline: 9000, gears: [3.483, 2.015, 1.391, 1, .719], reverse: 3.288, final: 4.1,
@@ -89,6 +90,18 @@ export const CARS = [
     eye: [.362, .898, .352], hood: [0, .92, -.6], tuning: [1, 1.35, 1.85, 2.5],
     paints: [0xe75900, 0x15161a, 0xe8e8e4, 0xb80f16, 0x24306e, 0xf0c000],
     sound: { bright: 1.1, whistle: .5, gain: .9 }, livery: true, // known for its first colour, so it starts in that one
+  },
+  {
+    id: 'nascar', name: '2018 NASCAR Camaro ZL1', note: '750 hp pushrod V8, rear-wheel drive, six-speed',
+    mass: 1510, nose: .107, wheelbase: 2.794, track: 1.6, frontWeight: 0.5, cgHeight: 0.42,
+    length: 5.01, width: 1.95, height: 1.39, wheelRadius: 0.352,
+    torque: 800, curve: [[900, .4], [2000, .62], [3500, .84], [5000, .98], [5800, 1], [6600, .98], [7000, .94], [7300, .82]],
+    idle: 900, redline: 7000, gears: [2.67, 2.05, 1.53, 1.195, .95, .8], reverse: 2.9, final: 3.6,
+    shiftTime: .1, frontDrive: 0, diffLock: 620, dragArea: 1.0, downforce: 2.6,
+    grip: 1.38, rearGrip: 1.13, ride: 2.05, brake: 1.36, steerLock: .6,
+    eye: [-.42, 1.035, .27], hood: [0, 1.12, -.75], tuning: [1, 1.25, 1.6, 2.05],
+    paints: [0xf4f5f7, 0x15161a, 0xb80f16, 0x0b4fb3, 0xf0c000, 0xe75900],
+    sound: { bright: 1.1, whistle: 0, gain: .95 }, livery: true, wrap: true, netted: true, // its first colour is the race livery; and there is a net where the driver's window would be
   },
 ];
 
@@ -112,7 +125,7 @@ export const FINISHES = ['Gloss', 'Metallic', 'Pearlescent', 'Satin', 'Matte', '
 export const LOOK = { paint: null, second: null, rim: null, caliper: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false };
 export const FACTORY = {
   m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, part: 'grille and lower trim' },
-  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, part: 'hood, roof, door panels and wing' },
+  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, part: 'hood, roof, door panels and wing' }, nascar: { second: 0x1c1c1d, rim: 0x232325, caliper: 0x3f3f41, part: 'spoiler and side skirts' },
 };
 // Only what a look may hold, whoever it came from: old settings or a friend's computer.
 export function cleanLook(l) {
@@ -128,6 +141,7 @@ export const DEFAULT_MODS = {
   gt2rs: { ...STOCK },
   nismo: { ...STOCK },
   rx7: { ...STOCK },
+  nascar: { ...STOCK },
 };
 
 // Returns the car's handling data with its chosen parts fitted.

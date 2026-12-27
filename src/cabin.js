@@ -69,14 +69,14 @@ export class Cabin {
     const side = this.sideSkin = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }); side.uniforms = { ...mat.uniforms, ...model.pane };
     this.skins = [...this.parts.glass, ...(this.parts.pane ? [this.parts.pane] : [])].map(g => { const x = new T.Mesh(g.geometry, g === this.parts.pane ? side : mat); x.renderOrder = 3; x.visible = false; g.parent.add(x); return x; });
     // Mirrors.
-    this.mirrors = this.parts.mirrors.map((mesh, i) => {
+    this.mirrors = this.parts.mirrors.map((mesh, i) => { if (!mesh) return null;
       const pts = mesh.geometry.attributes.position, c = mesh.geometry.boundingBox.getCenter(new T.Vector3()), box = mesh.geometry.boundingBox, wide = (box.max.x - box.min.x) / (box.max.y - box.min.y), rt = new T.WebGLRenderTarget(Math.round(i === 1 ? 256 * Math.min(4, wide) : 512), i === 1 ? 256 : Math.round(512 / wide), { type: T.HalfFloatType, samples: 4 }), see = new T.Matrix4();
       const m = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { ...this.wet, map: u(rt.texture), see: u(see), mid: u(c), tint: u(1), rain: u(i === 1 ? 0 : 1), day: G.gDay }, vertexShader: 'uniform mat4 see; varying vec4 to; varying vec3 at; void main() { at = position; to = see * vec4(position, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
         fragmentShader: `varying vec4 to; varying vec3 at; uniform sampler2D map; uniform vec3 mid, day; uniform float tint, rain;${DROPS}
           void main() { vec2 q = to.xy / to.w * .5 + .5; vec3 c = texture2D(map, q).rgb; if (rain * water > .02) { vec2 p = at.xy; vec3 a = beads(p, .015, 6., water * .4, -1e6, 1.), b = beads(p + .37, .008, 4., water * .6, -1e6, 2.); a = mix(b, a, a.z); c = mix(c, mix(texture2D(map, clamp(q - a.xy * vec2(-.2, .3), .01, .99)).rgb * mix(1., .55, smoothstep(.5, 1., length(a.xy))), day * .6, snow * .8), a.z * .95); }
             gl_FragColor = vec4(c * tint * vec3(.94, .98, 1.), 1.); }` });
       return { mesh, c, pts, rt, m, see, plain: mesh.material, i, cam: new T.Matrix4(), proj: new T.Matrix4(), fov: 20, fresh: false };
-    }); this.eye.set(1e9, 0, 0); this.shown = false;
+    }).filter(Boolean); this.eye.set(1e9, 0, 0); this.shown = false;
   }
   angles = [u(0), u(0)];
 

@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7 <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -56,6 +56,15 @@ CARS = {
         refs=dict(on=[5400, 5900, 6500, 7100, 7700, 8300, 8800, 9300], off=[2000, 2400, 2900, 3500, 4200, 4900, 5500, 6100, 6700, 7300]),
         low=[2000, 2400, 2900, 3500, 4200, 4900], blips=[(5.05, 5.45)],
         pops=[(20.1, 21.95, [7110, 6580]), (22.65, 24.85, [7620, 6800]), (26.62, 29.3, [7230, 6700, 6150]), (30.7, 33.5, [7300, 6300, 5300]), (34.5, 36.7, [7000, 5600, 4080])], cracks=None),
+    # A V8 with a crossed crank, so its lines are half a turn's tone apart. First gear runs through 1500 to 5000 in a second and a half: too quick to make loops of.
+    'nascar': dict(even=1.1, fire=4, idle=899,
+        on=[('run', 5.0, 7.85, [1700, 2650, 3700, 4750, 5850, 6850]), ('run', 8.45, 9.6, [5520, 5930, 6480, 6930]), ('run', 10.1, 12.6, [5170, 5630, 6060, 6520, 6920]), ('run', 13.3, 17.3, [5450, 5850, 6265, 6600, 6935]), ('run', 18.3, 28.7, [5520, 6070, 6430, 6720, 6920]),
+            ('pull', 5.15, 6.0, [5130, 5750, 6300, 6850]), ('pull', 6.6, 7.8, [5500, 5990, 6540, 6900]), ('pull', 8.6, 10.6, [5370, 5797, 6200, 6580, 6900]), ('pull', 11.5, 15.35, [5450, 5900, 6250, 6610, 6910]), ('pull', 16.4, 22.4, [5500, 5860, 6150, 6375, 6550]), ('pull', 22.9, 26.6, [6615, 6740, 6840, 6920]), ('pull', 27.6, 37.4, [5810, 5950, 6060, 6150, 6220])],
+        off=[('run', 29.0, 29.45, [5825, 5835]), ('run', 30.7, 31.5, [4920, 4720]), ('run', 32.25, 33.85, [5040, 4615]), ('run', 34.5, 36.25, [4870, 4329]), ('run', 37.05, 38.65, [4920, 4210]), ('run', 39.6, 40.75, [4370, 3748]), ('run', 41.1, 41.95, [3240, 2925]), ('run', 42.35, 45.2, [2100, 1760, 1300, 1070, 955, 905])],
+        still=[('pull', .2, 2.0, [899, 899]), ('run', .1, 2.1, [899, 899])],
+        refs=dict(on=[5300, 5700, 6100, 6500, 6880], off=[1100, 1500, 2050, 3050, 3800, 4250, 4650, 4950, 5800]),
+        low=[1100, 1500, 2050, 3050, 3800, 4250, 4650], launch=True, blips=[(5.0, 5.3)],
+        pops=[(29.0, 29.5, [5825, 5800]), (30.6, 31.6, [5000, 4690]), (32.2, 33.9, [5070, 4600]), (34.4, 36.3, [4880, 4320]), (36.95, 38.7, [4950, 4200]), (39.45, 40.8, [4480, 3730])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):
@@ -76,7 +85,7 @@ def speed(x, lo, hi=None, line=FIRE):
     guide, lo, hi = (lo, min(lo) * .92, max(lo) * 1.08) if hi is None else (None, lo, hi)
     N = 4096; F = 32768; n = len(x) // HOP; pad = np.pad(x, (N // 2, N)); R = np.exp(np.arange(np.log(lo), np.log(hi), .0022)); J = len(R); j = np.arange(J); k = np.ones(301) / 301
     L = np.log(np.array([np.abs(np.fft.rfft(pad[i * HOP:i * HOP + N] * np.hanning(N), F)[:5200]) ** 2 for i in range(n)]) + 1e-10); L = np.clip(L - np.array([np.convolve(np.pad(s, 150, mode='edge'), k, 'valid') for s in L]), -2, 5)
-    at = lambda o: L[:, np.minimum(np.round(R * o / 60 * F / SR).astype(int), 5199)]; u = FIRE / 6; sc = (3 * at(6 * u) + 2 * at(12 * u) + 1.2 * at(3 * u) + at(18 * u) + .8 * at(24 * u) + .7 * at(9 * u)) / 8.7 - .1 * sum(at(o * u) for o in ({6: (4, 5, 7, 8, 10), 3: (5, 7, 10, 11, 13), 2: (4.5, 7.5, 10.5, 13.5, 16.5)}[FIRE]))
+    at = lambda o: L[:, np.minimum(np.round(R * o / 60 * F / SR).astype(int), 5199)]; u = FIRE / 6; sc = (3 * at(6 * u) + 2 * at(12 * u) + 1.2 * at(3 * u) + at(18 * u) + .8 * at(24 * u) + .7 * at(9 * u)) / 8.7 - .1 * sum(at(o * u) for o in ({6: (4, 5, 7, 8, 10), 3: (5, 7, 10, 11, 13), 2: (4.5, 7.5, 10.5, 13.5, 16.5), 4: (3.25, 4.75, 6.75, 8.75, 10.25)}[FIRE]))
     if line != FIRE: sc = sc + .6 * at(line)
     if guide: sc = sc - np.maximum(0, abs(np.log(R[None] / np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(guide)), guide)[:, None])) - .04) * 60
     D = sc[0].copy(); B = []; S = 14; q = np.arange(-S, S + 1)
@@ -128,19 +137,19 @@ def join(parts, F, total):
         p += len(z) - F
     a, b = y[total:total + F], y[:F].copy(); k = np.linspace(0, 1, F); q = max(0, float((a * b).sum() / np.sqrt((a ** 2).sum() * (b ** 2).sum()))); y[:F] = (a * (1 - k) + b * k) / np.sqrt(k ** 2 + (1 - k) ** 2 + 2 * k * (1 - k) * q); return y[:total]
 
-def loop(group, ref, tol=.035, want=2.2, over=2):
+def loop(group, ref, tol=.035, want=2.2, over=2, play=None):
     """A loop at `ref`: one long piece of the recording where there is one, otherwise the longest pieces there are, in turn."""
     runs = []
     while not runs or sum(n for *_, n in runs) < 14 and tol < .12:
         tol *= 1.25; runs = []
         for s in group:
             c, r = s.turns(); ok = np.abs(np.log(r / ref)) < tol; e = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0])); runs += [(s, c[a], b - a) for a, b in zip(e[::2], e[1::2]) if b - a >= 5]
-    runs.sort(key=lambda r: -r[2]); need = int(np.ceil(want * ref / 120)); L = RATE * 120 / ref; F = int(over * L)
-    if runs[0][2] >= .6 * need: s, c, n = runs[0]; n = min(n, need + over); m = (runs[0][2] - n) // 2; parts = [s.take(c + m, n, ref)]; total = n - over
+    runs.sort(key=lambda r: -r[2]); need = int(np.ceil(want * ref / 120)); play = play or ref; L = RATE * 120 / play; F = int(over * L)
+    if runs[0][2] >= .6 * need: s, c, n = runs[0]; n = min(n, need + over); m = (runs[0][2] - n) // 2; parts = [s.take(c + m, n, play)]; total = n - over
     else:
         parts, total, i = [], 0, 0; runs = [r for r in runs if r[2] >= max(5, .3 * runs[0][2])]
         while total < .85 * need:  # never the same cut twice running, so nothing is heard to repeat
-            s, c, n = runs[i % len(runs)]; m = n if i < len(runs) else max(5, int(n * rng.uniform(.6, 1))); parts.append(s.take(c + int(rng.integers(0, n - m + 1)), m, ref)); total += m - over; i += 1
+            s, c, n = runs[i % len(runs)]; m = n if i < len(runs) else max(5, int(n * rng.uniform(.6, 1))); parts.append(s.take(c + int(rng.integers(0, n - m + 1)), m, play)); total += m - over; i += 1
     y = join(parts, F, round(total * L)); e = np.sqrt(np.convolve(np.r_[y, y, y] ** 2, np.ones(int(3 * L)) / int(3 * L), 'same')[len(y):2 * len(y)]); y = y * (e.mean() / e) ** .8  # evens out slow swells, which would be heard going round
     return y, len(parts), total, tol
 def settle(y, cycles, phase, calm):
@@ -199,7 +208,11 @@ if __name__ == '__main__':
     unit = lambda y: y / np.sqrt((y ** 2).mean()); blips = [X['run'][int(a * SR):int(b * SR)] for a, b in C['blips']]
     tone = lambda y, sr: third(unit(y), sr) / np.sqrt(len(y)); real = C['refs']['on']; dip = np.exp(np.mean([np.log(tone(b, SR)) for b in blips], 0))
     for ref in C['low']:
-        y = done['off', ref]; hi = min(r for r in real if r > ref); lo = max((r for r in real if r < ref), default=min(C['low'])); k = np.log(ref / lo) / np.log(hi / lo); B = (tone(done['on', lo], RATE) if lo in real else dip) ** (1 - k) * tone(done['on', hi], RATE) ** k; g = np.clip(B / tone(y, RATE), .5, 5.5); h = firwin2(1025, f, g, fs=RATE)
+        if 'launch' in C:  # the lowest pulling turns there are, slowed down, with the tone of the moment first gear passed this speed
+            q = on[0]; t = np.interp(ref, np.maximum.accumulate(q.rpm), np.arange(len(q.rpm))); t = int(np.clip(t, .13 * SR, len(q.x) - .13 * SR)); B = tone(q.x[t - int(.13 * SR):t + int(.13 * SR)], SR)
+            y, _, n, _ = loop(on, real[0], want=3 * ref / real[0], play=ref); k = np.clip(np.log(ref / C['idle']) / np.log(2300 / C['idle']), 0, 1); y = settle(y, int(n), own + np.angle(np.exp(1j * (phase - own))) * k, .6)
+        else: y = done['off', ref]; hi = min(r for r in real if r > ref); lo = max((r for r in real if r < ref), default=min(C['low'])); k = np.log(ref / lo) / np.log(hi / lo); B = (tone(done['on', lo], RATE) if lo in real else dip) ** (1 - k) * tone(done['on', hi], RATE) ** k
+        g = np.clip(B / tone(y, RATE), .5, 5.5) if 'launch' not in C else np.clip(B / tone(y, RATE), .3, 3); h = firwin2(1025, f, g, fs=RATE)
         save(out / f'engines/{car}/on-{ref}.wav', np.fft.irfft(np.fft.rfft(y) * np.fft.rfft(np.roll(np.pad(h, (0, len(y) - 1025)), -512)), len(y)), .15); print('on', ref, 'tone', [round(float(20 * np.log10(v))) for v in g[[2, 5, 12, 25, 50, 100]]])
     got.sort(key=lambda g: g[0]); got = got[4 if len(got) > 15 else 0:]; print('pops', len(got), 'loudness dB', [round(20 * np.log10(g[0])) for g in got])  # the faintest are lost in the noise
     for f in (out / 'pops').glob(f'{car}-*.wav'): f.unlink()
