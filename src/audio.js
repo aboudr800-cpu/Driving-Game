@@ -52,6 +52,8 @@ export class Sound {
     // Loud peaks are rounded off at the very end instead of clipping.
     const soft = c.createWaveShaper(), half = c.createGain(); half.gain.value = 1 / 3; soft.oversample = '2x'; soft.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 3, a = Math.abs(x); return a < .7 ? x : Math.sign(x) * (.7 + .29 * Math.tanh((a - .7) / .29)); });
     this.post = c.createGain(); comp.connect(this.post).connect(this.master).connect(half).connect(soft).connect(c.destination);
+    // Music goes past the main volume, which has its own slider, and through a limiter, so it can be loud without breaking up.
+    const cap = c.createDynamicsCompressor(), even = c.createGain(); cap.threshold.value = -7; cap.knee.value = 3; cap.ratio.value = 20; cap.attack.value = .002; cap.release.value = .12; even.gain.value = .66; this.tunes = c.createGain(); this.tunes.connect(cap).connect(even).connect(half);
     // In a tunnel the walls hand the sound back: fuller, louder, with more boom.
     const room = this.room = c.createBiquadFilter(); room.type = 'peaking'; room.frequency.value = 170; room.Q.value = .6; room.gain.value = 0; this.lift = c.createGain(); this.dip = c.createGain(); room.connect(this.lift).connect(this.dip).connect(comp); this.cabin.connect(room);
     this.outer = c.createGain(); this.outer.connect(this.cabin); // everything out on the road, which a shut window keeps out

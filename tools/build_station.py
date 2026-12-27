@@ -13,7 +13,7 @@ ph, out = sys.argv[-2:]; exec(src[a:b]); exec(src[c:d]); rnd = np.random.default
 def photo(name, folder, size, tint=(1, 1, 1), grey=0, bump=True, **k):
     x = np.asarray(Image.open(f'{ph}/tex/{folder}_Diffuse.jpg').convert('RGB').resize((size, size), Image.LANCZOS), np.float32); x = x * (1 - grey) + x.mean(2, keepdims=True) * grey; x = np.clip(x * np.array(tint), 0, 255).astype(np.uint8)
     m = dict(map=picture(name, Image.fromarray(x), size, 82)); m |= dict(bump=picture(name + '_n', Image.open(f'{ph}/tex/{folder}_nor_gl.jpg').convert('RGB'), size, 82)) if bump else {}; material(name, **(m | k))
-photo('stone', 'stacked_stone_wall', 1024, (2.0, 2.05, 2.1), .5, rough=.95); photo('plaster', 'white_stucco_02', 1024, (1.3, 1.2, 1.06), rough=.95); photo('tiles', 'floor_tiles_06', 1024, (1.15, 1.13, 1.08), .7, bump=False, rough=.28, glow=[.62, .6, .56]); photo('sheet', 'box_profile_metal_sheet', 512, (3.6, 3.6, 3.6), 1, rough=.5, metal=.1); photo('slab', 'concrete_floor_worn_001', 1024, (1.55, 1.5, 1.42), rough=.95)
+photo('stone', 'stacked_stone_wall', 1024, (2.0, 2.05, 2.1), .5, rough=.95); photo('plaster', 'white_stucco_02', 1024, (.62, .63, .72), rough=.95); photo('tiles', 'floor_tiles_06', 1024, (1.15, 1.13, 1.08), .7, bump=False, rough=.28, glow=[.62, .6, .56]); photo('sheet', 'box_profile_metal_sheet', 512, (3.6, 3.6, 3.6), 1, rough=.5, metal=.1); photo('slab', 'concrete_floor_worn_001', 1024, (1.55, 1.5, 1.42), rough=.95)
 F = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 def font(s, f=F):
     try: return ImageFont.truetype(f, int(s))
@@ -59,6 +59,9 @@ x, y, w, h = region('atm', 1130, 1400, 300, 130); d.rectangle((x, y, x + w, y + 
 material('print', map=picture('print', I, Q, 88), rough=.4); material('lit', map=names['print'], rough=.4, glow=[.9, .88, .84])
 
 for n, k in dict(alu=dict(color=[.46, .47, .48], metal=.85, rough=.32), white=dict(color=[.72, .72, .70], rough=.32), red=dict(color=[.42, .02, .016], rough=.28), black=dict(color=[.018, .018, .02], rough=.5), rubber=dict(color=[.012, .012, .012], rough=.75), glow=dict(color=[1, .98, .93], glow=[3, 2.9, 2.6], rough=1), pane=dict(color=[.05, .065, .06], rough=.03, clear=.16), inwall=dict(color=[.5, .48, .44], glow=[.24, .22, .19], rough=.9), inwhite=dict(color=[.6, .6, .58], glow=[.3, .29, .27], rough=.6), indark=dict(color=[.05, .05, .055], glow=[.02, .02, .022], rough=.5), yellow=dict(color=[.72, .43, .02], rough=.4), green=dict(color=[.02, .2, .07], rough=.4), blue=dict(color=[.02, .1, .36], rough=.4)).items(): material(n, **k)
+
+# Dark panels and neon. Tubes are near white in the middle to the eye; the colour is what they give off.
+for n, k in dict(dark=dict(color=[.035, .038, .05], metal=.35, rough=.3), ceil=dict(color=[.07, .1, .2], metal=.2, rough=.28), pink=dict(color=[.3, .02, .14], glow=[5, .3, 2.5], rough=.4), cyan=dict(color=[.01, .2, .3], glow=[.15, 2.9, 4.4], rough=.4), blue=dict(color=[.02, .05, .3], glow=[.3, .9, 5], rough=.4), cool=dict(color=[.7, .8, .9], glow=[3.2, 3.6, 4.6], rough=.6)).items(): material(n, **k)
 
 # --- Building blocks with pictures of their own ---
 own = []  # (material, positions, normals, uvs)
@@ -120,22 +123,29 @@ def bin_(x, y, z, k=1):  # a litter bin of stone chips in a frame, with a domed 
 
 # --- The canopy ---
 for x in (-5.4, 5.4):
-    for y in (-8.2, 0, 8.2): box('stone', x, y, .55, .74, .74, 1.1, .02); box('slab', x, y, 1.14, .84, .84, .08, .015); box('white', x, y, 3.2, .4, .4, 4.2, .03); box('alu', x, y, 5.1, .52, .52, .1, .01); [box('alu', x + s * .205, y, 3.2, .012, .1, 4.0, 0) for s in (-1, 1)]
-box('sheet', 0, 0, 5.27, 15.3, 25.1, .06, 0); box('black', 0, 0, 5.98, 15.2, 25, .06, 0)
-for s in (-1, 1):  # the edge: panels with open joints, a red stripe and a line of light under it
-    for k in range(10): y = -12.8 + (k + .5) * 2.56; box('white', s * 7.78, y, 5.68, .1, 2.545, .94, .012); box('red', s * 7.845, y, 5.36, .03, 2.545, .22, .006)
-    for k in range(6): x = -7.8 + (k + .5) * 2.6; box('white', x, s * 12.78, 5.68, 2.585, .1, .94, .012); box('red', x, s * 12.845, 5.36, 2.585, .03, .22, .006)
-    box('glow', s * 7.8, 0, 5.2, .05, 25.4, .03, 0); box('glow', 0, s * 12.8, 5.2, 15.4, .05, .03, 0); box('alu', s * 7.8, 0, 6.17, .22, 25.8, .05, .01); box('alu', 0, s * 12.8, 6.17, 15.8, .22, .05, .01)
-for x in (-6, -2, 2, 6):
-    for y in np.linspace(-10.4, 10.4, 6): box('alu', x, y, 5.21, .74, .74, .07, .015); box('glow', x, y, 5.17, .56, .56, .02, 0); [box('black', x + dx, y, 5.158, .006, .56, .006, 0) for dx in (-.14, 0, .14)]
+    for y in (-8.2, 0, 8.2): box('dark', x, y, .5, .78, .78, 1.0, .03); box('slab', x, y, 1.03, .84, .84, .06, .015); box('dark', x, y, 3.15, .46, .46, 4.2, .04); box('alu', x, y, 5.1, .56, .56, .1, .01); [box('pink', x + s * .24, y, 3.1, .03, .05, 3.7, .01) for s in (-1, 1)]; [box('cyan', x, y + s * .24, 3.1, .05, .03, 3.7, .01) for s in (-1, 1)]
+box('ceil', 0, 0, 5.27, 15.3, 25.1, .06, 0); box('black', 0, 0, 6.5, 15.2, 25, .06, 0)
+for s in (-1, 1):  # the edge: dark panels with open joints, pink neon along the foot and three cyan lines round the top
+    for k in range(10): y = -12.8 + (k + .5) * 2.56; box('dark', s * 7.78, y, 5.92, .1, 2.545, 1.42, .012)
+    for k in range(6): x = -7.8 + (k + .5) * 2.6; box('dark', x, s * 12.78, 5.92, 2.585, .1, 1.42, .012)
+    box('pink', s * 7.85, 0, 5.24, .06, 25.7, .07, .015); box('pink', 0, s * 12.85, 5.24, 15.7, .06, .07, .015)
+    for z in (6.26, 6.4, 6.54): box('cyan', s * 7.85, 0, z, .05, 25.7, .045, .012); box('cyan', 0, s * 12.85, z, 15.7, .05, .045, .012)
+    box('alu', s * 7.8, 0, 6.66, .22, 25.8, .05, .01); box('alu', 0, s * 12.8, 6.66, 15.8, .22, .05, .01)
+for x in (-4, 4): box('alu', x, 0, 5.22, .2, 24, .05, .01); box('blue', x, 0, 5.185, .1, 23.6, .03, .008)
+for i, x in enumerate((-6.6, -5.2, -2.7, -1.35, 0, 1.35, 2.7, 5.2, 6.6)):
+    for y in np.linspace(-11.6, 11.6, 10): y += (i % 2) * 1.1 - .55; tube('alu', [(x, y, 5.215), (x, y, 5.25)], .095, 12); tube('pink' if (i * 3 + int(y + 20)) % 7 == 0 else 'cool', [(x, y, 5.205), (x, y, 5.22)], .062, 10)
+for k in range(4):  # a ribbon of tubes that runs along the roof's end, turns a loop and runs on
+    g = k * .13; a = np.linspace(-math.pi / 2, math.pi * 1.5, 48); R, Z = 2.1 - g, 1.5 - g; loop = [(3.6 + math.cos(t) * R + (t + math.pi / 2) * .12, 12.6 - k * .05 + .3 * math.sin((t + math.pi / 2) / 2), 8.36 + math.sin(t) * Z) for t in a]
+    tube('pink', [(-7.6, 12.6 - k * .05, 6.86 + g), (-3, 12.6 - k * .05, 6.86 + g)] + loop + [(7.6, 12.6 - k * .05, 6.86 + g)], .032, 8)
+for x in (-6, -3, 0, 2.4, 5.6, 7.2): tube('alu', [(x, 12.5, 6.6), (x, 12.5, 7.3)], .02, 6)
 for x, y in ((-5.4, -8.2), (5.4, 8.2)): tube('alu', [(x + .24, y + .1, 1.2), (x + .24, y + .1, 5.2)], .035, 10)
 scan('security_camera_01', 700, (-5.4, -7.8, 4.7), math.pi / 2, 1); scan('security_camera_01', 700, (5.4, 7.8, 4.7), -math.pi / 2, 1); scan('korean_fire_extinguisher_01', 900, (-5.4, .5, .02)); scan('korean_fire_extinguisher_01', 900, (5.4, -.5, .02), math.pi)
 done('canopy', 2.4, 4)
 
 # --- One island: two pumps, bollards, a bin and the squeegee ---
-box('slab', 0, 0, .09, 1.35, 6.2, .18, .06); box('yellow', 0, 0, .1, 1.37, 6.22, .06, .03)
+box('slab', 0, 0, .09, 1.35, 6.2, .18, .06); box('cyan', 0, 0, .1, 1.375, 6.225, .035, .012)
 for y in (-1.55, 1.55):
-    box('black', 0, y, .24, .6, .98, .14, .02); box('white', 0, y, 1.2, .56, 1.0, 1.84, .07); [box('alu', 0, y + s * .505, 1.18, .5, .03, 1.86, .012) for s in (-1, 1)]; box('red', 0, y, 2.22, .62, 1.08, .24, .05); box('white', 0, y, 2.36, .6, 1.06, .06, .02); box('black', 0, y, 2.45, .3, .3, .12, .02)
+    box('black', 0, y, .24, .6, .98, .14, .02); box('dark', 0, y, 1.2, .56, 1.0, 1.84, .07); [box('alu', 0, y + s * .505, 1.18, .5, .03, 1.86, .012) for s in (-1, 1)]; box('dark', 0, y, 2.24, .62, 1.08, .28, .04); [box('pink', e * .312, y, 2.24, .02, .98, .13, .008) for e in (-1, 1)]; [box('pink', 0, y + e * .542, 2.24, .52, .02, .13, .008) for e in (-1, 1)]; box('dark', 0, y, 2.39, .6, 1.06, .06, .02); box('black', 0, y, 2.45, .3, .3, .12, .02)
     for s in (-1, 1):
         card('lit', 'pump', s * .2835, y, 1.2, .8, 1.6, s); card('lit', ('p1', 'p4')[s > 0], s * .285, y - .0, 2.75, .52, .62, s); box('black', s * .27, y, 2.75, .02, .58, .68, .01)
         for e, col in ((-1, 'green'), (1, 'black')):  # nozzles in their holsters at the pump's ends, and hoses that hang from the arm above
@@ -161,10 +171,10 @@ for a, b in bays:
 for k, y in enumerate((-.97, -.32, .32, .97)): quad('pane', (X + (.0 if k % 3 else .05), y + .32, 2.6), (X + (.0 if k % 3 else .05), y - .32, 2.6), (X + (.0 if k % 3 else .05), y - .32, .2), (X + (.0 if k % 3 else .05), y + .32, .2)); [box('alu', X + (.0 if k % 3 else .05), y + e * .315, 1.4, .05, .045, 2.44, .006) for e in (-1, 1)]; [box('alu', X + (.0 if k % 3 else .05), y, z, .05, .6, .06 if z > 1 else .12, .006) for z in (.24, 2.58)]
 box('alu', X, 0, 2.72, .24, 2.72, .2, .01); quad('pane', (X, 1.3, 3.0), (X, -1.3, 3.0), (X, -1.3, 2.82), (X, 1.3, 2.82)); [tube('alu', [(X - .06, y, 1.0), (X - .06, y, 1.45)], .014, 8) for y in (-.09, .09)]; box('black', X - .8, 0, .17, 1.2, 1.9, .02, .005); card('print', 'door', X - .035, .97, 1.5, .28, .26)
 # The canopy over the pavement: the roof's edge with its red stripe, lamps underneath, and the case that carries the name.
-for k in range(9): y = -L_ / 2 - .4 + (k + .5) * (L_ + .8) / 9; box('white', X - 1.15, y, 3.72, .1, (L_ + .8) / 9 - .015, .82, .012); box('red', X - 1.215, y, 3.5, .03, (L_ + .8) / 9 - .015, .2, .006)
-box('sheet', X - .55, 0, 3.33, 1.2, L_ + .8, .05, 0); box('alu', X - .55, 0, 4.15, 1.3, L_ + .9, .06, .01); [box('white', X - .55, s * (L_ / 2 + .36), 3.72, 1.2, .08, .82, .01) for s in (-1, 1)]; box('glow', X - 1.16, 0, 3.29, .04, L_ + .7, .025, 0)
+for k in range(9): y = -L_ / 2 - .4 + (k + .5) * (L_ + .8) / 9; box('dark', X - 1.15, y, 3.72, .1, (L_ + .8) / 9 - .015, .82, .012)
+box('sheet', X - .55, 0, 3.33, 1.2, L_ + .8, .05, 0); box('alu', X - .55, 0, 4.15, 1.3, L_ + .9, .06, .01); [box('dark', X - .55, s * (L_ / 2 + .36), 3.72, 1.2, .08, .82, .01) for s in (-1, 1)]; [box('pink', X - 1.215, 0, z, .045, L_ + .7, .05, .012) for z in (3.4, 3.52)]; box('cyan', X - 1.215, 0, 4.06, .045, L_ + .7, .05, .012); [box(m, X - .55, s * (L_ / 2 + .41), z, 1.25, .035, .05, .01) for s in (-1, 1) for m, z in (('pink', 3.4), ('pink', 3.52), ('cyan', 4.06))]; [box('cyan', X - .09, y, 1.9, .03, .04, 2.6, .01) for y in (-10.98, -7.25, -3.35, 3.35, 7.25, 10.98) if 0]; [box('pink', X - .235, y, 1.6, .03, .05, 2.6, .01) for y in (-10.98, -7.25, -3.35, 3.35, 7.25, 10.98)]
 for y in np.linspace(-9.4, 9.4, 6): tube('alu', [(X - .6, y, 3.27), (X - .6, y, 3.31)], .15, 20); tube('glow', [(X - .6, y, 3.262), (X - .6, y, 3.275)], .115, 20)
-box('red', X - 1.2, 0, 4.55, .34, 7.6, 1.24, .05); [box('alu', X - .8, y, 4.45, .5, .08, .08, .01) for y in (-3, -1, 1, 3)]
+box('dark', X - 1.2, 0, 4.55, .34, 7.6, 1.24, .05); [box('pink', X - 1.375, 0, 4.55 + e * .58, .03, 7.4, .04, .01) for e in (-1, 1)]; [box('pink', X - 1.375, e * 3.7, 4.55, .03, .04, 1.2, .01) for e in (-1, 1)]; [box('alu', X - .8, y, 4.45, .5, .08, .08, .01) for y in (-3, -1, 1, 3)]
 # Inside: floor, back wall, ceiling with lamps, cold cabinets, shelves and the counter.
 B = 2.7; quad('tiles', (B, L_ / 2 - .25, .165), (B, -L_ / 2 + .25, .165), (X + .1, -L_ / 2 + .25, .165), (X + .1, L_ / 2 - .25, .165), (0, 0, 12, 4)); box('inwall', B + .75, 0, 1.75, .1, L_ - .5, 3.3, 0); [box('inwall', -.9, s * (L_ / 2 - .27), 1.75, 7.4, .06, 3.3, 0) for s in (-1, 1)]; box('inwhite', -.9, 0, 3.28, 7.5, L_ - .5, .05, 0)
 for x in (-3.4, -1.2, 1): [(box('glow', x, y, 3.245, .3, 1.5, .02, 0), box('alu', x, y, 3.25, .36, 1.56, .02, 0)) for y in np.linspace(-9, 9, 7)]
@@ -210,7 +220,7 @@ for y in np.linspace(-8.7, 8.7, 7): box('slab', X - 2.75, y, .07, .18, 1.75, .14
 done('shop', 2.4, 2.5)
 
 # --- What carries the prices ---
-box('stone', 0, 0, .7, 3.6, .9, 1.4, .02); box('slab', 0, 0, 1.44, 3.74, 1.04, .1, .015); [box('alu', x, 0, 3.2, .26, .26, 3.6, .02) for x in (-1.25, 1.25)]; box('white', 0, 0, 7.0, 3.34, .42, 5.04, .06); [box('red', 0, s * .2, 9.55, 3.4, .06, .1, .01) for s in (-1, 1)]
+box('stone', 0, 0, .7, 3.6, .9, 1.4, .02); box('slab', 0, 0, 1.44, 3.74, 1.04, .1, .015); [box('alu', x, 0, 3.2, .26, .26, 3.6, .02) for x in (-1.25, 1.25)]; box('dark', 0, 0, 7.0, 3.34, .42, 5.04, .06); [box('pink', e * 1.69, 0, 7.0, .05, .1, 5.1, .015) for e in (-1, 1)]; [box('pink', 0, 0, 7.0 + e * 2.55, 3.4, .1, .05, .015) for e in (-1, 1)]; [box('cyan', e * 1.25 + f * .14, 0, 3.1, .025, .06, 3.0, .01) for e in (-1, 1) for f in (-1, 1)]
 done('totem', 2.4, 2)
 
 # --- Raised letters: names on the canopies and over the shop's door ---
@@ -219,7 +229,7 @@ def letters(group, line, high, mat):
     o.matrix_world = mathutils.Matrix(((0, 0, -1, 0), (-1, 0, 0, 0), (0, 1, 0, -high / 2), (0, 0, 0, 1))); bpy.context.view_layer.update(); P_, N_, _ = soup(o); front = N_[..., 0].mean(1) < -.8
     for k, m in ((front, mat), (~front, 'alu')): add(group, m, P_[k], N_[k], np.zeros((k.sum(), 3, 2)), np.ones((k.sum(), 3)))
     print('@', group, len(P_), 'triangles, wide', np.ptp(P_[..., 1]).round(2)); clear()
-material('letter', color=[.95, .93, .88], glow=[1.5, 1.4, 1.2], rough=.35); material('redletter', color=[.55, .02, .015], glow=[1.1, .05, .03], rough=.35)
+material('letter', color=[.02, .2, .3], glow=[.2, 2.6, 3.8], rough=.35); material('redletter', color=[.3, .02, .14], glow=[4.2, .3, 2.2], rough=.35)
 letters('mart', 'FOOD MART', .74, 'letter'); letters('name0', 'SUMMIT GAS', .5, 'redletter'); letters('name1', 'COASTLINE GAS', .5, 'redletter')
 
 head = dict(images=[], names=names, mats=mats, parts=parts, trees={}); blob = b''.join(data); o = len(blob)

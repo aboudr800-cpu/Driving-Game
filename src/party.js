@@ -157,7 +157,7 @@ export class Party {
   tune(n) { const { set, save, tip } = this.game; set.channel = n; save(); this.options(); tip(`Radio channel ${n}`); }
   status() {
     const r = this.room; if (!r) return this.note; if (r.trouble) return r.trouble; const wait = performance.now() - this.since; if (r.stranded) return wait < 9000 ? 'Connecting…' : 'Cannot go online from here. Check the internet connection. The copy of the game on claude.ai is not allowed to connect to other players, so use the game’s own website.';
-    if (r.list.length) return this.guest ? `${this.crew.get(r.hostId)?.name ?? 'The host'} is the host and sets the weather, time and traffic.` : 'You are the host. Weather, time and traffic in Settings apply to everyone.'; return this.made ? 'Send the link or the code to your friends. The game does not pause while the room is open.' : wait < 15000 ? 'Looking for your friends…' : 'Nobody is in this room yet. Check the code, or wait here.';
+    if (r.list.length) return this.guest ? `${this.crew.get(r.hostId)?.name ?? 'The host'} is the host and sets the weather, time and traffic.` : 'You are the host. Weather, time and traffic in the World tab apply to everyone.'; return this.made ? 'Send the link or the code to your friends. The game does not pause while the room is open.' : wait < 15000 ? 'Looking for your friends…' : 'Nobody is in this room yet. Check the code, or wait here.';
   }
   draw() {
     const r = this.room; $('lobby').hidden = !!r; $('in-room').hidden = !r; const say = this.status(); if ($('room-note').textContent !== say) $('room-note').textContent = say; if (!r) { $('crew').replaceChildren(); return; } $('room-code').textContent = this.code; const v = this.voice;

@@ -28,6 +28,19 @@ function bounces(c) {
 // Bass can lift loud music past full scale, so the curve reaches to three times that instead of cutting it off hard.
 const REACH = 3, strain = drive => { const n = 2049, a = new Float32Array(n), g = 1 + drive * 3; for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * REACH; a[i] = drive < .01 ? x : Math.tanh(x * g + drive * .12) / g - Math.tanh(drive * .12) / g; } return a; };
 
+// Bass, treble and the rest, as set on the dash or in the settings. Everything at 0 changes nothing.
+export class Tone {
+  constructor(c, to) {
+    const eq = (type, f, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; return b; }; this.ctx = c; this.in = this.sub = eq('peaking', 45, .9); this.bass = eq('lowshelf', 150); this.mids = eq('peaking', 900, .6); this.treble = eq('highshelf', 4500); this.pan = c.createStereoPanner(); this.out = c.createGain();
+    this.sub.connect(this.bass).connect(this.mids).connect(this.treble).connect(this.pan).connect(this.out).connect(to);
+  }
+  // `v`: sub, bass, mids and treble in decibels, balance from -1 (left) to 1, and speedLoud, how much louder it gets with speed (metres per second).
+  update(v, speed) {
+    const t = this.ctx.currentTime, to = (p, x) => { if (Math.abs((p.aim ?? NaN) - x) < 1e-3) return; p.aim = x; p.setTargetAtTime(x, t, .05); }; for (const k of ['sub', 'bass', 'mids', 'treble']) to(this[k].gain, v[k]); to(this.pan.pan, v.balance);
+    to(this.out.gain, Math.round((1 + v.speedLoud * Math.min(1, speed / 70)) * 50) / 50);
+  }
+}
+
 export class Speakers {
   constructor(c, from, to) {
     const eq = (type, f, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; return b; }, gain = v => { const g = c.createGain(); g.gain.value = v; return g; };

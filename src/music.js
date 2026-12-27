@@ -1,6 +1,6 @@
 // The car's music: tracks that come with it, the driver's own files, and YouTube where the page is allowed to show it.
 // Everything here is about what plays; the touchscreen that shows it is in dash.js.
-import { Speakers } from './speakers.js';
+import { Speakers, Tone } from './speakers.js';
 
 export const RADIO = [
   ['we-drove-all-night', 'We Drove All Night', 'Holizna'], ['midnight-drive', 'Midnight Drive', 'Pro Sensory'], ['space-city', 'Space City', 'MrAmogus'], ['synth-wave', 'Synth Wave', 'Hitctrl'],
@@ -96,8 +96,9 @@ export class Music {
   get length() { return this.source === 'youtube' ? this.tube.length : Number.isFinite(this.el.duration) ? this.el.duration : 0; }
 
   // Joins the car's sound system, once that exists.
-  connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = this.raw = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter); this.speakers = new Speakers(c, this.meter, sound.master); this.level(); }
-  level(car) { this.car = car ?? this.car ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.volume ** 1.6 * 1.25 * (this.duck ?? 1), this.out.context.currentTime, .03); this.tube?.volume(this.car > 0 ? tubeLoud(this.volume) * Math.max(.75, this.duck ?? 1) : 0); }
+  connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = this.raw = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter); this.tone = new Tone(c, sound.tunes); this.speakers = new Speakers(c, this.meter, this.tone.in); this.level(); }
+  // `car`: 0 when everything is muted. `boost`: the music slider in the settings, on top of the volume on the dash.
+  level(car, boost) { this.car = car ?? this.car ?? 1; this.boost = boost ?? this.boost ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.car > 0 ? this.volume ** 1.6 * .68 * this.boost * (this.duck ?? 1) : 0, this.out.context.currentTime, .03); this.tube?.volume(this.car > 0 ? tubeLoud(this.volume * this.boost) * Math.max(.75, this.duck ?? 1) : 0); }
   // What friends need to play the same video.
   get video() { return this.source === 'youtube' ? this.tube?.now ?? this.now?.id ?? null : null; }
   setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 20) / 20; this.level(); this.save(); }

@@ -2,9 +2,9 @@
 import * as T from 'three';
 
 export const GLINTS = 64;
-const LAMPS = 16, UNDERS = 6, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
+const LAMPS = 16, UNDERS = 6, NEONS = 14, u = v => ({ value: v }), v4 = n => Array.from({ length: n }, () => new T.Vector4());
 // One set of values, handed to every material by reference: change it here and the whole world follows.
-export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSide: u(1), gSun: u(new T.Vector4(0, 1, 0, 1)), gUnderN: u(0), gUnderAt: u(v4(UNDERS)), gUnderF: u(v4(UNDERS)), gUnderU: u(v4(UNDERS)), gUnderC: u(v4(UNDERS)) }; // gAir: lightning, wet, snow, night
+export const G = { gLamp: u(v4(LAMPS)), gBeam: u(new T.Vector4()), gBeamF: u(new T.Vector3(0, 0, -1)), gBeamU: u(new T.Vector3(0, 1, 0)), gBeamR: u(new T.Vector3(1, 0, 0)), gAir: u(new T.Vector4()), gDay: u(new T.Vector3(.7, .8, 1)), gGlint: u(v4(GLINTS)), gTime: u(0), gSide: u(1), gSun: u(new T.Vector4(0, 1, 0, 1)), gUnderN: u(0), gUnderAt: u(v4(UNDERS)), gUnderF: u(v4(UNDERS)), gUnderU: u(v4(UNDERS)), gUnderC: u(v4(UNDERS)), gNeonN: u(0), gNeonAt: u(new T.Vector3()), gNeonA: u(v4(NEONS)), gNeonB: u(v4(NEONS)), gNeonC: u(v4(NEONS)) }; // gAir: lightning, wet, snow, night
 const HEAD = `
 uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime, gSide; uniform int gUnderN; uniform vec4 gUnderAt[${UNDERS}], gUnderF[${UNDERS}], gUnderU[${UNDERS}], gUnderC[${UNDERS}]; vec3 gUnder = vec3(0.);
 // Underglow: a tube of light round the underside of a car, shining on whatever is close: road, wheels, kerbs, the car beside it.
@@ -18,6 +18,16 @@ vec3 gUnderglow(vec3 p, vec3 n, vec3 eye, float wet) {
     sum += gUnderC[i].rgb * light;
     if (wet > .03 && n.y > .8) { vec3 v = reflect(normalize(p - eye), n); float t = (.13 - h) / max(dot(v, U), .02); if (t > 0. && t < 5.) { vec2 at = q + vec2(dot(v, R), dot(v, F)) * t; float off = length(gRim(at, size) - at), soft = .11 + .14 * t; gUnder += gUnderC[i].rgb * wet * .11 * exp(-off * off / (soft * soft)) * smoothstep(5., 1., t); } } }
   return sum; }
+// Neon tubes of the nearest petrol station, each a straight line of light. They colour whatever stands near them, and anything smooth or wet shows
+// the tubes themselves: sharp in paint, glass and puddles, a wide smear where the surface is rougher. Wet ground draws them out towards the eye.
+uniform int gNeonN; uniform vec3 gNeonAt; uniform vec4 gNeonA[${NEONS}], gNeonB[${NEONS}], gNeonC[${NEONS}];
+void gNeon(vec3 p, vec3 n, vec3 look, float rough, float wet, inout vec3 shone, inout vec3 seen) {
+  vec3 R = reflect(look, n); float soft = .015 + rough * .42;
+  for (int i = 0; i < ${NEONS}; i++) { if (i >= gNeonN) break; vec3 A = gNeonA[i].xyz, E = gNeonB[i].xyz - A, w = p - A; float c = dot(E, E), e = dot(E, w);
+    vec3 d = A + E * clamp(e / c, 0., 1.) - p; float r = length(d) + 1e-4, out_ = smoothstep(55., 25., r); if (out_ <= 0.) continue;
+    shone += gNeonC[i].rgb * gNeonA[i].w * clamp(dot(n, d) / r * .85 + .15, 0., 1.) / (.5 + r * (1. + r * .07)) * out_;
+    float b = dot(R, E), k = max(c - b * b, 1e-3), s = max((b * e - c * dot(R, w)) / k, 0.); vec3 Q = A + E * clamp((e + b * s) / c, 0., 1.); s = dot(Q - p, R); if (s <= 0.) continue;
+    vec3 miss = p + R * s - Q; miss.y *= mix(1., .3, wet); float off = length(miss) / (s + .2); seen += gNeonC[i].rgb * gNeonB[i].w * exp(-off * off / (soft * soft)) * .07 / (.07 + soft * s) * out_; } }
 float gHash(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(gHash(i), gHash(i + vec2(1., 0.)), f.x), mix(gHash(i + vec2(0., 1.)), gHash(i + 1.), f.x), f.y); }
 // Low beams: bright ahead, cut off just above level so they do not light the sky.
@@ -40,6 +50,9 @@ const AFTER = `
     float r2 = dot(d, d); vec3 l = d / sqrt(r2); IncidentLight gl; gl.visible = true; gl.direction = normalize((viewMatrix * vec4(l, 0.)).xyz);
     gl.color = vec3(1., .9, .76) * gLamp[i].w * gOpen * 190. / (r2 + 12.) * smoothstep(.1, .42, l.y) * smoothstep(1764., 900., across); RE_Direct(gl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
   reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * BEAMED * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.)));
+  if (gNeonN > 0 && distance(gP, gNeonAt) < 85.) { vec3 shone = vec3(0.), seen = vec3(0.), eye = normalize(gP - cameraPosition); float wet = gAir.y * ROOFED * step(.8, gN.y);
+    gNeon(gP, gN, eye, material.roughness, wet, shone, seen); float edge = pow(1. - clamp(dot(-eye, gN), 0., 1.), 5.);
+    reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * shone * gOpen; reflectedLight.directSpecular += seen * gOpen * mix(material.specularColorBlended, vec3(1.), edge * (1. - material.roughness * .8)); }
   if (gUnderN > 0) { vec3 sum = gUnderglow(gP, gN, cameraPosition, gAir.y * ROOFED); sum *= material.diffuseContribution; gUnder += sum;
 #ifndef UNDER_LATER
     reflectedLight.directDiffuse += gUnder;
@@ -69,6 +82,12 @@ export function underglow(models, eye, dark, covered) {
   const list = models.filter(m => m?.look?.under && m.group.visible).map(m => [m, m.group.position.distanceToSquared(eye)]).filter(a => a[1] < 40000).sort((a, b) => a[1] - b[1]).slice(0, UNDERS); G.gUnderN.value = list.length;
   list.forEach(([m, d], i) => { m.shell.updateWorldMatrix(true, false); const e = m.shell.matrixWorld.elements, { width, length } = m.spec, fade = 1 - Math.max(0, Math.sqrt(d) - 150) / 50, k = (.35 + 1.25 * Math.max(dark, covered)) * fade; _c.set(m.look.glow);
     _m.set(0, 0, 0).applyMatrix4(m.shell.matrixWorld); G.gUnderAt.value[i].set(_m.x, _m.y, _m.z, 1); G.gUnderF.value[i].set(-e[8], -e[9], -e[10], width / 2 - .2); G.gUnderU.value[i].set(e[4], e[5], e[6], length / 2 - .38); G.gUnderC.value[i].set(_c.r * k, _c.g * k, _c.b * k, 0); });
+}
+
+// Tell every surface about the neon of the station that is near, or that none is. `tubes`: [from, to, colour, how much it lights, how bright its mirror image is].
+export function neon(at, tubes = [], power = 1) {
+  G.gNeonN.value = at ? Math.min(NEONS, tubes.length) : 0; if (!at) return; G.gNeonAt.value.copy(at);
+  tubes.slice(0, NEONS).forEach(([a, b, c, shine, image], i) => { G.gNeonA.value[i].set(a.x, a.y, a.z, shine * power); G.gNeonB.value[i].set(b.x, b.y, b.z, image * power); G.gNeonC.value[i].set(...c, 0); });
 }
 
 // Lights seen directly: soft round glows for lamps, headlights, tail lights and the red beacons on towers.

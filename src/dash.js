@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { clock } from './weather.js';
 
-const APPS = [['Music', '#e4502c'], ['Map', '#3c8f5a'], ['Phone', '#4a9c3f'], ['Car', '#3f6fae'], ['Climate', '#2f93a3'], ['Settings', '#767c84']], TABS = [['radio', 'Car radio'], ['mine', 'My music'], ['youtube', 'YouTube']];
+const APPS = [['Music', '#e4502c'], ['Map', '#3c8f5a'], ['Phone', '#4a9c3f'], ['Car', '#3f6fae'], ['Climate', '#2f93a3'], ['Sound', '#767c84']], TABS = [['radio', 'Car radio'], ['mine', 'My music'], ['youtube', 'YouTube']];
 const INK = '#f4f3ee', DIM = '#9aa3ab', HOT = '#ff6a3a', BG = '#0b0e12', CARD = '#191e24', ROW = 62, HEAD = 74;
 const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -28,16 +28,16 @@ export class Dash {
     const p = _d.copy(o).addScaledVector(d, k).sub(c), uu = u.dot(u), vv = v.dot(v), uv = u.dot(v), pu = p.dot(u), pv = p.dot(v), q = uu * vv - uv * uv, x = (pu * vv - pv * uv) / q, y = (pv * uu - pu * uv) / q; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x: x * this.canvas.width - this.pad[0], y: (1 - y) * this.canvas.height - this.pad[1] } : null;
   }
   spot(p) { return p && this.spots.findLast(s => p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h); }
-  point(p) { const s = this.spot(p), key = s?.key ?? null; if (key !== this.hover) { this.hover = key; this.drawn = ''; } return !!s; }
-  press(p) { const s = this.spot(p); if (s) { s.act(p); this.drawn = ''; } }
-  wheel(by) { this.scroll += Math.sign(by); this.drawn = ''; }
+  point(p) { if (this.grip) { if (p) { this.grip.act(p); this.drawn = ''; } return true; } const s = this.spot(p), key = s?.key ?? null; if (key !== this.hover) { this.hover = key; this.drawn = ''; } return !!s; }
+  press(p) { const s = this.spot(p); if (s) { this.grip = s.nudge ? s : null; s.act(p); this.drawn = ''; } }
+  wheel(by) { const s = this.hover && this.spots.find(s => s.key === this.hover); if (s?.nudge) { s.nudge(-Math.sign(by)); this.drawn = ''; return; } this.scroll += Math.sign(by); this.drawn = ''; }
   tell(text) { this.say = text; this.sayAt = performance.now(); this.drawn = ''; }
 
   update(now, hour, dark) {
     if (!this.canvas) return; const m = this.music, music = this.page === 'music', live = music && m.playing; if (this.say && now - this.sayAt > 2600) { this.say = ''; this.drawn = ''; }
-    const key = [this.page, m.version, m.tab, this.scroll, this.hover, clock(hour), this.say, this.page === 'car' ? Math.round((this.pane?.at ?? 0) * 40) : 0, live ? Math.floor(now / 66) : 0].join('|'); if (key === this.drawn || now - this.at < 60 && live) return; this.drawn = key; this.at = now;
+    const key = [this.page, m.version, m.tab, this.scroll, this.hover, clock(hour), this.say, this.page === 'car' ? Math.round((this.pane?.at ?? 0) * 40) : 0, live ? Math.floor(now / 66) : 0, this.page === 'sound' ? this.knobs.list.map(k => this.knobs.get(k[0])).join() : ''].join('|'); if (key === this.drawn || now - this.at < 60 && live) return; this.drawn = key; this.at = now;
     const x = this.x = this.canvas.getContext('2d'), [px, py] = this.pad, W = this.canvas.width - 2 * px, H = this.canvas.height - 2 * py; this.spots = []; this.video = null; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = BG; x.fillRect(0, 0, this.canvas.width, this.canvas.height); x.translate(px, py); x.textBaseline = 'middle';
-    if (music) this.drawMusic(W, H); else if (this.page === 'car') this.drawCar(W, H); else this.drawHome(W, H, hour);
+    if (music) this.drawMusic(W, H); else if (this.page === 'car') this.drawCar(W, H); else if (this.page === 'sound') this.drawSound(W, H); else this.drawHome(W, H, hour);
     if (this.say) { this.font(30, 600); const w = x.measureText(this.say).width + 60; this.box((W - w) / 2, H - 84, w, 62, '#eceae4', 31); this.text(this.say, W / 2, H - 52, 30, '#111', 600, 'center'); }
     this.model.screenTex.needsUpdate = true;
   }
@@ -57,14 +57,14 @@ export class Dash {
     else if (kind === 'shuffle') { line([-.8, -.45], [-.35, -.45], [.35, .45], [.75, .45]); line([-.8, .45], [-.35, .45], [.35, -.45], [.75, -.45]); fill([.6, -.75], [1, -.45], [.6, -.15]); fill([.6, .75], [1, .45], [.6, .15]); }
     else if (kind === 'Music') { ring(-.42, .5, .27); c.fill(); ring(.5, .36, .27); c.fill(); line([-.2, .5], [-.2, -.55], [.72, -.72], [.72, .36]); } else if (kind === 'Map') { ring(0, -.2, .5, Math.PI * .85, Math.PI * 2.15); c.stroke(); line([-.44, .03], [0, .8], [.44, .03]); ring(0, -.2, .15); c.fill(); }
     else if (kind === 'Phone') { c.lineWidth = .34; ring(.45, -.45, .95, Math.PI * .62, Math.PI * .88); c.beginPath(); c.arc(.5, -.5, 1.05, Math.PI * .58, Math.PI * .92); c.stroke(); } else if (kind === 'Car') { line([-.85, .3], [-.85, -.02], [-.55, -.1], [-.3, -.5], [.35, -.5], [.62, -.1], [.85, 0], [.85, .3], [-.85, .3]); for (const s of [-.48, .48]) { ring(s, .34, .2); c.fill(); } }
-    else if (kind === 'Climate') { for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; line([-Math.cos(a) * .78, -Math.sin(a) * .78], [Math.cos(a) * .78, Math.sin(a) * .78]); } } else if (kind === 'Settings') { ring(0, 0, .38); c.stroke(); c.lineWidth = .24; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line([Math.cos(a) * .6, Math.sin(a) * .6], [Math.cos(a) * .76, Math.sin(a) * .76]); } }
+    else if (kind === 'Climate') { for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; line([-Math.cos(a) * .78, -Math.sin(a) * .78], [Math.cos(a) * .78, Math.sin(a) * .78]); } } else if (kind === 'Sound') { for (const [a, b] of [[-.55, .25], [0, -.35], [.55, .05]]) { line([a, -.75], [a, .75]); ring(a, b, .2); c.fill(); } } else if (kind === 'Settings') { ring(0, 0, .38); c.stroke(); c.lineWidth = .24; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line([Math.cos(a) * .6, Math.sin(a) * .6], [Math.cos(a) * .76, Math.sin(a) * .76]); } }
     c.restore();
   }
 
   drawHome(W, H, hour) {
     const m = this.music, on = m.now && (m.playing || m.time > 0); this.text(clock(hour), 40, 44, 34, INK, 600); if (on) this.text(`${m.now.title}${m.now.artist ? ', ' + m.now.artist : ''}`, W - 40, 44, 28, m.playing ? HOT : DIM, 500, 'right', W * .6);
     const cols = H > W ? 2 : H > 480 ? 3 : 6, rows = 6 / cols, cw = (W - 40) / cols, ch = (H - HEAD - 6) / rows, s = Math.min(124, cw * .78, ch * .62);
-    APPS.forEach(([name, col], i) => { const cx = 20 + cw * (i % cols + .5), cy = HEAD + ch * (Math.floor(i / cols) + .5) - 14, hot = this.tap('app' + i, cx - cw / 2 + 4, cy - ch / 2 + 14, cw - 8, ch - 4, () => { if (name === 'Music') { this.page = 'music'; this.scroll = 0; } else if (name === 'Car') this.page = 'car'; else this.tell(`${name} is not connected`); }); if (hot) this.box(cx - s / 2 - 7, cy - s / 2 - 7, s + 14, s + 14, '#ffffff', s * .27); this.box(cx - s / 2, cy - s / 2, s, s, col, s * .23); this.icon(name, cx, cy, s * .3, '#fff'); this.text(name, cx, cy + s / 2 + 28, 27, INK, 500, 'center'); });
+    APPS.forEach(([name, col], i) => { const cx = 20 + cw * (i % cols + .5), cy = HEAD + ch * (Math.floor(i / cols) + .5) - 14, hot = this.tap('app' + i, cx - cw / 2 + 4, cy - ch / 2 + 14, cw - 8, ch - 4, () => { if (name === 'Music') { this.page = 'music'; this.scroll = 0; } else if (name === 'Car') this.page = 'car'; else if (name === 'Sound') this.page = 'sound'; else this.tell(`${name} is not connected`); }); if (hot) this.box(cx - s / 2 - 7, cy - s / 2 - 7, s + 14, s + 14, '#ffffff', s * .27); this.box(cx - s / 2, cy - s / 2, s, s, col, s * .23); this.icon(name, cx, cy, s * .3, '#fff'); this.text(name, cx, cy + s / 2 + 28, 27, INK, 500, 'center'); });
   }
 
   // The driver's window, with a picture of how far down it is.
@@ -74,12 +74,21 @@ export class Dash {
     const bx = tall ? x : x + w + 36, bw = tall ? w : W - bx - 40, bh = Math.min(84, (h - 28) / 3), down = tall ? h + 36 : 0; [['Open', 1], ['Half way', .5], ['Shut', 0]].forEach(([label, to], i) => { const by = y + down + i * (h - bh) / 2, on = Math.abs(at - to) < .02, over = this.tap('win' + i, bx, by, bw, bh, () => this.pane?.set(to)); this.box(bx, by, bw, bh, on ? HOT : over ? '#39424c' : '#232a32', 16); this.text(label, bx + bw / 2, by + bh / 2 + 1, 30, on ? '#111' : INK, 600, 'center'); });
   }
 
+  // Bass, treble and the other music sliders: click, drag or turn the mouse wheel over one.
+  drawSound(W, H) {
+    const K = this.knobs, hot = this.tap('home', 10, 6, 64, 64, () => { this.page = 'home'; }); if (hot) this.box(10, 6, 64, 64, '#2b323a', 32); this.icon('home', 42, 38, 16); this.text('Sound', 92, 40, 32, INK, 650); const over = this.tap('flat', W - 170, 12, 150, 52, () => K.reset()); this.box(W - 170, 12, 150, 52, over ? '#39424c' : '#232a32', 26); this.text('Reset', W - 95, 39, 26, INK, 600, 'center');
+    const cols = W > 900 ? 2 : 1, rows = Math.ceil(K.list.length / cols), note = this.music.source === 'youtube' ? 44 : 10, rh = Math.min(120, (H - HEAD - note) / rows), cw = (W - 40 - (cols - 1) * 44) / cols, NAMES = { musicVolume: 'Volume', speakers: 'Car speaker sound', balance: 'Balance' }, show = { musicVolume: v => Math.round(v * 100) + '%', speakers: v => Math.round(v * 100) + '%', speedLoud: v => v ? Math.round(v * 100) + '%' : 'Off', balance: v => v ? (v < 0 ? 'Left ' : 'Right ') + Math.round(Math.abs(v) * 100) : 'Middle' };
+    K.list.forEach(([id, label, min, max, step], i) => { const x = 20 + Math.floor(i / rows) * (cw + 44), y = HEAD + i % rows * rh, v = K.get(id), to = n => K.set(id, Math.round(Math.max(min, Math.min(max, Math.round(n / step) * step)) * 100) / 100), over = this.tap('k-' + id, x - 14, y, cw + 28, rh - 4, p => to(min + (p.x - x) / cw * (max - min))), by = y + rh * .7, at = (v - min) / (max - min) * cw, from = min < 0 ? cw * -min / (max - min) : 0; this.spots.at(-1).nudge = d => to(v + d * step);
+      this.text(NAMES[id] ?? label, x, y + rh * .32, 26, INK, 600); this.text((show[id] ?? (v => (v > 0 ? '+' : '') + v))(v), x + cw, y + rh * .32, 26, v === 0 || id === 'speakers' ? DIM : HOT, 600, 'right'); this.box(x, by - 5, cw, 10, '#38414a', 5); this.box(x + Math.min(from, at), by - 5, Math.abs(at - from), 10, HOT, 5); if (min < 0) this.box(x + from - 2, by - 10, 4, 20, '#6a757f', 2); this.box(x + at - 13, by - 13, 26, 26, over ? '#fff' : INK, 13); });
+    if (note > 20) this.text('YouTube only follows Volume. The rest is for the radio and your songs.', W / 2, H - 22, 22, DIM, 500, 'center', W - 40);
+  }
+
   drawMusic(W, H) {
     const m = this.music, box = m.tab === 'youtube' ? m.links[m.open] : null, songs = box?.list ? box.songs ?? [] : null, list = songs ?? m.list(m.tab), btn = (key, kind, x, y, r, act, col = INK, back) => { const hot = this.tap(key, x - r, y - r, r * 2, r * 2, act); if (back || hot) this.box(x - r, y - r, r * 2, r * 2, hot && !back ? '#2b323a' : hot ? '#ff875f' : back, r); this.icon(kind, x, y, r * .5, col); };
     // Top row: back to the apps, the three sources, volume.
     btn('home', 'home', 42, 38, 32, () => { this.page = 'home'; }); let tx = 88; for (const [id, label] of TABS) { this.font(27, 600); const w = this.x.measureText(label).width + 34, on = m.tab === id, hot = this.tap('tab' + id, tx, 8, w, 60, () => { m.tab = id; this.scroll = 0; }); if (on || hot) this.box(tx, 12, w, 52, on ? INK : '#2b323a', 26); this.text(label, tx + w / 2, 39, 27, on ? '#111' : INK, 600, 'center'); tx += w + 4; }
     const tall = H > W, vy = tall ? 108 : 38; if (tall) this.text('Volume', 24, vy + 1, 27, DIM);
-    btn('vol-', 'minus', W - 226, vy, 30, () => m.setVolume(m.volume - .1)); this.text(Math.round(m.volume * 100), W - 134, vy + 1, 27, INK, 600, 'center'); btn('vol+', 'plus', W - 42, vy, 30, () => m.setVolume(m.volume + .1));
+    if (W > 900) btn('eq', 'Sound', W - 320, vy, 30, () => { this.page = 'sound'; }); btn('vol-', 'minus', W - 226, vy, 30, () => m.setVolume(m.volume - .1)); this.text(Math.round(m.volume * 100), W - 134, vy + 1, 27, INK, 600, 'center'); btn('vol+', 'plus', W - 42, vy, 30, () => m.setVolume(m.volume + .1));
     const top = HEAD + (tall ? 72 : 4), tube = m.source === 'youtube' && !!m.tube.item && m.tab === 'youtube', L = tall ? W - 32 : tube && songs && H < 480 ? 372 : tube ? Math.min(600, (H - top - 14) * 16 / 9) : 392, lx = 16; let y0 = top;
     if (tall) { let h = 300; if (tube) { h = L * 9 / 16; this.video = { x: lx, y: top, w: L, h }; this.box(lx, top, L, h, '#000', 6); this.playing(lx, top + h + 6, L, 176, btn, false); h += 182; } else { this.box(lx, top, L, h, CARD, 18); this.playing(lx, top, L, h, btn, false); } y0 = top + h + 14; }
     else if (tube) { this.video = { x: lx, y: top, w: L, h: L * 9 / 16 }; this.box(lx, top, L, L * 9 / 16, '#000', 6); if (H - top - L * 9 / 16 > 110) this.playing(lx, top + L * 9 / 16 + 6, L, H - top - L * 9 / 16 - 14, btn, false); } else { this.box(lx, top, L, H - top - 14, CARD, 18); this.playing(lx, top, L, H - top - 14, btn, H > 480); }

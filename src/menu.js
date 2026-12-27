@@ -1,5 +1,5 @@
 // The menu: tabs along the top, one page at a time, and a controller that can reach everything in it.
-const TABS = ['home', 'maps', 'showroom', 'workshop', 'friends', 'sound', 'music', 'options', 'controls'], $ = id => document.getElementById(id);
+const TABS = ['home', 'maps', 'showroom', 'workshop', 'friends', 'sound', 'music', 'camera', 'world', 'options', 'controls'], $ = id => document.getElementById(id);
 const WHEEL = ['#0c0d0f', '#4a4e52', '#9a9ea2', '#d8d9d6', '#ffffff', '#6d0f14', '#c4161c', '#f0441a', '#f59a0c', '#f2cf13', '#7fbf1f', '#0f7a3c', '#0b4a3a', '#13a5a5', '#2f9bff', '#1746a2', '#101c4a', '#4b1f8f', '#9b3fd0', '#e0409a', '#ffb3cf', '#6b4423', '#b08d57', '#9a7436'];
 const BUTTONS = { up: 12, down: 13, left: 14, right: 15 }, FIRST = .38, NEXT = .11; // seconds before a held direction repeats, and between repeats
 const tell = e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); };

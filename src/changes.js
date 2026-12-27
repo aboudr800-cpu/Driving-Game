@@ -1,5 +1,13 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-neon', items: [
+    ['Neon gas stations', 'Both stations have a new look with pink and blue neon. The light falls on the ground, the pumps and your car, and shows in wet roads, puddles, glass and paint.'],
+    ['Better big map', 'The city now shows on the big map, and you can zoom: mouse wheel, + and −, or the right stick. Drag with the mouse to move around.'],
+    ['Mini map', 'Your car now sits just below the middle of the mini map.'],
+    ['Music volume', 'A new slider under Audio turns the music up or down without touching the main volume.'],
+    ['Sound page on the dash', 'Sliders for volume, bass, middle, treble, subwoofer, balance, car speaker sound and louder with speed. Drag them on the dash, or use the same ones under Audio.'],
+    ['Camera and World tabs', 'Camera settings have their own tab. Time, weather and traffic are together in a new World tab.'],
+  ] },
   { id: '2026-12-27-speakers', items: [
     ['Car speaker sound', 'The car radio and your own songs now sound like they play through the car: bass and cabin reflections from the driver’s seat, muffled from outside until you roll the window down. Every car has its own sound system. Set how strong it is under Audio. YouTube is unchanged.'],
     ['Barriers let go', 'Steering away from a barrier now frees the car, also with the nose pushed into it or when reversing.'],

@@ -5,7 +5,7 @@ import { bytes } from './bytes.js';
 import { CANOPY, ISLANDS, PARAPET, SHOP, SHOULDER, STEEL, STONE, TOTEM, unpack, WALL, YARD } from './canyon.js';
 import Digger from './digger.js?worker&inline';
 import { BLOCKS, canvas, carShade, Highway, LAID, LAMPLIGHT, patch, random, ROAD_END, tex, UNDER } from './highway.js';
-import { G, lit } from './lights.js';
+import { G, lit, neon } from './lights.js';
 import { read } from './realCar.js';
 import LAND from './scenery/canyon.bin?inline';
 import KIT from './scenery/canyon/kit.bin?inline';
@@ -92,7 +92,9 @@ const ROAD = `
   } else { // a station: bays along the shop, arrows and a line round the islands
     float u = along, v = across; float bay = LINE(0., 0.); vec2 q = vec2(abs(fract(u / 2.9) - .5) * 2.9, v - 12.6); white = max(white, clamp((.055 - abs(q.x - 1.45)) / fz + .5, 0., 1.) * step(abs(q.y), 2.5) * step(abs(u), 11.7));
     float oily = gNoise(here * .8) * gNoise(here * .21 + 4.); base *= 1. - .35 * smoothstep(.3, .6, oily); float slab = smoothstep(8.6, 8.4, abs(v + 11.)) * step(abs(u), 14.); vec3 con = vec3(.36, .355, .34) * (.75 + .5 * sharp.g) * (.85 + .25 * gNoise(here * .5)); vec2 j = abs(fract(vec2(u, v + 11.) / 4.5) - .5) * 4.5; con *= 1. - .5 * smoothstep(2.22, 2.24, max(j.x, j.y)); con *= 1. - .4 * smoothstep(.35, .6, oily); base = mix(base, con, slab);
-    yellow = max(yellow, LINE(v - 14.6, .12) * 0.); }
+    yellow = max(yellow, LINE(v - 14.6, .12) * 0.);
+    // a line of pink neon let into the ground all round the pumps
+    vec2 r = abs(vec2(u, v + 11.)) - vec2(15.6, 10.) + 2.6; float ring = abs(length(max(r, 0.)) + min(max(r.x, r.y), 0.) - 2.6), px = fwidth(ring), lit_ = mix(.14, 1., gAir.w); totalEmissiveRadiance += vec3(1., .05, .46) * lit_ * (2.6 * clamp((.045 - ring) / px + .5, 0., 1.) * min(1., .09 / px) + (.16 * exp(-ring * 2.2) + .05 * exp(-ring * .7)) * (.4 + base * 3.)); }
   white *= smoothstep(.12, .42, worn + .12); yellow *= smoothstep(.1, .4, worn + .14);
   base = mix(base, vec3(.72, .72, .69), white * .9); base = mix(base, vec3(.72, .42, .035), yellow * .92); white = max(white, yellow);
   // Beside the asphalt, whose edge has crumbled, lies gravel and dirt. In a tunnel there is a kerb instead.
@@ -224,7 +226,7 @@ export class Gorge extends Highway {
   lampsNear(here) {
     const w = this.world, i = Math.round(here), r = w.roads[w.of[w.at(i)]]; if (this.lampMid === i >> 2) return this.lampList; this.lampMid = i >> 2; this.r = r; const zero = ORIGIN, p = w.pts[w.at(i)], list = [];
     for (const q of w.roads) for (const k of this.lampPoints(q)) { const o = w.pts[k], d = Math.hypot(o.x - p.x, o.z - p.z); if (d > 900) continue; this.r = q; const f = this.lampFoot(k); if (!f) continue; const { l, up } = f, y = up + 10.2; list.push({ d, mid: this.spot(f.i, l * .6, y - .15, zero), heads: [this.spot(f.i, l - 3.7, y, zero), this.spot(f.i, l + 3.7, y, zero)] }); }
-    for (const a of w.pads) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 1500) for (const [u, v] of [[-7, CANOPY.v], [7, CANOPY.v], [0, SHOP.v - 8]]) { const at = this.onPad(a, u, v, 6.6); list.push({ d: d * .5, mid: at, heads: v < 0 ? [-10.4, -2.08, 2.08, 10.4].map(e => this.onPad(a, e, v + Math.sign(u) * 6, 5.15)) : [] }); } }
+    for (const a of w.pads) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 1500) for (const [u, v] of [[-7, CANOPY.v], [7, CANOPY.v], [0, SHOP.v - 8]]) { const at = this.onPad(a, u, v, 6.6); list.push({ d: d * .5, mid: at, power: v < 0 ? .16 : .3, heads: [] }); } }
     return this.lampList = list.sort((a, b) => a.d - b.d);
   }
 
@@ -232,6 +234,13 @@ export class Gorge extends Highway {
   onPad(p, u, v, up = 0, out = new T.Vector3()) { return out.set(p.x + p.dx * u - p.dz * p.side * v, p.y + up, p.z + p.dz * u + p.dx * p.side * v); }
   // Where pieces of the kit stand there: their left side faces the road.
   padStand(p, u, v, turn = 0, up = 0) { const X = new T.Vector3(-p.dz * p.side, 0, p.dx * p.side).applyAxisAngle(UP, turn), Y = UP.clone(), Z = new T.Vector3().crossVectors(X, Y); return new T.Matrix4().makeBasis(X, Y, Z).setPosition(this.onPad(p, u, v, up)); }
+
+  // The neon of the station near `pos`, as lines of light for the surfaces around it (see lights.js).
+  shine(pos, night) {
+    const p = this.world.pads.find(p => Math.hypot(p.x - pos.x, p.z - pos.z) < 260); if (!p) return neon(null); const c = CANOPY.v, PINK = [1, .05, .46], CYAN = [.02, .62, 1], BLUE = [.05, .2, 1], e = 12.85, d = 7.85, line = (u0, v0, h0, u1, v1, h1, ...how) => [this.onPad(p, u0, v0, h0), this.onPad(p, u1, v1, h1), ...how], round = (h, ...how) => [[-e, -d, e, -d], [-e, d, e, d], [-e, -d, -e, d], [e, -d, e, d]].map(([a, b, f, g]) => line(a, c + b, h, f, c + g, h, ...how));
+    p.tubes ??= [...round(5.2, PINK, 1.5, 2.6), ...round(6.42, CYAN, .9, 2.4), line(-11.5, c - 4, 5.1, 11.5, c - 4, 5.1, BLUE, 5, 1.6), line(-11.5, c + 4, 5.1, 11.5, c + 4, 5.1, BLUE, 5, 1.6), line(-11.3, SHOP.v - 5.98, 3.5, 11.3, SHOP.v - 5.98, 3.5, PINK, 1.6, 2.4), line(-11.3, SHOP.v - 5.98, 4.1, 11.3, SHOP.v - 5.98, 4.1, CYAN, .8, 2.2), line(TOTEM.u, TOTEM.v, 1.6, TOTEM.u, TOTEM.v, 9.5, PINK, 1.6, 2)];
+    neon(this.onPad(p, 0, 0, 0, this.mid_ ??= new T.Vector3()), p.tubes, .12 + .88 * night);
+  }
 
   // The two petrol stations.
   rest() {
@@ -242,7 +251,7 @@ export class Gorge extends Highway {
       this.prop_(group, 'canopy', [this.padStand(p, 0, CANOPY.v)]); this.prop_(group, 'pumps', ISLANDS.map(([v, u]) => this.padStand(p, u, CANOPY.v + v))); this.prop_(group, 'shop', [this.padStand(p, 0, SHOP.v)]); this.prop_(group, 'totem', [this.padStand(p, TOTEM.u, TOTEM.v)]);
       const name = p.name === 'top' ? 'SUMMIT GAS' : 'COASTLINE GAS', put = (draw, W, H, u, v, up, turn, px = 1024) => { const t = tex(canvas(px, Math.round(px * H / W), draw)), m = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .5, roughness: .4, envMap: this.env })); m.applyMatrix4(this.padStand(p, u, v, turn, up)); group.add(m); (this.signsLit ??= []).push(m.material); };
       const sign = 'name' + (p.name === 'top' ? 0 : 1); this.prop_(group, sign, [this.padStand(p, 0, CANOPY.v - 7.87, 0, 5.8), ...[-1, 1].map(e => this.padStand(p, 12.92 * e, CANOPY.v, 0, 5.8).multiply(new T.Matrix4().makeRotationY(-e * p.side * Math.PI / 2)))]); this.prop_(group, 'mart', [this.padStand(p, 0, SHOP.v - 6.14, 0, 4.55)]);
-      const prices = (x, W, H) => { x.fillStyle = '#12100f'; x.fillRect(0, 0, W, H); x.fillStyle = '#a5160f'; x.fillRect(0, 0, W, H * .27); x.fillStyle = '#fff7e6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `italic 800 ${H * .13}px Arial,sans-serif`; x.fillText(name.split(' ')[0], W / 2, H * .1, W * .9); x.fillText('GAS', W / 2, H * .205); [['Regular', '4.59'], ['Plus', '4.79'], ['Premium', '4.99']].forEach(([a, b], k) => { const y = H * (.38 + k * .22); x.textAlign = 'left'; x.fillStyle = '#d9d5cb'; x.font = `600 ${H * .05}px Arial,sans-serif`; x.fillText(a, W * .07, y - H * .015); x.textAlign = 'right'; x.fillStyle = '#ffb52e'; x.font = `700 ${H * .125}px "Courier New",monospace`; x.fillText(b, W * .94, y + H * .03); }); };
+      const prices = (x, W, H) => { x.fillStyle = '#12100f'; x.fillRect(0, 0, W, H); x.fillStyle = '#0d1018'; x.fillRect(0, 0, W, H * .27); x.fillStyle = '#ff4fc0'; x.fillRect(0, H * .265, W, H * .006); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `italic 800 ${H * .13}px Arial,sans-serif`; x.fillText(name.split(' ')[0], W / 2, H * .1, W * .9); x.fillText('GAS', W / 2, H * .205); [['Regular', '4.59'], ['Plus', '4.79'], ['Premium', '4.99']].forEach(([a, b], k) => { const y = H * (.38 + k * .22); x.textAlign = 'left'; x.fillStyle = '#d9d5cb'; x.font = `600 ${H * .05}px Arial,sans-serif`; x.fillText(a, W * .07, y - H * .015); x.textAlign = 'right'; x.fillStyle = '#4fe3ff'; x.font = `700 ${H * .125}px "Courier New",monospace`; x.fillText(b, W * .94, y + H * .03); }); };
       for (const e of [0, Math.PI]) put(prices, 3.1, 4.8, TOTEM.u + (e ? .23 : -.23) * p.side, TOTEM.v, 7, e, 768); // one face for each direction of traffic
       this.root.add(group);
     }
@@ -323,7 +332,7 @@ export class Gorge extends Highway {
   }
 
   update(pos, budget = 2) {
-    const w = this.world; this.eye.value.copy(pos); this.near.value.copy(pos); const moved = Math.hypot(pos.x - (this.sx ?? 1e9), pos.z - (this.sz ?? 1e9)), night = G.gAir.value.w; for (const [k, v] of [['glow', .3 + .9 * night], ['letter', .1 + .7 * night], ['redletter', .1 + .8 * night], ['lit', .3 + .4 * night], ...['goods', 'tiles', 'inwall', 'inwhite', 'indark'].map(k => [k, .55 + .3 * night])]) this.mats['gas:' + k].emissiveIntensity = v; for (const m of this.signsLit ?? []) m.emissiveIntensity = .06 + .6 * night;
+    const w = this.world; this.eye.value.copy(pos); this.near.value.copy(pos); const moved = Math.hypot(pos.x - (this.sx ?? 1e9), pos.z - (this.sz ?? 1e9)), night = G.gAir.value.w; this.shine(pos, night); for (const [k, v] of [['glow', .3 + .9 * night], ['letter', .25 + .75 * night], ['redletter', .25 + .75 * night], ['lit', .3 + .4 * night], ...['pink', 'cyan', 'blue', 'cool'].map(k => [k, .3 + .7 * night]), ...['goods', 'tiles', 'inwall', 'inwhite', 'indark'].map(k => [k, .55 + .3 * night])]) this.mats['gas:' + k].emissiveIntensity = v; for (const m of this.signsLit ?? []) m.emissiveIntensity = .06 + .6 * night;
     const sun = G.gSun.value; if (this.mapped && !this.shading && Math.hypot(sun.x - this.sunAt.x, sun.y - this.sunAt.y, sun.z - this.sunAt.z) > .004) { this.shading = true; this.sunAt.set(sun.x, sun.y, sun.z); this.ask({ do: 'shade', sun: [sun.x, sun.y, sun.z] }, d => { const t = new T.DataTexture(d.ridge, d.n, d.n, T.RedFormat, T.FloatType); t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; G.gRidgeT.value.dispose(); G.gRidgeT.value = t; this.shading = false; }); }
     if (moved > 5 || this.stale || !this.want) {
       const quick = moved < 60 && moved > .1 ? 260 / moved : 0, ax = pos.x + (pos.x - this.sx || 0) * quick, az = pos.z + (pos.z - this.sz || 0) * quick; if (moved > 5) { this.ax = ax; this.az = az; } // what lies ahead of the car comes first

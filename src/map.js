@@ -22,7 +22,7 @@ const middle = list => { const l = list.filter(r => r.street), n = l.length; ret
 export class Maps {
   // `town` says how much of a town there is at a place, 0 to 1.
   constructor(world, small, big, town = () => 0) {
-    Object.assign(this, { world, small, big, town, runs: runs(world), open: false, land: null }); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of world.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    Object.assign(this, { world, small, big, town, runs: runs(world), open: false, land: null, view: { zoom: 1, want: 1, x: 0, z: 0, own: false } }); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of world.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
     const canyon = !!world.roads; this.mid = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }; this.span = Math.max(x1 - x0, z1 - z0) + 1500; this.box = { x: x1 - x0 + 900, z: z1 - z0 + 900 };
     this.places = canyon ? world.pads.map((p, k) => ({ x: p.x, z: p.z, name: k ? 'South station' : 'North station' })) : [{ x: world.pad.x, z: world.pad.z, name: 'Rest area' }]; this.city = middle(this.runs); this.relief();
   }
@@ -44,9 +44,9 @@ export class Maps {
   arrow(x, px, py, turn, r, color = '#ff5a2c', rim = '#fff') { x.save(); x.translate(px, py); x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r * .85, r); x.lineTo(0, r * .5); x.lineTo(-r * .85, r); x.closePath(); x.fillStyle = color; x.strokeStyle = rim; x.lineWidth = r * .3; x.lineJoin = 'round'; x.stroke(); x.fill(); x.restore(); }
   pump(x, px, py, r) { x.fillStyle = '#a5160f'; x.beginPath(); x.roundRect(px - r, py - r, 2 * r, 2 * r, r * .35); x.fill(); x.fillStyle = '#fff'; x.fillRect(px - r * .5, py - r * .6, r * .7, r * 1.25); x.fillStyle = '#a5160f'; x.fillRect(px - r * .36, py - r * .44, r * .42, r * .36); x.strokeStyle = '#fff'; x.lineWidth = r * .16; x.beginPath(); x.moveTo(px + r * .2, py); x.lineTo(px + r * .5, py); x.lineTo(px + r * .5, py - r * .5); x.stroke(); }
 
-  // `me` is { x, z, yaw, look, speed }, where `look` is the way the camera faces: that is up on the map, `others` a list of { x, z, yaw, name, color }. Only the road, in white, seen at a slant with the car near the bottom, as if it lay on the ground ahead.
+  // `me` is { x, z, yaw, look, speed }, where `look` is the way the camera faces: that is up on the map, `others` a list of { x, z, yaw, name, color }. Only the road, in white, seen at a slant with the car a little below the middle, as if it lay on the ground ahead.
   mini(me, others) {
-    const { x, W, H, k } = this.fit(this.small); if (!W) return; const R = W / 2, want = 1 + Math.min(1, Math.abs(me.speed ?? 0) / 60); this.zoom = (this.zoom ?? want) + (want - (this.zoom ?? want)) * .05; const reach = 330 * this.zoom, look = me.look ?? me.yaw, c = Math.cos(look), s = Math.sin(look), foot = R * 1.52;
+    const { x, W, H, k } = this.fit(this.small); if (!W) return; const R = W / 2, want = 1 + Math.min(1, Math.abs(me.speed ?? 0) / 60); this.zoom = (this.zoom ?? want) + (want - (this.zoom ?? want)) * .05; const reach = 330 * this.zoom, look = me.look ?? me.yaw, c = Math.cos(look), s = Math.sin(look), foot = R * 1.2;
     const flat = (px, pz, out) => { const dx = px - me.x, dz = pz - me.z, side = (dx * c - dz * s) / reach, on = Math.max(-.62, -(dx * s + dz * c) / reach), w = 1 / (1 + on * .62); out.w = w; out.x = R + side * R * 1.25 * w; out.y = foot - on * R * 1.75 * w; return out; };
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.save(); x.beginPath(); x.arc(R, R, R - 2 * k, 0, TAU); x.clip(); const P = {}, Q = {}, wide = R * .062;
     // Each run of road is one ribbon, narrower as it goes away, on a soft shadow that keeps it readable over bright ground.
@@ -62,12 +62,28 @@ export class Maps {
     for (const o of others) { const q = put(o); if (q.off) this.dot(x, q.x, q.y, 5 * k, o.color); else this.arrow(x, q.x, q.y, look - o.yaw, 7 * k, o.color); }
     this.arrow(x, R, foot, look - me.yaw, 9.5 * k, '#fff', '#1b1f24'); const n = { x: R + Math.sin(look) * (R - 11 * k), y: R - Math.cos(look) * (R - 11 * k) }; x.font = `700 ${14 * k}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.strokeStyle = '#0009'; x.lineWidth = 3 * k; x.strokeText('N', n.x, n.y); x.fillText('N', n.x, n.y);
   }
+  // The city's blocks as one shape, with its streets left open between them, and how far it reaches.
+  blocks(Path = Path2D) {
+    const w = this.world, path = new Path(), X = 230, Z = 184, ox = w.roads ? -17.5 : 17.5, oz = 3142.5 % Z, H = 9, b = this.box, m = this.mid, on = (x, z) => this.town(x, z) > .4 && !(w.roads && w.raw(x, z) < 1); let n = 0, sx = 0, sz = 0;
+    for (let x = Math.floor((m.x - b.x / 2 - ox) / X) * X + ox; x < m.x + b.x / 2; x += X) for (let z = Math.floor((m.z - b.z / 2 - oz) / Z) * Z + oz; z < m.z + b.z / 2; z += Z) { const cx = x + X / 2, cz = z + Z / 2; if (!on(cx, cz) || [[.2, .2], [.8, .2], [.2, .8], [.8, .8]].some(([a, c]) => !on(x + X * a, z + Z * c) || Math.abs(w.road(x + X * a, z + Z * c, _q).lat) < 40)) continue;
+      const k = Math.abs(Math.round(cx * 7 + cz * 13)) % 3; for (const [a, c, d, e] of k === 0 ? [[0, 0, 1, 1]] : k === 1 ? [[0, 0, .48, 1], [.52, 0, 1, 1]] : [[0, 0, 1, .47], [0, .53, .48, 1], [.52, .53, 1, 1]]) { const wide = X - 2 * H, deep = Z - 2 * H; path.rect(x + H + a * wide, z + H + c * deep, (d - a) * wide, (e - c) * deep); } n++; sx += cx; sz += cz; }
+    return { path, n, x: sx / (n || 1), z: sz / (n || 1) };
+  }
+  // Closer or further away: `by` doublings. With `at`, a place on the canvas from 0 to 1, what lies there stays put; otherwise the map closes in on you.
+  closer(by, at) {
+    const v = this.view, was = v.want; v.want = clamp(was * 2 ** by, 1, 16); if (at) { const f = this.frame; if (f) { v.own = true; const px = (at.x - .5) * f.W, pz = (at.y - .5) * f.H, a = f.z0 * was, b = f.z0 * v.want; v.x += px / a - px / b; v.z += pz / a - pz / b; } } if (v.want === 1) v.own = false;
+  }
+  drag(dx, dy) { const v = this.view, f = this.frame; if (!f || v.want <= 1) return; v.own = true; v.x -= dx * f.k0 / (f.z0 * v.zoom); v.z -= dy * f.k0 / (f.z0 * v.zoom); }
   // The whole map, north up, with names.
   full(me, others) {
-    const { x, W, H, k } = this.fit(this.big); if (!W) return; const m = 30 * k, z = Math.min((W - m) / this.box.x, (H - m) / this.box.z), X = v => W / 2 + (v - this.mid.x) * z, Z = v => H / 2 + (v - this.mid.z) * z, key = W + ',' + H + ',' + !!this.land;
-    if (this.drawn !== key) { this.drawn = key; const c = this.still = document.createElement('canvas'); c.width = W; c.height = H; const y = c.getContext('2d'); y.fillStyle = '#16191d'; y.fillRect(0, 0, W, H); y.translate(W / 2, H / 2); y.scale(z, z); y.translate(-this.mid.x, -this.mid.z); y.imageSmoothingQuality = 'high'; this.ground(y); this.roads(y, this.runs.filter(r => !r.street), z, 4 * k); }
-    x.drawImage(this.still, 0, 0); const word = (s, px, py, size, color = '#fff') => { x.font = `700 ${size * k}px Barlow, sans-serif`; const half = x.measureText(s).width / 2 + 6 * k; px = clamp(px, half, W - half); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 4 * k; x.lineJoin = 'round'; x.strokeStyle = '#000c'; x.strokeText(s, px, py); x.fillStyle = color; x.fillText(s, px, py); };
-    if (this.city) word('City', X(this.city.x), Z(this.city.z), 17, '#e6e8ea');
+    const { x, W, H, k } = this.fit(this.big); if (!W) return; const v = this.view, m = 30 * k, z0 = Math.min((W - m) / this.box.x, (H - m) / this.box.z); this.frame = { W, H, z0, k0: W / this.big.clientWidth }; this.city_ ??= this.blocks();
+    v.zoom *= (v.want / v.zoom) ** .22; if (Math.abs(v.zoom / v.want - 1) < .002) v.zoom = v.want; if (!v.own) { v.x = me.x; v.z = me.z; }
+    const z = z0 * v.zoom, room = (mid, size, seen, at) => { const free = Math.max(0, (size - seen) / 2); return clamp(at, mid - free, mid + free); }, cx = room(this.mid.x, this.box.x + m / z0, W / z, v.x), cz = room(this.mid.z, this.box.z + m / z0, H / z, v.z); if (v.own && v.zoom === v.want) { v.x = cx; v.z = cz; }
+    const X = p => W / 2 + (p - cx) * z, Z = p => H / 2 + (p - cz) * z, key = [W, H, !!this.land, z.toFixed(5), cx.toFixed(1), cz.toFixed(1)].join();
+    if (this.drawn !== key) { this.drawn = key; const c = this.still ??= document.createElement('canvas'); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const y = c.getContext('2d'); y.setTransform(1, 0, 0, 1, 0, 0); y.fillStyle = '#16191d'; y.fillRect(0, 0, W, H); y.setTransform(z, 0, 0, z, W / 2 - cx * z, H / 2 - cz * z); y.imageSmoothingQuality = 'high'; this.ground(y);
+      if (this.city_.n) { y.lineJoin = 'round'; y.strokeStyle = '#33383f'; y.lineWidth = Math.max(26, 3 * k / z); y.stroke(this.city_.path); y.fillStyle = '#8d959f'; y.fill(this.city_.path); } this.roads(y, this.runs.filter(r => !r.street), z, (4 + Math.min(4, v.zoom - 1)) * k); }
+    x.drawImage(this.still, 0, 0); const word = (s, px, py, size, color = '#fff') => { if (px < -20 * k || px > W + 20 * k || py < -20 * k || py > H + 20 * k) return; x.font = `700 ${size * k}px Barlow, sans-serif`; const half = x.measureText(s).width / 2 + 6 * k; px = clamp(px, half, W - half); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 4 * k; x.lineJoin = 'round'; x.strokeStyle = '#000c'; x.strokeText(s, px, py); x.fillStyle = color; x.fillText(s, px, py); };
+    if (this.city_.n && v.zoom < 5) word('City', X(this.city_.x), Z(this.city_.z), 19);
     for (const p of this.places) { this.pump(x, X(p.x), Z(p.z), 11 * k); word(p.name, X(p.x), Z(p.z) + 23 * k, 16); }
     for (const o of others) { this.arrow(x, X(o.x), Z(o.z), -o.yaw, 9 * k, o.color); word(o.name, X(o.x), Z(o.z) - 22 * k, 15); }
     this.arrow(x, X(me.x), Z(me.z), -me.yaw, 12 * k); word('You', X(me.x), Z(me.z) - 26 * k, 16);

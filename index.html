@@ -28,7 +28,7 @@
 <main id="menu" data-tab="home">
   <header>
     <h1>For a Ride</h1>
-    <nav id="tabs" role="tablist" aria-label="Menu"><button role="tab" id="tab-home" data-to="home" aria-controls="home">Home</button><button role="tab" id="tab-maps" data-to="maps" aria-controls="maps">Map</button><button role="tab" id="tab-showroom" data-to="showroom" aria-controls="showroom">Cars</button><button role="tab" id="tab-workshop" data-to="workshop" aria-controls="workshop">Garage</button><button role="tab" id="tab-friends" data-to="friends" aria-controls="friends">Multiplayer</button><button role="tab" id="tab-sound" data-to="sound" aria-controls="sound">Audio</button><button role="tab" id="tab-music" data-to="music" aria-controls="music">Music</button><button role="tab" id="tab-options" data-to="options" aria-controls="options">Settings</button><button role="tab" id="tab-controls" data-to="controls" aria-controls="controls">Controls</button></nav>
+    <nav id="tabs" role="tablist" aria-label="Menu"><button role="tab" id="tab-home" data-to="home" aria-controls="home">Home</button><button role="tab" id="tab-maps" data-to="maps" aria-controls="maps">Map</button><button role="tab" id="tab-showroom" data-to="showroom" aria-controls="showroom">Cars</button><button role="tab" id="tab-workshop" data-to="workshop" aria-controls="workshop">Garage</button><button role="tab" id="tab-friends" data-to="friends" aria-controls="friends">Multiplayer</button><button role="tab" id="tab-sound" data-to="sound" aria-controls="sound">Audio</button><button role="tab" id="tab-music" data-to="music" aria-controls="music">Music</button><button role="tab" id="tab-camera" data-to="camera" aria-controls="camera">Camera</button><button role="tab" id="tab-world" data-to="world" aria-controls="world">World</button><button role="tab" id="tab-options" data-to="options" aria-controls="options">Settings</button><button role="tab" id="tab-controls" data-to="controls" aria-controls="controls">Controls</button></nav>
     <p id="now"></p>
   </header>
 
@@ -89,6 +89,8 @@
     <p id="link-note" role="status"></p><p id="tube-note"></p><ul id="links"></ul>
   </div></section>
 
+  <section id="camera" class="panel" role="tabpanel" aria-labelledby="tab-camera" hidden><div class="scroll"><h2>Camera</h2><div id="camera-set"></div></div></section>
+  <section id="world" class="panel" role="tabpanel" aria-labelledby="tab-world" hidden><div class="scroll"><h2>World</h2><div id="world-set"></div></div></section>
   <section id="options" class="panel" role="tabpanel" aria-labelledby="tab-options" hidden><div class="scroll"><h2>Settings</h2>
     <div id="settings"></div>
     <details><summary>Credits</summary>
