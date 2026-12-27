@@ -8,7 +8,6 @@ import TRACKHAWK from './engines/trackhawk.json';
 import REAL from './pops/real.json'; // cars with backfires of their own, and how long each lasts before its tail
 import MCLAREN from './engines/mclaren.json';
 import { buildLoop, RATE } from './engineLoops.js';
-import { Turbo } from './turbo.js';
 import CITY from './ambience/city.mp3?inline';
 import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
@@ -93,7 +92,7 @@ export class Sound {
     this.spec = spec;
     if (!this.ctx) return;
     this.pops ??= Object.fromEntries(Object.entries(POPS).map(([k, l]) => [k, l.map(p => readWav(this.ctx, p))]));
-    this.engine?.stop(); this.engine = new Engine(this, spec, this.taste[0].low, this.taste[1].low, this.bang); this.turbo?.stop(); this.turbo = spec.sound.turbo ? new Turbo(this.ctx, this.noise, this.direct) : null;
+    this.engine?.stop(); this.engine = new Engine(this, spec, this.taste[0].low, this.taste[1].low, this.bang);
   }
 
   update(car, inside, volume, covered = 0) {
@@ -103,7 +102,6 @@ export class Sound {
     set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
     set(this.buffet.g.gain, inside ? open * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
     this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, this.engine.blow[k], .03); });
-    this.turbo?.update(car, spec.sound.turbo * (inside ? .85 + .15 * open : 1));
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, 900 + rpm * .8);
     set(this.whine.g.gain, views ? 0 : spec.sound.whistle * load * r * r * .03, .08);
@@ -118,15 +116,15 @@ export class Sound {
   // Friends' cars: their engines, exhausts and tyres, from where they are. `list` holds { id, car, x, z, d } as seen from the ear.
   friends(list, right, dt, covered) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, set = (p, v, k = .05) => p.setTargetAtTime(v, t, k); this.far ??= new Map();
-    for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.turbo?.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
+    for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
     for (const o of list) {
       let f = this.far.get(o.id); if (!f) {
         if (o.d > 300 || !o.car.spec) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.outer);
         squeal.buffer = this.noise; squeal.loop = true; band.type = 'bandpass'; band.frequency.value = 980; band.Q.value = 7; skid.gain.value = 0; squeal.connect(band).connect(skid).connect(dull); squeal.start(0, Math.random() * 2); const blower = MEASURED[o.car.spec.id]?.outside?.loops.some(l => l.whine) ? [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(dull); osc.start(); return { h, osc, g }; }) : [];
-        f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull), turbo: o.car.spec.sound.turbo ? new Turbo(c, this.noise, dull) : null }; this.far.set(o.id, f);
+        f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull) }; this.far.set(o.id, f);
       }
       if (dt > 0) f.pull += (clamp((f.d - o.d) / dt, -110, 110) - f.pull) * Math.min(1, dt * 7); f.d = o.d;
-      const bend = clamp(340 / (340 - f.pull), .75, 1.45); f.engine.update(o.car, false, bend); f.turbo?.update(o.car, o.car.spec.sound.turbo, bend); f.blower.forEach((b, k) => { set(b.osc.frequency, o.car.rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, f.engine.blow[k]); }); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.05 / (1 + (Math.max(0, o.d - 2) / (11 + 12 * covered)) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
+      f.engine.update(o.car, false, clamp(340 / (340 - f.pull), .75, 1.45)); f.blower.forEach((b, k) => { set(b.osc.frequency, o.car.rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, f.engine.blow[k]); }); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.05 / (1 + (Math.max(0, o.d - 2) / (11 + 12 * covered)) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
     }
   }
 

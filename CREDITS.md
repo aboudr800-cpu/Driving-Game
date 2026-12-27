@@ -28,7 +28,6 @@ recording are estimated from the nearest one.
 | Lamborghini SVJ, engine and pops | Two recordings from outside the car supplied by the project owner; same tool | the player's own upload | not stated |
 | Porsche 911 GT2 RS, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
-| Nismo 400R, turbo | Synthesised (`src/turbo.js`): the whistle follows the player's recordings, the flutter was measured from [Turbo Spooling and Blow Off](https://freesound.org/s/659544/) | EwanPenman11 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Exhaust pops, Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | City in the car park | [Ambience City Quiet Night Air Tone](https://freesound.org/s/427841/) | leonelmail | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Tyres of passing traffic | [Traffic passing by on freeway](https://freesound.org/s/795499/) | nickeverest69 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
