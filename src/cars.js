@@ -74,7 +74,7 @@ export const CARS = [
     grip: 1.22, rearGrip: 1.03, ride: 1.85, brake: 1.25, steerLock: .62,
     eye: [.325, 1.05, .166], hood: [0, 1.1, -.55], tuning: [1, 1.3, 1.75],
     paints: [0xf0c000, 0xe8e8e4, 0xa9adb3, 0x15161a, 0x9c1016, 0x24306e],
-    sound: { bright: 1.05, whistle: .5, gain: .88 },
+    sound: { bright: 1.05, whistle: .5, turbo: 1.7, gain: .88 },
   },
 ];
 

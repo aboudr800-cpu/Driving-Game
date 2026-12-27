@@ -1,6 +1,7 @@
 // Things players asked for: closer passes, handbrake revs, windows, pops, the clock on the wall.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { overrun } from '../src/overrun.js';
 import { CARS, fit as mod, STOCK } from '../src/cars.js';
 import { burn, scale } from '../src/gauge.js';
@@ -124,4 +125,11 @@ test('every change down on the move pops, cold or hot, on the gas or off, unless
   const down = (pedal, v) => t => ({ pedal, r: .5, v, blip: t > 1 && t < 1.1 ? 1 : 0 }), at = p => p.filter(([t]) => t > 1 && t < 1.5);
   for (const pedal of [0, .3, 1]) { const p = at(drive({}, down(pedal, 25), 4, 1)); assert.ok(p.length >= 1 && p.length <= 6, `${pedal} ${p.length}`); assert.ok(p[0][1] > .34 && p[0][1] < .95); }
   assert.equal(at(drive({}, down(.3, 25), 4, 0)).length, 0); assert.equal(at(drive({}, down(.3, 2), 4, 1)).length, 0);
+});
+
+test('the 400R spools up with the revs, blows off once per lift or shift on boost, and never at a gentle cruise', async () => {
+  const src = readFileSync(new URL('../src/turbo.js', import.meta.url), 'utf8').replace(/^import (\w+) .*$/mg, "const $1 = '';"), { Spool } = await import('data:text/javascript,' + encodeURIComponent(src));
+  const s = new Spool(); let vents = 0; const run = (sec, rpm, gas) => { for (let i = 0; i < sec * 120; i++) if (s.update(1 / 120, rpm, gas, 8200)) vents++; return s.pitch; };
+  run(2, 1500, 0); let was = run(1.5, 1500, 1); for (const rpm of [2500, 3500, 4500, 5500, 6500, 7500, 8200]) { const now = run(1.5, rpm, 1); assert.ok(now > was + 300, `${rpm}: ${now}`); was = now; }
+  assert.equal(vents, 0); run(.2, 7000, 0); assert.equal(vents, 1); run(1.5, 6000, 1); run(3, 5000, 0); assert.equal(vents, 2); run(3, 3000, .25); run(1, 3000, 0); assert.equal(vents, 2);
 });
