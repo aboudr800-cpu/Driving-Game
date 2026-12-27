@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-speakers', items: [
+    ['Car speaker sound', 'The car radio and your own songs now sound like they play through the car: bass and cabin reflections from the driver’s seat, muffled from outside until you roll the window down. Every car has its own sound system. Set how strong it is under Audio. YouTube is unchanged.'],
+    ['Barriers let go', 'Steering away from a barrier now frees the car, also with the nose pushed into it or when reversing.'],
+    ['Mini map follows the camera', 'The mini map now turns with the camera, so what you see ahead is always at the top. The arrow shows which way your car points.'],
+  ] },
   { id: '2026-12-27-playlists', items: [
     ['YouTube playlists on the dash', 'A playlist opens as a list of its songs with names and covers. Pick any song, skip back and forward, or shuffle inside it. Save several under Music and switch between them on the YouTube page of the dash.'],
     ['Menu with the D-pad', 'Moving through the menu with the D-pad no longer changes your car.'],

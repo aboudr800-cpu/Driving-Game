@@ -44,9 +44,9 @@ export class Maps {
   arrow(x, px, py, turn, r, color = '#ff5a2c', rim = '#fff') { x.save(); x.translate(px, py); x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r * .85, r); x.lineTo(0, r * .5); x.lineTo(-r * .85, r); x.closePath(); x.fillStyle = color; x.strokeStyle = rim; x.lineWidth = r * .3; x.lineJoin = 'round'; x.stroke(); x.fill(); x.restore(); }
   pump(x, px, py, r) { x.fillStyle = '#a5160f'; x.beginPath(); x.roundRect(px - r, py - r, 2 * r, 2 * r, r * .35); x.fill(); x.fillStyle = '#fff'; x.fillRect(px - r * .5, py - r * .6, r * .7, r * 1.25); x.fillStyle = '#a5160f'; x.fillRect(px - r * .36, py - r * .44, r * .42, r * .36); x.strokeStyle = '#fff'; x.lineWidth = r * .16; x.beginPath(); x.moveTo(px + r * .2, py); x.lineTo(px + r * .5, py); x.lineTo(px + r * .5, py - r * .5); x.stroke(); }
 
-  // `me` is { x, z, yaw, speed }, `others` a list of { x, z, yaw, name, color }. Only the road, in white, seen at a slant with the car near the bottom, as if it lay on the ground ahead.
+  // `me` is { x, z, yaw, look, speed }, where `look` is the way the camera faces: that is up on the map, `others` a list of { x, z, yaw, name, color }. Only the road, in white, seen at a slant with the car near the bottom, as if it lay on the ground ahead.
   mini(me, others) {
-    const { x, W, H, k } = this.fit(this.small); if (!W) return; const R = W / 2, want = 1 + Math.min(1, Math.abs(me.speed ?? 0) / 60); this.zoom = (this.zoom ?? want) + (want - (this.zoom ?? want)) * .05; const reach = 330 * this.zoom, c = Math.cos(me.yaw), s = Math.sin(me.yaw), foot = R * 1.52;
+    const { x, W, H, k } = this.fit(this.small); if (!W) return; const R = W / 2, want = 1 + Math.min(1, Math.abs(me.speed ?? 0) / 60); this.zoom = (this.zoom ?? want) + (want - (this.zoom ?? want)) * .05; const reach = 330 * this.zoom, look = me.look ?? me.yaw, c = Math.cos(look), s = Math.sin(look), foot = R * 1.52;
     const flat = (px, pz, out) => { const dx = px - me.x, dz = pz - me.z, side = (dx * c - dz * s) / reach, on = Math.max(-.62, -(dx * s + dz * c) / reach), w = 1 / (1 + on * .62); out.w = w; out.x = R + side * R * 1.25 * w; out.y = foot - on * R * 1.75 * w; return out; };
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.save(); x.beginPath(); x.arc(R, R, R - 2 * k, 0, TAU); x.clip(); const P = {}, Q = {}, wide = R * .062;
     // Each run of road is one ribbon, narrower as it goes away, on a soft shadow that keeps it readable over bright ground.
@@ -59,8 +59,8 @@ export class Maps {
     const put = o => { flat(o.x, o.z, P); const p = pin(P.x - R, P.y - R, R - 11 * k); p.x += R; p.y += R; return p; };
     x.beginPath(); x.arc(R, R, R - 2 * k, 0, TAU); x.lineWidth = 1.5 * k; x.strokeStyle = '#ffffff70'; x.stroke();
     for (const p of this.places) { const q = put(p); this.pump(x, q.x, q.y, 7.5 * k); }
-    for (const o of others) { const q = put(o); if (q.off) this.dot(x, q.x, q.y, 5 * k, o.color); else this.arrow(x, q.x, q.y, me.yaw - o.yaw, 7 * k, o.color); }
-    this.arrow(x, R, foot, 0, 9.5 * k, '#fff', '#1b1f24'); const n = { x: R + Math.sin(me.yaw) * (R - 11 * k), y: R - Math.cos(me.yaw) * (R - 11 * k) }; x.font = `700 ${14 * k}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.strokeStyle = '#0009'; x.lineWidth = 3 * k; x.strokeText('N', n.x, n.y); x.fillText('N', n.x, n.y);
+    for (const o of others) { const q = put(o); if (q.off) this.dot(x, q.x, q.y, 5 * k, o.color); else this.arrow(x, q.x, q.y, look - o.yaw, 7 * k, o.color); }
+    this.arrow(x, R, foot, look - me.yaw, 9.5 * k, '#fff', '#1b1f24'); const n = { x: R + Math.sin(look) * (R - 11 * k), y: R - Math.cos(look) * (R - 11 * k) }; x.font = `700 ${14 * k}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.strokeStyle = '#0009'; x.lineWidth = 3 * k; x.strokeText('N', n.x, n.y); x.fillText('N', n.x, n.y);
   }
   // The whole map, north up, with names.
   full(me, others) {

@@ -345,7 +345,7 @@ export class Vehicle {
     // Integrate.
     this.vel.addScaledVector(this.force, dt / s.mass);
     this.addSpin(this.torque, dt);
-    this.railContact();
+    this.railContact(input);
     this.pos.addScaledVector(this.vel, dt);
     _q.set(this.ang.x * dt / 2, this.ang.y * dt / 2, this.ang.z * dt / 2, 0).multiply(this.quat);
     this.quat.set(this.quat.x + _q.x, this.quat.y + _q.y, this.quat.z + _q.z, this.quat.w + _q.w).normalize();
@@ -382,7 +382,7 @@ export class Vehicle {
     _p.set(e.x, this.pos.y, e.z); return pa < pb ? { depth: pa, nx: -Math.sign(a) * f.x / fl, nz: -Math.sign(a) * f.z / fl } : { depth: pb, nx: -Math.sign(b) * r.x / rl, nz: -Math.sign(b) * r.z / rl };
   }
 
-  railContact() {
+  railContact({ steer = 0, throttle = 0, brake = 0 } = {}, dt = STEP) {
     const s = this.spec, w = this.world, side = w.side?.(this.pos.x, this.pos.z), out = Math.abs(w.road?.(this.pos.x, this.pos.z, _s).lat ?? 0), reach = s.length * .6; if (w.free ? out < Infinity && w.free(_s, out, reach) : out > MEDIAN + reach && out < RAIL - reach) return; // nowhere near either barrier
     // The car's real outline, seen from above; of its front half and its back half, the point that is furthest in.
     const shape = carHull(s) ?? [[-s.width / 2, -s.length / 2], [s.width / 2, -s.length / 2], [-s.width / 2, s.length / 2], [s.width / 2, s.length / 2]], most = [0, 0], at = [null, null];
@@ -395,14 +395,21 @@ export class Vehicle {
       const into = _v.dot(_n);
       this.pos.addScaledVector(_n, c.depth * .5);
       if (into >= 0) continue;
-      const arm = _t.crossVectors(_r, _n), inv = 1 / s.mass + arm.dot(this.up) ** 2 / this.inertia.y;
+      // Steering away swings the other end of the car into the barrier, and that knock would turn it straight back, over and over: the car stays stuck
+      // to the wall. So the more the wheel is turned away, the more such a knock only moves the car clear, without turning it, and nothing scrapes.
+      // With the nose (or, in reverse, the tail) pushed into it, the car swings round whichever way the wheel is turned, as long as the pedal is down. Leaning on it at a shallow angle
+      // still slides the car along.
+      const back = this.gear < 0, press = clamp(((back ? 1 : -1) * this.fwd.dot(_n) - (this.right.dot(_n) * steer > -.02 ? .3 : .8)) * 6, 0, 1) * ((back ? brake : throttle) > .1 && i === +back && this.vel.length() < 9 ? 1 : 0) * Math.min(1, Math.abs(steer) * 2);
+      if (press && this.assists) { const now = this.ang.dot(this.up), want = -Math.sign(steer) * (back ? -1 : 1) * 2 * press; if (Math.abs(now) < Math.abs(want) || now * want < 0) this.ang.addScaledVector(this.up, clamp(want - now, -9 * dt, 9 * dt)); }
+      const away = Math.max(press, clamp(this.right.dot(_n) * steer * 3, 0, 1)), turn = _t.crossVectors(_r, _n).dot(this.up), free = turn * steer > 0 === this.vel.dot(this.fwd) > -.5 ? away : 0;
+      const arm = _t.multiplyScalar(1 - free), inv = 1 / s.mass + arm.dot(this.up) ** 2 / this.inertia.y;
       const J = -into * 1.12 / inv;
       this.hit = Math.max(this.hit, -into);
       _f.copy(_v).addScaledVector(_n, -into); _f.y = 0; // scraping friction
-      const l = _f.length(); if (l > .1) _f.multiplyScalar(-Math.min(.1 * J, l * s.mass * .2) / l); else _f.set(0, 0, 0);
+      const l = _f.length(); if (l > .1) _f.multiplyScalar(-Math.min(.1 * J * (1 - away), l * s.mass * .2) / l); else _f.set(0, 0, 0);
       _f.addScaledVector(_n, J);
       this.vel.addScaledVector(_f, 1 / s.mass);
-      this.ang.addScaledVector(this.up, _r.cross(_f).dot(this.up) / this.inertia.y);
+      this.ang.addScaledVector(this.up, _r.cross(_f).dot(this.up) * (1 - free) / this.inertia.y);
     }
   }
 }
