@@ -3,6 +3,8 @@ import { shiftLights } from './shift.js';
 import * as T from 'three';
 import { lit } from './lights.js';
 import { STEP } from './vehicle.js';
+import { LOOK } from './cars.js';
+import { finished } from './finish.js';
 import { bytes } from './bytes.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
@@ -16,6 +18,7 @@ export async function read(uri) {
     const t = new T.Texture(await createImageBitmap(new Blob([new Uint8Array(buf, base + at, n)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.flipY = false; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
   }));
+  for (const [name, m] of Object.entries(head.mats)) m.name = name;
   const parts = head.parts.map(p => {
     const g = new T.BufferGeometry(), n = p.verts, I = p.wide ? Uint32Array : Uint16Array;
     const raw = new Uint16Array(buf, base + p.pos, n * 4), pos = new Float32Array(n * 3);
@@ -121,10 +124,29 @@ export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([pa
   try { models[id] = await read(uri); } catch (e) { console.error(`Could not load the ${id} model`, e); } // the stand-in body is used instead
 }));
 
+// Which materials wear the second colour, and the calipers'. `where` keeps it to some of a material that is used all over the car.
+const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'] };
+const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper' };
+// Lets the colour and finish be chosen while driving. `tint` colours the picture on the part, instead of covering it. The finish travels in the fourth number, with half added when a colour is chosen.
+const hued = (m, hue, where = 'true', tint = false) => finished(m, { hue }, `if (${where}) { kind = int(floor(hue.a + .01)); tone = vec4(hue.rgb${tint ? ' * diffuseColor.rgb' : ''}, step(.25, fract(hue.a))); }`, where + tint);
+// The body, with painted stripes laid over it by where each spot is on the car.
+const striped = (m, body, stripe, band) => finished(m, { body, stripe, band }, `kind = int(body.a + .5); if (band.x > .5) { float x = abs(vAt.x), y = vAt.y, e = fwidth(x) + 1e-4, f = fwidth(y) + 1e-4, k;
+      #define BAND(v, a, b, w) (smoothstep(a - w, a + w, v) * smoothstep(b + w, b - w, v))
+      if (band.x < 1.5) k = BAND(x, .07, .29, e); else if (band.x < 2.5) k = max(smoothstep(.2 + e, .2 - e, x), BAND(x, .235, .26, e)); else k = max(BAND(y, .3, .4, f), BAND(y, .425, .44, f)) * step(.55, x) * smoothstep(.3, .4, abs(vFace.x));
+      tone = vec4(stripe.rgb, k); if (k > .5) kind = int(stripe.a + .5); }`, 'body');
+// The body's outline close to the ground, seen from above, for parts that have to follow it.
+function hem(m) {
+  if (m.hem) return m.hem; const N = 24, half = 1.1, S = .05, nose = new Array(N * 2 + 1).fill(9), sill = new Array(121).fill(0); let low = 9, tip = 9, floor = 9;
+  const each = f => { for (const p of m.parts) if (p.group === 'body' && m.mats[p.mat].role !== 'glass') { const a = p.geo.attributes.position; for (let i = 0; i < a.count; i++) f(a.getX(i), a.getY(i), a.getZ(i)); } };
+  each((x, y, z) => { if (y < .4) tip = Math.min(tip, z); }); each((x, y, z) => { if (z < tip + .5 && Math.abs(x) < .8) low = Math.min(low, y); if (Math.abs(z) < .6 && Math.abs(x) > .6) floor = Math.min(floor, y); });
+  each((x, y, z) => { if (y < low + .14 && z < tip + 1) { const k = Math.round(x / S) + N; if (k >= 0 && k <= 2 * N) nose[k] = Math.min(nose[k], z); } if (y < floor + .14 && Math.abs(z) < 3) { const k = Math.round((z + 3) / S); sill[k] = Math.max(sill[k], Math.abs(x)); } });
+  return m.hem = { N, S, nose, sill, low, tip, floor };
+}
+
 export class RealCar {
   constructor(spec) {
     const m = this.model = models[spec.id], root = this.group = new T.Group(), shell = this.shell = new T.Group(), { mods } = spec; root.add(shell);
-    this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
+    this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; const hue = () => ({ value: new T.Vector4() }); this.hues = { second: hue(), rim: hue(), caliper: hue(), body: hue(), stripe: hue(), band: hue() }; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
     this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.material(v, mods, spec)]));
     const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } return g; };
     fill(shell, 'body');
@@ -177,7 +199,39 @@ export class RealCar {
     }
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); // a trace of light off the seats and the sky behind
     this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
+    const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
+    if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
+    // Underglow: a pool of coloured light on the road, strongest along the edges of the car.
+    const wide = spec.width + 2, long = spec.length + 1.8, g = this.under = new T.Mesh(this.own(new T.PlaneGeometry(wide, long)), this.extra(new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { tone: { value: new T.Color() }, size: { value: new T.Vector4(wide / 2, long / 2, spec.width / 2 - .12, spec.length / 2 - .2) } },
+      vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 at; uniform vec3 tone; uniform vec4 size; void main() { vec2 q = abs(at) - size.zw + .25; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .25, k = d > 0. ? exp(-d * 3.) : exp(d * 2.2); vec2 e = smoothstep(size.xy, size.xy - .45, abs(at)); gl_FragColor = vec4(tone * k * e.x * e.y, 1.); }' })));
+    g.rotation.x = -Math.PI / 2; g.position.set(0, .03, 0); g.renderOrder = 1; g.visible = false; shell.add(g);
+    this.setLook(spec.look ?? LOOK);
   }
+  // A flat blade that follows the bottom of the nose, and hangs on two rods.
+  splitter(shell, mat, spec) {
+    const { N, S, nose, low, tip } = hem(this.model), pts = []; let end = N; while (end > 6 && !(Math.max(nose[N + end], nose[N - end]) < tip + .85)) end--;
+    const z = k => { let a = 9; for (const s of [-1, 1]) for (let j = -1; j <= 1; j++) a = Math.min(a, nose[N + s * Math.min(end, Math.abs(k + j))]); return a; }, line = []; for (let k = 0; k <= end; k++) line.push(z(k)); const soft = line.map((v, k) => (v * 2 + (line[Math.abs(k - 1)] ?? v) + (line[k + 1] ?? v)) / 4);
+    for (let k = -end; k <= end; k++) pts.push([k * S * (1 + .03 / (end * S)), soft[Math.abs(k)] - .042]);
+    const sh = new T.Shape(); pts.forEach(([x, w], i) => i ? sh.lineTo(x, w) : sh.moveTo(x, w)); sh.lineTo(pts.at(-1)[0], soft[end] + .3); sh.lineTo(pts[0][0], soft[end] + .3);
+    const geo = this.own(new T.ExtrudeGeometry(sh, { depth: .016, bevelEnabled: false })), y = Math.max(.07 + spec.drop, low - .004), blade = new T.Mesh(geo, mat); blade.rotation.x = Math.PI / 2; blade.position.y = y; blade.castShadow = blade.receiveShadow = true; shell.add(blade);
+    for (const s of [-1, 1]) { const fin = new T.Mesh(this.own(new T.BoxGeometry(.01, .045, .2)), mat); fin.position.set(s * pts.at(-1)[0], y + .014, soft[end] + .14); fin.castShadow = true; shell.add(fin); }
+  }
+  // Blades along the sills between the wheels.
+  skirts(shell, mat, spec) {
+    const { S, sill, floor } = hem(this.model), a = Math.round((3 - spec.wheelbase / 2 + .44) / S), b = Math.round((3 + spec.wheelbase / 2 - .46) / S), y = Math.max(.08 + spec.drop, floor - .004), edge = []; for (let k = a; k <= b; k++) { let x = 0; for (let j = -2; j <= 2; j++) x = Math.max(x, sill[Math.min(b, Math.max(a, k + j))]); edge.push(x); }
+    for (const s of [-1, 1]) { const sh = new T.Shape(), n = edge.length - 1; edge.forEach((x, i) => { const t = i / n, u = s * (x + .012 + .036 * Math.min(1, t * 6)), z = (a + i) * S - 3; if (i) sh.lineTo(u, z); else sh.moveTo(u, z); }); sh.lineTo(s * (edge[n] - .2), b * S - 3); sh.lineTo(s * (edge[0] - .2), a * S - 3);
+      const m = new T.Mesh(this.own(new T.ExtrudeGeometry(sh, { depth: .014, bevelEnabled: false })), mat); m.rotation.x = Math.PI / 2; m.position.y = y; m.castShadow = m.receiveShadow = true; shell.add(m); const fin = new T.Mesh(this.own(new T.BoxGeometry(.01, .06, .16)), mat); fin.position.set(s * (edge[n] + .043), y + .02, b * S - 3.11); fin.castShadow = true; shell.add(fin); }
+  }
+  // Colours, finish, stripes, tint and underglow, all of which can change on the spot.
+  setLook(l) {
+    this.look = l; const c = new T.Color(), h = this.hues; for (const k of ['second', 'rim', 'caliper']) { c.set(l[k] ?? 0); h[k].value.set(c.r, c.g, c.b, l[k + 'Fin'] + (l[k] === null ? 0 : .5)); }
+    c.set(l.stripe); h.stripe.value.set(c.r, c.g, c.b, l.stripeFin || 1); h.body.value.set(0, 0, 0, l.paintFin || 1); h.band.value.x = l.stripes;
+    this.under.visible = l.under; this.glowing(); this.tinted();
+  }
+  glowing() { this.under.material.uniforms.tone.value.set(this.look.glow).multiplyScalar(.62 * (.1 + .9 * (1 - this.dim) / .84)); }
+  // Seen from the seat the glass takes less light away than it seems to from outside, and the windscreen is always the clearest.
+  tinted() { const t = this.look?.tint ?? LOOK.tint, on = this.inside, out = t < .35 ? .12 + t / .35 * .43 : .55 + (t - .35) / .65 * .43, own = t < .35 ? t / .35 * .06 : .06 + (t - .35) / .65 * .54; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? own : out; this.screenTint.value = on ? .4 : .75; }
 
   dim = 1;
   extra(m) { (this.extras ??= []).push(m); return m; }
@@ -185,8 +239,9 @@ export class RealCar {
 
   material(d, mods, spec) {
     const o = { color: new T.Color(...d.color), metalness: d.metal, roughness: Math.max(.05, d.rough) }; // colours are stored linear
-    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return shaded(p, false, this.roof, true); }
-    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }); g.onBeforeCompile = s => { s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass'; return g; }
+    if (d.role === 'paint') { const p = new T.MeshPhysicalMaterial({ color: spec.paint ?? 0x888888, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); return striped(shaded(p, false, this.roof, true), this.hues.body, this.hues.stripe, this.hues.band); }
+    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false }); this.screenTint = { value: 1 }; // the windscreen's share of the tint
+      g.onBeforeCompile = s => { s.uniforms.roof = this.roof; s.uniforms.screenTint = this.screenTint; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vScreen;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvScreen = step(abs(normal.x), .75) * step(position.z, ${(spec.eye[2] - this.mid).toFixed(3)});`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vScreen; uniform float screenTint;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= mix(1., screenTint, clamp(vScreen, 0., 1.));'); rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass' + spec.id; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {
       const c = this.canvas = document.createElement('canvas'); c.width = spec.id === 'nismo' ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390 }[spec.id] ?? 400;
@@ -206,7 +261,8 @@ export class RealCar {
     const m = d.coat ? new T.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: .04 }) : new T.MeshStandardMaterial(o);
     if (d.role === 'brake') { m.emissive.set(0xff1408); (this.brakes ??= []).push(m); }
     if (d.role === 'trim') (this.trims ??= []).push(m);
-    return shaded(m, d.grain, this.roof);
+    shaded(m, d.grain, this.roof); const name = d.name;
+    if (d.role === 'rim') return hued(m, this.hues.rim, 'true', !!o.map && spec.id === 'nismo'); if (SECOND[spec.id]?.includes(name)) return hued(m, this.hues.second, WHERE[spec.id]); if (CALIPER[spec.id] === name) return hued(m, this.hues.caliper); return m;
   }
 
   // The centre screen, shaped like the real one. dash.js draws on it.
@@ -220,11 +276,11 @@ export class RealCar {
     for (const p of this.paints) p.color.set(hex);
     for (const t of this.trims ?? []) { const h = t.color.set(hex).getHSL({}); t.color.setHSL(h.h, h.s, Math.min(.5, Math.max(.16, h.l * .8))); }
   }
-  setInside(on) { if (this.inside === on) return; this.inside = on; for (const g of [this.glass, this.side]) if (g) g.opacity = on ? .06 : .55; this.shadeCabin(); }
+  setInside(on) { if (this.inside === on) return; this.inside = on; this.tinted(); this.shadeCabin(); }
   // Under a roof it is much darker than outside; the open SVJ less so. Direct sun still falls in, with its shadows.
   shadeCabin() { const d = this.dim, open = this.airy; this.light.intensity = this.inside ? .22 * d * d * (1 - .8 * this.cover) : 0; if (this.inside) { this.roof.value.x = open ? .6 : .42; this.roof.value.y = (open ? .72 : .6) * (.8 + .2 * d); } else { this.roof.value.x = this.roof.value.y = 1; } }
   // Screens and lamps turn down after dark, when eyes are more sensitive.
-  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.shadeCabin(); }
+  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.glowing(); this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.shadeCabin(); }
 
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {

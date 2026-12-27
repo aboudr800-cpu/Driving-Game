@@ -1,7 +1,8 @@
 // Car physics: a rigid body on four sprung wheels with a slip-based tyre model,
 // an engine and gearbox, and GTA-style driving assists on top.
 // Car space: +X right, +Y up, -Z forward. Fixed time step.
-import { LANES } from './world.js';
+import { carHull } from './shapes.js';
+import { LANES, MEDIAN, RAIL } from './world.js';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 export const STEP = 1 / 240;
@@ -127,7 +128,7 @@ export class Vehicle {
     const hand = input.handbrake;
     // Burnout: both pedals held right down with the car standing. The front brakes hold it while the rear tyres spin and smoke.
     const both = this.assists && gas > .6 && brake > .6 && !hand && this.gear > 0 && v < (this.burnout ? 7 : 5);
-    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 6) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1 && !this.manual) this.gear = 1;
+    this.burnout = both ? Math.min(1, (this.burnout ?? 0) + dt * 12) : Math.max(0, (this.burnout ?? 0) - dt * 8); const burn = this.burnout; if (burn && this.gear > 1 && !this.manual) this.gear = 1;
     if (gas < .02 && brake < .02 && v < .5) brake = 1; // hold on hills
 
     // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
@@ -267,6 +268,7 @@ export class Vehicle {
         const a = sl / PEAK_LONG, b = sy / PEAK_LAT, rho = Math.hypot(a, b);
         let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + (.25 + tail) * burn : s.rearGrip); // the held front wheels bite
         if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (.58 + tail) * burn) * (1 - (hand ? .24 : .1 * drift) * Math.min(1.3, tune.drift));
+        if (!w.front && s.bite && !hand) grip *= 1 + s.bite * clamp(1.2 - Math.abs(input.steer) * 4, 0, 1) * (1 - drift) * (1 - donut) * (1 - burn) * (1 - brake);
         const F = grip * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
         Fx = n * a * mix(1, 1.14, real); const Fy = n * b;
         stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
@@ -355,12 +357,21 @@ export class Vehicle {
     }
   }
 
+  // The end of the barrier at an opening: a post that may meet any part of the car.
+  stubContact(s) {
+    const e = this.world.stub?.(this.pos.x, this.pos.z); if (!e) return null; const f = this.fwd, r = this.right, fl = Math.hypot(f.x, f.z), rl = Math.hypot(r.x, r.z); if (fl < .5 || rl < .5) return null;
+    const dx = e.x - this.pos.x, dz = e.z - this.pos.z, a = (dx * f.x + dz * f.z) / fl, b = (dx * r.x + dz * r.z) / rl, pa = s.length / 2 + e.r - Math.abs(a), pb = s.width / 2 + e.r - Math.abs(b); if (pa <= 0 || pb <= 0) return null;
+    _p.set(e.x, this.pos.y, e.z); return pa < pb ? { depth: pa, nx: -Math.sign(a) * f.x / fl, nz: -Math.sign(a) * f.z / fl } : { depth: pb, nx: -Math.sign(b) * r.x / rl, nz: -Math.sign(b) * r.z / rl };
+  }
+
   railContact() {
-    const s = this.spec, side = this.world.side?.(this.pos.x, this.pos.z);
-    for (let i = 0; i < 4; i++) {
-      _p.copy(this.pos).addScaledVector(this.right, (i & 1 ? .5 : -.5) * s.width).addScaledVector(this.fwd, (i & 2 ? .5 : -.5) * s.length);
-      const c = this.world.rail(_p.x, _p.z, _s, side);
-      if (!c.depth) continue;
+    const s = this.spec, w = this.world, side = w.side?.(this.pos.x, this.pos.z), out = Math.abs(w.road?.(this.pos.x, this.pos.z, _s).lat ?? 0), reach = s.length * .6; if (out > MEDIAN + reach && out < RAIL - reach) return; // nowhere near either barrier
+    // The car's real outline, seen from above; of its front half and its back half, the point that is furthest in.
+    const shape = carHull(s) ?? [[-s.width / 2, -s.length / 2], [s.width / 2, -s.length / 2], [-s.width / 2, s.length / 2], [s.width / 2, s.length / 2]], most = [0, 0], at = [null, null];
+    for (const h of shape) { _p.copy(this.pos).addScaledVector(this.right, h[0]).addScaledVector(this.fwd, -h[1]); const k = h[1] < 0 ? 0 : 1, { depth } = w.rail(_p.x, _p.z, _s, side); if (depth > most[k]) { most[k] = depth; at[k] = h; } }
+    for (let i = 0; i < 3; i++) {
+      let c; if (i < 2) { const h = at[i]; if (!h) continue; _p.copy(this.pos).addScaledVector(this.right, h[0]).addScaledVector(this.fwd, -h[1]); c = w.rail(_p.x, _p.z, _s, side); } else c = this.stubContact(s);
+      if (!c?.depth) continue;
       _n.set(c.nx, 0, c.nz); _r.subVectors(_p, this.pos);
       _v.crossVectors(this.ang, _r).add(this.vel);
       const into = _v.dot(_n);

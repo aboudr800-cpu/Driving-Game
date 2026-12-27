@@ -12,7 +12,9 @@ export const CARS = [
     idle: 905, redline: 7200, gears: [5, 3.2, 2.143, 1.72, 1.313, 1, .823, .64], reverse: 3.5, final: 3.154,
     shiftTime: .11, frontDrive: 0, diffLock: 450, dragArea: .8, downforce: .9,
     grip: 1.28, rearGrip: 1.12, ride: 1.6, brake: 1.25, steerLock: .62,
-    eye: [-.375, 1.12, .23], tuning: [1, 1.18, 1.4],
+    eye: [-.375, 1.12, .23], tuning: [1, 1.35, 1.75, 2.25],
+    // Big single turbo, built bottom end: little below 3000 rpm, then everything at once.
+    swap: { name: '2,000 hp drag build', torque: 2110, redline: 7800, curve: [[800, .2], [2200, .27], [3000, .45], [3800, .74], [4500, .95], [5000, 1], [6400, 1], [7200, .95], [7900, .84]] },
     paints: [0x1746a2, 0x0f5132, 0xd8d9d6, 0x15171a, 0xc8a21b, 0x8f1414],
     sound: { bright: .8, whistle: .5, gain: .85 },
   },
@@ -24,7 +26,7 @@ export const CARS = [
     idle: 805, redline: 8700, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967, .844], reverse: 3, final: 3.54,
     shiftTime: .08, frontDrive: .3, diffLock: 550, dragArea: .84, downforce: 2.4,
     grip: 1.4, rearGrip: 1.05, ride: 2.0, brake: 1.4, steerLock: .6,
-    eye: [-.374, .93, -.24], hood: [0, 1.0, -1.5], tuning: [1, 1.06, 1.15],
+    eye: [-.374, .93, -.24], hood: [0, 1.0, -1.5], tuning: [1, 1.25, 1.5, 1.85],
     paints: [0x5fae16, 0xe0580a, 0xe8b800, 0xe4e4e0, 0x17181b, 0x4a1a78],
     sound: { bright: 1.25, whistle: 0, gain: 1.15 },
   },
@@ -36,7 +38,7 @@ export const CARS = [
     idle: 700, redline: 6200, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], reverse: 3.3, final: 3.7,
     shiftTime: .16, frontDrive: .4, diffLock: 400, dragArea: 1.15, downforce: .2,
     grip: 1.14, rearGrip: 1.05, ride: 1.35, brake: 1.12, steerLock: .6,
-    eye: [-.388, 1.39, .24], hood: [0, 1.45, -1.0], tuning: [1, 1.12, 1.3],
+    eye: [-.388, 1.39, .24], hood: [0, 1.45, -1.0], tuning: [1, 1.3, 1.65, 2.1],
     paints: [0x9c1518, 0x1a1b1d, 0xdcdcd8, 0x55595d, 0x1b3a63, 0x3e4a35],
     sound: { bright: 1.3, whistle: 1, gain: 1.95, clear: 7.5, cabin: 13, blower: [1.7, 9] },
   },
@@ -48,7 +50,7 @@ export const CARS = [
     idle: 950, redline: 8250, gears: [3.98, 2.61, 1.91, 1.48, 1.16, .91, .69], reverse: 3.2, final: 3.9,
     shiftTime: .07, frontDrive: 0, diffLock: 500, dragArea: .78, downforce: 1.9,
     grip: 1.42, rearGrip: 1.13, ride: 2.05, brake: 1.42, steerLock: .6,
-    eye: [-.32, .95, -.35], hood: [0, .98, -1.35], tuning: [1, 1.1, 1.25],
+    eye: [-.32, .95, -.35], hood: [0, .98, -1.35], tuning: [1, 1.28, 1.6, 2],
     paints: [0xe04a06, 0x1f4fb8, 0xd9dad6, 0x141518, 0x2f6b3a, 0xf0b400],
     sound: { bright: 1.05, whistle: .55, gain: 1.55, pops: .7, clear: 14 },
   },
@@ -60,7 +62,7 @@ export const CARS = [
     idle: 855, redline: 7200, gears: [3.91, 2.29, 1.58, 1.18, .94, .79, .62], reverse: 3.55, final: 3.96,
     shiftTime: .07, frontDrive: 0, diffLock: 500, dragArea: .92, downforce: 2.2,
     grip: 1.42, rearGrip: 1.16, ride: 2.0, brake: 1.42, steerLock: .62,
-    eye: [-.336, 1.047, -.087], hood: [0, 1.03, -1.25], tuning: [1, 1.1, 1.25],
+    eye: [-.336, 1.047, -.087], hood: [0, 1.03, -1.25], tuning: [1, 1.3, 1.65, 2.1],
     paints: [0xb4b7ba, 0xb80f16, 0x0a9cba, 0xe3e3df, 0x15161a, 0xf0c000],
     sound: { bright: 1.1, whistle: .55, gain: .9 },
   },
@@ -72,7 +74,7 @@ export const CARS = [
     idle: 1500, redline: 8200, gears: [3.214, 1.925, 1.302, 1, .752], reverse: 3.369, final: 4.111,
     shiftTime: .2, frontDrive: .3, diffLock: 420, dragArea: .72, downforce: 1.0,
     grip: 1.22, rearGrip: 1.03, ride: 1.85, brake: 1.25, steerLock: .62,
-    eye: [.325, 1.05, .166], hood: [0, 1.1, -.55], tuning: [1, 1.3, 1.75],
+    eye: [.325, 1.05, .166], hood: [0, 1.1, -.55], tuning: [1, 1.4, 1.95, 2.6],
     paints: [0xf0c000, 0xe8e8e4, 0xa9adb3, 0x15161a, 0x9c1016, 0x24306e],
     sound: { bright: 1.05, whistle: .5, turbo: 1.7, gain: .88 },
   },
@@ -84,9 +86,25 @@ export const MODS = [
   ['wide', 'Wide body', 'Wider stance and tires, more cornering grip'],
   ['lowered', 'Lowered suspension', 'Less body roll, sharper response, firmer ride'],
   ['wheels', 'Forged wheels', 'Lighter, so the car picks up speed quicker'],
+  ['splitter', 'Carbon front splitter', 'A blade under the nose; more grip at speed'],
+  ['skirts', 'Carbon side skirts', 'Blades along the sills; a little more grip at speed'],
 ];
-export const ENGINES = ['Standard', 'Street tune', 'Full build'];
-export const STOCK = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false };
+export const ENGINES = ['Standard', 'Street tune', 'Full build', 'Race tune'];
+export const enginesOf = base => base.swap ? [...ENGINES, base.swap.name] : ENGINES;
+
+// How a car looks beyond its parts. A colour of null is the one it left the factory with; FACTORY says which that is. A finish of 0 is as built, and 1 the first of FINISHES.
+export const FINISHES = ['Gloss', 'Metallic', 'Pearlescent', 'Satin', 'Matte', 'Chrome', 'Carbon fiber', 'Forged carbon', 'Brushed metal', 'Candy', 'Color-shift', 'Metal flake'], STRIPES = ['None', 'Twin racing stripes', 'Single wide stripe', 'Lower side stripes'];
+export const LOOK = { paint: null, second: null, rim: null, caliper: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false };
+export const FACTORY = {
+  m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, part: 'grille and lower trim' },
+  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' },
+};
+// Only what a look may hold, whoever it came from: old settings or a friend's computer.
+export function cleanLook(l) {
+  const hex = (v, d) => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d, pick = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length ? v : 0; l ??= {};
+  return { ...Object.fromEntries(['paint', 'second', 'rim', 'caliper'].map(k => [k, hex(l[k], null)])), stripe: hex(l.stripe, LOOK.stripe), glow: hex(l.glow, LOOK.glow), ...Object.fromEntries(['paintFin', 'secondFin', 'rimFin', 'caliperFin', 'stripeFin'].map(k => [k, Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= FINISHES.length ? l[k] : LOOK[k]])), stripes: pick(l.stripes, STRIPES), tint: Number.isFinite(l.tint) ? Math.min(1, Math.max(0, l.tint)) : LOOK.tint, under: l.under === true };
+}
+export const STOCK = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false };
 export const DEFAULT_MODS = {
   m4: { engine: 2, exhaust: true, wing: true, wide: true, lowered: true, wheels: true },
   svj: { ...STOCK, exhaust: true },
@@ -102,8 +120,12 @@ export const withDefaults = saved => Object.fromEntries(CARS.map(({ id }) => [id
 
 export function fit(base, mods) {
   const s = { ...base, sound: { ...base.sound, loud: base.sound.gain ?? 1, pops: base.sound.pops ?? .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
-  s.torque *= base.tuning[mods.engine] ?? 1;
-  s.sound.whistle *= 1 + mods.engine * .5; s.sound.loud += mods.engine * .06;
+  const big = mods.engine > 3 && base.swap; s.torque *= base.tuning[mods.engine] ?? base.tuning[3];
+  if (big) { s.torque = big.torque; s.curve = big.curve; s.redline = big.redline; }
+  if (mods.engine > 2) { s.mass -= 45; s.shiftTime *= .75; } // race tune: stripped out, and quicker gears
+  // Power alone would only spin the tyres: each step also brings some that bite when pulling straight, and slide as before in a turn, a cleaner floor, and a top gear long enough for the new top speed.
+  const step = Math.min(3, mods.engine); s.grip *= 1 + .02 * step; s.bite = .07 * step + (big ? .12 : 0); s.dragArea *= 1 - .05 * step;
+  s.sound.whistle *= 1 + Math.min(2, mods.engine) * .5; s.sound.loud += mods.engine * .06;
   if (mods.exhaust) {
     s.torque *= 1.03; s.sound.loud *= 1.35; s.sound.bright *= 1.4; s.sound.pops = 1;
   }
@@ -111,6 +133,9 @@ export function fit(base, mods) {
   if (mods.wide) { s.track += .06; s.width += .08; s.grip *= 1.05; s.dragArea += .02; s.mass += 10; }
   if (mods.lowered) { s.cgHeight -= .04; s.drop = .035; s.ride *= 1.2; }
   if (mods.wheels) { s.wheelInertia = 1.05; s.mass -= 18; s.grip *= 1.01; }
+  if (mods.splitter) { s.downforce += .22; s.dragArea += .012; }
+  if (mods.skirts) { s.downforce += .12; s.dragArea += .006; }
+  if (step) { const watts = horsepower(s) * 745.7, v = Math.cbrt(watts * .94 / (.6 * s.dragArea)), longer = Math.min(1, s.redline * .97 * Math.PI / 30 * s.wheelRadius / (v * s.gears.at(-1) * s.final)), n = s.gears.length - 1; s.gears = s.gears.map((g, i) => g * longer ** (i / n)); }
   return s;
 }
 

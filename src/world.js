@@ -7,6 +7,7 @@ export const MEDIAN = .36;      // half the width of the barrier in the middle
 export const LANES = [3.2, 6.8, 10.4]; // lane centres; the slow lane is the outer one
 export const STEP_M = 4, CHUNK = 48;   // metres between road points, and points in one piece of scenery
 export const EDGE = 72;         // the ground is fully natural this far from the centre line
+export const GAP = 9;           // half the length of an opening in the middle barrier, in road points
 const REACH = 100, CELL = 50;
 
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -89,6 +90,12 @@ export class World {
     runs(g => g < -6, 12, 14, 8, 2); runs(g => g > 13, 30, 40, 26, 1);
     for (let i = -40; i <= 40; i++) kind[at(s + i)] = 0;
     this.tunnels = []; for (let i = 0; i < n; i++) if (kind[i] === 1 && kind[at(i - 1)] !== 1) { let e = i; while (kind[at(e)] === 1) e++; this.tunnels.push({ from: i, to: e }); }
+
+    // Every three miles the middle barrier opens, so cars can cross over: out of the tunnels, on a straight, and clear of the big signs.
+    const count = Math.round(n * STEP_M / 4828), flat = c => { for (let k = -GAP - 6; k <= GAP + 6; k++) if (kind[at(c + k)] === 1) return false; const g = at(c) % (13 * CHUNK) - 4 * CHUNK - 24; return Math.abs(g) > GAP + 6 && Math.min(at(c - s), at(s - c)) > 90; };
+    const bend = c => { let m = 0; for (let k = -GAP; k <= GAP; k++) m += Math.abs(turn[at(c + k)]); return m; };
+    this.gaps = Array.from({ length: count }, (_, k) => { const want = at(s + Math.round(n * (k + .5) / count)); let best = -1, cost = 1e9; for (let d = -260; d <= 260; d++) { const c = at(want + d); if (!flat(c)) continue; const v = Math.abs(d) / 260 + bend(c) * 6; if (v < cost) { cost = v; best = c; } } return best; }).filter(c => c >= 0);
+    this.open = new Uint8Array(n); for (const c of this.gaps) for (let k = -GAP; k < GAP; k++) this.open[at(c + k)] = 1; // one mark for each stretch between two road points
   }
 
   // Closest road point: lat is metres to the right of the centre line (Infinity when far away).
@@ -155,13 +162,19 @@ export class World {
     return out.set(-hx / (2 * e), 1, -hz / (2 * e)).normalize();
   }
 
-  // Which side of the middle barrier a car is on.
-  side(x, z) { return this.road(x, z, this._r ??= {}).lat < 0 ? -1 : 1; }
+  // Which side of the middle barrier a car is on; 0 where it is open.
+  side(x, z) { const q = this.road(x, z, this._r ??= {}); return q.lat < Infinity && this.open[q.i] ? 0 : q.lat < 0 ? -1 : 1; }
+  // The nearest end of the barrier, where it stops for an opening, or null when there is none close by.
+  stub(x, z) {
+    const q = this.road(x, z, this._r ??= {}); if (!(Math.abs(q.lat) < 8)) return null; const g = q.i + q.t;
+    for (const c of this.gaps) { let d = g - c; d -= Math.round(d / this.n) * this.n; const e = Math.abs(d) - GAP; if (Math.abs(e) > 3) continue; const p = this.pts[this.at(c + Math.sign(d) * GAP)]; return { x: p.x, z: p.z, r: .5 }; } return null;
+  }
 
-  // Depth past a barrier and the direction that pushes back. `side` is the side the car's middle is on.
-  rail(x, z, out, side = 0) {
+  // Depth past a barrier and the direction that pushes back. `side` is the side the car's middle is on. For traffic the middle is `shut` everywhere.
+  rail(x, z, out, side = 0, shut = false) {
     const q = this.road(x, z, out), p = this.pad; side ||= q.lat < 0 ? -1 : 1; out.depth = 0;
     const lat = q.lat * side; if (lat < RAIL && lat > MEDIAN) return out;
+    if (lat <= MEDIAN && !shut && this.open[q.i]) { if (lat > -RAIL) return out; out.depth = -RAIL - lat; out.nx = -q.dz * side; out.nz = q.dx * side; return out; }
     if (lat <= MEDIAN) { out.depth = MEDIAN - lat; out.nx = -q.dz * side; out.nz = q.dx * side; return out; }
     const dx = x - p.x, dz = z - p.z, r = Math.hypot(dx, dz), past = r - p.r;
     if (past < 0) return out;

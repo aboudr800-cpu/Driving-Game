@@ -127,6 +127,7 @@ export class Traffic {
       this.near = [[], []]; for (const c of this.list) this.near[c.side > 0 ? 1 : 0].push(c);
       this.seats = [this.seat(car, { s: this.at, lat: this.lat })]; for (const o of others) if (o.heard && o.spec) this.seats.push(this.seat(o)); this.seats = this.seats.filter(Boolean);
       for (const p of this.seats) if (Math.abs(p.at) < RAIL) this.near[p.side > 0 ? 1 : 0].push(p); // everyone can see the players
+      for (const p of this.seats) if (p.at !== undefined && Math.abs(p.at) < 4.2 && this.world.open?.[Math.floor(p.s / this.gap) % this.world.n]) this.near[p.side > 0 ? 0 : 1].push({ ...p, side: -p.side, lat: -p.lat, v: 0 }); // someone crossing over is seen from both sides
       for (const c of this.list) if (!c.loose) this.think(c);
       this.populate();
     }
@@ -201,7 +202,7 @@ export class Traffic {
     // Barriers.
     const fs = Math.sin(c.yaw), fc = Math.cos(c.yaw);
     for (let k = 0; k < 4; k++) {
-      const a = (k & 1 ? .5 : -.5) * c.width, b = (k & 2 ? .5 : -.5) * c.length, ox = a * fc - b * fs, oz = -a * fs - b * fc, h = w.rail(c.x + ox, c.z + oz, _s, side); if (!h.depth) continue;
+      const a = (k & 1 ? .5 : -.5) * c.width, b = (k & 2 ? .5 : -.5) * c.length, ox = a * fc - b * fs, oz = -a * fs - b * fc, h = w.rail(c.x + ox, c.z + oz, _s, side, true); if (!h.depth) continue;
       c.x += h.nx * h.depth * .5; c.z += h.nz * h.depth * .5; const vx = m.vx + m.w * oz, vz = m.vz - m.w * ox, into = vx * h.nx + vz * h.nz; if (into >= 0) continue;
       const I = inertia(c), arm = oz * h.nx - ox * h.nz, J = -into * 1.1 / (1 / c.mass + arm * arm / I); m.vx += h.nx * J / c.mass; m.vz += h.nz * J / c.mass; m.w += arm * J / I;
     }

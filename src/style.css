@@ -35,6 +35,9 @@ input { accent-color: var(--go); width: 100%; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
 th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid #ffffff1a; vertical-align: top; }
 #garage button { padding: 0 16px; }
+#garage .two { display: grid; grid-template-columns: 56px 1fr; gap: 6px; }
+#garage h3 { margin: 18px 0 4px; font-size: 15px; }
+#garage .pair { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #figures { font-weight: 600; margin: 6px 0; }
 #garage .row { display: grid; grid-template-columns: 1fr 190px; align-items: center; min-height: 52px; }
 #garage select { padding: 0 10px; background: #2c3136; }

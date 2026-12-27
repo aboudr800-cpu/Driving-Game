@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { G, GLINTS, lit } from './lights.js';
 import { read } from './realCar.js';
-import { CHUNK, EDGE, HALF_ROAD, LANES, MEDIAN, noise, RAIL, smooth, STEP_M } from './world.js';
+import { CHUNK, EDGE, GAP, HALF_ROAD, LANES, MEDIAN, noise, RAIL, smooth, STEP_M } from './world.js';
 import KIT from './scenery/kit.bin?inline';
 import { bytes } from './bytes.js';
 const TREES = import.meta.glob('./scenery/trees/*.webp', { eager: true, import: 'default' }), SHAPES = import.meta.glob('./scenery/trees/*.json', { eager: true, import: 'default' });
@@ -124,7 +124,7 @@ export class Highway {
       float lane = min(min(abs(side - ${LANES[0]}), abs(side - ${LANES[1]})), abs(side - ${LANES[2]})); if (vRoad.z > .5) base *= 1. - .13 * smoothstep(.45, .1, abs(lane - .82)) - .1 * smoothstep(.42, 0., lane) * gNoise(vec2(across * 3., along * .25)); // tyres polish it, engines drip on it
       float worn = sharp.g * .7 + .3 * gNoise(here * 2.3), dash = step(fract(along / 24.), .3334);
       #define LINE(at, w) clamp((w * .5 - abs(side - at)) / fx + .5, 0., 1.) * min(1., w / fx)
-      float white = LINE(1.35, .2) + LINE(12.25, .2) + (LINE(5., .15) + LINE(8.6, .15)) * dash; white = clamp(white, 0., 1.) * smoothstep(.12, .42, worn + .12);
+      float cross = step(1.5, vRoad.z); float white = LINE(1.35, .2) * (1. - cross * step(.5, fract(along / 4.))) + LINE(12.25, .2) + (LINE(5., .15) + LINE(8.6, .15)) * dash; white = clamp(white, 0., 1.) * smoothstep(.12, .42, worn + .12);
       white *= step(.5, vRoad.z);
       if (vRoad.z < .5) { // the car park: rows of bays, and arrows for the way round
         vec2 p = vec2(across - 140., along); float fz = fwidth(along) + .003, bays = 0.;
@@ -142,7 +142,7 @@ export class Highway {
       diffuseColor.rgb *= base;`;
     this.road = patch(std({ roughness: .86, side: T.DoubleSide }), 'road', [
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
-      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define BEAMED step(0., vRoad.x * gSide)\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
+      ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define BEAMED max(step(0., vRoad.x * gSide), step(1.5, vRoad.z))\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
       ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(mix(clamp(roughness * (.62 + .5 * surf.z), .5, 1.) - white * .25, .3, damp), .075, pool), .9, lies);'],
       ['f', 'normal_fragment_maps', `@
         { vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 s = dFdx(vRoad.xy), t = dFdy(vRoad.xy); float turn = sign(s.x * t.y - s.y * t.x); normal = normalize(normal + (normalize(a * t.y - b * s.y + 1e-12) * surf.x + normalize(b * s.x - a * t.x + 1e-12) * surf.y) * turn * .75 * (1. - .5 * white)); }
@@ -150,7 +150,7 @@ export class Highway {
           if (near > .01) { vec2 c = vec2(across, along) * 3.2, id = floor(c); float t = fract(gTime * 1.7 + gHash(id)), r = length(fract(c) - .5), w = sin((r - t * .5) * 48.) * smoothstep(.09, .0, abs(r - t * .5)) * (1. - t); vec2 o = (fract(c) - .5) / (r + .01) * w * near * .22; normal = normalize(normal + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz); } }`],
       ['f', 'lights_fragment_end', `@
         if (damp > .03) { // lights of other vehicles, drawn out into long streaks by the wet road
-          vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind * across <= 0.) continue; kind -= sign(kind) * 100.; // the barrier in the middle hides the lamps beyond it
+          vec3 at = vWorldAt; for (int i = 0; i < ${GLINTS}; i++) { float kind = gGlint[i].w; if (kind * across <= 0. && vRoad.z < 1.5) continue; kind -= sign(kind) * 100.; // the barrier in the middle hides the lamps beyond it
              vec3 d = gGlint[i].xyz - at; float r2 = dot(d, d); if (r2 > 40000.) continue;
             vec3 l = normalize((viewMatrix * vec4(d / sqrt(r2), 0.)).xyz); vec3 c = kind > 0. ? vec3(1., .95, .86) * kind : vec3(1., .035, .015) * -kind; reflectedLight.directSpecular += c * BRDF_GGX(l, geometryViewDir, normal, material) * max(dot(normal, l), 0.) * 9. / (r2 + 3.) * (1. - r2 / 40000.) * damp; } }`],
       ['f', 'aomap_fragment', `@\nif (vBore.x > .5) { float e = lamplight(vec3(side - ${BORE}, 0., along), vec3(0., 1., 0.)); reflectedLight.directDiffuse *= .0; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vBore.x) * (e * 11. + .1) + gDay * vBore.y);
@@ -255,6 +255,17 @@ export class Highway {
   mesh(group, geo, mat, { cast = false, receive = true } = {}) { const m = new T.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = receive; group.add(m); (group.userData.own ??= []).push(geo); return m; }
 
   // Sweeps a cross-section, given as [lat, up] points, along road points a to b.
+  // A padded, striped nose on the end of the barrier, so an opening shows from far off.
+  cushion(group, i, e) {
+    if (!this.nose) {
+      const R = .46, H = 1.1, P = [], N = [], U = [], I = [], ring = [[R, -1.1], ...Array.from({ length: 13 }, (_, k) => { const a = k / 12 * Math.PI; return [Math.cos(a) * R, Math.sin(a) * R]; }), [-R, -1.1]]; let along = 0;
+      ring.forEach(([x, z], k) => { if (k) along += Math.hypot(x - ring[k - 1][0], z - ring[k - 1][1]); const l = z > 0 ? R : 1, nx = z > 0 ? x / l : Math.sign(x), nz = z > 0 ? z / l : 0; for (const y of [0, H]) { P.push(x, y, z); N.push(nx, 0, nz); U.push(along / 1.1, y / 1.1); } if (k) { const b = k * 2; I.push(b - 2, b - 1, b, b, b - 1, b + 1); } });
+      const top = P.length / 3; P.push(0, H, -.3); N.push(0, 1, 0); U.push(0, 0); for (const [x, z] of ring) { P.push(x, H, z); N.push(0, 1, 0); U.push(0, 0); } for (let k = 1; k < ring.length; k++) I.push(top, top + k + 1, top + k);
+      const t = tex(canvas(256, 256, (x, W) => { x.fillStyle = '#f2b90c'; x.fillRect(0, 0, W, W); x.fillStyle = '#141414'; for (let k = -1; k < 4; k++) { x.beginPath(); x.moveTo(k * 128, W); x.lineTo(k * 128 + 64, W); x.lineTo(k * 128 + 64 + 128, 0); x.lineTo(k * 128 + 128, 0); x.fill(); } }));
+      this.nose = [this.geometry({ position: [P, 3], normal: [N, 3], uv: [U, 2] }, I), new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .1, roughness: .55, side: T.DoubleSide })];
+    }
+    const m = new T.Mesh(...this.nose); m.applyMatrix4(this.stand(i, 0, 0, { turn: e < 0 })); m.castShadow = m.receiveShadow = true; group.add(m);
+  }
   sweep(a, b, prof, step = 2, tile = 3) {
     const pos = [], uv = [], ix = [], n = prof.length, v = new T.Vector3(); let girth = [0], rows = 0; for (let k = 1; k < n; k++) girth.push(girth[k - 1] + Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]));
     for (let i = a; ; i = Math.min(b, i + step)) { prof.forEach(([lat, up], k) => { this.spot(i, lat, up, this.origin, v); pos.push(v.x, v.y, v.z); uv.push(((i - a) * STEP_M) / tile, girth[k] / tile); }); rows++; if (i === b) break; }
@@ -277,7 +288,7 @@ export class Highway {
   }
 
   hasLamp(i) { // at road points 6, 18, 30 and so on
-    const w = this.world, j = w.at(i); if (w.kind[j] === 1) return false; const p = w.pts[j]; if (this.urban(p.x, p.z) > .4 || Math.min(w.at(j - w.start), w.at(w.start - j)) < 60) return true;
+    const w = this.world, j = w.at(i); if (w.open[j] || w.open[w.at(j - 1)] || w.kind[j] === 1) return false; const p = w.pts[j]; if (this.urban(p.x, p.z) > .4 || Math.min(w.at(j - w.start), w.at(w.start - j)) < 60) return true;
     return w.tunnels.some(t => [t.from, t.to].some(m => Math.min(w.at(j - m), w.at(m - j)) < 45));
   }
   // The street lamps around the car, nearest first: [middle of the pole's head, across].
@@ -293,14 +304,14 @@ export class Highway {
   *build(c) {
     const w = this.world, a0 = c * CHUNK, b0 = a0 + CHUNK, mid = w.pts[w.at(a0 + CHUNK / 2)], rnd = random(c * 7919 + 13);
     const origin = this.origin = new T.Vector3(Math.round(mid.x / SNAP) * SNAP, 0, Math.round(mid.z / SNAP) * SNAP), group = new T.Group(); group.position.copy(origin); group.userData = { own: [], lods: [], c };
-    const use = () => { this.origin = origin; }, runs = [], kindAt = i => w.kind[w.at(i)];
+    const use = () => { this.origin = origin; }, runs = [], kindAt = i => w.kind[w.at(i)], gapped = i => w.open[w.at(i)] || w.open[w.at(i - 1)];
     for (let i = a0; i < b0;) { let e = i; while (e < b0 && kindAt(e) === kindAt(i)) e++; runs.push([i, e, kindAt(i)]); i = e; }
 
     // Road surface.
     { const P = [], N = [], U = [], R = [], B = [], I = [], lats = [-HALF_ROAD - .2, -MEDIAN, MEDIAN, HALF_ROAD + .2], v = new T.Vector3();
       for (const [a, b, kind] of runs) for (let i = a; ; i = Math.min(b, i + 2)) {
         const first = i === a, base = P.length / 3, t = kind === 1 ? this.tunnelAt(w.at(i)) : null;
-        for (const e of lats) { const l = kind === 1 && Math.abs(e) > 15 ? Math.sign(e) * 15.95 : e; this.spot(i, l, 0, origin, v); P.push(v.x, v.y, v.z); N.push(0, 1, 0); U.push(l / 6, (i - a0) * STEP_M / 6); R.push(l, (i - a0) * STEP_M, 1); B.push(t ? t.color : 0, t ? .55 * Math.exp(-t.near / 11) : 0); }
+        for (const e of lats) { const l = kind === 1 && Math.abs(e) > 15 ? Math.sign(e) * 15.95 : e; this.spot(i, l, 0, origin, v); P.push(v.x, v.y, v.z); N.push(0, 1, 0); U.push(l / 6, (i - a0) * STEP_M / 6); R.push(l, (i - a0) * STEP_M, gapped(i) ? 2 : 1); B.push(t ? t.color : 0, t ? .55 * Math.exp(-t.near / 11) : 0); }
         if (!first) for (const k of [0, 1, 2]) I.push(base + k, base + k - 4, base + k + 1, base + k + 1, base + k - 4, base + k - 3);
         if (i === b) break;
       }
@@ -312,7 +323,7 @@ export class Highway {
     const jersey = [[-MEDIAN, 0], [-.3, .09], [-.15, .36], [-.1, 1.02], [.1, 1.02], [.15, .36], [.3, .09], [MEDIAN, 0]], beam = [[0, .42], [.075, .5], [0, .58], [.075, .68], [0, .76]];
     const padOpen = (i, s) => { if (s < 0) return false; const v = this.spot(i, RAIL, 0, { x: 0, y: 0, z: 0 }); return w.inPad(v.x, v.z, w.pad.r - .5); };
     for (const [a, b, kind] of runs) {
-      (kind === 1 ? curb : conc).push(this.sweep(a, b, kind === 1 ? [[-MEDIAN, 0], [-MEDIAN, .3], [MEDIAN, .3], [MEDIAN, 0]] : jersey));
+      for (let i = a; i < b;) { if (w.open[w.at(i)]) { i++; continue; } let e = i; while (e < b && !w.open[w.at(e)]) e++; (kind === 1 ? curb : conc).push(this.sweep(i, e, kind === 1 ? [[-MEDIAN, 0], [-MEDIAN, .3], [MEDIAN, .3], [MEDIAN, 0]] : jersey)); i = e; }
       for (const s of [-1, 1]) {
         if (kind === 0) {
           let from = -1; for (let i = a; i <= b; i++) { const open = i === b || padOpen(i, s) || padOpen(i + 1, s); if (!open && from < 0) from = i; if (open && from >= 0) { steel.push(this.sweep(from, i, beam.map(([o, h]) => [s * (RAIL + .05 - o), h]), 2)); from = -1; } if (!open) post.push(this.stand(i, s * (RAIL + .12), -.05, { turn: s < 0 })); }
@@ -330,6 +341,7 @@ export class Highway {
 
     // Lamps over the median: all through the city, and near tunnel mouths and the rest area.
     for (let i = a0 + 6; i < b0; i += 12) if (this.hasLamp(i)) lamps.push(this.stand(i, 0, 0));
+    for (const c of w.gaps) for (const e of [-1, 1]) { const i = w.at(c + e * GAP); if (i >= a0 && i < b0) this.cushion(group, i, e); }
 
     this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, curb, this.dry, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); this.sweeps(group, glass, this.panel, { receive: false });
     this.instanced(group, 'post', post, { shadow: false }); this.instanced(group, 'portal', portals); this.instanced(group, 'pier', piers); this.instanced(group, 'column', columns); this.instanced(group, 'lamp', lamps); this.instanced(group, 'stripes', stripes);
@@ -430,6 +442,11 @@ export class Highway {
       const city = s > 0 ? mi(CITY[1] - c) : mi(c), pass = s > 0 ? mi(c < PASS ? PASS - c : last - c + PASS) : mi(c > PASS ? c - PASS : c + PASS);
       const rows = [['新東都', 'Shin-Toto', `${city} mi`], ['白峰峠', 'Shiramine Pass', `${pass} mi`]].sort((p, q) => parseInt(p[2]) - parseInt(q[2]));
       board(green(rows), 6.4, 3, i, s * 6.2, 6.9, s < 0); board(green([[frac > .2 && frac < .8 ? '山岳環状線' : '湾岸環状線', frac > .2 && frac < .8 ? 'Mountain Loop' : 'Bayside Loop', 'C2']]), 3.6, 1.7, i, s * 12.4, 6.9, s < 0, 768);
+    }
+    for (const g of w.gaps) for (const s of [1, -1]) for (const [back, text] of [[121, '0.3 mi'], [GAP + 12, '50 yd']]) { // where the barrier opens, first from afar and then right at it
+      const i = w.at(g - s * back); if (i < a0 || i >= a0 + CHUNK || w.kind[i] === 1) continue;
+      board((x, W, H) => { x.fillStyle = '#0a6b43'; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 9; x.strokeRect(14, 14, W - 28, H - 28); x.lineWidth = 34; x.lineCap = 'butt'; x.beginPath(); x.moveTo(W * .25, H * .8); x.lineTo(W * .25, H * .4); x.arc(W * .17, H * .4, W * .08, 0, Math.PI, true); x.lineTo(W * .09, H * .55); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(W * .03, H * .53); x.lineTo(W * .15, H * .53); x.lineTo(W * .09, H * .74); x.fill(); x.textAlign = 'center'; F(x, H * .2, 700); x.fillText('転回所', W * .65, H * .32); F(x, H * .17, 700); x.fillText('U-turn', W * .65, H * .56); F(x, H * .2, 700); x.fillText(text, W * .65, H * .84); }, 3.6, 2.3, i, s * (RAIL + 2.4), 3.6, s < 0, 768);
+      this.instanced(group, 'column', [-1.2, 1.2].map(o => this.stand(i, s * (RAIL + 2.4 + o), 2.6, { sx: .018, sy: -5, scale: .05, lean: false })), {});
     }
     for (let i = a0; i < a0 + CHUNK; i++) for (const [k, t] of w.tunnels.entries()) for (const s of [1, -1]) if (i === (s > 0 ? t.from - 14 : t.to + 14) && w.kind[w.at(i)] !== 1) {
       const [jp, en] = NAMES[k % NAMES.length]; board((x, W, H) => { x.fillStyle = '#0a6b43'; x.fillRect(0, 0, W, H); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(14, 14, W - 28, H - 28); x.fillStyle = '#fff'; x.textAlign = 'center'; F(x, H * .3, 700); x.fillText(jp + 'トンネル', W / 2, H * .4); F(x, H * .15); x.fillText(`${en} Tunnel`, W / 2, H * .6); F(x, H * .2, 700); x.fillText(`${((t.to - t.from) * STEP_M / 1609).toFixed(1)} mi`, W / 2, H * .86); }, 3.6, 2.3, i, s * (RAIL + 2.4), 3.6, s < 0, 768);

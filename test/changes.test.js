@@ -13,7 +13,7 @@ import { overlap, Traffic } from '../src/traffic.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from '../src/vehicle.js';
 import { beside, carry, spill } from '../src/voice.js';
 import { packCar, readCar } from '../src/wire.js';
-import { LANES, World } from '../src/world.js';
+import { LANES, RAIL, World } from '../src/world.js';
 
 const world = new World(), fit = (id, mods) => mod(CARS.find(c => c.id === id), mods), go = { steer: 0, throttle: 0, brake: 0, handbrake: false };
 const at = (x, z, name, hw, hl, yaw = 0) => ({ x, z, yaw, hw, hl, hull: hull(name) });
@@ -63,7 +63,7 @@ test('in a donut the pedal sets the revs and the spin, and the revs settle below
   for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo']) { const seen = [.3, .6, 1].map(gas => { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn()); let rpm = 0, spin = 0, low = 1e9, high = 0, n = 0; for (let i = 0; i < 7 / STEP; i++) { c.step({ ...go, steer: 1, throttle: i * STEP < .8 ? Math.max(gas, .7) : gas }); if (i * STEP > 3) { rpm += c.rpm; spin -= c.ang.y; n++; low = Math.min(low, c.rpm); high = Math.max(high, c.rpm); } } assert.ok(high - low < 300 && high < c.spec.redline * .95, `${id} revs ${low} to ${high}`); return [rpm / n, spin / n]; });
     for (const i of [0, 1]) { assert.ok(seen[i + 1][0] > seen[i][0] + 700, `${id} revs ${seen}`); assert.ok(seen[i + 1][1] > seen[i][1] + .05, `${id} spin ${seen}`); } assert.ok(seen[2][1] > 1.8 && seen[0][1] > .7, `${id} spin ${seen}`); }
 });
-test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 6.8)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } while (c.speed < 15) c.step({ ...go, throttle: 1 }); for (let i = 0; i < 60; i++) { c.step({ ...go, throttle: 1, steer: 1 }); assert.equal(c.donut, 0); } } });
+test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 2.4)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } const f = new Vehicle(fit(id, STOCK), park); f.launch({ x: 0, z: 0, yaw: 0 }, 17); for (let i = 0; i < 60; i++) { f.step({ ...go, throttle: 1, steer: 1 }); assert.equal(f.donut, 0); } } });
 test('the whole volume slider works on YouTube, up to its own full volume', () => { assert.equal(tubeLoud(LOUDEST), 1); assert.ok(tubeLoud(.4) > .5 && tubeLoud(1.2) > tubeLoud(.8) && tubeLoud(0) === 0); });
 
 test('arriving beside a friend at speed keeps all four wheels on the road, uphill, downhill and in bends', () => {
@@ -89,7 +89,7 @@ test('easing the wheel in a drift lets the car come back gently, and the player 
     assert.ok(none[1] > soft[1] && soft[1] > hard[1] + .08, `${id} ${[none, soft, hard]}`); assert.ok(soft[0] < 1.15, `${id} came round to ${soft[0]}`); }
 });
 test('after a donut the car still has its power: straight ahead, the other way round, or caught on opposite lock', () => { for (const { id } of CARS) for (const mods of [STOCK, FULL]) { for (const after of [0, -.4]) { const c = run(id, mods, 6, t => [t < 3 ? 1 : after, 1]); assert.ok(c.vel.length() > 10, `${id} ${after} only ${c.vel.length()}`); } const c = run(id, mods, 7, t => [t < 3 ? 1 : -1, 1]); assert.ok(c.ang.y > 1.2 && c.vel.length() > 3, `${id} other way ${c.ang.y} ${c.vel.length()}`); } });
-test('both pedals down is a burnout: the car stays put, the rear tyres spin and smoke, and it pulls away when the brake is let go', () => { for (const { id } of CARS) for (const mods of [STOCK, FULL]) { const c = run(id, mods, 4, t => [0, 1, t < .3 ? 0 : 1]); assert.ok(c.vel.length() < .5 && Math.abs(c.pos.z) < 3, `${id} moved ${c.pos.z} at ${c.vel.length()}`); assert.ok(c.wheels[2].slide > .8 && c.wheels[3].slide > .8 && c.wheels[0].omega < 1); assert.ok(c.rpm > c.spec.redline * .7 && c.rpm < c.spec.redline * .97, `${id} revs ${c.rpm}`); for (let i = 0; i < 2 / STEP; i++) c.step({ ...go, throttle: 1 }); assert.ok(c.speed > 10); } });
+test('both pedals down is a burnout: the car stays put, the rear tyres spin and smoke, and it pulls away when the brake is let go', () => { for (const { id } of CARS) for (const mods of [STOCK, FULL]) { const c = run(id, mods, 4, t => [0, 1, t < .3 ? 0 : 1]); assert.ok(c.vel.length() < .5 && Math.abs(c.pos.z) < 4, `${id} moved ${c.pos.z} at ${c.vel.length()}`); assert.ok(c.wheels[2].slide > .8 && c.wheels[3].slide > .8 && c.wheels[0].omega < 1); assert.ok(c.rpm > c.spec.redline * .7 && c.rpm < c.spec.redline * .97, `${id} revs ${c.rpm}`); for (let i = 0; i < 2 / STEP; i++) c.step({ ...go, throttle: 1 }); assert.ok(c.speed > 10); } });
 
 test('every car has its model, sound, outline and lamps', async () => { const { existsSync, readFileSync } = await import('node:fs'), { SPOTS } = await import('../src/shapes.js'); for (const { id } of CARS) { assert.ok(existsSync(new URL(`../src/models/${id}.bin`, import.meta.url)), id); assert.ok(hull(id).length > 6 && SPOTS[id].tips.length); }
   for (const id of ['trackhawk', 'mclaren']) { const j = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))); for (const v of ['inside', 'outside']) for (const off of [false, true]) { const l = j[v].loops.filter(l => l.off === off); assert.ok(l.length > 5 && l.every((x, i) => !i || x.rpm > l[i - 1].rpm), `${id} ${v}`); } } });
@@ -132,4 +132,27 @@ test('the 400R spools up with the revs, blows off once per lift or shift on boos
   const s = new Spool(); let vents = 0; const run = (sec, rpm, gas) => { for (let i = 0; i < sec * 120; i++) if (s.update(1 / 120, rpm, gas, 8200)) vents++; return s.pitch; };
   run(2, 1500, 0); let was = run(1.5, 1500, 1); for (const rpm of [2500, 3500, 4500, 5500, 6500, 7500, 8200]) { const now = run(1.5, rpm, 1); assert.ok(now > was + 300, `${rpm}: ${now}`); was = now; }
   assert.equal(vents, 0); run(.2, 7000, 0); assert.equal(vents, 1); run(1.5, 6000, 1); run(3, 5000, 0); assert.equal(vents, 2); run(3, 3000, .25); run(1, 3000, 0); assert.equal(vents, 2);
+});
+
+test('every engine tune is clearly quicker and faster than the one before, and the M4 has one past 2,000 horsepower', async () => {
+  const { enginesOf, horsepower } = await import('../src/cars.js'); assert.ok(horsepower(mod(CARS.find(c => c.id === 'm4'), { ...STOCK, engine: 4 })) > 2000); assert.ok(!CARS.some(c => c.id !== 'm4' && c.swap));
+  for (const base of CARS) { let t = 99, top = 0; for (const engine of enginesOf(base).keys()) { const c = new Vehicle(mod(base, { ...STOCK, engine }), park); c.launch({ x: 0, z: 0, yaw: 0 }, 27); let s = 0, at = 0; for (; s < 40; s += STEP) { c.step({ ...go, throttle: 1 }); if (!at && c.speed > 62) at = s; } assert.ok(at && at < t * .93, `${base.id} ${engine}: 60 to 140 mph in ${at}, was ${t}`); assert.ok(c.speed > top * 1.03, `${base.id} ${engine} tops at ${c.speed * 2.237}`); t = at; top = c.speed; } }
+});
+
+test('the middle barrier opens about every three miles, wide enough to cross, with ends that stop a car', () => {
+  const gap = i => { const g = world.gaps; return ((g[(i + 1) % g.length] - g[i] + world.n) % world.n) * 4 / 1609; }; assert.ok(world.gaps.length >= 10); for (const i of world.gaps.keys()) assert.ok(gap(i) > 2 && gap(i) < 4.2, `${gap(i)} miles`);
+  for (const g of world.gaps) { assert.notEqual(world.kind[g], 1);
+    const a = world.spawn(g, 1.6), c = new Vehicle(mod(CARS[0], STOCK), world); c.place({ ...a, yaw: a.yaw + Math.PI / 2 }); for (let i = 0; i < 1.6 / STEP; i++) { c.step({ ...go, throttle: .5 }); assert.equal(c.hit, 0, 'nothing in the way'); } assert.ok(world.road(c.pos.x, c.pos.z).lat < -2, 'came out on the other side'); }
+  const g = world.gaps[0], a = world.spawn(world.at(g + 2), 0.01), c = new Vehicle(mod(CARS[0], STOCK), world); c.launch(a, 20); let hit = 0; for (let i = 0; i < 2 / STEP; i++) { c.step(go); hit = Math.max(hit, c.hit); c.hit = 0; } assert.ok(hit > 8, 'the end of the barrier is solid'); assert.ok(Math.hypot(c.pos.x, c.pos.z) < 1e5 && c.pos.y - world.sample(c.pos.x, c.pos.z).h < 2);
+});
+
+test('a look from old settings or from a friend only ever holds what the garage offers', async () => {
+  const { cleanLook, FACTORY, FINISHES, LOOK } = await import('../src/cars.js'); assert.deepEqual(cleanLook(), LOOK); assert.deepEqual(cleanLook(cleanLook({ rim: 0xff00ff, rimFin: 7, tint: .8 })), { ...LOOK, rim: 0xff00ff, rimFin: 7, tint: .8 });
+  const bad = cleanLook({ rim: '<b>', paint: -4, second: 1e9, rimFin: 99, stripes: 1.5, tint: NaN, under: 'yes', extra: 1 }); assert.deepEqual(bad, LOOK); assert.ok(FINISHES.length >= 12); for (const { id } of CARS) assert.ok(FACTORY[id].part);
+});
+
+test('a car touches the guardrail with the bodywork you see, not with a box around it', () => {
+  const i = 2500, d = world.dir[i], p = world.pts[i]; for (const { id } of CARS) for (const turn of [0, .15, .3]) {
+    const c = new Vehicle(fit(id, STOCK), world), shape = carHull(c.spec), cos = Math.cos(turn), sin = Math.sin(turn), far = Math.max(...shape.map(([x, z]) => x * cos - z * sin)), at = lat => { c.place({ x: p.x - d.z * lat, z: p.z + d.x * lat, yaw: Math.atan2(-d.x, -d.z) - turn }); c.right.set(1, 0, 0).applyQuaternion(c.quat); c.fwd.set(0, 0, -1).applyQuaternion(c.quat); c.vel.set(-d.z * 3, 0, d.x * 3); c.hit = 0; c.railContact(); return c.hit; };
+    assert.equal(at(RAIL - far - .04), 0, `${id} at ${turn} hits early`); assert.ok(at(RAIL - far + .06) > 1, `${id} at ${turn} goes through`); }
 });

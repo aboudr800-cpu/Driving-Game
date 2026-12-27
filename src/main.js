@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { burn, Gauge } from './gauge.js';
 import { boom, CameraRig, inTube } from './camera.js';
-import { CARS, DEFAULT_MODS, ENGINES, fit, horsepower, MODS, withDefaults } from './cars.js';
+import { CARS, cleanLook, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, horsepower, LOOK, MODS, STRIPES, withDefaults } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
@@ -35,9 +35,11 @@ try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* 
 set.mods = withDefaults(set.mods); // settings saved before a car was added know nothing of its parts
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } catch { /* same */ } };
 
-// Each car starts in a random colour from its own list.
-const paints = Object.fromEntries(CARS.map(c => [c.id, c.paints[Math.floor(Math.random() * c.paints.length)]]));
-function fitted(id) { const base = CARS.find(c => c.id === id) ?? CARS[0]; return { ...fit(base, set.mods[base.id]), paint: paints[base.id] }; }
+set.looks = Object.fromEntries(CARS.map(c => [c.id, cleanLook(set.looks?.[c.id])]));
+
+// Each car starts in the colour the player picked, or else in a random one from its own list.
+const paints = Object.fromEntries(CARS.map(c => [c.id, set.looks[c.id].paint ?? c.paints[Math.floor(Math.random() * c.paints.length)]]));
+function fitted(id) { const base = CARS.find(c => c.id === id) ?? CARS[0]; return { ...fit(base, set.mods[base.id]), paint: paints[base.id], look: set.looks[base.id] }; }
 
 const canvas = $('view');
 const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -78,23 +80,35 @@ function setCar(id) {
 }
 
 function drawGarage() {
-  const s = car.spec, m = s.mods;
+  const s = car.spec, m = s.mods, l = s.look, f = FACTORY[s.id], hex = v => '#' + v.toString(16).padStart(6, '0'), coats = ['secondFin', 'rimFin', 'caliperFin'], color = (k, label, v, fin) => `<div class="row"><label for="g-${k}">${label}</label><span class="${fin ? 'two' : ''}"><input type="color" id="g-${k}" value="${hex(v)}">${fin ? `<select id="g-${fin}" aria-label="${label}, material">${(coats.includes(fin) ? ['Factory material'] : []).concat(FINISHES).map((e, i) => { const n = coats.includes(fin) ? i : i + 1; return `<option value="${n}"${n === l[fin] ? ' selected' : ''}>${e}</option>`; }).join('')}</select>` : ''}</span></div>`, pick = (k, label, list) => `<label class="row">${label}<select id="g-${k}">${list.map((e, i) => `<option value="${i}"${i === l[k] ? ' selected' : ''}>${e}</option>`).join('')}</select></label>`;
   $('garage').innerHTML = `<p id="figures">${horsepower(s)} hp, ${Math.round(s.mass * 2.2046).toLocaleString('en-US')} lb</p>`
-    + `<label class="row">Engine<select id="g-engine">${ENGINES.map((e, i) => `<option value="${i}"${i === m.engine ? ' selected' : ''}>${e}</option>`).join('')}</select></label>`
+    + `<label class="row">Engine<select id="g-engine">${enginesOf(CARS.find(c => c.id === s.id)).map((e, i) => `<option value="${i}"${i === m.engine ? ' selected' : ''}>${e}</option>`).join('')}</select></label>`
     + MODS.map(([id, label, note]) => `<label class="part"><input type="checkbox" id="g-${id}"${m[id] ? ' checked' : ''}><span>${label}<small>${note}</small></span></label>`).join('')
-    + `<label class="row">Color<input type="color" id="g-paint" value="#${s.paint.toString(16).padStart(6, '0')}"></label><button id="g-random">Random color</button>`;
+    + `<h3>Paint and colors</h3>` + color('paint', 'Body', s.paint, 'paintFin') + color('second', `Secondary (${f.part})`, l.second ?? f.second, 'secondFin') + color('rim', 'Rims', l.rim ?? (m.wheels ? 0x9a7436 : f.rim), 'rimFin') + color('caliper', 'Brake calipers', l.caliper ?? f.caliper, 'caliperFin')
+    + pick('stripes', 'Stripes', STRIPES) + (l.stripes ? color('stripe', 'Stripe color', l.stripe, 'stripeFin') : '')
+    + `<label class="row">Window tint<input type="range" id="g-tint" min="0" max="1" step=".05" value="${l.tint}"></label>`
+    + `<label class="part"><input type="checkbox" id="g-under"${l.under ? ' checked' : ''}><span>Underglow<small>Light on the road under the car, brightest after dark</small></span></label>` + (l.under ? color('glow', 'Underglow color', l.glow) : '')
+    + `<div class="pair"><button id="g-random">Random body color</button><button id="g-factory">Factory look</button></div>`;
 }
 
 // Menu.
+const COLORS = ['second', 'rim', 'caliper', 'stripe', 'glow'], worn = () => set.looks[car.spec.id];
+function dress() { model.setLook?.(worn()); party.changed(); }
 function paintCar(hex) { paints[car.spec.id] = car.spec.paint = hex; model.setPaint(hex); party.changed(); }
-$('garage').oninput = e => { if (e.target.id === 'g-paint') paintCar(parseInt(e.target.value.slice(1), 16)); };
+$('garage').oninput = e => {
+  const id = e.target.id.slice(2), v = e.target.value; if (id === 'paint') paintCar(worn().paint = parseInt(v.slice(1), 16)); else if (COLORS.includes(id)) { worn()[id] = parseInt(v.slice(1), 16); dress(); } else if (id === 'tint') { worn().tint = +v; dress(); }
+};
 $('garage').onchange = e => {
   const id = e.target.id.slice(2), m = set.mods[car.spec.id];
-  if (id === 'paint') return;
+  if (id === 'paint' || id === 'tint' || COLORS.includes(id)) { save(); return; }
+  if (id.endsWith('Fin') || id === 'stripes' || id === 'under') { worn()[id] = id === 'under' ? e.target.checked : +e.target.value; dress(); save(); drawGarage(); $(e.target.id)?.focus(); return; }
   m[id] = id === 'engine' ? +e.target.value : e.target.checked;
   setCar(car.spec.id); $(e.target.id)?.focus();
 };
-$('garage').onclick = e => { if (e.target.id === 'g-random') { paintCar(Math.floor(Math.random() * 0xffffff)); drawGarage(); $('g-random').focus(); } };
+$('garage').onclick = e => {
+  if (e.target.id === 'g-random') { worn().paint = null; paintCar(Math.floor(Math.random() * 0xffffff)); save(); drawGarage(); $('g-random').focus(); }
+  if (e.target.id === 'g-factory') { Object.assign(worn(), LOOK, { paint: worn().paint }); dress(); save(); drawGarage(); $('g-factory').focus(); }
+};
 $('cars').innerHTML = CARS.map(c => `<button data-id="${c.id}"><b>${c.name}</b><small>${c.note}</small></button>`).join('');
 $('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id); };
 // Keybinds: a ready-made layout, or the player's own, made by pressing a button in the table and then the key it should be.
