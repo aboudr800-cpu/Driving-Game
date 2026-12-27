@@ -26,11 +26,11 @@ button:hover { background: #ffffff2b; }
 #pad { margin-top: 14px; font-size: 14px; }
 details { border-top: 1px solid #ffffff26; padding: 12px 0; }
 summary { cursor: pointer; font-weight: 600; min-height: 32px; }
-#settings h2 { font-size: 16px; margin: 18px 0 4px; }
-#settings label, #voice-set label { display: grid; grid-template-columns: 1fr 150px 3em; gap: 12px; align-items: center; min-height: 44px; }
-#settings select, #voice-set select { grid-column: 2 / -1; padding: 0 10px; background: #2c3136; }
-#settings output, #voice-set output { text-align: right; font-variant-numeric: tabular-nums; }
-#settings button { padding: 0 16px; margin-top: 8px; }
+:is(#settings, #tuning) h2 { font-size: 16px; margin: 18px 0 4px; }
+:is(#settings, #tuning) label, #voice-set label { display: grid; grid-template-columns: 1fr 150px 3em; gap: 12px; align-items: center; min-height: 44px; }
+:is(#settings, #tuning) select, #voice-set select { grid-column: 2 / -1; padding: 0 10px; background: #2c3136; }
+:is(#settings, #tuning) output, #voice-set output { text-align: right; font-variant-numeric: tabular-nums; }
+:is(#settings, #tuning) button { padding: 0 16px; margin-top: 8px; }
 input { accent-color: var(--go); width: 100%; }
 table { width: 100%; font-size: 14px; border-collapse: collapse; }
 th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid #ffffff1a; vertical-align: top; }

@@ -26,7 +26,7 @@ npm run build:one   # one self-contained file: dist/index.html
 - `src/wipers.js`, `src/cabin.js`: wipers, rain and snow on the glass, working mirrors (parts split off by `tools/split_moving.py`, run after `build_cars.py`)
 - `src/shapes.js`, `src/outlines.js`: where every vehicle's lamps and exhaust pipes are, and its outline for collisions (made by `tools/outlines.py`)
 - `src/pane.js`: the driver's window (glass split off by `tools/adjust_cars.py`, run after `split_moving.py`)
-- `src/overrun.js`, `src/flames.js`: when the exhaust pops, how long and how hard (sliders in Settings), and the flames that go with it
+- `src/overrun.js`, `src/flames.js`: when the exhaust pops, how long and how hard (sliders in the Garage), and the flames that go with it
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
 ## Playing with friends

@@ -110,13 +110,18 @@ $('keys').onclick = e => {
   input.listen(kind, code => { $('bind-note').textContent = ''; if (code === null) drawBinds(); else useBinds(rebind(set.binds, kind, act, code)); $('keys').querySelector(`[data-kind="${kind}"][data-act="${act}"]`)?.focus(); }); drawBinds({ kind, act });
 };
 input.bind(set.binds); drawBinds();
-const FIELDS = [
+// What belongs to the car stands in the Garage, everything else in Settings.
+const CAR_FIELDS = [
   ['Handling'], ['realism', 'Realism', 0, 1, .05], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['snap', 'Drift snap-back (0 is off)', 0, 1, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
+  ['Sound'], ['tone', 'Engine tone (deep to sharp)', -1, 1, .1], ['crackle', 'Exhaust pops and bangs, seconds', .5, 12, .5], ['bangs', 'Exhaust aggressiveness', 0, 2, .1],
+];
+const CAR_SET = ['manual', 'lights', 'wipers', 'mirrors', ...CAR_FIELDS.filter(f => f[1]).map(f => f[0])];
+const FIELDS = [
   ['Traffic'], ['traffic', 'Amount (0 is an empty road)', 0, 2, .1],
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
   ['Controller'], ['deadzone', 'Stick dead zone', 0, .35, .01], ['curve', 'Steering softness', 1, 3, .1], ['rumble', 'Rumble', 0, 1, .1],
-  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['tone', 'Engine tone (deep to sharp)', -1, 1, .1], ['crackle', 'Exhaust pops and bangs, seconds', .5, 12, .5], ['bangs', 'Exhaust aggressiveness', 0, 2, .1], ['shake', 'Camera shake', 0, 2, .1],
+  ['General'], ['brightness', 'Brightness', .5, 1.6, .05], ['volume', 'Volume', 0, 1, .05], ['shake', 'Camera shake', 0, 2, .1],
 ];
 // The time of day as on a wall clock: hour, minutes, and AM or PM.
 const timeParts = h => { const m = Math.round((h % 24 + 24) % 24 * 60) % 1440, q = Math.floor(m / 60); return [q % 12 || 12, m % 60, q < 12 ? 'AM' : 'PM']; };
@@ -125,16 +130,18 @@ function showTime() { const [h, m, half] = timeParts(party.guest ? weather.hour 
 const timeRow = () => { const opt = (n, from, pad) => Array.from({ length: n }, (_, i) => `<option value="${i + from}">${String(i + from).padStart(pad, '0')}</option>`).join(''); return `<fieldset id="time"><legend>Time of day</legend><select id="t-hour" aria-label="Hour">${opt(12, 1, 1)}</select><b>:</b><select id="t-min" aria-label="Minutes">${opt(60, 0, 2)}</select><select id="t-half" aria-label="AM or PM"><option>AM</option><option>PM</option></select></fieldset>`; };
 function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
-  $('settings').innerHTML = timeRow() + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('weather', 'Weather', WEATHERS) + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']])
-    + FIELDS.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('')
-    + '<button id="defaults">Reset settings</button>'; lockSettings();
+  const slides = list => list.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('');
+  $('settings').innerHTML = timeRow() + pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('weather', 'Weather', WEATHERS) + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']])
+    + slides(FIELDS)
+    + '<button id="defaults">Reset settings</button>';
+  $('tuning').innerHTML = '<h2>Equipment</h2>' + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']]) + slides(CAR_FIELDS) + '<button id="stock">Reset car settings</button>'; lockSettings();
 }
 // In a friend's room these four belong to the host.
 function lockSettings() {
   const shared = party.guest; for (const el of $('time').querySelectorAll('select')) el.disabled = shared; showTime(); for (const id of ['weather', 'minutes', 'traffic']) { const el = $('s-' + id); if (!el) continue; el.disabled = shared; if (shared) { const v = { weather: weather.choice, minutes: weather.minutes, traffic: traffic.amount }[id]; el.value = v; if (el.nextElementSibling) el.nextElementSibling.value = Math.round(v * 10) / 10; } }
   $('settings').querySelector('.note')?.remove(); if (shared) $('settings').insertAdjacentHTML('afterbegin', '<p class="note">The host sets the weather, time and traffic for the whole room.</p>');
 }
-$('settings').oninput = e => {
+$('settings').oninput = $('tuning').oninput = e => {
   const id = e.target.id.slice(2);
   if (e.target.id.startsWith('t-')) weather.hour = set.hour = timeFrom(+$('t-hour').value, +$('t-min').value, $('t-half').value);
   else if (id === 'manual') car.manual = set.manual = e.target.value === 'true';
@@ -147,7 +154,8 @@ $('settings').oninput = e => {
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, { car: set.car, view: set.view, name: set.name, binds: set.binds }); car.manual = set.manual; if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); resize(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'view', 'name', 'binds', ...CAR_SET].map(k => [k, set[k]]))); if (!party.guest) { traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; } party.options(); save(); drawSettings(); resize(); };
+$('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); $('stock').focus(); };
 
 let tipTimer;
 function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
