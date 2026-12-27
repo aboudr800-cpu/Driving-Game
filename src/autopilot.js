@@ -11,7 +11,7 @@ export class Autopilot {
     const f = car.fwd, r = car.right, angle = Math.atan2(x * r.x + z * r.z, x * f.x + z * f.z); s.steer = clamp(angle * (5 - Math.min(3, v / 14)), -1, 1);
     // Slow down for whoever is in front.
     if ((this.look -= dt) <= 0) { this.look = .1; this.room = 200; this.lead = 40; for (const c of [...traffic.list, ...remotes]) { const cx = (c.pos ?? c).x - car.pos.x, cz = (c.pos ?? c).z - car.pos.z, on = cx * f.x + cz * f.z, by = Math.abs(cx * r.x + cz * r.z); if (on > 0 && by < 1.9 && on < this.room) { this.room = on - ((c.length ?? c.spec?.length ?? 4.5) + car.spec.length) / 2; this.lead = c.v ?? c.speed ?? 0; } } }
-    const want = Math.min(this.want, traffic.limit({ s: traffic.along(q), side }) * .95), end = w.roads && !w.roads[w.of[q.i]].loop && w.step(q.i, 12 * side) === w.step(q.i, 13 * side); if (end) { s.throttle = 0; s.brake = v > .5 ? .7 : 0; s.handbrake = v < 1; return s; } // where a mountain road ends, wait for the driver
+    const want = Math.min(this.want, traffic.limit ? traffic.limit({ s: traffic.along(q), side }) * .95 : 99), end = w.roads && !w.roads[w.of[q.i]].loop && w.step(q.i, 12 * side) === w.step(q.i, 13 * side); if (end) { s.throttle = 0; s.brake = v > .5 ? .7 : 0; s.handbrake = v < 1; return s; } // where a mountain road ends, wait for the driver
     const safe = this.room < 160 ? Math.min(want, this.lead + (this.room - 6 - v * .9) * .35) : want, push = clamp((safe - v) * .35, -1, .8); s.throttle = Math.max(0, push); s.brake = push < -.12 ? -push : 0; if (safe < 1 && v < 1) { s.throttle = 0; s.brake = 0; s.handbrake = true; } return s;
   }
 }

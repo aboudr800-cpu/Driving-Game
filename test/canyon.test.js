@@ -6,6 +6,7 @@ import { Backroad } from '../src/backroad.js';
 import { CARS, fit, STOCK } from '../src/cars.js';
 import { Canyon, PARAPET, STEEL, STONE, unpack } from '../src/canyon.js';
 import { Autopilot } from '../src/autopilot.js';
+import { answer, Ears, RAYS, wall } from '../src/echo.js';
 import { Vehicle } from '../src/vehicle.js';
 
 const file = zlib.gunzipSync(fs.readFileSync(new URL('../src/scenery/canyon.bin', import.meta.url))), world = new Canyon(unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
@@ -32,3 +33,10 @@ test('traffic fills the roads near a player, one lane each way', () => { const t
 test('drivers turn off where roads meet, without jumping', () => { let turns = 0, far = 0; const was = new Map(); for (const [i, seed] of [[1200, 5], [6080, 8], [10822, 2]]) { was.clear(); drive(i, 100, seed, t => { for (const c of t.list) { const w = was.get(c.id); if (w && !c.loose) { far = Math.max(far, Math.hypot(c.x - w.x, c.z - w.z)); if (world.way(c.s).k !== w.k) turns++; } was.set(c.id, { x: c.x, z: c.z, k: world.way(c.s).k }); } }); } assert.ok(turns > 6, `${turns} turns`); assert.ok(far < 1.2, `moved ${far} m in a step`); });
 test('traffic rarely touches and never piles up at a junction', () => { let hits = 0, n = 0, still = 0; drive(1240, 90, 11, (t, k) => { if (k % 30) return; for (const a of t.list) { n++; if (a.v < .2) still++; for (const b of t.list) if (a.id < b.id && !a.loose && Math.hypot(a.x - b.x, a.z - b.z) < 2) hits++; } }); assert.ok(hits <= 6, `${hits} overlaps in ${n}`); assert.ok(still / n < .3, `${still / n} standing`); });
 test('autopilot keeps to its lane through bends', () => { const c = car(world.spawn(400, world.lane(400))), t = new Backroad(world, random(1)), a = new Autopilot(world); t.amount = 0; c.launch(world.spawn(400, world.lane(400)), 20); a.begin(c); let worst = 0; for (let n = 0; n < 240 * 40; n++) { c.step(a.drive(c, t, [], 1 / 240)); if (n % 24 === 0) worst = Math.max(worst, Math.abs(world.road(c.pos.x, c.pos.z).lat - 2.15)); } assert.ok(worst < 1.6, `${worst}`); });
+test('the canyon answers back: near walls soon and loud, open country hardly at all', () => {
+  const flat = { terrain: () => 0 }, cliff = { terrain: x => x > 100 ? (x - 100) * 4 : 0 }, near = { terrain: x => x > 15 ? (x - 15) * 4 : 0 }, east = Math.PI / 2;
+  assert.equal(wall(flat, 0, .5, 0, 1).back, 0); const w = wall(cliff, 0, .5, 0, east), n = wall(near, 0, .5, 0, east); assert.ok(Math.abs(w.far - 100) < 4 && w.back > .9); assert.equal(wall(cliff, 0, .5, 0, -east).back, 0);
+  assert.ok(Math.abs(answer(w).delay - 200 / 343) < .03); assert.ok(answer(n).level > answer(w).level * 1.5 && answer(w).level > .08); assert.ok(answer(n).tone > answer(w).tone);
+  const heard = i => { const p = world.pts[i], e = new Ears(world); e.look({ x: p.x, y: p.y + .5, z: p.z }, RAYS); return e.walls.reduce((s, q) => s + answer(q).level, 0); }; let canyon = 0, plain = 1e9; for (let i = world.roads[1].from; i < world.n; i += 40) canyon = Math.max(canyon, heard(i)); for (let i = 0; i < world.roads[0].n; i += 80) plain = Math.min(plain, heard(i)); assert.ok(canyon > .47 && plain < .05, `${canyon} and ${plain}`);
+});
+test('the car goes back to the road from anywhere', () => { for (const [x, z] of [[900, 900], [-5200, 3000]]) { const c = car({ x, z, yaw: 0 }); c.reset(); assert.ok(Math.abs(world.road(c.pos.x, c.pos.z).lat) < 60, `${c.pos.x} ${c.pos.z}`); } });

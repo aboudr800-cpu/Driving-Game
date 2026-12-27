@@ -1,5 +1,12 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-27-canyon', items: [
+    ['New map: Canyon', '26 miles of road between the sea and a city: a fast loop around the outside, and tight mountain roads with hairpins, bridges and stone tunnels through the middle. Pick it on the new Map page. The highway is still there, unchanged.'],
+    ['Two gas stations to meet at', 'One near the north end and one near the south. Start from either, or go back to it from the menu.'],
+    ['Sound that bounces off the rock', 'Your engine and backfires echo off canyon walls, sooner and louder the closer they are. Set how much under Audio.'],
+    ['Traffic on mountain roads', 'One lane each way, slowing for bends, and drivers signal and turn off where roads meet.'],
+    ['Maps in a room', 'Everyone drives the host’s map. When the host picks another one, the whole room moves there together.'],
+  ] },
   { id: '2026-12-27-glow', items: [
     ['New underglow', 'The box under other cars is gone. Underglow now lights the road, wheels and anything close by, and it shimmers on wet roads.'],
     ['Calmer lights on wet roads', 'Red reflections are much dimmer, streaks are shorter, and lights no longer show from the side of a car.'],

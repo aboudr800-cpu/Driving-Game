@@ -19,7 +19,7 @@ export class Ears {
   look(pos, count = 2) { for (let k = 0; k < count; k++) { const w = this.walls[this.next]; this.next = (this.next + 5) % RAYS; Object.assign(w, wall(this.world, pos.x, pos.y, pos.z, w.angle)); } return this.walls; }
 }
 // How a wall sounds: delay in seconds, loudness, and how dull the air and the rock leave it.
-export const answer = w => ({ delay: 2 * w.far / AIR, level: .62 * w.back / (1 + w.far / 45), tone: 5200 / (1 + w.far / 130) });
+export const answer = w => ({ delay: 2 * w.far / AIR, level: .42 * w.back / (1 + w.far / 45), tone: 5200 / (1 + w.far / 130) });
 
 // The sound side: one delay for each direction, panned to where its wall is, and a long soft tail as it wanders on between the hills.
 export class Valley {
@@ -39,6 +39,6 @@ export class Valley {
       if (tap.wait <= 0) { if (tap.swap) { tap.delay.delayTime.setValueAtTime(a.delay, t); tap.at = a.delay; tap.swap = false; } else if (Math.abs(a.delay - tap.at) > .035) { tap.swap = true; tap.wait = .16; } else if (a.level > .001) { set(tap.delay.delayTime, a.delay, .3); tap.at = a.delay; } }
       set(tap.gain.gain, tap.swap ? 0 : a.level, tap.swap ? .035 : .09); set(tap.low.frequency, a.tone, .2); set(tap.pan.pan, Math.max(-.9, Math.min(.9, (Math.sin(w.angle) * right.x - Math.cos(w.angle) * right.z) * .9)), .1);
     });
-    set(this.tail.gain, Math.min(1, all / RAYS) * .55, .4);
+    set(this.tail.gain, Math.min(1, all / RAYS) * .4, .4);
   }
 }
