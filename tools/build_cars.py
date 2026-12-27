@@ -47,7 +47,7 @@ CONF = {
                        'Coloured': dict(color=[.016, .016, .017], metal=0, rough=.5), 'Base': dict(color=[.005, .005, .006], metal=0, rough=.6), 'Carbon1': dict(metal=0, rough=.38, coat=1), 'Carbon1M': dict(metal=0, rough=.45, coat=1), 'Carbon2': dict(metal=0, rough=.38, coat=1),
                        'wire_141007058': dict(metal=.2, rough=.3), **{f'Grille{i}A': dict(metal=.1, rough=.6) for i in range(1, 5)}, 'GlassDarkMtl': dict(rough=.1), 'GlassRedMtl': dict(color=[.22, .004, .004], alpha=.45, metal=0, rough=.05), 'Achterlichten': dict(color=[.3, .004, .003], metal=0, rough=.3),
                        'Lights': dict(metal=.3, rough=.25), 'Angle_eye': dict(color=[.8, .82, .85], metal=0, rough=.3, glow=[1.2, 1.25, 1.35]), 'Angle_eye_binnen': dict(color=[.008, .008, .009], metal=.2, rough=.35), 'knipperlichten': dict(color=[.5, .13, .02], metal=0, rough=.3, glow=[0, 0, 0]),
-                       'Achterlicht_wit': dict(color=[.6, .6, .62], metal=0, rough=.25, glow=[0, 0, 0]), 'kentekenlicht': dict(color=[.7, .7, .7], metal=0, rough=.3, glow=[.6, .58, .5]), 'Wheel1A': dict(metal=0, rough=.88), 'brakes': dict(metal=.8, rough=.32), 'Rims.FL': dict(metal=.6, rough=.25, coat=1),
+                       'Achterlicht_wit': dict(color=[.6, .6, .62], metal=0, rough=.25, glow=[0, 0, 0]), 'kentekenlicht': dict(color=[.7, .7, .7], metal=0, rough=.3, glow=[.6, .58, .5]), 'Wheel1A': dict(metal=0, rough=.88), 'brakes': dict(metal=.8, rough=.32), 'Rims.FL': dict(color=[.012, .012, .013], metal=.6, rough=.25, coat=1),
                        'paint1Mtl': dict(metal=0, rough=.3, coat=1), 'ColouredMtl': dict(metal=0, rough=.7)}),
     'nismo': dict(wheelbase=2.72, edge=.12, ratio={}, drop=('',), roles={}, fix={}),  # see nismo.py
 }[car]
