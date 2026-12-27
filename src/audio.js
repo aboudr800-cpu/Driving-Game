@@ -116,7 +116,8 @@ export class Sound {
   }
 
   // Friends' cars: their engines, exhausts and tyres, from where they are. `list` holds { id, car, x, z, d } as seen from the ear.
-  friends(list, right, dt, covered) {
+  // `level` is the player's own choice of how loud friends' cars are.
+  friends(list, right, dt, covered, level = 1) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, set = (p, v, k = .05) => p.setTargetAtTime(v, t, k); this.far ??= new Map();
     for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.turbo?.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
     for (const o of list) {
@@ -126,7 +127,7 @@ export class Sound {
         f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull), turbo: o.car.spec.sound.turbo ? new Turbo(c, o.car.spec.id, readWav, dull) : null }; this.far.set(o.id, f);
       }
       if (dt > 0) f.pull += (clamp((f.d - o.d) / dt, -110, 110) - f.pull) * Math.min(1, dt * 7); f.d = o.d;
-      const bend = clamp(340 / (340 - f.pull), .75, 1.45); f.engine.update(o.car, false, bend); f.turbo?.update(o.car, o.car.spec.sound.turbo, bend); f.blower.forEach((b, k) => { set(b.osc.frequency, o.car.rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, f.engine.blow[k]); }); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.05 / (1 + (Math.max(0, o.d - 2) / (11 + 12 * covered)) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
+      const bend = clamp(340 / (340 - f.pull), .75, 1.45); f.engine.update(o.car, false, bend); f.turbo?.update(o.car, o.car.spec.sound.turbo, bend); f.blower.forEach((b, k) => { set(b.osc.frequency, o.car.rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, f.engine.blow[k]); }); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.9 * level / (1 + (Math.max(0, o.d - 2) / (14 + 12 * covered)) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
     }
   }
 
@@ -150,7 +151,7 @@ export class Sound {
   }
 
   // The closest few vehicles: tyres and engine, louder and brighter with speed, bending in pitch as they pass. And horns.
-  traffic(traffic, camera, dt, covered, inside, friends = []) {
+  traffic(traffic, camera, dt, covered, inside, friends = [], level = 1) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, e = camera.matrixWorld.elements, ear = camera.position;
     this.passing ??= Array.from({ length: 9 }, () => {
       const mk = (type, f) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; s.connect(b).connect(g); s.start(0, Math.random() * 2); return { s, b, g }; };
@@ -163,7 +164,7 @@ export class Sound {
       let p = this.passing.find(q => q.who === a.v); if (!p) { p = this.passing.find(q => !q.who); if (!p) continue; p.who = a.v; p.d = a.d; p.pull = 0; }
       const v = a.v.v, big = a.v.heavy ? 1.9 : a.v.slow ? 1.35 : 1, set = (q, x, k = .05) => q.setTargetAtTime(x, t, k);
       if (dt > 0) p.pull += (clamp((p.d - a.d) / dt, -110, 110) - p.pull) * Math.min(1, dt * 9); p.d = a.d; const bend = clamp(340 / (340 - p.pull), .75, 1.45), near1 = 1 / (1 + (a.d / (9 + 5 * covered)) ** 1.35);
-      set(p.out.gain, near1 * (1 + covered * .5)); set(p.pan.pan, clamp((a.x * e[0] + a.z * e[2]) / (a.d + 2), -.85, .85));
+      set(p.out.gain, near1 * (1 + covered * .5) * (friends.includes(a.v) ? 1 : level)); set(p.pan.pan, clamp((a.x * e[0] + a.z * e[2]) / (a.d + 2), -.85, .85));
       set(p.tyre.g.gain, (v / 30) ** 1.6 * .5 * big); set(p.tyre.b.frequency, clamp((1600 + v * 130) * bend * 14 / (14 + a.d), 350, 9000)); set(p.tyre.s.playbackRate, bend * (.72 + v * .009) / Math.sqrt(big)); set(p.rattle.gain, a.v.heavy ? .5 : a.v.slow ? .14 : 0, .1); if (p.truck) set(p.truck.playbackRate, (a.v.heavy ? 1.15 : 1.7) * (1 + v * .013) * bend * (1 + .06 * clamp(a.v.acc, -1, 1))); set(p.low.g.gain, (v / 30) * .55 * big);
       set(p.o.frequency, (a.v.heavy ? 38 + v * 1.1 : 52 + v * 2.2) * bend * (1 + .08 * clamp(a.v.acc, -1, 1))); set(p.og.gain, (a.v.heavy ? .24 : .1) * (.5 + .5 * clamp(a.v.acc, 0, 1)));
     }

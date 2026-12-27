@@ -3,7 +3,7 @@ const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.max(
 
 // cloud: share of blue sky covered. gloom: how solid the grey above is. fog: density. rain, snow: how hard it falls. wind in m/s.
 export const KINDS = {
-  clear: { cloud: .34, gloom: 0, fog: .000105, rain: 0, snow: 0, wind: 2 },
+  clear: { cloud: .32, gloom: 0, fog: .000105, rain: 0, snow: 0, wind: 2 },
   cloudy: { cloud: .8, gloom: .82, fog: .0002, rain: 0, snow: 0, wind: 4 },
   fog: { cloud: .7, gloom: .9, fog: .011, rain: 0, snow: 0, wind: 1 },
   rain: { cloud: .9, gloom: .95, fog: .0009, rain: .6, snow: 0, wind: 5 },
@@ -55,7 +55,7 @@ export class Weather {
   // Everything the lights and the sky need. Colours are linear red, green, blue.
   look() {
     const s = this.sun, g = this.now.gloom, y = s.y, deg = Math.asin(clamp(y, -1, 1)) * 57.2958, high = Math.max(deg, 0), air = 1 / (Math.sin(high / 57.2958) + .15 * (high + 3.885) ** -1.253);
-    const up = smooth(-1.5, 3, deg), k = 4.5 * up * (1 - .985 * smooth(.2, .95, g)), sun = [.08, .165, .32].map(t => k * Math.exp(-t * Math.min(air, 14)));
+    const up = smooth(-1.5, 3, deg), k = 5 * up * (1 - .985 * smooth(.2, .95, g)), sun = [.08, .165, .32].map(t => k * Math.exp(-t * Math.min(air, 14)));
     const day = smooth(-9, 16, deg), glow = smooth(-9, 1, deg) * smooth(20, 3, deg), mist = clamp((this.now.fog - .0005) / .005), white = Math.max(mist, this.now.snow);
     const blue = [.25, .37, .5], ember = [.62, .3, .17], night = [.0075, .011, .018], grey = [.36, .39, .42].map(v => v * mix(1, 1.25, white) * mix(1, .55, this.now.rain));
     const horizon = [0, 1, 2].map(i => { const clear = mix(blue[i], ember[i], glow * .75) * day, dull = mix(grey[i], ember[i], glow * .25) * day; return mix(clear, dull, g) + night[i] * mix(1, 1.8, g); });

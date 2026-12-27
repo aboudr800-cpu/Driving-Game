@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { overrun } from '../src/overrun.js';
-import { CARS, fit as mod, STOCK } from '../src/cars.js';
+import { CARS, enginesOf, fit as mod, STOCK } from '../src/cars.js';
 import { burn, scale } from '../src/gauge.js';
 import { boom, inTube } from '../src/camera.js';
 import { LOUDEST, tubeLoud } from '../src/music.js';
@@ -155,4 +155,9 @@ test('a car touches the guardrail with the bodywork you see, not with a box arou
   const i = 2500, d = world.dir[i], p = world.pts[i]; for (const { id } of CARS) for (const turn of [0, .15, .3]) {
     const c = new Vehicle(fit(id, STOCK), world), shape = carHull(c.spec), cos = Math.cos(turn), sin = Math.sin(turn), far = Math.max(...shape.map(([x, z]) => x * cos - z * sin)), at = lat => { c.place({ x: p.x - d.z * lat, z: p.z + d.x * lat, yaw: Math.atan2(-d.x, -d.z) - turn }); c.right.set(1, 0, 0).applyQuaternion(c.quat); c.fwd.set(0, 0, -1).applyQuaternion(c.quat); c.vel.set(-d.z * 3, 0, d.x * 3); c.hit = 0; c.railContact(); return c.hit; };
     assert.equal(at(RAIL - far - .04), 0, `${id} at ${turn} hits early`); assert.ok(at(RAIL - far + .06) > 1, `${id} at ${turn} goes through`); }
+});
+
+test('the menu rates a car higher with every tune', async () => {
+  const { rate } = await import('../src/rating.js');
+  for (const c of CARS) { let was = 0; for (let e = 0; e < enginesOf(c).length; e++) { const r = rate(fit(c.id, { ...STOCK, engine: e })); assert.ok(r.score > was, `${c.id} ${e}`); was = r.score; for (const v of Object.values(r.bars)) assert.ok(v >= 0 && v <= 1); } }
 });

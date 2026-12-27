@@ -7,13 +7,15 @@ const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(pos
 const quad = (fragmentShader, uniforms) => new FullScreenQuad(new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false }));
 const target = (size, o) => new T.WebGLRenderTarget(size, size, { type: T.HalfFloatType, depthBuffer: false, ...o });
 
+const MOVERS = 12, SHUTTER = 1 / 55, _v = new T.Vector3();
+
 export class Post {
   constructor(renderer) {
     this.renderer = renderer; renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = 1;
     this.meter = target(64, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.eyes = [0, 1].map(() => target(1, { type: T.FloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
-    this.measure = quad(`varying vec2 vUv; uniform sampler2D map; void main() { vec3 c = texture2D(map, vUv).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); c = clamp(c, 0., 4.); /* a broken pixel would read as blinding light */ float l = log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)); gl_FragColor = vec4(l, 0., 0., 1.); }`, { map: { value: null } });
+    this.measure = quad(`varying vec2 vUv; uniform sampler2D map; void main() { vec3 c = texture2D(map, vUv).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); c = clamp(c, 0., 4.); /* a broken pixel would read as blinding light */ float l = log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)), w = mix(1., .3, smoothstep(.42, .7, vUv.y)); gl_FragColor = vec4(l * w, w, 0., 1.); /* the road counts for more than the sky */ }`, { map: { value: null } });
     // The meter reads the average of the scene. Eyes get used to light faster than to the dark, and never fully even it out.
-    this.adapt = quad(`uniform sampler2D meter, last; uniform float dt; void main() { float seen = textureLod(meter, vec2(.5), 6.).r, was = texture2D(last, vec2(.5)).r, now = dt < 0. ? seen : was + (seen - was) * (1. - exp(-dt * (seen > was ? 2.6 : 1.3))); gl_FragColor = vec4(now, 0., 0., 1.); }`, { meter: { value: this.meter.texture }, last: { value: null }, dt: { value: -1 } });
+    this.adapt = quad(`uniform sampler2D meter, last; uniform float dt; void main() { vec2 all = textureLod(meter, vec2(.5), 6.).rg; float seen = all.x / all.y, was = texture2D(last, vec2(.5)).r, now = dt < 0. ? seen : was + (seen - was) * (1. - exp(-dt * (seen > was ? 2.6 : 1.3))); gl_FragColor = vec4(now, 0., 0., 1.); }`, { meter: { value: this.meter.texture }, last: { value: null }, dt: { value: -1 } });
     // Corners, seams and the ground under things get less light from the sky. Worked out at half size from how far away everything is.
     const see = `uniform sampler2D depth; uniform vec2 px, lens; uniform float near, far;
       float away(vec2 p) { float d = textureLod(depth, p, 0.).x; return near * far / (far - d * (far - near)); }`;
@@ -55,6 +57,24 @@ export class Post {
         if (hit.x < 0.) return; vec2 edge = smoothstep(vec2(0.), vec2(.09, .06), hit) * smoothstep(vec2(1.), vec2(.91, .94), hit); vec3 c = min(textureLod(map, hit, 0.).rgb, vec3(5.));
         gl_FragColor = vec4(c - sky, 1.) * much * edge.x * edge.y * smoothstep(600., 350., far_);
       }`, { map: { value: null }, depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 }, sky: { value: new T.Color() } });
+    // Light in the air between things that stand before the sun: from each point towards the sun, how much open sky is there?
+    this.shafts = quad(`varying vec2 vUv; uniform sampler2D depth; uniform vec2 sun; uniform float wide; void main() { vec2 way = (sun - vUv) * .85; float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), sum = 0., all = 0.;
+      for (float i = 0.; i < 26.; i++) { vec2 p = vUv + way * (i + grain) / 26.; float w = 1. - i / 40.; vec2 o = (p - sun) * vec2(wide, 1.); sum += (textureLod(depth, clamp(p, 0., 1.), 0.).x > .99999 ? 1. : 0.) * w * exp(-dot(o, o) * 7.); all += w; }
+      vec2 o = (vUv - sun) * vec2(wide, 1.); gl_FragColor = vec4(vec3(sum / all * exp(-dot(o, o) * 1.3)), 1.); }`, { depth: { value: null }, sun: { value: new T.Vector2() }, wide: { value: 1 } });
+    // What moved while the shutter was open is smeared along its way. Everything stands still in the world except the cars, which come as boxes with their own speed;
+    // so the road streams past while your own car, and those keeping up with you, stay sharp.
+    this.smear = quad(`varying vec2 vUv; ${see} uniform sampler2D map, rays; uniform vec3 sunlight, moved[CARS]; uniform vec4 box[CARS], ahead[CARS]; uniform vec3 rise; uniform mat4 before; uniform float open, tall; uniform int cars;
+      void main() {
+        vec3 c = textureLod(map, vUv, 0.).rgb; float z = away(vUv);
+        if (open > 0.) {
+          vec3 v = vec3((vUv * 2. - 1.) * lens * z, -z), was = v; if (z < 160.) for (int i = 0; i < cars; i++) { vec3 o = v - box[i].xyz, f = ahead[i].xyz; if (abs(dot(o, f)) < box[i].w && abs(dot(o, cross(f, rise))) < ahead[i].w && abs(dot(o, rise)) < tall) { was -= moved[i]; break; } }
+          vec4 q = before * vec4(was, 1.); vec2 go = q.w > .05 ? (vUv - (q.xy / q.w * .5 + .5)) * open : vec2(0.); float l = length(go); go *= min(1., .045 / max(l, 1e-6));
+          if (dot(go / px, go / px) > .7) { float all = 1., grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; for (float i = 0.; i < 12.; i++) { vec2 p = vUv + go * ((i + .5 + grain) / 12. - .5); if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1. || away(p) < z * .8 - .2) continue; c += min(textureLod(map, p, 0.).rgb, vec3(60.)); all++; } c /= all; }
+        }
+        gl_FragColor = vec4(c + sunlight * textureLod(rays, vUv, 0.).r, 1.);
+      }`.replaceAll('CARS', MOVERS), { map: { value: null }, rays: { value: null }, depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 }, sunlight: { value: new T.Color() }, open: { value: 0 }, tall: { value: 1.7 }, cars: { value: 0 }, rise: { value: new T.Vector3() }, before: { value: new T.Matrix4() },
+        box: { value: Array.from({ length: MOVERS }, () => new T.Vector4()) }, ahead: { value: Array.from({ length: MOVERS }, () => new T.Vector4()) }, moved: { value: Array.from({ length: MOVERS }, () => new T.Vector3()) } });
+    this.copy = quad('varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = texture2D(map, vUv); }', { map: { value: null } }); this.copy.material.blending = T.NoBlending; this.lastView = new T.Matrix4(); this.seen = false;
     this.blur = quad(`varying vec2 vUv; uniform sampler2D map; uniform vec2 px; void main() { vec4 c = vec4(0.); float all = 0.; for (float y = -3.; y < 4.; y++) for (float x = -1.; x < 2.; x++) { float w = exp(-x * x * .6 - y * y * .16); c += textureLod(map, vUv + vec2(x, y) * px, 0.) * w; all += w; } c /= all; vec3 b = c.rgb; if (!(b.x + b.y + b.z < 1000.)) b = vec3(0.); gl_FragColor = vec4(b, 0.); }`, { map: { value: null }, px: { value: new T.Vector2() } });
     this.lay = quad('varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 0.); }', { map: { value: null } }); Object.assign(this.lay.material, { transparent: true, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor });
     this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), .035, .6, 1.4); this.fresh = true; this.samples = 4;
@@ -66,6 +86,19 @@ export class Post {
     if (!this.glow || wet < .03) return; const r = this.renderer, u = this.trace.material.uniforms, t = Math.tan(camera.fov * Math.PI / 360), auto = r.autoClear; r.setRenderTarget(null); r.autoClear = false;
     u.map.value = this.scene.texture; u.depth.value = this.scene.depthTexture; u.px.value.set(1 / this.scene.width, 1 / this.scene.height); u.lens.value.set(t * camera.aspect, t); u.near.value = camera.near; u.far.value = camera.far; u.sky.value.copy(sky);
     r.setRenderTarget(this.wet[0]); this.trace.render(r); const b = this.blur.material.uniforms; b.map.value = this.wet[0].texture; b.px.value.set(1 / this.wet[0].width, 1 / this.wet[0].height); r.setRenderTarget(this.wet[1]); this.blur.render(r); this.lay.material.uniforms.map.value = this.wet[1].texture; r.setRenderTarget(this.scene); this.lay.render(r); r.autoClear = auto;
+  }
+
+  // The open shutter and the light in the air. Call after the world is drawn, with the camera it was drawn with. `sun` is its direction, `light` its colour there,
+  // `amount` how long the shutter stays open (0 to 1), and `movers` the cars: { x, y, z, yaw, length, width, vx, vy, vz }.
+  air(camera, dt, sun, light, amount, movers) {
+    if (!this.glow) return; const r = this.renderer, auto = r.autoClear, t = Math.tan(camera.fov * Math.PI / 360), u = this.smear.material.uniforms, w = this.scene.width, h = this.scene.height; camera.updateMatrixWorld(); _v.copy(sun).transformDirection(camera.matrixWorldInverse);
+    const ahead = -_v.z, lit = ahead > .12 && Math.max(light.r, light.g, light.b) > .01, on = amount > 0 && dt > 0 && this.seen && !this.fresh; if (!lit && !on) { this.lastView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.seen = true; return; } r.autoClear = false;
+    u.rays.value = this.wet[1].texture; u.sunlight.value.setRGB(0, 0, 0); if (lit) { const s = this.shafts.material.uniforms; s.depth.value = this.scene.depthTexture; s.sun.value.set(_v.x / ahead / t / camera.aspect * .5 + .5, _v.y / ahead / t * .5 + .5); s.wide.value = camera.aspect; r.setRenderTarget(this.wet[0]); this.shafts.render(r); const b = this.blur.material.uniforms; b.map.value = this.wet[0].texture; b.px.value.set(1 / this.wet[0].width, 1 / this.wet[0].height); r.setRenderTarget(this.wet[1]); this.blur.render(r); u.sunlight.value.copy(light).multiplyScalar(Math.min(1, (ahead - .12) * 3)); }
+    u.map.value = this.scene.texture; u.depth.value = this.scene.depthTexture; u.px.value.set(1 / w, 1 / h); u.lens.value.set(t * camera.aspect, t); u.near.value = camera.near; u.far.value = camera.far; u.open.value = on ? amount * SHUTTER / dt : 0;
+    if (on) { u.before.value.multiplyMatrices(this.lastView, camera.matrixWorld); u.rise.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse); const n = u.cars.value = Math.min(MOVERS, movers.length);
+      for (let i = 0; i < n; i++) { const m = movers[i]; _v.set(m.x, m.y + 1.75, m.z).applyMatrix4(camera.matrixWorldInverse); u.box.value[i].set(_v.x, _v.y, _v.z, m.length / 2 + .12); _v.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)).transformDirection(camera.matrixWorldInverse); u.ahead.value[i].set(_v.x, _v.y, _v.z, m.width / 2 + .22); const speed = Math.hypot(m.vx, m.vy ?? 0, m.vz); if (speed > .01) u.moved.value[i].set(m.vx, m.vy ?? 0, m.vz).transformDirection(camera.matrixWorldInverse).multiplyScalar(speed * dt); else u.moved.value[i].set(0, 0, 0); } }
+    this.lastView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.seen = true;
+    this.spare ??= target(4); this.spare.setSize(w, h); r.setRenderTarget(this.spare); this.smear.render(r); this.copy.material.uniforms.map.value = this.spare.texture; r.setRenderTarget(this.scene); this.copy.render(r); r.autoClear = auto;
   }
 
   setSize(w, h, samples) {

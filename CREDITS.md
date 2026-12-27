@@ -71,4 +71,4 @@ We Drove All Night (Holizna), Midnight Drive (Pro Sensory), Space City (MrAmogus
 Wednesday Night [Funk Fusion] (Pro Sensory), Funked Up (Joth), Down to Business (Zane Little Music), Rainy Forest and Cat Caffe (Snabisch), Since 2 A.M. (TAD), Chill Lofi (isaiah658).
 
 
-The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specimen/Michroma) (SIL Open Font License, `src/fonts/MICHROMA-LICENSE.txt`), after a drawing by the project owner.
+The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specimen/Michroma) (SIL Open Font License, `src/fonts/MICHROMA-LICENSE.txt`), after a drawing by the project owner. The menu uses [Barlow Condensed](https://github.com/jpt/barlow) (SIL Open Font License, `src/fonts/BARLOW-LICENSE.txt`).

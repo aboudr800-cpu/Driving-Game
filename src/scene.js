@@ -3,6 +3,7 @@ import * as T from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { buildCity } from './city.js';
+import { Clouds, READ, slots } from './clouds.js';
 import { BORE, Highway, LAMP_GAP } from './highway.js';
 import { Falling, G, Glows } from './lights.js';
 import { onCar, SPOTS } from './shapes.js';
@@ -17,7 +18,8 @@ T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.re
 // Added to the sky: solid grey cloud, stars, a moon, the glow of the city and lightning.
 const HEAVENS = `
 { vec3 D = normalize(vWorldPosition - cameraPosition); float up = max(D.y, 0.); vec2 q = D.xz / (up + .22);
-  vec3 c = min(gl_FragColor.rgb * .42, vec3(9.)); // real skies are several times darker than sunlit ground; this keeps that ratio
+  vec3 c = min(gl_FragColor.rgb * .46, vec3(9.)); // real skies are several times darker than sunlit ground; this keeps that ratio
+  if (gloom < .97) { vec4 k = heap(D) * (1. - gloom); c = c * (1. - k.a) + k.rgb; }
   float lump = noise(q * 2.3 + time * .004, 0.) * .6 + noise(q * 5.1 - time * .003, 0.) * .4;
   vec3 dull = horizon * mix(1., .78, smoothstep(0., .45, up)) * (1. + .2 * lump * smoothstep(.0, .12, up)); c = mix(c, dull, gloom);
   c = mix(c, horizon, mist * exp(-up * 2.5));
@@ -30,16 +32,20 @@ const HEAVENS = `
   c += flash * vec3(.55, .6, .78) * (.35 + .65 * gloom) * (.5 + .7 * max(0., 1. + lump)); gl_FragColor.rgb = c; }
 #include <tonemapping_fragment>`;
 
+// The sky makes its own cloud noise just before it is first drawn; the clouds need it sooner.
+const shootNoise = (renderer, sky) => { const s = new T.Scene(), t = new T.WebGLRenderTarget(4, 4), into = sky.parent; s.add(sky); renderer.setRenderTarget(t); renderer.render(s, new T.PerspectiveCamera()); renderer.setRenderTarget(null); s.remove(sky); into?.add(sky); t.dispose(); };
+
 export function buildScene(renderer, world, kit) {
   const scene = new T.Scene(), sky = new Sky(), air = sky.material.uniforms, u = v => ({ value: v }); sky.scale.setScalar(36000); sky.frustumCulled = false;
-  Object.entries({ rayleigh: 1.3, mieCoefficient: .0028, mieDirectionalG: .8, cloudCoverage: .34 }).forEach(([k, v]) => { air[k].value = v; });
-  Object.assign(air, { horizon: u(new T.Color()), gloom: u(0), mist: u(0), night: u(0), flash: u(0), moonAt: u(MOON) });
-  sky.material.fragmentShader = sky.material.fragmentShader.replace('void main() {', 'uniform vec3 horizon, moonAt; uniform float gloom, mist, night, flash;\nvoid main() {').replace('#include <tonemapping_fragment>', HEAVENS);
+  Object.entries({ rayleigh: 1.3, mieCoefficient: .0028, mieDirectionalG: .8 }).forEach(([k, v]) => { air[k].value = v; });
+  Object.assign(air, { horizon: u(new T.Color()), gloom: u(0), mist: u(0), night: u(0), flash: u(0), moonAt: u(MOON), cover: u(0), sunlight: u(new T.Color()), ...slots() }); air.cloudCoverage.value = 0;
+  sky.material.fragmentShader = sky.material.fragmentShader.replace('void main() {', 'uniform vec3 horizon, moonAt; uniform float gloom, mist, night, flash;\n' + READ + 'void main() {').replace('#include <tonemapping_fragment>', HEAVENS);
   // The sky as seen by everything that reflects it. Retaken into the same picture as the light changes, without the sun, which is a separate light.
   const pm = new T.PMREMGenerator(renderer), out = new T.Scene(), dome = new T.Mesh(sky.geometry, sky.material); dome.scale.setScalar(36000); dome.frustumCulled = false; out.add(dome);
   const ground = new T.Mesh(new T.CircleGeometry(4000, 32), new T.MeshBasicMaterial({ color: 0x1c2017 })), earth = ground.material.color.clone(); ground.rotation.x = -Math.PI / 2; ground.position.y = -30; out.add(ground);
   const skyCube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), skyEye = new T.CubeCamera(.1, 60000, skyCube);
   const shoot = into => { const auto = renderer.shadowMap.autoUpdate, was = air.flash.value; renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; air.flash.value = 0; skyEye.update(renderer, out); const t = pm.fromCubemap(skyCube.texture, into); air.showSunDisc.value = 1; air.flash.value = was; renderer.shadowMap.autoUpdate = auto; return t; };
+  shootNoise(renderer, sky); const clouds = new Clouds(renderer, air); clouds.sun = MOON; clouds.update(0, 0, 0, 0, MOON);
   air.sunPosition.value.set(0, 1, 0); const dayRT = shoot(null), day = dayRT.texture;
 
   // What the car reflects: a small all-round picture of the real surroundings, retaken from the car as it moves.
@@ -67,13 +73,14 @@ export function buildScene(renderer, world, kit) {
 
   const highway = new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
   let covered = 0, mark = null, since = 0, on = 0, lampsOn = 0, dark = 0, haze = .75;
-  const stage = { scene, sun, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; },
+  const stage = { scene, sun, clouds, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; }, get shafts() { return (1 - covered) * (1 - air.gloom.value) * (1 - dark); }, sunlight: air.sunlight.value,
     // Sets sun, moon, sky, fog and lamps for this moment. `mode` is the headlight switch: auto, on or off.
     light(w, dt, mode, group, car, eye) {
       const l = w.look(), s = w.sun, now = w.now; dark = w.dark; lampsOn = w.lampsOn; since += dt; G.gTime.value = w.time % 3600; air.time.value = w.time;
       if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
-      air.sunPosition.value.set(s.x, s.y, s.z); air.cloudCoverage.value = now.cloud; air.gloom.value = l.gloom; air.night.value = dark; air.mist.value = Math.min(1, now.fog * 170); air.flash.value = w.flash; air.horizon.value.setRGB(...l.horizon);
+      air.sunPosition.value.set(s.x, s.y, s.z); air.cover.value = now.cloud; air.sunlight.value.setRGB(...l.sun).add(_c.setRGB(.55, .7, 1).multiplyScalar(.024 * l.moon)); air.gloom.value = l.gloom; air.night.value = dark; air.mist.value = Math.min(1, now.fog * 170); air.flash.value = w.flash; air.horizon.value.setRGB(...l.horizon);
       scene.fog.color.copy(air.horizon.value).multiplyScalar(1 - .75 * covered); scene.fog.density = now.fog * (1 - .85 * covered); if (w.flash > .02) scene.fog.color.addScalar(w.flash * .3 * (1 - covered)); glows.fog.value = scene.fog.density;
+      clouds.update(dt, w.time, group.position.x, group.position.z, _s.copy(sun.position).normalize(), covered > .99);
       const sign = [s.x * 40, s.y * 40, s.z * 40, l.gloom * 25, now.cloud * 12, dark * 25, now.rain * 10, now.fog * 1500], off = mark ? Math.max(...sign.map((v, i) => Math.abs(v - mark[i]))) : 9;
       if (off > .4 && since > (off > 6 ? .08 : .5)) { mark = sign; since = 0; ground.material.color.copy(earth).multiplyScalar(Math.max(.03, l.day * (1 - .4 * l.gloom))); shoot(dayRT); }
       G.gSun.value.copy(_f.copy(sun.position).normalize()).setW(l.up > 0 ? 1 - l.gloom : 0); G.gAir.value.set(w.flash * (1 - covered), w.wet, w.white, lampsOn); G.gDay.value.set(.7, .8, 1).multiplyScalar(Math.max(.02, l.day * (1 - .45 * l.gloom))); highway.fall.value = now.rain;
@@ -107,4 +114,4 @@ export function buildScene(renderer, world, kit) {
     } };
   return stage;
 }
-const _p = new T.Vector3(), _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();
+const _s = new T.Vector3(), _c = new T.Color(), _p = new T.Vector3(), _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();
