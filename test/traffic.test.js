@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CARS, fit, STOCK } from '../src/cars.js';
-import { KINDS, overlap, Traffic } from '../src/traffic.js';
+import { KINDS, onLoop, overlap, TABLES, Traffic } from '../src/traffic.js';
 import { hull, SPOTS } from '../src/shapes.js';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { STEP, Vehicle } from '../src/vehicle.js';
+import { packTraffic, readTraffic } from '../src/wire.js';
 import { LANES, World } from '../src/world.js';
 
 const world = new World(), IDLE = { steer: 0, throttle: 0, brake: 0, handbrake: false }, random = (u = 7) => () => (u = u * 16807 % 2147483647) / 2147483647;
@@ -47,4 +48,17 @@ test('a player sitting inside traffic after a reset can be given room', () => {
 test('every kind of vehicle has a model at each level of detail, lamps and an outline', () => {
   const raw = gunzipSync(readFileSync(new URL('../src/scenery/traffic.bin', import.meta.url))), head = JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0))), by = Object.fromEntries(head.models.map(m => [m.name, m]));
   for (const [n, k] of Object.entries(KINDS)) { assert.ok(by[n] && SPOTS[n]?.front.length && hull(n), n); if (k.rig) continue; assert.ok(SPOTS[n].rear.length && by[n + '~1'].tris < by[n].tris && by[n + '~2'].tris < by[n + '~1'].tris, n); for (const q of ['length', 'width', 'height']) assert.ok(Math.abs(by[n][q] - k[q]) < .02, `${n} ${q}: ${by[n][q]} is not ${k[q]}`); }
+});
+test('every vehicle has the same fields in the same order, our own and those another computer runs', () => {
+  const host = setup(9000, 14.2), guest = new Traffic(world, random(5)); for (let i = 0; i < 4 / STEP; i++) host.traffic.step(STEP, host.car); const own = host.traffic.list; assert.ok(new Set(own.map(c => c.kind)).size > 6);
+  guest.lead(false); for (const m of packTraffic(own, 1, TABLES)) guest.hear(readTraffic(m, TABLES), 0); for (let i = 0; i < 1 / STEP; i++) guest.step(STEP, host.car); assert.equal(guest.list.length, own.length);
+  const shape = Object.keys(own[0]).join(); for (const c of [...own, ...guest.list]) assert.equal(Object.keys(c).join(), shape, c.kind);
+});
+test('the quick way round the loop gives the same number as the long one, to the last bit', () => {
+  const long = (s, L) => ((s % L) + L) % L, L = world.length; for (const s of [0, -0, L, -L, 2 * L, L - 1e-12, 1e-12, -1e-12, L * (1 - 2 ** -53), 1.234567, -37.1, L + 37.1, -5 * L - .1]) assert.ok(Object.is(onLoop(s, L), long(s, L)), s);
+  for (let i = 0; i < 20000; i++) { const s = (i * .7318 % 1 * 3 - 1) * L; assert.ok(Object.is(onLoop(s, L), long(s, L)), s); } assert.ok(Number.isNaN(onLoop(NaN, L)));
+});
+test('looking up the road in the square it last looked in changes nothing', () => {
+  const x = world.pts[700].x, z = world.pts[700].z; for (let i = 0; i < 3000; i++) { const u = x + Math.sin(i * .37) * i * .09, v = z + Math.cos(i * .53) * i * .09, a = world.road(u, v, {}); world._key = NaN; assert.deepEqual(world.road(u, v, {}), a); }
+  assert.equal(world.road(1e5, 1e5, {}).lat, Infinity); assert.equal(world.road(1e5, 1e5, {}).lat, Infinity);
 });

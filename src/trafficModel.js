@@ -3,6 +3,7 @@ import * as T from 'three';
 import FILE from './scenery/traffic.bin?inline';
 import { bytes } from './bytes.js';
 import { lit } from './lights.js';
+import { many, send } from './many.js';
 import { SEMI, shift, SPOTS } from './shapes.js';
 import { STEP } from './vehicle.js';
 
@@ -71,7 +72,7 @@ export class TrafficModel {
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.count = 0; this.group.add(this.pool);
     for (const m of models) {
       const g = m.geo; g.setAttribute('paint', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('state', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
-      const mesh = new T.InstancedMesh(g, paintwork, MAX); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.kinds[m.name] = mesh; mesh.userData = m; this.group.add(mesh);
+      const mesh = many(g, paintwork, MAX); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.kinds[m.name] = mesh; mesh.userData = m; this.group.add(mesh);
     }
   }
 
@@ -116,7 +117,8 @@ export class TrafficModel {
       const p = model.group.position, s = c.spec, f = _v.set(0, 0, -1).applyQuaternion(model.group.quaternion).clone(), yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.side = traffic.world.road(p.x, p.z, _q).lat < 0 ? -1 : 1; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
       _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .3, 1, s.length + .4)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
-    for (const m of Object.values(this.kinds)) { if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.wall.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
+    for (const m of Object.values(this.kinds)) { if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) send(a, m.count); }
+    send(this.shade.instanceMatrix, this.shade.count); send(this.pool.instanceMatrix, this.pool.count); send(this.wall, this.pool.count); this.pool.visible = this.lamps.value > .03;
   }
 }
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {}, _a = {}, _b = {};

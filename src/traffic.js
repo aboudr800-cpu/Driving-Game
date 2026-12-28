@@ -34,6 +34,16 @@ const LOADS = [[0xf2f2ee, 10], [0x1d4b8a, 2], [0x8d1a18, 2], [0x2b6b45, 1], [0xd
 const PAINT_LIST = PAINTS.map(p => p[0]), LOAD_LIST = LOADS.map(p => p[0]);
 export const TABLES = { kinds: NAMES, paints: PAINT_LIST, loads: LOAD_LIST }; // so a friend's game can be told which with one small number
 
+// The same place on a loop `L` long, counted from its start: ((s % L) + L) % L to the last bit, without the slow divisions when s is already on it, which is nearly always.
+export const onLoop = (s, L) => { const t = s + L; return s >= 0 && s < L && t < 2 * L ? t - L : ((s % L) + L) % L; };
+// Every vehicle has the same fields in the same order from the start, whether it uses them or not, on the computer that runs the traffic and on those that follow it.
+// The browser runs the driving several times faster when it only ever meets one shape of object. `more` fills in what is known.
+const makeVehicle = (kind, more) => Object.assign({
+  kind, share: 0, length: 0, width: 0, height: 0, mass: 0, pull: 0, slow: false, heavy: false, rig: false, own: false, side: 1, lane: 0, lat: 0, from: 0, move: 1, s: 0, v: 0, want: 0, acc: 0, brake: 0, signal: 0, hazard: false, wait: 0, think: 0,
+  paint: 0, load: 0, roll: 0, pd: 0, loose: null, stuck: 0, honk: 0, heard: false, drift: 0, slip: 0, shy: 0, room: 0, dive: 0, x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0,
+  bend: null, fork: null, passed: -1, fs: 0, fl: 0, fx: 0, fz: 0, fy: 0, mine: 0, old: 0, id: 0, // turning off (backroad.js), and following another computer
+}, KINDS[kind], more);
+
 export class Traffic {
   constructor(world, rnd = Math.random) {
     this.world = world; this.rnd = rnd; this.pace = 1; this.list = []; this.amount = 1; this.gap = world.length / world.n; this.length = world.length;
@@ -46,7 +56,7 @@ export class Traffic {
   far(d) { const L = this.length; return d > L / 2 ? d - L : d < -L / 2 ? d + L : d; } // the short way round the loop
 
   // What differs between maps; backroad.js answers these for the canyon's two-lane roads.
-  norm(s) { return ((s % this.length) + this.length) % this.length; } // the same place, counted from the start of the loop
+  norm(s) { return onLoop(s, this.length); } // the same place, counted from the start of the loop
   along(q) { return (q.i + q.t) * this.gap; }
   away(s, mid) { return this.far(this.norm(s - mid)); } // metres from one place to another
   mid(c, lane = c.lane) { return LANES[lane]; }
@@ -70,11 +80,10 @@ export class Traffic {
   add(side, lane, s, v) {
     if (this.list.length >= MAX * this.spans.reduce((n, p) => n + p.half / SPAN, 0)) return null;
     let kind = this.pick(NAMES.map(n => [n, this.share(n, lane, s)])); const k = KINDS[kind];
-    const want = Math.min(this.wish(lane, s) + (this.rnd() - .5) * 5, k.heavy ? 27 : k.slow ? 29.5 : 99), c = {
-      kind, ...k, side, lane, lat: this.mid({ s: this.norm(s) }, lane), from: this.mid({ s: this.norm(s) }, lane), move: 1, s: this.norm(s), v: v ?? want, want, acc: 0, brake: 0, signal: 0, wait: this.rnd() * 3, think: this.rnd(),
-      paint: k.own ? PAINT_LIST[0] : this.pick(k.heavy ? [...PAINTS.slice(0, 1), [0x7d1012, 14], [0x15305f, 14], [0x0c0d0f, 8]] : kind === 'van' ? [[0xf2f2ee, 6], [0xa9adb1, 1], [0x15305f, 1]] : PAINTS), load: this.pick(LOADS), roll: 0, loose: null, stuck: 0, honk: 0, drift: this.rnd() * 6,
-      x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, id: this.last = this.last % 65535 + 1,
-    };
+    const want = Math.min(this.wish(lane, s) + (this.rnd() - .5) * 5, k.heavy ? 27 : k.slow ? 29.5 : 99), c = makeVehicle(kind, {
+      side, lane, lat: this.mid({ s: this.norm(s) }, lane), from: this.mid({ s: this.norm(s) }, lane), move: 1, s: this.norm(s), v: v ?? want, want, acc: 0, brake: 0, signal: 0, wait: this.rnd() * 3, think: this.rnd(),
+      paint: k.own ? PAINT_LIST[0] : this.pick(k.heavy ? [...PAINTS.slice(0, 1), [0x7d1012, 14], [0x15305f, 14], [0x0c0d0f, 8]] : kind === 'van' ? [[0xf2f2ee, 6], [0xa9adb1, 1], [0x15305f, 1]] : PAINTS), load: this.pick(LOADS), drift: this.rnd() * 6, id: this.last = this.last % 65535 + 1,
+    });
     this.pose(c); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); return c;
   }
 
@@ -165,9 +174,9 @@ export class Traffic {
     this.byId ??= new Map(); this.silence = 0; const known = this.byId; if (known.list !== this.list) { known.clear(); for (const c of this.list) known.set(c.id, c); known.list = this.list; } age = clamp(age, 0, .4);
     for (const n of news.list) {
       if (n.loose && !(Math.abs(this.world.road(n.loose.x, n.loose.z, _w).lat) < Infinity)) continue; // nowhere near the road: a garbled message
-      let c = known.get(n.id); const k = KINDS[n.kind], v = Math.max(0, n.v + n.acc * age), s = n.s + (n.v + v) / 2 * age * n.side; if (n.honk && c && !c.heard) this.honks.push(c);
+      let c = known.get(n.id); const v = Math.max(0, n.v + n.acc * age), s = n.s + (n.v + v) / 2 * age * n.side; if (n.honk && c && !c.heard) this.honks.push(c);
       if (c && c.kind !== n.kind) { this.list.splice(this.list.indexOf(c), 1); c = null; }
-      if (!c) { c = { ...k, ...n, loose: null, want: Math.max(n.v, 26), wait: 3, think: 0, roll: 0, stuck: 0, honk: 0, drift: n.id % 6, x: 0, y: 0, z: 0, yaw: 0, fs: 0, fl: 0, fx: 0, fz: 0, fy: 0, mine: 0, s: this.norm(s) }; this.pose(c); if (n.loose) this.let(c, n.loose, age); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); known.set(c.id, c); }
+      if (!c) { c = makeVehicle(n.kind, { ...n, loose: null, want: Math.max(n.v, 26), wait: 3, honk: 0, drift: n.id % 6, s: this.norm(s) }); this.pose(c); if (n.loose) this.let(c, n.loose, age); c.px = c.x; c.pz = c.z; c.pyaw = c.yaw; this.list.push(c); known.set(c.id, c); }
       c.heard = n.honk; c.old = 0; if (c.mine > 0) continue; // we just hit it: our own picture is the newer one
       Object.assign(c, { signal: n.signal, hazard: n.hazard, v, acc: n.acc, lane: n.lane, from: n.from, side: n.side });
       if (n.loose) { const { x, z, yaw } = c; this.let(c, n.loose, age); const ex = x - c.x, ez = z - c.z; if (ex * ex + ez * ez < 400) { c.fx = c.x - x; c.fz = c.z - z; c.fy = wrap(c.yaw - yaw); c.x = x; c.z = z; c.yaw = yaw; } continue; }
