@@ -3,7 +3,8 @@ import { burn, Gauge } from './gauge.js';
 import { CameraRig, inTube, seatOf } from './camera.js';
 import { CARS, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, LOOK, MODS, NO_ROOF, STOCK, STRIPES } from './cars.js';
 import { CarModel } from './carModel.js';
-import { hasModel, loadModels, RealCar } from './realCar.js';
+import { hasModel, loadModel, modelFile, RealCar } from './realCar.js';
+import { ahead, trouble, until } from './stock.js';
 import { underglow } from './lights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
@@ -13,7 +14,7 @@ import { Effects } from './effects.js';
 import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
 import { Post } from './post.js';
-import { prepare, Sound } from './audio.js';
+import { prepare, prepareAround, Sound, soundFiles } from './audio.js';
 import { KINDS, Traffic } from './traffic.js';
 import { loadTraffic, TrafficModel } from './trafficModel.js';
 import { Weather, WEATHERS } from './weather.js';
@@ -60,7 +61,8 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
-const fine = set.quality === 'low' ? 2048 : 4096, [kit, vehicles, , canyon] = await Promise.all([loadKit(fine), loadTraffic(), loadModels(), set.map === 'canyon' ? loadCanyon(fine) : null]);
+prepare(set.car); prepareAround(); // the sounds of the chosen car are fetched alongside its model; the other cars follow once the game runs (see the end)
+const fine = set.quality === 'low' ? 2048 : 4096, [kit, vehicles, , canyon] = await Promise.all([loadKit(fine), loadTraffic(), loadModel(set.car), set.map === 'canyon' ? loadCanyon(fine) : null]);
 const world = canyon ? new Canyon(canyon.land, set.spot ? 1 : 0) : new World(), stage = buildScene(renderer, world, kit, canyon), { scene } = stage;
 const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas, k => set[k]), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
@@ -87,14 +89,23 @@ const build = spec => new (hasModel(spec.id) ? RealCar : CarModel)(spec), warm =
 // A different car is made ready first, while the one before it stays; only the last one asked for is used. Resolves to whether it was.
 async function setCar(id) {
   const mine = ++turn; let next = null, spec; coming = id; $('cars').querySelectorAll('button').forEach(b => { b.ariaBusy = String(b.dataset.id === id && !!model && id !== car.spec.id); });
-  if (model && id !== car.spec.id) { spec = fitted(id); next = build(spec); await Promise.all([warm(next), prepare(id)]); if (mine !== turn) { next.dispose(); return false; } }
+  if (model && id !== car.spec.id) {
+    const sounds = prepare(id); await loadModel(id); if (mine !== turn) return false; // fetched now if it was not yet; if that fails, it is the stand-in for the time being
+    spec = fitted(id); next = build(spec); await Promise.all([warm(next), sounds]); if (mine !== turn) { next.dispose(); return false; }
+  }
   wear(set, id); for (const k of TUNING) { const el = $('s-' + k); if (el) { el.value = set[k]; el.nextElementSibling.value = set[k]; } }
   spec ??= fitted(id); const here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { keepShaders(renderer); scene.remove(model.group); model.dispose(); }
   car.setSpec(spec); car.place(here); model = next ?? build(spec); scene.add(model.group); dash.fit(model); cabin.fit(model, spec);
   sound.setCar(spec); prepare(spec.id); party.changed(); set.car = spec.id; save(); rig.fresh = true; coming = null;
-  drawGarage(); return true;
+  drawGarage(); if (!(model instanceof RealCar)) rebody(id); return true;
+}
+// The car's real body could not be had when it was needed. Once it can, it takes the stand-in's place, and nothing else about the car or its movement changes.
+async function rebody(id) {
+  const bare = () => car.spec.id === id && !(model instanceof RealCar); if (!await until(() => loadModel(id), bare) || !bare()) return;
+  const { spec } = car, next = build(spec); await warm(next); if (car.spec !== spec || !bare()) { next.dispose(); if (bare()) rebody(id); return; }
+  keepShaders(renderer); scene.remove(model.group); model.dispose(); model = next; scene.add(model.group); model.setPaint(spec.paint); dash.fit(model); cabin.fit(model, spec); dress();
 }
 
 function drawGarage() {
@@ -453,3 +464,6 @@ try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessio
 window.ride = { maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);
+trouble.tell = () => party.game.updates?.hint(); // a file that is gone may mean that this page is an old one
+// The other cars' files, in the order the change-car button goes through them, so that changing cars stays quick.
+setTimeout(() => { const all = ranked().map(q => q.c.id), i = all.indexOf(car.spec.id); ahead([...all.slice(i + 1), ...all.slice(0, i)].flatMap(id => [modelFile(id), ...soundFiles(id)])); }, 3e3);

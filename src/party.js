@@ -5,7 +5,8 @@ import { CarModel } from './carModel.js';
 import { Room } from './net.js';
 import { prepare } from './audio.js';
 import { collide, Remote } from './players.js';
-import { hasModel, RealCar } from './realCar.js';
+import { hasModel, loadModel, RealCar } from './realCar.js';
+import { until } from './stock.js';
 import { TABLES } from './traffic.js';
 import { REACH, Voice } from './voice.js';
 import { KINDS } from './weather.js';
@@ -40,12 +41,23 @@ export class Party {
     this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; } this.draw();
   }
   gone(id, quietly) { const f = this.crew.get(id); if (!f) return; this.strip(f); f.label?.remove(); this.crew.delete(id); this.voice.remove(id); this._others = [...this.crew.values()].map(o => o.car); if (!quietly) { this.game.tip(`${f.name} left`); this.draw(); } }
-  // Their car as they have it now. The one they had stays until the new one is ready to be drawn and heard.
+  // Their car as they have it now. The one they had stays until the new one is ready to be drawn and heard. Someone who has only just come is seen in a
+  // stand-in until theirs has been fetched, and so is anyone whose car cannot be had.
   async dress(f, spec) {
-    const { key } = f; f.busy = true; if (!f.car.spec) { f.car.setSpec(spec); f.sound.length = spec.length; }
-    const model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); model.light?.removeFromParent(); model.setInside?.(false); await Promise.all([this.game.warm(model), prepare(spec.id)]);
-    if (f.key !== key || this.crew.get(f.id) !== f) { model.dispose(); return; }
-    this.strip(f); f.busy = false; if (f.car.spec !== spec) f.car.setSpec(spec); f.sound.length = spec.length; f.model = model; f.lookKey = null; model.group.visible = false; this.game.scene.add(model.group); this.paint(f);
+    const { key } = f, on = () => f.key === key && this.crew.get(f.id) === f; f.busy = true; if (!f.car.spec) { f.car.setSpec(spec); f.sound.length = spec.length; }
+    const sounds = prepare(spec.id).then(ok => { if (!ok) until(() => prepare(spec.id), on); }); // sound.friends leaves out an engine whose sounds are missing
+    const got = hasModel(spec.id) || loadModel(spec.id); // the fetching starts now, whatever is shown meanwhile
+    if (got !== true && !(f.model && await got)) {
+      if (!on() || !await this.body(f, spec, on)) return; f.busy = false; this.paint(f);
+      if (!await until(() => loadModel(spec.id), on) || !on()) return; f.busy = true;
+    }
+    if (on() && await this.body(f, spec, on, sounds)) { f.busy = false; this.paint(f); }
+  }
+  // Puts them in the body there is for this car. Resolves to false when they have changed cars or gone meanwhile.
+  async body(f, spec, on, sounds) {
+    const model = new (hasModel(spec.id) ? RealCar : CarModel)(spec); model.light?.removeFromParent(); model.setInside?.(false); await Promise.all([this.game.warm(model), sounds]);
+    if (!on()) { model.dispose(); return false; }
+    this.strip(f); if (f.car.spec !== spec) f.car.setSpec(spec); f.sound.length = spec.length; f.model = model; f.lookKey = null; model.group.visible = false; this.game.scene.add(model.group); return true;
   }
   paint(f) { const { paint, look } = f.want, now = JSON.stringify(look); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); } }
   strip(f) { if (!f.model) return; this.game.scene.remove(f.model.group); f.model.dispose(); f.model = null; }

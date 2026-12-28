@@ -44,7 +44,7 @@ The host's computer runs the traffic, weather and clock; the others follow it an
 
 ## Hosting
 
-Any static host works. Build command `npm run build`, output folder `dist-web`, Node 22 (`.node-version`). `wrangler.jsonc` tells Cloudflare Workers the same. The largest file is about 6 MB.
+Any static host works. Build command `npm run build`, output folder `dist-web`, Node 22 (`.node-version`). `wrangler.jsonc` tells Cloudflare Workers the same. The largest file is about 11 MB. The website starts with the chosen car's model and sounds only and fetches the others while the game runs (`src/stock.js`).
 
 Traffic lives in `src/traffic.js` (how others drive and react to being hit) and `src/trafficModel.js` (how they look).
 
