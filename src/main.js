@@ -43,7 +43,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', rimless: 'off',
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', driver: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', rimless: 'off',
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -208,7 +208,7 @@ const AUDIO = [
   ['World'], ['trafficSound', 'Traffic', 0, 2, .1], ['rainSound', 'Rain', 0, 2, .05], ['canyonEcho', 'Canyon echo', 0, 2, .05],
 ];
 const SOUND_SET = AUDIO.filter(f => f[1]).map(f => f[0]);
-const CAR_SET = ['manual', 'lights', 'wipers', 'mirrors', ...CAR_FIELDS.filter(f => f[1]).map(f => f[0])];
+const CAR_SET = ['manual', 'lights', 'wipers', 'mirrors', 'driver', ...CAR_FIELDS.filter(f => f[1]).map(f => f[0])];
 const CAMERA = [
   ['Chase view'], ['distance', 'Distance', 3.5, 12, .1], ['height', 'Height', 1.2, 6, .1], ['chaseFov', 'Field of view', 40, 90, 1], ['follow', 'Follow speed', 2, 14, .5],
   ['First-person view'], ['seatHeight', 'Seat height', -.12, .15, .01], ['seatBack', 'Seat back', -.2, .25, .01], ['cockpitFov', 'Field of view', 45, 100, 1],
@@ -232,7 +232,7 @@ function drawSettings() {
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
   $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
   $('wheel-set').innerHTML = pick('rimless', 'Hide the steering wheel and move the view in', yes) + pick('wheelFlip', 'Turn all forces the other way', yes) + pick('wheelLights', 'Shift lights on the wheel', yes) + pick('gateClutch', 'H-shifter needs the clutch', yes) + slides(WHEEL_FIELDS) + '<button id="wheel-defaults">Reset wheel sliders</button>'; if (wheel.span) $('s-wheelSpan').disabled = true;
-  $('tuning').innerHTML = '<h2>Equipment</h2>' + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']]) + slides(CAR_FIELDS) + '<button id="stock">Reset car settings</button>'; lockSettings();
+  $('tuning').innerHTML = '<h2>Equipment</h2>' + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']]) + pick('driver', 'Race driver in the car', [['on', 'Shown'], ['off', 'Removed']]) + slides(CAR_FIELDS) + '<button id="stock">Reset car settings</button>'; lockSettings();
 }
 // In a friend's room these four belong to the host.
 function lockSettings() {
@@ -253,13 +253,14 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else if (id === 'lights') set.lights = e.target.value;
   else if (id === 'wipers') wipers.mode = set.wipers = e.target.value;
   else if (id === 'mirrors') { set.mirrors = e.target.value; cabin.on = set.mirrors !== 'off'; }
+  else if (id === 'driver') { set.driver = e.target.value; party.changed(); }
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
 $('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
-$('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); drawCard(); $('stock').focus(); };
+$('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; party.changed(); save(); drawSettings(); drawCard(); $('stock').focus(); };
 $('wheel-set').onclick = e => { if (e.target.id !== 'wheel-defaults') return; for (const [k] of WHEEL_FIELDS.filter(f => f[1])) set[k] = DEFAULTS[k]; save(); lockWheel(); drawSettings(); $('wheel-defaults').focus(); };
 $('wheel-set').onchange = e => { if (e.target.id === 's-wheelLock') lockWheel(); };
 $('tuning').onchange = () => drawCard();
@@ -392,7 +393,7 @@ function frame(now) {
   // Draw between physics steps so motion is smooth at any refresh rate.
   const k = rolling ? bank / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
-  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; model.update(car, braking, k, dt); model.setInside(playing && rig.name === 'cockpit'); if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
+  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; car.braked = rolling ? car.gear < 0 ? state.throttle : state.brake : 0; model.update(car, braking, k, dt); { const on = playing && rig.name === 'cockpit'; model.setInside(on, on ? seatOf(car.spec, set, seat) : null, set.rimless === 'on', set.driver !== 'off'); } if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
 
   others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car, camera.position);
   const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);

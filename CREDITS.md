@@ -18,6 +18,7 @@ They are for private, non-commercial use only.
 | Mazda RX-7 VeilSide Fortune | [1997 VeilSide Fortune Mazda RX-7 FD Tokyo Drift](https://sketchfab.com/3d-models/1997-veilside-fortune-mazda-rx-7-fd-tokyo-drift-25c8f83edab0404db891436c537d7087) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 2018 NASCAR Camaro | [Nascar Camaro 2018, www.vecarz.com](https://sketchfab.com/3d-models/nascar-camaro-2018-wwwvecarzcom-449ad2cd67d14a688ec02e924b3a9101) | vecarz | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 2025 Ford Mustang GTD | [2025 Ford Mustang GTD](https://sketchfab.com/3d-models/2025-ford-mustang-gtd-9e3ac32b67594e078da516e38205f979) | HYPR:IMPS 3D | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Racing driver, in every car (recolored black and white, thinned out and given a skeleton) | [Vazhan Zero, Racing Driver & Helmet](https://sketchfab.com/3d-models/vazhan-zero-racing-driver-helmet-caa71f9464474818b90c5a104f7feafa) | [Samuel Taiwo](https://sketchfab.com/samuel_taiwo) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sounds
 

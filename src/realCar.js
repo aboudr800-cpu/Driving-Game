@@ -6,6 +6,7 @@ import { STEP } from './vehicle.js';
 import { LOOK } from './cars.js';
 import { finished } from './finish.js';
 import { bytes } from './bytes.js';
+import { Driver, hasSeat } from './driver.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models;
@@ -26,6 +27,8 @@ export async function read(uri) {
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
     g.setAttribute('normal', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Int8Array(buf, base + p.nor, n * 4), 4), 3, 0, true));
     g.setAttribute('shade', new T.InterleavedBufferAttribute(g.attributes.normal.data, 1, 3, true)); // baked soft shadowing
+    if (p.bone !== undefined) { g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(buf, base + p.bone, n * 4), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(buf, base + p.weight, n * 4), 4, true)); }
+    if (p.col !== undefined) g.setAttribute('color', new T.BufferAttribute(new Uint8Array(buf, base + p.col, n * 4), 4, true));
     g.computeBoundingBox();
     if (p.uv !== undefined) g.setAttribute('uv', new T.BufferAttribute(new Float32Array(buf, base + p.uv, n * 2), 2));
     g.setIndex(new T.BufferAttribute(new I(buf, base + p.idx, p.tris * 3), 1)); g.computeBoundingSphere();
@@ -236,8 +239,15 @@ export class RealCar {
     }
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
-    this.spec = spec;
+    this.spec = spec; if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
     this.setLook(spec.look ?? LOOK);
+  }
+  // What the driver wears. It is lit like the rest of the cabin, by where each spot is once the body is posed.
+  suit(kind) {
+    const pic = models.driver.textures, cloth = kind === 'cloth' || kind === 'collar'; this.wear ??= {}; const key = cloth ? 'cloth' : kind; if (this.wear[key]) return this.wear[key];
+    const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ map: pic[0], normalMap: pic[1], roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
+    if (kind === 'steel') return m;
+    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => 'driver'; m.userData.moves = true; return m;
   }
   // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
   lamps(name, m, spec) {
@@ -313,7 +323,8 @@ export class RealCar {
     for (const p of this.paints) p.color.set(hex); if (this.wrap) { this.wrap.value = +(hex === this.first); this.lampPaint.value.set(hex === this.first ? 0xffffff : hex); }
     for (const t of this.trims ?? []) { const h = t.color.set(hex).getHSL({}); t.color.setHSL(h.h, h.s, Math.min(.5, Math.max(.16, h.l * .8))); }
   }
-  setInside(on) { if (this.inside === on) return; this.inside = on; this.tinted(); this.shadeCabin(); }
+  // eye: where the camera sits, in the car's own coordinates; bare: the wheel is hidden, and the driver with it; crew: whether the player wants a driver at all.
+  setInside(on, eye = null, bare = false, crew = true) { this.eye = eye; this.driver?.show(!crew ? 'off' : on ? bare ? 'off' : 'eyes' : 'out'); if (this.inside === on) return; this.inside = on; this.tinted(); this.shadeCabin(); }
   // Under a roof it is much darker than outside; the open SVJ less so. Direct sun still falls in, with its shadows.
   shadeCabin() { const d = this.dim, open = this.airy; this.light.intensity = this.inside ? .22 * d * d * (1 - .8 * this.cover) : 0; if (this.inside) { this.roof.value.x = open ? .6 : .42; this.roof.value.y = (open ? .72 : .6) * (.8 + .2 * d); } else { this.roof.value.x = this.roof.value.y = 1; } }
   // Screens and lamps turn down after dark, when eyes are more sensitive.
@@ -332,6 +343,7 @@ export class RealCar {
     this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn = car.rimTurn ?? this.turn + ((car.facing ?? car.steer) * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
     if (this.shift) { const l = this.shift, { lit: n, flash } = shiftLights(car.rpm, car.spec.redline); l.time = flash ? (l.time + dt) % .12 : 0; const on = flash ? l.time < .07 ? 10 : 0 : n, now = `${on} ${this.dim.toFixed(2)}`;
       if (now !== l.was) { l.was = now; for (const [v, i] of l.lamps) for (const k of v) { const c = i < on ? i < 4 ? [.05, 1, .12] : i < 8 ? [1, .5, .01] : [1, .015, .01] : [.008, .008, .009], b = i < on ? 1.9 * this.dim : 1; l.at.setXYZ(k, c[0] * b, c[1] * b, c[2] * b); } l.at.needsUpdate = true; } }
+    if (this.driver && this.driver.mode !== 'off' && !this.away) this.driver.pose({ gas: car.pedal ?? car.throttle ?? 0, brake: car.braked ?? (brake ? .8 : 0), shifting: car.shift > 0 || (car.sinceGear ?? 1) < .22 }, dt, this.inside ? this.eye : null);
     for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);
   }
 
@@ -437,7 +449,7 @@ export class RealCar {
     x.fillStyle = '#1b2c44'; x.fillRect(60, 584, 1416, 3); this.tex.needsUpdate = true;
   }
 
-  dispose() { // geometry and pictures stay loaded for the next time this car is picked
+  dispose() { this.driver?.dispose(); // geometry and pictures stay loaded for the next time this car is picked
     for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
   }
 }

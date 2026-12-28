@@ -1,5 +1,11 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-driver', items: [
+    ['A race driver in every car', 'In a black and white suit and a helmet with a gloss black visor. The hands grip the wheel at 10 and 2, turn with it and take a new grip in long turns.'],
+    ['Working feet', 'The driver works the gas, the brake and, in manual cars, the clutch. The pedals move too, and the NASCAR has its own set.'],
+    ['First person has a body', 'From the seat you see the arms, hands and legs, and never the helmet. Hiding the steering wheel hides the driver too.'],
+    ['Drive without a driver', 'Garage settings can remove the driver from your car. Friends then see it empty as well.'],
+  ] },
   { id: '2026-12-28-gtd', items: [
     ['New car: 2025 Ford Mustang GTD', 'An 816 hp supercharged V8 with its own engine recordings and backfires, a carbon hood, roof and wing, a working track display and touchscreen, and four engine tunes.'],
   ] },

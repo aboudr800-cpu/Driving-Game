@@ -1,0 +1,10 @@
+# The racing driver
+
+These scripts turn the driver model (credited in CREDITS.md) into `src/models/driver.bin` and `src/seats.json`. They need Python with numpy, scipy, Pillow and bpy, and are run from one working folder that holds the downloaded model as `d.glb`.
+
+1. `ext.py` pulls the helmeted figure out of the model, `slim.py` thins it out, `smooth.py` evens the cloth and shapes the cuffs.
+2. `skel.py` holds the joints, `weigh.py` ties the cloth to them, `pose.py` moves them.
+3. `rims.py` measures each car's steering wheel, `pedals.py` its pedals, and `seat.py` sits the driver down. `knees.py` finds where the knees fit best.
+4. `grip.py` closes the hands round the rim, `cup.py` shapes the palms to it.
+5. `recolor.py` paints the suit black and white.
+6. `export.py <driver.bin>` and `seats.py <seats.json>` write what the game loads. `seats.py` is run again when a car is added.
