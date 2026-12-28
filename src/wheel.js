@@ -112,32 +112,46 @@ export const describe = (b, main) => !b ? 'Not set' : (b.kind === 'button' ? 'Bu
 // from it: the wheel whips round by itself. So before the first real force, and again if the wheel ever spins up on its own, a few faint pulses go out and
 // how the wheel answers decides. Hands on the wheel do not matter: they do not move in time with the pulses.
 // They also tell how long a force takes to arrive, which sets how firmly the wheel can be steadied without shaking it.
-const BEAT = .3, BEATS = 4, LOOK = .032, ENOUGH = 5; // ENOUGH: the seconds after which real forces come on, whatever the check has found
+// The pulses, to one side and the other in turn, in steps of .04 seconds. They are uneven on purpose: with even ones, a push that comes late feels just like a push the wrong way. A free wheel ends where it began.
+const PULSES = [2, 4, 1, 2, 3, 3, 5, 1, 3, 5, 1], CHECK = PULSES.reduce((a, b) => a + b) * .04, pulse = t => { for (let i = 0; i < PULSES.length; i++) if ((t -= PULSES[i] * .04) < 0) return i % 2 ? -1 : 1; return 0; }, LOOK = .032, ENOUGH = 5; // ENOUGH: the seconds after which real forces come on, whatever the check has found
 export class Guard {
   constructor() { this.lag = .05; this.fresh(); }
-  fresh() { this.known = false; this.left = 4; this.t = 0; this.spent = 0; this.wild = 0; this.log = []; this.bends = {}; this.push = 1; }
+  fresh() { this.known = false; this.doubt = 0; this.stuck = 0; this.left = 4; this.t = 0; this.spent = 0; this.wild = 0; this.log = []; this.sums = []; this.push = 1; }
   // The force to send instead of the real one, or null once all is well. `turned` is called when forces must go the other way. `gap` is how long it really was since the last call.
   // `force` is what was sent last. A wheel that was checked before (`known`) is only doubted if it still speeds up while the game pushes against it: that is what forces the wrong way round look like, and
   // no flick of the hands does. Until then it gets nothing at all, not pulses, and the drive goes on.
-  update(dt, speed, most, turned, gap = dt, force = 0) {
-    if (!this.left) { const fast = Math.abs(speed), up = !this.known || fast > (this.fast ?? 0) + 1 && force * speed <= 0; if (fast < 700) this.wild = 0; else if (fast > 950 && up) this.wild += dt; this.fast = fast; if (this.wild < (this.known ? .2 : .1)) return this.known && this.wild > .06 ? 0 : null; this.fresh(); }
+  update(dt, speed, most, turned, gap = dt, force = 0, angle = null, end = 0) {
+    // Forces the wrong way round speed the rim up while they mean to slow it, or leave it lying at the very end of what it can report (`end`), where its angle no longer changes. Nothing pushes from then on
+    // until it has come to rest, and then the direction is checked again.
+    if (!this.left) {
+      const fast = Math.abs(speed), up = fast > (this.fast ?? 0) + 1 && (force * speed <= 0 || !this.known); this.wild = fast < 700 ? 0 : fast > 950 && up ? this.wild + dt : this.wild; this.fast = fast;
+      const atEnd = angle !== null && end && Math.abs(angle) >= end * .995; this.stuck = atEnd && fast < 5 && force * angle < 0 ? (this.stuck ?? 0) + dt : 0; if (this.wild > .06 || this.stuck > .3) this.doubt = .3;
+      if (this.doubt > 0) { this.wild = this.stuck = 0; if (atEnd || fast > 200) this.doubt = .3; else this.doubt -= dt; if (this.doubt > 0) return 0; this.fresh(); } else return null;
+    }
     // A page hiccups now and then, on some computers all the time. Only the moments right around one are left out of the judging; the check itself goes on, and never holds the forces back for long.
     if ((this.spent += gap) > ENOUGH) { this.left = 0; this.sure = false; this.lag = .05; return null; }
     if (gap > .15) { this.t = 0; this.log = []; return 0; } // a real freeze, such as a car loading
-    this.t += gap; this.log.push([this.t, speed]); if (this.t < BEAT * BEATS) return (Math.sign(Math.cos(this.t / BEAT * 2 * Math.PI)) || 1) * Math.min(.3, this.push / most); // about 1 N·m, more only if nothing moved
+    this.t += gap; this.far = (this.far ?? 0) + speed * gap; const beat = pulse(this.t); this.log.push([this.t, speed, angle ?? this.far, beat * Math.min(.3 * most, this.push) / this.push]); if (beat) return beat * Math.min(.3, this.push / most); // about 1 N·m, more only if nothing moved
     const { mean, sure, lag, seen } = this.judge(); if (seen && Math.abs(mean) < 60) this.push = Math.min(this.push * 1.35, Math.max(2, most * .12)); this.t = 0; this.log = []; this.sure = Math.abs(mean) >= 6 && sure; if (!this.sure) { if (seen) this.left--; return this.left ? 0 : null; } this.left = 0; this.known = true; this.lag = Math.max(.02, lag); if (mean < 0) turned(); return 0;
   }
-  // Each time the pulse flips, the wheel's speed bends the same way a moment later. Hands and springs change slowly next to that. The moment at which it bends most is the delay.
+  // Which way the forces push, and how late. The rim speeds up with the push, and hands pull it back the further it is moved (stiff) and the faster it goes (slow). All three are fitted together, at every
+  // delay, once for forces the right way round and once for the wrong way: what hands do then cannot pass for a push. Looking only at how the speed bends does not work, because a firm grip throws the rim
+  // back harder than the push moved it. It is certain when one way round explains what the rim did far better than the other.
   judge() {
-    const log = this.log, holes = [], at = t => { let a = 0, b = log.length - 1; while (a < b) { const m = a + b >> 1; if (log[m][0] < t) a = m + 1; else b = m; } return log[a][1]; }; let top = { mean: 0, sure: false, lag: .05, seen: false };
-    for (let i = 1; i < log.length; i++) if (log[i][0] - log[i - 1][0] > .02) holes.push([log[i - 1][0], log[i][0]]);
-    // An edge counts if no hiccup fell between just before its pulse was sent and the last look at its answer, at any delay. So every delay is judged by the same edges.
-    const edges = Array.from({ length: BEATS * 2 }, (_, k) => [BEAT * (.25 + k / 2), k % 2 ? 1 : -1]).filter(([e]) => e + LOOK < this.t && !holes.some(([a, b]) => b > e - LOOK && a < e + .112 + LOOK));
-    for (let n = 0; n <= 14; n++) { const lag = n * .008, bends = this.bends[n] ??= []; for (const [e0, way] of edges) { const e = e0 + lag; if (e + LOOK < this.t) bends.push(way * (at(e + LOOK) - 2 * at(e) + at(e - LOOK))); }
-      if (bends.length < 5) continue; const mean = bends.reduce((s, x) => s + x, 0) / bends.length, off = Math.sqrt(bends.reduce((s, x) => s + (x - mean) ** 2, 0) / bends.length / (bends.length - 1)); if (Math.abs(mean) > Math.abs(top.mean)) top = { mean, sure: Math.abs(mean) > off * (this.left > 1 ? 3.8 : 2.7), lag, seen: true }; }
-    return top;
+    const log = this.log, n = log.length, sums = this.sums ??= []; if (n > 30) { const T = this.t, plain = [];
+      // Where the hands are going meanwhile is slow, so what a slow curve through each column explains is taken out first.
+      for (let k = 0; k < 8; k++) { const c = log.map(([t]) => (2 * t / T - 1) ** k); for (const q of plain) { const d = dot(c, q); for (let i = 0; i < n; i++) c[i] -= d * q[i]; } const m = Math.sqrt(dot(c, c)); if (m > 1e-6) plain.push(c.map(x => x / m)); }
+      const clean = c => { c = c.slice(); for (const q of plain) { const d = dot(c, q); for (let i = 0; i < n; i++) c[i] -= d * q[i]; } return c; }, over = c => { let sum = 0; return c.map((x, i) => i ? sum += (x + c[i - 1]) / 2 * (log[i][0] - log[i - 1][0]) : 0); }; // over: what adds up over time
+      const x = log.map(l => l[2] - log[0][2]), angle = clean(x), slow = over(x), stiff = clean(over(slow)), drag = clean(slow); let sum = 0; const total = log.map((l, i) => { const was = sum; if (i < n - 1) sum += l[3] * (log[i + 1][0] - l[0]); return was; });
+      for (let k = 0; k <= 28; k++) { let a = 0; const late = k * .004, push = clean(over(log.map(([t]) => { const at = t - late; if (at <= 0) return 0; while (a < n - 2 && log[a + 1][0] <= at) a++; return total[a] + log[a][3] * (at - log[a][0]); }))), col = [push, stiff, drag, angle], m = sums[k] ??= Array.from({ length: 4 }, () => [0, 0, 0, 0]); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) m[i][j] += dot(col[i], col[j]); } }
+    const best = { 1: null, [-1]: null }; sums.forEach((m, k) => { for (const use of [[0], [0, 1], [0, 2], [0, 1, 2]]) { const x = solve(use.map(i => use.map(j => m[i][j])), use.map(i => m[i][3])); if (!x || x.slice(1).some(v => v > 0)) continue; const left = m[3][3] - use.reduce((s, i, q) => s + x[q] * m[i][3], 0), w = x[0] < 0 ? -1 : 1; if (!best[w] || left < best[w].left) best[w] = { left, gain: x[0], lag: k * .004 }; } });
+    const all = sums[0]?.[3][3] ?? 0, a = best[1], b = best[-1]; if (!all || !a && !b) return { mean: 0, sure: false, lag: .05, seen: n > 30 }; const top = !b || a && a.left < b.left ? a : b, other = top === a ? b : a, rest = Math.max(top.left, all * 1e-4);
+    return { mean: top.gain * 2 * LOOK * this.push, sure: rest < all * .5 && (other ? other.left : all) > rest * 1.7, lag: top.lag, seen: true };
   }
 }
+
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function solve(A, b) { const n = b.length, m = A.map((r, i) => [...r, b[i]]), big = Math.max(...A.map((r, i) => r[i])); for (let i = 0; i < n; i++) { if (!(m[i][i] > 0)) return null; for (let j = i + 1; j < n; j++) { const k = m[j][i] / m[i][i]; for (let c = i; c <= n; c++) m[j][c] -= k * m[i][c]; } } for (let i = n - 1; i >= 0; i--) { for (let c = i + 1; c < n; c++) m[i][n] -= m[i][c] * m[c][n]; m[i][n] /= m[i][i]; } return big > 0 ? m.map(r => r[n]) : null; }
 
 // What the car does to the rim, from what the front tyres and the road are really doing. Positive pushes to the right. Everything is in newton metres, scaled so that the hardest corner
 // a car can take comes close to the strength the player chose.
@@ -167,7 +181,7 @@ export class Feel {
       + hum * (.018 * moving + .05 * rev * (car.throttle ?? 0) + (car.limiter ? .08 : 0)) * (1 - clamp(v / 60, 0, 1) * .6) * get('wheelEngine'));
   }
   // What the rim needs to know to do its own part.
-  hold(car, get) { const most = get('wheelMost'), v = car.vel.length(); return { limit: Math.min(get('wheelNm'), most), damp: get('wheelDamp'), rub: get('wheelRub'), smooth: get('wheelSmooth'), low: get('wheelMin') * 3, spring: get('wheelSpring'), lock: this.limits === false ? 0 : get('wheelLock') / 2, v, stiff: 1.43 * get('wheelNm') * get('wheelAlign') * clamp(v / 4, 0, 1), jank: this.jank ?? 0 }; }
+  hold(car, get) { const most = get('wheelMost'), v = car.vel.length(); return { limit: Math.min(get('wheelNm'), most), damp: get('wheelDamp'), rub: get('wheelRub'), smooth: get('wheelSmooth'), low: get('wheelMin') * 3, spring: get('wheelSpring'), lock: this.limits === false ? 0 : get('wheelLock') / 2, end: this.end ?? 0, v, stiff: 1.43 * get('wheelNm') * get('wheelAlign') * clamp(v / 4, 0, 1), jank: this.jank ?? 0 }; }
   // `gap` is how long it really was since the last force: after a stutter the page is slow to answer for a while, and steadying has to be softer.
   stutter(dt, gap) { if (gap > .15) this.rim.hitch(); this.jank = Math.max(gap > .02 ? Math.min(gap, .06) : 0, (this.jank ?? 0) * Math.exp(-dt * 1.2)); }
   // The force to send, where 1 is the most the wheel can do, from the latest pull.

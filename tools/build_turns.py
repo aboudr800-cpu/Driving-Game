@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -65,6 +65,15 @@ CARS = {
         refs=dict(on=[5300, 5700, 6100, 6500, 6880], off=[1100, 1500, 2050, 3050, 3800, 4250, 4650, 4950, 5800]),
         low=[1100, 1500, 2050, 3050, 3800, 4250, 4650], launch=True, blips=[(5.0, 5.3)],
         pops=[(29.0, 29.5, [5825, 5800]), (30.6, 31.6, [5000, 4690]), (32.2, 33.9, [5070, 4600]), (34.4, 36.3, [4880, 4320]), (36.95, 38.7, [4950, 4200]), (39.45, 40.8, [4480, 3730])], cracks=None),
+    # The supercharged V8, crossed crank as well: the lines at two and a half and three times the crank's speed are clearer than its firing tone. It pulls from 1700 only in first gear, over in under a second.
+    'gtd': dict(even=1.1, hold=.14, fire=4, idle=694,
+        on=[('run', 5.95, 6.85, [2000, 2391, 2803, 3300, 3850, 4600, 5597, 6700, 7200], 6), ('run', 7.45, 8.45, [4950, 5490, 6068, 6600, 7061, 7450], 7), ('run', 8.8, 10.3, [5190, 5500, 5801, 6110, 6390, 6677, 6930, 7193], 5), ('run', 10.55, 13.1, [5300, 5534, 5840, 6077, 6392, 6672, 7000, 7313], 5), ('run', 13.4, 19.0, [5650, 5874, 6220, 6501, 6811, 7031, 7291, 7464], 5),
+            ('pull', 7.8, 8.75, [4800, 5480, 6100, 6700, 7200, 7450], 7), ('pull', 9.0, 10.2, [5450, 5800, 6150, 6500, 6850, 7180, 7380], 5), ('pull', 10.5, 12.75, [5450, 5700, 5938, 6271, 6530, 6836, 7084, 7330], 5), ('pull', 13.1, 18.5, [5600, 5904, 6239, 6507, 6789, 7019, 7257, 7456], 5), ('pull', 18.9, 27.0, [5780, 5964, 6085, 6201, 6296, 6370, 6453, 6522], 5), ('pull', 27.0, 35.7, [6522, 6605, 6647, 6709, 6759, 6801], 6)],
+        off=[('run', 19.6, 21.7, [5888, 5704, 5581, 5455, 5318, 5209, 5002], 6), ('run', 22.2, 23.85, [5700, 5531, 5404, 5270, 5161, 5030], 6), ('run', 24.3, 27.05, [5940, 5759, 5575, 5385, 5165, 4992, 4860], 6), ('run', 27.45, 30.55, [5730, 5498, 5228, 5021, 4833, 4649, 4461, 4300], 5), ('run', 31.1, 32.15, [4450, 4288, 4111, 3940, 3870], 5), ('run', 32.9, 35.6, [5600, 5330, 5022, 4700, 4364, 3990, 3647, 3337, 3070, 2820], 5), ('run', 35.5, 38.4, [2882, 2324, 1667, 1267, 1035, 876, 790])],
+        still=[('pull', .2, 4.6, [694, 694]), ('run', .2, 4.3, [694, 694])],
+        refs=dict(on=[5300, 5700, 6100, 6500, 6900, 7300], off=[900, 1250, 1800, 2700, 3400, 4200, 4650, 5000, 5400, 5750]),
+        low=[900, 1250, 1800, 2700, 3400, 4200, 4650], launch=True, blips=[(5.95, 6.2)],
+        pops=[(19.5, 21.7, [5900, 5704, 5581, 5455, 5318, 5209, 5002]), (22.15, 23.85, [5720, 5531, 5404, 5270, 5161, 5030]), (24.25, 27.05, [5970, 5759, 5575, 5385, 5165, 4992, 4860]), (27.4, 30.55, [5750, 5498, 5228, 5021, 4833, 4649, 4461, 4300]), (31.0, 32.15, [4480, 4288, 4111, 3940, 3870]), (32.85, 34.8, [5650, 5330, 5022, 4700, 4364, 3990, 3647])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):
@@ -99,7 +108,7 @@ class Stretch:
     def __init__(self, n, a, b, lo, hi=None, cyl=CYL):
         if type(lo) is list and hi: cyl, hi = hi, None  # low down another line than the firing tone may be the clear one
         self.cyl = cyl; self.name = f'{n} {a}'; x = self.x = X[n][int(a * SR):int(b * SR)]; q = np.arange(len(x)); r = speed(x, lo, hi, cyl // 2); r = np.convolve(np.pad(r, 4, mode='edge'), np.hanning(11)[1:-1] / np.hanning(11).sum(), 'valid')
-        ph = np.cumsum(np.interp(q / HOP, np.arange(len(r)), r) / 120 / SR); y = sosfiltfilt(butter(2, [r.min() * cyl / 120 * (.8 if cyl == CYL else .9), r.max() * cyl / 120 * (1.25 if cyl == CYL else 1.1)], 'band', fs=SR, output='sos'), x); W = int(SR * max(.06, 2.5 * 120 / r.mean() / 2)); w = np.hanning(W | 1); w /= w.sum()
+        ph = np.cumsum(np.interp(q / HOP, np.arange(len(r)), r) / 120 / SR); y = sosfiltfilt(butter(2, [r.min() * cyl / 120 * (.8 if cyl == CYL else .9), r.max() * cyl / 120 * (1.25 if cyl == CYL else 1.1)], 'band', fs=SR, output='sos'), x); W = int(SR * max(C.get('hold', .06) if b - a > 2 else .06, 2.5 * 120 / r.mean() / 2)); w = np.hanning(W | 1); w /= w.sum()
         for _ in range(4): z = fftconvolve(y * np.exp(-2j * np.pi * cyl * ph), w, 'same'); d = np.unwrap(np.angle(z)) / (2 * np.pi * cyl); ph = ph + fftconvolve(np.pad(d, W // 2 * 2, mode='edge'), w, 'same')[W // 2 * 2:len(d) + W // 2 * 2]
         self.lock = float(np.median(np.abs(z)) / np.sqrt(fftconvolve(y ** 2, w, 'same').mean() / 2)); self.ph = np.maximum.accumulate(ph + q * 1e-10); self.fine = resample_poly(x, UP, 1); self.shift = 0
         self.rpm = np.gradient(fftconvolve(np.pad(self.ph, W, mode='reflect', reflect_type='odd'), w, 'same')[W:-W]) * 120 * SR

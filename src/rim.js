@@ -4,7 +4,7 @@ const clamp = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x)), TURN = Math.PI 
 
 export class Rim {
   constructor() { this.lag = .05; this.fresh(); }
-  fresh() { this.soft = 0; this.rise = .6; this.out = 0; this.ease = 1; this.trust = 1; this.shakes = 0; this.swing = 0; this.peak = 0; this.steady = 9; this.clipped = 0; }
+  fresh() { this.soft = 0; this.rise = .6; this.out = 0; this.ease = 1; this.trust = 1; this.shakes = 0; this.swing = 0; this.peak = 0; this.steady = 9; this.clipped = 0; this.wild = 0; this.stuck = 0; this.fast = 0; }
   // A fresh start, or a car that was just put somewhere else: the force comes back gently.
   calm() { this.soft = 0; this.rise = .6; this.out = 0; }
   // The page stood still for a moment: what it felt before is out of date, but the corner is still there.
@@ -29,6 +29,8 @@ export class Rim {
     const past = o.lock ? Math.abs(angle) - o.lock : 0; if (past > 0) f = -Math.sign(angle) * limit * clamp(past / 16 + .1, 0, 1) * (angle * speed < 0 ? .35 : 1); // the end of the steering, where the wheel itself has no stop there; on the way back it lets go, so nothing bounces
     f -= clamp(w * b, -.6 * limit, .6 * limit) + clamp(w * grab, -rub, rub);
     const big = Math.abs(f) / (limit || 1); this.clipped += ((big > 1 ? 1 : 0) - this.clipped) * Math.min(1, dt * 1.5); f = Math.sign(f) * limit * (big < .8 || past > 0 ? Math.min(1, big) : .8 + .2 * Math.tanh((big - .8) / .2)); // near the top it presses together instead of being cut off, so there is always something left to feel
+    // The last safety, here because it must not wait for the page: a rim that keeps speeding up against the force is being pushed the wrong way, and so is one that stays at the very end of what it can report. Then everything lets go, and strength comes back slowly.
+    const fast = Math.abs(speed); this.wild = fast < 700 ? 0 : fast > 950 && fast > this.fast + .2 && this.out * speed < 0 ? this.wild + dt : this.wild; this.fast = fast; this.stuck = o.end && Math.abs(angle) >= o.end * .995 && fast < 5 && this.out * angle < 0 ? this.stuck + dt : 0; if (this.wild > .05 || this.stuck > .3) { this.trust = 0; this.out = 0; this.wild = 0; this.stuck = .3; return 0; }
     f *= this.soft * this.trust * this.calmed(dt, speed); if (f * speed > 0) f *= 1 - clamp((Math.abs(speed) - 450) / 450, 0, 1); // never spins the rim up to where it could hurt a hand
     const step = (f - this.out) * (1 - Math.exp(-dt / (.0012 + .06 * o.smooth ** 2))); this.out += clamp(step, -1500 * dt, 1500 * dt); const m = Math.abs(this.out); return Math.sign(this.out) * Math.min(limit, m + o.low * this.soft * clamp(m / .15, 0, 1) * (1 - m / (limit || 1)));
   }

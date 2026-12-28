@@ -8,6 +8,9 @@ export const changes = [
     ['Better tires and brakes', 'With a wheel, cars turn in sooner and weight moving across the car changes its balance. The brakes of every car are balanced so that the front wheels lock first.'],
     ['Set up a Simagic base', 'Step by step, with the force, delay and strength shown while you set it up.'],
   ] },
+  { id: '2026-12-28-gtd', items: [
+    ['New car: 2025 Ford Mustang GTD', 'An 816 hp supercharged V8 with its own engine recordings and backfires, a carbon hood, roof and wing, a working track display and touchscreen, and four engine tunes.'],
+  ] },
   { id: '2026-12-27-force', items: [
     ['Force feedback is back', 'The last update could leave racing wheels without any force. Forces now always come on within a few seconds.'],
   ] },

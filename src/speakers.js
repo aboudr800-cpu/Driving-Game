@@ -10,6 +10,7 @@ export const SYSTEMS = {
   nismo: { sub: 3, deep: 78, floor: 52, body: [230, 4, 1.1], top: -6, drive: .25, room: .36, airy: 0, right: true, trim: -1.4 },
   rx7: { sub: 7, deep: 56, floor: 32, body: [180, 3, .9], top: -3.5, drive: .2, room: .38, airy: 0, right: true, trim: -2.6 },
   nascar: { sub: 0, deep: 90, floor: 190, body: [950, 6, .8], top: -9, drive: .8, room: .5, airy: .7, trim: 1 },
+  gtd: { sub: 6, deep: 55, floor: 30, body: [170, 2.5, .9], top: -3.5, drive: .12, room: .36, airy: 0, trim: -1.9 },
 };
 const mix = (a, b, k) => a + (b - a) * k, dB = v => 10 ** (v / 20);
 

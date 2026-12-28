@@ -18,8 +18,8 @@ import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
 
 // Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
-const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], boom: [], other: [] };
-for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|mclaren|boom)-/)?.[1] ?? 'other'].push(clip(data));
+const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], gtd: [], boom: [], other: [] };
+for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|gtd|mclaren|boom)-/)?.[1] ?? 'other'].push(clip(data));
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function samples(raw) {
@@ -32,10 +32,10 @@ function samples(raw) {
 function clip(from, rpm) { return { from, rpm, made: null, async fetch() { this.made ??= { ...samples(await bytes(from)), rpm }; }, play(ctx) { const { data, rate } = this.made; if (!this.buffer) { this.buffer = ctx.createBuffer(1, data.length, rate); this.buffer.copyToChannel(data, 0); } return this.buffer; } }; }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, mclaren: 4 }; // the same for the cars with backfires of their own
+const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, gtd: 3, mclaren: 4 }; // the same for the cars with backfires of their own
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
-const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {} }, built = {};
+const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {} }, built = {};
 // Real idles, heard whenever the engine is near that speed: the same loop for both views, with or without gas.
 const IDLES = {}; for (const [path, data] of Object.entries(import.meta.glob('./engines/idle/*.wav', { query: '?inline', import: 'default', eager: true }))) { const [, id, rpm] = path.match(/(\w+)-(\d+)\.wav$/); IDLES[id] = clip(data, +rpm); }
 const idles = id => IDLES[id] ? [false, true].flatMap(inside => [false, true].map(off => ({ inside, off, raw: true, own: IDLES[id], get made() { return this.own.made; } }))) : [];

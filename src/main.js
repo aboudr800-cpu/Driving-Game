@@ -212,7 +212,7 @@ function flipped() { force.flip = -force.flip; set.wheelFlip = force.flip < 0 ? 
 function press() {
   const now = performance.now(), gap = (now - felt) / 1000, dt = Math.min(.03, gap); if (gap < .001) return; felt = now; const steps = feel.batch.splice(0); if (!force.drive || force.testing) return;
   if (!steering()) { drove = false; feel.calm(); force.lit = 0; force.push(0, now); return; }
-  const checking = guard.left > 0, check = set.wheelNm > 0 ? guard.update(dt, wheel.speed, set.wheelMost, flipped, gap, pushed) : null;
+  const checking = guard.left > 0, check = set.wheelNm > 0 ? guard.update(dt, wheel.speed, set.wheelMost, flipped, gap, pushed, wheel.angle, feel.end = (wheel.span ?? set.wheelSpan) / 2) : null;
   if (checking && !guard.left) { if (guard.sure) { set.wheelSure = surely(); set.wheelLag = feel.lag = guard.lag; save(); } else feel.rim.trust = .6; } // not certain which way it pushes: strength comes in slowly, so there is time to feel it
   if (check !== null) { feel.calm(); feel.lag = guard.lag; force.push(check, now); return; }
   force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (car.rpm / car.spec.redline - .6) / .34)) : 0;
