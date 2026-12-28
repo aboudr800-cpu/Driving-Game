@@ -65,7 +65,7 @@ export class Canyon {
     }
     for (const r of this.roads) { const b = even(r, i => this.bank[i], 40, 8); for (let i = 0; i < r.n; i++) this.bank[r.from + i] = b[i]; }
 
-    this.grid = new Map(); const w = Math.ceil(REACH / CELL);
+    this.grid = new Map(); this._key = NaN; this._list = undefined; const w = Math.ceil(REACH / CELL);
     this.pts.forEach((q, i) => { const cx = Math.floor(q.x / CELL), cz = Math.floor(q.z / CELL); for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) { const k = (cx + a) * 4096 + cz + b, l = this.grid.get(k); if (l) l.push(i); else this.grid.set(k, [i]); } });
     for (const [k, l] of this.grid) this.grid.set(k, Int32Array.from(l));
 
@@ -156,7 +156,7 @@ export class Canyon {
 
   // Closest road point: lat is metres to the right of the centre line (Infinity when far away).
   road(x, z, out = {}) {
-    out.lat = Infinity; const list = this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)); if (!list) return out;
+    out.lat = Infinity; const key = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL), list = key === this._key ? this._list : (this._key = key, this._list = this.grid.get(key)); if (!list) return out; // one look-up is nearly always in the same square as the one before
     let best = 1e9, bi = -1, other = 1e9, oi = -1; // the closest point, and the closest on any other road
     for (let c = 0; c < list.length; c++) { const i = list[c], p = this.pts[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (bi >= 0 && this.of[i] !== this.of[bi]) { if (d < best) { other = best; oi = bi; best = d; bi = i; } else if (d < other) { other = d; oi = i; } } else if (d < best) { best = d; bi = i; } }
     if (best > REACH * REACH) return out; this.fit(x, z, bi, out);

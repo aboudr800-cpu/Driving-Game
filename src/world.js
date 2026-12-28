@@ -73,7 +73,7 @@ export class World {
       const near = Math.abs(i - s); return Math.max(-.05, Math.min(.05, sum / 51 * 7)) * smooth(30, 80, Math.min(near, n - near));
     });
 
-    this.grid = new Map();
+    this.grid = new Map(); this._key = NaN; this._list = undefined; // the last square road() looked in, and the road points close to it
     this.pts.forEach((q, i) => {
       const w = Math.ceil((REACH + STEP_M) / CELL), cx = Math.floor(q.x / CELL), cz = Math.floor(q.z / CELL);
       for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) { const k = (cx + a) * 4096 + cz + b, list = this.grid.get(k); if (list) list.push(i); else this.grid.set(k, [i]); }
@@ -101,10 +101,10 @@ export class World {
   // Closest road point: lat is metres to the right of the centre line (Infinity when far away).
   road(x, z, out = {}) {
     out.lat = Infinity;
-    const list = this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
+    const key = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL), list = key === this._key ? this._list : (this._key = key, this._list = this.grid.get(key)); // one look-up is nearly always in the same square as the one before
     if (!list) return out;
     let best = Infinity, bi = 0;
-    for (const i of list) { const p = this.pts[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = i; } }
+    for (let c = 0; c < list.length; c++) { const i = list[c], p = this.pts[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = i; } }
     if (best > REACH * REACH) return out;
     const n = this.n, p0 = this.pts[bi], d0 = this.dir[bi];
     const i = (x - p0.x) * d0.x + (z - p0.z) * d0.z >= 0 ? bi : (bi + n - 1) % n, j = (i + 1) % n;

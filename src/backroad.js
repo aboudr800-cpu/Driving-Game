@@ -1,6 +1,6 @@
 // Traffic on the canyon's two-lane roads: one lane each way, slower through bends, and drivers who turn off where roads meet.
 import { APART } from './canyon.js';
-import { KINDS, Traffic } from './traffic.js';
+import { KINDS, onLoop, Traffic } from './traffic.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), SPAN = 1300, HOLD = 11, OUT = 15; // metres before a turn where drivers wait; metres past it where they are straight again
 export class Backroad extends Traffic {
@@ -20,7 +20,7 @@ export class Backroad extends Traffic {
 
   far(d) { if (Math.abs(d) > APART / 2) return Math.sign(d) * 1e6; const L = this.length; return d > L / 2 ? d - L : d < -L / 2 ? d + L : d; } // other roads are out of sight
   away(s, mid) { return this.far(this.world.way(s).loop && this.world.way(mid % APART).loop && mid < APART / 2 ? ((s - mid) % this.length + this.length) % this.length : s - mid); }
-  norm(s) { const r = this.world.way(s); return r.loop ? ((s % r.length) + r.length) % r.length : clamp(s, r.base, r.base + r.length); }
+  norm(s) { const r = this.world.way(s); return r.loop ? onLoop(s, r.length) : clamp(s, r.base, r.base + r.length); }
   along(q) { return this.world.along(q.i, q.t); }
   mid(c) { return this.world.way(c.s).loop ? 2.15 : 1.85; }
   share(kind, lane, s) { const k = KINDS[kind]; return k.rig || k.heavy && !this.world.way(s).loop ? 0 : k.share * (k.slow ? .6 : ['sport', 'coupe', 'offroad', 'pickup'].includes(kind) ? 1.8 : 1); }
