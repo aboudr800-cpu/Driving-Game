@@ -139,6 +139,21 @@ def panels(P, N, I, L, big=9, size=lambda m: np.where((m[:, 2] < -1.95) & (m[:, 
     return tuple(np.concatenate([o[j] for o in out]) for j in range(4))
 
 
+def settle(P, N, I, loose, held=None, apart=None):
+    """Lets the directions of part of a surface settle as a soap film does: between what holds them at its borders they change as evenly as they can, so a highlight runs through without a ring or a cloud (a film has no highest or lowest spot of its own inside).
+    loose: for every point from 0, which keeps its direction, to 1, which is free. held: points that keep theirs whatever lies around them. apart: points of rolled edges and the like, which are
+    no part of the surface and must not pull at it. Creases stay creases."""
+    from pypardiso import spsolve; free = np.clip(np.asarray(loose, float), 0, 1); t = I[(free[I] > 0).any(1) & (True if apart is None else ~apart[I].any(1))]; u, j = np.unique(t, return_inverse=True); T = j.reshape(-1, 3); X, f, n = P[u], free[u], len(u); i_, j_, v_ = [], [], []; ar = np.linalg.norm(np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]), axis=1) / 6; M = np.zeros(n); [np.add.at(M, T[:, k], ar) for k in range(3)]
+    for k in range(3): o, a, b = T[:, k], T[:, (k + 1) % 3], T[:, (k + 2) % 3]; p, q = X[a] - X[o], X[b] - X[o]; c = np.clip((p * q).sum(1) / np.maximum(np.linalg.norm(np.cross(p, q), axis=1), 1e-10), 0, 6) / 2 + 1e-4; i_ += [a, b, a, b]; j_ += [b, a, a, b]; v_ += [-c, -c, c, c]
+    w = M * (1e3 * (1 - f) ** 3) ** 2 + 1e-9; w[f <= 0] = 1e6
+    if held is not None: w[held[u]] = 1e6
+    K = coo_matrix((np.concatenate(v_), (np.concatenate(i_), np.concatenate(j_))), (n, n)).tocsr() + diags(w); out = N.copy(); r = unit(spsolve(K.tocsr(), w[:, None] * N[u])); print('    settled %d points, turned %.1f degrees at the most' % ((f > 0).sum(), np.degrees(np.arccos(np.clip((r * N[u]).sum(1), -1, 1))).max())); out[u] = r
+    if apart is not None: # the points between the surface and a rolled edge had a little of both: they go with the surface
+        from scipy.spatial import cKDTree; k = np.flatnonzero(apart & (free > 0)); s = u[f > .02]
+        if len(k): d, o = cKDTree(P[s]).query(P[k]); ok = (d < .009) & ((N[k] * out[s[o]]).sum(1) > .93); out[k[ok]] = out[s[o[ok]]]
+    return out
+
+
 def lighter(P, A, I, share, bend=1., U=None):
     """The same surface with fewer triangles: points are taken out where that bends the reflections least. A: direction (x, y, z) and shade of every point; both are kept as they were at the points that
     stay, and creases stay creases. Points that lie on one spot are given exactly the same place first, or hairline cracks open along every rolled edge. bend: how much a change of direction weighs against a change of place. U: cloth coordinates, if any."""
@@ -188,6 +203,15 @@ def seen(s, P, I, eyes=(), n=140, low=-.12, rings=3):
         for q in (c, (c + P[I[:, 0]]) / 2):
             k = np.flatnonzero(~out); side = np.sign(f[k] @ d)[:, None]; r = s.run((q[k] + f[k] * side * 4e-4 + d * 2e-4).astype(np.float32), np.tile(d, (len(k), 1)).astype(np.float32)); out[k[r < 0]] = True
     for e in eyes: k = np.flatnonzero(~out); d = np.array(e) - c[k]; l = np.linalg.norm(d, axis=1, keepdims=True); d /= l; r = s.run((c[k] + d * 5e-4).astype(np.float32), d.astype(np.float32), (l.ravel() - .01).astype(np.float32)); out[k[r < 0]] = True
+    w, _ = weld(P, 1e-5); w = w[I]
+    for _ in range(rings): v = np.zeros(w.max() + 1, bool); v[w[out]] = True; out = v[w].any(1)
+    return out
+
+
+def inner(s, P, N, I, n=140, low=-.12, rings=1):
+    """Which triangles show their inside to somebody around the car, above the road."""
+    c = P[I].mean(1); f = unit(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])); f *= np.sign((f * N[I].mean(1)).sum(1))[:, None]; out = np.zeros(len(I), bool)
+    for d in ways(n, -abs(low)): k = np.flatnonzero(~out & (f @ d < -.02)); r = s.run((c[k] - f[k] * 4e-4 + d * 2e-4).astype(np.float32), np.tile(d, (len(k), 1)).astype(np.float32)); out[k[r < 0]] = True
     w, _ = weld(P, 1e-5); w = w[I]
     for _ in range(rings): v = np.zeros(w.max() + 1, bool); v[w[out]] = True; out = v[w].any(1)
     return out

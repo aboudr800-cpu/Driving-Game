@@ -92,8 +92,8 @@ def inside(pt, loop):
     return c
 
 
-def strip(m, mat, A, B, NA, NB, UA, UB, closed=True):
-    n = len(A); i = np.arange(n if closed else n - 1); j = (i + 1) % n; m.add(mat, np.concatenate([A, B]), np.concatenate([NA, NB]), np.concatenate([UA, UB]), np.concatenate([np.stack([i, j, j + n], 1), np.stack([i, j + n, i + n], 1)]))
+def strip(m, mat, A, B, NA, NB, UA, UB, closed=True, off=None):
+    n = len(A); i = np.arange(n if closed else n - 1); j = (i + 1) % n; k = slice(None) if off is None else ~(off[i] & off[j]); i, j = i[k], j[k]; m.add(mat, np.concatenate([A, B]), np.concatenate([NA, NB]), np.concatenate([UA, UB]), np.concatenate([np.stack([i, j, j + n], 1), np.stack([i, j + n, i + n], 1)]))
 
 
 def panel(m, mat, S, loops, us, vs, edge=.0011, wall=.003, back=None, hem=.01, hemmat='dark', thick=.0025, world=.016, backs=None, cells=True, arc=.32):
@@ -124,9 +124,9 @@ def panel(m, mat, S, loops, us, vs, edge=.0011, wall=.003, back=None, hem=.01, h
         du = (S.at(L + [eps, 0]) - p) / eps; dv = (S.at(L + [0, eps]) - p) / eps; G = np.stack([np.stack([(du * du).sum(1), (du * dv).sum(1)], 1), np.stack([(du * dv).sum(1), (dv * dv).sum(1)], 1)], 1); r = np.stack([(b * du).sum(1), (b * dv).sum(1)], 1); st = np.linalg.solve(G + np.eye(2) * 1e-12, r[..., None])[..., 0]; Le = enc(L + st * .0004); away = ~inside(Le, e) if i == 0 else inside(Le, e); 
         if away.mean() < .5: b = -b
         w = wall[i] if isinstance(wall, (list, tuple)) else wall; depth, way, r = w(p) if callable(w) else (w, None, edge); r = np.broadcast_to(np.asarray(r, float), len(p))[:, None]; depth = np.broadcast_to(np.asarray(depth, float), len(p))[:, None]; way = -n if way is None else np.where(np.isnan(way), -n, way)
-        A, NA = p, n
-        for a in ((45, 90) if np.max(r) < .002 else (22.5, 45, 67.5, 90)): a = np.radians(a); B, NB = p + b * r * np.sin(a) - n * r * (1 - np.cos(a)), n * np.cos(a) + b * np.sin(a); strip(m, mat, A, B, NA, NB, uv, uv + r * a * .7); A, NA = B, NB
-        B = A + way * depth; nb = unit(b - way * (b * way).sum(1, keepdims=True)); strip(m, mat, A, B, NA, nb, uv, uv + depth)
+        A, NA = p, n; mid = p[:, 0] < 1e-5 # no edge along the car's middle, where the other half goes on: turned directions there left a dark fold
+        for a in ((45, 90) if np.max(r) < .002 else (22.5, 45, 67.5, 90)): a = np.radians(a); B, NB = p + b * r * np.sin(a) - n * r * (1 - np.cos(a)), n * np.cos(a) + b * np.sin(a); strip(m, mat, A, B, NA, NB, uv, uv + r * a * .7, off=mid); A, NA = B, NB
+        B = A + way * depth; nb = unit(b - way * (b * way).sum(1, keepdims=True)); strip(m, mat, A, B, NA, nb, uv, uv + depth, off=mid)
         if hem: strip(m, hemmat, B, B - b * hem * np.minimum(1, depth / .001), way, way, uv, uv + hem) # what one sees of the inside when looking up at an edge
         out.append(dict(p=p, n=n, b=b, foot=B, q=L))
     return out

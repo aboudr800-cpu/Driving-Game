@@ -17,6 +17,7 @@ SCRATCH = '/tmp/claude-0/s/958587818758/scratchpad/w/'; OUT = sys.argv[1] if len
 AXLE, HUB = 1.4285, .38          # half the wheelbase; the wheels' middle on lowered springs, in the body's own heights
 LIP = .3655                      # radius of the new openings: the tyre is .345
 LINE, GAP = .262, .0015          # height of the shut line around the car, and half its width before the rounding
+GAPD = .0032                     # the gap between the front fender and the door, from edge to edge
 STAND = .0062                    # how high a bolted flange lies above the body
 LIGHT = .30                      # how many of the fair body's triangles are kept
 PAINT = 'PaintTNR_Material_004'; FLANGE = .024
@@ -54,6 +55,38 @@ def lay(P, line, way, want, hold=.020, fade=.075):
     return P
 
 
+def shut(P, N):
+    """The gap between the front fender and the door. The model's fender ends up to seven millimetres too deep there, in a wave, and the door's frame looked out through it. Now it ends flush with the door, all along one even gap, with an edge
+    that is rolled in, and dark rubber behind it. The way it faces runs over from the door's own, so that a line of light crosses the gap in one stroke. Both sides of the car are alike."""
+    ys = np.arange(.236, .952, .002); piece_ = np.full(len(P), -1); piece_[I_] = L_[:, None]; smooth = lambda v, s: gaussian_filter1d(v, s / .002, mode='nearest')
+    def end(piece, last): # where the outer skin of a piece ends, at every height: out, along
+        t = I_[L_ == piece]; f = unit(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])); c = P[t]; k = (abs(f[:, 0]) > .55) & (c[..., 0].mean(1) > .7) & (abs(c[..., 2].mean(1) + .73) < .13); c = c[k]; out = []
+        for y in ys + 1e-6:
+            q = c[(c[..., 1].min(1) < y) & (c[..., 1].max(1) > y)]; a, b = q, np.roll(q, -1, 1); d = b[..., 1] - a[..., 1]; h = (y - a[..., 1]) / np.where(abs(d) < 1e-12, 1e9, d); h = (a + (b - a) * h[..., None])[(h > 0) & (h < 1)]; out.append(h[(h[:, 2] if last else -h[:, 2]).argmax()][[0, 2]] if len(h) else [np.nan] * 2)
+        return np.array(out).T
+    (xf, zf), (xd, zd) = end(0, True), end(3, False); ok = np.isfinite(xd) & (ys > .255) & (ys < .866); xd, zd = (w + np.interp(ys, ys[ok], (v - w)[ok]) for v, w in ((xd, xf), (zd, zf))); zd = smooth(zd, .012); own = step(.850, .895, ys); lean = np.sqrt(1 + np.gradient(zd, ys) ** 2) # (above the door it is the window's trim that it meets)
+    xt = smooth(xd + .0022, .005); zt = zd - GAPD * lean; xt, zt = xt * (1 - own) + (xf - 0) * own, zt * (1 - own) + (zf + .0012) * own; print('  the fender comes %.1f to %.1f mm out to the door, %.1f to %.1f mm along' % tuple(1e3 * v for v in ((xt - xf).min(), (xt - xf).max(), (zt - .0012 - zf).min(), (zt - .0012 - zf).max())))
+    at = lambda y, v: np.interp(y, ys, v); S = np.sign(P[:, :1]) * [1, 0, 0] + [0, 1, 1]; Q = P * S; k = np.flatnonzero((piece_ == 0) & (Q[:, 1] > .237) & (Q[:, 1] < .951) & (Q[:, 0] > .7) & (N[:, 0] * S[:, 0] > .5) & (Q[:, 2] > at(Q[:, 1], zf) - .11)); q = Q[k]
+    def moved(q): d = at(q[:, 1], zf) - q[:, 2]; return np.stack([q[:, 0] + at(q[:, 1], xt - xf) * (1 - step(0, .062, d)), q[:, 1], q[:, 2] + at(q[:, 1], zt - .0012 - zf) * (1 - step(0, .03, d))], 1)
+    h = 1e-4; J = np.stack([(moved(q + e) - moved(q - e)) / (2 * h) for e in np.eye(3) * h], 2); n = unit(np.linalg.solve(np.swapaxes(J, 1, 2), (N[k] * S[k])[..., None])[..., 0]); d = at(q[:, 1], zf) - q[:, 2]; P, N = P.copy(), N.copy(); P[k] = moved(q) * S[k]; N[k] = n * S[k]
+    door = [skin.ray((1.2, a, b), (-1, 0, 0), .6) for a, b in zip(ys, zd + .013 * lean)]; good = np.array([v is not None and v[1][0] > .4 for v in door]); door = np.stack([np.interp(ys, ys[good], np.array([v[1] for v in door if v is not None and v[1][0] > .4])[:, c]) for c in range(3)], 1) # the way the door faces along its front edge
+    soft = [np.stack([smooth(door[:, c], g) for c in range(3)], 1) for g in (.0025, .010)]; y = q[:, 1] + .093 * d; f = np.clip(d / .08, 0, 1)[:, None]; run = unit(sum(np.stack([np.interp(y, ys, t[:, c]) for c in range(3)], 1) * w for t, w in zip(soft, (1 - f, f)))) # it runs on over the fender, along the door's shoulder line, which softens on its way into the vent's frame
+    w = step(.25, .285, q[:, 1]) * (1 - step(.755, .815, q[:, 1])) * (1 - step(.085, .11, d)); N[k] = unit(run * w[:, None] + N[k] * S[k] * (1 - w[:, None])) * S[k]
+    loose = np.zeros(len(P)); loose[k] = step(.775, .805, q[:, 1]) * (1 - step(.875, .915, q[:, 1])) * (1 - step(.05, .10, d)); N = fairing.settle(P, N, I_, loose) # further up, where the door turns in below the mirror, it settles by itself
+    j = np.flatnonzero(((piece_ == 1) | (piece_ == 2)) & (Q[:, 1] > .25) & (Q[:, 1] < .90) & (Q[:, 2] < at(Q[:, 1], zt) + .016) & (Q[:, 2] > at(Q[:, 1], zt) - .06)); P[j, 0] = np.minimum(Q[j, 0], at(Q[j, 1], xt) - .0105 * (1 - step(.87, .90, Q[j, 1]))) * S[j, 0] # the door's frame steps back out of the gap
+    i = np.flatnonzero((ys > .245) & (ys < .885))[::3]; a = np.radians(np.linspace(0, 90, 5)); R = .0013; prof = [(R + .0004, .0002, 0.)] + [(R - R * np.sin(b), R - R * np.cos(b), b) for b in a] + [(.0003, .008, np.pi / 2)]; e = np.stack([np.stack([xt[i] - u, ys[i], zt[i] - b], 1) for b, u, _ in prof], 1); nn = np.stack([np.stack([np.full(len(i), np.cos(b)), 0 * ys[i], np.full(len(i), np.sin(b))], 1) for *_, b in prof], 1); lost = unit(soft[0][i])
+    nn = unit(nn[..., :1] * lost[:, None] + nn[..., 2:] * [0, 0, 1.]); sheet(M, 'paint', e, nn); sheet(M, 'dark', np.stack([np.stack([xt[i] - .0072, ys[i], zt[i] + b], 1) for b in (-.012, .0052)], 1), np.tile([1., 0, 0], (len(i), 2, 1))); return P, N
+
+
+def rest(P, N):
+    """Two places where the model's own directions wander, which showed as rings and clouds in the paint: the tail between the trunk and the kit's panel, and the quarter ahead of the rear wheel, below its shoulder and above it."""
+    x, y, z = abs(P[:, 0]), P[:, 1], P[:, 2]; piece_ = np.full(len(P), -1); piece_[I_] = L_[:, None]; out = (piece_ == 6) & (N[:, 2] > .5) & (x < .70) & (z > 2.2); low = np.interp(x, [0, .235, .335, .40, .60, .655, .70], [.448, .448, .480, .493, .496, .480, .452]); top = np.interp(x, [0, .37, .41, .45, .50, .55, .575, .70], [.613, .613, .622, .640, .675, .720, .745, .90]) - .006; held = np.zeros(len(P), bool); N = N.copy()
+    for k in (np.flatnonzero(out & (abs(y - top + .006) < .006) & (x < .42)), np.flatnonzero(out & (abs(y - low) < .009) & (x < .62))): # what holds it above and below is itself a fair curve across the car
+        T = np.stack([x[k] ** i for i in (0, 2, 4)], 1); fit = lambda v, T: T @ np.linalg.lstsq(T, v, rcond=None)[0]; r = N[k]; n = unit(np.stack([fit(r[:, 0], P[k][:, :1] * T), fit(r[:, 1], T), fit(r[:, 2], T)], 1)); f = (1 - step(.30, .40, x[k]) if y[k].min() > .55 else 1 - step(.50, .62, x[k]))[:, None]; print('    the tail\'s border: %d points, turned up to %.1f degrees' % (len(k), np.degrees(np.arccos(np.clip((n * r).sum(1), -1, 1))).max())); N[k] = unit(n * f + r * (1 - f)); held[k] = True
+    N = fairing.settle(P, N, I_, out * (1 - step(.50, .66, x)), held, (piece_ == 6) & ((y > top) | (y < low - .009) | (N[:, 2] < .4))); q = (piece_ == 7) | (piece_ == 8); near = lambda k, d: cKDTree(P[k]).query(P, distance_upper_bound=d)[0] < d; crease = np.interp(z, [.9, 1., 1.1, 1.3], [.738, .758, .785, .82]); from scipy.spatial import cKDTree
+    N = fairing.settle(P, N, I_, q * step(.27, .36, y) * (1 - step(crease - .045, crease - .008, y)) * (1 - step(.92, 1.08, z)), None, q & near(q & (abs(N[:, 0]) < .84), .004)); return fairing.settle(P, N, I_, q * step(crease + .035, crease + .06, y) * step(.75, .92, z) * (1 - step(1.32, 1.5, z)), None, q & near(q & (N[:, 1] > .84), .004))
+
+
 CubicHermite = lambda x, t, y, d: (lambda s, h: (1 + 2 * s) * (1 - s) ** 2 * y[0] + s * (1 - s) ** 2 * h * d[0] + s * s * (3 - 2 * s) * y[1] + s * s * (s - 1) * h * d[1])((x - t[0]) / (t[1] - t[0]), t[1] - t[0])
 
 
@@ -65,11 +98,11 @@ def polar(line, c, phi):
 class Flare:
     """The master surface of an over-fender: sections that fan out from the wheel, from the outer edge on the body over the flange, up the step to the crest,
     across the face and down to the lip. All its long lines are drawn from one crest line, set off by a distance that changes slowly, so that they run alongside each other."""
-    def __init__(self, zc, wide, crestX, lipX, lift=None, over=None, reach=3., trust=(-24, 194), n=320, soft=(.036, .0075)):
+    def __init__(self, zc, wide, crestX, lipX, lift=None, over=None, reach=3., trust=(-24, 194), n=320, soft=(.036, .0075), room=0.):
         self.c = c = np.array([zc, HUB - .005]); a0, a1 = np.radians(-41), np.radians(221); self.phi = phi = np.linspace(a0, a1, n); self.deg = deg = np.degrees(phi); at = lambda r: (zc - r * np.cos(phi), c[1] + r * np.sin(phi)); self.at = at
         C = smooth_poly([(zc - f, HUB + u) for f, u in CREST], CREST_R, soft=.03); rC = polar(C, c, phi); big = gaussian_filter1d(rC, 11 / np.diff(deg)[0]); up_ = step(-25, 35, deg) * (1 - step(145, 205, deg)); rC = rC + (big - rC) * .55 * up_ # its straight runs have a slight crown
         w = gaussian_filter1d(np.interp(np.r_[deg[0] - 60:deg[0]:.5, deg, deg[-1] + .5:deg[-1] + 60:.5], *np.array(wide).T), 9 / np.diff(deg)[0])[120:120 + n]; C = np.stack(at(rC), 1); t = unit(np.gradient(C, axis=0)); out = np.stack([-t[:, 1], t[:, 0]], 1); out *= np.sign((out * (C - c)).sum(1, keepdims=True)); rF, rE = (polar(C + out * d[:, None], c, phi) for d in (w - FLANGE, w))
-        ground = (LIP + .004) / np.maximum(abs(np.cos(phi)), .5); rL = np.where(np.sin(phi) >= 0, LIP + .004 * np.cos(phi) ** 4, np.minimum(ground, .6)); rL = gaussian_filter1d(rL, 5)
+        ground = (LIP + .004) / np.maximum(abs(np.cos(phi)), .5); rL = np.where(np.sin(phi) >= 0, LIP + .004 * np.cos(phi) ** 4 + room * step(.2, .85, np.sin(phi)), np.minimum(ground, .6)); rL = gaussian_filter1d(rL, 5)
         up = lift(deg) if lift else np.zeros(n); k = np.clip(up / .04, 0, 1); low = lambda z, y: (z, np.where((phi > np.pi) & (zc < 0), np.maximum(y, .24), y)) # behind the front wheel the body curls under, low down: the panel stands straight there
         self.own = own = [side_x(*low(*at(r)), far=.80) for r in (rE + .001, rF)]; bE = follow(deg, own[0], reach, trust); d = own[1] - own[0]; d[(up > 0) | (abs(d) > .09)] = np.nan; ok = np.isfinite(d)
         lean = LSQUnivariateSpline(deg[ok], gaussian_filter1d(d[ok], 6), np.linspace(deg[ok][0], deg[ok][-1], 6)[1:-1], k=3)(np.clip(deg, deg[ok][0], deg[ok][-1])); bF = bE + lean; stand = gaussian_filter1d(STAND * np.sqrt(1 + (lean / FLANGE) ** 2), 6) # the flange leans as the body does, on the whole, and stands off it squarely, which sideways is more where the body slopes
@@ -129,9 +162,14 @@ def behind(f, box, d1=.012, d2=.03):
     for d, mat in ((d1, 'mesh'), (d2, 'dark')): sheet(M, mat, (P - N * d).reshape(26, 14, 3), N.reshape(26, 14, 3), f.cloth(g).reshape(26, 14, 2))
 
 
+# ---------------------------------------------------------------- the car's own panels, first of all
+M.part = 'door gap'; print('panels'); P_, N_ = shut(P_, N_); N_ = rest(P_, N_)
+x, y, z = abs(P_[:, 0]), P_[:, 1], P_[:, 2]; P_ = P_ + np.sign(P_[:, :1]) * [1, 0, 0] * (.0019 * step(2.05, 2.15, z) * (1 - step(2.27, 2.33, z)) * step(.25, .29, y) * (1 - step(.64, .70, y)) * step(.80, .85, x))[:, None] # the black insert of the air slot in the rear bumper touched the paint from behind, and came through it as a dashed line
+skin = Skin(P_, N_, I_, np.full(len(I_), PI))
+
 # ---------------------------------------------------------------- the front over-fender
 M.part = 'front flare'; print('front')
-front = Flare(-AXLE, [(-90, .066), (10, .064), (50, .046), (80, .037), (100, .041), (114, .066), (128, .135), (143, .185), (157, .150), (172, .102), (190, .084), (270, .086)], lambda d: 1.052 + .014 * step(0, 100, d) - .004 * step(150, 215, d), lambda d: 1.050 + .018 * step(0, 100, d) - .003 * step(150, 215, d), lift=lambda d: .044 * step(143, 208, d), over=(127, 200), reach=4.4)
+front = Flare(-AXLE, [(-90, .066), (10, .064), (50, .046), (80, .037), (100, .041), (114, .066), (128, .135), (143, .185), (157, .150), (172, .102), (190, .084), (270, .086)], lambda d: 1.052 + .014 * step(0, 100, d) - .004 * step(150, 215, d), lambda d: 1.050 + .018 * step(0, 100, d) - .003 * step(150, 215, d), lift=lambda d: .044 * step(143, 208, d), over=(127, 200), reach=4.4, room=.0045) # (braking hard, the nose comes down 26 mm: the lip above the tire leaves room for that)
 rows = front.rows(3); louvre = slots(front, [[(a, y), (b, y - .012), (b + .010, y + .001), (a - .006, y + .014)] for y, a, b in ((.752, -1.180, -1.004), (.725, -1.147, -1.020), (.698, -1.108, -1.040))]); see = lambda P: P[:, 2] > -1.13
 panel(M, 'paint', front.S, [rounded(front.S, upper(front), .005, 25, 9)] + louvre, rows, front.lines(), hem=0, wall=[front.wall()] + [rolled(.0065, .0026)] * len(louvre), back='dark', backs=see)
 q = np.concatenate(louvre); behind(front, (q[:, 0].min() - 3, q[:, 0].max() + 3, q[:, 1].min() - .5, q[:, 1].max() + .5), .0095, .0145); front.S.uv = front.cloth; FOOT = .128
@@ -174,7 +212,8 @@ for f, low in ((front, .15), (rear, .2)):
     need = np.array(G).T; print('  the tire needs up to %.0f mm of radius, at the lip %.0f' % (1e3 * need.max(), 1e3 * need[c[1] + need[:, 0] * np.sin(phi) > .13, 0].max())); w = maximum_filter1d(maximum_filter1d(need, 13, axis=0), 3, axis=1); r = np.maximum(gaussian_filter1d(gaussian_filter1d(w, 4, axis=0), .7, axis=1), (f.rL + .0045)[:, None] + .006 * step(0, .1, depth)); r[:, 0] = f.rL + .0045
     X = np.maximum(xl[:, None] - depth, .52); g = np.stack([mk(r[:, k], X[:, k]) for k in range(len(depth))] + [mk(np.full(len(phi), .30), X[:, -1])], 1); keep = g[:, :, 1].min(1) > (.114, .152)[end]; sheet(M, 'dark', g[keep][::3, :-1], flip=True); sheet(M, 'dark', g[keep][::3, -2:], np.tile([1., 0, 0], (len(g[keep][::3]), 2, 1)))
     on = (f.up < .006) & (c[1] + f.rE * np.sin(phi) > low); pE, nE = (g(np.stack([np.arange(len(phi)), np.zeros(len(phi))], 1)) for g in (f.S.at, f.S.normal)); t = unit(np.gradient(pE, axis=0)); o = unit(np.cross(t, nE)); o *= np.sign((o * (pE - [0, c[1], c[0]]) * [0, 1, 1]).sum(1, keepdims=True)) # the bead: a rubber lip of one width that looks out from under the flange all around and closes the gap below it
-    lipline = [(-.003, -.0022), (.0012, -.0022), (.0026, -.0027), (.0034, -.0038), (.0036, -.0052), (.0036, -.020)]; bead = np.stack([pE + o * a + nE * b for a, b in lipline], 1); loft(M, 'rubber', bead[on], us=np.linspace(0, on.sum() - 1, max(8, on.sum() // 3)), flip=Surf(bead[on]).normal([[20, 2]])[0][0] < 0)
+    lipline = [(-.003, -.0022), (.0012, -.0022), (.0026, -.0027), (.0034, -.0038), (.0036, -.0052), (.0036, -.020)]; high = .0019 * step(.45, .85, np.sin(phi))[:, None]; bead = np.stack([pE + o * a + nE * (b + high * (a > 0)) for a, b in lipline], 1); # (over the top one looks at it from below, past the flange's own edge)
+    loft(M, 'rubber', bead[on], us=np.linspace(0, on.sum() - 1, max(8, on.sum() // 3)), flip=Surf(bead[on]).normal([[20, 2]])[0][0] < 0)
 
 
 def bolts(f, lo, hi, n, off=.0125):
@@ -206,6 +245,7 @@ i, c, m = off('dark', lambda a, b: a[2] > 2.1 and b[1] < .37); x, y, z = abs(c[.
 r = np.hypot(z - AXLE, y - .375); m |= (x.max(1) > .56) & (x.min(1) > .50) & (r.min(1) > .30) & (r.max(1) < .43) # the old wheel houses: the kit has its own, wide enough for its wheels to turn in
 for mat, far_ in (('dark', .006), ('Base_Material1.001', .006), ('GrilleNoAlpha9A_Material1', .006), ('EngineA_Material1', .035)): # and whatever else the tires would touch: ducts and black backs of the bumper
     i, c, m = off(mat, lambda a, b: False); q = np.concatenate([c, c.mean(1, keepdims=True), (c + np.roll(c, 1, 1)) / 2], 1) * [1, 1, 1]; q[..., 0] = abs(q[..., 0]); k = np.flatnonzero((q[..., 0].max(1) > .6) & (np.hypot(abs(q[..., 2]) - AXLE, q[..., 1] - HUB).min(1) < .5)); g = np.min([least(q[k].reshape(-1, 3), e).reshape(len(k), -1).min(1) for e in (0, 1)], 0); m[k[g < far_]] = True; print('  %s: %d triangles go for the tires' % (mat, (g < far_).sum()))
+i, c, m = off('EngineA_Material1', lambda a, b: False); q = c.mean(1); m |= (abs(q[:, 0]) > .55) & (q[:, 1] > .60) & (q[:, 1] < .83) & (q[:, 2] > -1.13) & (q[:, 2] < -.78) | (abs(q[:, 0]) > .45) & (np.hypot(q[:, 2] + AXLE, q[:, 1] - HUB) < .43) # a bracket that caught the light behind the front vents, and what hung into the wheel houses
 CUT[PI, ''] = np.ones(len(parts[PI]['idx']), bool); parts_off = {i: m for (i, _), m in CUT.items()}
 for mat, rule in (('BadgeA_Material1', lambda a, b: a[2] > 2.2 or b[2] < -2), ('Coloured_Material_004', lambda a, b: a[2] > 2.3 and a[1] > .87 and b[1] < .99 and b[0] < .3 and b[0] - a[0] < .2)): # the maker's badges, nose and tail
     i = next(i for i, p in enumerate(parts) if p['group'] == 'body' and p['mat'] == mat); p = parts[i]; lab = islands(p['pos'], p['idx']); c = p['pos'][p['idx']]; w = np.zeros(len(c), bool)
@@ -228,12 +268,19 @@ def whole(): # everything that is there to be looked at or to cast shade, both s
         if isinstance(k, tuple) and k[1]: continue # (the wing or the tail: neither may leave its shade on the car for the other)
         for s in (1, -1): out.append((e['P'] * [s, 1, 1], e['I']))
     return out
-eyes = ((-.38, 1.12, 0.), (0, 1.1, .4), (.38, 1.12, 0.), (-.38, 1.1, .9)); s = fairing.scene(whole() + [(p, i) for p, n, i in body]); keep = []; print('  painted triangles after cutting:', sum(len(i) for *_, i in body))
+eyes = ((-.38, 1.12, 0.), (0, 1.1, .4), (.38, 1.12, 0.), (-.38, 1.1, .9)); s = fairing.scene(whole() + [(p, i) for p, n, i in body]); keep = []; RINGS = []; print('  painted triangles after cutting:', sum(len(i) for *_, i in body))
 for k, (p, n, i) in enumerate(body):
     if len(i) == 0: continue
+    if p[i][..., 2].max() < -2.1 and abs(p[i][..., 0]).max() < .05 and p[i][..., 1].min() > .63: RINGS.append((p, n, i)); continue # the painted ring around the badge on the nose goes when the badge does; the panel below it is whole
     i = i[fairing.seen(s, p, i, eyes, 60 if DRAFT else 140)]
     if len(i) == 0: continue
     u, j = np.unique(i, return_inverse=True); keep.append((p[u], n[u], j.reshape(-1, 3)))
+LINING = []
+for p, n, i in keep: # the bumper is one skin: where its inside shows through the grille and the intakes it is lined with black
+    i = i[(p[i][..., 2].max(1) < -1.55) & (p[i][..., 1].min(1) < .80)]
+    if len(i) < 1000: continue
+    i = i[fairing.inner(s, p, n, i, 100 if DRAFT else 1500, rings=5)]
+    if len(i): i = i if DRAFT else fairing.lighter(p, np.c_[n, 0 * n[:, 0]], i, .15, .05); u, j = np.unique(i, return_inverse=True); j = j.reshape(-1, 3); LINING.append(len(WHOLE)); WHOLE.append(('dark', p[u] - n[u] * .0016, -n[u], None, j[:, ::-1])); print('  black behind the bumper: %d triangles' % len(j))
 for mat in ('EngineA_Material1', 'dark', 'Base_Material1.001', 'Base_Material1'): # what nobody can see goes too: thin parts right under the hood showed through it as rows of specks, and the engine alone is as many triangles as half the kit
     i = next(i for i, p in enumerate(parts) if p['group'] == 'body' and p['mat'] == mat); p = parts[i]; m = CUT.setdefault((i, ''), np.zeros(len(p['idx']), bool)); parts_off[i] = m; k = np.flatnonzero(~m); m[k[~fairing.seen(s, p['pos'], p['idx'][k], eyes, 40 if DRAFT else 140, .10, 1)]] = True; print('  %s: %d of %d triangles stay' % (mat, (~m).sum(), len(m)))
 o = np.cumsum([0] + [len(k[0]) for k in keep]); FAIR = [len(k[2]) > 3000 for k in keep]; BODY = tuple(np.concatenate([k[j] + (o[i] if j == 2 else 0) for i, k in enumerate(keep)]) for j in range(3)); print('  the car\'s own panels: %d triangles, %.0f s' % (len(BODY[2]), time.time() - t0))
@@ -256,15 +303,16 @@ def write():
         if mat in ('paint', 'carbon') and not DRAFT: S = fairing.calm(P, I, S, 2)
         if mat in ('paint', 'carbon', 'metal', 'steel', 'dark') and not DRAFT: I = fairing.lighter(P, np.concatenate([N, S[:, None]], 1), I, dict(paint=.6, carbon=.55, metal=.45, steel=.6, dark=.6)[mat], U=None if U is None else U[:, :2]); P, N, I, S, U = u(P, N, I, S, U)
         both = lambda v: np.concatenate([v, v * [-1, 1, 1]]); out.append(dict(mat=mat, set=choice, P=both(P), N=both(N), U=None if U is None else np.concatenate([U[:, :2], U[:, 2:]]), I=np.concatenate([I, I[:, ::-1] + len(P)]), S=np.concatenate([S, S])))
-    for mat, P, N, U, I in WHOLE: out.append(dict(mat=mat, P=P, N=N, U=None, I=I, S=sky(P, N)))
+    for P, N, I in RINGS: P, N, I, S, _ = u(P, N, I, np.ones(len(P))); out.append(dict(mat='paint', set='badge', P=P, N=N, U=None, I=I, S=S))
+    for k, (mat, P, N, U, I) in enumerate(WHOLE): out.append(dict(mat=mat, P=P, N=N, U=None, I=I, S=sky(P, N), lining=k in LINING))
     q = parts[lamp_i]; out.append(dict(mat='wmit_red', P=q['pos'] + [0, 0, LZ], N=q['nor'], U=None, I=q['idx'], S=np.ones(len(q['pos'])))); cuts = [(i, c, m) for (i, c), m in CUT.items()]; total, size = pack.write(OUT, out, cuts, dict(v=1, id='apex', name='Apex', car='m4', low=.035)); print({k: 2 * v for k, v in M.count.items()}); print(OUT, 'triangles', total, {(o['mat'], o.get('set')): len(o['I']) for o in out}, 'bytes', size, 'the car loses', sum(int(m.sum()) for (i, c), m in CUT.items() if not c), '%.0f s' % (time.time() - t0))
     if DRAFT: return
     far = [] # a light version for cars further off: no bolts, a quarter of the triangles
     for p in out:
-        if p['mat'] in ('bolt', 'washer', 'contact'): continue
+        if p['mat'] in ('bolt', 'washer', 'contact') or p.get('lining'): continue # (the bumper's lining would come out through the coarser panels)
         if p['mat'] == 'dark': on = np.array([near.tree.find_nearest(q, .0045)[0] is not None for q in p['P'].tolist()]); p = {**p, 'I': p['I'][~on[p['I']].all(1)]} # panels need no backs there, and coarser ones would come out through their fronts
         if p['mat'] not in ('mesh', 'wmit_red', 'gloss'): I = fairing.lighter(p['P'], np.concatenate([p['N'], p['S'][:, None]], 1), p['I'], .36 if p['mat'] == 'carbon' else .30 if 'set' in p else .18, .25, U=p.get('U')); P, N, I, S, U = u(p['P'], p['N'], I, p['S'], p.get('U')); p = {**p, 'P': P, 'N': N, 'I': I, 'S': S, 'U': U}
-        far.append(p)
+        if len(p['I']): far.append(p)
     print('far:', *pack.write(OUT.replace('.bin', '-far.bin'), far, cuts, dict(v=1, id='apex', name='Apex', car='m4', low=.035, far=True)))
 
 

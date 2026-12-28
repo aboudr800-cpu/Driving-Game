@@ -57,6 +57,6 @@ export function mats(car) {
 export function wear(car, kit, { aero = 'wing', plain = false } = {}) {
   const m = car.kitMats = mats(car), g = car.kit = new T.Group(), cut = new Map(); for (const c of kit.cut) if (!c.set || plain) { const was = cut.get(c.part); cut.set(c.part, was ? was.map((v, i) => v | c.bits[i]) : c.bits); }
   for (const [part, bits] of cut) { const src = car.model.parts[part].geo, at = src.index.array, keep = [], on = []; car.shell.traverse(o => { if (o.isMesh && o.geometry === src) on.push(o); }); for (let t = 0; t < at.length / 3; t++) if (!(bits[t >> 3] >> (t & 7) & 1)) keep.push(at[t * 3], at[t * 3 + 1], at[t * 3 + 2]); const h = src.clone(); h.setIndex(keep); for (const o of on) if (keep.length) o.geometry = h; else o.visible = false; }
-  for (const p of kit.parts) if (!p.set || p.set === aero) { const x = new T.Mesh(p.geo, m[p.mat]); x.castShadow = x.receiveShadow = p.mat !== 'contact'; x.userData.kit = p.mat; g.add(x); }
+  for (const p of kit.parts) if (!p.set || p.set === aero || p.set === 'badge' && !plain) { const x = new T.Mesh(p.geo, m[p.mat]); x.castShadow = x.receiveShadow = p.mat !== 'contact'; x.userData.kit = p.mat; g.add(x); }
   car.shell.add(g); return car;
 }
