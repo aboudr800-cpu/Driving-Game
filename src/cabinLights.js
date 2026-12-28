@@ -37,9 +37,9 @@ export class CabinLights {
       lampP: { value: this.lamps.map(l => new T.Vector4(...l?.at ?? [0, 0, 0], 0)) }, lampD: { value: this.lamps.map(l => new T.Vector4(...l ? new T.Vector3(...l.to).normalize().toArray() : [0, -1, 0], l?.edge ?? 0)) }, lampR: { value: new T.Vector3(...this.lamps.map(l => l?.glass ?? .01)) }, lampC: { value: new T.Vector3(...id === 'nascar' ? RED : WARM) } };
 
     // The strips: thin tubes in one mesh, each with its own colour, a bright core and ends that die away.
-    const pos = [], nor = [], on = [], ends = [], idx = [];
+    const pos = [], nor = [], on = [], ends = [], idx = [], runs = this.runs = {};
     for (const [k, line] of Object.entries(strips)) { if (unseen.includes(k)) continue; const curve = new T.CatmullRomCurve3(line.map(p => new T.Vector3(...p))), long = curve.getLength(), t = new T.TubeGeometry(curve, Math.round(long / .012), .0028, 6), n = pos.length / 3, i = LINES.findIndex(l => l[0] === k), s = i < 0 ? SAME[k] : i;
-      pos.push(...t.attributes.position.array); nor.push(...t.attributes.normal.array); for (let j = 0; j < t.attributes.uv.count; j++) { const u = t.attributes.uv.getX(j); on.push(s); ends.push(Math.min(u, 1 - u) * long); } for (const j of t.index.array) idx.push(j + n); t.dispose(); }
+      pos.push(...t.attributes.position.array); nor.push(...t.attributes.normal.array); for (let j = 0; j < t.attributes.uv.count; j++) { const u = t.attributes.uv.getX(j); on.push(s); ends.push(Math.min(u, 1 - u) * long); } runs[k] = [idx.length, idx.length + t.index.count]; for (const j of t.index.array) idx.push(j + n); t.dispose(); }
     const geo = keep(new T.BufferGeometry()); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('strip', new T.Float32BufferAttribute(on, 1)); geo.setAttribute('ends', new T.Float32BufferAttribute(ends, 1)); geo.setIndex(idx);
     this.tube = keep(new T.ShaderMaterial({ uniforms: { tint: { value: v3(LINES.length) } }, vertexShader: `attribute float strip, ends; uniform vec3 tint[${LINES.length}]; varying vec3 vTint, vN, vV; varying float vEnd; void main() { vTint = tint[int(strip + .5)]; vEnd = ends; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }`,
       fragmentShader: 'varying vec3 vTint, vN, vV; varying float vEnd; void main() { float f = abs(dot(normalize(vN), normalize(vV))), top = max(vTint.r, max(vTint.g, vTint.b)); gl_FragColor = vec4((mix(vTint, vec3(top), .02 + .13 * f * f) * (.72 + .4 * f)) * smoothstep(-.004, .02, vEnd), 1.); }' }));
@@ -67,9 +67,10 @@ export class CabinLights {
   starry() { return this.look.stars && this.look.starBright > 0; }
   // How much light the lamps give, 0 to 1: the picture's exposure must not follow it (post.js).
   get glow() { return Math.max(...LAMPS.map(k => this.now[k])) * this.quiet; }
+  // `courtesy`: a door is open in the dark (doors.js), and the dome light comes on for it, whatever its switch says.
   // `beat`: 0 to 1, for the music mode; `speed` in metres a second. Nothing is worked out while nothing changes.
   update(dt, speed = 0, beat = 0) {
-    if (!this.look) return; const { now, want, look, uniforms: u } = this, goal = { dome: +want.dome, mapL: +want.mapL, mapR: +want.mapR, ambient: +this.lit(), stars: +this.starry() }; let busy = !!this.stale; this.time += dt;
+    if (!this.look) return; const { now, want, look, uniforms: u } = this, goal = { dome: +(want.dome || !!this.courtesy), mapL: +want.mapL, mapR: +want.mapR, ambient: +this.lit(), stars: +this.starry() }; let busy = !!this.stale; this.time += dt;
     for (const k in goal) if (now[k] !== goal[k]) { now[k] = fade(k, now[k], goal[k], dt); busy = true; }
     if (this.tint.some((v, i) => v !== this.goal[i])) { const k = 1 - Math.exp(-dt * 9); this.tint = this.tint.map((v, i) => Math.abs(v - this.goal[i]) < .002 ? this.goal[i] : v + (this.goal[i] - v) * k); busy = true; }
     if (this.wake >= 0) { this.wake += dt; busy = true; } const hello = this.wake >= 0 ? welcome(this.wake) : null; if (!hello) this.wake = -1;

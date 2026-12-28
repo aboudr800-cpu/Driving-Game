@@ -23,6 +23,7 @@ import { KINDS, Traffic } from './traffic.js';
 import { loadTraffic, TrafficModel } from './trafficModel.js';
 import { Weather, WEATHERS } from './weather.js';
 import { Cabin } from './cabin.js';
+import { AWAY, packDoors, SLOW } from './doorMotion.js';
 import { Wipers, WIPERS } from './wipers.js';
 import { Pane } from './pane.js';
 import { Dash, dashColor } from './dash.js';
@@ -137,9 +138,12 @@ function settleIn() { knobs?.dispose(); knobs = model.shell ? new CabinButtons(m
 const _ray = new T.Raycaster(), _mouse = new T.Vector2(), pointed = e => { if (!knobs) return null; _ray.setFromCamera(_mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); return knobs.at(_ray.ray, 16 * 2 * Math.tan(camera.fov * Math.PI / 360) / innerHeight); };
 // Switches a light, and says so, as a key or a button of the steering wheel gives no other sign of it.
 function flick(k, quietly) { if (!lights.has(k)) { tip(`No ${LAMP_NAMES[k].toLowerCase()} in this car`); return false; } lights.next(k); if (!quietly) tip(`${LAMP_NAMES[k]}: ${lights.say(k).toLowerCase()}`); return true; }
+// Opens or shuts a door of the car one sits in. That only goes while it stands, or nearly: `side` is L or R as the car has it.
+function swing(side) { const d = model.doors; if (!d) { tip(car.spec.netted ? 'This car has no doors' : 'The doors are not ready yet'); return; } if (!d.wanted[side] && Math.abs(car.speed) > SLOW) { tip('Stop the car to open a door'); return; } d.toggle(side); party.changed(); }
+const mySide = () => car.spec.eye[0] < 0 ? 'L' : 'R', DOOR_KEYS = side => side === mySide() ? 'door' : 'doorPass';
 const KEYED = { dome: 'dome', ambient: 'leds', led: 'ledColor', ledBright: 'ledBright', stars: 'stars', hazard: 'hazard', window: 'window', music: 'music', mute: 'mute', wipers: 'wipers' };
 function touch(b) {
-  const { do: act } = b, race = !!car.spec.netted; knobs.press(b); sound.key(race ? 'toggle' : 'key'); if (act === 'volume') { turning = { b, moved: 0 }; return; }
+  const { do: act } = b, race = !!car.spec.netted; knobs.press(b); if (act.startsWith('door')) { swing(act.slice(4)); return; } sound.key(race ? 'toggle' : 'key'); if (act === 'volume') { turning = { b, moved: 0 }; return; }
   if (act.startsWith('color')) lights.set('led', COLORS[act.slice(5) - 1][0]); else if (lights.has(act)) lights.next(act); else if (act === 'screen') dash.sleep ? dash.sleep() : ACTIONS.mute(); else if (act === 'home' || act === 'music' && !race) dash.page = act; else ACTIONS[act]?.();
 }
 addEventListener('pointermove', e => { if (!turning) return; const by = (e.movementX - e.movementY) * .004; turning.moved += Math.abs(by); if (turning.moved < .012) return; louder(turning.b, by); });
@@ -147,9 +151,9 @@ for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { if (
 function louder(b, by) { const was = music.volume; music.setVolume(was + by); knobs.spin(b, (music.volume - was) * 14); }
 // The label over the button that is pointed at.
 function caption() {
-  const b = knobs?.over; tag.hidden = !b; if (!b) return; const { do: act } = b, state = act === 'volume' ? dash.volume : act.startsWith('color') ? '' : act === 'window' ? pane.at < .02 ? 'Shut' : pane.at > .98 ? 'Open' : Math.round(pane.at * 100) + '%' : act === 'mute' ? muted ? 'On' : 'Off' : act === 'wipers' ? WIPERS.find(w => w[0] === set.wipers)[1] : lights.has(act) ? lights.say(act) : '', side = act.startsWith('map') && (act === 'mapL') === car.spec.eye[0] < 0, key = input.layout.keys[side ? 'mapLight' : KEYED[act]]?.[0];
-  const say = [nameOf(car.spec.id, act), state, key ? keyName(key) : ''].join('|'); if (tag.dataset.say !== say) { tag.dataset.say = say; const [name, now, k] = say.split('|'); tag.children[0].textContent = name; tag.children[1].textContent = now; tag.children[2].textContent = k; tag.children[2].hidden = !k; }
-  _f.copy(b.at).applyMatrix4(model.shell.matrixWorld).project(camera); tag.style.transform = `translate(-50%, calc(-100% - 16px)) translate(${((_f.x * .5 + .5) * innerWidth).toFixed(1)}px, ${((.5 - _f.y * .5) * innerHeight).toFixed(1)}px)`;
+  const b = knobs?.over; tag.hidden = !b; if (!b) return; const { do: act } = b, door = act.startsWith('door') ? act.slice(4) : null, state = door ? model.doors?.wanted[door] ? 'Open' : 'Shut' : act === 'volume' ? dash.volume : act.startsWith('color') ? '' : act === 'window' ? pane.at < .02 ? 'Shut' : pane.at > .98 ? 'Open' : Math.round(pane.at * 100) + '%' : act === 'mute' ? muted ? 'On' : 'Off' : act === 'wipers' ? WIPERS.find(w => w[0] === set.wipers)[1] : lights.has(act) ? lights.say(act) : '', side = act.startsWith('map') && (act === 'mapL') === car.spec.eye[0] < 0, key = input.layout.keys[door ? DOOR_KEYS(door) : side ? 'mapLight' : KEYED[act]]?.[0];
+  const say = [door ? door === mySide() ? 'Driver’s door' : 'Passenger’s door' : nameOf(car.spec.id, act), state, key ? keyName(key) : ''].join('|'); if (tag.dataset.say !== say) { tag.dataset.say = say; const [name, now, k] = say.split('|'); tag.children[0].textContent = name; tag.children[1].textContent = now; tag.children[2].textContent = k; tag.children[2].hidden = !k; }
+  _f.copy(knobs.spot(b)).applyMatrix4(model.shell.matrixWorld).project(camera); tag.style.transform = `translate(-50%, calc(-100% - 16px)) translate(${((_f.x * .5 + .5) * innerWidth).toFixed(1)}px, ${((.5 - _f.y * .5) * innerHeight).toFixed(1)}px)`;
 }
 const accent = [1, 1, 1], _tone = new T.Color();
 function cabinLights(now, dt, inside) {
@@ -366,7 +370,7 @@ $('maps').onclick = e => {
   if (map !== HERE) { if (party.guest) $('map-note').textContent = 'The host picks the map for the whole room.'; else if (party.active) party.move(map, to); else travel(map, to); return; }
   if (canyon) world.home = set.spot = to; save(); drawMaps(); if (spot !== undefined) ACTIONS.home(); play(true);
 }; drawMaps();
-const party = new Party({ lamps: () => packLamps(lights.all()), warm, gl, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
+const party = new Party({ lamps: () => packLamps(lights.all()) | packDoors(model?.doors?.wanted) << 4, warm, gl, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
 // The game goes quiet as soon as another tab or program is in front, and comes back with it. Friends' voices stay on, so a call goes on.
 function leave() {
@@ -427,6 +431,7 @@ const ACTIONS = {
   car: () => { const all = ranked(), next = all[(all.findIndex(q => q.c.id === (coming ?? car.spec.id)) + 1) % all.length].c; tip(next.name); setCar(next.id); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
   wipers: () => { const i = WIPERS.findIndex(w => w[0] === set.wipers); set.wipers = wipers.mode = WIPERS[(i + 1) % WIPERS.length][0]; save(); drawSettings(); tip('Wipers: ' + WIPERS.find(w => w[0] === set.wipers)[1].toLowerCase()); },
   window: () => { pane.press(); tip(pane.moving ? pane.way > 0 ? 'Window opening' : 'Window closing' : 'Window stopped'); },
+  door: () => swing(mySide()), doorPass: () => swing(mySide() === 'L' ? 'R' : 'L'),
   dome: () => flick('dome'), mapLight: () => flick(car.spec.eye[0] < 0 || !lights.has('mapR') ? 'mapL' : 'mapR'), leds: () => flick('ambient'), ledColor: () => flick('led'), ledBright: () => flick('ledBright'), stars: () => flick('stars'), hazard: () => flick('hazard'),
   lookUp: () => { if (rig.name !== 'cockpit' || !knobs?.overhead()) { tip(rig.name === 'cockpit' ? 'No lamps in this roof' : 'Switch to the driver’s seat to see the lights'); return; } if (above && rig.glance) rig.glance = false; else rig.glance = above = true; },
   glance: () => { if (rig.name === 'cockpit') { rig.glance = !rig.glance || above; above = false; } else tip('Switch to the driver’s seat to see the dash'); },
@@ -449,7 +454,7 @@ const ray = new T.Color(), sunray = () => { const low = 1 - Math.min(1, Math.max
 // In the air or on its side a car no longer stands on the ground below it, so its box goes by the car itself.
 function aloft(box, at, quat, s, back = 0) { const u = new T.Vector3(0, 1, 0).applyQuaternion(quat), f = new T.Vector3(0, 0, -1).applyQuaternion(quat), h = s.cgHeight + .1, y = at.y - u.y * h, off = y - box.y; if (off < .12 && u.dot(box.up) > .995) return box; return Object.assign(box, { x: at.x - u.x * h - f.x * back, y: y - f.y * back, z: at.z - u.z * h - f.z * back, up: u, fwd: f, height: s.height + .5 }); }
 function moving(friends, k) {
-  const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion), back = model.mid ?? 0, up = (x, z) => world.normal(x, z, new T.Vector3()), list = [{ x: p.x - f.x * back, y: world.sample(p.x, p.z).h, z: p.z - f.z * back, yaw: Math.atan2(-f.x, -f.z), length: car.spec.length, width: car.spec.width + .2, height: car.spec.height + .9, up: up(p.x, p.z) }]; aloft(list[0], p, model.group.quaternion, car.spec, back);
+  const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion), back = model.mid ?? 0, up = (x, z) => world.normal(x, z, new T.Vector3()), list = [{ x: p.x - f.x * back, y: world.sample(p.x, p.z).h, z: p.z - f.z * back, yaw: Math.atan2(-f.x, -f.z), length: car.spec.length, width: car.spec.width + .2 + (model.doors?.ajar ?? 0) * 2, height: car.spec.height + .9, up: up(p.x, p.z) }]; aloft(list[0], p, model.group.quaternion, car.spec, back);
   for (const o of friends) { const c = o.car, g = o.model.group.position; if (!c.spec) continue; f.set(0, 0, -1).applyQuaternion(o.model.group.quaternion); list.push(aloft({ x: g.x, y: g.y - c.spec.cgHeight, z: g.z, yaw: Math.atan2(-f.x, -f.z), length: c.spec.length, width: c.spec.width + .2, height: c.spec.height + .9, up: up(g.x, g.z) }, g, o.model.group.quaternion, c.spec)); }
   const near = []; for (const c of traffic.list) { const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < 14400) near.push([d, c]); } near.sort((a, b) => a[0] - b[0]);
   for (const [, c] of near.slice(0, 12 - list.length)) { const x = c.px + (c.x - c.px) * k, z = c.pz + (c.z - c.pz) * k; list.push({ x, y: world.sample(x, z).h, z, yaw: c.yaw, length: c.length, width: c.width + .2, height: (c.height ?? 1.9) + .3, up: up(x, z) }); } return list;
@@ -472,6 +477,7 @@ function advance(now) {
   if (playing && state.gate && state.gate !== wheel.gateWas && !car.manual) ACTIONS.gearbox(); wheel.gateWas = state.gate; car.rimTurn = playing && input.hands === 'wheel' ? Math.max(-set.wheelLock, Math.min(set.wheelLock, wheel.angle * 2)) * Math.PI / 360 : undefined;
   const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
   pane.update(dt, playing && (input.pane || knobs?.held?.do === 'window')); car.window = car.spec.netted ? .6 : pane.at; sound.winding = pane.moving;
+  { const d = model.doors, w = d?.wanted; car.ajar = d?.ajar ?? 0; const shown = garage.ajar ? model : null; if (shown !== ajarFor) { ajarFor = shown; d?.set({ L: garage.ajar, R: garage.ajar }); party.changed(); } if (d && rolling && (w.L || w.R) && Math.abs(car.speed) > AWAY) { d.set({ L: false, R: false }); party.changed(); } } // whoever drives off shuts the doors; in the Garage its button works both
   if (rolling) {
     pump(now, drive); traffic.tidy(); if (car.pos.y < 0 && world.sea?.(car.pos.x, car.pos.z)) { car.reset(); rig.fresh = true; tip('Out of the water'); } party.send(now, drive);
     const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v; if (document.hidden) drawn = true;
@@ -485,7 +491,7 @@ function desk(now, dt) {
   const hint = page.shown ? page.keysLine(!!input.padName, !fingers.matches) : input.padName ? menu.clear ? 'Right stick  Turn     Left stick  Move     LB RB  Down, up     Triggers  Zoom     R3  Center     Y  Show menu' : 'LB RB  Change page     A  Select     B  Back     Right stick and triggers  Camera     Y  Hide menu' : menu.clear ? 'Drag  Turn     W A S D  Move     Q E  Down, up     Wheel  Zoom     R  Center     H  Show menu' : 'Esc  Drive     Drag and wheel  Camera     H  Hide menu'; if ($('pad').textContent !== hint) $('pad').textContent = hint;
   const [h12, min, half] = timeParts(weather.hour), clock = `${party.active ? 'Room ' + party.code + '   ' : ''}${h12}:${String(min).padStart(2, '0')} ${half}`; if ($('now').textContent !== clock) { $('now').textContent = clock; $('with').textContent = party.active ? `In room ${party.code}` : 'Make a room or join one'; }
 }
-let met = false; const fingers = matchMedia('(hover: none) and (pointer: coarse)');
+let ajarFor = null, met = false; const fingers = matchMedia('(hover: none) and (pointer: coarse)');
 // How fast it runs, for the frame rate shown in the corner and for the automatic resolution.
 function timing(now, ms) {
   const card = clock.read(), began = performance.now(); if (pace.tick(ms, card)) shrink(); $('stats').hidden = set.stats !== 'on'; if (set.stats !== 'on') return began; counted++; spent += ms; if (card !== null) work = work ? work * .95 + card * .05 : card;
@@ -502,12 +508,13 @@ function paint(now) {
   // Draw between physics steps so motion is smooth at any refresh rate. With a steering wheel the car may already be a little ahead of this picture: then it is drawn that much further back.
   const k = rolling ? (bank - (last - now) / 1000) / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
-  if (trial) { const t = trial; trial = null; wearOutfit(model, t, gl); } if (!rolling) for (const w of car.wheels) if (w.front) { const to = garage.turned ? show.side * .4 : 0; w.steer += (to - w.steer) * (show.calm.matches ? 1 : 1 - Math.exp(-dt * 7)); w.prevSteer = w.steer; } const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; car.braked = rolling ? car.gear < 0 ? state.throttle : state.brake : 0; model.update(car, braking, k, dt); if (model.paddles?.clicked) { model.paddles.clicked = false; sound.click(); } const seated_ = playing ? rig.name === 'cockpit' : show.inside; cabinLights(now, dt, seated_); model.setInside(seated_, seated_ && playing ? seatOf(car.spec, set, seat) : null, playing && set.rimless === 'on', set.driver !== 'off' && !(seated_ && !playing)); // nobody sits in the way while the cabin is looked at in the Garage
+  if (trial) { const t = trial; trial = null; wearOutfit(model, t, gl); } if (!rolling) for (const w of car.wheels) if (w.front) { const to = garage.turned ? show.side * .4 : 0; w.steer += (to - w.steer) * (show.calm.matches ? 1 : 1 - Math.exp(-dt * 7)); w.prevSteer = w.steer; } const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; car.braked = rolling ? car.gear < 0 ? state.throttle : state.brake : 0; model.update(car, braking, k, dt); if (model.doors) for (const h of model.doors.heard.splice(0)) sound.door(h); if (model.paddles?.clicked) { model.paddles.clicked = false; sound.click(); } const seated_ = playing ? rig.name === 'cockpit' : show.inside; cabinLights(now, dt, seated_); model.setInside(seated_, seated_ && playing ? seatOf(car.spec, set, seat) : null, playing && set.rimless === 'on', set.driver !== 'off' && !(seated_ && !playing)); // nobody sits in the way while the cabin is looked at in the Garage
   model.outfit?.watch(camera.position, seated_); if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
 
   others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car, camera.position); if (playing) show.mix = 0; else show.shine(G, model.group, stage.dark, stage.covered); // the Garage's lamps stay in the Garage
   const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);
 
+  for (const f of friends) if (f.model.doors?.heard.length) { const away = f.model.group.position.distanceTo(camera.position); for (const h of f.model.doors.heard.splice(0)) sound.door(h, 1 / (1 + (away / 5) ** 2)); }
   underglow([model, ...friends.map(f => f.model)], camera.position, stage.dark, stage.covered);
 
   { const cars = [model, ...friends.map(f => f.model)]; aglow(stage.glows, cars, camera.position, Math.max(stage.dark, stage.covered)); const warn = cars.filter((m, i) => m.shell && m.group.visible && (i ? friends[i - 1].lamps?.hazard : lights.get('hazard'))).map(m => ({ id: m.spec.id, shell: m.shell })); if (warn.length) hazards(stage.glows, warn, camera.position, stage.dark, now / 1000); }

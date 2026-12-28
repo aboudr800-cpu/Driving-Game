@@ -48,7 +48,7 @@ export class BodyKit {
   }
   level(near) {
     const side = near ? 'near' : 'far'; if (this[side]) return this[side]; const kit = kits[named(this.id, near)]; if (!kit) return null; const g = this[side] = new T.Group(); this.group.add(g);
-    for (const p of kit.parts) if (!p.set || p.set === 'wing') { const x = new T.Mesh(p.geo, this.mats[p.mat] ?? this.car.mats[p.mat.replace(/^car:/, '')]); x.castShadow = x.receiveShadow = p.mat !== 'contact'; x.name = 'kit ' + p.mat; g.add(x); } return g;
+    for (const [i, p] of kit.parts.entries()) if (!p.set || p.set === 'wing') { const x = new T.Mesh(p.geo, this.mats[p.mat] ?? this.car.mats[p.mat.replace(/^car:/, '')]); x.castShadow = x.receiveShadow = p.mat !== 'contact'; x.name = 'kit ' + p.mat; x.userData.kit = [named(this.id, near), i]; g.add(x); } return g;
   }
   // The version for close by, or the light one. Whichever is here is shown until the right one is.
   detail(near) { this.want = near; const g = this.level(near) ?? this.level(!near); for (const x of this.group.children) x.visible = x === g; return g === this[near ? 'near' : 'far']; }

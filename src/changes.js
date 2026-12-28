@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-doors', items: [
+    ['Open the doors', 'Eight cars have real doors now, driver and passenger side, with everything behind them. Press [ or ] while the car stands, click the handle from your seat, or put them on a button of your wheel or controller under Controls. They shut when you drive off.'],
+    ['Up, not out', 'The doors of the McLaren and the SVJ swing up, as they should.'],
+    ['Show off the cabin', 'Open both doors in the Garage while you pick your colors. After dark the light inside comes on with the door, and friends in your room see your doors open too.'],
+  ] },
   { id: '2026-12-28-cabin', items: [
     ['Lights and buttons that work', 'Every car now has working lights inside, with dome and map lights in most of them, and the buttons do what they say: lamps, hazard lights, window, volume. Drag with the mouse to look around, point at a button to see its name, and click.'],
     ['Ambient light in all nine cars', 'Lines of light along the doors and dash, softer than before and in a color that suits each car. Nine colors or your own, steady, breathing, flowing or moving with the bass. Pick them on the car’s screen or under Garage, Interior, Lights.'],

@@ -7,6 +7,7 @@ import { prepare, voiceOf } from './audio.js';
 import { openCrew, packCrew } from './driverLook.js';
 import { collide, Remote } from './players.js';
 import { openLamps } from './cabinState.js';
+import { openDoors } from './doorMotion.js';
 import { calm } from './cabinMotion.js';
 import { cleanOutfit, dressCar, isStock, openOutfit, packOutfit, partsOf, sameOutfit, standsOf, wearOutfit } from './outfit.js';
 import { hasModel, loadModel, RealCar } from './realCar.js';
@@ -41,7 +42,8 @@ export class Party {
     if (typeof m.mark === 'string' && m.mark !== this.game.updates?.own) this.game.updates?.hint();
     const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look, base.id), crew: openCrew(m.crew), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
     let f = this.crew.get(id); if (!f) { f = { id, car: new Remote(id), last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: 4.6, acc: 0 } }; this.crew.set(id, f); this.voice.add(id); } const name = cleanName(m.name) || 'Driver';
-    f.want = spec; f.empty = !!m.empty; f.lamps = openLamps(m.lamps); if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
+    f.want = spec; f.empty = !!m.empty; f.lamps = openLamps(m.lamps); f.doors = openDoors(Number.isInteger(m.lamps) ? m.lamps >> 4 & 3 : 0); // both in one number: a game that knows of no doors only looks at the lamps
+    if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
     this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; } this.draw();
   }
   gone(id, quietly) { const f = this.crew.get(id); if (!f) return; this.strip(f); f.label?.remove(); this.crew.delete(id); this.voice.remove(id); this._others = [...this.crew.values()].map(o => o.car); if (!quietly) { this.game.tip(`${f.name} left`); this.draw(); } }
@@ -73,7 +75,7 @@ export class Party {
     const { want } = f, now = f.car.spec, { model } = f; if (sameOutfit(now.outfit, want.outfit)) return; const { paint, look, crew } = now; for (const k in now) if (!(k in want)) delete now[k]; Object.assign(now, want, { paint, look, crew }); f.car.setSpec(now); model.stand?.(now); if (!model.shell) return;
     this.inTurn(async () => { if (f.model !== model || f.want !== want) return; await wearOutfit(model, want.outfit, this.game.gl); model.outfit?.detail(this.close(f)); });
   }
-  paint(f) { this.wear(f); const { paint, look } = f.want, now = JSON.stringify([look, f.want.crew]); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); f.car.spec.crew = f.want.crew; f.model.setCrew?.(f.want.crew); f.model.outfit?.look(); } f.model.shine?.(f.lamps ?? {}); }
+  paint(f) { this.wear(f); const { paint, look } = f.want, now = JSON.stringify([look, f.want.crew]); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); f.car.spec.crew = f.want.crew; f.model.setCrew?.(f.want.crew); f.model.outfit?.look(); } f.model.shine?.(f.lamps ?? {}); f.model.doors?.set(f.doors ?? {}); }
   strip(f) { if (!f.model) return; this.game.scene.remove(f.model.group); f.model.dispose(); f.model = null; }
 
   // The host's computer runs the traffic, the weather and the clock.

@@ -4,6 +4,7 @@ import { CARS, enginesOf, FACTORY, FINISHES as COATS, fit, lightThrough, LOOK, l
 import { hasLights } from './cabinLights.js';
 import { COLORS, FITTED, MODES } from './cabinState.js';
 import { materialsOf, SETS, setFor, wornSet, zonesOf } from './interiors/sets.js';
+import DOORS from './doors/list.json' with { type: 'json' };
 import { cleanCrew, CREW, LOOKS as SUITS, plainCrew, wornLook } from './driverLook.js';
 import { KITS } from './kits/list.js';
 import { cleanOutfit, PARTS_HERE, partsOf, RIDE, rideRange, RIM_LIMITS, STOCK_OUTFIT } from './outfit.js';
@@ -108,7 +109,7 @@ const light = c => (c >> 16) * .3 + (c >> 8 & 255) * .59 + (c & 255) * .11;
 export class GaragePage {
   // `on`: what the page needs from the game. { set, save(), menu, playing(), view (showcase.js), spec() the car as it drives, wheels() its four wheels, change(outfit, { live }), figures(outfit, exact) redraws the card for an outfit that is being tried, rebuild() puts parts on the car, paint(colour), dress() shows a new look, sunny() 1 or -1: the side the light falls on, tune { get(), put(values or nothing for the usual ones), plain() } the page of the car's own settings, which main.js draws }
   constructor(on) {
-    this.on = on; this.root = $('workshop'); this.shelf = null; this.end = 'both'; this.part = 'face'; this.zone = 'main'; this.sheet = { rims: 'designs', stance: null, interior: 'sets' }; this.keepRims = false; this.apart = null; this.undo = null; this.left = {}; this.timer = 0; this.loose = false; this.turned = false; this.bare = false; this.o = STOCK_OUTFIT; this.id = '';
+    this.on = on; this.root = $('workshop'); this.shelf = null; this.end = 'both'; this.part = 'face'; this.zone = 'main'; this.sheet = { rims: 'designs', stance: null, interior: 'sets' }; this.keepRims = false; this.apart = null; this.undo = null; this.left = {}; this.timer = 0; this.loose = false; this.turned = false; this.ajar = false; this.bare = false; this.o = STOCK_OUTFIT; this.id = '';
     $('bay').innerHTML = SECTIONS.map(([k, n]) => `<button data-sub="${k}">${icon(ICONS[k])}<span><b>${n}</b><small></small></span></button>`).join('');
     const r = this.root; r.addEventListener('click', e => this.click(e)); r.addEventListener('input', e => this.input(e)); r.addEventListener('change', e => this.changed(e));
     // Both ends keep the distance they had when the slider was picked up.
@@ -189,7 +190,7 @@ export class GaragePage {
   async click(e) {
     const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return; const d = b.dataset, { id, o, rims: r } = this;
     if (d.open) this.sheet[d.sub] = d.open; else if ('back' in d) this.reset(); else if ('again' in d) { this.fetching = null; this.draw(); }
-    else if (d.view) this.go(d.view, true); else if ('turn' in d) { this.turned = !this.turned; this.chips(); } else if ('bare' in d) this.factory(!this.bare);
+    else if (d.view) this.go(d.view, true); else if ('turn' in d) { this.turned = !this.turned; this.chips(); } else if ('doors' in d) { this.ajar = !this.ajar; this.chips(); } else if ('bare' in d) this.factory(!this.bare);
     else if (d.sheet) { this.sheet[this.section] = d.sheet; this.draw(true); this.attend(); $('garage').querySelector(`[data-sheet="${d.sheet}"]`)?.focus({ preventScroll: true }); } else if (d.jump) $('garage').querySelector('#' + CSS.escape('g-' + d.jump)).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     else if (d.end) { this.end = d.end; this.press('end', v => v === d.end); if (this.section === 'tires') this.draw(); else this.fits(); this.attend(true); }
     else if (d.style !== undefined) {
@@ -244,6 +245,7 @@ export class GaragePage {
     if (near) this.on.view.side = 1; else if (!moved) this.on.view.side = this.on.sunny(); this.go(this.where()); }
   chips() {
     const v = this.on.view, list = this.section === 'interior' ? INSIDE : this.section === 'driver' ? CLOSE : OUTSIDE, all = views(this.on.spec()), key = list.join() + all.seats.name, box = $('sights'); if (box.dataset.list !== key) { box.dataset.list = key; box.innerHTML = list.map(k => `<button data-view="${k}">${k === 'three' && list === INSIDE ? 'Outside' : all[k].name}</button>`).join(''); } for (const b of box.children) b.setAttribute('aria-pressed', b.dataset.view === v.name);
+    const o = this.root.querySelector('[data-doors]'); if (o) { o.hidden = !(this.on.spec().id in DOORS); o.setAttribute('aria-pressed', this.ajar); o.textContent = this.ajar ? 'Shut doors' : 'Open doors'; }
     const t = this.root.querySelector('[data-turn]'), f = this.root.querySelector('[data-bare]'); t.hidden = this.section === 'interior' || this.section === 'driver'; t.setAttribute('aria-pressed', this.turned); f.setAttribute('aria-pressed', this.bare); f.hidden = !this.rims && !this.o.ride && !this.o.interior;
   }
   // The part of the window that nothing covers.
@@ -255,7 +257,7 @@ export class GaragePage {
   // Back, on a controller or a steering wheel: from the page to its section first, and only from there out of the Garage.
   up() { const e = document.activeElement; if (!this.root.contains(e) || $('bay').contains(e)) return false; $('bay').querySelector(`[data-sub="${this.section}"]`).focus({ focusVisible: true }); return true; }
   enter() { const strip = $('strip'); if ($('card').parentNode !== strip) strip.append($('card')); this.draw(true); this.sized(); this.attend(); }
-  leave() { if (this.near) { this.near = false; this.on.window(false); } if ($('card').parentNode === $('strip')) $('menu').insertBefore($('card'), $('menu').querySelector('footer')); if (this.bare) this.factory(false); this.turned = false; this.settle(); }
+  leave() { if (this.near) { this.near = false; this.on.window(false); } if ($('card').parentNode === $('strip')) $('menu').insertBefore($('card'), $('menu').querySelector('footer')); if (this.bare) this.factory(false); this.turned = this.ajar = false; this.settle(); }
   turn(sub) { if (!this.open) return; if (this.bare) this.factory(false); this.settle(); this.undo = null; this.end = 'both'; this.draw(true); this.sized(); this.attend(); }
 }
 

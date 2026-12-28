@@ -1,0 +1,26 @@
+{
+  "sides": ["L", "R"],
+  "move": { "hinge": [-0.885, 0.615, -0.777], "axis": [-0.0364, -1, 0], "open": 60 },
+  "strap": { "pin": [-0.845, 0.848, -0.808], "axis": [0, -1, 0], "hole": [-0.868, 0.848, -0.75] },
+  "handle": { "at": [-0.75, 1.115, -0.42], "n": [1, 0, 0], "wide": 0.06 },
+  "pieces": [
+    { "door": true, "why": "everything between the front hinges and the pillar; the rear doors stay shut", "in": [[null, 0.36, -0.86], [-0.648, 1.645, 0.355]] },
+    { "door": false, "why": "seat switches, hood release, side of the dash", "mat": "InteriorA_Material", "tris": [0, 300], "in": [[-0.70, null, null], [null, 1.2, null]] },
+    { "door": false, "why": "belt and its anchors on the pillar", "mat": "InteriorA_Material|Coloured_Material", "tris": [0, 300], "in": [[-0.70, 1.05, 0.2], [null, 1.4, null]] },
+    { "door": false, "why": "front hinges and check strap of the rear door", "in": [[null, 0.57, 0.225], [null, 1.12, null]] },
+    { "door": false, "why": "the striker the lock closes on: plate, loop and screws sit on the pillar", "mat": "InteriorA_Material", "in": [[-0.86, 0.80, 0.18], [-0.79, 0.89, 0.225]] },
+    { "door": false, "why": "flat panel on the pillar behind the door", "mat": "Paint_Material", "tris": [140, 155], "in": [[-0.86, 0.40, 0.02], [-0.84, 0.62, 0.34]] },
+    { "door": false, "why": "step plate on the sill with its lettering", "mat": "InteriorA_Material|BadgeA_Material", "in": [[-0.79, 0.46, -0.61], [-0.71, 0.485, -0.10]] },
+    { "door": false, "why": "arms of the hinges on the front pillar and their bolts", "mat": "Paint_Material", "tris": [130, 150], "in": [[null, null, null], [null, null, -0.75]] },
+    { "door": false, "why": "their bolts", "mat": "Paint_Material", "in": [[null, null, null], [null, null, -0.80]] },
+    { "door": false, "why": "plate of the check strap on the front pillar", "mat": "InteriorA_Material", "in": [[null, 0.80, -0.84], [-0.82, 0.90, -0.78]] },
+    { "door": "strap", "why": "the check strap: it turns on its pin at the pillar and runs through the door's front face", "mat": "InteriorA_Material", "in": [[-0.91, 0.82, -0.82], [-0.83, 0.88, -0.72]] },
+    { "door": true, "why": "door panel again", "tris": [300, 4000], "in": [[null, 0.36, -0.86], [-0.648, 1.645, 0.355]] }
+  ],
+  "made": [
+    { "why": "the lock behind its slot, where one would look into the empty door: a dark pocket the pillar's hook reaches into", "kind": "cap", "to": "door", "mat": "Grille4A_Material", "out": [0.47, 0, 0.88], "rim": 0.0006, "deep": [-0.028, 0, -0.041], "shade": 0.4,
+      "loop": [[-0.797, 0.8358, 0.2066], [-0.7957, 0.8361, 0.2039], [-0.8, 0.8377, 0.1892], [-0.8009, 0.8407, 0.1857], [-0.8006, 0.8568, 0.1881], [-0.7994, 0.8581, 0.1924], [-0.7956, 0.8558, 0.2052], [-0.7973, 0.8554, 0.209], [-0.823, 0.8516, 0.2096], [-0.8386, 0.8517, 0.2103], [-0.8428, 0.8479, 0.2108], [-0.8424, 0.8404, 0.2099], [-0.8385, 0.8382, 0.2093], [-0.8238, 0.838, 0.2085]] },
+    { "why": "the claw of the lock", "kind": "plate", "to": "door", "mat": "Grille7A_Material", "out": [0.47, 0, 0.88], "thick": 0.003, "soft": 0.0005, "shade": 0.4,
+      "loop": [[-0.8273, 0.852, 0.1694], [-0.8502, 0.852, 0.1817], [-0.8519, 0.8462, 0.1826], [-0.8502, 0.8404, 0.1817], [-0.8273, 0.8404, 0.1694], [-0.8273, 0.844, 0.1694], [-0.8414, 0.844, 0.177], [-0.8431, 0.8462, 0.1779], [-0.8414, 0.8484, 0.177], [-0.8273, 0.8484, 0.1694]] }
+  ]
+}

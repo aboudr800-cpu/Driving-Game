@@ -40,7 +40,7 @@ function zoned(geo, { mark, tone, more: also }, lift) {
   // The seat was shaded under a sheet of lettering that is gone now.
   for (const [x, y, z, r, light] of lift) for (let i = 0; i < all; i++) { if ((cabin[i * 4] !== 1) || nor[i * 4 + 3] >= light) continue; const d = Math.hypot(pos[i * 3] - x, pos[i * 3 + 1] - y, pos[i * 3 + 2] - z) / r; if (d < 1.6) nor[i * 4 + 3] += (light - nor[i * 4 + 3]) * Math.min(1, (1.6 - d) / .5); }
   g.setAttribute('position', new T.BufferAttribute(pos, 3)); const both = new T.InterleavedBuffer(nor, 4); g.setAttribute('normal', new T.InterleavedBufferAttribute(both, 3, 0, true)); g.setAttribute('shade', new T.InterleavedBufferAttribute(both, 1, 3, true)); if (uv) g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setAttribute('cabin', new T.BufferAttribute(cabin, 4));
-  g.setIndex(new T.BufferAttribute(all > 65535 ? J : new Uint16Array(J), 1)); g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere; worn.set(geo, g); return g;
+  g.setIndex(new T.BufferAttribute(all > 65535 ? J : new Uint16Array(J), 1)); g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere; g.userData.again = Uint32Array.from(more, m => m[0]); worn.set(geo, g); return g; // `again`: which corner each of the doubled ones is a copy of (doors.js)
 }
 
 const HEAD = `

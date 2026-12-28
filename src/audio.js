@@ -135,10 +135,10 @@ export class Sound {
 
   update(car, inside, volume, covered = 0) {
     this.within = inside; if (!this.ctx) return;
-    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, open = car.window ?? 0;
+    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, open = Math.max(car.window ?? 0, Math.min(1, (car.ajar ?? 0) * 1.6));
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 * 5.4 ** open : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
     set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
-    set(this.buffet.g.gain, inside ? open * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
+    set(this.buffet.g.gain, inside ? (car.window ?? 0) * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
     this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, this.engine.blow[k], .03); });
     this.turbo?.update(car, spec.sound.turbo * (inside ? .85 + .15 * open : 1));
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
@@ -236,6 +236,17 @@ export class Sound {
   key(kind) {
     if (!this.ctx || !this.within) return; const c = this.ctx, [pitch, sharp, loud, long] = { key: [3200, 1.8, .11, .012], up: [2100, 1.8, .06, .012], toggle: [1500, 1.6, .17, .018], tick: [1900, 3, .05, .014], tock: [1350, 3, .05, .014] }[kind], t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = sharp; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + long * 2.2); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .06);
+  }
+
+  // A car's door: the handle and the lock letting go, the hinges as it starts to swing, the strap that catches it, and the thud of a heavy door with its lock snapping in. It comes from the car itself, so from the seat it is as muffled
+  // as the engine. `loud`: less for a friend's, by how far off it is.
+  door(kind, loud = 1) {
+    if (this.ctx?.state !== 'running' || loud < .02) return; const c = this.ctx, t0 = c.currentTime, burst = (wait, type, from, to, sharp, level, long) => { const t = t0 + wait, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + long); f.Q.value = sharp; g.gain.setValueAtTime(.0004, t); g.gain.exponentialRampToValueAtTime(level * loud, t + Math.min(.004, long / 4)); g.gain.exponentialRampToValueAtTime(.0004, t + long); s.connect(f).connect(g).connect(this.cabin); s.start(t, Math.random() * 2); s.stop(t + long + .02); };
+    const boom = (wait, from, to, level, long) => { const t = t0 + wait, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.setValueAtTime(.0004, t); g.gain.exponentialRampToValueAtTime(level * loud, t + .006); g.gain.exponentialRampToValueAtTime(.0004, t + long); o.connect(g).connect(this.cabin); o.start(t); o.stop(t + long + .02); };
+    if (kind === 'latch') { burst(0, 'bandpass', 2300, 1700, 2.4, .26, .022); burst(.045, 'bandpass', 1250, 820, 1.8, .42, .04); boom(.045, 150, 92, .2, .07); }
+    else if (kind === 'swing') burst(0, 'bandpass', 320, 210, 1.1, .05, .5);
+    else if (kind === 'stop') { boom(0, 118, 74, .16, .1); burst(0, 'lowpass', 520, 200, .8, .09, .07); }
+    else if (kind === 'thud') { boom(0, 96, 44, .95, .2); burst(0, 'lowpass', 900, 150, .7, .8, .13); burst(.012, 'bandpass', 1500, 900, 1.6, .22, .045); burst(.055, 'bandpass', 2100, 1500, 2.2, .13, .025); burst(.09, 'bandpass', 240, 160, 1.2, .12, .16); }
   }
 
   hit(force) {

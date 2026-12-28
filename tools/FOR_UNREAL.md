@@ -10,6 +10,7 @@ For whoever works on the move to Unreal (`tools/unreal/PORT.md` on its own branc
 | Kits for more cars | `tools/widebody/kitlab/README.md`: measures a car, makes a first draft with one command, checks it | `tools/widebody/kitlab/cars/<car>.json` |
 | Cabin colors | which triangles belong to which part: `src/interiors/<car>.bin` | `src/interiors/sets.js`: 16 sets, 11 materials with roughness and metalness |
 | Cabin lights and buttons | places of strips, stars, lamps and buttons: `src/cabinLights.json`, `src/cabinButtons.json` | `src/cabinState.js` (what is on), `src/cabinMotion.js` (how buttons move and lights breathe) |
+| Doors | which triangles go with which door, cuts and new shapes: `src/doors/<car>.bin`; hinge lines, handles, check straps: `src/doors/list.json` | `src/doorMotion.js`: how a door swings, stops and falls shut, and where any spot of it is meanwhile; how to get them out of the game's scene: `tools/doors/README.md` |
 | Touchscreen | drawn by `src/screenDraw.js` | `src/screenPages.js`: what stands where on every page, and what a press does |
 | Wheel forces | | `Feel`, `Rim` and `Guard` in `src/wheel.js` and `src/rimWorker.js`; `test/wheel.test.js` holds the numbers, with a simulated motor |
 

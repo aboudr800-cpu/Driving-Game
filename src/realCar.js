@@ -13,6 +13,7 @@ import { Paddles, swapMarks } from './paddles.js';
 import { clump, shadeOnly } from './thrift.js';
 import { CabinLights, LED_ADD, LED_CEILING, LED_HEAD, LED_VERTEX } from './cabinLights.js';
 import { fittings, symbols } from './cabinFittings.js';
+import { Doors, hasDoors } from './doors.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models; // here and unpacked, so a RealCar can be made of it
@@ -294,7 +295,7 @@ export class RealCar {
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
     this.spec = spec; this.crew = spec.crew ?? null; this.tones = Object.fromEntries(['suit', 'trim', 'gloves', 'mark', 'helmet', 'shell'].map(k => [k, { value: new T.Vector4() }])); this.paddles = new Paddles(this, spec.id); if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
-    this.setLook(spec.look ?? LOOK); this.setCrew(this.crew); rankAll(root, CAR);
+    this.setLook(spec.look ?? LOOK); this.setCrew(this.crew); rankAll(root, CAR); this.doors = hasDoors(spec.id) ? new Doors(this) : null; // nothing of them is there until one is opened
   }
   // One plain shape throws the shadow of a whole group of parts: a car has a hundred of them, with half a million triangles.
   shade(name) {
@@ -405,7 +406,7 @@ export class RealCar {
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
     const { carAt, carUp, carBack } = this.arch; carAt.value.copy(this.group.position); carUp.value.set(0, 1, 0).applyQuaternion(this.group.quaternion); carBack.value.set(0, 0, 1).applyQuaternion(this.group.quaternion);
-    this.leds.at(this.shell); this.leds.update(dt, car.speed ?? 0, this.beat ?? 0);
+    this.doors?.update(dt); this.leds.at(this.shell); this.leds.update(dt, car.speed ?? 0, this.beat ?? 0);
     this.pane.open.value = car.window ?? 0; this.light.position.copy(this.lamp).applyQuaternion(this.group.quaternion).add(this.group.position);
     { this.arch.lock.value.set(seen(car, car.wheels[0], k), this.wheels[0].userData.x); }
     this.wheels.forEach((g, i) => {
@@ -528,7 +529,7 @@ export class RealCar {
   stand(spec, drop = spec.drop) { this.spec = spec; const y = -spec.cgHeight - drop, up = y - this.shell.position.y; if (!up) return; this.shell.position.y = y; this.arch.archF.value.x += up; this.arch.archR.value.x += up; this.lamp.y += up; }
 
   dispose() { // geometry and pictures stay loaded for the next time this car is picked
-    this.gone = true; this.outfit?.dispose(); this.driver?.dispose(); this.leds.dispose();
+    this.gone = true; this.doors?.dispose(); this.outfit?.dispose(); this.driver?.dispose(); this.leds.dispose();
     for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
   }
 }

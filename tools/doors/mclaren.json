@@ -1,0 +1,44 @@
+{
+  "sides": ["L", "R"],
+  "why this hinge": "measured from two photographs of the real car with its doors open, one from the front and one from the side: the doors go up close to the car, with the roof parts leaning in over the windscreen",
+  "move": { "hinge": [-0.716, 0.757, -1.111], "axis": [-0.595, -0.383, -0.707], "open": 73, "slide": [0, 0.003, 0] },
+  "strap": { "pin": [-0.90, 0.734, -1.142], "axis": [-0.957, -0.277, -0.084], "hole": [-0.889, 0.591, -0.899] },
+  "frame": [[-1.10, 0.08, -1.30], [-0.05, 1.25, 0.42]],
+  "backs": { "at": [73, 30], "eyes": [[-3, 1.6, 1.6], [-3, 1.5, -2.6], [-2.4, 1.0, -0.2], [-1.4, 1.9, -0.2], [-1.5, 0.5, 0.6], [-1.6, 0.5, -0.8], [-0.4, 1.7, 0.6], [-3, 0.4, -0.2], [-0.3, 1.0, 0.0]] },
+  "clear": ["ext_black_44", "ext_black_46"],
+  "handle": { "at": [-0.70, 0.556, -0.52], "n": [1, 0, 0] },
+  "apart": [{ "why": "the inside of each door, roof part and all, is welded to the cabin at seven edges only", "tris": 24166, "edges": [[-0.905, 0.462, -0.9725], [-0.8895, 0.42, -0.9515], [-0.8735, 0.3795, -0.9365], [-0.8545, 0.3335, -0.926], [-0.835, 0.2825, -0.92], [-0.59, 0.9635, 0.218], [-0.5445, 1.0265, 0.233]] }],
+  "pieces": [
+    { "door": true, "why": "everything between front wheel, sill and roof on this side", "in": [[-0.98, 0.10, -1.17], [-0.65, 0.88, 0.285]] },
+    { "door": false, "why": "dash, its end and the vent there", "part": [6, 12, 26], "in": [[-0.73, 0.55, -1.0], [null, 0.80, -0.70]] },
+    { "door": false, "why": "back wall of the wheel arch", "part": 2, "in": [[null, null, null], [null, null, null]] },
+    { "door": false, "why": "the hinge's bracket on the tub with its arm and bolts", "part": 6, "in": [[-0.83, 0.60, -1.21], [-0.66, 0.77, -0.90]] },
+    { "door": true, "why": "plate and stay on the door's front face", "part": 6, "tris": [30, 70], "in": [[-0.95, 0.58, -1.03], [-0.74, 0.70, -0.90]], "hit": [[null, null, null], [-0.84, null, null]] },
+    { "door": false, "why": "the part of the lower joint on the sill", "part": 6, "in": [[-0.775, 0.15, -0.91], [-0.69, 0.21, -0.82]] },
+    { "door": "strap", "why": "the curved arm that carries the door: it turns on its pin inside the wing and runs into the door's front face", "part": 6, "tris": [100, 100], "in": [[-0.92, 0.56, -1.16], [-0.84, 0.76, -0.89]] },
+    { "door": true, "why": "outer panel", "part": 23, "tris": [2400, 2600], "hit": [[null, null, null], [0, null, null]] },
+    { "door": true, "why": "its inside: card, shut faces, window frame and roof lining", "part": 6, "tris": [4600, 5500], "in": [[null, null, null], [0, null, null]] },
+    { "door": true, "why": "stripes, edge lights and speaker of the card", "part": [12, 26], "in": [[-0.76, 0.42, -0.81], [-0.60, 0.81, 0.125]] },
+    { "door": false, "why": "dash, its end and the vent there, once more for the pieces that reach further in", "part": [6, 12, 26], "in": [[-0.73, 0.64, -1.0], [null, 0.80, -0.70]] },
+    { "door": true, "why": "black edge of the window glass", "part": 7, "in": [[-0.76, 0.77, -0.82], [-0.51, 1.1, 0.22]] },
+    { "door": true, "why": "window glass", "group": "window", "in": [[null, null, null], [0, null, null]] },
+    { "door": true, "why": "the passenger's window glass, which is no part of its own", "part": 29, "tris": [165, 165], "in": [[-0.76, 0.77, -0.82], [-0.51, 1.1, 0.22]] },
+    { "door": true, "why": "mirror", "part": [23, 24], "in": [[null, 0.70, -0.93], [-0.88, 0.96, -0.63]] },
+    { "door": true, "why": "mirror glass", "group": "mirror[02]", "in": [[null, null, null], [0, null, null]] },
+    { "door": true, "why": "trim round the window and the seam strip in the roof", "part": 5, "in": [[null, null, null], [0, null, null]] },
+    { "door": true, "why": "edge of the roof with the windscreen pillar's cover", "part": 24, "in": [[-0.78, 0.76, -1.08], [-0.41, 1.16, 0.265]] },
+    { "door": true, "why": "the kit's own door skin, mirror and covers", "kit": ".*", "in": [[-1.10, 0.10, -1.17], [-0.41, 1.16, 0.2815]] },
+    { "door": false, "why": "wing and wheel arch of the kit", "kit": ".*", "mat": "paint|dark|bolt|washer", "in": [[null, null, null], [null, null, -1.04]] },
+    { "door": true, "why": "half of the roof: the real door takes it along", "part": [7, 24, 29], "in": [[-0.55, 1.08, -0.46], [-0.075, 1.2, 0.27]] },
+    { "door": true, "why": "small lamps in its lining, and the seal of the vent", "part": [32, 37], "in": [[-0.55, 1.05, -0.45], [-0.0885, 1.2, 0.27]] },
+    { "door": true, "why": "lamps and clips in its lining", "part": 6, "in": [[-0.55, 1.05, -0.45], [-0.075, 1.2, 0.27]] }
+  ],
+  "cuts": [
+    { "why": "side skirts of the kits, which run on past the door's rear edge", "kit": ".*", "mat": "carbon", "in": [[null, 0.09, -1.05], [-0.70, 0.56, 1.0]], "planes": [[0, -0.53, 1, -0.069]] },
+    { "why": "rear end of the wide arches of the Afterburner: it lies on the door's front edge", "kit": "afterburner.*", "part": [1, 5], "mat": "paint|rubber", "in": [[null, 0.14, -1.80], [-0.86, 0.79, -0.80]], "planes": [[0, 0.5, -1, 1.456]] }
+  ],
+  "made": [
+    { "kind": "needs up.py instead of build.py:  python tools/doors/up.py mclaren", "to": "body", "mat": "-" },
+    { "why": "the rest of the curved arm, inside the door while it is shut", "kind": "bar", "to": "strap", "mat": "ext_black", "r": 0.0115, "shade": 0.4, "points": [[-0.8893, 0.594, -0.905], [-0.888, 0.580, -0.880], [-0.887, 0.556, -0.840]] }
+  ]
+}

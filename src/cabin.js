@@ -100,9 +100,10 @@ export class Cabin {
 
   // Where each mirror has to look from so that it shows the road behind to an eye at this place in the car.
   aim(eye) {
-    if (this.eye.distanceToSquared(eye) < 1e-8) return; this.eye.copy(eye);
+    const turn = this.model.doors?.turn ?? 0; if (this.eye.distanceToSquared(eye) < 1e-8 && turn === this.turned) return; this.eye.copy(eye); this.turned = turn;
     for (const m of this.mirrors) {
-      const out = _a.set(...AIM[m.i]).normalize(), n = _b.copy(eye).sub(m.c).normalize().add(out).normalize(), from = _c.copy(eye).addScaledVector(n, -2 * _b.dot(new T.Vector3().copy(eye).sub(m.c)));
+      m.door = m.i === 1 ? null : this.model.doors?.matrix(m.i ? 'R' : 'L') ?? null; const from_ = m.door ? _d.copy(eye).applyMatrix4(_near.copy(m.door).invert()) : eye; // on an open door the mirror stays set as it was, and the eye sees it from another side
+      const out = _a.set(...AIM[m.i]).normalize(), n = _b.copy(eye).sub(m.c).normalize().add(out).normalize(), from = _c.copy(from_).addScaledVector(n, -2 * _b.dot(new T.Vector3().copy(from_).sub(m.c)));
       m.cam.lookAt(from, m.c, Y).setPosition(from); const inv = new T.Matrix4().copy(m.cam).invert(), p = new T.Vector3(); let x = 0, y = 0, far = 0; for (let i = 0; i < m.pts.count; i++) { p.fromBufferAttribute(m.pts, i).applyMatrix4(inv); x = Math.max(x, Math.abs(p.x / p.z)); y = Math.max(y, Math.abs(p.y / p.z)); far = Math.max(far, -p.z); }
       m.near = far + (m.i === 1 ? this.past : .03); m.see.makePerspective(-x, x, y, -y, 1, 10).multiply(inv); const k = WIDE[m.i] * m.near; m.proj.makePerspective(-x * k, x * k, y * k, -y * k, m.near, 1400); m.fov = 2 * Math.atan(y * WIDE[m.i]) * 180 / Math.PI;
     }
@@ -111,11 +112,11 @@ export class Cabin {
   // Draws one mirror a frame, or all that are in sight when `all` is set.
   reflect(scene, camera, eye, glows, all) {
     if (!this.shown || !this.parts) return; this.aim(eye); const shell = this.model.shell; shell.updateWorldMatrix(true, false); _view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _field.setFromProjectionMatrix(_view);
-    const seen = this.mirrors.filter(m => _field.intersectsSphere(_ball.set(_a.copy(m.c).applyMatrix4(shell.matrixWorld), .16))); if (!seen.length) return; const now = performance.now(), gap = all ? 11 : 4; if (now - (this.drawn ?? 0) < gap && seen.every(m => m.fresh)) return; this.drawn = now; // no mirror needs more than about 80 pictures a second
+    const seen = this.mirrors.filter(m => _field.intersectsSphere(_ball.set(m.door ? _a.copy(m.c).applyMatrix4(m.door).applyMatrix4(shell.matrixWorld) : _a.copy(m.c).applyMatrix4(shell.matrixWorld), .16))); if (!seen.length) return; const now = performance.now(), gap = all ? 11 : 4; if (now - (this.drawn ?? 0) < gap && seen.every(m => m.fresh)) return; this.drawn = now; // no mirror needs more than about 80 pictures a second
     const todo = all ? seen : [seen.find(m => !m.fresh) ?? seen[this.turn++ % seen.length]], r = this.renderer, auto = r.shadowMap.autoUpdate, size = glows.scale.value, cam = this.camera;
     r.shadowMap.autoUpdate = false; for (const m of this.mirrors) m.mesh.visible = false; for (const k of this.skins) k.visible = false;
     for (const m of todo) {
-      cam.matrix.multiplyMatrices(shell.matrixWorld, m.cam); cam.matrixWorldNeedsUpdate = true; cam.updateMatrixWorld(true); cam.projectionMatrix.copy(m.proj); cam.projectionMatrixInverse.copy(m.proj).invert(); cam.near = m.near; cam.far = 1400; cam.fov = m.fov;
+      cam.matrix.multiplyMatrices(shell.matrixWorld, m.door ? _near.multiplyMatrices(m.door, m.cam) : m.cam); cam.matrixWorldNeedsUpdate = true; cam.updateMatrixWorld(true); cam.projectionMatrix.copy(m.proj); cam.projectionMatrixInverse.copy(m.proj).invert(); cam.near = m.near; cam.far = 1400; cam.fov = m.fov;
       glows.scale.value = m.rt.height / 2 / Math.tan(m.fov * Math.PI / 360); r.setRenderTarget(m.rt); r.render(scene, cam); m.fresh = true;
     }
     glows.scale.value = size; r.setRenderTarget(null); r.shadowMap.autoUpdate = auto; for (const m of this.mirrors) m.mesh.visible = true; for (const k of this.skins) k.visible = this.dripping;
@@ -129,4 +130,4 @@ export class Cabin {
 
   dispose() { this.skin?.dispose(); this.sideSkin?.dispose(); for (const m of this.mirrors ?? []) { m.rt.dispose(); m.m.dispose(); } this.mirrors = []; this.skins = []; this.parts = null; this.skin = null; }
 }
-const _view = new T.Matrix4(), _field = new T.Frustum(), _ball = new T.Sphere();
+const _d = new T.Vector3(), _near = new T.Matrix4(), _view = new T.Matrix4(), _field = new T.Frustum(), _ball = new T.Sphere();
