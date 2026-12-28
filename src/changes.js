@@ -15,7 +15,7 @@ export const changes = [
     ['Tires that change the drive', 'Street, semi-slick, slick, drift and drag, front and rear apart if you like. Pick the color of the letters on them too.'],
     ['Stance', 'Size, width, concave, spacing, camber, tire stretch and ride height, each as far as it really fits your car, and the reason when it does not. Or take a ready setup: Street, Track, Drift, Drag or Show stance.'],
     ['Interiors', '16 ready sets, or pick color and material part by part: leather, suede, cloth, carbon fiber, wood and more.'],
-    ['Apex widebody for the M4', 'Riveted carbon arches, a deep splitter and a tall wing, with room for much wider wheels. It is under Upgrades.'],
+    ['Widebody kits', 'Apex for the M4, and two for the McLaren: Updraft, long and low without a bolt, and Afterburner, a race kit with a tall wing. All make room for much wider wheels. They are under Upgrades.'],
     ['See what it does', 'Launch, braking, cornering, steering and slide control are shown next to the stock car, and follow every change. Friends see your car the way you built it.'],
   ] },
   { id: '2026-12-28-setup', items: [

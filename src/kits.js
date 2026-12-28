@@ -6,8 +6,9 @@ import { once } from './stock.js';
 import { mats as afterburner } from './kits/afterburner.js';
 import { mats as apex } from './kits/apex.js';
 import { kitOf } from './kits/list.js';
+import { mats as updraft } from './kits/updraft.js';
 
-const FILES = import.meta.glob('./kits/*.bin', { query: '?inline', import: 'default', eager: true }), MATS = { afterburner, apex }, kits = {}, SLICE = 4;
+const FILES = import.meta.glob('./kits/*.bin', { query: '?inline', import: 'default', eager: true }), MATS = { afterburner, apex, updraft }, kits = {}, SLICE = 4;
 const rest = () => new Promise(r => setTimeout(r));
 
 // Its meshes, and which triangles of the car's own make way for them. Opened a little at a time, as it can happen while driving.

@@ -7,6 +7,8 @@
 export const KITS = [
   { id: 'apex', car: 'm4', name: 'Apex widebody', note: 'Riveted carbon arches, a deep splitter and a tall wing. Makes room for much wider wheels', instead: ['wide', 'wing', 'skirts', 'splitter'],
     flare: [.043, .050], arch: [[.035, .3655], [.035, .3655]], spacers: [.034, .040], nose: .086, mass: 18, width: .10, grip: 1.05, dragArea: .115, downforce: .38, rearDownforce: 1.3 },
+  { id: 'updraft', car: 'mclaren', name: 'Updraft widebody', note: 'No bolts: arches that grow out of the body, a deep carbon nose and a low, full-width wing', instead: ['wide', 'wing', 'skirts', 'splitter'],
+    flare: [.050, .057], arch: [[.035, .351], [.035, .371]], room: .012, spacers: [.045, .050], nose: .096, mass: 16, width: .11, grip: 1.05, dragArea: .09, downforce: .34, rearDownforce: 1.15 },
   { id: 'afterburner', car: 'mclaren', name: 'Afterburner widebody', note: 'Bolted arches, a race splitter on struts, vented fenders and a tall wing', instead: ['wide', 'wing', 'skirts', 'splitter'],
     flare: [.048, .047], arch: [[.032, .353], [.032, .368]], room: .012, spacers: [.017, .0245], nose: .084, mass: 20, width: .095, grip: 1.05, dragArea: .11, downforce: .36, rearDownforce: 1.3 },
 ];
