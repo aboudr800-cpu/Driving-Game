@@ -2,13 +2,14 @@
 // an engine and gearbox, and GTA-style driving assists on top.
 // Car space: +X right, +Y up, -Z forward. Fixed time step.
 import { carHull } from './shapes.js';
+import { PLAIN, tyreCurve } from './tires.js';
 import { LANES, MEDIAN, noise, RAIL } from './world.js';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 export const STEP = 1 / 240;
 const G = 9.81, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const DONUT_GRIP = .08; // how much of their hold spinning rear tyres lose
-const PEAK_LONG = .11, PEAK_LAT = .15, SLIDE_GRIP = .84;
+const PEAK_LONG = .11, PEAK_LAT = .15;
 const SHARP = .125; // with a real steering wheel the tyres answer sooner, turn-in is quicker and moving weight costs grip. On a controller the cars keep the feel their drifts were tuned for.
 const ROLL = .45; // metres a tyre rolls before it pushes sideways with nearly all it has
 const TRAIL = .036, CASTER = .013, SCRUB = .012; // metres: how far behind the steering axis the side force acts (the tyre's own share shrinks as it slides), and how far beside it the tyre stands
@@ -17,8 +18,7 @@ const SLOW = 3; // m/s: below this, slip is damped so a parked car stays still
 
 export const DEFAULT_TUNE = { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1, realism: .5, snap: .4 };
 
-// Fraction of peak grip for a normalised slip (1 = peak). Falls off gently, so slides are catchable.
-export const tyreCurve = r => r < 1 ? 1.5 * r - .5 * r ** 3 : SLIDE_GRIP + (1 - SLIDE_GRIP) / (1 + (.45 * (r - 1)) ** 2);
+export { tyreCurve }; // how a tyre's hold grows and falls with its slip: see tires.js
 
 // The small bumps of a real road, in metres: far too low to see, but a wheel's rim passes them on. Longer than a metre, so that no step jumps over one at any speed.
 const bumps = (x, z) => (noise(x / 1.3, z / 1.3) - .5) * .003 + (noise(x / 2.9 + 31, z / 2.9) - .5) * .008 + (noise(x / 8.3, z / 8.3 + 17) - .5) * .016;
@@ -37,22 +37,33 @@ export class Vehicle {
   }
 
   setSpec(s) {
-    this.spec = s;
-    const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight, x = s.track / 2;
-    this.wheels = [[-x, front], [x, front], [-x, rear], [x, rear]].map(([wx, wz], i) => ({
-      x: wx, z: wz, front: i < 2, load: 0, omega: 0, spin: 0, steer: 0, comp: 0, prevComp: 0,
-      drop: 0, prevDrop: 0, prevSteer: 0, slip: 0, slide: 0, grounded: false, paved: true, contact: new Vector3(), normal: new Vector3(0, 1, 0),
-    }));
-    const m = s.mass / 12, { length: l, width: w, height: h } = s;
-    this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
-    this.lazy = this.inertia.y; this.keen = Math.min(this.lazy, s.mass * s.wheelbase ** 2 * s.frontWeight * (1 - s.frontWeight) * (s.swing ?? 1.2)); // about the upright axis: on a controller, and with a steering wheel
-    // Braking moves weight onto the front wheels, so they get the bigger share of the brakes: as much as lets them lock just before the rear ones do.
-    { const z = 1.05 * s.grip, f = s.frontWeight + z * s.cgHeight / s.wheelbase, r = (1 - f) * s.rearGrip; this.bias = clamp(f / (f + r) + .02, .55, .82); }
-    this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04);
+    this.build(s);
     this.taps = 0; this.tapWay = 1; this.chosen = 0; // clicks of the shift paddles, the last one's way, and how long an automatic still keeps the gear they chose
     this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
     this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
     this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.donutTo = 0; this.ring = 0; this.revs = .3; this.tc = 1; this.slideSound = 0; this.grounded = 4; this.column = 0; this.air = 1; this.abs = 0;
+  }
+  // Other wheels, another ride height or a body kit on the car as it stands or drives: it keeps its place, its speed and its gear, and its wheels go on turning. Only its weight hangs a little higher or lower than before.
+  refit(s) {
+    const was = this.wheels, up = s.cgHeight - this.spec.cgHeight; this.build(s); this.wheels = was.map((w, i) => { const { tire, radius, x, z } = this.wheels[i]; return Object.assign(w, { omega: w.omega * w.radius / radius, tire, radius, x, z, prevComp: null }); });
+    _f.set(0, up, 0).applyQuaternion(this.quat); this.pos.add(_f); this.prevPos.add(_f);
+  }
+  // What follows from the car's data alone.
+  build(s) {
+    this.spec = s;
+    const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight, [x, y] = (s.tracks ?? [s.track, s.track]).map(t => t / 2), [tf, tr] = s.tires ?? [PLAIN, PLAIN]; // what is on each axle, next to what the car came with: see tires.js
+    this.wheels = [[-x, front], [x, front], [-y, rear], [y, rear]].map(([wx, wz], i) => ({
+      tire: i < 2 ? tf : tr, radius: s.wheelRadius * (i < 2 ? tf : tr).size,
+      x: wx, z: wz, front: i < 2, load: 0, omega: 0, spin: 0, steer: 0, comp: 0, prevComp: 0,
+      drop: 0, prevDrop: 0, prevSteer: 0, slip: 0, slide: 0, grounded: false, paved: true, contact: new Vector3(), normal: new Vector3(0, 1, 0),
+    }));
+    this.driven = s.wheelRadius * (tr.size + (tf.size - tr.size) * s.frontDrive); this.loose = tr.grab + (tf.grab - tr.grab) * s.frontDrive; this.scrub = SCRUB + (s.scrub ?? 0);
+    const m = s.mass / 12, { length: l, width: w, height: h } = s;
+    this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
+    this.lazy = this.inertia.y; this.keen = Math.min(this.lazy, s.mass * s.wheelbase ** 2 * s.frontWeight * (1 - s.frontWeight) * (s.swing ?? 1.2)); // about the upright axis: on a controller, and with a steering wheel
+    // Braking moves weight onto the front wheels, so they get the bigger share of the brakes: as much as lets them lock just before the rear ones do.
+    { const z = 1.05 * s.grip * (tf.long + tr.long) / 2, f = s.frontWeight + z * s.cgHeight / s.wheelbase, r = (1 - f) * s.rearGrip * (tr.long / tf.long); this.bias = clamp(f / (f + r) + .02, .55, .82); }
+    this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04);
   }
 
   place({ x, z, yaw }) {
@@ -68,7 +79,7 @@ export class Vehicle {
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
   // The wheels start settled on the ground, so it neither drops nor hops.
   launch(p, v) {
-    this.place(p); this.vel.set(0, 0, -v).applyQuaternion(this.quat); this.pos.y -= .03; this.prevPos.copy(this.pos); for (const w of this.wheels) w.omega = v / this.spec.wheelRadius;
+    this.place(p); this.vel.set(0, 0, -v).applyQuaternion(this.quat); this.pos.y -= .03; this.prevPos.copy(this.pos); for (const w of this.wheels) w.omega = v / w.radius;
     if (v > 3 && !this.manual) while (this.gear < this.spec.gears.length && this.wheelRpm() > this.spec.redline * .55) this.gear++;
   }
 
@@ -166,7 +177,8 @@ export class Vehicle {
     const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
-    const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), limit = mix(s.steerLock, clamp(Math.atan(s.wheelbase * mu * G * 1.05 / Math.max(v * v, 1)) + peak * mix(1.15, 1.5, real), 0, s.steerLock), held ? held.help : 1);
+    const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), wet = clamp((1 - (this.world.slick ?? 1)) / .2, 0, 1.5), [ahead, behind] = [this.wheels[0].tire, this.wheels[2].tire].map(t => t.lat * t.outer * t.even * (1 - t.wet * wet)); // what each axle holds in a corner now, next to the car's own tyres: rain takes the most from those without grooves
+    const limit = mix(s.steerLock, clamp(Math.atan(s.wheelbase * (mu * ahead) * G * 1.05 / Math.max(v * v, 1)) + peak * this.wheels[0].tire.slip * mix(1.15, 1.5, real), 0, s.steerLock), held ? held.help : 1);
     // A real steering wheel is never argued with: what steers into the slide there is the pull of the front tyres on the rim.
     const counter = this.assists && (!held || donut) ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift * (1 - donut) * (held ? 0 : 1) + this.beta * 1.15 * donut : 0; // in a donut the front wheels follow the slide, so they do not drag the car to a stop
     // Letting go of the wheel in a slide must not throw the car straight: with the gas on, the lock it was held at bleeds away over a moment instead of
@@ -192,7 +204,7 @@ export class Vehicle {
       const g = this.world.sample(_p.x, _p.z, _s);
       this.world.normal(_p.x, _p.z, w.normal);
       const slope = Math.max(.2, this.up.dot(w.normal));
-      if (held && w.bumpy !== false) g.h += (w.bump = bumps(_p.x, _p.z) * (g.paved ? 1 : 2.2)); const height = (_p.y - g.h) * w.normal.y / slope;
+      if (held && w.bumpy !== false) g.h += (w.bump = bumps(_p.x, _p.z) * (g.paved ? 1 : 2.2) * w.tire.harsh); const height = (_p.y - g.h) * w.normal.y / slope;
       const sag = G / (2 * Math.PI * s.ride) ** 2 / tune.stiffness;
       w.paved = g.paved;
       w.comp = s.cgHeight + sag - height; // height is measured from the centre of mass
@@ -225,7 +237,7 @@ export class Vehicle {
     // The handbrake locks the driven wheels, so the clutch is dipped: the engine keeps nearly the revs it had and sags a little,
     // rather than dying to idle with the wheels. It eases back in as they spin up again.
     this.clutch = hand && v > 2 ? 1 : Math.max(0, this.clutch - dt * 3.5);
-    const rolling = this.clutch > 0 && this.gear > 0 ? Math.min(s.redline * .97, v / s.wheelRadius * ratio * 60 / (2 * Math.PI) * .88) * Math.min(1, this.clutch * 2) : 0;
+    const rolling = this.clutch > 0 && this.gear > 0 ? Math.min(s.redline * .97, v / this.driven * ratio * 60 / (2 * Math.PI) * .88) * Math.min(1, this.clutch * 2) : 0;
     // Standing on the handbrake the clutch is right in: the car stays put and the pedal revs the engine freely, up to its limiter. Letting go drops the clutch.
     const parked = hand && v < (this.neutral ? 2.5 : 1.2); const open = parked || foot > .55; this.neutral = open ? 1 : Math.max(0, (this.neutral ?? 0) - dt * 2.5); if (foot > .55) this.pushed = 1; else if (!this.neutral) this.pushed = 0;
     const free = Math.max(wheelRpm, rolling, Math.abs(this.gear) === 1 ? launch : s.idle);
@@ -237,11 +249,11 @@ export class Vehicle {
     let slipMax = 0;
     for (const w of this.wheels) if (!w.front || s.frontDrive) slipMax = Math.max(slipMax, w.slipLong ?? 0);
     if (this.assists) { // traction control, relaxed while drifting
-      const allowed = PEAK_LONG * (1.8 + 2.7 * drift * tune.drift);
-      this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * (2 + 3 * drift)), .12, 1);
+      const allowed = PEAK_LONG * this.loose * (1.8 + 2.7 * drift * tune.drift);
+      this.tc = clamp(1 - (slipMax - allowed) / (PEAK_LONG * this.loose * (2 + 3 * drift)), .12, 1);
       // Going sideways the tyres hardly roll, so any wheelspin looks endless and would shut the engine down in the middle of a slide.
       // There it goes by how much faster than the car itself the wheels turn: the pedal keeps them spinning, and the car keeps its power.
-      if (drift) { const keep = Math.max(allowed * v, 3 + 3 * gas); this.tc = mix(this.tc, clamp((v + keep + 2 - wheelRpm / ratio * Math.PI / 30 * s.wheelRadius) / 2, .12, 1), drift); }
+      if (drift) { const keep = Math.max(allowed * v, 3 + 3 * gas); this.tc = mix(this.tc, clamp((v + keep + 2 - wheelRpm / ratio * Math.PI / 30 * this.driven) / 2, .12, 1), drift); }
       // Spinning tyres take little torque to keep going, so a pedal alone would run to the limiter. Here it asks for a wheel speed.
       if (donut) this.tc = mix(this.tc, clamp((s.redline * (.3 + .6 * this.revs) - wheelRpm) / (s.redline * .09), 0, 1) / Math.max(gas, .3), donut);
       // Slow, with a real steering wheel well turned and the pedal right down, the driver is asking for the tail to come round: it gets the power, as in the sport setting of a real car.
@@ -266,7 +278,7 @@ export class Vehicle {
     this.blip = Math.max(0, this.blip - dt * 6); // short rev to match the lower gear
     this.chosen = this.manual || wheelRpm > s.redline * .985 || wheelRpm < s.idle * 1.1 && this.gear > 1 ? 0 : Math.max(0, this.chosen - dt);
     if (!this.manual && !this.chosen && this.gear > 0 && !this.shift && grounded > 1 && !(hand && v > 3) && !donut && !burn) {
-      const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
+      const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / this.driven * 60 / (2 * Math.PI);
       const slipping = drift > .5 || slipMax > .3, coasting = gas < .05;
       let g = this.gear;
       if (coasting) {
@@ -278,7 +290,7 @@ export class Vehicle {
       } else {
         const upAt = s.redline * (slipping ? .97 : .36 + .61 * want ** 1.3), downTo = s.redline * (.24 + .58 * want ** 1.3);
         // Spinning tyres are no speed: as long as the next gear would leave the engine nothing to pull with, this one is held, up against the limiter if need be.
-        const carries = g >= top || v / s.wheelRadius * 60 / (2 * Math.PI) * this.ratio(g + 1) > s.redline * .3 * Math.min(1, want * 1.4);
+        const carries = g >= top || v / this.driven * 60 / (2 * Math.PI) * this.ratio(g + 1) > s.redline * .3 * Math.min(1, want * 1.4);
         if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && carries && g < top && this.sinceShift > .4) {
           g++;
           // Cruising: skip gears too, as long as the engine is not left lugging.
@@ -291,19 +303,19 @@ export class Vehicle {
     }
 
     // Tyres.
-    const R = s.wheelRadius, brakeTotal = s.brake * s.mass * G * R * 1.15;
+    const brakeTotal = s.brake * s.mass * G * s.wheelRadius * 1.15;
     const toFront = s.frontDrive * (1 - .9 * drift) * (1 - burn); // all-wheel-drive cars send power rearwards in a drift
     const tail = Math.max(0, .45 - s.frontWeight) * 2.5; // with the engine in the back, little rests on the front wheels that hold a burnout
     this.slideSound = 0; let turning = 0, anti = 0; // newton metres about the front wheels' steering axes, pulling to the left when positive
     for (const w of this.wheels) w.omega0 = w.omega; // so both sides of an axle see the same moment
     for (let i = 0; i < 4; i++) {
-      const w = this.wheels[i], mate = this.wheels[i ^ 1];
+      const w = this.wheels[i], mate = this.wheels[i ^ 1], T = w.tire, R = w.radius, inward = -Math.sign(w.x), PL = PEAK_LONG * T.grab, PS = peak * T.slip;
       w.steer = w.front ? this.steer : 0;
       const share = (w.front ? toFront : 1 - toFront) / 2;
       let torque = drive * share + (share ? (mate.omega0 - w.omega0) * s.diffLock * .2 : 0);
-      let stop = brake * brakeTotal * (w.front ? this.bias : (1 - this.bias) * (1 - burn)) / 2;
+      let stop = brake * brakeTotal * (w.front ? this.bias : (1 - this.bias) * (1 - burn)) / 2 * Math.max(1, T.long); // stickier tyres come with pads to match
       if (pull && !w.front) stop += brakeTotal * .8 * pull; else if (parked) stop += brakeTotal * .3;
-      const inertia = s.wheelInertia + share * .06 * ratio * ratio;
+      const inertia = s.wheelInertia * T.inertia + share * .06 * ratio * ratio;
       let stiffness = 0, Fx = 0;
       if (w.grounded && w.load > 0) {
         _f.copy(this.fwd).multiplyScalar(Math.cos(w.steer)).addScaledVector(this.right, Math.sin(w.steer));
@@ -311,19 +323,21 @@ export class Vehicle {
         _r.crossVectors(_f, w.normal);
         _v.subVectors(w.contact, this.pos); _v.crossVectors(this.ang, _v).add(this.vel);
         const vl = _v.dot(_f), vs = _v.dot(_r), ref = Math.max(Math.abs(vl), SLOW);
-        const sl = (w.omega * R - vl) / ref, sy = w.sy = held ? (w.sy ?? 0) + (-vs / ref - (w.sy ?? 0)) * (1 - Math.exp(-dt * Math.max(Math.abs(vl), 13) / ROLL)) : -vs / ref;
-        const a = sl / PEAK_LONG, b = sy / peak, rho = Math.hypot(a, b);
-        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + (.25 + tail) * burn : held ? 1 + (s.rearGrip - 1) * (1 - .8 * clamp((Math.abs(b) - 1) / 1.2, 0, 1)) : s.rearGrip); // the held front wheels bite; and wide rear tyres are only better as long as they do not slide
+        const sl = (w.omega * R - vl) / ref, sy = w.sy = held ? (w.sy ?? 0) + (-vs / ref - (w.sy ?? 0)) * (1 - Math.exp(-dt * Math.max(Math.abs(vl), 13) / (ROLL * T.relax))) : T.lag ? (w.sy ?? 0) + (-vs / ref - (w.sy ?? 0)) * (1 - Math.exp(-dt * Math.max(Math.abs(vl), 13) / (ROLL * T.lag))) : -vs / ref;
+        // A leaning tyre rolls round like a cone and pushes the way it leans; on both sides that evens out, until one of them carries more. Leaning and wide tyres also climb the grooves of the road, which a steering wheel feels as tramlining.
+        const rolls = clamp(Math.abs(vl) / SLOW - .3, 0, 1), groove = held && T.tram ? T.tram * rolls * clamp((bumps(w.contact.x + _r.x * .12, w.contact.z + _r.z * .12) - bumps(w.contact.x - _r.x * .12, w.contact.z - _r.z * .12)) / .24, -.02, .02) : 0, own = T.thrust ? T.thrust * inward * rolls + groove : groove;
+        const a = sl / PL, b = (sy + own) / PS, rho = Math.hypot(a, b);
+        let grip = mu * (w.paved ? 1 : .62 * T.dirt) * (1 - T.wet * wet) * (w.front ? 1 + (.25 + tail) * burn : held ? 1 + (s.rearGrip - 1) * (1 - .8 * clamp((Math.abs(b) - 1) / 1.2, 0, 1)) : s.rearGrip); // the held front wheels bite; and wide rear tyres are only better as long as they do not slide
         if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (.58 + tail) * burn) * (1 - (hand ? .24 * pull : .1 * drift * aid) * Math.min(1.3, tune.drift));
         if (!w.front && s.bite && !hand) grip *= 1 + s.bite * (held ? clamp(sl / .04, .5, 1) * clamp(1.4 - Math.abs(b), 0, 1) : clamp(1.2 - Math.abs(input.steer) * 4, 0, 1) * (1 - brake)) * (1 - drift) * (1 - donut) * (1 - burn);
         // The more weight a tyre carries, the less each kilogram of it holds. So weight that moves from one side of the car to the other costs grip, and where it moves decides which end lets go.
-        const still = s.mass * G * (w.front ? s.frontWeight : 1 - s.frontWeight) / 2, full = w.load / still, sens = held ? clamp((1 - (s.loadSense ?? .1) * (full - 1)) * 1.03, .6, 1.25) : 1;
-        const F = grip * sens * w.load * tyreCurve(rho), n = rho > 1e-6 ? F / rho : 0;
+        const still = s.mass * G * (w.front ? s.frontWeight : 1 - s.frontWeight) / 2, full = w.load / still, sens = held ? clamp((1 - (s.loadSense ?? .1) * T.sense * (full - 1)) * 1.03, .6, 1.25) : T.even;
+        const F = grip * sens * w.load * tyreCurve(rho, T.slide, T.sharp), n = rho > 1e-6 ? F / rho : 0;
         // Up to its limit a tyre stretches further one way than the other; once it slides, it pushes straight against the slide.
         const past = held ? clamp((rho - 1) / 2, 0, 1) : 0, sm = Math.hypot(sl, sy); let ux = rho > 1e-6 ? a / rho : 0, uy = rho > 1e-6 ? b / rho : 0; if (past && sm) { ux = mix(ux, sl / sm, past); uy = mix(uy, sy / sm, past); const l = Math.hypot(ux, uy); ux /= l; uy /= l; }
-        Fx = F * ux * mix(1, 1.14, real * (1 - past)); const Fy = F * uy; w.side = Fy; w.skid = b;
-        if (w.front) turning += Fy * (TRAIL * (.3 + .7 * Math.min(1.8, full)) * Math.max(0, 1 - Math.sqrt(b * b + a * a * .5) / 1.15) + CASTER) + Math.sign(w.x) * Fx * SCRUB; // what the driver feels: the tyres twist the steering back towards the way they are going
-        stiffness = rho > 1e-6 ? n / PEAK_LONG / ref * R : 0;
+        const TL = T.long * (sl > 0 ? 1 + (T.pull - 1) * (w.paved ? Math.max(0, 1 - wet) : 0) * clamp(1.5 - Math.abs(b), 0, 1) : 1); Fx = F * ux * mix(1, 1.14, real * (1 - past)) * TL; const Fy = F * uy * T.lat * mix(T.inner, T.outer, clamp(.5 + b * inward * 1.5, 0, 1)); w.side = Fy; w.skid = b; // forwards and sideways a tyre holds differently, and leaning helps the outside one
+        if (w.front) turning += Fy * (TRAIL * (.3 + .7 * Math.min(1.8, full)) * T.trail * Math.max(0, 1 - Math.sqrt(b * b + a * a * .5) / (1.15 * T.late)) + CASTER) + Math.sign(w.x) * (Fx * this.scrub + (s.scrub ? s.scrub * w.load * w.jolt * .12 : 0)) + (groove ? groove * w.load * .9 : 0); // what the driver feels: the tyres twist the steering back towards the way they are going
+        stiffness = rho > 1e-6 ? n * TL / PL / ref * R : 0;
         w.slipLong = Math.abs(sl); w.slip = rho;
         w.slide = rho > 1.25 ? Math.min(1, (rho - 1.25) * .5) * Math.min(1, Math.hypot(vs, w.omega * R - vl) / 4) : 0;
         // Side force acts part-way up to the centre of mass: visible body roll, but hard to flip.
@@ -333,7 +347,7 @@ export class Vehicle {
         _p.addScaledVector(this.up, s.cgHeight * mix(.3, .1, real));
         this.apply(_v.copy(_r).multiplyScalar(Fy), _p);
       } else { w.slip = w.slide = 0; w.slipLong = 0; w.sy = 0; }
-      if (this.assists && abs && brake > 0 && !hand && v > 4 && w.omega * R < vF) { const ease = clamp(1 - (w.slipLong - PEAK_LONG * .9) / (PEAK_LONG * .7), .12, 1); stop *= mix(1, ease, abs); if (ease < .9) anti = 1; } // ABS
+      if (this.assists && abs && brake > 0 && !hand && v > 4 && w.omega * R < vF) { const ease = clamp(1 - (w.slipLong - PL * .9) / (PL * .7), .12, 1); stop *= mix(1, ease, abs); if (ease < .9) anti = 1; } // ABS
       // Semi-implicit so the stiff tyre force stays stable at this step size.
       const eff = inertia + dt * stiffness * R;
       w.omega += dt * (torque - Fx * R) / eff;
@@ -365,7 +379,7 @@ export class Vehicle {
         _v.crossVectors(this.up, this.vel).normalize(); const has = this.force.dot(_v) * side / s.mass, tight = (4 + 1.6 * this.revs) * Math.min(1, v / 3);
         this.force.addScaledVector(_v, side * s.mass * mix(tight, clamp(v * v / size - has, -6, 9), ring) * donut); }
     } else if (this.assists && grounded > 1 && v > 4) {
-      const most = mu * (held ? Math.min(1, s.rearGrip) * (G + (down + s.rearDownforce * v * v) / s.mass) : G) / v, want = clamp(-vF / s.wheelbase * Math.tan(wheel * limit), -most, most);
+      const most = mu * Math.min(ahead, behind) * (held ? Math.min(1, s.rearGrip) * (G + (down + s.rearDownforce * v * v) / s.mass) : G) / v, want = clamp(-vF / s.wheelbase * Math.tan(wheel * limit), -most, most);
       let over = Math.abs(yawRate) > Math.abs(want) || yawRate * want < 0 ? yawRate - want : 0; if (held) over = Math.sign(over) * Math.max(0, Math.abs(over) - .05);
       let help = -over * (mix(3.2, 1.3, real) * (1 - drift) + mix(.7, .45, real) * drift) * aid;
       // How far the tail may come out goes by how far the wheel is turned: a little lock is a small slide, not a spin.

@@ -136,6 +136,12 @@ namespace Ride
 		S.Spacing = Hold(S.Spacing, Q.Lo, Q.Hi) + 0.; return S;
 	}
 
+	static const double Arches[][2][2] = {
+#define FIT_ARCHES
+#include "Fit.inc"
+#undef FIT_ARCHES
+	};
+	std::array<double, 2> ArchOf(int Car, int End) { const double* const A = Arches[Car][End]; return {Fits()[size_t(Car)].End[End].R + A[0], A[1]}; }
 	std::array<RimEnd, 2> StockEnds(int Car) { const FitEnd* const E = Fits()[size_t(Car)].End; return {Own(E[0]), Own(E[1])}; }
 	RimSet CleanRims(int Car, const RimSet& Asked, const FitWith& With) { RimSet O; O.Style = Asked.Style >= 0 && size_t(Asked.Style) < RimStyles().size() ? Asked.Style : -1; for (int I = 0; I < 2; I++) O.End[size_t(I)] = FitOne(PlaceOf(Car, I, With), Asked.End[size_t(I)], StyleOf(O.Style)); return O; }
 

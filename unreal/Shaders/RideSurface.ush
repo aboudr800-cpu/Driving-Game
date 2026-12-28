@@ -98,6 +98,39 @@ float3 CarPart(float3 Color, float Metal0, float Rough0, float Coat0, float Low,
 // Tyres: not black but dark grey, paler where they have worn against the road, darker and shinier when wet.
 float3 Tyre(float3 Color, float4 Noise, float Wet, OUT(float) Rough) { float G = Grey(Color); float T = clamp(0.022 + 0.05 * G, 0.012, 0.05) * lerp(0.85, 1.2, Noise.x); Rough = lerp(0.88, 0.45, Step3(0.1, 0.9, Wet)) - 0.06 * Noise.y; return float3(T, T * 0.98, T * 0.95) * lerp(1.0, 0.6, Wet); }
 
+// ---- wheels. Cut: how far below the front of the face, mm; Light: how much of the surroundings gets there; both come with the shape. Lines: a grain drawn out along the way the tool went. Deep: what lies below the front of a machined face.
+float3 Rim(float3 Color, float Metal0, float Rough0, float Coat0, float Haze, float Grain, float Candy, float Machined, float3 DeepColor, float4 DeepIs, float Cut, float Light, float Facing, float4 Lines, float Low, float Amount, float4 Noise, float Wet, OUT(float) Metal, OUT(float) Rough, OUT(float) Coat, OUT(float) CoatRough, OUT(float) Shade)
+{
+	float Front = lerp(1.0, saturate(0.5 + (0.62 - Cut) * 8.0), Machined); float K = (Lines.x - 0.5) * 2.0 * Grain * Front; float3 C = Color * (1.0 + 0.30 * K); float R = Rough0 * (1.0 + 0.55 * K); float E = 1.0 - Facing;
+	float G = max(Grey(C), 0.02); float3 Thick = float3(C.x * C.x / G, C.y * C.y / G, C.z * C.z / G); float3 Sweet = (C * 0.55 + Thick * 0.45) * 1.25; Sweet = Sweet * (1.0 - E * E) + Thick * (0.3 * E * E); C = C * (1.0 - Candy) + Sweet * Candy; // candy: metal seen through coloured lacquer
+	C = DeepColor * (1.0 - Front) + C * Front; float M = lerp(DeepIs.x, Metal0, Front); R = lerp(DeepIs.y, R, Front); float V = lerp(DeepIs.z, Coat0, Front); float H = lerp(DeepIs.w, Haze, Front); C = float3(min(C.x, 1.0), min(C.y, 1.0), min(C.z, 1.0));
+	C = CarPart(C, M, R, V, Low, Amount, Noise, Wet, Metal, Rough, Coat, CoatRough); CoatRough = clamp(CoatRough + H, 0.015, 1.0); Shade = Light; return C;
+}
+// The rubber of a tire: the pictures say how it looks new and dry; the road adds its dust low down, and rain darkens it.
+float3 Rubber(float4 C, float4 Is, float Low, float Amount, float4 Noise, float Wet, OUT(float) Rough, OUT(float) Shade)
+{
+	float D = Grime(Low, Amount, Noise) * (1.0 - 0.6 * Wet); float In = Step3(0.0, 0.6, Wet); Rough = clamp(lerp(lerp(Is.x, 0.9, D * 0.6), 0.30, In * 0.7), 0.12, 1.0); Shade = Is.y; float3 Dust = float3(0.085, 0.074, 0.060); return (float3(C.x, C.y, C.z) * (1.0 - D * 0.35) + Dust * (D * 0.35)) * lerp(1.0, 0.62, In);
+}
+// How a tire gives way, metres: flat where the car's weight presses it on the road, and in under the fender where it would stand out through the bodywork. At: the spot in the wheel's own measure, y along the axle.
+// Up, Back, Side: the car's axes as the wheel sees them, and how far the hub lies from the middle of the arch along each (Side: from the middle of the car). Load: the way down, and how far the hub sinks. Well: how far out the bodywork stands 8 and 64 mm above the edge of the arch. Size: radius of tire, rim, arch.
+float3 TyreMove(float3 At, float4 Up, float4 Back, float4 Side, float4 Load, float4 Well, float4 Size)
+{
+	float R = sqrt(At.x * At.x + At.z * At.z) + 0.0001; float Rx = At.x / R; float Rz = At.z / R; float C = Rx * Load.x + Rz * Load.z; float3 M = float3(0.0, 0.0, 0.0);
+	if (Load.w > 0.0 && C > 0.3)
+	{
+		float High = Step3(0.045, 0.10, Size.x - Size.y - 0.012); float F = clamp((R - Size.y - 0.012) / (Size.x - Size.y - 0.012), 0.0, 1.02); float In = 1.0 - min(F, 1.0); float Over = Size.x - (Size.x - Load.w - At.y * Load.y) / C; float Soft = Load.w * (0.5 + High * In * 9.0);
+		Over = max(0.0, 0.5 * (Over + sqrt(Over * Over + Soft * Soft)) - Soft * 0.125 - Soft * 0.25 * Step3(0.0, 0.25, In) * High) * Step3(0.3, 0.6, C); float Give = F > 0.0001 ? Over * lerp(F * (2.0 - F), Step3(0.12, 1.0, F), High) : 0.0;
+		M = float3(-Rx * Give, (At.y < 0.0 ? -1.0 : 1.0) * Over * lerp(0.62, 0.95, High) * sin(3.14159 * min(F, 1.0)), -Rz * Give);
+	}
+	float3 Q = At + M; float Y = Q.x * Up.x + Q.y * Up.y + Q.z * Up.z + Up.w; float Z = Q.x * Back.x + Q.y * Back.y + Q.z * Back.z + Back.w; float X = Q.x * Side.x + Q.y * Side.y + Q.z * Side.z + Side.w; float L = sqrt(Y * Y + Z * Z); float Past = L - Size.z;
+	if (Size.z > 0.0 && Y > -0.12 && Past > 0.0)
+	{
+		float Out = max((X < 0.0 ? -X : X) - lerp(Well.x, Well.y, saturate((Past - 0.008) / 0.056)), 0.0) * Step3(0.0, 0.006, Past); float S = X < 0.0 ? Out : -Out; M = M + float3(Side.x * S, Side.y * S, Side.z * S);
+		if (Past > 0.075) { float K = (Size.z + 0.075) / L - 1.0; M = M + float3(Up.x * Y + Back.x * Z, Up.y * Y + Back.y * Z, Up.z * Y + Back.z * Z) * K; } // deeper than any fender: a hard landing
+	}
+	return M;
+}
+
 // Glass: clear to look straight through, a mirror at a glancing angle. Facing: 1 straight on, 0 from the side.
 float Pane(float Tint, float Facing, float Low, float Amount, float4 Noise) { float F = 1.0 - Facing; float F2 = F * F; return saturate(Tint + (1.0 - Tint) * (0.05 + 0.80 * F2 * F2 * F) + 0.25 * Grime(Low, Amount, Noise)); }
 

@@ -2,11 +2,18 @@
 // Left and right pick a card and it shows on the car at once; up and down change the row; the shoulder buttons change the page.
 #pragma once
 #include "Sheet.h"
+#include "Wheels/Handling.h"
+#include "Wheels/WheelShape.h"
+#include <optional>
 
 namespace Ride
 {
 	enum class Units : uint8_t { Miles, Kilometres }; enum class MapWhen : uint8_t { Auto, Always, Never };
-	struct Look { std::array<int, 5> Of{}; }; // paint, finish, rims, calipers, glass: which card of each row
+	enum class Bench : uint8_t { Paint, Finish, Body, Rims, Metal, Tires, Stance, Fit, Calipers, Glass, Many }; // the rows of the garage
+	struct Look // what one car wears. Of: which card of paint, finish, rim finish, calipers, glass. Rims: 0 its own wheels, else one more than its place in RimStyles(). Setup: the ready setup it stands on, -1 for the player's own. Ride: mm
+	{
+		std::array<int, 5> Of{}; int Kit = 0, Rims = 0, Setup = -1; double Ride = 0; std::array<RimEnd, 2> End; bool operator==(const Look&) const = default;
+	};
 	struct Choices // kept between games as Text
 	{
 		int Place = 0, Mood = 0, Car = 4; std::array<Look, 9> Looks; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70; bool bGaugeInside = true;
@@ -19,21 +26,26 @@ namespace Ride
 
 	// What the cards of the garage do to a car's materials. Colours as on a screen.
 	struct Coat { double Metal = 0, Rough = .35, Varnish = 1; };
-	struct Dress { Ink Paint, Rim, Caliper; Coat Finish; bool bRim = false, bCaliper = false; double Tint = -1; }; // bRim, bCaliper: other than built; Tint below 0: as built
+	struct Dress { Ink Paint, Rim, Caliper; Coat Finish, Metal; bool bRim = false, bCaliper = false; double Tint = -1; }; // bRim, bCaliper: other than built; Tint below 0: as built
 	Dress Worn(const Choices& C, int Car);
+	std::optional<RimSet> RimsOf(const Choices& C, int Car); FitWith WithOf(const Choices& C, int Car); WheelLook MetalOf(const Choices& C, int Car); // nothing: its own wheels
+	CarSpec SpecOf(const Choices& C, int Car); // the figures it drives with, everything fitted
 
 	enum class Press : uint8_t { Up, Down, Left, Right, Accept, Back, NextPage, LastPage };
-	enum class Focus : uint8_t { Whole, Side, Wheel, Glass }; // where the camera should look
+	enum class Focus : uint8_t { Whole, Side, Wheel, Glass, Low }; // where the camera should look
 	class Menu
 	{
 	public:
 		enum Page { Drive, Cars, Garage, Settings, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
-		enum class Asks : uint8_t { Nothing, Go, Car, Look, Mood, Place, Setting }; // what the game has to do about it
+		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting }; // what the game has to do about it
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
-		void Draw(Sheet& S, const Choices& C, double Dt); Focus Where() const { return At == Cars ? Focus::Side : At != Garage ? Focus::Whole : Row == 2 || Row == 3 ? Focus::Wheel : Row == 4 ? Focus::Glass : Focus::Whole; }
+		void Draw(Sheet& S, const Choices& C, double Dt); Focus Where() const; Bench On() const { return Bench(Row); }
 		int Rows() const, Count(const Choices& C) const, Chosen(const Choices& C) const;
+		int Dial = 0, Ends = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
+		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; }; mutable Judged Seen; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
+		Asks Turned(int Which, int By, Choices& C); void Verdict(Sheet& S, const Choices& C, double Dt); void Title(Sheet& S, const Choices& C) const; void Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On);
 		struct Target { double X0, Y0, X1, Y1; int Page, Row, Card; }; std::vector<Target> Targets; double Eased = 0, Since = 9; int Was = -1; std::array<double, 5> Bars{}; double Tab = 0;
 		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C);
 	};

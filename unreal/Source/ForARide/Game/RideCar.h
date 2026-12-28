@@ -3,6 +3,7 @@
 #include "GameFramework/Pawn.h"
 #include "Driving/AutoDrive.h"
 #include "Game/RideScreen.h"
+#include "Game/RideWheels.h"
 #include "RideCar.generated.h"
 
 class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
@@ -40,7 +41,7 @@ public:
 
 private:
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
-	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen;
-	void Enter(int32 Car); void Wear(); void Answer(Ride::Menu::Asks Asked); void Stage(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Show(float Seconds); void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
+	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; double Showing = 0; // Showing: how far the front wheels are turned out to be looked at
+	void Enter(int32 Car); void Wear(); void Shoe(); void Answer(Ride::Menu::Asks Asked); void Stage(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Show(float Seconds); void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
 	TUniquePtr<Ride::CarPhysics> Physics; const Ride::RideMap* Road = nullptr; TUniquePtr<Ride::AutoDrive> Driver; std::vector<float> Frames; double Left = 0, Steer = 0; FVector Eye = FVector::ZeroVector, SteeringAt = FVector::ZeroVector, SteeringAxis = FVector::BackwardVector; bool bFreshView = true;
 };

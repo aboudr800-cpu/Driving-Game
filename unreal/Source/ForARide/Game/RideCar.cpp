@@ -42,14 +42,23 @@ void ARideCar::Enter(int32 Car)
 {
 	const auto& All = Ride::CarCards(); CarId = UTF8_TO_TCHAR(All[size_t(FMath::Clamp(Car, 0, int32(All.size()) - 1))].Id.c_str()); const Ride::CarSpec* Spec = Ride::FindCar(TCHAR_TO_UTF8(*CarId)); if (!Spec) return;
 	Ride::Place At = Road->OnRoad(FMath::Clamp(StartPoint, 0, int32(Road->Points().size()) - 1), 1); if (Physics) At = {Physics->Pos.X, Physics->Pos.Z, FMath::Atan2(-Physics->Fwd.X, -Physics->Fwd.Z)};
-	Physics = MakeUnique<Ride::CarPhysics>(Spec->Fitted(Spec->Usual), *Road); Physics->PutAt(At); Left = 0; Driver.Reset(); Dress(); Wear(); Draw(1, 0); Sound->Play(Physics->S);
+	Physics = MakeUnique<Ride::CarPhysics>(Ride::SpecOf(Screen.Kept, Screen.Kept.Car), *Road); Physics->PutAt(At); Left = 0; Driver.Reset(); Rims.Take(); Dress(); Wear(); Shoe(); Draw(1, 0); Sound->Play(Physics->S);
+}
+
+// The rims and tires of the workshop, or the car's own again.
+void ARideCar::Shoe()
+{
+	const int32 Car = Screen.Kept.Car; const auto R = Ride::RimsOf(Screen.Kept, Car); if (R) { Rims.Order(Car, *R, Ride::WithOf(Screen.Kept, Car), Ride::MetalOf(Screen.Kept, Car)); return; }
+	if (Rims.bOn) { Rims.Take(); Dress(); Wear(); } else Rims.Take();
 }
 
 // Paint, finish, rims, calipers and glass as the garage has them. unreal_cars.py puts what a material is for into its name.
 void ARideCar::Wear()
 {
 	const Ride::Dress D = Ride::Worn(Screen.Kept, Screen.Kept.Car); const auto Linear = [](const Ride::Ink& C) { return FLinearColor::FromSRGBColor(FColor(uint8(C.R * 255), uint8(C.G * 255), uint8(C.B * 255))); }; UTexture* const Plain = LoadObject<UTexture>(nullptr, TEXT("/Game/World/Textures/T_White_C.T_White_C"));
-	TArray<UStaticMeshComponent*> Parts = {Body, Glass}; for (const TObjectPtr<UStaticMeshComponent>& W : WheelMeshes) Parts.Add(W); for (const TObjectPtr<UStaticMeshComponent>& C : Calipers) Parts.Add(C);
+	if (Rims.bOn) Rims.Paint(D.bCaliper ? Linear(D.Caliper) : FLinearColor(.323f, .003f, .008f)); // red, as the maker has them
+	TArray<UStaticMeshComponent*> Parts = {Body, Glass}; if (!Rims.bOn) for (const TObjectPtr<UStaticMeshComponent>& W : WheelMeshes) Parts.Add(W);
+	if (!Rims.bOn) for (const TObjectPtr<UStaticMeshComponent>& C : Calipers) Parts.Add(C);
 	for (UStaticMeshComponent* C : Parts) if (UStaticMesh* M = C->GetStaticMesh()) for (int32 K = 0; K < M->GetStaticMaterials().Num(); K++)
 	{
 		UMaterialInterface* Built = M->GetMaterial(K); if (!Built) continue; const FString Name = Built->GetName(); const auto Is = [&Name](const TCHAR* Role) { return Name.Contains(FString(TEXT("_")) + Role + TEXT("__")); };
@@ -57,13 +66,14 @@ void ARideCar::Wear()
 		UTexture* Own = nullptr; Built->GetTextureParameterValue(FName(TEXT("Map")), Own); if (bPaint && Own && Own != Plain && Screen.Kept.Looks[size_t(Screen.Kept.Car)].Of[0] == 0) { C->SetMaterial(K, Built); continue; } // a race car's own livery is its first paint
 		UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Built, this); C->SetMaterial(K, I); if (bGlass) { I->SetScalarParameterValue(TEXT("Tint"), float(D.Tint)); continue; }
 		I->SetVectorParameterValue(TEXT("Colour"), Linear(bPaint ? D.Paint : bRim ? D.Rim : D.Caliper)); if (Own) I->SetTextureParameterValue(TEXT("Map"), Plain);
-		if (bPaint) { I->SetScalarParameterValue(TEXT("Metal0"), float(D.Finish.Metal)); I->SetScalarParameterValue(TEXT("Rough0"), float(D.Finish.Rough)); I->SetScalarParameterValue(TEXT("Coat0"), float(D.Finish.Varnish)); }
+		if (bPaint || bRim) { const Ride::Coat& F = bPaint ? D.Finish : D.Metal; I->SetScalarParameterValue(TEXT("Metal0"), float(F.Metal)); I->SetScalarParameterValue(TEXT("Rough0"), float(F.Rough)); I->SetScalarParameterValue(TEXT("Coat0"), float(F.Varnish)); }
 	}
 }
 
 void ARideCar::Answer(Ride::Menu::Asks Asked)
 {
 	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
+	else if (Asked == Asks::Wheels || Asked == Asks::Body) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (Asked == Asks::Body) { Dress(); Wear(); } Shoe(); } // it drives with what it wears from this moment on
 	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); }
 	else if (Asked == Asks::Setting) Sound->SetVolumeMultiplier(float(K.Volume));
 	else if (Asked == Asks::Go) { const FString To = UTF8_TO_TCHAR(Screen.Menu.Places[size_t(K.Place) % Screen.Menu.Places.size()].c_str()); if (!To.Equals(MapName, ESearchCase::IgnoreCase)) UGameplayStatics::OpenLevel(this, FName(*(FString(TEXT("/Game/Maps/")) + To))); } // only when the player drives off, not at every card
@@ -71,8 +81,9 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 
 void ARideCar::Dress()
 {
-	const auto Wear = [this](UStaticMeshComponent* C, const TCHAR* Part) { const FString Name = FString::Printf(TEXT("SM_%s_%s"), *CarId, Part); if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s/%s.%s"), *CarId, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) C->SetStaticMesh(M); };
-	Wear(Body, TEXT("body")); Wear(Glass, TEXT("glass")); Wear(SteeringWheel, TEXT("steering_wheel")); const TCHAR* const Corner[] = {TEXT("FL"), TEXT("FR"), TEXT("RL"), TEXT("RR")}; for (int32 I = 0; I < 4; I++) { Wear(WheelMeshes[I], *(FString(TEXT("wheel_")) + Corner[I])); Wear(Calipers[I], *(FString(TEXT("caliper_")) + Corner[I])); }
+	const int32 Kit = Ride::WithOf(Screen.Kept, Screen.Kept.Car).Kit; const FString From = Kit < 0 ? CarId : CarId + TEXT("_") + UTF8_TO_TCHAR(Ride::Kits()[size_t(Kit)].Id.c_str()); // a car with a body kit is a set of meshes of its own
+	const auto Wear = [this, &From](UStaticMeshComponent* C, const TCHAR* Part) { const FString Name = FString::Printf(TEXT("SM_%s_%s"), *From, Part); if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s/%s.%s"), *From, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) C->SetStaticMesh(M); };
+	Wear(Body, TEXT("body")); Wear(Glass, TEXT("glass")); Wear(SteeringWheel, TEXT("steering_wheel")); const TCHAR* const Corner[] = {TEXT("FL"), TEXT("FR"), TEXT("RL"), TEXT("RR")}; if (!Rims.bOn) for (int32 I = 0; I < 4; I++) { Wear(WheelMeshes[I], *(FString(TEXT("wheel_")) + Corner[I])); Wear(Calipers[I], *(FString(TEXT("caliper_")) + Corner[I])); }
 	const UStaticMesh* M = Body->GetStaticMesh(); if (!M) { UE_LOG(LogTemp, Warning, TEXT("No meshes for %s: run tools/unreal/unreal_cars.py"), *CarId); return; }
 	const auto Place = [M](const TCHAR* Name, FVector& Into) { if (const UStaticMeshSocket* S = M->FindSocket(Name)) Into = S->RelativeLocation; }; Place(TEXT("Steering"), SteeringAt); Place(TEXT("SteeringAxis"), SteeringAxis); SteeringAxis.Normalize();
 	for (int32 I = 0; I < 2; I++) { FVector At(190, I ? 65 : -65, 65); Place(I ? TEXT("LampR") : TEXT("LampL"), At); Lamps[I]->SetRelativeLocationAndRotation(At + FVector(12, 0, 0), FRotator(-2.2, I ? 1.5 : -1.5, 0)); } // just in front of the glass, a little down and apart
@@ -107,7 +118,8 @@ void ARideCar::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Physics) return;
 	APlayerController* P = Cast<APlayerController>(GetController()); if (P) { Answer(Screen.Keys(*P)); P->bShowMouseCursor = Screen.Menu.bOpen; }
-	const bool bBusy = Screen.Busy(); if (P && !bBusy)
+	if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear();
+	const bool bBusy = Screen.Busy(); Showing += ((bBusy && !Screen.bPhoto && Screen.Menu.Where() == Ride::Focus::Wheel ? .42 : 0) - Showing) * (1 - FMath::Exp(-double(Seconds) * 5)); if (P && !bBusy)
 	{
 		if (P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
 		if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { View = (View + 1) % Views; bFreshView = true; }
@@ -128,8 +140,11 @@ void ARideCar::Draw(double Between, float Seconds)
 	const FVector Stand = FVector(-C.S.Wheelbase * (C.S.FrontWeight - .5), 0, -C.S.CgHeight - C.S.Drop) * 100; Body->SetRelativeLocation(Stand); Glass->SetRelativeLocation(Stand); SteeringWheel->SetRelativeLocationAndRotation(Stand + SteeringAt, FQuat(SteeringAxis, FMath::Lerp(C.WasFacing, C.Facing, Between) * 13));
 	for (int32 I = 0; I < 4; I++)
 	{
-		const Ride::WheelState& W = C.Wheels[I]; const double Drop = FMath::Lerp(W.PrevDrop, W.Drop, Between); const FQuat Way(FVector::UpVector, W.bFront ? FMath::Lerp(C.WasFacing, C.Facing, Between) : 0); const FVector Hub = FVector(-W.Z, W.X, C.S.WheelRadius - C.S.CgHeight + Drop) * 100;
-		WheelMeshes[I]->SetRelativeLocationAndRotation(Hub, Way * FQuat(FVector::RightVector, W.Spin)); Calipers[I]->SetRelativeLocationAndRotation(Hub, Way);
+		const Ride::WheelState& W = C.Wheels[I]; const double Drop = FMath::Lerp(W.PrevDrop, W.Drop, Between); FQuat Way(FVector::UpVector, W.bFront ? FMath::Lerp(C.WasFacing, C.Facing, Between) + Showing : 0); FVector Hub(-W.Z, W.X, W.Radius - C.S.CgHeight + Drop); const FQuat Rolled(FVector::RightVector, W.Spin); if (!Rims.bOn) { WheelMeshes[I]->SetRelativeLocationAndRotation(Hub * 100, Way * Rolled); Calipers[I]->SetRelativeLocationAndRotation(Hub * 100, Way); continue; }
+		// Wheels of the workshop know how far out they stand, and lean about the hub, with the middle of the rim at the tire's own height; the car's weight presses them a little into the road.
+		const Ride::Corner& At_ = Rims.At[I / 2]; const double Side = I % 2 ? 1 : -1, Lean = FMath::Abs(At_.Camber), Sink = FMath::Max(.002, .006 - Lean * .03); Hub.Y = Side * At_.X; const FVector Middle(0, Side * At_.Hub, 0); const FQuat Turned = Way * FQuat(FVector::ForwardVector, Side * Lean); const FVector Loc = Hub + Way.RotateVector(Middle) - Turned.RotateVector(Middle) + FVector(0, 0, At_.Hub * FMath::Sin(float(Lean)) - Sink);
+		WheelMeshes[I]->SetRelativeLocationAndRotation(Loc * 100, Turned * Rolled); Calipers[I]->SetRelativeLocationAndRotation(Loc * 100, Turned);
+		const auto Arch = Ride::ArchOf(Screen.Kept.Car, I / 2); FRideWheels::Press(WheelMeshes[I], Turned * Rolled, Loc, -(Turn.UnrotateVector(FVector(W.Normal.X, W.Normal.Z, W.Normal.Y))), W.bGrounded ? float(Sink) : 0.f, At_, FVector(Arch[0] - C.S.CgHeight - C.S.Drop, W.Z, Arch[1]));
 	}
 	Look(At, Turn, Stand, Seconds);
 }
@@ -145,7 +160,7 @@ void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand,
 	FShot To; if (Screen.bPhoto) { To = Shot; if (const APlayerController* P = Cast<APlayerController>(GetController())) { float Dx = 0, Dy = 0; P->GetInputMouseDelta(Dx, Dy); const double S = double(Seconds); To.Az += Dx * 2.2 + (P->GetInputAnalogKeyState(EKeys::Gamepad_RightX) + (P->IsInputKeyDown(EKeys::D) ? 1 : 0) - (P->IsInputKeyDown(EKeys::A) ? 1 : 0)) * 70 * S; To.High = FMath::Clamp(To.High + Dy * 5 + P->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 160 * S, 22.0, 420.0); To.Far = FMath::Clamp(To.Far * (1 + ((P->IsInputKeyDown(EKeys::S) ? 1 : 0) - (P->IsInputKeyDown(EKeys::W) ? 1 : 0) - P->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)) * .9 * S), 230.0, 2600.0); To.Aim = FVector(0, 0, 55); } Shot = To; }
 	else
 	{
-		const FVector Wheel = WheelMeshes[0]->GetRelativeLocation() - Stand; switch (Screen.Menu.Where()) { case Ride::Focus::Side: To = {-58, 80, 700, FVector(0, 95, 6)}; break; case Ride::Focus::Wheel: To = {-72, 52, 255, Wheel + FVector(-14, 0, -14)}; break; case Ride::Focus::Glass: To = {-64, 128, 400, FVector(-15, -20, 78)}; break; default: break; }
+		const FVector Wheel = WheelMeshes[0]->GetRelativeLocation() - Stand; switch (Screen.Menu.Where()) { case Ride::Focus::Side: To = {-58, 80, 700, FVector(0, 95, 6)}; break; case Ride::Focus::Wheel: To = {-61, 66, 365, Wheel + FVector(-20, 14, -19)}; break; case Ride::Focus::Glass: To = {-64, 128, 400, FVector(-15, -20, 78)}; break; case Ride::Focus::Low: To = {-81, 72, 800, FVector(0, 0, 40)}; break; default: break; }
 		if (const double Aside = Screen.Menu.At == Ride::Menu::Cars ? 48 : Screen.Menu.At == Ride::Menu::Settings ? -110 : 0; Aside != 0) { const double L = FMath::DegreesToRadians(To.Az); To.Aim += FVector(FMath::Sin(float(L)), -FMath::Cos(float(L)), 0) * Aside; } // the car clear of the figures on the right, or of the settings on the left
 		To.Az += FMath::Sin(float(Idle) * .22f) * 7; const double K = Idle < .1 ? 1 : 1 - FMath::Exp(-double(Seconds) * 3.4); Shot.Az += (To.Az - Shot.Az) * K; Shot.High += (To.High - Shot.High) * K; Shot.Far += (To.Far - Shot.Far) * K; Shot.Aim += (To.Aim - Shot.Aim) * K;
 	}

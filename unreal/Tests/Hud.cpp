@@ -1,4 +1,5 @@
 // Checks the driving screen and the menu on every shape of screen: nothing outside it or on top of something else, every card within reach by keys and by mouse, choices kept.  hud <map.ride> [folder: writes pictures of it there, over back_<screen>.ppm if that exists]
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -35,21 +36,36 @@ int main(int Count, char** Names)
 		for (const CarCard& Car : CarCards()) for (double Rpm : {0., 3000., 9500.}) { D.Rpm = Rpm; D.Redline = Car.Id == "nascar" ? 9000 : 7000; D.Speed = 88; S.Clear(W, H, 1); Hud X; X.MapShown = 1; X.Draw(S, D, C, &Roads, .016); Fine(S, Screen + "driving", true); }
 		D.Rpm = 5900; D.Redline = 7000; D.Speed = 41; S.Clear(W, H, 1); Hud::Gauge(S, W - H * .032, H - H * .032, H * .205 / 670 * 1.6, D, Units::Miles); const Room G = Of(S); S.Clear(W, H, 1); C.Map = MapWhen::Always; Hud X; X.MapShown = 1; D.Time = 100; D.bInside = true; C.bGaugeInside = false; X.Draw(S, D, C, &Roads, .1); const Room Mp = Of(S); S.Clear(W, H, 1); C.Map = MapWhen::Never; D.Time = 4; X.MapShown = 0; X.Draw(S, D, C, &Roads, .1); const Room Hp = Of(S); Wrong(G.Meets(Mp) || G.Meets(Hp) || Hp.Meets(Mp), Screen + "gauge, map and help lie over each other");
 		// Every page, row and card, by keys and by mouse.
-		for (int Page = 0; Page < Menu::Pages; Page++) for (int Row = 0; Row < 6; Row++)
+		for (int Page = 0; Page < Menu::Pages; Page++) for (int Row = 0; Row < int(Bench::Many); Row++)
 		{
 			Menu Mn; Mn.bOpen = true; Mn.Places = {"Forest", "Canyon", "Highway"}; Mn.Moods = {"Damp", "Evening", "Rain"}; Choices Q; while (Mn.At != Page) Mn.Take(Press::NextPage, Q); if (Row >= Mn.Rows()) break;
 			while (Mn.Row != Row) Mn.Take(Press::Down, Q);
 			const std::string At = Screen + "page " + std::to_string(Page) + " row " + std::to_string(Row); const int N = Mn.Count(Q); int Seen = 0; const int First = Mn.Chosen(Q);
-			for (int I = 0; I < std::max(N, 2); I++) { for (int T = 0; T < 5; T++) { S.Clear(W, H, 1); const auto A = std::chrono::steady_clock::now(); Mn.Draw(S, Q, .15); Cost += std::chrono::duration<double>(std::chrono::steady_clock::now() - A).count(); Drawn++; } Fine(S, At, false); if (N > 1) { const Menu::Asks K = Mn.Take(Press::Right, Q); Seen += K != Menu::Asks::Nothing; } else Mn.Take(Press::Right, Q); } Wrong(N > 1 && (Seen != N || Mn.Chosen(Q) != First), At + ": the keys do not reach every card");
-			if (N > 1) for (int I = 0; I < N; I++) { int Tries = 0; for (; Mn.Chosen(Q) != I && Tries < 40; Tries++) { for (int T = 0; T < 4; T++) { S.Clear(W, H, 1); Mn.Draw(S, Q, .2); } for (double Px = 0; Px < W && Mn.Chosen(Q) != I; Px += W / 64) { Choices Try = Q; Menu Copy = Mn; Copy.Point(Px, H * .80, true, Try); if (std::abs(Mn.Chosen(Try) - I) < std::abs(Mn.Chosen(Q) - I)) Q = Try; } } Wrong(Mn.Chosen(Q) != I, At + ": the mouse does not reach card " + std::to_string(I)); }
+			for (int I = 0; I < std::max(N, 2); I++) { for (int T = 0; T < 5; T++) { S.Clear(W, H, 1); const auto A = std::chrono::steady_clock::now(); Mn.Draw(S, Q, .15); Cost += std::chrono::duration<double>(std::chrono::steady_clock::now() - A).count(); Drawn++; } Fine(S, At, false); if (N > 1) { const Menu::Asks K = Mn.Take(Press::Right, Q); Seen += K != Menu::Asks::Nothing || (Page == Menu::Garage && Mn.On() == Bench::Fit); } else Mn.Take(Press::Right, Q); } Wrong(N > 1 && (Seen != N || Mn.Chosen(Q) != First), At + ": the keys do not reach every card");
+			if (N > 1) for (int I = 0; I < N; I++) { int Tries = 0; for (; Mn.Chosen(Q) != I && Tries < 40; Tries++) { for (int T = 0; T < 4; T++) { S.Clear(W, H, 1); Mn.Draw(S, Q, .2); } for (double Px = 0; Px < W && Mn.Chosen(Q) != I; Px += W / 64) { Choices Try = Q; Menu Copy = Mn; Copy.Point(Px, H * .80, true, Try); if (std::abs(Copy.Chosen(Try) - I) < std::abs(Mn.Chosen(Q) - I)) { Q = Try; Mn.Dial = Copy.Dial; } } } Wrong(Mn.Chosen(Q) != I, At + ": the mouse does not reach card " + std::to_string(I)); }
 		}
 	}
-	Choices A, B; A.Car = 7; A.Mood = 2; A.Gauge = 1.3; A.Measure = Units::Kilometres; A.Looks[7].Of = {21, 4, 7, 7, 4}; B.Read(A.Text()); Wrong(A.Text() != B.Text(), "choices are not kept"); B.Read("car 77\nm4.0 -3\nview nonsense\ngauge 1e9\n"); Wrong(A.Text() != B.Text(), "a damaged file changes the choices");
+	Choices A, B; A.Car = 7; A.Mood = 2; A.Gauge = 1.3; A.Measure = Units::Kilometres; A.Looks[7].Of = {21, 4, 24, 7, 4}; A.Looks[0].Kit = 1; A.Looks[0].Ride = -35; { Menu Mn; A.Car = 0; while (Mn.At != Menu::Garage) Mn.Take(Press::NextPage, A); while (Mn.On() != Bench::Stance) Mn.Take(Press::Down, A); Mn.Take(Press::Right, A); Mn.Take(Press::Right, A); A.Car = 7; } B.Read(A.Text()); Wrong(A.Text() != B.Text(), "choices are not kept"); B.Read("car 77\nm4.0 -3\nm4.rims 99\nm4.front.size 900\nm4.kit 7\nview nonsense\ngauge 1e9\n"); Wrong(A.Text() != B.Text(), "a damaged file changes the choices");
+	// Someone who presses anything in the garage, on every car: what they end up with always fits, and is kept.
+	{
+		Menu Mn; Choices Q; Mn.bOpen = true; while (Mn.At != Menu::Garage) Mn.Take(Press::NextPage, Q); uint32_t Seed = 5; const auto Dice = [&Seed](uint32_t N) { Seed = Seed * 1664525u + 1013904223u; return (Seed >> 8) % N; }; int Odd = 0, Lost = 0;
+		for (int I = 0; I < 9000; I++)
+		{
+			if (I % 100 == 0) Q.Car = I / 100 % 9;
+			Mn.Take(std::array{Press::Left, Press::Right, Press::Right, Press::Right, Press::Accept, Press::Down, Press::Up}[Dice(7)], Q); const Look& L = Q.Looks[size_t(Q.Car)]; const auto R = RimsOf(Q, Q.Car); const FitWith Wi = WithOf(Q, Q.Car);
+			if (R && !(CleanRims(Q.Car, *R, Wi) == *R)) Odd++;
+			if (L.Ride < RideLimits(Q.Car, R ? &*R : nullptr, Wi).Min - 1e-9 || L.Ride > 40) Odd++;
+			if (I % 50 == 0) { Choices T; T.Read(Q.Text()); if (T.Text() != Q.Text() || !(T.Looks[size_t(Q.Car)] == L)) Lost++; }
+		}
+		Wrong(Odd, "wheels that do not fit: " + std::to_string(Odd)); Wrong(Lost, "garages that are not kept: " + std::to_string(Lost));
+	}
 	if (Count > 2)
 	{
 		const std::string To = Names[2]; for (const std::string& N : PictureNames()) { Pic I; if (std::ifstream G(To + "/T_" + N + ".rgba", std::ios::binary); G) { int32_t Z[2]; G.read(reinterpret_cast<char*>(Z), 8); I.W = Z[0]; I.H = Z[1]; I.B.resize(size_t(I.W * I.H * 4)); G.read(reinterpret_cast<char*>(I.B.data()), std::streamsize(I.B.size())); } Pics.push_back(I); } Sheet S; Choices C; HudState D; D.X = double(Start.X); D.Z = double(Start.Z); D.Yaw = std::atan2(double(-Start.Dx), double(-Start.Dz)); D.Time = 4; D.Speed = 29; D.Rpm = 5300; D.Gear = 3; Hud H; H.MapShown = 1; S.Clear(1920, 1080, 1); H.Draw(S, D, C, &Roads, 0); S.Finish(); Paint(S, To, "driving");
 		const auto Shot = [&](const char* Name, int Page, int Row, const auto& Do) { Menu Mn; Mn.bOpen = true; Mn.Places = {"Forest", "Canyon", "Highway"}; Mn.Moods = {"Damp", "Evening", "Rain"}; Choices Q; while (Mn.At != Page) Mn.Take(Press::NextPage, Q); while (Mn.Row != Row) Mn.Take(Press::Down, Q); Do(Q); for (int T = 0; T < 90; T++) { S.Clear(1920, 1080, 1); Mn.Draw(S, Q, .016); } S.Finish(); Paint(S, To, Name); };
-		Shot("weather", 0, 1, [](Choices&) {}); Shot("drive", 0, 0, [](Choices&) {}); Shot("cars", 1, 0, [](Choices&) {}); Shot("garage", 2, 0, [](Choices&) {}); Shot("settings", 3, 1, [](Choices&) {});
+		Shot("weather", 0, 1, [](Choices&) {}); Shot("drive", 0, 0, [](Choices&) {}); Shot("cars", 1, 0, [](Choices&) {}); Shot("garage", 2, 0, [](Choices&) {}); Shot("settings", 3, 1, [](Choices&) {}); const auto Press_ = [](Choices& Q, Bench Row, int Times, int More = 0) { Menu Mn; while (Mn.At != Menu::Garage) Mn.Take(Press::NextPage, Q); while (Mn.On() != Row) Mn.Take(Press::Down, Q); for (int I = 0; I < Times; I++) Mn.Take(Press::Right, Q); (void)More; };
+		Shot("rims", 2, int(Bench::Rims), [&](Choices& Q) { Press_(Q, Bench::Rims, 9); Press_(Q, Bench::Metal, 12); }); Shot("metal", 2, int(Bench::Metal), [&](Choices& Q) { Press_(Q, Bench::Rims, 9); Press_(Q, Bench::Metal, 12); }); Shot("tires", 2, int(Bench::Tires), [&](Choices& Q) { Press_(Q, Bench::Rims, 9); Press_(Q, Bench::Tires, 2); }); Shot("stance", 2, int(Bench::Stance), [&](Choices& Q) { Press_(Q, Bench::Rims, 31); Press_(Q, Bench::Stance, 2); });
+		Shot("fit", 2, int(Bench::Fit), [&](Choices& Q) { Press_(Q, Bench::Rims, 31); Press_(Q, Bench::Stance, 5); }); Shot("body", 2, int(Bench::Body), [&](Choices& Q) { Q.Car = 0; Press_(Q, Bench::Body, 1); Press_(Q, Bench::Rims, 37); Press_(Q, Bench::Stance, 2); });
 	}
 	std::printf("%d wrong on 5 screens; at most %zu triangles, %.2f ms a frame\n", Bad, Most, Cost / Drawn * 1e3); return Bad ? 1 : 0;
 }

@@ -8,8 +8,8 @@
 namespace Ride
 {
 	enum class Tire { Street, Semi, Track, Drift, Drag };
-	struct RimEnd { double Size = 20, Width = 10, Concave = .7, Spacing = 0, Camber = 0; Tire Kind = Tire::Street; double Stretch = 0; }; // inches, inches, 0 to 1, mm, degrees, 0 to 1
-	struct RimSet { int Style = -1; std::array<RimEnd, 2> End; }; // Style: which of RimStyles(), -1 for none in particular; front and rear
+	struct RimEnd { double Size = 20, Width = 10, Concave = .7, Spacing = 0, Camber = 0; Tire Kind = Tire::Street; double Stretch = 0; bool operator==(const RimEnd&) const = default; }; // inches, inches, 0 to 1, mm, degrees, 0 to 1
+	struct RimSet { int Style = -1; std::array<RimEnd, 2> End; bool operator==(const RimSet&) const = default; }; // Style: which of RimStyles(), -1 for none in particular; front and rear
 	struct FitWith { bool bWide = false, bLowered = false; int Kit = -1; }; // the parts fitted that matter here; Kit: which of Kits()
 
 	struct RimStyle { std::string Id, Name, Group; int Finish; double P, Deep; int Thick; double R0, R1, Inset; bool bMulti, bLock, bClosed; }; // bLock: held by a single nut. bClosed: a face with hardly any openings
@@ -26,6 +26,7 @@ namespace Ride
 	};
 
 	int CarNr(const std::string& Id); // -1 when it is not one of ours
+	std::array<double, 2> ArchOf(int Car, int End); // the opening a tire is seen in: how high above the road its middle lies at the factory's height, and its radius
 	std::array<RimEnd, 2> StockEnds(int Car);
 	RimSet CleanRims(int Car, const RimSet& Asked, const FitWith& With = {}); // only what can be built, as close as possible to what was asked
 	Corner CornerOf(int Car, const RimSet* Rims, int End, const FitWith& With = {}); // Rims: null for the car as it came

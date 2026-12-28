@@ -1,4 +1,4 @@
-"""Runs unreal_materials.py, unreal_cars.py, unreal_plants.py, unreal_ui.py and unreal_scene.py without Unreal: every class and property it uses is looked up in Unreal's own list, and every block of sums goes through a real shader compiler. Linux; needs make_surfaces.py to have run.
+"""Runs unreal_materials.py, unreal_wheels.py, unreal_cars.py, unreal_plants.py, unreal_ui.py and unreal_scene.py without Unreal: every class and property it uses is looked up in Unreal's own list, and every block of sums goes through a real shader compiler. Linux; needs make_surfaces.py to have run.
     pip install unreal-stub slangpy && python tools/unreal/check_materials.py"""
 import ctypes as C, glob, importlib.util, os, re, sys, tempfile, types
 def package(name): return os.path.dirname(importlib.util.find_spec(name).origin)
@@ -47,7 +47,7 @@ class Cls:
             if n=='import_parts': return Obj('StaticMesh')
             if n=='get_asset_tools': return Cls('AssetTools')
             if n=='create_asset': return Obj(a[2].c,a[0])
-            if n=='create_material_expression': o=Obj(a[1].c);o.m=a[0].name;return o
+            if n=='create_material_expression': o=Obj(a[1].c);o.m=a[0].name;(o.c=='MaterialExpressionCustom' and code.append(o));return o
             if n=='connect_material_expressions':
                 a_,out,b,into=a
                 if b.c=='MaterialExpressionCustom' and into not in [i.p['input_name'] for i in b.p['inputs']]: bad.append('input '+into)
@@ -55,10 +55,9 @@ class Cls:
                 return True
             if n=='recompile_material': return None
             if n=='connect_material_property':
-                if a[0] not in code: code.append(a[0])
                 return a[1]!='return' or True
             return True
-        if 'CMOT' in n or n.isupper() or n.startswith(('TC_','SAMPLERTYPE','SSM_','MP_')): return s.c+'.'+n
+        if 'CMOT' in n or n.isupper() or n.startswith(('TRANSFORM','TC_','SAMPLERTYPE','SSM_','MP_')): return s.c+'.'+n
         return f
 u=types.ModuleType('unreal')
 def ga(n):
@@ -74,11 +73,11 @@ def ga(n):
     if n not in cls: bad.append('class '+n)
     return Cls(n)
 u.__getattr__=ga;sys.modules['unreal']=u;here=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,here)
-for script, more in (('unreal_materials.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])):
+for script, more in (('unreal_materials.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])):
     sys.argv=[os.path.join(here,script),*more]; exec(compile(open(sys.argv[0],encoding='utf-8').read(),script,'exec'),{'__file__':sys.argv[0],'__name__':'x'})
-kind=lambda e,o:'float4' if o=='RGBA' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionPerInstanceRandom':'float','MaterialExpressionLocalPosition':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
+kind=lambda e,o:'float4' if o=='RGBA' else 'float' if o=='A' else e.p['output_type'].split('CMOT_')[1].lower().replace('float1','float') if e.c=='MaterialExpressionCustom' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionPerInstanceRandom':'float','MaterialExpressionLocalPosition':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
 for c in code:
-    given = [(kind(*c.p['kinds'][i.p['input_name']]), i.p['input_name']) for i in c.p['inputs']]; outs = [(o.p['output_type'].split('CMOT_')[1].lower().replace('float1', 'float'), o.p['output_name']) for o in c.p['additional_outputs']]; a = {'float': 'a.x', 'float2': 'a.xy', 'float3': 'a.xyz', 'float4': 'a'}
-    body = 'float3 Custom(' + ', '.join([f'{t} {n}' for t, n in given] + [f'out {t} {n}' for t, n in outs]) + ')\n{\n' + c.p['code'] + '\n}\nfloat4 main(float4 a : TEXCOORD0) : SV_Target { ' + ' '.join(f'{t} o{k};' for k, (t, _) in enumerate(outs)) + ' float3 C = Custom(' + ', '.join([a[t] for t, _ in given] + [f'o{k}' for k in range(len(outs))]) + '); return float4(C, 0)' + ''.join(f' + o{k}{"" if t == "float" else ".xyzz"}' for k, (t, _) in enumerate(outs)) + '; }'
-    f=os.path.join(tempfile.mkdtemp(), c.m + '.hlsl'); open(f, 'w').write(body); a = [b'-lang', b'hlsl', b'-entry', b'main', b'-stage', b'fragment', b'-target', b'spirv', b'-profile', b'sm_6_6', b'-o', (f + '.spv').encode(), f.encode()]; q = C.c_void_p(L.spCreateCompileRequest(session)); wrong = L.spProcessCommandLineArguments(q, (C.c_char_p * len(a))(*a), len(a)) or L.spCompile(q); failed |= bool(wrong); print(c.m, 'compiles' if not wrong else 'FAILS\n' + (L.spGetDiagnosticOutput(q) or b'').decode()[:900])
+    given = [(kind(*c.p['kinds'][i.p['input_name']]), i.p['input_name']) for i in c.p['inputs']]; outs = [(o.p['output_type'].split('CMOT_')[1].lower().replace('float1', 'float'), o.p['output_name']) for o in c.p.get('additional_outputs',[])]; back = kind(c,''); a = {'float': 'a.x', 'float2': 'a.xy', 'float3': 'a.xyz', 'float4': 'a'}
+    body = back + ' Custom(' + ', '.join([f'{t} {n}' for t, n in given] + [f'out {t} {n}' for t, n in outs]) + ')\n{\n' + c.p['code'] + '\n}\nfloat4 main(float4 a : TEXCOORD0) : SV_Target { ' + ' '.join(f'{t} o{k};' for k, (t, _) in enumerate(outs)) + ' ' + back + ' C0 = Custom(' + ', '.join([a[t] for t, _ in given] + [f'o{k}' for k in range(len(outs))]) + '); return ' + dict(float='C0.xxxx', float2='C0.xyxy', float3='float4(C0, 0)', float4='C0')[back] + ''.join(f' + o{k}{"" if t == "float" else ".xyzz"}' for k, (t, _) in enumerate(outs)) + '; }'
+    f=os.path.join(tempfile.mkdtemp(), c.m + '.hlsl'); open(f, 'w').write(body); a = [b'-lang', b'hlsl', b'-entry', b'main', b'-stage', b'fragment', b'-target', b'spirv', b'-profile', b'sm_6_6', b'-o', (f + '.spv').encode(), f.encode()]; q = C.c_void_p(L.spCreateCompileRequest(session)); wrong = L.spProcessCommandLineArguments(q, (C.c_char_p * len(a))(*a), len(a)) or L.spCompile(q); failed |= bool(wrong); print(c.m, c.p['description'] if c.p['description'] != c.m else '', 'compiles' if not wrong else 'FAILS\n' + (L.spGetDiagnosticOutput(q) or b'').decode()[:900])
 print('names Unreal does not have:', sorted(set(bad)) or 'none'); sys.exit(1 if bad or failed else 0)

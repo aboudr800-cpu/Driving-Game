@@ -21,7 +21,14 @@ namespace Ride
 
 	const std::vector<std::string>& PictureNames()
 	{
-		static const std::vector<std::string> All = [] { std::vector<std::string> N; for (const CarCard& C : CarCards()) N.push_back("Card_" + C.Id); for (const char* P : {"Forest", "Canyon", "Highway", "Damp", "Evening", "Rain"}) N.push_back(std::string("Scene_") + P); for (const char* K : {"Orb_", "Shine_"}) for (int I = 0; I < 5; I++) N.push_back(K + std::to_string(I)); return N; }();
+		static const std::vector<std::string> All = [] { std::vector<std::string> N; for (const CarCard& C : CarCards()) N.push_back("Card_" + C.Id); for (const char* P : {"Forest", "Canyon", "Highway", "Damp", "Evening", "Rain"}) N.push_back(std::string("Scene_") + P); for (const char* K : {"Orb_", "Shine_"}) for (int I = 0; I < 5; I++) N.push_back(K + std::to_string(I));
+			for (const CarCard& C : CarCards()) N.push_back("Own_" + C.Id);
+			for (const RimStyle& R : RimStyles()) N.push_back("Rim_" + R.Id);
+			for (const RimFinish& F : RimFinishes()) N.push_back("Fin_" + F.Id);
+			for (const TireKind& K : TireKinds()) N.push_back("Tire_" + K.Id);
+			for (const BodyKit& K : Kits()) N.push_back("Kit_" + K.Id);
+			for (const char* K : {"factory", "street", "track", "drift", "drag", "show"}) N.push_back(std::string("Stance_") + K);
+			return N; }();
 		return All;
 	}
 	static int PictureOf(const std::string& Name) { const auto& All = PictureNames(); for (size_t K = 0; K < All.size(); K++) if (All[K] == Name) return int(K); return -1; }
@@ -30,42 +37,113 @@ namespace Ride
 	struct Named { const char* Name; uint32_t Color; };
 	static constexpr Named Paints[] = {{"Jet Black", 0x0b0c0e}, {"Graphite", 0x3a3e43}, {"Nardo Grey", 0x7c7f82}, {"Liquid Silver", 0xb4b7ba}, {"Ice White", 0xf1f2f0}, {"Racing Red", 0xb10f14}, {"Dark Cherry", 0x4a0d16}, {"Burnt Orange", 0xd2490e}, {"Signal Yellow", 0xf0c000}, {"Lime", 0x7fb51b}, {"British Green", 0x0c3b27}, {"Miami Blue", 0x0a9cba}, {"Cobalt", 0x123f9e}, {"Midnight Blue", 0x101c3d}, {"Deep Purple", 0x3a1a5e}, {"Bronze", 0x6e5233}};
 	static constexpr Named Finishes[] = {{"Gloss", 0}, {"Metallic", 0}, {"Pearl", 0}, {"Satin", 0}, {"Matte", 0}}; static constexpr Coat Coats[] = {{0, .35, 1}, {.62, .34, 1}, {.35, .24, 1}, {.35, .44, .22}, {.1, .66, 0}};
-	static constexpr Named Rims[] = {{"As built", 0}, {"Black", 0x0d0e10}, {"Gunmetal", 0x3b3f45}, {"Silver", 0xb9bdc1}, {"White", 0xeceded}, {"Bronze", 0x7a5a34}, {"Gold", 0xb58f3c}, {"Red", 0xa01217}};
 	static constexpr Named Calipers[] = {{"As built", 0}, {"Black", 0x111214}, {"Red", 0xc0141a}, {"Yellow", 0xf0c000}, {"Blue", 0x1548b8}, {"Acid Green", 0x9fd40f}, {"Orange", 0xe75900}, {"White", 0xeceded}};
 	static constexpr Named Tints[] = {{"As built", 0}, {"Clear", 0}, {"Smoke", 0}, {"Dark", 0}, {"Limo", 0}}; static constexpr double TintOf[] = {-1, .18, .5, .72, .93}; static constexpr int Factory = 6;
-	static const char* const PageNames[] = {"Drive", "Cars", "Garage", "Settings"}; static const char* const GarageRows[] = {"Paint", "Finish", "Rims", "Calipers", "Glass"}; static const char* const DriveRows[] = {"Where", "Weather"}; static const char* const SettingRows[] = {"Speed in", "Map", "Gauge size", "Gauge from the seat", "Sound", "Width of view"};
+	static const char* const PageNames[] = {"Drive", "Cars", "Garage", "Settings"}; static const char* const GarageRows[] = {"Paint", "Finish", "Body", "Rims", "Rim finish", "Tires", "Stance", "Fit", "Calipers", "Glass"}; static const char* const DriveRows[] = {"Where", "Weather"}; static const char* const SettingRows[] = {"Speed in", "Map", "Gauge size", "Gauge from the seat", "Sound", "Width of view"};
 
 	static Named PaintOf(const Choices& C, int Car, int Nr) { const auto& Own = CarCards()[size_t(Car)].Paints; return Nr < int(Own.size()) ? Named{"Factory", Own[size_t(Nr)]} : Paints[size_t(Nr - Factory) % std::size(Paints)]; (void)C; }
+	static std::vector<int> KitsFor(int Car) { std::vector<int> L; for (size_t K = 0; K < Kits().size(); K++) if (Kits()[K].Car == CarCards()[size_t(Car)].Id) L.push_back(int(K)); return L; }
 	Dress Worn(const Choices& C, int Car)
 	{
-		const auto& L = C.Looks[size_t(Car)].Of; Dress D; D.Paint = Hex(PaintOf(C, Car, L[0]).Color); D.Finish = Coats[L[1]]; D.bRim = L[2] > 0; D.Rim = Hex(Rims[L[2]].Color); D.bCaliper = L[3] > 0; D.Caliper = Hex(Calipers[L[3]].Color); D.Tint = TintOf[L[4]]; return D;
+		const auto& L = C.Looks[size_t(Car)].Of; Dress D; D.Paint = Hex(PaintOf(C, Car, L[0]).Color); D.Finish = Coats[L[1]]; D.bRim = L[2] > 0; if (D.bRim) { const RimFinish& F = RimFinishes()[size_t(L[2] - 1)]; D.Rim = Hex(uint32_t(F.Color)); D.Metal = {F.Metal, F.Rough, F.Coat}; }
+		D.bCaliper = L[3] > 0; D.Caliper = Hex(Calipers[L[3]].Color); D.Tint = TintOf[L[4]]; return D;
 	}
-	static constexpr int Counts[] = {Factory + int(std::size(Paints)), int(std::size(Finishes)), int(std::size(Rims)), int(std::size(Calipers)), int(std::size(Tints))};
+	std::optional<RimSet> RimsOf(const Choices& C, int Car) { const Look& L = C.Looks[size_t(Car)]; if (!L.Rims) return std::nullopt; RimSet R; R.Style = L.Rims - 1; R.End = L.End; return R; }
+	FitWith WithOf(const Choices& C, int Car) { const auto L = KitsFor(Car); const size_t K = size_t(C.Looks[size_t(Car)].Kit); const CarSpec* S = FindCar(CarCards()[size_t(Car)].Id); return {false, S && S->Usual.bLowered, K > 0 && K <= L.size() ? L[K - 1] : -1}; }
+	WheelLook MetalOf(const Choices& C, int Car) { WheelLook W; W.Face = C.Looks[size_t(Car)].Of[2] - 1; return W; }
+	CarSpec SpecOf(const Choices& C, int Car)
+	{
+		const CarSpec* S = FindCar(CarCards()[size_t(Car)].Id); Mods M = S->Usual; const FitWith W = WithOf(C, Car); if (W.Kit >= 0) M.bWide = M.bWing = M.bSkirts = M.bSplitter = false; // a kit has its own in their place
+		M.Ride = C.Looks[size_t(Car)].Ride; const auto R = RimsOf(C, Car); return FittedOut(*S, M, R ? &*R : nullptr, W);
+	}
+	static const int Counts[] = {Factory + int(std::size(Paints)), int(std::size(Finishes)), 1 + int(RimFinishes().size()), int(std::size(Calipers)), int(std::size(Tints))};
+	static int SlotOf(Bench B) { return B == Bench::Paint ? 0 : B == Bench::Finish ? 1 : B == Bench::Metal ? 2 : B == Bench::Calipers ? 3 : B == Bench::Glass ? 4 : -1; }
+
+	// ---- the workshop
+	struct DialOf { const char* Name; double RimEnd::* Of; double Step, Fast; }; static constexpr DialOf Dials[] = {{"Rim size", &RimEnd::Size, 1, 1}, {"Rim width", &RimEnd::Width, .5, 1}, {"Depth", &RimEnd::Concave, .05, 2}, {"Offset", &RimEnd::Spacing, 1, 2}, {"Camber", &RimEnd::Camber, .1, 5}, {"Stretch", &RimEnd::Stretch, .05, 2}, {"Ride height", nullptr, 1, 5}};
+	static void Fitted(Choices& C, const RimSet& R) { Look& L = C.Looks[size_t(C.Car)]; L.Rims = R.Style + 1; L.End = R.End; }
+	static RimSet Shod(Choices& C) // the rims it has; a car on its own wheels first gets a set that suits any of them
+	{
+		if (const auto R = RimsOf(C, C.Car)) return *R;
+		const RimSet R = Fresh(C.Car, StyleNamed("duo-ten"), WithOf(C, C.Car)); Fitted(C, R); return R;
+	}
+	static double KitRide(int Car) { const CarSpec* S = FindCar(CarCards()[size_t(Car)].Id); return S && S->Usual.bLowered ? 0 : -35; } // the kits are drawn for a car 35 mm lower than the factory has it
+	static void Settle(Choices& C) { Look& L = C.Looks[size_t(C.Car)]; const auto R = RimsOf(C, C.Car); L.Ride = Clamp(L.Ride, RideLimits(C.Car, R ? &*R : nullptr, WithOf(C, C.Car)).Min, 40); }
 
 	std::string Choices::Text() const
 	{
 		char B[96]; std::string S; const auto Add = [&](const char* K, double V) { std::snprintf(B, sizeof B, "%s %.2f\n", K, V); S += B; }; Add("place", Place); Add("mood", Mood); Add("car", Car); Add("km", int(Measure)); Add("map", int(Map)); Add("gauge", Gauge); Add("volume", Volume); Add("view", View); Add("inside", bGaugeInside);
-		for (size_t K = 0; K < Looks.size(); K++) for (size_t E = 0; E < 5; E++) Add((CarCards()[K].Id + "." + std::to_string(E)).c_str(), Looks[K].Of[E]);
+		for (size_t K = 0; K < Looks.size(); K++)
+		{
+			const Look& L = Looks[K]; const std::string Id = CarCards()[K].Id + "."; for (size_t E = 0; E < 5; E++) Add((Id + std::to_string(E)).c_str(), L.Of[E]);
+			Add((Id + "kit").c_str(), L.Kit); Add((Id + "rims").c_str(), L.Rims); Add((Id + "setup").c_str(), L.Setup); Add((Id + "ride").c_str(), L.Ride); if (L.Rims) for (size_t E = 0; E < 2; E++) { const std::string P = Id + (E ? "rear." : "front."); const RimEnd& R = L.End[E]; Add((P + "size").c_str(), R.Size); Add((P + "width").c_str(), R.Width); Add((P + "deep").c_str(), R.Concave); Add((P + "out").c_str(), R.Spacing); Add((P + "lean").c_str(), R.Camber); Add((P + "pull").c_str(), R.Stretch); Add((P + "tire").c_str(), int(R.Kind)); }
+		}
 		return S;
 	}
 	void Choices::Read(const std::string& From)
 	{
 		const std::string F = "\n" + From; const auto Get = [&F](const std::string& Key, double Low, double High, double Or) { const size_t At = F.find("\n" + Key + " "); if (At == std::string::npos) return Or; const double V = std::atof(F.c_str() + At + Key.size() + 2); return V >= Low && V <= High ? V : Or; }; const auto Nr = [&](const std::string& Key, int High, int Or) { return int(std::lround(Get(Key, 0, High, Or))); };
 		Place = Nr("place", 9, Place); Mood = Nr("mood", 9, Mood); Car = Nr("car", 8, Car); Measure = Units(Nr("km", 1, int(Measure))); Map = MapWhen(Nr("map", 2, int(Map))); Gauge = Get("gauge", .6, 1.6, Gauge); Volume = Get("volume", 0, 1, Volume); View = Get("view", 50, 100, View); bGaugeInside = Nr("inside", 1, bGaugeInside) > 0;
-		for (size_t K = 0; K < Looks.size(); K++) for (size_t E = 0; E < 5; E++) Looks[K].Of[E] = Nr(CarCards()[K].Id + "." + std::to_string(E), Counts[E] - 1, Looks[K].Of[E]);
+		for (size_t K = 0; K < Looks.size(); K++)
+		{
+			Look& L = Looks[K]; const std::string Id = CarCards()[K].Id + "."; for (size_t E = 0; E < 5; E++) L.Of[E] = Nr(Id + std::to_string(E), Counts[E] - 1, L.Of[E]);
+			L.Kit = Nr(Id + "kit", int(KitsFor(int(K)).size()), L.Kit); const bool bHad = L.Rims > 0; L.Rims = Nr(Id + "rims", int(RimStyles().size()), L.Rims); L.Setup = int(std::lround(Get(Id + "setup", -1, 4, L.Setup))); L.Ride = Get(Id + "ride", -60, 40, L.Ride); if (!L.Rims) { L.Setup = -1; continue; }
+			RimSet R; R.Style = L.Rims - 1; const auto Own = StockEnds(int(K)); for (size_t E = 0; E < 2; E++) { const std::string P = Id + (E ? "rear." : "front."); RimEnd& Q = R.End[E]; Q = bHad ? L.End[E] : Own[E]; Q.Size = Get(P + "size", 15, 23, Q.Size); Q.Width = Get(P + "width", 7, 14, Q.Width); Q.Concave = Get(P + "deep", 0, 1, Q.Concave); Q.Spacing = Get(P + "out", -10, 60, Q.Spacing); Q.Camber = Get(P + "lean", -14, 0, Q.Camber); Q.Stretch = Get(P + "pull", 0, 1, Q.Stretch); Q.Kind = Tire(Nr(P + "tire", 4, int(Q.Kind))); } // whatever the file says, only what fits goes on
+			L.End = CleanRims(int(K), R, WithOf(*this, int(K))).End;
+		}
 	}
 
 	// ---- getting about
-	int Menu::Rows() const { return At == Drive ? 2 : At == Cars ? 1 : At == Garage ? 5 : int(std::size(SettingRows)); }
-	int Menu::Count(const Choices&) const { return At == Drive ? int((Row ? Moods : Places).size()) : At == Cars ? int(CarCards().size()) : At == Garage ? Counts[Row] : 0; }
-	int Menu::Chosen(const Choices& C) const { return At == Drive ? (Row ? C.Mood : C.Place) : At == Cars ? C.Car : At == Garage ? C.Looks[size_t(C.Car)].Of[size_t(Row)] : 0; }
-	void Menu::Go(int To) { At = (To + Pages) % Pages; Row = At == Drive ? 1 : 0; }
+	int Menu::Rows() const { return At == Drive ? 2 : At == Cars ? 1 : At == Garage ? int(Bench::Many) : int(std::size(SettingRows)); }
+	int Menu::Count(const Choices& C) const
+	{
+		if (At == Drive) return int((Row ? Moods : Places).size());
+		if (At == Cars) return int(CarCards().size());
+		if (At != Garage) return 0;
+		switch (On()) { case Bench::Body: return 1 + int(KitsFor(C.Car).size()); case Bench::Rims: return 1 + int(RimStyles().size()); case Bench::Tires: return int(TireKinds().size()); case Bench::Stance: return 6; case Bench::Fit: return int(std::size(Dials)); default: return Counts[SlotOf(On())]; }
+	}
+	int Menu::Chosen(const Choices& C) const
+	{
+		if (At == Drive) return Row ? C.Mood : C.Place;
+		if (At == Cars) return C.Car;
+		if (At != Garage) return 0;
+		const Look& L = C.Looks[size_t(C.Car)];
+		switch (On()) { case Bench::Body: return L.Kit; case Bench::Rims: return L.Rims; case Bench::Tires: return L.Rims ? int(L.End[1].Kind) : 0; case Bench::Stance: return L.Setup + 1; case Bench::Fit: return Dial; default: return L.Of[size_t(SlotOf(On()))]; }
+	}
+	Focus Menu::Where() const
+	{
+		if (At == Cars) return Focus::Side;
+		if (At != Garage) return Focus::Whole;
+		switch (On()) { case Bench::Rims: case Bench::Metal: case Bench::Tires: case Bench::Calipers: return Focus::Wheel; case Bench::Stance: case Bench::Fit: return Focus::Low; case Bench::Glass: return Focus::Glass; default: return Focus::Whole; }
+	}
+	void Menu::Go(int To) { At = (To + Pages) % Pages; Row = At == Drive ? 1 : 0; bHold = false; }
 	Menu::Asks Menu::Set(int Nr, Choices& C)
 	{
-		if (Nr < 0 || Nr >= Count(C) || Nr == Chosen(C)) return Asks::Nothing;
+		if (Nr < 0 || Nr >= Count(C)) return Asks::Nothing;
+		if (Nr == Chosen(C) && !(At == Garage && On() == Bench::Stance && !Nr)) return Asks::Nothing;
 		if (At == Drive) { (Row ? C.Mood : C.Place) = Nr; return Row ? Asks::Mood : Asks::Place; }
 		if (At == Cars) { C.Car = Nr; return Asks::Car; }
-		C.Looks[size_t(C.Car)].Of[size_t(Row)] = Nr; return Asks::Look;
+		Look& L = C.Looks[size_t(C.Car)]; const auto Has = RimsOf(C, C.Car); const FitWith With = WithOf(C, C.Car);
+		switch (On())
+		{
+		case Bench::Body: { L.Kit = Nr; const double Low = KitRide(C.Car); L.Ride = Nr ? std::min(L.Ride, Low) : L.Setup < 0 && L.Ride == Low ? 0 : L.Ride; const FitWith New = WithOf(C, C.Car); if (Has) { if (L.Setup >= 0) { const Ride::Setup Q = ReadySetup(C.Car, L.Setup, &*Has, New); Fitted(C, Q.Rims); L.Ride = Q.Ride; } else { RimSet R = Fresh(C.Car, Has->Style, New); for (size_t E = 0; E < 2; E++) R.End[E].Kind = Has->End[E].Kind; Fitted(C, CleanRims(C.Car, R, New)); } } Settle(C); return Asks::Body; } // its arches are elsewhere, so the wheels are set up anew
+		case Bench::Rims:
+			if (!Nr) { L.Rims = 0; L.End = {}; L.Setup = -1; L.Ride = L.Kit ? KitRide(C.Car) : 0; Settle(C); return Asks::Wheels; }
+			if (!Has) Fitted(C, Fresh(C.Car, Nr - 1, With)); else if (L.Setup >= 0) { RimSet K = *Has; K.Style = Nr - 1; Fitted(C, ReadySetup(C.Car, L.Setup, &K, With).Rims); } else { RimSet K = *Has; K.Style = Nr - 1; Fitted(C, CleanRims(C.Car, K, With)); } Settle(C); return Asks::Wheels;
+		case Bench::Tires: { RimSet R = Shod(C); for (RimEnd& E : R.End) E.Kind = Tire(Nr); Fitted(C, CleanRims(C.Car, R, With)); return Asks::Wheels; }
+		case Bench::Stance:
+			if (!Nr) { L.Setup = -1; L.Ride = L.Kit ? KitRide(C.Car) : 0; if (Has) { RimSet R = Fresh(C.Car, Has->Style, With); for (size_t E = 0; E < 2; E++) R.End[E].Kind = Has->End[E].Kind; Fitted(C, R); } Settle(C); return Asks::Wheels; }
+			{ const Ride::Setup Q = ReadySetup(C.Car, Nr - 1, Has ? &*Has : nullptr, With); Fitted(C, Q.Rims); if (!Has && Q.Face >= 0) L.Of[2] = Q.Face + 1; L.Setup = Nr - 1; L.Ride = Q.Ride; return Asks::Wheels; }
+		case Bench::Fit: Dial = Nr; return Asks::Nothing;
+		default: L.Of[size_t(SlotOf(On()))] = Nr; return On() == Bench::Metal && L.Rims ? Asks::Wheels : Asks::Look;
+		}
+	}
+	// One of the workshop's dials, a click further. Only what fits: the rules say how far each one goes.
+	Menu::Asks Menu::Turned(int Which, int By, Choices& C)
+	{
+		Look& L = C.Looks[size_t(C.Car)]; const FitWith With = WithOf(C, C.Car); const DialOf& D = Dials[Which]; Dial = Which; if (!D.Of) { const auto R = RimsOf(C, C.Car); const double Before = L.Ride; L.Ride = Clamp(std::round((L.Ride + By * D.Fast) / D.Fast) * D.Fast, RideLimits(C.Car, R ? &*R : nullptr, With).Min, 40); if (L.Ride == Before) return Asks::Nothing; L.Setup = -1; return Asks::Wheels; }
+		const RimSet Old = Shod(C); RimSet R = Old; for (int E = 0; E < 2; E++) if (!Ends || Ends == E + 1) { const EndLimits M = LimitsOf(C.Car, R, E, With); const Limit* const Of[] = {&M.Size, &M.Width, &M.Concave, &M.Spacing, &M.Camber, &M.Stretch}; double& V = R.End[size_t(E)].*D.Of; V = Clamp(V + By * D.Step * D.Fast, Of[Which]->Min, Of[Which]->Max); }
+		R = CleanRims(C.Car, R, With); if (R == Old) return Asks::Nothing; Fitted(C, R); L.Setup = -1; Settle(C); return Asks::Wheels;
 	}
 	static void Turn(int Row, int By, Choices& C)
 	{
@@ -73,10 +151,11 @@ namespace Ride
 	}
 	Menu::Asks Menu::Take(Press P, Choices& C)
 	{
+		if (bHold && At == Garage && On() == Bench::Fit) switch (P) { case Press::Left: return Turned(Dial, -1, C); case Press::Right: return Turned(Dial, 1, C); case Press::Up: Ends = (Ends + 2) % 3; return Asks::Nothing; case Press::Down: Ends = (Ends + 1) % 3; return Asks::Nothing; case Press::Accept: case Press::Back: bHold = false; return Asks::Nothing; default: bHold = false; }
 		switch (P)
 		{
 		case Press::Up: Row = (Row + Rows() - 1) % Rows(); return Asks::Nothing; case Press::Down: Row = (Row + 1) % Rows(); return Asks::Nothing; case Press::NextPage: Go(At + 1); return Asks::Nothing; case Press::LastPage: Go(At - 1); return Asks::Nothing; case Press::Back: bOpen = false; return Asks::Go;
-		case Press::Accept: if (At == Settings) { Turn(Row, 1, C); return Asks::Setting; } if (At == Garage) return Asks::Nothing; bOpen = false; return Asks::Go;
+		case Press::Accept: if (At == Settings) { Turn(Row, 1, C); return Asks::Setting; } if (At == Garage) { bHold = On() == Bench::Fit; return Asks::Nothing; } bOpen = false; return Asks::Go;
 		default: { const int By = P == Press::Right ? 1 : -1; if (At == Settings) { Turn(Row, By, C); return Asks::Setting; } const int N = Count(C); return N > 1 ? Set((Chosen(C) + By + N) % N, C) : Asks::Nothing; }
 		}
 	}
@@ -88,6 +167,8 @@ namespace Ride
 			if (T.Page != At) { Go(T.Page); return Asks::Nothing; }
 			if (T.Card == -2) { bOpen = false; return Asks::Go; }
 			Row = T.Row; if (At == Settings) { if (T.Card) Turn(Row, T.Card, C); return T.Card ? Asks::Setting : Asks::Nothing; }
+			if (T.Card >= 2000) { Ends = T.Card - 2000; return Asks::Nothing; }
+			if (T.Card >= 1000) return Turned((T.Card - 1000) / 2, T.Card % 2 ? 1 : -1, C);
 			return T.Card >= 0 ? Set(T.Card, C) : Asks::Nothing;
 		}
 		return Asks::Nothing;
@@ -105,15 +186,102 @@ namespace Ride
 	static void Frame(Sheet& S, double X, double Y, double W, double H, double T, const Ink& C) { S.Box(X, Y, W, T, C); S.Box(X, Y + H - T, W, T, C); S.Box(X, Y + T, T, H - T * 2, C); S.Box(X + W - T, Y + T, T, H - T * 2, C); }
 	static std::pair<std::string, std::string> Split(const std::string& Name) { const std::string N = Name.substr(5); const size_t K = N.find(' '); return {N.substr(0, K), N.substr(K + 1)}; } // maker and model
 
-	Spot2 Menu::CardSize() const { return At == Cars ? Spot2{37, 21.5} : At == Drive ? Spot2{36, 20} : Spot2{12.5, 15.5}; }
+	static bool Balls(Bench B) { return SlotOf(B) >= 0 && B != Bench::Metal; }
+	Spot2 Menu::CardSize() const
+	{
+		if (At == Cars) return {37, 21.5};
+		if (At == Drive) return {36, 20};
+		switch (On()) { case Bench::Body: return {37, 21.5}; case Bench::Rims: return {17.5, 21}; case Bench::Metal: return {15.5, 19.5}; case Bench::Tires: return {27.5, 21}; case Bench::Stance: return {28, 18.5}; case Bench::Fit: return {22.4, 17}; default: return {12.5, 15.5}; }
+	}
+
+	// Everything the workshop has to say about the car as it stands now. Worked out anew only when something on it changed.
+	const Menu::Judged& Menu::Judge(const Choices& C) const
+	{
+		const Look& L = C.Looks[size_t(C.Car)]; if (Seen.Car == C.Car && Seen.Of == L) return Seen; Seen.Car = C.Car; Seen.Of = L; const auto R = RimsOf(C, C.Car); const FitWith W = WithOf(C, C.Car); Choices Bare = C; Bare.Looks[size_t(C.Car)] = {};
+		Seen.Now = FiguresOf(SpecOf(C, C.Car)); Seen.Was = FiguresOf(SpecOf(Bare, C.Car)); Seen.Bars = BarsOf(Seen.Now); Seen.Marks = BarsOf(Seen.Was); RimSet Own; Own.End = StockEnds(C.Car); const RimSet& Q = R ? *R : Own; for (int E = 0; E < 2; E++) { Seen.At[size_t(E)] = CornerOf(C.Car, R ? &*R : nullptr, E, W); Seen.Can[size_t(E)] = LimitsOf(C.Car, Q, E, W); } Seen.Low = RideLimits(C.Car, R ? &*R : nullptr, W); return Seen;
+	}
+	static std::string Fixed(double V, int Digits) { char T[24]; std::snprintf(T, sizeof T, "%.*f", Digits, V); return T; }
+	static std::string Signed(double V) { return (V > 0 ? "+" : "") + Whole(V); }
+	static std::string Trim(double V) { return V == std::floor(V) ? Whole(V) : Fixed(V, 1); }
+	static double Lines(Sheet& S, double X, double Y, double Size, double Room, const std::string& T, const Ink& C) // breaks at spaces; gives back where the next line would stand
+	{
+		std::string Line; for (size_t K = 0; K <= T.size();) { size_t N = T.find(' ', K); if (N == std::string::npos) N = T.size(); const std::string Word = T.substr(K, N - K), More = Line.empty() ? Word : Line + " " + Word; if (!Line.empty() && Sheet::Width(Face::Plain, Size, More) > Room) { S.Text(Face::Plain, X, Y, Size, Line, C); Y += Size * 1.4; Line = Word; } else Line = More; K = N + 1; } if (!Line.empty()) { S.Text(Face::Plain, X, Y, Size, Line, C); Y += Size * 1.4; } return Y;
+	}
+
+	// Top left: the car, or the part that is being chosen, as large as there is room for.
+	void Menu::Title(Sheet& S, const Choices& C) const
+	{
+		const CarCard& Car = CarCards()[size_t(C.Car)]; const Look& L = C.Looks[size_t(C.Car)]; const auto [Maker, Model] = Split(Car.Name); const double U = S.High / 100, Side = 6 * U, Come = Ease(Since / .4), X = Side - (1 - Come) * 4 * U, Room = (At == Cars || (At == Garage && !Balls(On()) && On() != Bench::Metal) ? S.Wide - 50 * U : S.Wide * .62) - Side; std::string Small = Car.Name.substr(0, 4) + "  " + Maker, Big = Model; std::vector<std::string> Say; const Bench B = On(); const auto R = RimsOf(C, C.Car);
+		if (At == Garage && !Balls(B))
+		{
+			const auto& At_ = Judge(C).At; const auto Size = [&](size_t E) { return Whole(At_[E].Size) + " x " + Trim(std::round(At_[E].RimWidth / .0254 * 2) / 2); }; Small = Model; const std::string Sizes = Size(0) == Size(1) ? Size(0) + " in" : Size(0) + " front   " + Size(1) + " rear";
+			if (B == Bench::Body) { const int K = WithOf(C, C.Car).Kit; Small += "  body kit"; Big = K < 0 ? "As built" : Kits()[size_t(K)].Name; Say.push_back(K >= 0 ? Kits()[size_t(K)].Note : KitsFor(C.Car).empty() ? "There is no body kit for this car yet." : "The body as it left the factory."); }
+			else if (B == Bench::Rims) { Small = R ? RimStyles()[size_t(L.Rims - 1)].Group + " rims" : Model + "  rims"; Big = R ? RimStyles()[size_t(L.Rims - 1)].Name : "As built"; Say.push_back(Sizes); }
+			else if (B == Bench::Metal) { Small = (R ? RimStyles()[size_t(L.Rims - 1)].Name : Model) + "  finish"; Big = L.Of[2] ? RimFinishes()[size_t(L.Of[2] - 1)].Name : R ? RimFinishes()[size_t(RimStyles()[size_t(L.Rims - 1)].Finish)].Name : "As built"; }
+			else if (B == Bench::Tires) { const TireKind& K = TireKinds()[R ? size_t(L.End[1].Kind) : 0]; static const char* const Kind[] = {"Street", "Semi-slick", "Slick", "Drift", "Drag"}; Small = std::string(Kind[R ? size_t(L.End[1].Kind) : 0]) + " tire"; Big = R ? K.Brand : "As built"; if (R) for (size_t E = 0; E < 2; E++) Say.push_back((E ? "Rear  " : "Front  ") + TireSize(L.End[E].Kind, At_[E].R, At_[E].RimR, At_[E].TireWidth)); }
+			else { Small += B == Bench::Fit ? "  fitment" : "  stance"; Big = L.Setup >= 0 ? SetupNames[L.Setup] : R && (B == Bench::Fit) ? "Your own" : R ? "Fresh" : "As built"; Say.push_back(L.Setup >= 0 ? SetupNotes[L.Setup] : R ? "Its own sizes, filling the arches" : "As it left the factory"); Say.push_back(Sizes); }
+		}
+		const double Tall = std::min(10 * U, 10 * U * Room / Sheet::Width(Face::Strong, 10 * U, Big)); S.Fade *= Come; Caps(S, X, 17.6 * U, 2 * U, Small, White.Faded(.75)); S.Text(Face::Strong, X - Tall * .02, 17.6 * U + Tall * .95, Tall, Big, White); double Y = 17.6 * U + Tall * .95 + 2.6 * U; if (Say.empty()) Badge(S, Car, X, Y, 3.3 * U); else for (const std::string& T : Say) Y = Lines(S, X, Y + 1.8 * U, 2.4 * U, 52 * U, T, White.Faded(.88)) - 1.6 * U; S.Fade /= std::max(Come, 1e-6);
+	}
+
+	// Top right in the workshop: how the car drives now, next to how it came.
+	void Menu::Verdict(Sheet& S, const Choices& C, double Dt)
+	{
+		const Judged& J = Judge(C); const double U = S.High / 100, W = 32 * U, R = S.Wide - 6 * U, X = R - W, Come = Ease(Since / .45); const Ink None = Dark.Faded(0), Deep = Dark.Faded(.80 * Come); S.Shade(X - 26 * U, 0, 26 * U, 72 * U, None, Deep, None, None); S.Shade(X, 0, S.Wide - X, 72 * U, Deep, Deep, None, None);
+		const bool bMiles = C.Measure == Units::Miles; struct Row_ { const char* Name; std::string Value; double Better; }; const Figures &N = J.Now, &O = J.Was; const auto Off = [](double A, double B, double Least) { return std::abs(A - B) < Least ? 0. : A - B; };
+		const Row_ L[] = {{"Cornering", Fixed(N.Corner, 2) + " g", Off(N.Corner, O.Corner, .005)}, {bMiles ? "0–60 mph" : "0–97 km/h", Fixed(N.Launch, 1) + " s", Off(O.Launch, N.Launch, .05)}, {bMiles ? "60–0 mph" : "97–0 km/h", bMiles ? Whole(N.Stop) + " ft" : Whole(N.Stop / 3.281) + " m", Off(O.Stop, N.Stop, .5)}, {"Sharpness", Fixed(J.Bars[3] / 10, 1), Off(J.Bars[3], J.Marks[3], .5)}, {"Slide control", Fixed(J.Bars[4] / 10, 1), Off(J.Bars[4], J.Marks[4], .5)}};
+		static constexpr Ink Good{.36, .86, .50, 1}, Worse{1, .55, .30, 1}; Caps(S, X, 17.6 * U, 1.4 * U, "How it drives", White.Faded(.6)); double Y = 22.6 * U;
+		for (size_t K = 0; K < 5; K++, Y += 5.1 * U)
+		{
+			const Ink In = L[K].Better > 0 ? Good : L[K].Better < 0 ? Worse : White; Slid[K] += (J.Bars[K] / 100 - Slid[K]) * (1 - std::exp(-Dt * 9)); S.Text(Face::Plain, X, Y, 2 * U, L[K].Name, White.Faded(.85)); const double Vw = S.Text(Face::Strong, R, Y, 2.6 * U, L[K].Value, White, 1);
+			if (L[K].Better != 0) { const double Ax = R - Vw - 2 * U, Ay = Y - .85 * U, H = L[K].Better > 0 ? 1 : -1; S.Line({{Ax - .6 * U, Ay + .35 * H * U}, {Ax, Ay - .35 * H * U}, {Ax + .6 * U, Ay + .35 * H * U}}, .3 * U, In); }
+			const double By = Y + 1.1 * U, Mark = J.Marks[K] / 100, A = std::min(Mark, Slid[K]), B = std::max(Mark, Slid[K]); S.Box(X, By, W, .26 * U, White.Faded(.18)); if (A > .004) S.Box(X, By - .06 * U, W * A, .38 * U, White.Faded(.92)); if (B - A > .004) S.Box(X + W * A, By - .06 * U, W * (B - A), .38 * U, L[K].Better < 0 ? Worse.Faded(.55) : Good); S.Box(X + W * Mark - .11 * U, By - .55 * U, .22 * U, 1.36 * U, White);
+		}
+		if (On() != Bench::Fit && On() != Bench::Stance) return; // and what is close to what
+		Y += 1.2 * U; S.Box(X, Y - 3.2 * U, W, .1 * U, White.Faded(.2)); const auto Mm = [](double V) { return Whole(V * 1000) + " mm"; }; const auto Arch = [&](double P) { return P > .0005 ? Mm(P) + " outside" : P > -.006 ? std::string("Flush") : Mm(-P) + " inside"; };
+		const Corner &F = J.At[0], &B = J.At[1]; Caps(S, X + W * .60, Y, 1.4 * U, "Front", White.Faded(.6), 1); Caps(S, R, Y, 1.4 * U, "Rear", White.Faded(.6), 1); const auto Gap = [&](const char* Name, const std::string& P, const std::string& Q, bool bClose, bool bClose2) { Y += 3.1 * U; S.Text(Face::Plain, X, Y, 1.9 * U, Name, White.Faded(.8)); S.Text(Face::Strong, X + W * .60, Y, 1.9 * U, P, bClose ? Worse : White, 1); S.Text(Face::Strong, R, Y, 1.9 * U, Q, bClose2 ? Worse : White, 1); };
+		Gap("Tire to arch", Arch(F.Poke), Arch(B.Poke), F.Poke > .0005, B.Poke > .0005); Gap("Spokes to brake", Mm(F.ClearBrake), Mm(B.ClearBrake), F.ClearBrake < .005, B.ClearBrake < .005); Gap("Full lock", F.ClearSteer < -.006 ? "Rubs" : F.ClearSteer < .003 ? "Close" : "Free", "–", F.ClearSteer < .003, false);
+	}
+
+	// One dial of the workshop: what it is at in front and at the back, and how far it could go.
+	void Menu::Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On_)
+	{
+		const Judged& J = Judge(C); const Look& L = C.Looks[size_t(C.Car)]; const double U = S.High / 100, W = 22.4 * U, H = 17 * U, Y = Foot - H; const bool bHeld = bHold && Nr == Dial, bRide = !Dials[Nr].Of; const Ink T0 = Toward(Ink{.115, .125, .145, .92}, Ink{.20, .215, .245, .96}, On_), T1 = Toward(Ink{.045, .05, .06, .96}, Ink{.07, .077, .09, .97}, On_); S.Shade(X, Y, W, H, T0, T0, T1, T1); const Ink Say = White.Faded(Mix(.75, 1, On_)); S.Text(Face::Strong, X + 1.6 * U, Y + 3.3 * U, 2.3 * U, Dials[Nr].Name, Say);
+		const Limit* Of[2] = {&J.Low, &J.Low}; double V[2] = {L.Ride, L.Ride}, Lo = -60, Hi = 40; if (!bRide) { static constexpr double Span[][2] = {{15, 23}, {7, 14}, {0, 1}, {-10, 60}, {-14, 0}, {0, 1}}; Lo = Span[Nr][0]; Hi = Span[Nr][1]; RimSet Own; Own.End = StockEnds(C.Car); for (size_t E = 0; E < 2; E++) { const EndLimits& M = J.Can[E]; const Limit* const All[] = {&M.Size, &M.Width, &M.Concave, &M.Spacing, &M.Camber, &M.Stretch}; Of[E] = All[Nr]; V[E] = (L.Rims ? L.End[E] : Own.End[E]).*Dials[Nr].Of; } }
+		const auto Shows = [&](double Q) -> std::string { switch (Nr) { case 0: return Whole(Q) + "\""; case 1: return Trim(Q) + "\""; case 2: case 5: return Whole(Q * 100) + "%"; case 3: return Signed(Q) + " mm"; case 4: return Fixed(Q, 1) + "°"; default: return Q == 0 ? "Factory" : Signed(Q) + " mm"; } };
+		const auto Where = [&](double Q) { return X + 1.8 * U + (W - 3.6 * U) * Clamp((Q - Lo) / (Hi - Lo), 0, 1); }; const double By = Y + 11.4 * U; S.Box(X + 1.8 * U, By, W - 3.6 * U, .3 * U, White.Faded(.16)); const double A = Where(std::min(Of[0]->Min, Of[1]->Min)), B = Where(std::max(Of[0]->Max, Of[1]->Max)); S.Box(A, By, std::max(.3 * U, B - A), .3 * U, White.Faded(.55));
+		if (bRide) S.Text(Face::Strong, X + W / 2, Y + 8.6 * U, 3.8 * U, Shows(V[0]), Say, .5); else for (int E = 0; E < 2; E++) { const double Tx = E ? X + W - 1.6 * U : X + 1.6 * U; const bool bLit = !bHeld || !Ends || Ends == E + 1; S.Text(Face::Strong, Tx, Y + 8.9 * U, 3 * U, Shows(V[E]), Say.Faded(bLit ? 1 : .4), E); Caps(S, Tx, Y + 5.6 * U, 1.15 * U, E ? "Rear" : "Front", White.Faded(.5), E); }
+		for (int E = 1; E >= 0; E--) if (!bRide || !E) S.Band({Where(V[E]), By + .15 * U}, 0, 360, 0, E ? .62 * U : .82 * U, E ? Orange : White);
+		const char* Why = nullptr; for (int E = 0; E < 2 && !Why; E++) Why = V[E] >= Of[E]->Max - 1e-9 ? Of[E]->WhyMax : V[E] <= Of[E]->Min + 1e-9 ? Of[E]->WhyMin : nullptr; if (Why && On_ > .5) Lines(S, X + 1.6 * U, Y + 14.1 * U, 1.35 * U, W - 3.2 * U, Why, Ink{1, .62, .40, 1}); else if (On_ > .5) S.Text(Face::Plain, X + W / 2, Y + 14.9 * U, 1.5 * U, bHeld ? "A D turns it" : "Enter to turn", White.Faded(.6), .5);
+		Frame(S, X, Y, W, H, Mix(.10, .24, On_) * U, bHeld ? Orange : Toward(White.Faded(.13), White, On_)); if (On_ > .02) S.Box(X, Y + H - .5 * U, W * On_, .5 * U, Orange);
+		if (On_ > .5) for (int D = 0; D < 2; D++) { const double Ax = D ? X + W - .9 * U : X + .9 * U, Q = D ? .6 : -.6; S.Line({{Ax - Q * U, By - .85 * U}, {Ax, By + .15 * U}, {Ax - Q * U, By + 1.15 * U}}, .3 * U, White.Faded(.9)); }
+	}
+
 
 	void Menu::Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const // On: 1 for the chosen one, less on its way there
 	{
 		const double U = S.High / 100; const Spot2 Z = CardSize(); const double Grow = 1 + .05 * On, W = Z.X * U * Grow, H = Z.Y * U * Grow, Y = Foot - H + .5 * U * On; X -= (W - Z.X * U) / 2; const double Dim = Mix(.62, 1, On); const Ink Say = White.Faded(Mix(.72, 1, On)), Line = Toward(White.Faded(.13), White, On);
+		const Look& Has = C.Looks[size_t(C.Car)]; const Bench B = Bench(Row); const auto Glassy = [&] { const Ink T0 = Toward(Ink{.115, .125, .145, .92}, Ink{.20, .215, .245, .96}, On), T1 = Toward(Ink{.045, .05, .06, .96}, Ink{.06, .067, .08, .97}, On); S.Shade(X, Y, W, H, T0, T0, T1, T1); };
+		const auto Edge = [&] { Frame(S, X, Y, W, H, Mix(.10, .24, On) * U, Line); if (On > .02) S.Box(X, Y + H - .5 * U, W * On, .5 * U, Orange); }; const Ink Lit{Dim, Dim, Dim, 1}, None_ = Dark.Faded(0), Low_ = Dark.Faded(.88); const auto Fit_ = [&](Face F, double Size, const std::string& T, double Most) { return std::min(Size, Size * Most / Sheet::Width(F, Size, T)); }; const double Down = .5 * U * On;
+		if (At == Garage && (B == Bench::Rims || B == Bench::Metal || B == Bench::Tires || B == Bench::Stance)) // photographs of the parts themselves
+		{
+			std::string Name, Under, Photo; double Pw = 0, Py = 0; Glassy();
+			if (B == Bench::Rims) { Name = Nr ? RimStyles()[size_t(Nr - 1)].Name : "As built"; Under = Nr ? RimStyles()[size_t(Nr - 1)].Group : "Factory"; Photo = Nr ? "Rim_" + RimStyles()[size_t(Nr - 1)].Id : "Own_" + CarCards()[size_t(C.Car)].Id; Pw = 14.6 * U * (1 + .16 * On); Py = Y + 8 * U * Grow - Pw / 2 - .6 * U * On; }
+			else if (B == Bench::Metal) { const RimFinish& F = RimFinishes()[size_t(Nr ? Nr - 1 : Has.Rims ? RimStyles()[size_t(Has.Rims - 1)].Finish : 0)]; Name = Nr ? F.Name : "As made"; Photo = Nr || Has.Rims ? "Fin_" + F.Id : "Own_" + CarCards()[size_t(C.Car)].Id; Pw = W; Py = Y; }
+			else if (B == Bench::Tires) { static const char* const Kind[] = {"Street", "Semi-slick", "Slick", "Drift", "Drag"}; const TireKind& K = TireKinds()[size_t(Nr)]; Name = K.Brand; Under = Kind[Nr]; Photo = "Tire_" + K.Id; Pw = 15.6 * U * (1 + .14 * On); Py = Y + 8.2 * U * Grow - Pw / 2 - .4 * U * On; }
+			else { static const char* const Of[] = {"factory", "street", "track", "drift", "drag", "show"}; Name = Nr ? SetupNames[Nr - 1] : "Factory"; Photo = std::string("Stance_") + Of[Nr]; Pw = W; Py = Y; }
+			if (B == Bench::Stance) { const double Bw = W * Mix(1.02, 1.08, On), Bh = Bw * 294 / 640; S.Picture(PictureOf(Photo), X + (W - Bw) / 2, Y + H * .74 - Bh * .80, Bw, Bh, Lit); } else S.Picture(PictureOf(Photo), X + (W - Pw) / 2, Py, Pw, Pw, Lit);
+			if (B == Bench::Metal) { S.Shade(X, Y + H * .50, W, H * .32, None_, None_, Low_, Low_); S.Box(X, Y + H * .82, W, H * .18, Low_); }
+			const double Size = Fit_(Face::Strong, B == Bench::Metal ? 1.9 * U : 2.4 * U, Name, W - 2.4 * U), Mid = B == Bench::Stance ? X + 1.7 * U : X + W / 2, Al = B == Bench::Stance ? 0 : .5; S.Text(Face::Strong, Mid, Foot - 1.6 * U + Down, B == Bench::Stance ? 3.2 * U : Size, Name, Say, Al); if (!Under.empty()) Caps(S, Mid, Foot - 4.4 * U + Down, 1.15 * U, Under, White.Faded(Mix(.45, .7, On)), Al); Edge(); return;
+		}
+		if (At == Garage && B == Bench::Body)
+		{
+			const auto L = KitsFor(C.Car); Glassy(); const std::string Name = Nr ? Kits()[size_t(L[size_t(Nr - 1)])].Name : "As built", Photo = Nr ? "Kit_" + Kits()[size_t(L[size_t(Nr - 1)])].Id : "Card_" + CarCards()[size_t(C.Car)].Id; const double Pw = W * Mix(1.20, 1.34, On), Ph = Pw * 414 / 900; S.Picture(PictureOf(Photo), X + W * .5 - Pw * .475, Y + H * .80 - Ph * .845, Pw, Ph, Lit); S.Shade(X, Y + H * .62, W, H * .16, None_, None_, Low_, Low_); S.Box(X, Y + H * .78, W, H * .22, Low_); Caps(S, X + 1.6 * U, Foot - 4.1 * U + Down, 1.35 * U, Nr ? "Body kit" : "Factory", White.Faded(Mix(.5, .7, On))); S.Text(Face::Strong, X + 1.6 * U, Foot - 1.35 * U + Down, 2.75 * U, Name, Say); Edge(); return;
+		}
 		if (At == Garage) // a ball in the paint itself; for glass, a pane
 		{
-			std::string Name; Ink Colour = White; int Fin = C.Looks[size_t(C.Car)].Of[1]; bool bBuilt = false;
-			if (Row == 0) { const Named P = PaintOf(C, C.Car, Nr); Name = P.Name; Colour = Hex(P.Color); if (Name == "Factory") Name += " " + std::to_string(Nr + 1); } else if (Row == 1) { Name = Finishes[Nr].Name; Fin = Nr; Colour = Worn(C, C.Car).Paint; } else if (Row == 4) { Name = Tints[Nr].Name; bBuilt = !Nr; Fin = 0; Colour = Toward(Hex(0xb9c9d2), Hex(0x06070a), std::max(0., TintOf[Nr])); } else { const Named& P = Row == 2 ? Rims[Nr] : Calipers[Nr]; Name = P.Name; Colour = Hex(P.Color); bBuilt = !Nr; Fin = Row == 2 ? 1 : 0; }
+			std::string Name; Ink Colour = White; int Fin = Has.Of[1]; bool bBuilt = false;
+			if (B == Bench::Paint) { const Named P = PaintOf(C, C.Car, Nr); Name = P.Name; Colour = Hex(P.Color); if (Name == "Factory") Name += " " + std::to_string(Nr + 1); } else if (B == Bench::Finish) { Name = Finishes[Nr].Name; Fin = Nr; Colour = Worn(C, C.Car).Paint; } else if (B == Bench::Glass) { Name = Tints[Nr].Name; bBuilt = !Nr; Fin = 0; Colour = Toward(Hex(0xb9c9d2), Hex(0x06070a), std::max(0., TintOf[Nr])); } else { const Named& P = Calipers[Nr]; Name = P.Name; Colour = Hex(P.Color); bBuilt = !Nr; Fin = 0; }
 			const double D = 9.6 * U * (1 + .10 * On); const Spot2 M{X + W / 2, Foot - 9.4 * U}; S.Band(M, 0, 360, D * .40, D * .56, Dark.Faded(.34), nullptr);
 			{ const Ink None = Dark.Faded(0); S.Band(M, 0, 360, D * .56, D * .80, Dark.Faded(.34), &None); } // a soft shadow round it
 			if (bBuilt) { S.Band(M, 0, 360, D * .46, D * .49, White.Faded(.45)); S.Text(Face::Strong, M.X, M.Y + 1 * U, 2.7 * U, "OEM", White.Faded(.8), .5); } else { const double R = D * .52; S.Picture(PictureOf("Orb_" + std::to_string(Fin)), M.X - R, M.Y - R, R * 2, R * 2, Colour); S.Picture(PictureOf("Shine_" + std::to_string(Fin)), M.X - R, M.Y - R, R * 2, R * 2, White); }
@@ -166,26 +334,24 @@ namespace Ride
 		for (int P = 0; P < Pages; P++) { const double W = Caps(S, X, Ty - .35 * U, 1.95 * U, PageNames[P], White.Faded(Mix(.55, 1, Clamp(1 - std::abs(Tab - P), 0, 1)))); Xs[size_t(P)] = X; Ws[size_t(P)] = W; Targets.push_back({X - 1.5 * U, Ty - 4 * U, X + W + 1.5 * U, Ty + 2.4 * U, P, 0, -1}); X += W + 4.6 * U; }
 		const size_t T0 = size_t(Clamp(Tab, 0, Pages - 1)), T1 = std::min(T0 + 1, size_t(Pages - 1)); const double Tf = Tab - double(T0); S.Box(Mix(Xs[T0], Xs[T1], Tf), Ty + 1.1 * U, Mix(Ws[T0], Ws[T1], Tf), .34 * U, Orange);
 
-		// Which car: its maker small, its name as large as there is room.
-		if (At == Cars || At == Garage)
-		{
-			const CarCard& Car = CarCards()[size_t(C.Car)]; const auto [Maker, Model] = Split(Car.Name); const double Come = Ease(Since / .4), Px = Side - (1 - Come) * 4 * U, Room = (At == Cars ? S.Wide - 48 * U : S.Wide * .62) - Side, Size = std::min(10 * U, 10 * U * Room / Sheet::Width(Face::Strong, 10 * U, Model)); S.Fade = In * Come;
-			Caps(S, Px, 17.6 * U, 2 * U, Car.Name.substr(0, 4) + "  " + Maker, White.Faded(.75)); S.Text(Face::Strong, Px - Size * .02, 17.6 * U + Size * .95, Size, Model, White); Badge(S, Car, Px, 17.6 * U + Size * .95 + 2.6 * U, 3.3 * U); S.Fade = In;
-		}
+		if (At == Garage && !Balls(On()) && On() != Bench::Metal) Verdict(S, C, Dt); else Slid = {};
+		if (At == Cars || At == Garage) Title(S, C);
+		S.Fade = In;
 
 		// A few words of help at the foot, quiet.
 		const double Hy = S.High - 3.4 * U; const auto Keys = [&](double Kx, std::initializer_list<std::pair<const char*, const char*>> L, bool bRight) { if (bRight) for (const auto& [A, B] : L) Kx -= Sheet::Width(Face::Strong, 1.6 * U, A) + Sheet::Width(Face::Plain, 1.75 * U, B) + 4.4 * U; for (const auto& [A, B] : L) { const double Wa = Sheet::Width(Face::Strong, 1.6 * U, A) + 1.1 * U; S.Box(Kx, Hy - 1.75 * U, Wa, 2.35 * U, White.Faded(.16), .35 * U); S.Text(Face::Strong, Kx + .55 * U, Hy, 1.6 * U, A, White.Faded(.95)); Kx += Wa + .8 * U; Kx += S.Text(Face::Plain, Kx, Hy, 1.75 * U, B, White.Faded(.7)) + 2.5 * U; } };
-		if (At == Settings) Keys(Side, {{"A D", "Change"}, {"W S", "Next"}}, false); else if (At == Garage) Keys(Side, {{"A D", "Try it on"}, {"W S", "Next part"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Drive"}}, false);
+		if (At == Settings) Keys(Side, {{"A D", "Change"}, {"W S", "Next"}}, false); else if (At == Garage && On() == Bench::Fit) { if (bHold) Keys(Side, {{"A D", "Turn it"}, {"W S", "Front, rear or both"}, {"Enter", "Done"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Turn it"}, {"W S", "Next part"}}, false); } else if (At == Garage) Keys(Side, {{"A D", "Try it on"}, {"W S", "Next part"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Drive"}}, false);
 		Keys(S.Wide - Side + 2.5 * U, {{"Q E", "Pages"}, {"Esc", "Back to the road"}}, true); if (At == Settings) { S.Fade = 1; return; }
 
 		// The rows, and the cards of the one that is chosen.
-		const Spot2 Z = CardSize(); const double Foot = S.High - 8.6 * U, Names = Foot - (Z.Y + (At == Garage ? 1.2 : 4.4)) * U; X = Side;
-		if (Rows() > 1) for (int R = 0; R < Rows(); R++) { const char* Nm = At == Garage ? GarageRows[R] : DriveRows[R]; const double W = S.Text(Face::Strong, X, Names, 3.2 * U, Nm, White.Faded(R == Row ? 1 : .62)); if (R == Row) S.Box(X, Names + 1.05 * U, W * Ease(Since / .3), .3 * U, Orange); Targets.push_back({X - U, Names - 3 * U, X + W + U, Names + 1.8 * U, At, R, -1}); X += W + 4 * U; }
+		const Spot2 Z = CardSize(); const double Foot = S.High - 8.6 * U, Names = Foot - (Z.Y + (At == Garage && Balls(On()) ? 1.2 : 4.4)) * U; X = Side;
+		if (Rows() > 1) for (int R = 0; R < Rows(); R++) { const char* Nm = At == Garage ? GarageRows[R] : DriveRows[R]; const double W = S.Text(Face::Strong, X, Names, (At == Garage ? 2.7 : 3.2) * U, Nm, White.Faded(R == Row ? 1 : .62)); if (R == Row) S.Box(X, Names + 1.05 * U, W * Ease(Since / .3), .3 * U, Orange); Targets.push_back({X - U, Names - 3 * U, X + W + U, Names + 1.8 * U, At, R, -1}); X += W + (At == Garage ? 3.1 : 4) * U; }
+		if (At == Garage && On() == Bench::Fit) { double Ex = S.Wide - Side; static const char* const Of[] = {"Both", "Front", "Rear"}; for (int E = 2; E >= 0; E--) { const double W = Sheet::Width(Face::Strong, 2.2 * U, Of[E]) + 2.4 * U; Ex -= W; S.Box(Ex, Names - 2.5 * U, W, 3.5 * U, E == Ends ? White : Dark.Faded(.7)); S.Text(Face::Strong, Ex + W / 2, Names - .05 * U, 2.2 * U, Of[E], E == Ends ? Dark : White.Faded(.85), .5); Targets.push_back({Ex, Names - 2.5 * U, Ex + W, Names + U, At, Row, 2000 + E}); Ex -= .5 * U; } } else if (At == Garage && N > 9) S.Text(Face::Strong, S.Wide - Side, Names, 2 * U, std::to_string(Pick + 1) + " / " + std::to_string(N), White.Faded(.6), 1);
 		if (At == Drive) { const double W = 27 * U, H = 7.4 * U, Bx = S.Wide - Side - W, By = Names - 5.4 * U; const Ink A = Toward(Orange, White, .10), B = Toward(Orange, Ink{.80, .16, .06, 1}, .55); S.Shade(Bx, By, W, H, A, Orange, Orange, B); S.Text(Face::Strong, Bx + 2.6 * U, By + 5.15 * U, 4.4 * U, "Drive", White); for (int E = 0; E < 2; E++) { const double Ax = Bx + W - (4.8 - E * 1.7) * U, My = By + H / 2; S.Line({{Ax, My - 1.35 * U}, {Ax + 1.35 * U, My}, {Ax, My + 1.35 * U}}, .42 * U, White.Faded(E ? 1 : .55)); } Targets.push_back({Bx, By, Bx + W, By + H, At, Row, -2}); }
-		const double W = Z.X * U, Gap = (At == Garage ? .7 : 1.4) * U, All = N * (W + Gap) - Gap, Room = S.Wide - Side * 2, Push = Clamp((Eased + .5) * (W + Gap) - Room / 2, 0, std::max(0.0, All - Room)); // the chosen one stays near the middle
+		const double W = Z.X * U, Gap = (At == Garage && Balls(On()) ? .7 : 1.4) * U, All = N * (W + Gap) - Gap, Room = S.Wide - Side * 2, Push = Clamp((Eased + .5) * (W + Gap) - Room / 2, 0, std::max(0.0, All - Room)); // the chosen one stays near the middle
 		for (int Pass : {0, 1}) for (int I = 0; I < N; I++) // the chosen one last, over the others
 		{
-			const double On = Clamp(1 - std::abs(Eased - I), 0, 1); if ((I == Pick) != (Pass == 1)) continue; const double Come = Ease((Since - Clamp(I - Eased + 3, 0, 9) * .028) / .36), Cx = Side + I * (W + Gap) - Push + (1 - Come) * 6 * U; if (Cx > S.Wide || Cx + W < 0) continue; S.Fade = In * Come; Card(S, C, I, Cx, Foot, On * On * (3 - 2 * On)); Targets.push_back({Cx, Foot - Z.Y * U, Cx + W, Foot, At, Row, I});
+			const double Lit_ = Clamp(1 - std::abs(Eased - I), 0, 1); if ((I == Pick) != (Pass == 1)) continue; const double Come = Ease((Since - Clamp(I - Eased + 3, 0, 9) * .028) / .36), Cx = Side + I * (W + Gap) - Push + (1 - Come) * 6 * U; if (Cx > S.Wide || Cx + W < 0) continue; S.Fade = In * Come; const double Lift = Lit_ * Lit_ * (3 - 2 * Lit_); if (At == Garage && On() == Bench::Fit) Dialed(S, C, I, Cx, Foot, Lift); else Card(S, C, I, Cx, Foot, Lift); Targets.push_back({Cx, Foot - Z.Y * U, Cx + W, Foot, At, Row, I}); if (At == Garage && On() == Bench::Fit && I == Pick) for (int D = 0; D < 2; D++) Targets.push_back({D ? Cx + W * .62 : Cx, Foot - 8 * U, D ? Cx + W : Cx + W * .38, Foot, At, Row, 1000 + I * 2 + D});
 		}
 		S.Fade = 1;
 	}

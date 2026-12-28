@@ -1,0 +1,83 @@
+#include "Game/RideWheels.h"
+#include "Async/Async.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "StaticMeshAttributes.h"
+
+using Ride::WheelPart; static constexpr int32 Parts = int32(WheelPart::Many);
+
+static TArray<uint8> LoadRim(const FString& Name) { TArray<uint8> Raw; const FString File = FPaths::ProjectDir() / TEXT("Data/Rims") / Name + TEXT(".rim"); if (!FFileHelper::LoadFileToArray(Raw, *File)) UE_LOG(LogTemp, Warning, TEXT("No %s: run node tools/unreal/prepare.mjs wheels"), *File); return Raw; }
+
+void FRideWheels::Order(int32 Car, const Ride::RimSet& Rims, const Ride::FitWith& With, const Ride::WheelLook& Look)
+{
+	Async(EAsyncExecution::ThreadPool, [Car, Rims, With, Look, Nr = ++Orders, To = Post]
+	{
+		FBox_ M = MakeShared<FMade, ESPMode::ThreadSafe>(); M->Order = Nr; M->Rims = Rims; M->Look = Look; Ride::RimFace Face; Ride::Caliper Brakes[2]; const TArray<uint8> Raw = LoadRim(UTF8_TO_TCHAR(Ride::RimStyles()[size_t(Rims.Style)].Id.c_str())), F = LoadRim(TEXT("caliper_front")), R = LoadRim(TEXT("caliper_rear"));
+		M->bGood = Face.Read(Raw.GetData(), size_t(Raw.Num())) && Brakes[0].Read(F.GetData(), size_t(F.Num())) && Brakes[1].Read(R.GetData(), size_t(R.Num())); if (!M->bGood) return;
+		for (int32 E = 0; E < 2; E++) M->At[E] = Ride::CornerOf(Car, &Rims, E, With);
+		for (int32 I = 0; I < 4; I++) Ride::BuildWheel(Face, &Brakes[I / 2], Rims.Style, M->At[I / 2], Rims.End[size_t(I / 2)], Look, I > 1, I % 2 == 1, M->Mesh[I]);
+		FScopeLock Hold(&To->Lock); if (!To->Last || To->Last->Order < Nr) To->Last = M; // while a slider is being moved only the newest counts
+	});
+}
+
+// From the wheel's own measure (x to the right as seen from outside, y up, z out of the car) to Unreal's (x forward, y right, z up), centimetres.
+static FVector3f Way(float X, float Y, float Z, bool bRight) { return bRight ? FVector3f(X, Z, Y) : FVector3f(-X, -Z, Y); }
+
+UStaticMesh* FRideWheels::Build(UObject* Owner, const Ride::WheelMesh& M, bool bRight, bool bCaliper, const TArray<UMaterialInterface*>& Wear)
+{
+	FMeshDescription D; FStaticMeshAttributes A(D); A.Register(); auto At = A.GetVertexPositions(); auto Normals = A.GetVertexInstanceNormals(); auto Tangents = A.GetVertexInstanceTangents(); auto Signs = A.GetVertexInstanceBinormalSigns(); auto Uvs = A.GetVertexInstanceUVs(); Uvs.SetNumChannels(5); auto Slots = A.GetPolygonGroupMaterialSlotNames(); UStaticMesh* Mesh = NewObject<UStaticMesh>(Owner);
+	for (int32 K = 0; K < Parts; K++)
+	{
+		const Ride::WheelPiece& P = M.Of[size_t(K)]; if (P.Corners.empty() || (WheelPart(K) == WheelPart::Caliper) != bCaliper) continue; const FName Slot(*FString::Printf(TEXT("Part%d"), K)); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(FStaticMaterial(Wear[K], Slot, Slot));
+		const bool bTread = WheelPart(K) == WheelPart::Tread, bBack = WheelPart(K) == WheelPart::Back; const float Round = bRight && bTread ? -1.f : 1.f; TArray<FVertexInstanceID> Corner; Corner.Reserve(int32(P.Points.size()));
+		for (const Ride::WheelPoint& V : P.Points)
+		{
+			const FVertexID Id = D.CreateVertex(); At[Id] = Way(V.X, V.Y, V.Z, bRight) * 100.f; const FVertexInstanceID I = D.CreateVertexInstance(Id); Corner.Add(I);
+			// Along U: round the wheel, clockwise as seen from outside. Along V: outwards on a wall, from the outer shoulder to the inner one on the tread.
+			const float R = FMath::Max(1e-4f, float(FMath::Sqrt(V.X * V.X + V.Y * V.Y))); const FVector3f N = Way(V.Nx, V.Ny, V.Nz, bRight); FVector3f T = Way(V.Y / R * Round, -V.X / R * Round, 0, bRight); T = (T - N * FVector3f::DotProduct(T, N)).GetSafeNormal(); const FVector3f B = bTread ? Way(0, 0, -1, bRight) : Way(V.X / R, V.Y / R, 0, bRight); (void)bBack;
+			Normals[I] = N; Tangents[I] = T; Signs[I] = FVector3f::DotProduct(FVector3f::CrossProduct(N, T), B) < 0 ? -1.f : 1.f; Uvs.Set(I, 0, FVector2f(V.U, V.V)); Uvs.Set(I, 1, FVector2f(V.Cut, V.Light)); Uvs.Set(I, 2, FVector2f(V.Metal, V.Rough)); Uvs.Set(I, 3, FVector2f(V.Tint[0], V.Tint[1])); Uvs.Set(I, 4, FVector2f(V.Tint[2], V.Coat));
+		}
+		for (size_t T = 0; T + 2 < P.Corners.size(); T += 3) { const FVertexInstanceID Three[] = {Corner[P.Corners[T]], Corner[P.Corners[T + 1]], Corner[P.Corners[T + 2]]}; D.CreateTriangle(Group, Three); }
+	}
+	UStaticMesh::FBuildMeshDescriptionsParams How; How.bBuildSimpleCollision = false; How.bFastBuild = true; How.bUseHashAsGuid = false; How.bMarkPackageDirty = false; How.bCommitMeshDescription = false; TArray<const FMeshDescription*> All; All.Add(&D); Mesh->NeverStream = true; Mesh->BuildFromMeshDescriptions(All, How); return Mesh;
+}
+
+static FLinearColor Colour(int32 C) { float L[3]; Ride::Linear(C, L); return FLinearColor(L[0], L[1], L[2]); }
+
+bool FRideWheels::Arrived(UObject* Owner, const TArray<TObjectPtr<UStaticMeshComponent>>& Wheels, const TArray<TObjectPtr<UStaticMeshComponent>>& Calipers, const FLinearColor& Caliper)
+{
+	FBox_ M; { FScopeLock Hold(&Post->Lock); M = Post->Last; Post->Last.Reset(); } if (!M || M->Order != Orders) return false;
+	const auto From = [](const TCHAR* Name) { UMaterialInterface* I = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/World/Materials/%s.%s"), Name, Name)); if (!I) UE_LOG(LogTemp, Warning, TEXT("No %s: run tools/unreal/unreal_wheels.py"), Name); return I; }; UMaterialInterface *Metal = From(TEXT("M_Rim")), *Piece = From(TEXT("M_RimPart")), *Rubber = From(TEXT("M_Tire")); if (!Metal || !Piece || !Rubber) return false;
+	const auto& All = Ride::RimFinishes(); const Ride::WheelFinishes Is = Ride::FinishesOf(M->Rims.Style, M->Look); static const Ride::RimFinish Turned{"", "", 0xd2d5d8, 1, .16, .6, .05, true, .6, .7, 0, 0, -1, 0}, Steel{"", "", 0x8d9096, 1, .24, 0, .04, true, 0, 0, 0, 0, -1, 0};
+	const auto Dress = [&](UMaterialInterface* Of, const Ride::RimFinish& F)
+	{
+		UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Of, Owner); const auto Set = [I](const TCHAR* Name, double V) { I->SetScalarParameterValue(Name, float(V)); }; I->SetVectorParameterValue(TEXT("Colour"), Colour(F.Cloth ? 0x0c0c0d : F.Color)); Set(TEXT("Metal0"), F.Cloth ? .2 : F.Metal); Set(TEXT("Rough0"), F.Cloth ? .4 : F.Rough); Set(TEXT("Coat0"), F.Coat); Set(TEXT("Haze"), F.Haze); Set(TEXT("Grain"), F.Grain); Set(TEXT("Candy"), F.Candy); Set(TEXT("Turned"), F.bTurned ? 1 : 0); Set(TEXT("Machined"), F.Pocket >= 0 ? 1 : 0);
+		if (F.Pocket >= 0) { const Ride::RimFinish& Q = All[size_t(F.Pocket)]; I->SetVectorParameterValue(TEXT("DeepColour"), Colour(Q.Color)); I->SetVectorParameterValue(TEXT("DeepIs"), FLinearColor(float(Q.Metal), float(Q.Rough), float(Q.Coat), float(Q.Haze))); } return I;
+	};
+	Ride::RimFinish Block = Steel; Block.Metal = .1; Block.Rough = .28; Block.Coat = 1; Ride::RimFinish Ceramic = Steel; Ceramic.Color = 0x555556; Ceramic.Metal = .3; Ceramic.Rough = .42; UMaterialInstanceDynamic* const Cal = Dress(Piece, Block); Painted.Reset(); Painted.Add(Cal);
+	TArray<UMaterialInterface*> Wear[2]; for (int32 E = 0; E < 2; E++)
+	{
+		const auto Skin = [&](const TCHAR* Part) { UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Rubber, Owner); for (const TCHAR* K : {TEXT("C"), TEXT("N"), TEXT("M")}) { const FString Name = FString::Printf(TEXT("T_Tire_%s_%s_%s"), UTF8_TO_TCHAR(Ride::TireKinds()[size_t(M->Rims.End[size_t(E)].Kind)].Id.c_str()), Part, K); if (UTexture* T = LoadObject<UTexture>(nullptr, *(FString(TEXT("/Game/World/Tires/")) + Name + TEXT(".") + Name))) I->SetTextureParameterValue(FName(*(FString(TEXT("Skin")) + K)), T); } return I; };
+		Wear[E].SetNum(Parts); const auto Put = [&](WheelPart P, UMaterialInterface* I) { Wear[E][int32(P)] = I; }; Put(WheelPart::Face, Dress(Metal, All[size_t(Is.Face)])); Put(WheelPart::Lip, Dress(Metal, Is.Lip < 0 ? Turned : All[size_t(Is.Lip)])); Put(WheelPart::Barrel, Dress(Metal, All[size_t(Is.Barrel)])); Put(WheelPart::Bits, Dress(Piece, Is.Bolts < 0 ? Steel : All[size_t(Is.Bolts)])); Put(WheelPart::Disc, Dress(Piece, Ceramic)); Put(WheelPart::Caliper, Cal); Put(WheelPart::Side, Skin(TEXT("wall"))); Put(WheelPart::Back, Skin(TEXT("wall"))); Put(WheelPart::Tread, Skin(TEXT("tread")));
+	}
+	for (int32 I = 0; I < 4; I++)
+	{
+		UStaticMeshComponent* const Both[] = {Wheels[I], Calipers[I]}; for (int32 K = 0; K < 2; K++) { UStaticMeshComponent* C = Both[K]; C->EmptyOverrideMaterials(); C->SetStaticMesh(Build(Owner, M->Mesh[I], I % 2 == 1, K == 1, Wear[I / 2])); }
+	}
+	At[0] = M->At[0]; At[1] = M->At[1]; bOn = true; Paint(Caliper); return true;
+}
+
+void FRideWheels::Paint(const FLinearColor& Caliper) { for (const TWeakObjectPtr<UMaterialInstanceDynamic>& I : Painted) if (I.IsValid()) I->SetVectorParameterValue(TEXT("Colour"), Caliper); }
+void FRideWheels::Take() { Orders++; bOn = false; Painted.Reset(); }
+
+void FRideWheels::Press(UStaticMeshComponent* Wheel, const FQuat& Turn, const FVector& Hub, const FVector& Down, float Sink, const Ride::Corner& C, const FVector& Arch)
+{
+	// Hub: from the middle of the car on the ground, metres, x forward, y right, z up. Arch: how high and how far back its middle lies, and its radius. All axes as the turning wheel sees them.
+	const FVector Up = Turn.UnrotateVector(FVector::UpVector), Back = Turn.UnrotateVector(FVector::BackwardVector), Side = Turn.UnrotateVector(FVector::RightVector), Fall = Turn.UnrotateVector(Down); const bool bKit = C.Well[3] > 0;
+	const auto Say = [Wheel](int32 K, const FVector& V, double W) { Wheel->SetCustomPrimitiveDataVector4(K * 4, FVector4(V.X, V.Y, V.Z, W)); }; Say(0, Up, Hub.Z - Arch.X - (bKit ? C.Well[2] : 0)); Say(1, Back, -Hub.X - Arch.Y); Say(2, Side, Hub.Y); Say(3, Fall, double(Sink)); Say(4, FVector(C.Well[0], C.Well[1], 0), 0); Say(5, FVector(C.R, C.RimR, bKit ? C.Well[3] : Arch.Z), 0);
+}

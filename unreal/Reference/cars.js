@@ -1,3 +1,6 @@
+import { kitOf } from './kits/list.js';
+import { MODES, START } from './cabinState.js';
+
 // Handling data in SI units (metres, kilograms, newton-metres).
 // Figures approximate the real cars; grip here is the arcade end of the Realism setting.
 // These are the standard cars; MODS below change them.
@@ -137,7 +140,9 @@ export const enginesOf = base => base.swap ? [...ENGINES, base.swap.name] : ENGI
 
 // How a car looks beyond its parts. A colour of null is the one it left the factory with; FACTORY says which that is. A finish of 0 is as built, and 1 the first of FINISHES.
 export const FINISHES = ['Gloss', 'Metallic', 'Pearlescent', 'Satin', 'Matte', 'Chrome', 'Carbon fiber', 'Forged carbon', 'Brushed metal', 'Candy', 'Color-shift', 'Metal flake'], STRIPES = ['None', 'Twin racing stripes', 'Single wide stripe', 'Lower side stripes'];
-export const LOOK = { paint: null, second: null, rim: null, caliper: null, accent: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false, voice: 0, stars: true, starBright: .5, leds: true, led: 0xb026ff, ledBright: .5 };
+export const LOOK = { paint: null, second: null, rim: null, caliper: null, accent: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false, voice: 0, stars: true, starBright: .5, leds: true, led: 0xb026ff, ledBright: .5, mode: 'steady', twinkle: true, cabin: 2 };
+// The same with the cabin lights this car starts with.
+export const lookOf = id => ({ ...LOOK, ...START[id] });
 // The Mustang's engine sound can be changed back to the one it had first.
 export const VOICES = ['New', 'Original'];
 // How much light the windows let through, for each place of the slider: from nearly clear down to 5 %. The glass is drawn this much less solid.
@@ -147,10 +152,11 @@ export const FACTORY = {
   m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, accent: 0xc6d438, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, accent: 0x4a1414, part: 'grille and lower trim' },
   mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, accent: 0xad1919, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, accent: 0x2a2a2c, part: 'hood, roof, door panels and wing' }, nascar: { second: 0x1c1c1d, rim: 0x232325, caliper: 0x3f3f41, accent: 0x2c2c2e, part: 'spoiler and side skirts' }, gtd: { second: 0x111112, rim: 0x272729, caliper: 0x272729, accent: 0x242427, part: 'hood, roof, wing and splitter' },
 };
-// Only what a look may hold, whoever it came from: old settings or a friend's computer.
-export function cleanLook(l) {
-  const hex = (v, d) => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d, pick = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length ? v : 0; l ??= {};
-  return { ...Object.fromEntries(['paint', 'second', 'rim', 'caliper', 'accent'].map(k => [k, hex(l[k], null)])), stripe: hex(l.stripe, LOOK.stripe), glow: hex(l.glow, LOOK.glow), ...Object.fromEntries(['paintFin', 'secondFin', 'rimFin', 'caliperFin', 'stripeFin'].map(k => [k, Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= FINISHES.length ? l[k] : LOOK[k]])), stripes: pick(l.stripes, STRIPES), tint: Number.isFinite(l.tint) ? Math.min(1, Math.max(0, l.tint)) : LOOK.tint, under: l.under === true, voice: pick(l.voice, VOICES), stars: l.stars !== false, leds: l.leds !== false, led: hex(l.led, LOOK.led), ...Object.fromEntries(['starBright', 'ledBright'].map(k => [k, Number.isFinite(l[k]) ? Math.min(1, Math.max(0, l[k])) : LOOK[k]])) };
+// Only what a look may hold, whoever it came from: old settings or a friend's computer. Every look from before all cars had cabin lights says that they are on, though only two cars had any:
+// the others (`id`) take what they start with instead. `cabin: 2` marks a look that knows them all.
+export function cleanLook(l, id) {
+  const hex = (v, d) => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d, pick = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length ? v : 0; l ??= {}; if (START[id] && l.cabin !== 2 && !(['m4', 'trackhawk'].includes(id) && Number.isInteger(l.led))) l = { ...l, leds: undefined, stars: undefined, ...START[id] };
+  return { ...Object.fromEntries(['paint', 'second', 'rim', 'caliper', 'accent'].map(k => [k, hex(l[k], null)])), stripe: hex(l.stripe, LOOK.stripe), glow: hex(l.glow, LOOK.glow), ...Object.fromEntries(['paintFin', 'secondFin', 'rimFin', 'caliperFin', 'stripeFin'].map(k => [k, Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= FINISHES.length ? l[k] : LOOK[k]])), stripes: pick(l.stripes, STRIPES), tint: Number.isFinite(l.tint) ? Math.min(1, Math.max(0, l.tint)) : LOOK.tint, under: l.under === true, voice: pick(l.voice, VOICES), stars: l.stars !== false, leds: l.leds !== false, led: hex(l.led, LOOK.led), ...Object.fromEntries(['starBright', 'ledBright'].map(k => [k, Number.isFinite(l[k]) ? Math.min(1, Math.max(0, l[k])) : LOOK[k]])), mode: MODES.some(m => m[0] === l.mode) ? l.mode : LOOK.mode, twinkle: l.twinkle !== false, cabin: 2 };
 }
 export const STOCK = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false };
 export const DEFAULT_MODS = {
@@ -169,7 +175,9 @@ export const DEFAULT_MODS = {
 // The parts chosen for each car, with the usual ones for any car or part that a saved list lacks.
 export const withDefaults = saved => Object.fromEntries(CARS.map(({ id }) => [id, { ...DEFAULT_MODS[id], ...saved?.[id] }]));
 
-export function fit(base, mods) {
+// `rims` are the wheels and tyres chosen for it (see wheelFit.js); without them it drives on what it came with. What they do is worked out in tires.js, which hands it over here as it loads (vehicle.js brings it along).
+let wear = null; export const shoes = f => { wear = f; };
+export function fit(base, mods, rims = null) {
   const s = { ...base, sound: { ...base.sound, loud: base.sound.gain ?? 1, pops: base.sound.pops ?? .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
   const big = mods.engine > 3 && base.swap; s.torque *= base.tuning[mods.engine] ?? base.tuning[3];
   if (big) { s.torque = big.torque; s.curve = big.curve; s.redline = big.redline; }
@@ -183,15 +191,19 @@ export function fit(base, mods) {
   if (mods.wing) { s.rearDownforce = 1.1; s.dragArea += .07; }
   if (mods.wide) { s.track += .06; s.width += .08; s.grip *= 1.05; s.dragArea += .02; s.mass += 10; }
   if (mods.lowered) { s.cgHeight -= .04; s.drop = .035; s.ride *= 1.2; }
+  // Moved up or down from there by `ride` millimetres, at the same rate as the lowered suspension does it. A car set lower needs firmer springs, as they have less room to work in.
+  if (mods.ride) { const down = -mods.ride / 35; s.cgHeight -= .04 * down; s.drop += .035 * down; if (down > 0) s.ride *= 1 + .2 * down; }
   if (mods.wheels) { s.wheelInertia = 1.05; s.mass -= 18; s.grip *= 1.01; }
   if (mods.splitter) { s.downforce += .22; s.dragArea += .012; }
   if (mods.skirts) { s.downforce += .12; s.dragArea += .006; }
+  // A body kit has arches, wing, splitter and skirts of its own, in place of the car's. Without other rims the car's own wheels stand on spacers under it; with other rims, how far out they stand is part of their settings (tires.js).
+  const kit = mods.kit && kitOf(base.id, mods.kit); if (kit) { s.width += kit.width; s.grip *= kit.grip; s.mass += kit.mass; s.dragArea += kit.dragArea; s.downforce += kit.downforce; s.rearDownforce = kit.rearDownforce; s.nose = kit.nose; if (!rims) s.track += kit.spacers[0] + kit.spacers[1]; }
   if (mods.hood) s.mass -= 8; if (mods.roof && !NO_ROOF.includes(base.id)) { s.mass -= 6; s.cgHeight -= .004; }
   // A drift car wants the opposite of a race car: wide sticky tyres to carry speed through the slide, much more steering lock, both rear wheels
   // turning together, and short gears so the engine stays on boost all through a long corner. `slide` is how much further the tail may hang out.
   if (big?.drift) Object.assign(s, { bite: .04, grip: s.grip * 1.03, rearGrip: s.rearGrip * 1.21, steerLock: .98, diffLock: 1400, slide: .22, mass: s.mass - 40, wheelInertia: s.wheelInertia * .9, cgHeight: s.cgHeight - .02, shiftTime: .09 });
   if (step) { const watts = horsepower(s) * 745.7, v = Math.min(big?.drift ? 92 : 999, Math.cbrt(watts * .94 / (.6 * s.dragArea))), longer = Math.min(1, s.redline * .97 * Math.PI / 30 * s.wheelRadius / (v * s.gears.at(-1) * s.final)), n = s.gears.length - 1; s.gears = s.gears.map((g, i) => g * longer ** (i / n)); }
-  return s;
+  return rims ? wear(s, rims) : s;
 }
 
 export const horsepower = s => Math.round(Math.max(...s.curve.map(([rpm, t]) => rpm * t * s.torque * 2 * Math.PI / 60)) / 745.7);
