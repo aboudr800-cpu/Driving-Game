@@ -16,9 +16,11 @@ async function bake(what) {
   root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
   const Vec = root.position.constructor, Group = root.constructor, Physical = model.glass.constructor, parts = new Map(data.parts.map(p => [p.geo, p])), meshes = [];
   // A body kit takes the place of some of the car's own triangles, and brings parts of its own.
+  try { (await import('/src/interior.js')).undress(model); } catch {} // the cabin as the model has it, not in one of the game's colors: those are shaders of its own
+  const seen = new Set(); root.traverse(o => { if (o.visible) seen.add(o); }); // what the kit hides stays out; what the game itself hides, such as the cabin seen from far off, does not
   if (kit) { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); new K.BodyKit(model, kit, true); root.updateMatrixWorld(true); }
   const keyOf = new Map(Object.entries(model.mats).map(([k, m]) => [m, k])), extra = new Map();
-  root.traverse(o => { if (!o.isMesh || !o.visible) return; const from = o.geometry.userData.from; if (from) parts.set(o.geometry, data.parts[from.part]); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
+  root.traverse(o => { if (!o.isMesh || seen.has(o) && !o.visible) return; let of = o.geometry; while (of.userData.cut?.of) of = of.userData.cut.of; const from = of.userData.from, whole = from ? data.parts[from.part] : of !== o.geometry && parts.get(of); if (whole) parts.set(o.geometry, whole); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
   const where = WHERE[id] && Function('x', 'y', 'z', 'const abs = Math.abs; return ' + WHERE[id].replace(/vAt\./g, ''));
 
   // The nodes and their origins.
