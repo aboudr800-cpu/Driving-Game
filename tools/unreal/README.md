@@ -50,6 +50,15 @@ One corner, one car, driven at speed on an RTX 3080. It decides whether the move
 
 Its land and roads come from `tools/forest_land.py`, `tools/forest_roads.py` and `tools/forest_map.py`, run in that order with a work folder; the last one draws the map and picks the places for meetups and gas stations. So far that is a plan with real heights and real roads: nothing has been built on it yet.
 
+`map_view.py` stands anywhere in it and takes a picture with the scanned trees, rock and sky, for example from Lake Pier and over the hairpins below The Lookout (places as on the overhead picture, 0 to 1100 each way):
+
+```bash
+python tools/unreal/map_view.py map scans lake.png at=453,664 up=2.2 to=335,440,170 open=0 width=1600 samples=40 hdri=kloofendal_48d_partly_cloudy_puresky_4k.hdr
+python tools/unreal/map_view.py map scans pass.png at=694,290 high=500 to=713,260,372 fov=40 sunrel=-115 open=0 width=1600 samples=40 hdri=kloofendal_48d_partly_cloudy_puresky_4k.hdr model=export/car.glb "car=Lookout Road,1385"
+```
+
+To put right before it is built: held to a 12% grade, Timber Loop, Lakeside Road and Cedar Hollow need little digging (over 12 m on 1 to 8% of their length), but Switchback Pass needs it on 23% and Lookout Road on 80%. Those two climb too fast and want more length and more hairpins.
+
 ## The highway and the canyon
 
 Both get the same treatment afterwards: the forest corner's trees, ground, rock, road surface and light, with more models and small details to bring them to life. What is made for one map is used on all three.
