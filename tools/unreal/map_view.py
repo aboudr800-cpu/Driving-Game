@@ -17,16 +17,8 @@ def noise(x, z, size, seed, octaves=4):
     for o in range(octaves): out = out + amp * (nd.map_coordinates(g, [(z / size + 31.7 * o) % 256, (x / size + 17.3 * o) % 256], order=1, mode='grid-wrap') - .5); amp *= .5; size /= 2.03
     return out * 1.6
 
-# ---- the roads: the engineer's lines come square by square, so they are drawn out into true curves, and the land is cut and filled to carry them
-def curve(p, sigma, loop):
-    if loop: return nd.gaussian_filter1d(p, sigma, axis=0, mode='wrap')
-    k = int(min(4 * sigma, len(p) - 1)); q = np.concatenate([2 * p[:1] - p[k:0:-1], p, 2 * p[-1:] - p[-2:-k - 2:-1]]); return nd.gaussian_filter1d(q, sigma, axis=0)[k:-k]
-def even(p, gap):
-    s = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]; t = np.linspace(0, s[-1], int(s[-1] / gap) + 1); return np.stack([np.interp(t, s, p[:, i]) for i in range(p.shape[1])], 1)
-roads = {}
-for name, w in json.load(open(MAP + '/ways.json')).items():
-    p = metres(np.array(w, float)); loop = np.allclose(p[0], p[-1]); p = even(p, 2.); p = curve(p[:-1], 13, loop) if loop else curve(p, 13, loop); z = pick(H, p[:, 0], p[:, 1]); z = curve(z[:, None], 24, loop); z = np.maximum(z, 1.6); p = np.concatenate([p, z], 1); roads[name] = np.concatenate([p, p[:1]]) if loop else p
-line = np.concatenate(list(roads.values())); near_road = cKDTree(line[:, :2])
+# ---- the roads, and the land cut and filled to carry them. Bridges leave it alone.
+roads = dict(np.load(MAP + '/roads.npz')); line = np.concatenate(list(roads.values())); line = line[line[:, 3] == 0]; near_road = cKDTree(line[:, :2]); some = line[::6]; near_some = cKDTree(some[:, :2]); decks = np.concatenate(list(roads.values())); decks = decks[decks[:, 3] > 0]; near_deck = cKDTree(decks[:, :2]) if len(decks) else None
 gz, gx = np.gradient(nd.gaussian_filter(H, 2.), CELL); STEEP = np.hypot(gx, gz)
 def crags(x, z):  # broken faces, ledges and gullies where the slope is too steep to hold soil
     s = step(.62, 1.1, pick(STEEP, x, z)); w = 26 * noise(x, z, 150, 13); out = 0
@@ -34,7 +26,14 @@ def crags(x, z):  # broken faces, ledges and gullies where the slope is too stee
     return s * out
 def ground(x, z, r):
     h = pick(H, x, z); h = h + crags(x, z); fine = np.clip(1 - r / 1500, 0, 1); h = h + fine * step(1, 5, h) * (noise(x, z, 5., 9) * .9 + noise(x, z, 1.1, 10) * .22); d, i = near_road.query(np.stack([x, z], -1), workers=-1, distance_upper_bound=140); on = np.isfinite(d); g = h.copy(); q = line[np.minimum(i, len(line) - 1), 2]
-    e = np.clip(d - 5.6 - .006 * r, 0, None)[on]; g[on] = np.clip(h[on], q[on] - .12 - .7 * e, q[on] - .12 + 1.15 * e); return g, np.where(on, d, 1e3)
+    # Every stretch within reach has its say, the nearest the last word, so that the land between two legs of a hairpin suits both.
+    fall, rise = lambda e: -.12 - .75 * e - (e / 22) ** 4, lambda e: -.12 + 1.15 * e + (e / 22) ** 4; e = np.clip(d - 5.6 - .006 * r, 0, None)
+    j = np.nonzero(d < 75)[0]
+    if len(j):
+        D_, I = near_some.query(np.stack([x, z], -1)[j], k=20, workers=-1, distance_upper_bound=95); w = np.isfinite(D_); E = np.clip(D_ - 5.6 - .006 * r[j, None], 0, None); Q = some[np.minimum(I, len(some) - 1), 2]; a = np.where(w, Q + fall(E), -1e9).max(1); b = np.where(w, Q + rise(E), 1e9).min(1); mid = (a + b) / 2; g[j] = np.clip(h[j], np.where(a > b, mid, a), np.where(a > b, mid, b))
+    g[on] = np.clip(g[on], q[on] + fall(e[on]), q[on] + rise(e[on])); d = np.where(on, d, 1e3)
+    if near_deck is not None: d = np.minimum(d, np.minimum(near_deck.query(np.stack([x, z], -1), workers=-1, distance_upper_bound=60)[0], 1e3) + 2)  # no trees up through a bridge
+    return g, d
 
 # ---- the camera, and the land laid out in rings round it so that every picture point gets its share of detail
 ax, az = (metres(float(v)) for v in opt['at'].split(',')); tx, tz, th = (float(v) for v in opt['to'].split(',')); tx, tz = metres(tx), metres(tz); base = float(ground(np.array([ax]), np.array([az]), np.zeros(1))[0][0]); eye = Vector((ax, -az, opt['high'] or max(base, 0) + opt['up'])); look = Vector((tx, -tz, th)); ahead = (look - eye).normalized(); face = math.atan2(ahead.y, ahead.x)
@@ -85,8 +84,8 @@ class Mat:
         self.put(self.add('OutputMaterial'), 'Surface', out); return self.m
 def land():
     n = Mat('land'); geo = n.add('NewGeometry'); at = geo.outputs['Position']; up = n.add('SeparateXYZ', None, Vector=geo.outputs['Normal']).outputs[2]; z = n.add('SeparateXYZ', None, Vector=at).outputs[2]; big, mid = n.noise(at, .012), n.noise(at, .11, 6.)
-    rock = n.mix(.5, n.scan('rock_face_03', at, 9., box=True), n.scan('marble_cliff_05', at, 47., box=True)); rock = n.mix(.75, rock, n.mix(big, (.17, .17, .168, 1), (.42, .405, .38, 1)), 'MULTIPLY'); streak = n.noise(n.add('Mapping', None, Vector=at, Scale=(.09, .09, .012)).outputs[0], 1., 9.); rock = n.mix(n.step(streak, .5, .75, 0., .38), rock, (.05, .048, .045, 1))
-    grass = n.mix(n.step(mid, .35, .65), n.scan('sparse_grass', at, 3.7), n.scan('withered_grass', at, 4.3)); grass = n.mix(1., grass, (.30, .37, .19, 1), 'MULTIPLY'); floor = n.mix(1., n.scan('forest_ground_04', at, 2.9), (.5, .45, .36, 1), 'MULTIPLY'); earth = n.mix(n.attr('wood'), grass, floor); earth = n.mix(n.attr('far'), earth, n.mix(mid, (.012, .022, .01, 1), (.035, .05, .02, 1)))
+    rock = n.mix(.5, n.scan('rock_face_03', at, 9., box=True), n.scan('marble_cliff_05', at, 47., box=True)); rock = n.mix(.75, rock, n.mix(big, (.17, .17, .168, 1), (.42, .405, .38, 1)), 'MULTIPLY'); streak = n.noise(n.add('Mapping', None, Vector=at, Scale=(.09, .09, .012)).outputs[0], 1., 9.); rock = n.add('HueSaturation', None, Saturation=.6, Value=.95, Color=n.mix(n.step(streak, .5, .75, 0., .38), rock, (.05, .048, .045, 1))).outputs[0]
+    grass = n.mix(n.step(mid, .35, .65), n.scan('sparse_grass', at, 3.7), n.scan('withered_grass', at, 4.3)); grass = n.mix(1., grass, (.30, .37, .19, 1), 'MULTIPLY'); floor = n.mix(1., n.scan('forest_ground_04', at, 2.9), (.5, .45, .36, 1), 'MULTIPLY'); soil = n.step(n.noise(at, .55, 7.), .42, .6); grass = n.mix(n.math('MULTIPLY', soil, .75), grass, n.mix(1., n.scan('dry_ground_rocks', at, 2.4), (.3, .26, .2, 1), 'MULTIPLY')); earth = n.mix(n.attr('wood'), grass, floor); earth = n.mix(n.attr('far'), earth, n.mix(mid, (.012, .022, .01, 1), (.035, .05, .02, 1)))
     shore = n.mix(1., n.add('HueSaturation', None, Saturation=.35, Value=1.1, Color=n.scan('gravel_floor_02', at, 2.6)).outputs[0], (.26, .25, .235, 1), 'MULTIPLY'); shore = n.mix(n.step(n.math('ADD', z, n.math('MULTIPLY', mid, .3)), .5, .22), shore, n.mix(1., shore, (.35, .36, .36, 1), 'MULTIPLY')); stone = n.step(n.math('ADD', up, n.math('MULTIPLY', n.math('SUBTRACT', mid, .5), .35)), .80, .70); col = n.mix(stone, earth, rock); col = n.mix(n.math('MAXIMUM', n.step(n.math('ADD', z, mid), 2.3, 1.5), n.attr('verge')), col, shore)
     bump = n.math('ADD', n.scan('rock_face_03', at, 9., 'disp', True), n.math('MULTIPLY', n.noise(at, .06, 12.), 9.)); return n.finish(n.add('BsdfPrincipled', None, Base_Color=col, Roughness=.9, Normal=n.add('Bump', None, Strength=.5, Distance=.5, Height=bump).outputs[0]).outputs[0])
 def lake():
@@ -101,9 +100,20 @@ def woods(x, z, h, d): return step(1.28, .95, pick(STEEP, x, z) + .3 * noise(x, 
 W = woods(X.ravel(), Z.ravel(), G.ravel(), D.ravel()).reshape(shape); a = np.arange(n)[:, None]; b = np.arange(m - 1)[None]; q = np.stack([a * m + b, a * m + b + 1, (a + 1) % n * m + b + 1, (a + 1) % n * m + b], -1).reshape(-1, 4)[:, ::-1]
 mesh('land', np.stack([X, -Z, G], -1).reshape(-1, 3), q, land(), wood=W, far=W * step(opt['reach'] * .85, opt['reach'], R) * (opt['trees'] > 0) + W * (not opt['trees']), verge=step(6.8, 5.2, D + .8 * noise(X.ravel(), Z.ravel(), 2.3, 12).reshape(shape)))
 k = 15000; mesh('lake', [(-k, -k, 0), (k, -k, 0), (k, k, 0), (-k, k, 0)], [(0, 1, 2, 3)], lake()); tar = road()
+concrete = Mat('concrete'); at_ = concrete.add('NewGeometry').outputs['Position']; concrete = concrete.finish(concrete.add('BsdfPrincipled', None, Base_Color=concrete.mix(concrete.noise(at_, .7, 8.), (.16, .155, .145, 1), (.36, .35, .33, 1)), Roughness=.85).outputs[0])
+def ribbon(name, co, mat, **data): n, c = co.shape[:2]; a = np.arange(n - 1)[:, None]; b = np.arange(c - 1)[None]; return mesh(name, co.reshape(-1, 3), np.stack([a * c + b, a * c + b + 1, a * c + c + b + 1, a * c + c + b], -1).reshape(-1, 4)[:, ::-1], mat, **data)
 for name, p in roads.items():
-    f = np.gradient(p[:, :2], axis=0); f /= np.linalg.norm(f, axis=1, keepdims=True); s = np.array((-4.4, -3.6, 0, 3.6, 4.4)); lift = np.array((-.14, 0, .07, 0, -.14)); r = np.hypot(p[:, 0] - ax, p[:, 1] - az)[:, None]; x, y = p[:, :1] - f[:, 1:] * s, p[:, 1:2] + f[:, :1] * s; co = np.stack([x, -y, p[:, 2:] + lift + r * .0006], -1); c = len(s); a = np.arange(len(p) - 1)[:, None]; b = np.arange(c - 1)[None]
-    mesh(name, co.reshape(-1, 3), np.stack([a * c + b, a * c + b + 1, a * c + c + b + 1, a * c + c + b], -1).reshape(-1, 4)[:, ::-1], tar, across=np.broadcast_to(s, (len(p), c)))
+    if name == 'Timber Loop': p = np.concatenate([p, p[:1]])
+    f = np.gradient(p[:, :2], axis=0); f /= np.linalg.norm(f, axis=1, keepdims=True); r = np.hypot(p[:, 0] - ax, p[:, 1] - az)[:, None]
+    def side(q, s, lift, k=slice(None)): s, lift = np.array(s, float), np.array(lift, float); return np.stack([q[:, :1] - f[k][:, 1:] * s, -(q[:, 1:2] + f[k][:, :1] * s), q[:, 2:3] + lift + r[k] * .0006], -1)
+    s = (-4.4, -3.6, 0, 3.6, 4.4); ribbon(name, side(p, s, (-.14, 0, .07, 0, -.14)), tar, across=np.broadcast_to(np.array(s), (len(p), 5)))
+    cut = np.flatnonzero(np.diff(np.r_[0, p[:, 3] > 0, 0]))
+    for i, j in zip(cut[::2], cut[1::2]):
+        k = slice(max(i - 3, 0), min(j + 3, len(p))); q = p[k]; ribbon('bridge', side(q, (4.3, 4.3, 4.65, 4.65, 3.2, -3.2, -4.65, -4.65, -4.3, -4.3), (-.1, .85, .85, -.75, -1.7, -1.7, -.75, .85, .85, -.1), k), concrete)
+        for u in range(k.start + 14, k.stop - 8, 15):  # piers every 30 m
+            x_, z_, top = p[u, :3]; foot = float(pick(H, np.array([x_]), np.array([z_]))[0]) - 3
+            if top - foot < 6: continue
+            c_, n_ = f[u], np.array((-f[u][1], f[u][0])); ring = np.array([(x_ + c_[0] * a + n_[0] * b, -(z_ + c_[1] * a + n_[1] * b)) for a, b in ((-.7, -2.6), (.7, -2.6), (.7, 2.6), (-.7, 2.6), (-.7, -2.6))]); ribbon('pier', np.stack([np.column_stack([ring, np.full(5, h_)]) for h_ in (foot, top - 1.6)]), concrete)
 
 # ---- the trees themselves
 def bank(model, names):
@@ -145,7 +155,7 @@ if opt['trees']:
     def names(model):
         with bpy.data.libraries.load(f'{SCANS}/models/{model}/{model}.blend') as (a, b): return list(a.objects)
     stones = sum((big(f'namaqualand_boulder_0{k}', '_LOD2', 1) for k in (2, 4, 6)), []) + big('rock_moss_set_01', '', 6)
-    for objs, where, lo, hi, light in ((stones, lot < .42 * shore * step(-.35, .3, patch) + .008 * w, .06, .85, (.45, .8)), (big('fern_02', '', 4), (lot > .5) & (lot < .5 + .22 * w * step(-.1, .3, patch)), .8, 1.7, (.9, 1.5)), (big('grass_medium_01', '_LOD1', 6) + big('grass_medium_02', '_LOD1', 6), (lot > .75) & (lot < .75 + .25 * step(.7, 1.6, h) * step(5.5, 7, d) * step(.25, -.2, patch)), 1., 2.2, (.7, 1.2)), (big('fir_sapling_medium', '_LOD1', 3), (lot > .45) & (lot < .45 + .012 * w), .25, .7, (1.3, 2.2))):
+    for objs, where, lo, hi, light in ((stones, lot < .42 * shore * step(-.35, .3, patch) + .008 * w, .06, .85, (.45, .8)), (big('fern_02', '', 4), (lot > .5) & (lot < .5 + .22 * w * step(-.1, .3, patch)), .8, 1.7, (.9, 1.5)), (big('grass_medium_01', '_LOD1', 6) + big('grass_medium_02', '_LOD1', 6), (lot > .55) & (lot < .55 + .45 * step(.6, 1.5, h) * step(5.5, 7, d) * step(.45, -.1, patch)), 1., 2.2, (.7, 1.2)), (big('fir_sapling_medium', '_LOD1', 3), (lot > .45) & (lot < .45 + .012 * w), .25, .7, (1.3, 2.2))):
         at = np.stack([x, -z, h - .04], 1)[where]; kind = rng.integers(0, len(objs), len(at)); size = lo + (hi - lo) * rng.random(len(at)) ** 2
         for k, o in enumerate(objs):
             j = kind == k
@@ -153,7 +163,7 @@ if opt['trees']:
         print(objs[0].name, len(objs), 'kinds', len(at), flush=True)
 
 if opt['car']:
-    name, far = opt['car'].split(','); p = roads[name]; i = int(abs(float(far)) / 2) % (len(p) - 1); f = (p[i + 1] - p[i - 1]) * (1 if float(far) >= 0 else -1); f, climb = f[:2] / np.hypot(*f[:2]), f[2] / np.hypot(*f[:2]); c = p[i]; was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(opt['model'])); new = [o for o in bpy.data.objects if o not in was]; whole = bpy.data.objects.new('car', None); scene.collection.objects.link(whole)
+    name, far = opt['car'].split(','); p = roads[name]; i = int(abs(float(far)) / 2) % (len(p) - 1); f = (p[i + 1, :3] - p[i - 1, :3]) * (1 if float(far) >= 0 else -1); f, climb = f[:2] / np.hypot(*f[:2]), f[2] / np.hypot(*f[:2]); c = p[i]; was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.abspath(opt['model'])); new = [o for o in bpy.data.objects if o not in was]; whole = bpy.data.objects.new('car', None); scene.collection.objects.link(whole)
     for o in new:
         if o.parent is None: o.parent = whole
     whole.location = (c[0] - f[1] * 1.75, -(c[1] + f[0] * 1.75), c[2] + .5 + .0006 * math.hypot(c[0] - ax, c[1] - az)); whole.rotation_euler = (math.atan(climb), 0, math.atan2(-f[0], -f[1])); print('car', [round(v) for v in whole.location], round((whole.location - eye).length), 'm off')
