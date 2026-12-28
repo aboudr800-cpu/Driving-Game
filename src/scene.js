@@ -8,9 +8,11 @@ import { Highway } from './highway.js';
 import { Gorge } from './gorge.js';
 import { Falling, G, Glows } from './lights.js';
 import { onCar, SPOTS } from './shapes.js';
+import { SHADE, STAND } from './thrift.js';
 
 // Air scatters light: far things grow pale and bluish even on a clear day, more so towards the sun.
 T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );', 'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - min( fogDensity, .00012 ) * .85 * vFogDepth );');
+const SUNNY = 2.5; // in clear weather the ground gets several times more light from the sun than from the whole sky: that is what makes shadows deep
 const MOON = new T.Vector3(-.42, .56, -.71).normalize();
 // Distant shadows are drawn on a much coarser grid than near ones, so they need more slack to avoid striping.
 T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('sunLightShadow.shadowBias,', 'sunLightShadow.shadowBias * ( i == 0 ? 1.0 : 16.0 ),');
@@ -49,7 +51,7 @@ export function buildScene(renderer, world, kit, canyon) {
   air.sunPosition.value.set(0, 1, 0); const dayRT = shoot(null), day = dayRT.texture;
 
   // What the car reflects: a small all-round picture of the real surroundings, retaken from the car as it moves.
-  const cube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(.4, 6000, cube), live = [null, null]; let side = 0, ready = false;
+  const cube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(.4, 6000, cube), spare = new T.PointLight(0xffffff, 0, 1), live = [null, null]; let side = 0, ready = false; eye.layers.enable(STAND); spare.visible = false; scene.add(spare); // stands in for the lamp of the car, which is left out: another number of lamps would have every shader looked up again
   // Broken pixels stop here, whatever drew them. One that is not a number would spread through the blurring and turn every car black.
   const whole = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, depthBuffer: false }), flat = new T.OrthographicCamera(), wash = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { from: u(cube.texture), face: u(0) },
     vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -59,12 +61,12 @@ export function buildScene(renderer, world, kit, canyon) {
   let owed = 0; const share = (faces, dt) => { owed = Math.min(faces, owed + dt * 75 * faces); const n = Math.floor(owed); owed -= n; return n; };
   const reflect = (pos, car, faces, dt = .02) => {
     if (!faces) { scene.environment = day; return; }
-    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh, ...(highway.fine ?? [])], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; }); const closeTo = highway.closeTo?.value; if (closeTo) highway.closeTo.value = 0;
+    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh, ...(highway.fine ?? []), ...(highway.beyond ?? []), ...stage.coarse], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; }); spare.visible = seen[0] && !!car.userData.lamp; const closeTo = highway.closeTo?.value; if (closeTo) highway.closeTo.value = 0;
     if (eye.position.distanceToSquared(pos) > 2500) ready = false; // the car was moved
     if (!ready) { eye.position.copy(pos); eye.position.y += .5; eye.update(renderer, scene); side = 6; ready = true; }
     else for (let k = 0, now = share(faces, dt); k < now && side < 6; k++, side++) { if (!side) { eye.position.copy(pos); eye.position.y += .5; eye.updateMatrixWorld(); } renderer.setRenderTarget(cube, side); renderer.render(scene, eye.children[side]); }
     if (side === 6) { live.reverse(); for (let k = 0; k < 6; k++) { wash.material.uniforms.face.value = k; renderer.setRenderTarget(whole, k); renderer.render(basin, flat); } live[0] = pm.fromCubemap(whole.texture, live[0]); scene.environment = live[0].texture; side = 0; }
-    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; air.showSunDisc.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; }); if (closeTo) highway.closeTo.value = closeTo;
+    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; air.showSunDisc.value = 1; hide.forEach((o, i) => { o.visible = seen[i]; }); spare.visible = false; if (closeTo) highway.closeTo.value = closeTo;
   };
 
   scene.environment = day; scene.environmentIntensity = 1; scene.add(sky); scene.fog = new T.FogExp2(0x8fa6bd, .000105);
@@ -75,11 +77,11 @@ export function buildScene(renderer, world, kit, canyon) {
 
   const highway = canyon ? new Gorge(scene, world, kit, day, canyon) : new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
   let covered = 0, mark = null, since = 0, on = 0, lampsOn = 0, dark = 0, haze = .75;
-  const stage = { scene, sun, clouds, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; }, get shafts() { return (1 - covered) * (1 - air.gloom.value) * (1 - dark); }, sunlight: air.sunlight.value,
+  const stage = { coarse: [], scene, sun, clouds, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; }, get shafts() { return (1 - covered) * (1 - air.gloom.value) * (1 - dark); }, sunlight: air.sunlight.value,
     // Sets sun, moon, sky, fog and lamps for this moment. `mode` is the headlight switch: auto, on or off.
     light(w, dt, mode, group, car, eye) {
       const l = w.look(), s = w.sun, now = w.now; dark = w.dark; lampsOn = w.lampsOn; since += dt; G.gTime.value = w.time % 3600; air.time.value = w.time;
-      if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
+      if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1 + (SUNNY - 1) * (1 - l.gloom) ** 2; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
       air.sunPosition.value.set(s.x, s.y, s.z); air.cover.value = now.cloud; air.sunlight.value.setRGB(...l.sun).add(_c.setRGB(.55, .7, 1).multiplyScalar(.024 * l.moon)); air.gloom.value = l.gloom; air.night.value = dark; air.mist.value = Math.min(1, now.fog * 170); air.flash.value = w.flash; air.horizon.value.setRGB(...l.horizon);
       scene.fog.color.copy(air.horizon.value).multiplyScalar(1 - .75 * covered); scene.fog.density = now.fog * (1 - .85 * covered); if (w.flash > .02) scene.fog.color.addScalar(w.flash * .3 * (1 - covered)); glows.fog.value = scene.fog.density;
       clouds.update(dt, w.time, group.position.x, group.position.z, _s.copy(sun.position).normalize(), covered > .99);
@@ -128,7 +130,7 @@ export function thrifty(renderer, shadow) {
     const now = performance.now(), size = shadow.mapSize, map = shadow.map; p.setFromMatrixPosition(camera.matrixWorld); d.set(0, 0, -1).transformDirection(camera.matrixWorld); l.setFromMatrixPosition(light.matrixWorld).normalize();
     near = !!map && map.width === size.x * 2 && map.height === size.y && frames < 3 && (frames < 1 || now - last < 12) && camera.fov === fov && p.distanceToSquared(at) < 36 && d.dot(way) > .9986 && l.dot(sun) > .9999995;
     if (near) { frames++; map.scissorTest = true; map.scissor.set(0, 0, size.x, size.y); } else { frames = 0; last = now; fov = camera.fov; at.copy(p); way.copy(d); sun.copy(l); if (map) { map.scissorTest = false; map.scissor.set(0, 0, map.width, map.height); } }
-    busy = true; try { draw.call(maps, lights, scene, camera); } finally { busy = false; }
+    busy = true; const seen = camera.layers.mask; camera.layers.enable(SHADE); camera.layers.enable(STAND); try { draw.call(maps, lights, scene, camera); } finally { busy = false; camera.layers.mask = seen; }
   };
 }
 

@@ -8,6 +8,7 @@ import { finished } from './finish.js';
 import { bytes } from './bytes.js';
 import { Driver, hasSeat } from './driver.js';
 import { Paddles, swapMarks } from './paddles.js';
+import { clump, shadeOnly } from './thrift.js';
 import { CabinLights, hasLights, LED_ADD, LED_HEAD } from './cabinLights.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
@@ -203,7 +204,7 @@ export class RealCar {
     this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; const hue = () => ({ value: new T.Vector4() }); this.hues = { second: hue(), rim: hue(), caliper: hue(), accent: hue(), body: hue(), stripe: hue(), band: hue() }; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
     if (hasLights(spec.id)) { this.leds = new CabinLights(spec.id); this.roof.leds = this.leds.uniforms; shell.add(this.leds.group); }
     this.first = spec.paints?.[0]; this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.lamps(k, this.material(v, mods, spec), spec)]));
-    const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } return g; };
+    const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see && this.mats[p.mat].alphaTest > 0; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } const s = this.shade(name); if (s) g.add(s); return g; };
     fill(shell, 'body');
     // Parts that cabin.js works: wiper arms with a material each, mirror glass, and the windows.
     const some = (name, own) => m.parts.filter(p => p.group === name).map(p => { const x = new T.Mesh(p.geo, own ? this.extra(this.material(m.mats[p.mat], mods, spec)) : this.mats[p.mat]); x.receiveShadow = true; shell.add(x); return x; });
@@ -259,7 +260,7 @@ export class RealCar {
       const a = box(1.56, .04, .008, 0, 1.305, 2.418); a.rotation.x = -.2;
     }
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); // a trace of light off the seats and the sky behind
-    this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
+    this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light); root.userData.lamp = true;
     if (mods.roof && spec.id === 'm4') { // its roof is one sheet of glass: lay a carbon one over it
       const src = m.parts.find(p => p.group === 'body' && m.mats[p.mat].role === 'glass').geo, a = src.attributes.position, at = src.index.array, keep = []; for (let i = 0; i < at.length; i += 3) { const [p, q, r] = [at[i], at[i + 1], at[i + 2]], z = (a.getZ(p) + a.getZ(q) + a.getZ(r)) / 3, x = Math.max(...[p, q, r].map(k => Math.abs(a.getX(k)))), y = Math.min(a.getY(p), a.getY(q), a.getY(r)); if (z > -.17 && z < 1.235 && x < .56 && y > 1.24) keep.push(p, q, r); }
       const g = this.own(new T.BufferGeometry()); g.setIndex(keep); for (const k of ['position', 'normal', 'shade']) g.setAttribute(k, src.attributes[k]); const p = this.extra(new T.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -270,10 +271,15 @@ export class RealCar {
     this.spec = spec; this.paddles = new Paddles(this, spec.id); if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
     this.setLook(spec.look ?? LOOK);
   }
+  // One plain shape throws the shadow of a whole group of parts: a car has a hundred of them, with half a million triangles.
+  shade(name) {
+    const m = this.model, had = m.shades ??= {}; if (!(name in had)) { const list = m.parts.filter(p => p.group === name && !this.mats[p.mat].transparent && !this.mats[p.mat].alphaTest).map(p => p.geo); had[name] = list.length ? clump(list) : null; }
+    return had[name] && shadeOnly(had[name]);
+  }
   // What the driver wears. It is lit like the rest of the cabin, by where each spot is once the body is posed.
   suit(kind) {
     const pic = models.driver.textures, cloth = kind === 'cloth' || kind === 'collar'; this.wear ??= {}; const key = cloth ? 'cloth' : kind; if (this.wear[key]) return this.wear[key];
-    const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ map: pic[0], normalMap: pic[1], vertexColors: true, roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
+    const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ color: 0xdadada, map: pic[0], normalMap: pic[1], vertexColors: true, roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
     if (kind === 'steel') return m;
     shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (cloth) weave(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => (cloth ? 'suit' : 'driver') + (this.leds ? 'led' : ''); m.userData.moves = true; return m;
   }
@@ -316,7 +322,7 @@ export class RealCar {
     if (d.role === 'paint') { const wrap = this.wrap = d.map !== undefined ? { value: 1 } : null, p = new T.MeshPhysicalMaterial({ ...(wrap && { map: this.model.textures[d.map] }), color: spec.paint ?? 0x888888, metalness: wrap ? .15 : .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide }); (this.paints ??= []).push(p); p.userData.outside = true;
       shaded(p, false, this.roof, true); if (wrap) { p.map.anisotropy = 16; const own = p.onBeforeCompile, key = p.customProgramCacheKey(); p.onBeforeCompile = s => { own(s); s.uniforms.wrap = wrap; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float wrap;').replace('#include <map_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv).rgb, wrap);'); }; p.customProgramCacheKey = () => key + 'wrap'; } // a printed livery, or plain paint in its place
       return striped(p, this.hues.body, this.hues.stripe, this.hues.band, carbonOn(spec.id, mods)); }
-    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide }); 
+    if (d.role === 'glass') { const g = this.glass = new T.MeshPhysicalMaterial({ color: 0x05080a, roughness: .02, metalness: 0, transparent: true, opacity: .55, side: T.DoubleSide, forceSinglePass: true }); 
       g.onBeforeCompile = s => { s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass' + spec.id; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {

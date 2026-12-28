@@ -5,22 +5,28 @@ import { bytes } from './bytes.js';
 import { lit } from './lights.js';
 import { SEMI, shift, SPOTS } from './shapes.js';
 import { STEP } from './vehicle.js';
+import { depthFor, STAND } from './thrift.js';
 
 const MAX = 300, SEEN = 1500; // most vehicles, and how far off they are drawn
 const DETAIL = [48, 170]; // metres from the eye where a vehicle goes over to its simpler, and its simplest, shape
 const STREAKS = 460; // how far off a lamp can still be mirrored in a wet road
-export async function loadTraffic() {
+// `fine` keeps the pictures at full size and hands them straight to the graphics card; otherwise they are halved first.
+export async function loadTraffic(renderer, fine = true) {
   const packed = await bytes(FILE), buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n, S = head.size, px = new Uint8Array(S * S * 4 * head.images.length), cv = document.createElement('canvas').getContext('webgl2');
-  // Read the pictures through a scratch GPU texture: an ordinary canvas would throw away colour where the mask is zero.
-  const fb = cv.createFramebuffer(); cv.bindFramebuffer(cv.FRAMEBUFFER, fb); cv.pixelStorei(cv.UNPACK_COLORSPACE_CONVERSION_WEBGL, cv.NONE);
-  for (const [i, [at, len]] of head.images.entries()) {
-    const bmp = await createImageBitmap(new Blob([new Uint8Array(buf, base + at, len)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), t = cv.createTexture();
-    cv.bindTexture(cv.TEXTURE_2D, t); cv.texImage2D(cv.TEXTURE_2D, 0, cv.RGBA, cv.RGBA, cv.UNSIGNED_BYTE, bmp); cv.framebufferTexture2D(cv.FRAMEBUFFER, cv.COLOR_ATTACHMENT0, cv.TEXTURE_2D, t, 0);
-    cv.readPixels(0, 0, S, S, cv.RGBA, cv.UNSIGNED_BYTE, px.subarray(i * S * S * 4, (i + 1) * S * S * 4)); cv.deleteTexture(t); bmp.close();
+  const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n, full = head.size, S = fine ? full : full / 2, count = head.images.length;
+  const map = new T.DataArrayTexture(null, S, S, count); map.colorSpace = T.SRGBColorSpace; map.minFilter = T.LinearMipmapLinearFilter; map.magFilter = T.LinearFilter; map.wrapS = map.wrapT = T.RepeatWrapping; map.generateMipmaps = true; map.anisotropy = 16;
+  const pictures = head.images.map(([at, len]) => createImageBitmap(new Blob([new Uint8Array(buf, base + at, len)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  if (fine) {
+    map.source.dataReady = false; map.needsUpdate = true; renderer.initTexture(map); map.generateMipmaps = false; const at = new T.Vector3();
+    for (let i = 0; i < count; i++) { const one = new T.Texture(await pictures[i]); one.flipY = false; one.generateMipmaps = false; one.minFilter = T.LinearFilter; one.colorSpace = T.SRGBColorSpace; map.generateMipmaps = i === count - 1; renderer.copyTextureToTexture(one, map, null, at.set(0, 0, i)); one.dispose(); one.image.close(); }
+  } else {
+    // Halve them on a scratch graphics card texture: an ordinary canvas would throw away colour where the mask is zero.
+    const px = new Uint8Array(S * S * 4 * count), cv = document.createElement('canvas').getContext('webgl2'), fb = [cv.createFramebuffer(), cv.createFramebuffer()], into = cv.createTexture(); cv.pixelStorei(cv.UNPACK_COLORSPACE_CONVERSION_WEBGL, cv.NONE);
+    cv.bindTexture(cv.TEXTURE_2D, into); cv.texStorage2D(cv.TEXTURE_2D, 1, cv.RGBA8, S, S); cv.bindFramebuffer(cv.FRAMEBUFFER, fb[1]); cv.framebufferTexture2D(cv.FRAMEBUFFER, cv.COLOR_ATTACHMENT0, cv.TEXTURE_2D, into, 0);
+    for (let i = 0; i < count; i++) { const bmp = await pictures[i], t = cv.createTexture(); cv.bindTexture(cv.TEXTURE_2D, t); cv.texImage2D(cv.TEXTURE_2D, 0, cv.RGBA, cv.RGBA, cv.UNSIGNED_BYTE, bmp); cv.bindFramebuffer(cv.READ_FRAMEBUFFER, fb[0]); cv.framebufferTexture2D(cv.READ_FRAMEBUFFER, cv.COLOR_ATTACHMENT0, cv.TEXTURE_2D, t, 0); cv.bindFramebuffer(cv.DRAW_FRAMEBUFFER, fb[1]); cv.blitFramebuffer(0, 0, full, full, 0, 0, S, S, cv.COLOR_BUFFER_BIT, cv.LINEAR);
+      cv.bindFramebuffer(cv.READ_FRAMEBUFFER, fb[1]); cv.readPixels(0, 0, S, S, cv.RGBA, cv.UNSIGNED_BYTE, px.subarray(i * S * S * 4, (i + 1) * S * S * 4)); cv.deleteTexture(t); bmp.close(); }
+    cv.getExtension('WEBGL_lose_context')?.loseContext(); map.image.data = px; map.needsUpdate = true;
   }
-  cv.getExtension('WEBGL_lose_context')?.loseContext();
-  const map = new T.DataArrayTexture(px, S, S, head.images.length); map.colorSpace = T.SRGBColorSpace; map.minFilter = T.LinearMipmapLinearFilter; map.magFilter = T.LinearFilter; map.wrapS = map.wrapT = T.RepeatWrapping; map.generateMipmaps = true; map.anisotropy = 8; map.needsUpdate = true;
   const models = head.models.map(m => {
     const g = new T.BufferGeometry(), raw = new Uint16Array(buf, base + m.pos, m.verts * 4), pos = new Float32Array(m.verts * 3), layer = new Float32Array(m.verts), uv = Float32Array.from(new Int16Array(buf, base + m.uv, m.verts * 2), v => v / 4096);
     for (let i = 0; i < m.verts; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = m.lo[k] + raw[i * 4 + k] / 65535 * m.size[k]; layer[i] = raw[i * 4 + 3]; }
@@ -71,8 +77,11 @@ export class TrafficModel {
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.count = 0; this.group.add(this.pool);
     for (const m of models) {
       const g = m.geo; g.setAttribute('paint', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('state', new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3));
-      const mesh = new T.InstancedMesh(g, paintwork, MAX); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.kinds[m.name] = mesh; mesh.userData = m; this.group.add(mesh);
+      const mesh = new T.InstancedMesh(g, paintwork, MAX); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); this.kinds[m.name] = depthFor(mesh); mesh.userData = m; this.group.add(mesh);
     }
+    // The finer shapes of each vehicle are only for the eye. Their shadows and reflections come from the next simpler one, standing in the same places.
+    this.fine = []; for (const m of models) { const full = this.kinds[m.name], less = this.kinds[m.name.endsWith('~1') ? m.name.replace('~1', '~2') : m.name + '~1']; if (!less) continue; const g = new T.BufferGeometry(); g.setIndex(less.geometry.index); for (const k in less.geometry.attributes) g.setAttribute(k, (k === 'paint' || k === 'state' ? full : less).geometry.attributes[k]);
+      const mesh = full.userData.stand = new T.InstancedMesh(g, paintwork, 1); mesh.instanceMatrix = full.instanceMatrix; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.layers.set(STAND); full.castShadow = false; this.group.add(depthFor(mesh)); this.fine.push(full); }
   }
 
   put(kind, x, y, z, yaw, pitch, roll, paint, dist, brake, signal) {
@@ -116,7 +125,7 @@ export class TrafficModel {
       const p = model.group.position, s = c.spec, f = _v.set(0, 0, -1).applyQuaternion(model.group.quaternion).clone(), yaw = Math.atan2(-f.x, -f.z), pitch = Math.asin(clamp(f.y, -1, 1)), y = p.y - s.cgHeight; this.side = traffic.world.road(p.x, p.z, _q).lat < 0 ? -1 : 1; this.shine({ brake: c.braking ? 1 : 0 }, s.id, s.length, p.x, y, p.z, yaw, pitch, c.beams, true, shift(s), s.drop);
       _e.set(pitch, yaw, 0, 'YXZ'); _m.makeRotationFromEuler(_e); _m.setPosition(p.x, y + .03, p.z); _m.scale(_v.set(s.width + .3, 1, s.length + .4)); this.shade.setMatrixAt(this.shade.count++, _m);
     }
-    for (const m of Object.values(this.kinds)) { if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.wall.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
+    for (const m of Object.values(this.kinds)) { const s = m.userData.stand; if (s) { s.count = m.count; s.visible = m.count > 0; } if (!(m.visible = m.count > 0)) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.paint, m.geometry.attributes.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } this.shade.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true; this.wall.needsUpdate = true; this.pool.visible = this.lamps.value > .03;
   }
 }
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), _m = new T.Matrix4(), _e = new T.Euler(), _v = new T.Vector3(), _c = new T.Color(), _p = {}, _q = {}, _a = {}, _b = {};

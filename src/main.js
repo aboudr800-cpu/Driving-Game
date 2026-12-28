@@ -15,6 +15,7 @@ import { Effects } from './effects.js';
 import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
 import { Post } from './post.js';
+import { CardClock, Pace } from './pace.js';
 import { prepare, Sound, voiceOf } from './audio.js';
 import { KINDS, Traffic } from './traffic.js';
 import { loadTraffic, TrafficModel } from './trafficModel.js';
@@ -45,7 +46,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
-  map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', ui: UI_COLOR, canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
+  map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', ui: UI_COLOR, canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', sizing: 0, stats: 'off', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
   distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', driver: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', rimless: 'off',
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
@@ -63,24 +64,25 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
-const fine = set.quality === 'low' ? 2048 : 4096, [kit, vehicles, , canyon] = await Promise.all([loadKit(fine), loadTraffic(), loadModels(), set.map === 'canyon' ? loadCanyon(fine) : null]);
+const fine = set.quality === 'low' ? 2048 : 4096, [kit, vehicles, , canyon] = await Promise.all([loadKit(fine), loadTraffic(renderer, set.quality === 'high' || set.quality === 'ultra'), loadModels(), set.map === 'canyon' ? loadCanyon(fine) : null]);
 const world = canyon ? new Canyon(canyon.land, set.spot ? 1 : 0) : new World(), stage = buildScene(renderer, world, kit, canyon), { scene } = stage;
 const effects = new Effects(scene, world), post = new Post(renderer), input = new Input(canvas, k => set[k]), sound = new Sound(), rig = new CameraRig(camera);
 const car = new Vehicle(fitted(set.car), world, set);
 const weather = new Weather(); weather.hour = set.hour; weather.minutes = +set.minutes; weather.choose(set.weather, true);
-const traffic = canyon ? new Backroad(world) : new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic;
+const traffic = canyon ? new Backroad(world) : new Traffic(world), others = new TrafficModel(scene, vehicles, stage.glows); traffic.amount = set.traffic; stage.coarse = others.fine;
 car.manual = set.manual; rig.view = set.view % 3 || 0;
 const music = new Music(new Tube()), dash = new Dash(music), cabin = new Cabin(renderer), wipers = new Wipers(); wipers.mode = set.wipers; cabin.on = set.mirrors !== 'off';
 const pane = new Pane(); dash.pane = pane; const autopilot = new Autopilot(world); weather.onStrike = away => party.strike(away);
 let model, playing = false, muted = false, away = false; // away: another tab or program is in front
 
 const QUALITY = { low: [.75, 1024, 0, 0, 0], medium: [1, 2048, 1, 4, 1], high: [1.5, 4096, 1, 4, 2], ultra: [2, 4096, 1, 4, 3] }; // picture scale, shadow detail, tree shadows, edge smoothing, sides of the reflection retaken per frame
+const pace = new Pace(set.sizing), clock = new CardClock(renderer.getContext()); let counted = 0, spent = 0, work = 0, statsAt = 0;
+const shrink = (smooth = (QUALITY[set.quality] ?? QUALITY.high)[3]) => { const { width, height } = renderer.domElement; post.setSize(Math.round(width * pace.scale), Math.round(height * pace.scale), smooth); effects.scale.value = post.scene.height; };
 function resize() {
-  const [ratio, shadow, trees, smooth] = QUALITY[set.quality] ?? QUALITY.high; stage.clouds.resize({ low: 1024, medium: 1536, high: 2560 }[set.quality] ?? 3072);
+  const [ratio, shadow, trees, smooth] = QUALITY[set.quality] ?? QUALITY.high; stage.clouds.resize({ low: 1024, medium: 1792, high: 3072 }[set.quality] ?? 3840);
   renderer.setPixelRatio(ratio < 1 ? ratio : Math.min(devicePixelRatio, ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  post.setSize(renderer.domElement.width, renderer.domElement.height, smooth);
-  effects.scale.value = renderer.domElement.height;
+  shrink(smooth);
   if (stage.sun.shadow.mapSize.x !== shadow) { stage.sun.shadow.mapSize.set(shadow, shadow); stage.sun.shadow.map?.dispose(); stage.sun.shadow.map = null; }
   stage.highway.setShadows(!!trees); stage.highway.closeTo.value = { low: 0, medium: 26, high: 36 }[set.quality] ?? 46; stage.highway.planted = null; if (stage.highway.grass) stage.highway.grass.thick = { low: 0, medium: .4, high: .75 }[set.quality] ?? 1;
 }
@@ -234,7 +236,7 @@ const timeRow = () => { const opt = (n, from, pad) => Array.from({ length: n }, 
 function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   const slides = list => list.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('');
-  $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + pick('mapCorner', 'Mini map corner', [['bottom', 'Bottom left'], ['top', 'Top right, friends bottom left']]) + `<label>Menu accent color<input type="color" id="s-ui" value="${set.ui}"></label>` + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
+  $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('sizing', 'Automatic resolution', [['0', 'Off, always full'], ['60', 'Hold 60 a second'], ['120', 'Hold 120 a second'], ['165', 'Hold 165 a second'], ['240', 'Hold 240 a second']]) + pick('stats', 'Show frame rate', [['off', 'No'], ['on', 'Yes']]) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + pick('mapCorner', 'Mini map corner', [['bottom', 'Bottom left'], ['top', 'Top right, friends bottom left']]) + `<label>Menu accent color<input type="color" id="s-ui" value="${set.ui}"></label>` + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
   $('camera-set').innerHTML = slides(CAMERA) + '<button id="camera-defaults">Reset camera</button>';
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
   $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
@@ -253,6 +255,8 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   if (e.target.id.startsWith('t-')) weather.hour = set.hour = timeFrom(+$('t-hour').value, +$('t-min').value, $('t-half').value);
   else if (id === 'manual') car.manual = set.manual = e.target.value === 'true';
   else if (id === 'quality') { set.quality = e.target.value; resize(); }
+  else if (id === 'sizing') { pace.aim(set.sizing = +e.target.value); resize(); }
+  else if (id === 'stats') set.stats = e.target.value;
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
   else if (id === 'minimap') set.minimap = e.target.value;
@@ -266,7 +270,7 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); accentUi(); $('defaults').focus(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); pace.aim(set.sizing); resize(); corner(); accentUi(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; party.changed(); save(); drawSettings(); drawCard(); $('stock').focus(); };
@@ -399,7 +403,16 @@ function advance(now) {
   { const hold = weather.minutes; if (!rolling) weather.minutes = 0; weather.step(dt); weather.minutes = hold; } // the menu only hurries the weather along, so a choice made there shows at once; the clock waits
   world.slick = weather.slick; traffic.pace = weather.pace; return { dt, rolling, drive };
 }
+// How fast it runs, for the frame rate shown in the corner and for the automatic resolution.
+function timing(now, ms) {
+  const card = clock.read(), began = performance.now(); if (pace.tick(ms, card)) shrink(); $('stats').hidden = set.stats !== 'on'; if (set.stats !== 'on') return began; counted++; spent += ms; if (card !== null) work = work ? work * .95 + card * .05 : card;
+  if (now - statsAt > 500) { $('stats').textContent = `${Math.round(counted * 1000 / spent)} fps   processor ${busyMs.toFixed(1)} ms${work ? `   graphics ${work.toFixed(1)} ms` : ''}   ${post.scene.width} x ${post.scene.height}`; counted = spent = 0; statsAt = now; } return began;
+}
+let busyMs = 0;
 function frame(now) {
+  const watched = set.sizing || set.stats === 'on', began = watched ? timing(now, now - last) : 0; $('stats').hidden ||= !watched; if (watched) clock.start(); try { paint(now); } finally { clock.stop(); } if (watched) busyMs = busyMs * .95 + (performance.now() - began) * .05;
+}
+function paint(now) {
   requestAnimationFrame(frame); const { dt, rolling, drive: state } = advance(now);
   // Draw between physics steps so motion is smooth at any refresh rate.
   const k = rolling ? bank / STEP : 1;
@@ -440,7 +453,7 @@ function frame(now) {
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
   effects.flames.without(() => stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt)); // a backfire would flash up in everything that mirrors, such as chrome badges
-  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted || away ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
+  model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted || away ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, post.scene.height, dt, weather, others.glints);
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);
@@ -452,12 +465,12 @@ function frame(now) {
   for (const g of [model.glass, model.side]) if (g) g.depthWrite = !(playing && rig.name === 'cockpit'); // seen from outside the windows count as part of the car, so the motion blur leaves them sharp
   if (model.mats?.Banner) model.mats.Banner.visible = !(playing && rig.name === 'cockpit'); // a sun strip would hide half the road from the seat
   if (playing && rig.name === 'cockpit') {
-    effects.flames.without(() => hollow(() => draw(.5, 40000))); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); effects.flames.draw(renderer, camera, stage.glows); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
+    effects.flames.without(() => hollow(() => draw(.5, 40000))); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); post.resume(); effects.flames.draw(renderer, camera, stage.glows); cabin.grab(post.scene); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.clearDepth(); const sky = scene.background; scene.background = null; scene.children.forEach(o => { if (!o.isLight && o !== model.group) { o.userData.was = o.visible; o.visible = false; } });
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
-  } else { effects.flames.without(() => draw(.3, 40000)); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); effects.flames.draw(renderer, camera, stage.glows); }
+  } else { effects.flames.without(() => draw(.3, 40000)); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); if (effects.flames.burning) { post.resume(); effects.flames.draw(renderer, camera, stage.glows); } }
   if (party.active) { camera.updateMatrixWorld(); party.names(camera, playing); }
   if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); }
-  post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)), camera);
+  post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)), camera, playing && rig.name === 'cockpit');
 }
 
 setCar(set.car); resize(); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it

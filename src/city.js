@@ -3,6 +3,7 @@ import * as T from 'three';
 import { smooth } from './world.js';
 import { random } from './highway.js';
 import { lit } from './lights.js';
+import { depthFor } from './thrift.js';
 
 const FLOORS = [9, 6, 6, 6, 15, 12, 15, 10], STOREY = 3.4, GRID = 46;
 const SIGNS = ['カラオケ', 'ラーメン', '居酒屋', '薬局', 'ホテル', '電器館', '珈琲', '書店', '寿司', '写真館', '歯科', '不動産', '酒場', '銀行', '温泉', '駐車場'];
@@ -106,7 +107,7 @@ export function buildCity(scene, world, highway, kit, env) {
   const small = []; for (const [key, list] of tiles) {
     const g = box.clone(), look = new Float32Array(list.length * 4), size = new Float32Array(list.length * 3), mesh = new T.InstancedMesh(g, mat, list.length); count += list.length;
     list.forEach((b, i) => { mesh.setMatrixAt(i, m.compose(new T.Vector3(b.x, b.y, b.z), Q, new T.Vector3(b.w, b.h, b.d))); look.set([(b.layer + 1) * (b.bare ? -1 : 1), ...b.tint], i * 4); size.set([b.w, b.h, b.d], i * 3); });
-    g.setAttribute('look', new T.InstancedBufferAttribute(look, 4)); g.setAttribute('size', new T.InstancedBufferAttribute(size, 3)); mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); if (key.endsWith('small')) small.push(mesh);
+    g.setAttribute('look', new T.InstancedBufferAttribute(look, 4)); g.setAttribute('size', new T.InstancedBufferAttribute(size, 3)); mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; group.add(depthFor(mesh)); if (key.endsWith('small')) small.push(mesh);
   }
 
   // One sheet of sixteen upright signs and sixteen wide ones.

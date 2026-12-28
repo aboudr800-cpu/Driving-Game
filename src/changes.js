@@ -1,5 +1,14 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-light', items: [
+    ['Real sunlight', 'The sun is now much stronger than the light from the sky, as it is outdoors: deep, clear shadows, richer color and more contrast, without a brighter picture.'],
+    ['Cleaner motion blur', 'Smooth streaks without grain or dotted edges. Your car and other cars stay sharp.'],
+    ['Sharper pictures up close', 'Traffic, road blocks, boulders, rock faces and the gas station walls and floors have pictures with two to four times the detail.'],
+    ['Smoother clouds', 'Finer clouds without the specks.'],
+    ['Softer glow around lights', 'Lamps, neon and flames now fade out evenly.'],
+    ['Faster, same picture', 'Shadows, reflections and far hills take about 30% less work for the processor, with nothing taken out of what you see.'],
+    ['Frame rate tools', 'New under Settings: show the frame rate on screen, and Automatic resolution, which can hold a frame rate you pick. It is off by default, so the picture always stays at full size.'],
+  ] },
   { id: '2026-12-28-marks', items: [
     ['Paddle marks', 'In the M4, SVJ, Trackhawk and Mustang the + is now on the left paddle, which shifts up, and the - on the right.'],
   ] },

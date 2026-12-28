@@ -145,6 +145,6 @@ export class Driver {
     size.setScalar(this.k); this.bones.forEach((o, i) => o.matrixWorld.compose(this.pos[i], this.rot[i], size));
   }
   // mode: 'out' for the whole driver, 'eyes' for the body without the head, 'off' for nobody.
-  show(mode) { if (mode === this.mode) return; this.mode = mode; this.group.visible = mode !== 'off'; for (const x of this.meshes) x.visible = mode !== 'eyes' || !HEAD.has(x.name); }
+  show(mode) { if (mode === this.mode) return; this.mode = mode; this.group.visible = mode !== 'off'; for (const x of this.meshes) { x.visible = mode !== 'eyes' || !HEAD.has(x.name); x.castShadow = mode === 'eyes'; } } // from outside nobody can see what the driver's own shadow falls on
   dispose() { this.skeleton.dispose(); }
 }

@@ -13,7 +13,7 @@ from collections import defaultdict
 import numpy as np
 from PIL import Image
 
-A, B, OLD, OUT = sys.argv[1:5]; CHECK = sys.argv[5] if len(sys.argv) > 5 else None; N = 1024
+A, B, OLD, OUT = sys.argv[1:5]; CHECK = sys.argv[5] if len(sys.argv) > 5 else None; N = 2048
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 CARS = [('sedan', 'Sedan Body'), ('hatch', 'Hatchback Body'), ('compact', 'Compact Body'), ('coupe', 'Coupe Body'), ('wagon', 'Wagon Body'), ('minivan', 'minivan body'), ('sport', 'Sport body'), ('suv', 'SUV Body'), ('offroad', 'Offroad Body'), ('pickup', 'Pickup Body')]
 WORK = [('taxi', 'taxi'), ('van', 'postvan'), ('service', 'rdservtruck'), ('ambulance', 'Object_4'), ('tow', 'towtruck'), ('garbage', 'garbage_truck'), ('bus', 'citybus'), ('school', 'Object_38')]
@@ -48,7 +48,7 @@ class Glb:
 
 
 def plain(rgb, paint):
-    a = np.dstack([rgb, .5 + .5 * paint]); a[:14, :14] = [.012, .012, .014, 0]; return a  # a corner of plain glass
+    a = np.dstack([rgb, .5 + .5 * paint]); a[:14 * N // 1024, :14 * N // 1024] = [.012, .012, .014, 0]; return a  # a corner of plain glass
 
 def repaint(rgb, name):
     """Turns a car's own colour into white paint that keeps its shading, so the game can give it any colour."""
@@ -157,7 +157,7 @@ for pack, own, lampname in ((pa, CARS, 'lampsA'), (pb, WORK, 'lampsB')):
                 if name in LETTERS: q = LETTERS.index(name); parts.append((P, M, np.clip(U, .004, .996) * .5 + np.array([q % 2, q // 2]) * .5, 'letters', None)); words[name] = pack.image(m)
                 continue
             if 'optic' in what: parts.append((P, M, U, lampname, None))
-            elif 'glass' in what: parts.append((P, M, np.full_like(U, 6 / N), name, None))
+            elif 'glass' in what: parts.append((P, M, np.full_like(U, 6 / 1024), name, None))
             elif pack is pa: parts.append((P, M, U, name, None))
             else:  # wheels are loose round pieces of the body here
                 ids = loose(P); rounds = []; free = np.ones(len(P), bool); box = {k: (P[ids == k].reshape(-1, 3).min(0), P[ids == k].reshape(-1, 3).max(0)) for k in np.unique(ids)}

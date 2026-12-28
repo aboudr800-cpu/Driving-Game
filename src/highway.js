@@ -12,6 +12,7 @@ import ASPHALT_N from './scenery/road/asphalt_n.webp';
 import WORN from './scenery/road/worn.webp';
 import WORN_N from './scenery/road/worn_n.webp';
 
+import { depthFor, patches, STAND } from './thrift.js';
 import { loadClose } from './closeTrees.js';
 import { inView } from './inView.js';
 
@@ -195,7 +196,7 @@ export class Highway {
     const con = pic('concrete'), cn = pic('concrete_n', false);
     const plain = () => std({ map: con, normalMap: cn, color: 0xc9c9c4, roughness: .95, side: T.DoubleSide }); this.dry = plain(); this.concrete = patch(plain(), 'concrete', [], {}, 'out');
     this.steel = std({ color: 0xaab0b3, metalness: .7, roughness: .42, side: T.DoubleSide });
-    this.panel = std({ color: 0xcfe0e4, transparent: true, opacity: .32, roughness: .15, metalness: .1, side: T.DoubleSide, depthWrite: false });
+    this.panel = std({ color: 0xcfe0e4, transparent: true, opacity: .32, roughness: .15, metalness: .1, side: T.DoubleSide, forceSinglePass: true, depthWrite: false });
     this.kitMats = Object.fromEntries(Object.entries(this.kit.mats).map(([k, d]) => {
       const m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }), t = this.kit.textures; if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false);
       if (d.glow) m.emissive = new T.Color(...d.glow);
@@ -289,7 +290,7 @@ export class Highway {
 
   instanced(group, name, list, { shadow = true, mats = this.kitMats } = {}) {
     if (!list.length) return;
-    let first; for (const [geo, mat] of this.kitParts[name]) { const m = new T.InstancedMesh(geo, mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
+    let first; for (const [geo, mat] of this.kitParts[name]) { const m = new T.InstancedMesh(geo, mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(depthFor(m)); }
   }
 
   geometry(arrays, idx) { const g = new T.BufferGeometry(); for (const [k, [a, n]] of Object.entries(arrays)) g.setAttribute(k, new T.Float32BufferAttribute(a, n)); g.setIndex(idx); if (!arrays.normal) g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
@@ -520,7 +521,8 @@ export class Highway {
     for (let i = 0; i < w.n; i += 6) { const p = w.pts[i], cx = Math.round((p.x - O) / S), cz = Math.round((p.z - O) / S); for (let a = -9; a <= 9; a++) for (let b = -9; b <= 9; b++) { const k = (cz + b) * (n + 1) + cx + a, d = Math.hypot(O + (cx + a) * S - p.x, O + (cz + b) * S - p.z); if (d < D[k]) D[k] = d; } }
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const k = j * (n + 1) + i, x = O + i * S, z = O + j * S; P.set([x, z > 7400 ? -8 : w.terrain(x, z) - (D[k] < 60 ? 6 : 0), z], k * 3); M.set([this.forest(x, z), this.urban(x, z), D[k] / 1000], k * 3); if (i < n && j < n) I.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], (j * n + i) * 6); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('mask', new T.BufferAttribute(M, 3)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeVertexNormals();
-    this.scene.add(new T.Mesh(g, this.farLand));
+    // Drawn in squares, and in the car's reflections as one plain sheet with a sixteenth of the corners.
+    const { list, far } = patches(g, n, 10, 4), wide = new T.Mesh(far, this.farLand), near = new T.Group(); for (const p of list) near.add(new T.Mesh(p, this.farLand)); wide.layers.set(STAND); this.scene.add(near, wide); (this.fine ??= []).push(near);
     const sea = new T.Mesh(new T.PlaneGeometry(60000, 30000).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x0b2a38, roughness: .16, metalness: 0, envMap: this.concrete.envMap, envMapIntensity: .9 })); sea.position.set(0, 0, 21800); this.scene.add(sea);
   }
 
