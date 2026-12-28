@@ -226,7 +226,7 @@ namespace Ride
 				if (bEdge) { Vec F = From(Q[I], Lat + Z * .05, 0); F.Y = P.Y - (A.Kind == RoadKind::Ground ? .3 : .1); Foot[I * 2 + (K ? 1 : 0)] = {F, Lat, O.Outside}; }
 			}
 			std::array<std::vector<uint32_t>, 3> Ids; for (auto& I : Ids) I.assign(G.size(), ~0u);
-			const auto Id = [&](Skin P, size_t K) { uint32_t& I = Ids[size_t(P)][K]; if (I != ~0u) return I; const Row& Rw = Q[K / Cn]; const size_t U = K / Cn + 1 < Q.size() ? K + Cn : K, V = K / Cn ? K - Cn : K; const Vec Along = G[U].P - G[V].P, N_ = Cross(Vec{Rw.Rx, Rw.Bank, Rw.Rz}, Along); const double Ln = std::sqrt(Dot(N_, N_)); I = uint32_t(Part(P).Points.size()); Part(P).Points.push_back(Make(G[K].P, N_ * (1 / Ln), G[K].Lat, Rw.Along, std::max(G[K].Lat - W, -L - G[K].Lat))); return I; };
+			const auto Id = [&](Skin P, size_t K) { uint32_t& I = Ids[size_t(P)][K]; if (I != ~0u) return I; const Row& Rw = Q[K / Cn]; const size_t U = K / Cn + 1 < Q.size() ? K + Cn : K, V = K / Cn ? K - Cn : K; const Vec Along = G[U].P - G[V].P, N_ = Cross(Vec{Rw.Rx, Rw.Bank, Rw.Rz}, Along); const double Ln = std::sqrt(Dot(N_, N_)); I = uint32_t(Part(P).Points.size()); Part(P).Points.push_back(Make(G[K].P, N_ * (1 / Ln), G[K].Lat, Rw.Along, P != Skin::Asphalt ? (C[K % Cn].Paint == P ? -1 : 1) : std::max(G[K].Lat - W, -L - G[K].Lat))); return I; };
 			const auto Hidden = [&](const Vec& P) { const Beside O = Me.At(P.X, P.Z, Line, Which::Any, P.Y); return O.Outside < -.22 && Below(Line, O); };
 			for (size_t I = 0; I + 1 < Q.size(); I++)
 			{

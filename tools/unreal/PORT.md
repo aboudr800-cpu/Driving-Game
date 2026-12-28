@@ -22,11 +22,12 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Road and land shapes of all three maps (`World/RideMesh`, plain C++): asphalt, lines, land, bridges, rails, tunnels, one square of 64 m at a time | Done and checked outside Unreal: 9 thousand triangles a square, about 24 million for the whole forest |
 | Where every trunk, tree, sapling, fern, rock, needle patch, twig and handful of pebbles stands (`World/RidePlants`, plain C++), and how many are drawn | Done and checked outside Unreal. At most 40 thousand trees, 14 thousand small plants and rocks and 18 thousand pieces of litter at once, a first guess for the RTX 3080 that has to be measured. The canyon has no streams or rock faces yet; the highway borrows the canyon's rules |
 | Needle patches, twigs and pebbles as real shapes (`World/RideLitter`, plain C++) | Done and held up against the target pictures here. In Unreal, press MakeLitter on the `RideForest` |
+| Materials of asphalt, lines, ground, concrete, stone, steel and litter, all wetted by one number (`unreal/Shaders/RideSurface.ush`, `unreal_materials.py`) | Done. The sums are checked here and held up against the target pictures, the shader code compiles; never run in Unreal |
 | Trees, ferns and rocks | Chosen, not brought in yet: [MODELS.md](MODELS.md) says which, where from and how. Needs an Epic account and the home PC |
 | Engine, backfire and turbo sound for nine cars (`unreal/Source/ForARide/Sound`, plain C++) | Done and checked against the browser game, never heard in Unreal. Tyres, road, wind, rain, echo, knocks and voices are not ported |
 | Nine car models as .glb with a role for every material | Exported and measured, never imported in Unreal |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes), `World/RideForest` (puts the plants round the camera while driving) | Written, never compiled or run. Start here |
-| Materials of road and land, car meshes, light | Not started in Unreal |
+| Car meshes, light, mist | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 
@@ -55,6 +56,7 @@ Things to know when importing:
 
 - Cars: each wheel is its own node at its hub. It spins about `axle` in the car's json, not quite about its own side axis: the wheels lean a little. Screens are black and have to be drawn. Many unnamed materials are only `other`; look at paint, glass and rims first. Wipers, mirror glass and the driver's window are still part of the body.
 - Sound: start all loops of a car at the same moment and keep them running while silent, or the blends drift apart. Loops go beyond the usual limits for pitch, and gain reaches 5.8 on the tuned Trackhawk, so scale all gains down together. The fixed filters of each view are listed as `eq` in `sounds.json` and are not in the recordings.
+- Materials, before baking any land: `python tools/unreal/make_surfaces.py unreal/Import/Surfaces`, then in the editor's Output Log `py "<repository>/tools/unreal/unreal_materials.py"`. `Wet` in `MPC_Ride` wets the whole world: 0 dry, .42 damp as in the target pictures, 1 streaming; keep the grip (`SetWetness`) in step with it. `Age` on the asphalt goes from new to falling apart. First thing to check on screen: the wheel tracks shine a little more than the rest, and the light on the grain moves the right way when the sun does.
 - Land: place a `RideWorld`, leave Reach at 400 and press Bake; Reach 0 does the whole map and will take long. In the materials, U and V on asphalt are metres from the middle and along the road, and the second pair's U is metres outside the asphalt (below 0 on it), for gravel, dirt and moss. The finer bumps of soil and tarmac are the materials' job.
 - Plants: place a `RideForest` and give each kind its Nanite models, foot at 0: `Old` is a tall trunk that is bare for its lower third, as in the target pictures; `Needles`, `Twig` and `Pebbles` fill themselves when MakeLitter is pressed. The ground's material has to be needles too: the patches cover about four fifths of it close to the road and nothing further than 14 m off. If the frame rate is short, lower `MostTrees` first: that thins what is far off, never what is close.
 - Maps: `OnRoad` takes a lane, 1 next to the middle, below 0 the other way.
@@ -65,7 +67,8 @@ Run these after any change to the driving code or the maps (they need g++ or cla
 node tools/unreal/match_driving.mjs
 node tools/unreal/match_map.mjs unreal/Data
 node tools/unreal/match_sound.mjs
-node tools/unreal/check_world.mjs unreal/Data        # the road and land shapes, where everything stands, and the needles
+node tools/unreal/check_world.mjs unreal/Data        # the road and land shapes, where everything stands, the needles, and the materials
+python tools/unreal/check_materials.py               # after any change to the materials
 ```
 
 ## Speed
@@ -108,9 +111,9 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 - Traffic: `traffic.js`, `trafficModel.js`. Weather, time of day and clouds: `weather.js`, `scene.js`, `clouds.js`.
 - Rooms for 5 players, voice, radio from friends' cars: `net.js`, `wire.js`, `players.js`, `voice.js`, `music.js`. The browser's way of connecting does not carry over. Use Unreal's own networking with Epic Online Services for rooms and voice. YouTube in the dash needs its own answer; own songs are simple.
 
-## Before it is sold
+## Who it is for
 
-The BMW M4, Jeep Trackhawk and McLaren 765LT models may not be used commercially (see `CREDITS.md`). They need replacing. Real makers' names and badges need permission too.
+The game is for the player's close friends and is not sold (said on 28 December 2026), so models and scans that may not be used commercially are fine. Should that ever change: the BMW M4, Jeep Trackhawk and McLaren 765LT would need replacing (`CREDITS.md`), and real makers' names and badges need permission.
 
 ## Progress
 

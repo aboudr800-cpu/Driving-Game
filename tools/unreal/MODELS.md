@@ -1,6 +1,6 @@
 # Which models the forest uses
 
-Chosen against the target pictures in `target/`. All of these are free, and their license lets a game that is sold use them. Prices and terms were looked up on 28 December 2026: look again when adding one. Take them only from the pages below, never from copies elsewhere.
+Chosen against the target pictures in `target/`. All of these are free. The game is only for close friends, so models that forbid selling would do as well. Prices and terms were looked up on 28 December 2026: look again when adding one. Take them only from the pages below, never from copies elsewhere.
 
 ## Trees: Epic's Megaplants (Fab Standard License)
 

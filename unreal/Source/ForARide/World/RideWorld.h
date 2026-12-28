@@ -4,7 +4,7 @@
 #include "RideWorld.generated.h"
 
 // Place one in an empty level, choose a map and press Bake: it makes the Nanite meshes of the road and the land and puts them in the level.
-// Start with a small Reach around one road point; 0 bakes the whole map. The materials are looked for in /Game/World/Materials: M_Asphalt, M_White, M_Yellow, M_Land, M_Paving, M_Concrete, M_Steel, M_Stone, M_Lining.
+// Start with a small Reach around one road point; 0 bakes the whole map. Make the materials first, with tools/unreal/unreal_materials.py.
 UCLASS()
 class FORARIDE_API ARideWorld : public AActor
 {
