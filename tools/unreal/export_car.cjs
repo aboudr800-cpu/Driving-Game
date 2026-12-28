@@ -20,7 +20,7 @@ async function bake(what) {
   const seen = new Set(); root.traverse(o => { if (o.visible) seen.add(o); }); // what the kit hides stays out; what the game itself hides, such as the cabin seen from far off, does not
   if (kit) { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); new K.BodyKit(model, kit, true); root.updateMatrixWorld(true); }
   const keyOf = new Map(Object.entries(model.mats).map(([k, m]) => [m, k])), extra = new Map();
-  root.traverse(o => { if (!o.isMesh || seen.has(o) && !o.visible) return; let of = o.geometry; while (of.userData.cut?.of) of = of.userData.cut.of; const from = of.userData.from, whole = from ? data.parts[from.part] : of !== o.geometry && parts.get(of); if (whole) parts.set(o.geometry, whole); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
+  root.traverse(o => { if (!o.isMesh || seen.has(o) && !o.visible) return; let of = o.geometry; for (let up; (up = of.userData.cut?.of) && up !== of; ) of = up; const from = of.userData.from, whole = from ? data.parts[from.part] : of !== o.geometry && parts.get(of); if (whole) parts.set(o.geometry, whole); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
   const where = WHERE[id] && Function('x', 'y', 'z', 'const abs = Math.abs; return ' + WHERE[id].replace(/vAt\./g, ''));
 
   // The nodes and their origins.
@@ -113,7 +113,7 @@ async function bake(what) {
       const p = await b.newPage({ viewport: { width: 320, height: 200 } });
       await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [id, stock]); // nothing needs to be drawn
       await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
-      const got = await p.evaluate(bake, what), name = what.replace('+', '_'), file = path.join(folder, name + '.glb');
+      let clock; const got = await Promise.race([p.evaluate(bake, what), new Promise((_, no) => { clock = setTimeout(() => no(Error(what + ' takes more than ten minutes: something is stuck')), 600000); })]); clearTimeout(clock); const name = what.replace('+', '_'), file = path.join(folder, name + '.glb');
       fs.writeFileSync(file, Buffer.from(got.data, 'base64')); fs.writeFileSync(path.join(folder, name + '.json'), JSON.stringify(got.info, null, 1));
       console.log(file, fs.statSync(file).size); await p.close();
     }
