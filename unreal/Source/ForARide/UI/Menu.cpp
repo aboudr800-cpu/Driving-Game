@@ -276,7 +276,7 @@ namespace Ride
 		}
 		if (At == Garage && B == Bench::Body)
 		{
-			const auto L = KitsFor(C.Car); Glassy(); const std::string Name = Nr ? Kits()[size_t(L[size_t(Nr - 1)])].Name : "As built", Photo = Nr ? "Kit_" + Kits()[size_t(L[size_t(Nr - 1)])].Id : "Card_" + CarCards()[size_t(C.Car)].Id; const double Pw = W * Mix(1.20, 1.34, On), Ph = Pw * 414 / 900; S.Picture(PictureOf(Photo), X + W * .5 - Pw * .475, Y + H * .80 - Ph * .845, Pw, Ph, Lit); S.Shade(X, Y + H * .62, W, H * .16, None_, None_, Low_, Low_); S.Box(X, Y + H * .78, W, H * .22, Low_); Caps(S, X + 1.6 * U, Foot - 4.1 * U + Down, 1.35 * U, Nr ? "Body kit" : "Factory", White.Faded(Mix(.5, .7, On))); S.Text(Face::Strong, X + 1.6 * U, Foot - 1.35 * U + Down, 2.75 * U, Name, Say); Edge(); return;
+			const auto L = KitsFor(C.Car); Glassy(); const std::string Name = Nr ? Kits()[size_t(L[size_t(Nr - 1)])].Name : "As built", Photo = Nr ? "Kit_" + Kits()[size_t(L[size_t(Nr - 1)])].Id : "Card_" + CarCards()[size_t(C.Car)].Id; const double Pw = W * Mix(1.20, 1.34, On) * (Nr ? .92 : 1), Ph = Pw * 414 / 900; S.Picture(PictureOf(Photo), X + W * .5 - Pw * .475, Y + H * .80 - Ph * .845, Pw, Ph, Lit); S.Shade(X, Y + H * .62, W, H * .16, None_, None_, Low_, Low_); S.Box(X, Y + H * .78, W, H * .22, Low_); Caps(S, X + 1.6 * U, Foot - 4.1 * U + Down, 1.35 * U, Nr ? "Body kit" : "Factory", White.Faded(Mix(.5, .7, On))); S.Text(Face::Strong, X + 1.6 * U, Foot - 1.35 * U + Down, 2.75 * U, Name, Say); Edge(); return;
 		}
 		if (At == Garage) // a ball in the paint itself; for glass, a pane
 		{
