@@ -34,7 +34,7 @@ export class Driver {
     for (const c of list) {
       if (c === goal.skip || c.who === car) continue; const dx = c.x - car.pos.x, dz = c.z - car.pos.z; if (dx * dx + dz * dz > R * R || this.count >= seen.length || Math.abs((c.y ?? car.pos.y) - car.pos.y) > 12 + Math.hypot(dx, dz) * .15) continue;
       route.find(c.x, c.z, o); if (Math.abs(o.r) > 30 || o.off > 30 || o.i === route.n - 2 && o.t >= 1 && o.off > 12) continue; const e = seen[this.count++], turn = Math.abs(c.fx * o.dz - c.fz * o.dx) || 0, hl = c.length / 2, hw = c.width / 2;
-      e.s = o.s; e.r = o.r; e.vs = c.vx * o.dx + c.vz * o.dz; e.vr = c.vx * -o.dz + c.vz * o.dx; if (Math.abs(e.vr) < .25) e.vr = 0; e.hl = hl + (hw - hl) * turn; e.hw = hw + (hl - hw) * turn; e.soft = c.soft ? 1 : 0; e.who = c.who ?? c;
+      e.s = o.s; e.r = o.r; e.vs = c.vx * o.dx + c.vz * o.dz; e.vr = c.vx * -o.dz + c.vz * o.dx + (c.blink ? c.blink * (c.fx * o.dx + c.fz * o.dz) : 0); if (Math.abs(e.vr) < .25) e.vr = 0; e.hl = hl + (hw - hl) * turn; e.hw = hw + (hl - hw) * turn; e.soft = c.soft ? 1 : 0; e.who = c.who ?? c;
     }
   }
 
@@ -69,34 +69,29 @@ export class Driver {
   }
   brakes(cap) { const { route: R, skill, bent } = this, share = Math.min(.97, skill.grip * this.judge + .04); for (let i = R.n - 2; i >= 0; i--) { const v = cap[i + 1], side = Math.min(1, v * v * Math.abs(bent[i]) / Math.max(1, this.hold(v) * share)), a = this.stop(v) * share * Math.sqrt(Math.max(.08, 1 - side * side)); cap[i] = Math.min(cap[i], Math.sqrt(v * v + 2 * a * (R.s[i + 1] - R.s[i]))); } }
 
-  // Tries ways through: a few gates across the road ahead, each with places from edge to edge. From gate to gate every place remembers its cheapest way there,
+  // Tries ways through: a few gates across the road ahead, close together at first and then further apart, each with places from edge to edge. From gate to gate every place remembers its cheapest way there,
   // counted in seconds: time lost, the danger of coming close, and a little for swerving about. So it finds the gap behind the gap.
   search(s0, r0, slope0, v0) {
-    const { route: R, skill, g, goal, own, seen, count, old } = this, gates = skill.gates, end = R.length, L = clamp(v0 * skill.look / gates, 8, 60), keep = own.hw + .3 + skill.margin * .5, share = skill.grip;
+    const { route: R, skill, g, goal, own, seen, count, old } = this, gates = skill.gates, end = R.length, far = clamp(v0 * skill.look, 7 * gates, 60 * gates), keep = own.hw + .3 + skill.margin * .5, share = skill.grip;
     { const l = this._line ??= new Float64Array(MOST); for (let i = 0; i < R.n; i++) l[i] = clamp(R.line[i], R.lo[i] + keep, R.hi[i] - keep); this.speeds(l, v0); }
-    let N = 0, hint = 0; for (let k = 0; k < gates; k++) { const s = s0 + L * (k + 1); if (s > end) break; g.s[k] = s; while (hint < R.n - 2 && R.s[hint + 1] < s) hint++; const lo = R.at(R.lo, s, hint) + keep, hi = R.at(R.hi, s, hint) - keep, line = R.at(R.line, s, hint), n = hi - lo < 1 ? 1 : Math.min(10, 2 + Math.ceil((hi - lo) / 1.5)); let c = 0;
+    let N = 0, hint = 0; for (let k = 0; k < gates; k++) { const s = s0 + far * ((k + 1) / gates) ** 1.4, L = s - (k ? g.s[k - 1] : s0); if (s > end) break; g.s[k] = s; while (hint < R.n - 2 && R.s[hint + 1] < s) hint++; const lo = R.at(R.lo, s, hint) + keep, hi = R.at(R.hi, s, hint) - keep, line = R.at(R.line, s, hint), n = hi - lo < 1 ? 1 : Math.min(10, 2 + Math.ceil((hi - lo) / 1.5)); let c = 0;
       for (let j = 0; j < n; j++) g.r[k * WIDE + c++] = n === 1 ? (lo + hi) / 2 : mix(lo, hi, j / (n - 1)); g.r[k * WIDE + c++] = clamp(line, Math.min(lo, hi), Math.max(lo, hi)); if (goal.r !== null) g.r[k * WIDE + c++] = clamp(goal.r, Math.min(lo, hi), Math.max(lo, hi)); 
       // And right beside whoever will be about there by then: a gap is seldom exactly where the even places are.
       const t = (s - s0) / Math.max(8, v0); for (let q = 0; q < count && c < WIDE; q++) { const o = seen[q]; if (Math.abs(o.s + o.vs * t - s) > 22 + L * .4) continue; for (const e of [-1, 1]) { const r = o.r + e * (o.hw + own.hw + .45 + skill.margin * .3); if (r < lo || r > hi || c >= WIDE) continue; let fresh = true; for (let j = 0; j < c; j++) if (Math.abs(g.r[k * WIDE + j] - r) < .3) fresh = false; if (fresh) g.r[k * WIDE + c++] = r; } }
       g.n[k] = c; N++; }
-    this.gates = N; const near = this._near ??= []; let win = -1, least = 1e18; // `near`: those that can be met between two gates
+    this.gates = N; const near = this._near ??= [], leg = this._leg ??= {}; let win = -1, least = 1e18; // `near`: those that can be met between two gates
     // The path before, moved to where it now lies on the new route: changing one's mind has to be worth it.
     const gone = old.n ? Math.hypot(this.car.pos.x - old.x, this.car.pos.z - old.z) - s0 : 0, kept = old.n ? s => { s += gone; let k = 0; while (k < old.n - 1 && old.s[k] < s) k++; return k && old.s[k] > s ? mix(old.r[k - 1], old.r[k], (s - old.s[k - 1]) / (old.s[k] - old.s[k - 1])) : old.r[k]; } : null;
     for (let k = 0; k < N; k++) {
-      const s1 = g.s[k], sa = s1 - L, top = this.cap[this.index(s1, k)], bend = this.sharp(sa, s1), line = R.at(R.line, s1), lane = R.at(R.lane, s1), was = kept ? kept(s1) : null; near.length = 0;
+      const s1 = g.s[k], sa = k ? g.s[k - 1] : s0, L = s1 - sa, top = this.cap[this.index(s1, k)], bend = this.sharp(sa, s1), line = R.at(R.line, s1), lane = R.at(R.lane, s1), was = kept ? kept(s1) : null; near.length = 0;
       for (let q = 0; q < count; q++) { const o = seen[q], t0 = (sa - s0) / Math.max(v0 * 1.25, 8), t1 = (s1 - s0) / Math.max(4, v0 * .45), a = o.s + Math.min(o.vs * t0, o.vs * t1) - o.hl - own.hl - 6, b = o.s + Math.max(o.vs * t0, o.vs * t1) + o.hl + own.hl + 4; if (b > sa && a < s1) near.push(o); }
       for (let j = 0; j < g.n[k]; j++) { const b = k * WIDE + j, rb = g.r[b]; g.cost[b] = 1e18;
         for (let i = 0; i < (k ? g.n[k - 1] : 1); i++) {
           const a = k ? (k - 1) * WIDE + i : -1, c0 = k ? g.cost[a] : 0; if (c0 >= g.cost[b]) continue; const ra = k ? g.r[a] : r0, ta = k ? g.t[a] : 0, va = k ? g.v[a] : v0, sl = k ? g.slope[a] : slope0, d = rb - ra;
-          let vb = Math.min(top, Math.sqrt(va * va + 2 * Math.max(0, this.pull(va)) * skill.push * L)), cost = c0; if (vb < va) vb = Math.max(vb, Math.sqrt(Math.max(0, va * va - 2 * this.stop(va) * L)));
-          const hold = this.hold(va) * share, vm = Math.min(va, top + 4), need = vm * vm * Math.abs(bend * .9 + (d / L - sl) * (k ? 1.25 : 1.6) / L), room = Math.max(hold, vm * vm * Math.abs(bend) * .9); if (need > room) { const over = need / room - 1; cost += over * 1.6 + (over > 1.5 ? 4 : 0); vb = Math.min(vb, va * Math.max(.6, Math.sqrt(room / need))); }
-          let tb = ta + L / Math.max(1, (va + vb) / 2); const swerve = (d / L - sl) * va; cost += swerve * swerve * .006 + (rb - line) ** 2 * (.0012 + Math.abs(bend) * 1.6 * skill.line) * L / 20 + (goal.r !== null ? goal.pull * Math.min(40, (rb - goal.r) ** 2) : 0) + (was !== null ? .006 * Math.min(16, (rb - was) ** 2) : 0);
+          const swerve = (d / L - sl) * va, miss = goal.r !== null ? (rb - goal.r) ** 2 : 0; let cost = c0 + swerve * swerve * .006 + (rb - line) ** 2 * (.0012 + Math.abs(bend) * 1.6 * skill.line) * L / 20 + (miss ? goal.pull * 3 / gates * miss / (1 + miss / 20) : 0) + (was !== null ? .006 * Math.min(16, (rb - was) ** 2) : 0);
           if (skill.line < .3) cost += .004 * (rb - lane) ** 2; if (lane > 0 && rb < 0 && !this.roads.highway) cost += (.05 + .25 * (1 - skill.line)) * Math.min(1, -rb); // the other side of a two-way road
-          for (const o of near) { let hit = 0, close = 9;
-            for (let e = 1; e <= 4; e++) { const u = e / 4, t = mix(ta, tb, u), r = ra + d * u * u * (3 - 2 * u), ds = Math.abs(sa + L * u - o.s - o.vs * t) - o.hl - own.hl, dr = Math.abs(r - o.r - o.vr * Math.min(t, 1.2)) - o.hw - own.hw; if (ds < .8 + Math.abs(va - o.vs) * .06) { if (dr < .22) hit = hit || u; else if (dr < close) close = dr; } }
-            if (hit) { // behind it, at its speed, if there is room to slow down; otherwise that is a crash
-              const gap = o.s + o.vs * ta - sa - o.hl - own.hl, vo = Math.max(0, o.vs); if (o.vs > -1 && gap > -1) { const a = (va * va - vo * vo) / (2 * Math.max(.5, gap - 1.5 + vo * .2)); cost += a > this.stop(va) * .85 ? HIT * (o.soft ? .3 : 1) : .25; vb = Math.min(vb, Math.max(vo, 1.5)); tb = Math.max(tb, vo > 1 ? (s1 + own.hl + o.hl + 2 + .15 * vo - o.s) / vo : tb + 3); } else cost += HIT * (o.soft ? .3 : 1) + Math.abs(va - o.vs) * .05; }
-            else if (close < skill.margin + .4) cost += (1 - close / (skill.margin + .4)) * (.12 + .012 * Math.abs(va - o.vs)); }
+          leg.sa = sa; leg.L = L; leg.ra = ra; leg.d = d; leg.ta = ta; leg.va = va; leg.top = top; leg.bend = bend; leg.steer = (d / L - sl) * (k ? 1.25 : 1.6) / L; leg.crash = false; this.leg(leg, near, false); let { vb, tb } = leg; const one = leg.cost; let extra = one;
+          if (leg.crash) { this.leg(leg, near, true); if (leg.cost < one) { extra = leg.cost; ({ vb, tb } = leg); } } cost += extra; // no way through at full speed: perhaps on the brakes
           cost += tb - ta; if (k === N - 1) { cost += Math.max(0, top - vb) * .035; for (let q = 0; q < count; q++) { const o = seen[q]; if (o.vs > -3 || Math.abs(rb - o.r) > o.hw + own.hw + .4) continue; const left = o.s + o.vs * tb - s1; if (left > 0 && left < 100) cost += 3 * (1 - left / 130); } } if (cost < g.cost[b]) { g.cost[b] = cost; g.t[b] = tb; g.v[b] = vb; g.slope[b] = d / L; g.from[b] = i; }
         }
         if (k === N - 1 && g.cost[b] < least) { least = g.cost[b]; win = j; } }
@@ -104,22 +99,35 @@ export class Driver {
     // Back from the best place at the last gate to the first, and a smooth line through them.
     const pr = this._pr ??= new Float64Array(12), ps = this._ps ??= new Float64Array(12), pm = this._pm ??= new Float64Array(12); ps[0] = s0; pr[0] = r0; if (win < 0) { this.failed = true; for (let i = 0; i < R.n; i++) this.r[i] = clamp(r0, R.lo[i] + keep, R.hi[i] - keep); old.n = 0; return; } this.failed = false; this.cost = least;
     for (let k = N - 1, j = win; k >= 0; k--) { ps[k + 1] = g.s[k]; pr[k + 1] = g.r[k * WIDE + j]; j = g.from[k * WIDE + j]; }
-    pm[0] = slope0; for (let k = 1; k < N; k++) { const a = (pr[k] - pr[k - 1]) / L, b = (pr[k + 1] - pr[k]) / L; pm[k] = a * b > 0 ? (a + b) / 2 : 0; } pm[N] = 0;
-    for (let i = 0, k = 0; i < R.n; i++) { const s = R.s[i]; if (s <= s0) { this.r[i] = r0 + slope0 * (s - s0); continue; } if (s >= ps[N]) { const u = Math.min(1, (s - ps[N]) / (L * 2)); this.r[i] = mix(pr[N], clamp(R.line[i], R.lo[i] + keep, R.hi[i] - keep), u * u * (3 - 2 * u)); continue; }
-      while (k < N - 1 && ps[k + 1] < s) k++; const u = (s - ps[k]) / L, u2 = u * u, u3 = u2 * u; this.r[i] = (2 * u3 - 3 * u2 + 1) * pr[k] + (u3 - 2 * u2 + u) * pm[k] * L + (3 * u2 - 2 * u3) * pr[k + 1] + (u3 - u2) * pm[k + 1] * L; }
+    pm[0] = slope0; for (let k = 1; k < N; k++) { const a = (pr[k] - pr[k - 1]) / (ps[k] - ps[k - 1]), b = (pr[k + 1] - pr[k]) / (ps[k + 1] - ps[k]); pm[k] = a * b > 0 ? (a + b) / 2 : 0; } pm[N] = 0;
+    for (let i = 0, k = 0; i < R.n; i++) { const s = R.s[i]; if (s <= s0) { this.r[i] = r0 + slope0 * (s - s0); continue; } if (s >= ps[N]) { const u = Math.min(1, (s - ps[N]) / (far * .3)); this.r[i] = mix(pr[N], clamp(R.line[i], R.lo[i] + keep, R.hi[i] - keep), u * u * (3 - 2 * u)); continue; }
+      while (k < N - 1 && ps[k + 1] < s) k++; const L = ps[k + 1] - ps[k], u = (s - ps[k]) / L, u2 = u * u, u3 = u2 * u; this.r[i] = (2 * u3 - 3 * u2 + 1) * pr[k] + (u3 - 2 * u2 + u) * pm[k] * L + (3 * u2 - 2 * u3) * pr[k + 1] + (u3 - u2) * pm[k + 1] * L; }
     old.n = N; for (let k = 0; k < N; k++) { old.s[k] = ps[k + 1] - s0; old.r[k] = pr[k + 1]; } old.x = this.car.pos.x; old.z = this.car.pos.z;
   }
+  // From one gate to the next: how fast one arrives, when, and what it costs besides time. `slow` tries it on the brakes.
+  leg(l, near, slow) {
+    const { skill, own } = this, { sa, L, ra, d, ta, va, top } = l, s1 = sa + L, stop = this.stop(va); let cost = 0, vb = slow ? Math.sqrt(Math.max(4, va * va - 1.3 * stop * L)) : Math.min(top, Math.sqrt(va * va + 2 * Math.max(0, this.pull(va)) * skill.push * L)); if (vb < va) vb = Math.max(vb, Math.sqrt(Math.max(0, va * va - 2 * stop * L)));
+    const vm = Math.min(va, top + 4), need = vm * vm * Math.abs(l.bend * .9 + l.steer), room = Math.max(this.hold(va) * skill.grip, vm * vm * Math.abs(l.bend) * .9); if (need > room) { const over = need / room - 1; cost += over * 1.6 + (over > 1.5 ? 4 : 0); vb = Math.min(vb, va * Math.max(.6, Math.sqrt(room / need))); }
+    let tb = ta + L / Math.max(1, (va + vb) / 2); l.crash = false;
+    for (const o of near) { let hit = 0, close = 9;
+      for (let e = 1; e <= 5; e++) { const u = e / 5, t = mix(ta, tb, u), r = ra + d * u * u * (3 - 2 * u), ds = Math.abs(sa + L * u - o.s - o.vs * t) - o.hl - own.hl, dr = Math.abs(r - o.r - o.vr * Math.min(t, 1.2)) - o.hw - own.hw; if (ds < .8 + Math.abs(va - o.vs) * .06) { if (dr < .22) hit = hit || u; else if (dr < close) close = dr; } }
+      if (hit) { // behind it, at its speed, if there is room to slow down; otherwise that is a crash
+        const gap = o.s + o.vs * ta - sa - o.hl - own.hl, vo = Math.max(0, o.vs), bad = (HIT + Math.abs(va - o.vs) * .05) * (o.soft ? .3 : 1); if (o.vs > -1 && gap > -1) { const a = (va * va - vo * vo) / (2 * Math.max(.5, gap - 1.5 + vo * .2)); if (a > stop * .85) { cost += bad; l.crash = true; } else cost += .25; vb = Math.min(vb, Math.max(vo, 1.5)); tb = Math.max(tb, vo > 1 ? (s1 + own.hl + o.hl + 2 + .15 * vo - o.s) / vo : tb + 3); } else { cost += bad; l.crash = true; } }
+      else { if (close < skill.margin + .4) cost += (1 - close / (skill.margin + .4)) * (.12 + .012 * Math.abs(va - o.vs)); const most = o.vs + this.nerve(close); if (o.vs > -1 && !o.soft && vb > most) vb = Math.max(most, Math.min(vb, va - 1.2 * stop * L / Math.max(va, 5))); } } // the closer it is to another car, the less faster than that one it dares to be
+    l.vb = vb; l.tb = tb; l.cost = cost;
+  }
+  nerve(close) { return 6 + (7 + 13 * this.skill.grip) * Math.min(close, 6); }
   index(s) { const { s: S, n } = this.route; let a = 0, b = n - 1; while (b - a > 1) { const m = a + b >> 1; if (S[m] > s) b = m; else a = m; } return a; }
   sharp(a, b) { const R = this.route; let i = this.index(a), k = 0; for (; i < R.n && R.s[i] <= b; i++) if (Math.abs(R.k[i]) > Math.abs(k)) k = R.k[i]; return k; }
 
   // The speed all along the chosen way, also behind whoever is in it.
   profile(v0) {
-    const { route: R, own, seen, count, cap, r } = this; this.speeds(r, v0); const i0 = Math.max(0, this.index(this.s0)); this.ahead = null; let t = 0, v = v0;
+    const { route: R, own, seen, count, cap, r } = this; this.speeds(r, v0); const i0 = Math.max(0, this.index(this.s0)); this.ahead = null; let t = 0, v = v0, squeezed = false;
     for (let i = i0 + 1; i < R.n; i++) { const ds = R.s[i] - Math.max(this.s0, R.s[i - 1]); v = Math.min(cap[i], Math.sqrt(v * v + 2 * Math.max(0, this.pull(v)) * ds)); t += ds / Math.max(1.5, v); if (t > 5) break; let done = false;
-      for (let q = 0; q < count; q++) { const o = seen[q]; if (o.soft || o.s - this.s0 < (o.hl + own.hl) * .75) continue; const at = o.s + o.vs * t, gap = at - R.s[i] - o.hl - own.hl; if (gap > .6 + v * .1 || gap < -o.hl - own.hl - 2 || Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) > o.hw + own.hw + (o.vs < -3 ? -.05 : .15)) continue;
+      for (let q = 0; q < count; q++) { const o = seen[q]; if (o.soft || o.s - this.s0 < (o.hl + own.hl) * .75) continue; const at = o.s + o.vs * t, gap = at - R.s[i] - o.hl - own.hl; { const by = Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) - o.hw - own.hw; if (o.vs > -1 && gap < 1 && gap > -2 * (o.hl + own.hl) && by > .15) { const most = o.vs + this.nerve(by); if (most < cap[i]) { cap[i] = most; squeezed = true; } } } if (gap > .6 + v * .1 || gap < -o.hl - own.hl - 2 || Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) > o.hw + own.hw + (o.vs < -3 ? -.05 : .15)) continue;
         const vo = Math.max(0, o.vs), from = R.s[i] - 1 - vo * .15; for (let j = i0; j < R.n; j++) if (R.s[j] >= from) cap[j] = Math.min(cap[j], vo + Math.max(0, gap) * .5); this.ahead = o; done = true; break; }
-      if (done) { this.brakes(cap); break; } }
-    this.v.set(cap);
+      if (done) { squeezed = true; break; } }
+    if (squeezed) this.brakes(cap); this.v.set(cap);
   }
 
   // Wheel and pedals. `list` is everyone in the way, see watch(). Call it as often as the car is moved, or every few steps.

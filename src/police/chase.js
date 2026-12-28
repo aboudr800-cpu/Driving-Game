@@ -80,8 +80,8 @@ export class Chase {
 
   // Everyone on the road, as the drivers see them.
   crowd(player) {
-    const out = this.people ??= [], pool = this._pool ??= []; let n = 0; const put = (x, y, z, vx, vz, fx, fz, length, width, who) => { const o = pool[n] ??= {}; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vz = vz; o.fx = fx; o.fz = fz; o.length = length; o.width = width; o.who = who; o.soft = false; out[n++] = o; return o; };
-    for (const c of this.traffic.list) { const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), m = c.loose; put(c.x, c.y, c.z, m ? m.vx : fx * c.v, m ? m.vz : fz * c.v, fx, fz, c.length, c.width, null); }
+    const out = this.people ??= [], pool = this._pool ??= []; let n = 0; const put = (x, y, z, vx, vz, fx, fz, length, width, who) => { const o = pool[n] ??= {}; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vz = vz; o.fx = fx; o.fz = fz; o.length = length; o.width = width; o.who = who; o.soft = false; o.blink = 0; out[n++] = o; return o; };
+    for (const c of this.traffic.list) { const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), m = c.loose; put(c.x, c.y, c.z, m ? m.vx : fx * c.v, m ? m.vz : fz * c.v, fx, fz, c.length, c.width, null).blink = c.move < .1 && !m ? Math.sign(c.signal) : 0; }
     for (const u of this.units) { const c = u.car; put(c.pos.x, c.pos.y, c.pos.z, c.vel.x, c.vel.z, c.fwd.x, c.fwd.z, c.spec.length, c.spec.width, c); } const p = this.mark = put(player.pos.x, player.pos.y, player.pos.z, player.vel.x, player.vel.z, player.fwd.x, player.fwd.z, player.spec.length, player.spec.width, player); p.soft = this.active; out.length = n; this.solid = p; return out;
   }
 
