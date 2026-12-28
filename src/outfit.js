@@ -18,7 +18,7 @@ export const sameOutfit = (a, b) => JSON.stringify(a ?? STOCK_OUTFIT) === JSON.s
 // Without a kit and at the height it had, they are the very same parts.
 export function partsOf(mods, outfit, carId) {
   const kit = outfit?.kit ? KIT(carId, outfit.kit) : null, ride = outfit?.ride || 0; if (!kit && !ride) return mods;
-  return { ...mods, ...(kit && { ...Object.fromEntries(kit.instead.map(k => [k, false])), kit: kit.id, flare: kit.flare, arch: kit.arch }), ...(ride && { ride }) };
+  return { ...mods, ...(kit && { ...Object.fromEntries(kit.instead.map(k => [k, false])), kit: kit.id, flare: kit.flare, arch: kit.arch, room: kit.room }), ...(ride && { ride }) };
 }
 const KIT = (carId, id) => typeof id === 'string' ? kitOf(carId, id) : null, plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 

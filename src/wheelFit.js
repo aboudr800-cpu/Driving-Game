@@ -128,7 +128,7 @@ const thinnest = .024, tallest = e => Math.min(RIM_LIMITS.size.max, Math.floor((
 // What a car's end is like with its parts: where the middle of the rim sits before any spacing, the arch, and how far in a tyre may reach. Some of these models have their inner fender where the stock tyre is: then a real one's room is allowed.
 function place(id, i, mods) {
   const e = CARS[id][i], half = section(e.width, 0) / 2, was = e.out[0] - half, x = e.out[mods?.wide === true ? 1 : 0] - half, flare = Number(mods?.flare?.[i]), more = Number.isFinite(flare) ? clamp(flare, 0, .15) : 0;
-  return { e, i, id, x, more, down: mods?.lowered === true ? DROP : 0, lip: more ? e.lip.map(v => v + more) : e.lip, gap: e.gap - (mods?.lowered === true ? DROP : 0), room: was - half - clamp(was - half - e.wall - .012, .025, .09) };
+  return { e: more && mods?.room > 0 && e.fore ? { ...e, fore: e.fore + clamp(mods.room, 0, .04) } : e, i, id, x, more, down: mods?.lowered === true ? DROP : 0, lip: more ? e.lip.map(v => v + more) : e.lip, gap: e.gap - (mods?.lowered === true ? DROP : 0), room: was - half - clamp(was - half - e.wall - .012, .025, .09) };
 }
 
 // The outline of the tyre and the rim's flange, as [radius, half width].

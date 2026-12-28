@@ -3,10 +3,11 @@
 import * as T from 'three';
 import { bytes } from './bytes.js';
 import { once } from './stock.js';
+import { mats as afterburner } from './kits/afterburner.js';
 import { mats as apex } from './kits/apex.js';
 import { kitOf } from './kits/list.js';
 
-const FILES = import.meta.glob('./kits/*.bin', { query: '?inline', import: 'default', eager: true }), MATS = { apex }, kits = {}, SLICE = 4;
+const FILES = import.meta.glob('./kits/*.bin', { query: '?inline', import: 'default', eager: true }), MATS = { afterburner, apex }, kits = {}, SLICE = 4;
 const rest = () => new Promise(r => setTimeout(r));
 
 // Its meshes, and which triangles of the car's own make way for them. Opened a little at a time, as it can happen while driving.
@@ -38,7 +39,7 @@ function left(kit, part, src) {
 export class BodyKit {
   // Its file has to be here already, in full or in the light version.
   constructor(car, id, near) {
-    this.car = car; this.id = id; const kit = kits[named(id, near)], look = MATS[id](car), own = new Set(Object.values(car.mats)); this.mats = look; this.group = new T.Group(); this.near = this.far = null;
+    this.car = car; this.id = id; const kit = kits[named(id, near)], look = MATS[id](car, kit), own = new Set(Object.values(car.mats)); this.mats = look; this.group = new T.Group(); this.near = this.far = null;
     this.made = Object.values(look).filter(m => !own.has(m)); for (const m of this.made) m.userData.outside = true; // see hollow() in main.js: a grille is no wall
     for (const [part] of kit.gone) { const src = car.model.parts[part].geo; for (const x of car.shell.children) if (x.isMesh && x.geometry === src) { const g = left(kit, part, src); if (g.index.count) x.geometry = g; else x.visible = false; } }
     const out = kitOf(car.spec.id, id)?.spacers; if (out) car.wheels.forEach((g, i) => { g.userData.x += out[i >> 1]; }); // its own wheels, that is: rims from rimKit.js know their place
@@ -46,7 +47,7 @@ export class BodyKit {
   }
   level(near) {
     const side = near ? 'near' : 'far'; if (this[side]) return this[side]; const kit = kits[named(this.id, near)]; if (!kit) return null; const g = this[side] = new T.Group(); this.group.add(g);
-    for (const p of kit.parts) if (!p.set || p.set === 'wing') { const x = new T.Mesh(p.geo, this.mats[p.mat]); x.castShadow = x.receiveShadow = p.mat !== 'contact'; x.name = 'kit ' + p.mat; g.add(x); } return g;
+    for (const p of kit.parts) if (!p.set || p.set === 'wing') { const x = new T.Mesh(p.geo, this.mats[p.mat] ?? this.car.mats[p.mat.replace(/^car:/, '')]); x.castShadow = x.receiveShadow = p.mat !== 'contact'; x.name = 'kit ' + p.mat; g.add(x); } return g;
   }
   // The version for close by, or the light one. Whichever is here is shown until the right one is.
   detail(near) { this.want = near; const g = this.level(near) ?? this.level(!near); for (const x of this.group.children) x.visible = x === g; return g === this[near ? 'near' : 'far']; }
