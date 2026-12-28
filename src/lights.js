@@ -46,7 +46,7 @@ const AFTER = `
 #endif
 { float gOpen = ROOFED; // under a car's roof the lamps, beams and lightning outside barely reach
   vec3 gP = cameraPosition - vViewPosition * mat3(viewMatrix), gN = geometryNormal * mat3(viewMatrix);
-  for (int i = 0; i < ${LAMPS}; i++) { vec3 d = gLamp[i].xyz - gP; float across = dot(d.xz, d.xz); if (gLamp[i].w <= 0. || across > 1764. || d.y < 0.) continue;
+  if (gAir.w > .01) for (int i = 0; i < ${LAMPS}; i++) { vec3 d = gLamp[i].xyz - gP; float across = dot(d.xz, d.xz); if (gLamp[i].w <= 0. || across > 1764. || d.y < 0.) continue;
     float r2 = dot(d, d); vec3 l = d / sqrt(r2); IncidentLight gl; gl.visible = true; gl.direction = normalize((viewMatrix * vec4(l, 0.)).xyz);
     gl.color = vec3(1., .9, .76) * gLamp[i].w * gOpen * 190. / (r2 + 12.) * smoothstep(.1, .42, l.y) * smoothstep(1764., 900., across); RE_Direct(gl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
   reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * BEAMED * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.)));

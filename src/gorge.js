@@ -1,6 +1,7 @@
 // Draws the canyon map: its land, roads, tunnels, bridges, walls, plants, sea and petrol stations. It takes the place of Highway (highway.js),
 // from which it borrows the trees, the tunnel lining and the way things are put together. The land itself is shaped by digger.js.
 import * as T from 'three';
+import './chunks.js';
 import { bytes } from './bytes.js';
 import { CANOPY, ISLANDS, PARAPET, SHOP, SHOULDER, STEEL, STONE, TOTEM, unpack, WALL, YARD } from './canyon.js';
 import Digger from './digger.js?worker&inline';
@@ -8,6 +9,7 @@ import { BLOCKS, canvas, carShade, Highway, LAID, LAMPLIGHT, patch, random, ROAD
 import { Grass, PLOT } from './grass.js';
 import { G, lit, neon } from './lights.js';
 import { many, send, upright } from './many.js';
+import * as order from './order.js';
 import { read } from './realCar.js';
 import LAND from './scenery/canyon.bin?inline';
 import KIT from './scenery/canyon/kit.bin?inline';
@@ -25,8 +27,7 @@ export async function loadCanyon(size = 4096) {
   return { land, kit, station, pics: Object.fromEntries(pics) };
 }
 
-// Mountains keep the sun out of canyons long after it has risen. Every surface asks how high the shadow of the ridges reaches where it stands.
-T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(/(sunLightShadow = sunLightShadows[\s\S]*?;[\s\S]*?: 1\.0;)/, '$1\n#ifdef RIDGE\n\t\tdirectLight.color *= gRidge( cameraPosition - vViewPosition * mat3( viewMatrix ) );\n#endif\n');
+// The shadow of the ridges, which chunks.js puts into every surface's light.
 const RIDGE = `
 uniform sampler2D gRidgeT;
 float gRidge(vec3 p) { vec2 at = p.xz / ${SIZE}. + .5; if (at.x < 0. || at.y < 0. || at.x > 1. || at.y > 1.) return 1.; return smoothstep(-6., 5., p.y - texture2D(gRidgeT, at).r); }`;
@@ -147,19 +148,19 @@ export class Gorge extends Highway {
       ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= openK * mix(1., .62 + .5 * crag.w, rockK); reflectedLight.directSpecular *= .25; reflectedLight.indirectSpecular *= .15 + .85 * gAir.y * .5;'],
     ], { ...land, faceT: this.faceT, growT: this.growT, street: u(this.pic('asphalt')) }, 'out');
     this.grass = new Grass(SIZE, this.eye, this.growT, land.scrubT, env); this.grass.thick = Gorge.thick ?? 1; this.scene.add(this.grass.group); (this.fine ??= []).push(this.grass.group);
-    this.ground_ = ground(false); this.farLand = ground(true);
+    this.ground_ = order.rank(ground(false), order.GROUND); this.farLand = order.rank(ground(true), order.FAR);
     this.road = patch(std({ roughness: .88, side: T.DoubleSide }), 'gorgeroad', [
       ['v', 'common', '@\nattribute vec4 road; attribute vec2 bore; attribute float stop; varying vec4 vRoad; varying vec3 vWorldAt; varying vec2 vBore; varying float vStop;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vStop = stop; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
       ['f', 'common', `@\nvarying vec4 vRoad; varying vec2 vBore; varying float vStop;\n#define UNDER_LATER\n#define BEAMED 1.\n uniform sampler2D asphaltT, asphaltN, wornT, wornN, gravelT, gravelN, dirtT; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', ROAD],
       ...ROAD_END('across'), ['f', 'roughnessmap_fragment', ''],
-    ].map(e => e[1] === 'roughnessmap_fragment' && e[2] ? [e[0], e[1], e[2] + ' roughnessFactor = mix(roughnessFactor, mix(.97, .6, damp), dirt);'] : e).filter(e => e[2]), { asphaltT: u(this.pic('asphalt')), asphaltN: u(this.pic('asphalt_n', false)), wornT: u(this.pic('worn')), wornN: u(this.pic('worn_n', false)), gravelT: land.gravelT, gravelN: land.gravelN, dirtT: land.dirtT, carPlace: carShade.place, carSize: carShade.size, gFall: this.fall });
+    ].map(e => e[1] === 'roughnessmap_fragment' && e[2] ? [e[0], e[1], e[2] + ' roughnessFactor = mix(roughnessFactor, mix(.97, .6, damp), dirt);'] : e).filter(e => e[2]), { asphaltT: u(this.pic('asphalt')), asphaltN: u(this.pic('asphalt_n', false)), wornT: u(this.pic('worn')), wornN: u(this.pic('worn_n', false)), gravelT: land.gravelT, gravelN: land.gravelN, dirtT: land.dirtT, carPlace: carShade.place, carSize: carShade.size, gFall: this.fall }); order.rank(this.road, order.ROAD);
 
     // The canyon's own pieces.
     const SHADE = [['v', 'common', '@\nattribute float shade; varying float vShade;'], ['v', 'begin_vertex', '@\nvShade = shade;'], ['f', 'common', '@\nvarying float vShade;'], ['f', 'aomap_fragment', '@\nreflectedLight.indirectDiffuse *= mix(.35, 1., vShade); reflectedLight.indirectSpecular *= mix(.35, 1., vShade);']], leaves = new Set(['shrub_02', 'shrub_03', 'wild_rooibos_bush', 'searsia_lucida', 'grass_medium_01']);
     this.near = u(new T.Vector3()); this.mats = Object.fromEntries(Object.entries(kit.mats).map(([k, d]) => {
       const m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }), t = kit.textures; if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false); if (d.glow) m.emissive = new T.Color(...d.glow);
       if (k === 'masonry') { m.map = pics.masonry; m.normalMap = pics.masonry_n; m.color.setRGB(.7, .63, .53); return [k, patch(m, 'masonry', [...SHADE, ['f', 'normal_fragment_maps', T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0; float tall = mapN.z * .5 + .5; mapN.z = sqrt(max(.05, 1. - dot(mapN.xy, mapN.xy))); diffuseColor.rgb *= .5 + .7 * tall;')]], {}, 'out')]; }
-      if (leaves.has(k)) { m.alphaTest = .4; m.alphaToCoverage = true; m.color.setRGB(...(k === 'grass_medium_01' ? [1.02, 1.16, .5] : k === 'shrub_03' ? [.9, 1.02, .62] : [.8, .98, .6])); return [k, patch(m, 'brush', [SHADE[0], SHADE[2], ['v', 'begin_vertex', '@\nvShade = shade; { vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; transformed *= smoothstep(' + (k === 'grass_medium_01' ? '60., 46.' : '310., 270.') + ', distance(c.xz, eye.xz)); transformed.xz += vec2(sin(gTime * 1.6 + c.x + position.y * 2.), cos(gTime * 1.3 + c.z)) * .02 * position.y; }'], ['v', 'common', '@\nuniform vec3 eye; uniform float gTime; attribute float shade; varying float vShade;'],
+      if (leaves.has(k)) { order.rank(m, order.PLANT); m.alphaTest = .4; m.alphaToCoverage = true; m.color.setRGB(...(k === 'grass_medium_01' ? [1.02, 1.16, .5] : k === 'shrub_03' ? [.9, 1.02, .62] : [.8, .98, .6])); return [k, patch(m, 'brush', [SHADE[0], SHADE[2], ['v', 'begin_vertex', '@\nvShade = shade; { vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; transformed *= smoothstep(' + (k === 'grass_medium_01' ? '60., 46.' : '310., 270.') + ', distance(c.xz, eye.xz)); transformed.xz += vec2(sin(gTime * 1.6 + c.x + position.y * 2.), cos(gTime * 1.3 + c.z)) * .02 * position.y; }'], ['v', 'common', '@\nuniform vec3 eye; uniform float gTime; attribute float shade; varying float vShade;'],
         ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.; { vec3 L = directLight.direction; reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * vec3(1.2, 1.15, .7) * (.4 * max(0., -dot(L, normal)) + 1.4 * pow(max(0., -dot(L, geometryViewDir)), 5.)) * vShade; reflectedLight.directDiffuse *= mix(.45, 1., vShade); reflectedLight.indirectDiffuse *= mix(.35, 1.2, vShade); }']].filter((e, i) => i), { eye: this.near, gTime: G.gTime }, 'tree')]; }
       return [k, patch(m, 'prop', SHADE, {}, 'out')];
     }));
@@ -313,7 +314,7 @@ export class Gorge extends Highway {
       ['v', 'common', '@\nvarying vec3 vP;'], ['v', 'begin_vertex', '@\nvP = (modelMatrix * vec4(position, 1.)).xyz;'], ['f', 'common', '@\nvarying vec3 vP; uniform sampler2D deepT; vec3 swell(vec2 p, float t) { vec2 s = vec2(0.); float a = 1., f = .055; vec2 d = vec2(.8, .6); for (int i = 0; i < 9; i++) { float w = dot(p, d) * f + t * sqrt(9.8 * f) * .9 + 2.3 * gNoise(p * f * .21 + float(i) * 7.); float e = exp(sin(w) - 1.); s += d * e * cos(w) * a * f; f *= 1.63; a *= .66; d = mat2(-.61, .79, -.79, -.61) * d; } return vec3(s, 0.); }'],
       ['f', 'map_fragment', `float seen = length(vViewPosition); vec2 at = vP.xz / ${SIZE}. + .5; float inMap = step(max(abs(at.x - .5), abs(at.y - .5)), .5), depth = mix(40., 40. - texture2D(deepT, at).r * 51., inMap); vec3 water = mix(vec3(.02, .16, .17), vec3(.006, .034, .055), smoothstep(.5, 13., depth)); float line = depth + (gNoise(vP.xz * .06 + gTime * .05) - .5) * 1.2, wash = fract(line * .42 + gTime * .09), lace = gNoise(vP.xz * .9 + gTime * .1) * .6 + gNoise(vP.xz * 3.1) * .4;
         float foam = smoothstep(3.6, .2, depth) * smoothstep(.5, .95, wash) * smoothstep(.3, .62, lace) + smoothstep(.7, .0, line) * smoothstep(.25, .5, lace); vec3 wave = swell(vP.xz, gTime); foam += smoothstep(.62, .8, gNoise(vP.xz * vec2(.03, .05) + gTime * .04)) * smoothstep(.78, .86, lace) * .35 * smoothstep(700., 80., seen); foam = clamp(foam, 0., 1.) * smoothstep(1800., 300., seen); diffuseColor.rgb *= mix(water, vec3(.72, .76, .78), foam);`],
-      ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(.07, .24, smoothstep(100., 3000., seen)), .8, foam);'], ['f', 'normal_fragment_begin', 'vec3 normal = normalize((viewMatrix * vec4(normalize(vec3(-wave.x, 1.4 + .004 * seen, -wave.y)), 0.)).xyz); vec3 nonPerturbedNormal = normal;'], ['f', 'normal_fragment_maps', '']], { deepT: { value: deep } })); sea.frustumCulled = false; this.scene.add(sea);
+      ['f', 'roughnessmap_fragment', 'float roughnessFactor = mix(mix(.07, .24, smoothstep(100., 3000., seen)), .8, foam);'], ['f', 'normal_fragment_begin', 'vec3 normal = normalize((viewMatrix * vec4(normalize(vec3(-wave.x, 1.4 + .004 * seen, -wave.y)), 0.)).xyz); vec3 nonPerturbedNormal = normal;'], ['f', 'normal_fragment_maps', '']], { deepT: { value: deep } })); sea.frustumCulled = false; order.rank(sea.material, order.SEA); this.scene.add(sea);
     this.stretches = w.roads.flatMap(r => Array.from({ length: Math.ceil((r.loop ? r.n : r.n - 1) / RUN) }, (_, k) => { const a = r.from + k * RUN, b = Math.min(a + RUN, r.from + (r.loop ? r.n : r.n - 1)), p = w.pts[(a + b) >> 1 < r.from + r.n ? (a + b) >> 1 : r.from]; return { r, a, b, key: 'r' + a, x: p.x, z: p.z }; }));
     this.woods = new Map(); this.brush = new Map(); this.sunAt = new T.Vector3(9, 9, 9);
   }

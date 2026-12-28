@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-setup', items: [
+    ['Guided wheel setup', 'Controls, Steering wheel now takes you through it one step at a time, from the helper to the strength you like. The steering wheel of your car turns on screen with yours.'],
+    ['Feel it before you drive', 'Hold the wheel and try a strength while you set it. It comes up slowly, and Esc or any button on the wheel stops it.'],
+    ['Go on without letting go', 'During the setup any free button on your wheel presses the orange button.'],
+  ] },
   { id: '2026-12-28-rim', items: [
     ['Force feedback rebuilt', 'The pull now comes from the front tires at every speed. It builds as you turn in, gets heavier as you brake, and goes light just before the front lets go. A few quick turns no longer switch it off.'],
     ['Smoother and quicker', 'Forces go out hundreds of times a second and no longer wait for the picture. For the best feel, download the new wheel helper under Controls, Steering wheel.'],

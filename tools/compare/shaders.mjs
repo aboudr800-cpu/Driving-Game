@@ -1,0 +1,3 @@
+// Writes down the text of every shader a version of the game asks for:  node tools/compare/shaders.mjs <folder of the game> <map> <out.json>
+import { writeFileSync } from 'node:fs'; import { open } from './game.mjs';
+const [, , root, map, out] = process.argv, g = await open({ root, map, size: [320, 180] }); try { for (const s of [{ at: 1300 }, { at: 1300, hour: 22, sky: 'rain' }]) await g.p.evaluate(s => cmp.place(s), s); const all = await g.p.evaluate(() => [...cmp.sources]); writeFileSync(out, JSON.stringify(all)); g.log(all.length, 'shaders'); } catch (e) { g.log('FAILED', e.message.slice(0, 900)); } await g.close(); process.exit();

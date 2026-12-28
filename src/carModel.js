@@ -1,5 +1,6 @@
 // Stand-in car bodies built from a side profile. To be replaced by proper models.
 import * as T from 'three';
+import { CAR, rankAll } from './order.js';
 
 // Side view, metres from the ground; x runs nose (-) to tail (+) relative to the car's middle.
 const SHAPES = {
@@ -123,7 +124,7 @@ export class CarModel {
     this.rim = new T.Group(); this.steering.add(this.rim); cabin.add(this.steering);
     this.rim.add(mesh(new T.TorusGeometry(.172, .016, 12, 40), black), box(.3, .035, .02, trim, 0, 0, 0), box(.035, .16, .02, trim, 0, -.08, 0), box(.11, .09, .035, trim, 0, 0, 0));
 
-    this.wheels = [0, 1, 2, 3].map(i => { const g = new T.Group(), w = wheel(spec, i % 2 ? 1 : -1); g.add(w); g.userData.spin = w; root.add(g); return g; });
+    this.wheels = [0, 1, 2, 3].map(i => { const g = new T.Group(), w = wheel(spec, i % 2 ? 1 : -1); g.add(w); g.userData.spin = w; root.add(g); return g; }); rankAll(root, CAR);
   }
 
   setPaint(hex) { this.paint.color.set(hex); this.paint2.color.set(hex); }

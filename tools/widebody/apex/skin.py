@@ -27,6 +27,7 @@ def edges(T):
 
 class Net:
     """Points X; triangles as corners T into X and S into the smooth points, so that a crease is an edge whose two sides use different smooth points."""
+    fold = np.cos(np.radians(9)) # how much two triangles have to turn against each other for the edge between them to be part of a rounded edge
     def __init__(self, X, T, S, NS): self.X, self.T, self.S, self.NS = X, T, S, NS
     def hard(self):
         """Edges that are creases or borders: for every edge its points, whether it is hard, the two triangles beside it (or -1)."""
@@ -46,6 +47,16 @@ class Net:
             la, lb = np.linalg.norm(X[a] - X[o[0]]), np.linalg.norm(X[b] - X[a]); return unit(e * lb + d * la)
         for i in np.flatnonzero(hard & long): a, b = map(int, u[i]); mid[i] = (X[a] + X[b]) / 2 + L[i] / 8 * (tang(a, b) + tang(b, a)) # the middle of a cubic with those ends (the second leaves b towards a)
         soft = long & ~hard; tri, side = np.divmod(np.arange(inv.size), 3); f = inv.ravel(); first = np.full(len(u), -1); first[f[::-1]] = np.arange(inv.size)[::-1]; tt, ss = tri[first], side[first]; na, nb = self.NS[S[tt, ss]], self.NS[S[tt, (ss + 1) % 3]]; pa, pb = X[T[tt, ss]], X[T[tt, (ss + 1) % 3]]; m = (pa + pb) / 2; q = m - (((m - pa) * na).sum(1, keepdims=True) * na + ((m - pb) * nb).sum(1, keepdims=True) * nb) / 2; mid[soft] = q[soft]
+        # The rows of points along a rounded edge draw its line: where such a row bends, as around the corners of the intakes, it bends in a curve too, and not in straight pieces.
+        fn = unit(np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])); t1 = np.full(len(u), -1); o = np.argsort(f, kind='stable'); last = np.r_[f[o][1:] != f[o][:-1], True]; t1[f[o][last]] = tri[o[last]]; row = ~hard & (t1 != tri[first]) & ((fn[tri[first]] * fn[t1]).sum(1) < self.fold); near = {}
+        for i in np.flatnonzero(row): a, b = map(int, u[i]); near.setdefault(a, []).append(b); near.setdefault(b, []).append(a)
+        def on(a, b): # the way the row through b and a goes on, at a, seen towards b
+            d = unit(X[b] - X[a]); c = [c for c in near.get(a, ()) if c != b]
+            if not c: return d
+            e = unit(X[a] - X[c]); k = int(np.argmax(e @ d)); e = e[k]
+            if d @ e < .80 or d @ e > .9994: return d
+            la, lb = np.linalg.norm(X[a] - X[c[k]]), np.linalg.norm(X[b] - X[a]); return d if max(la, lb) > 4 * min(la, lb) else unit(e * lb + d * la)
+        for i in np.flatnonzero(row & long): a, b = map(int, u[i]); mid[i] = (X[a] + X[b]) / 2 + L[i] / 8 * (on(a, b) + on(b, a))
         new = np.full(len(u), -1); new[long] = len(X) + np.arange(long.sum()); self.X = np.concatenate([X, mid[long]])
         a, b = S[tri, side], S[tri, (side + 1) % 3]; key = np.stack([f, np.minimum(a, b), np.maximum(a, b)], 1)[long[f]]; ku, ki = np.unique(key, axis=0, return_inverse=True); snew = np.full(inv.size, -1); snew[long[f]] = len(self.NS) + ki.ravel(); self.NS = np.concatenate([self.NS, unit(self.NS[ku[:, 1]] + self.NS[ku[:, 2]])]); snew = snew.reshape(-1, 3); k = new[inv]; c = (k >= 0).sum(1); outT, outS = [T[c == 0]], [S[c == 0]]
         for Q, R, out in ((T, k, outT), (S, snew, outS)):
@@ -100,7 +111,7 @@ def even(net, n0, N0, own, pull=3., taut=1., bend=22.):
     for t, s in ((t0[h], s0[h]), (t1[h], s1[h])): ok = t >= 0; rim[S[t[ok], s[ok]]] = True; rim[S[t[ok], (s[ok] + 1) % 3]] = True
     turn = np.zeros(ns) # how fast the surface turns at each point, in radians a metre: folds and fillets are left as they are, so that they send no waves into the panels beside them
     for k in range(3): a, b = S[:, k], S[:, (k + 1) % 3]; g = np.arccos(np.clip((net.NS[a] * net.NS[b]).sum(1), -1, 1)) / np.maximum(np.linalg.norm(X[T[:, k]] - X[T[:, (k + 1) % 3]], axis=1), 1e-5); [np.maximum.at(turn, q, g) for q in (*S.T,)]
-    calm = 1 / (1 + (turn / bend) ** 6); lead = along(net, along(net, net.NS, hard, t0, s0, t1, s1), hard, t0, s0, t1, s1); lead0 = np.where(rim[:n0, None], lead[:n0], N0); o = np.maximum(own, .004); w = np.zeros(ns); w[:n0] = pull ** 4 / o ** 2; w[n0:] = np.maximum(rim, 1 - calm)[n0:] ** 2 * pull ** 4 / .02 ** 2; w *= 1 + 60 * (1 - calm) ** 2; K = (L.T @ diags(np.where(rim, 0, calm / M)) @ L + taut * 30. * L + diags(w + 1e-6 * M)).tocsr(); b = w[:, None] * lead; b[:n0] = w[:n0, None] * lead0; return unit(spsolve(K, b))
+    calm = 1 / (1 + (turn / bend) ** 6); lead = along(net, along(net, net.NS, hard, t0, s0, t1, s1), hard, t0, s0, t1, s1); lead0 = np.where(rim[:n0, None], lead[:n0], N0); o = np.maximum(own, .004); w = np.zeros(ns); w[:n0] = pull ** 4 / o ** 2; w[n0:] = np.maximum(rim, 1 - calm)[n0:] ** 2 * pull ** 4 / .02 ** 2; w *= 1 + 60 * (1 - calm) ** 2; at = np.zeros((ns, 3)); at[S.ravel()] = X[T.ravel()]; w *= 1 - .985 * np.exp(-(((at[:, 2] - .76) / .11) ** 4 + ((at[:, 1] - .56) / .15) ** 4)) * (abs(at[:, 0]) > .8); K = (L.T @ diags(np.where(rim, 0, calm / M)) @ L + taut * 30. * L + diags(w + 1e-6 * M)).tocsr(); b = w[:, None] * lead; b[:n0] = w[:n0, None] * lead0; return unit(spsolve(K, b))
 
 
 def refined(P, N, I, size=.016, pull=1.1, deg=4):
@@ -117,7 +128,7 @@ def refined(P, N, I, size=.016, pull=1.1, deg=4):
     net.NS = even(net, n0, N0, own, pull); return net
 
 
-def panels(P, N, I, L, big=9, size=.02):
+def panels(P, N, I, L, big=9, size=lambda m: np.where((m[:, 2] < -1.95) & (m[:, 1] < .62), .012, .02)): # finer at the nose, around the intakes
     """All painted panels of the car: the big ones made fair, the small pieces as they were. L: which piece each triangle belongs to. Returns points, directions, triangles, piece."""
     a = np.bincount(L, np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1)); order = np.argsort(-a, kind='stable'); out, n = [], 0
     for r, k in enumerate(order):
@@ -132,7 +143,12 @@ def lighter(P, A, I, share, bend=1., U=None):
     """The same surface with fewer triangles: points are taken out where that bends the reflections least. A: direction (x, y, z) and shade of every point; both are kept as they were at the points that
     stay, and creases stay creases. Points that lie on one spot are given exactly the same place first, or hairline cracks open along every rolled edge. bend: how much a change of direction weighs against a change of place. U: cloth coordinates, if any."""
     import ctypes as c; from meshoptimizer._loader import lib; V, Z = c.c_void_p, c.c_size_t; f = lib.meshopt_simplifyWithAttributes; f.restype = Z; f.argtypes = [V, V, Z, V, Z, Z, V, Z, V, Z, V, Z, c.c_float, c.c_uint, V] # (the package forgets to say what these are)
-    w_, first = weld(P, 2e-5); P = np.asarray(P)[first][w_]; P32 = np.ascontiguousarray(P, np.float32); att = np.ascontiguousarray(A if U is None else np.concatenate([A, U], 1), np.float32); w = np.array([bend] * 3 + [bend * .2] + ([] if U is None else [4., 4.]), np.float32); idx = np.ascontiguousarray(I, np.uint32).ravel(); out = np.zeros(len(idx), np.uint32); n = f(out.ctypes.data, idx.ctypes.data, len(idx), P32.ctypes.data, len(P32), 12, att.ctypes.data, att.shape[1] * 4, w.ctypes.data, len(w), None, int(len(idx) * share) // 3 * 3, 1., 0, None); return out[:n].reshape(-1, 3).astype(int)
+    P = joined(P); P32 = np.ascontiguousarray(P, np.float32); att = np.ascontiguousarray(A if U is None else np.concatenate([A, U], 1), np.float32); w = np.array([bend] * 3 + [bend * .2] + ([] if U is None else [4., 4.]), np.float32); idx = np.ascontiguousarray(I, np.uint32).ravel(); out = np.zeros(len(idx), np.uint32); n = f(out.ctypes.data, idx.ctypes.data, len(idx), P32.ctypes.data, len(P32), 12, att.ctypes.data, att.shape[1] * 4, w.ctypes.data, len(w), None, int(len(idx) * share) // 3 * 3, 1., 0, None); return out[:n].reshape(-1, 3).astype(int)
+
+
+def joined(P, near=4e-5):
+    """The same points, with all that lie closer together than `near` put on exactly one spot. (Rounding to a grid is not enough: two points a hair apart can fall into different cells, and the light comes through the crack as a row of dashes.)"""
+    from scipy.spatial import cKDTree; P = np.array(P, float); q = cKDTree(P).query_pairs(near, output_type='ndarray'); n = len(P); lab = connected_components(coo_matrix((np.ones(len(q)), (q[:, 0], q[:, 1])), (n, n)), False)[1]; _, first = np.unique(lab, return_index=True); return P[first[lab]]
 
 
 def calm(P, I, v, rounds=20, skip=None):

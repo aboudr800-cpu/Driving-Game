@@ -16,7 +16,7 @@ onmessage = ({ data: d }) => { const now = performance.now();
 function tick() {
   const now = performance.now(), dt = (now - last) / 1000; if (dt < .0019) return; last = now; if (!playing) return; if (unit && near) track.rest(now, dt);
   const nm = player.update(Math.min(.02, dt), now, track.angle, track.speed), f = Math.round(Math.max(-1, Math.min(1, -way * nm / most)) * 10000); if (f !== sent || now - sentAt > 50) { sent = f; sentAt = now; count++; say('f ' + f); }
-  if (now - told > 250) { postMessage({ nm, rate: count / (now - told) * 1000, clipped: player.rim.clipped, wait: player.wait, local: !!(unit && near), took }); told = now; count = 0; }
+  if (now - told > 100) { postMessage({ nm, rate: count / (now - told) * 1000, clipped: player.rim.clipped, wait: player.wait, local: !!(unit && near), took }); told = now; count = 0; }
 }
 // A timer in a browser cannot be faster than every 4 ms. Waiting for a value nobody ever changes can, without keeping the processor busy. Some computers save power by waking up only every 15 ms, though.
 // Where that shows, the wait is given up: then every word from the wheel and from the page is a moment to work, and a plain timer fills in between.

@@ -7,6 +7,7 @@ import { LOOK } from './cars.js';
 import { finished } from './finish.js';
 import { bytes } from './bytes.js';
 import { once } from './stock.js';
+import { CAR, rankAll } from './order.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models; // here and unpacked, so a RealCar can be made of it
@@ -72,6 +73,16 @@ function tucked(m, arch) {
         if (f) { x -= sign(x) * lock.y; along = side * -sin(lock.x) + carBack * cos(lock.x); z = z * cos(lock.x) - x * sin(lock.x); } // measured the way the wheel points
         float r = length(vec2(y, z)); if (y > -.12 && r > a.z) { vec2 d = vec2(y, z) * (a.z / r - 1.); mvPosition.xyz += mat3(viewMatrix) * (carUp * d.x + along * d.y); gl_Position = projectionMatrix * mvPosition; } }`); };
   const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'tucked'; m.userData.moves = true;
+}
+
+// Badges, prints and screens lie on the panels they belong to, a hair's breadth above them. So that they never flicker, they are taken for a little nearer to the eye than they are: by LIFT, the
+// same from everywhere. polygonOffsetFactor would do it by how steeply a surface is seen: next to nothing from the front, but centimetres where it is seen from its edge. Engine and cabin parts are
+// cut out in the same way as badges, and came through the hood and the doors as dark specks. The units that are left are for far away, where the depth buffer can no longer tell a millimetre.
+const LIFT = .001;
+function proud(m) {
+  const own = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { own(s); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    { vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1. - ${LIFT.toFixed(4)} / max(length(mvPosition.xyz), .01)), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }`); };
+  m.customProgramCacheKey = () => key + 'proud'; Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 }); return m;
 }
 
 // Rain stands on the bodywork in drops and runs down its sides; snow settles on top. Only the outside gets it.
@@ -241,7 +252,7 @@ export class RealCar {
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
     this.spec = spec;
-    this.setLook(spec.look ?? LOOK);
+    this.setLook(spec.look ?? LOOK); rankAll(root, CAR);
   }
   // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
   lamps(name, m, spec) {
@@ -293,7 +304,7 @@ export class RealCar {
     const pic = (i, [x, y]) => { let t = this.model.textures[i]; if (x !== 1 || y !== 1) { t = t.clone(); t.repeat.set(x, y); } return t; };
     if (d.map !== undefined) o.map = pic(d.map, d.repeat);
     if (d.bump !== undefined) { o.normalMap = pic(d.bump, d.bumpRepeat); o.normalScale = new T.Vector2(1, -1); }
-    if (d.cut) { o.alphaTest = .45; o.polygonOffset = true; o.polygonOffsetFactor = o.polygonOffsetUnits = -1; }
+    if (d.cut) o.alphaTest = .45;
     if (d.glow) { o.emissive = new T.Color(...d.glow); if (o.map) o.emissiveMap = o.map; }
     if (d.dull) { o.roughness = Math.max(.75, o.roughness); o.metalness *= .3; }
     if (d.role === 'rim' && mods.wheels) { delete o.map; o.color.set(0x9a7436); o.metalness = .9; o.roughness = .28; }
@@ -302,7 +313,7 @@ export class RealCar {
     const m = d.coat ? new T.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: .04 }) : new T.MeshStandardMaterial(o);
     if (d.role === 'brake') { m.emissive.set(0xff1408); (this.brakes ??= []).push(m); }
     if (d.role === 'trim') (this.trims ??= []).push(m);
-    shaded(m, d.grain, this.roof); const name = d.name;
+    shaded(m, d.grain, this.roof); if (d.cut) proud(m); const name = d.name;
     if (d.role === 'rim') return hued(m, this.hues.rim, 'true', !!o.map && spec.id === 'nismo'); if (SECOND[spec.id]?.includes(name)) return hued(m, this.hues.second, WHERE[spec.id], false, spec.id === 'gtd' ? woven(carbonOn(spec.id, mods)) : carbonOn(spec.id, mods)); if (CALIPER[spec.id] === name) return hued(m, this.hues.caliper); return m;
   }
 
@@ -310,7 +321,7 @@ export class RealCar {
   screen(spec) {
     const c = this.screenCanvas = document.createElement('canvas'); const k = this.screenScale = 1.2, [w, h] = { svj: [1280, 725], trackhawk: [1280, 965], mclaren: [800, 1221], gt2rs: [1280, 817], nismo: [1280, 750], rx7: [1280, 886], nascar: [1280, 806], gtd: [1280, 633] }[spec.id] ?? [1280, 489]; c.width = w * k; c.height = Math.round(h * k); this.screenPad = { svj: [65, 48], mclaren: [20, 12] }[spec.id] ?? [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
-    return this.display = new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 });
+    return this.display = proud(new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide }));
   }
 
   setPaint(hex) { // the stitching and piping follow the paint, as if ordered to match

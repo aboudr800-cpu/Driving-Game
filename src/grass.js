@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { patch, random } from './highway.js';
 import { G } from './lights.js';
+import { PLANT, rank } from './order.js';
 
 export const PLOT = 16, FIELD = 72; // metres
 // A clump: `n` blades that each bend outwards. y runs from 0 at the root to 1 at the tip.
@@ -35,7 +36,7 @@ export class Grass {
       ['v', 'common', `@\nattribute vec4 spot; uniform vec3 eye; uniform float gTime; uniform sampler2D growT, scrubT; varying vec3 vGrass; varying float vTip;\n${NOISE}`], ['v', 'beginnormal_vertex', 'vec3 objectNormal = vec3(normal.x * cos(spot.w) - normal.z * sin(spot.w), 1.2, normal.x * sin(spot.w) + normal.z * cos(spot.w));'], ['v', 'begin_vertex', 'vec3 transformed;' + GROW(size)],
       ['f', 'common', '@\nvarying vec3 vGrass; varying float vTip;'], ['f', 'map_fragment', 'diffuseColor.rgb = vGrass;'], ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'],
       ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.; { float deep = mix(.6, 1.12, vTip); reflectedLight.indirectDiffuse *= deep; reflectedLight.directDiffuse *= deep; reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * vec3(1.1, 1.15, .6) * 1.6 * pow(max(0., -dot(directLight.direction, geometryViewDir)), 4.) * vTip; }'],
-    ], { eye, gTime: G.gTime, growT, scrubT }, 'tree');
+    ], { eye, gTime: G.gTime, growT, scrubT }, 'tree'); rank(this.mat, PLANT);
   }
   // The squares still missing around the car, nearest first.
   want(pos) {

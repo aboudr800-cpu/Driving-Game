@@ -15,6 +15,7 @@ import WORN_N from './scenery/road/worn_n.webp';
 import { loadClose } from './closeTrees.js';
 import { inView } from './inView.js';
 import { many, send } from './many.js';
+import { FAR, GROUND, PLANT, rank, ROAD, SEA } from './order.js';
 
 // The road's own pictures, 4096 across. `size` shrinks them for slower graphics cards.
 export async function loadKit(size = 4096) {
@@ -139,7 +140,7 @@ export class Highway {
       ['f', 'normal_fragment_begin', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'], ['f', 'aomap_fragment', '@\nreflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'],
       ['f', 'normal_fragment_maps', '@\nif (woodK > .01) normal = normalize(normal + (viewMatrix * vec4(crown.x, 0., crown.y, 0.)).xyz * woodK * .6);\nif (grassK > .01) { vec2 n = texture2D(grassN, vP.zx / 2.6).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(n.y, 0., n.x, 0.)).xyz * grassK * .8); }\nif (rockK > .01 && seen < 700.) { vec3 t = tri(rockN, 14.) * 2. - 1.; normal = normalize(normal + normalize(vec3(viewMatrix * vec4(1., 0., 0., 0.))) * t.x * rockK + normalize(vec3(viewMatrix * vec4(0., 1., 0., 0.))) * t.y * rockK); }'],
     ], { ...landU, eye: this.eye = u(new T.Vector3()) }, 'out');
-    this.land = land('land', ''); this.farLand = land('farland', `if (vMask.z < ${FAR_CUT}. && distance(vP.xz, eye.xz) < ${FAR_NEAR}.) discard;`.replace('vMask.z', 'vMask.z * 1000.'));
+    this.land = rank(land('land', ''), GROUND); this.farLand = rank(land('farland', `if (vMask.z < ${FAR_CUT}. && distance(vP.xz, eye.xz) < ${FAR_NEAR}.) discard;`.replace('vMask.z', 'vMask.z * 1000.')), FAR);
     // The far mesh uses mask.z for its distance to the road, so rock there comes from steepness alone.
     const compile = this.farLand.onBeforeCompile; this.farLand.onBeforeCompile = s => { compile(s); s.fragmentShader = s.fragmentShader.replace('if (vMask.z > .5) rockK = 1.;', '').replace('uniform sampler2D grass', 'uniform vec3 eye; uniform sampler2D grass'); };
 
@@ -178,7 +179,7 @@ export class Highway {
       ['v', 'common', '@\nattribute vec3 road; attribute vec2 bore; varying vec3 vRoad, vWorldAt; varying vec2 vBore;'], ['v', 'begin_vertex', '@\nvRoad = road; vBore = bore; vWorldAt = (modelMatrix * vec4(position, 1.)).xyz;'],
       ['f', 'common', `@\nvarying vec3 vRoad; varying vec2 vBore;\n#define UNDER_LATER\n#define BEAMED max(step(0., vRoad.x * gSide), step(1.5, vRoad.z))\n uniform sampler2D asphaltT, asphaltN, wornT, wornN; uniform float gFall; vec3 surf;${LAID}${LAMPLIGHT}${UNDER}`], ['f', 'map_fragment', paint],
       ...ROAD_END(`side - ${BORE}`),
-    ], { asphaltT: u(ao), asphaltN: u(an), wornT: u(pic('worn')), wornN: u(pic('worn_n', false)), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) });
+    ], { asphaltT: u(ao), asphaltN: u(an), wornT: u(pic('worn')), wornN: u(pic('worn_n', false)), carPlace: carShade.place, carSize: carShade.size, gFall: this.fall = u(0) }); rank(this.road, ROAD);
 
     // Tunnel lining: tiled lower walls, bare concrete above.
     this.lining = patch(std({ side: T.DoubleSide, roughness: .6 }), 'lining', [
@@ -208,7 +209,7 @@ export class Highway {
 
     this.closeTo ??= { value: CLOSE };
     // Trees: photographed slices. Light wraps around the whole crown instead of catching the flat cards.
-    const TINT = { small0: new T.Color(1.35, 1.12, .62), bush0: new T.Color(.5, .62, .3) }, leafy = (map, far, full, name) => patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: (far ? new T.Color(.68, .71, .58) : full ? new T.Color(1.02, 1, 1.12) : new T.Color(.9, .92, .84)).multiply(full?.close ? name === 'small0' ? new T.Color(1.02, .92, .66) : new T.Color(.98, 1.04, .94) : TINT[name] ?? new T.Color(1, 1, 1)) }), far ? 'treefar' : full?.close ? 'treeclose' : full ? 'tree3d' : 'tree', [
+    const TINT = { small0: new T.Color(1.35, 1.12, .62), bush0: new T.Color(.5, .62, .3) }, leafy = (map, far, full, name) => rank(patch(std({ map,  alphaTest: .42, side: T.DoubleSide, roughness: 1, envMapIntensity: .9, alphaToCoverage: true, color: (far ? new T.Color(.68, .71, .58) : full ? new T.Color(1.02, 1, 1.12) : new T.Color(.9, .92, .84)).multiply(full?.close ? name === 'small0' ? new T.Color(1.02, .92, .66) : new T.Color(.98, 1.04, .94) : TINT[name] ?? new T.Color(1, 1, 1)) }), far ? 'treefar' : full?.close ? 'treeclose' : full ? 'tree3d' : 'tree', [
       ...(far ? [['v', 'begin_vertex', '@\n{ vec3 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vec2 d = normalize(cameraPosition.xz - c.xz); mat3 im = mat3(instanceMatrix); float s2 = dot(im[0], im[0]); transformed.xz = (transpose(im) * vec3(d.y, 0., -d.x)).xz * position.x / sqrt(s2); }']] : []),
       // Near the car every tree is a real 3D one; further off the flat pictures take over, one pixel at a time.
       ...(far ? [] : [['v', 'common', '@\nuniform vec3 eye; varying float vAway;' + (full ? 'uniform float gTime, closeTo; attribute float deep; varying float vDeep, vNear;' : '')], ['f', 'common', '@\nvarying float vAway;' + (full ? 'varying float vNear; uniform sampler2D leafN; uniform vec2 bark; varying float vDeep;' : '')],
@@ -223,7 +224,7 @@ export class Highway {
           if (leaf) reflectedLight.directDiffuse += directLight.color * tint * (.55 * max(0., -dot(L, normal)) + .35 * (1. - abs(dot(L, normal))) + 2.2 * pow(max(0., -dot(L, geometryViewDir)), 5.)) * open_;
           reflectedLight.directDiffuse *= mix(.55, 1., open_); reflectedLight.indirectDiffuse *= mix(.4, 1., open_) * ${full ? '(leaf ? 1.7 : 1.5)' : '1.35'}; }`],
       ['f', 'alphatest_fragment', '{ vec2 px = vMapUv * vec2(textureSize(map, 0)); float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); diffuseColor.a *= 1. + mip * ' + (full?.close ? '.2' : full ? '.13' : '.22') + '; }\n@'],
-    ], { eye: this.eye, gTime: G.gTime, closeTo: this.closeTo, ...full }, 'tree');
+    ], { eye: this.eye, gTime: G.gTime, closeTo: this.closeTo, ...full }, 'tree'), PLANT);
     this.leafy = leafy;
     this.trees = Object.entries(this.kit.trees).map(([name, { tall, wide }]) => {
       const map = pic(name), quad = (list) => { const p = [], n = [], uv = [], ix = []; list.forEach(([a, panel], q) => { for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const px = Math.sin(a) * x * wide / 2, pz = -Math.cos(a) * x * wide / 2, l = Math.hypot(px, wide * .5 * (.35 + y), pz); if (list.length > 1) p.push(px, y * tall, pz); else p.push(x * wide / 2, y * tall, 0); n.push(px / l, wide * .5 * (.35 + y) / l, pz / l); uv.push((panel + (x + 1) / 2) / 4, 1 - y); } ix.push(...[0, 1, 2, 0, 2, 3].map(k => k + q * 4)); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g; };
@@ -243,11 +244,11 @@ export class Highway {
   // The version with real twigs, for the trees beside the road: [foliage, trunk], sharing one list of places.
   closeUp(name, std) {
     const { pics, trees } = this.kit.close, d = trees[name]; if (!d) return null; const kind = name === 'small0' ? 'leaf' : 'fir', close = { close: { value: 1 }, leafN: { value: pics[kind + '_twig_n'] }, bark: { value: kind === 'fir' ? new T.Vector2(.135, -1) : new T.Vector2(-1, 2) } };
-    const wood = patch(std({ map: pics[kind + '_bark'], normalMap: pics[kind + '_bark_n'], roughness: .95, envMapIntensity: .7, color: kind === 'fir' ? new T.Color(2.3, 2, 1.75) : new T.Color(1.1, 1.05, .95) }), 'trunkclose', [
+    const wood = rank(patch(std({ map: pics[kind + '_bark'], normalMap: pics[kind + '_bark_n'], roughness: .95, envMapIntensity: .7, color: kind === 'fir' ? new T.Color(2.3, 2, 1.75) : new T.Color(1.1, 1.05, .95) }), 'trunkclose', [
       ['v', 'common', '@\nuniform vec3 eye; uniform float closeTo, gTime; attribute float deep; varying float vDeep, vAway;'], ['f', 'common', '@\nvarying float vDeep, vAway;'],
       ['v', 'begin_vertex', '@\n{ vec2 c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz; vDeep = deep; vAway = closeTo > 0. ? smoothstep(closeTo * .8, closeTo, distance(c, eye.xz)) : 1.; transformed *= vAway >= 1. ? 0. : 1.; transformed.xz += vec2(sin(gTime * 1.1 + c.x), cos(gTime * .8 + c.y)) * .003 * position.y; }'],
       ['f', 'map_fragment', 'if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vAway) discard;\n@'],
-      ['f', 'aomap_fragment', '@\nreflectedLight.directDiffuse *= mix(.5, 1., vDeep); reflectedLight.indirectDiffuse *= mix(.45, 1.1, vDeep); reflectedLight.indirectSpecular *= vDeep * .6;']], { eye: this.eye, closeTo: this.closeTo, gTime: G.gTime }, 'tree');
+      ['f', 'aomap_fragment', '@\nreflectedLight.directDiffuse *= mix(.5, 1., vDeep); reflectedLight.indirectDiffuse *= mix(.45, 1.1, vDeep); reflectedLight.indirectSpecular *= vDeep * .6;']], { eye: this.eye, closeTo: this.closeTo, gTime: G.gTime }, 'tree'), PLANT);
     const list = [[d.leaf, this.leafy(pics[kind + '_twig'], false, close, name)], [d.trunk, wood]].map(([g, mat]) => { const m = new T.InstancedMesh(g, mat, MOST); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; return m; }); list[1].instanceMatrix = list[0].instanceMatrix; list.tall = d.tall; list[0].instanceMatrix.setUsage(T.DynamicDrawUsage); (this.fine ??= []).push(...list); return list;
   }
 
@@ -523,7 +524,7 @@ export class Highway {
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const k = j * (n + 1) + i, x = O + i * S, z = O + j * S; P.set([x, z > 7400 ? -8 : w.terrain(x, z) - (D[k] < 60 ? 6 : 0), z], k * 3); M.set([this.forest(x, z), this.urban(x, z), D[k] / 1000], k * 3); if (i < n && j < n) I.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], (j * n + i) * 6); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('mask', new T.BufferAttribute(M, 3)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeVertexNormals();
     this.scene.add(new T.Mesh(g, this.farLand));
-    const sea = new T.Mesh(new T.PlaneGeometry(60000, 30000).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x0b2a38, roughness: .16, metalness: 0, envMap: this.concrete.envMap, envMapIntensity: .9 })); sea.position.set(0, 0, 21800); this.scene.add(sea);
+    const sea = new T.Mesh(new T.PlaneGeometry(60000, 30000).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x0b2a38, roughness: .16, metalness: 0, envMap: this.concrete.envMap, envMapIntensity: .9 })); rank(sea.material, SEA); sea.position.set(0, 0, 21800); this.scene.add(sea);
   }
 
   // Keep the pieces around the car ready, nearest first, working a little each frame.

@@ -1,0 +1,7 @@
+// Do shadow edges move while the car speeds up? The maps are drawn for a slowly widening view, and looked at by a camera that stands still:  node tools/compare/shadows.mjs <folder of the game> <map> <out>
+import { mkdirSync, writeFileSync } from 'node:fs'; import { open } from './game.mjs';
+const [, , root, map, out] = process.argv; mkdirSync(out, { recursive: true }); const g = await open({ root, map, port: +(process.env.PORT ?? 5633), quality: 'high', size: [960, 540] }), { p, log } = g, rows = {};
+const SPOTS = map === 'canyon' ? { walls: { at: 12758, lat: 1.8, hour: 16.2 }, coast: { at: 8780, lat: 1.8, hour: 16.5 } } : { city: { at: 1300, hour: 16.8 }, forest: { at: 6800, hour: 16.2 }, high: { at: 1300, hour: 16.2, eye: [0, 30, 0], to: [0, 10, -200], fov: 58 } };
+try { for (const [name, s] of Object.entries(SPOTS)) { await p.evaluate(s => cmp.place({ settle: 2, ...s }), s);
+  const r = await p.evaluate(() => { const steps = Array.from({ length: 13 }, (_, i) => 58.1 + i * .25), { out, last } = cmp.crawl(steps); cmp.crawl([58.1]); const one = cmp.crawl([58.1, 58.1]).last; return { out, png: cmp.png(one), end: cmp.png(last) }; }); writeFileSync(`${out}/${name}.png`, Buffer.from(r.png, 'base64')); writeFileSync(`${out}/${name}-end.png`, Buffer.from(r.end, 'base64')); rows[name] = r.out; for (const o of r.out) log(name, JSON.stringify(o)); writeFileSync(`${out}/numbers.json`, JSON.stringify(rows, null, 1)); }
+} catch (e) { log('FAILED', e.message.slice(0, 1500)); process.exitCode = 1; } await g.close(); process.exit();

@@ -164,7 +164,9 @@ export const DEFAULT_MODS = {
 // The parts chosen for each car, with the usual ones for any car or part that a saved list lacks.
 export const withDefaults = saved => Object.fromEntries(CARS.map(({ id }) => [id, { ...DEFAULT_MODS[id], ...saved?.[id] }]));
 
-export function fit(base, mods) {
+// `rims` are the wheels and tyres chosen for it (see wheelFit.js); without them it drives on what it came with. What they do is worked out in tires.js, which hands it over here as it loads (vehicle.js brings it along).
+let wear = null; export const shoes = f => { wear = f; };
+export function fit(base, mods, rims = null) {
   const s = { ...base, sound: { ...base.sound, loud: base.sound.gain ?? 1, pops: base.sound.pops ?? .4 }, wheelInertia: 1.6, rearDownforce: 0, drop: 0, mods };
   const big = mods.engine > 3 && base.swap; s.torque *= base.tuning[mods.engine] ?? base.tuning[3];
   if (big) { s.torque = big.torque; s.curve = big.curve; s.redline = big.redline; }
@@ -186,7 +188,7 @@ export function fit(base, mods) {
   // turning together, and short gears so the engine stays on boost all through a long corner. `slide` is how much further the tail may hang out.
   if (big?.drift) Object.assign(s, { bite: .04, grip: s.grip * 1.03, rearGrip: s.rearGrip * 1.21, steerLock: .98, diffLock: 1400, slide: .22, mass: s.mass - 40, wheelInertia: s.wheelInertia * .9, cgHeight: s.cgHeight - .02, shiftTime: .09 });
   if (step) { const watts = horsepower(s) * 745.7, v = Math.min(big?.drift ? 92 : 999, Math.cbrt(watts * .94 / (.6 * s.dragArea))), longer = Math.min(1, s.redline * .97 * Math.PI / 30 * s.wheelRadius / (v * s.gears.at(-1) * s.final)), n = s.gears.length - 1; s.gears = s.gears.map((g, i) => g * longer ** (i / n)); }
-  return s;
+  return rims ? wear(s, rims) : s;
 }
 
 export const horsepower = s => Math.round(Math.max(...s.curve.map(([rpm, t]) => rpm * t * s.torque * 2 * Math.PI / 60)) / 745.7);

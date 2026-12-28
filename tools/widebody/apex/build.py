@@ -39,6 +39,21 @@ def fair(t, x, k=7, over=.0005, wide=5):
     return y + over
 
 
+def follow(t, x, reach, trust):
+    """The same for a flange that is bolted on: it runs with the body through every bend that is longer than `reach`, and lies on it on the whole. What is left between the two is taken up by lay()."""
+    ok = np.isfinite(x) & (t > trust[0]) & (t < trust[1]); y = np.interp(t, t[ok], x[ok]); g = reach / (t[1] - t[0]); w = int(5 * g); e = np.concatenate([np.full(w, y[0]), y, np.full(w, y[-1])]); return gaussian_filter1d(e, g)[w:-w]
+
+
+def lay(P, line, way, want, hold=.020, fade=.075):
+    """Eases the car's own panels, by a few millimetres, so that they lie at one even depth below the edge of a part that is bolted onto them: a gap that opens and closes is what gives a homemade kit away. line: points along that edge;
+    way: the direction it looks in; want(s): for the right (1) and the left side (-1) how far the panel has to come, at every point. All of it within `hold` metres of the line, nothing from `fade` on. The panel keeps the directions it had, so that no reflection shows the change. Returns new points."""
+    from scipy.spatial import cKDTree; f = np.linspace(0, len(line) - 1, len(line) * 12); fine = lambda v: np.stack([np.interp(f, np.arange(len(line)), c) for c in np.atleast_2d(v.T)], -1); L = fine(line); W = unit(fine(way)); tree = cKDTree(L); P = P.copy()
+    for s in (1, -1):
+        e = fine(np.asarray(want(s)))[:, 0]; near = np.flatnonzero((P[:, 0] * s > .4) & (tree.query(P * [s, 1, 1], distance_upper_bound=fade)[0] < fade)); q = P[near] * [s, 1, 1]
+        d, k = tree.query(q); P[near] = (q + W[k] * (e[k] * (1 - step(hold, fade, d)))[:, None]) * [s, 1, 1]
+    return P
+
+
 CubicHermite = lambda x, t, y, d: (lambda s, h: (1 + 2 * s) * (1 - s) ** 2 * y[0] + s * (1 - s) ** 2 * h * d[0] + s * s * (3 - 2 * s) * y[1] + s * s * (s - 1) * h * d[1])((x - t[0]) / (t[1] - t[0]), t[1] - t[0])
 
 
@@ -50,17 +65,18 @@ def polar(line, c, phi):
 class Flare:
     """The master surface of an over-fender: sections that fan out from the wheel, from the outer edge on the body over the flange, up the step to the crest,
     across the face and down to the lip. All its long lines are drawn from one crest line, set off by a distance that changes slowly, so that they run alongside each other."""
-    def __init__(self, zc, wide, crestX, lipX, lift=None, over=None, knots=8, n=320, soft=(.036, .0075)):
+    def __init__(self, zc, wide, crestX, lipX, lift=None, over=None, reach=3., trust=(-24, 194), n=320, soft=(.036, .0075)):
         self.c = c = np.array([zc, HUB - .005]); a0, a1 = np.radians(-41), np.radians(221); self.phi = phi = np.linspace(a0, a1, n); self.deg = deg = np.degrees(phi); at = lambda r: (zc - r * np.cos(phi), c[1] + r * np.sin(phi)); self.at = at
         C = smooth_poly([(zc - f, HUB + u) for f, u in CREST], CREST_R, soft=.03); rC = polar(C, c, phi); big = gaussian_filter1d(rC, 11 / np.diff(deg)[0]); up_ = step(-25, 35, deg) * (1 - step(145, 205, deg)); rC = rC + (big - rC) * .55 * up_ # its straight runs have a slight crown
         w = gaussian_filter1d(np.interp(np.r_[deg[0] - 60:deg[0]:.5, deg, deg[-1] + .5:deg[-1] + 60:.5], *np.array(wide).T), 9 / np.diff(deg)[0])[120:120 + n]; C = np.stack(at(rC), 1); t = unit(np.gradient(C, axis=0)); out = np.stack([-t[:, 1], t[:, 0]], 1); out *= np.sign((out * (C - c)).sum(1, keepdims=True)); rF, rE = (polar(C + out * d[:, None], c, phi) for d in (w - FLANGE, w))
         ground = (LIP + .004) / np.maximum(abs(np.cos(phi)), .5); rL = np.where(np.sin(phi) >= 0, LIP + .004 * np.cos(phi) ** 4, np.minimum(ground, .6)); rL = gaussian_filter1d(rL, 5)
         up = lift(deg) if lift else np.zeros(n); k = np.clip(up / .04, 0, 1); low = lambda z, y: (z, np.where((phi > np.pi) & (zc < 0), np.maximum(y, .24), y)) # behind the front wheel the body curls under, low down: the panel stands straight there
-        self.own = [side_x(*low(*at(r))) for r in (rE + .001, rF)]; seen = self.own[0].copy(); i = np.flatnonzero((abs(np.diff(np.nan_to_num(seen, nan=9))) > 1)); hole = [(a, b) for a, b in zip(i[:-1], i[1:]) if np.isnan(seen[a + 1]) and deg[b] - deg[a] < 25]; [seen.__setitem__(slice(a, b + 2), np.linspace(seen[a], seen[b + 1], b + 2 - a)) for a, b in hole]; bE = fair(deg, seen, knots, .0004); d = self.own[1] - self.own[0]; d[(up > 0) | (abs(d) > .09)] = np.nan; ok = np.isfinite(d); bF = bE + LSQUnivariateSpline(deg[ok], gaussian_filter1d(d[ok], 6), np.linspace(deg[ok][0], deg[ok][-1], 6)[1:-1], k=3)(np.clip(deg, deg[ok][0], deg[ok][-1])) # the flange leans as the body does, on the whole
+        self.own = own = [side_x(*low(*at(r)), far=.80) for r in (rE + .001, rF)]; bE = follow(deg, own[0], reach, trust); d = own[1] - own[0]; d[(up > 0) | (abs(d) > .09)] = np.nan; ok = np.isfinite(d)
+        lean = LSQUnivariateSpline(deg[ok], gaussian_filter1d(d[ok], 6), np.linspace(deg[ok][0], deg[ok][-1], 6)[1:-1], k=3)(np.clip(deg, deg[ok][0], deg[ok][-1])); bF = bE + lean; stand = gaussian_filter1d(STAND * np.sqrt(1 + (lean / FLANGE) ** 2), 6) # the flange leans as the body does, on the whole, and stands off it squarely, which sideways is more where the body slopes
         if over: # from here to there the panel stands free of the body, and the line runs on in one sweep
             for b in (bE, bF): i, j = np.searchsorted(deg, over); b[i:j] = CubicHermite(deg[i:j], deg[[i, j]], b[[i, j]], [(b[i] - b[i - 6]) / (deg[i] - deg[i - 6]), 0])
-        xC, xL = crestX(deg), lipX(deg); xE = bE + STAND + up
-        straight = xE + (xC - xE) * (rE - rF) / (rE - rC); xF = (bF + STAND) * (1 - k) + straight * k; self.rE, self.rF, self.rC, self.rL, self.up, self.xF = rE, rF, rC, rL, up, xF; g = xE - np.where(np.isfinite(self.own[0]), self.own[0], np.nan); g = g[(up < .001) & np.isfinite(g)]; print('  the flange stands %.1f to %.1f mm above the body' % (1e3 * g.min(), 1e3 * g.max()))
+        xC, xL = crestX(deg), lipX(deg); xE = bE + stand + up
+        straight = xE + (xC - xE) * (rE - rF) / (rE - rC); xF = (bF + stand) * (1 - k) + straight * k; self.rE, self.rF, self.rC, self.rL, self.up, self.xF = rE, rF, rC, rL, up, xF
         K = [np.stack([a, b], 1) for a, b in ((rE, xE), (rF, xF), (rC, xC), (rL, xL))]; self.net = section(K, [soft[0], soft[1]], round_=14); r, x = self.net[..., 0], self.net[..., 1]
         self.S = Surf(np.stack([x, c[1] + r * np.sin(phi)[:, None], zc - r * np.cos(phi)[:, None]], 2)); t = self.S.normal([[n / 2, self.S.nv - 2]])[0]; self.S.flip = t[0] < 0; self.top = self.S.nv - 1
         arc = np.concatenate([np.zeros((n, 1)), np.cumsum(np.linalg.norm(np.diff(self.net, axis=1), axis=2), 1)], 1); arc -= arc[:, -1:]; f = RectBivariateSpline(np.arange(n), np.arange(self.S.nv), arc, kx=1, ky=1, s=0); self.cloth = lambda q: np.stack([f.ev(q[:, 0], q[:, 1]), self.S.at(q)[:, 1]], 1) # on the upright legs the threads run level and upright
@@ -115,7 +131,7 @@ def behind(f, box, d1=.012, d2=.03):
 
 # ---------------------------------------------------------------- the front over-fender
 M.part = 'front flare'; print('front')
-front = Flare(-AXLE, [(-90, .066), (10, .064), (50, .046), (80, .037), (100, .041), (114, .066), (128, .135), (143, .185), (157, .150), (172, .102), (190, .084), (270, .086)], lambda d: 1.052 + .014 * step(0, 100, d) - .004 * step(150, 215, d), lambda d: 1.050 + .018 * step(0, 100, d) - .003 * step(150, 215, d), lift=lambda d: .044 * step(143, 208, d), over=(127, 200), knots=12)
+front = Flare(-AXLE, [(-90, .066), (10, .064), (50, .046), (80, .037), (100, .041), (114, .066), (128, .135), (143, .185), (157, .150), (172, .102), (190, .084), (270, .086)], lambda d: 1.052 + .014 * step(0, 100, d) - .004 * step(150, 215, d), lambda d: 1.050 + .018 * step(0, 100, d) - .003 * step(150, 215, d), lift=lambda d: .044 * step(143, 208, d), over=(127, 200), reach=4.4)
 rows = front.rows(3); louvre = slots(front, [[(a, y), (b, y - .012), (b + .010, y + .001), (a - .006, y + .014)] for y, a, b in ((.752, -1.180, -1.004), (.725, -1.147, -1.020), (.698, -1.108, -1.040))]); see = lambda P: P[:, 2] > -1.13
 panel(M, 'paint', front.S, [rounded(front.S, upper(front), .005, 25, 9)] + louvre, rows, front.lines(), hem=0, wall=[front.wall()] + [rolled(.0065, .0026)] * len(louvre), back='dark', backs=see)
 q = np.concatenate(louvre); behind(front, (q[:, 0].min() - 3, q[:, 0].max() + 3, q[:, 1].min() - .5, q[:, 1].max() + .5), .0095, .0145); front.S.uv = front.cloth; FOOT = .128
@@ -123,15 +139,40 @@ for end in (0, 1): panel(M, 'carbon', front.S, [footed(front, end, FOOT)], rows,
 
 # ---------------------------------------------------------------- the rear over-fender
 M.part = 'rear flare'; print('rear')
-rear = Flare(AXLE, [(-90, .22), (-10, .185), (8, .145), (32, .088), (58, .064), (90, .062), (118, .063), (140, .084), (165, .136), (182, .142), (270, .143)], lambda d: 1.062 + .012 * step(10, 95, d) - .012 * step(115, 205, d), lambda d: 1.066 + .012 * step(10, 95, d) - .014 * step(115, 205, d))
+rear = Flare(AXLE, [(-90, .22), (-10, .185), (8, .145), (32, .088), (58, .064), (90, .062), (118, .063), (140, .084), (165, .136), (182, .142), (270, .143)], lambda d: 1.062 + .012 * step(10, 95, d) - .012 * step(115, 205, d), lambda d: 1.066 + .012 * step(10, 95, d) - .014 * step(115, 205, d), trust=(-7, 193))
 rows = rear.rows(3); gills = slots(rear, [[(1.866, y), (1.930 - .016 * k, y + .012), (1.924 - .016 * k, y + .036), (1.860 - .008 * k, y + .024)] for k, y in enumerate((.335, .390, .445))]); panel(M, 'paint', rear.S, [rounded(rear.S, upper(rear), .005, 25, 9)] + gills, rows, rear.lines(), hem=0, wall=[rear.wall()] + [rolled(.010, .0036)] * len(gills))
 q = np.concatenate(gills); behind(rear, (q[:, 0].min() - 4, q[:, 0].max() + 4, q[:, 1].min() - .5, q[:, 1].max() + .5), .0145, .026); rear.S.uv = rear.cloth
 for end, foot in ((0, FOOT), (1, .180)): panel(M, 'carbon', rear.S, [footed(rear, end, foot)], rows, rear.lines(), hem=0, wall=rear.wall(foot=foot))
 
+# The body under the flanges is brought to one depth below their edges: the bead that seals them then shows as a line of one width all the way round.
+def under(f, low, out=.0035):
+    """How far the body has to come to lie STAND below a flange's outer edge: for each point of the edge, and each side of the car."""
+    k = np.stack([np.arange(len(f.phi)), np.zeros(len(f.phi))], 1); p, n = f.S.at(k), f.S.normal(k); o = unit(np.cross(unit(np.gradient(p, axis=0)), n)); o *= np.sign((o * (p - [0, f.c[1], f.c[0]]) * [0, 1, 1]).sum(1, keepdims=True)); free = 1 - step(.0002, .006, f.up)
+    def want(s):
+        h = [skin.ray((a + n_ * .04) * [s, 1, 1], -n_ * [s, 1, 1], .075) if a[1] > low else None for a, n_ in zip(p + o * out, n)]; e = np.array([np.nan if q is None else (a - q[0] * [s, 1, 1]) @ n_ for q, a, n_ in zip(h, p + o * out, n)]) - STAND; ok = np.isfinite(e) & (abs(e) < .012); e = np.interp(np.arange(len(e)), np.flatnonzero(ok), e[ok]); print('  the body comes %.1f to %.1f mm towards the flange' % (1e3 * (e * free)[ok].min(), 1e3 * (e * free)[ok].max())); return gaussian_filter1d(e, 3.) * free
+    return p, n, want
+for f in (front, rear): P_ = lay(P_, *under(f, .235))
+skin = Skin(P_, N_, I_, np.full(len(I_), PI))
+
+# ---------------------------------------------------------------- the room the tires need. The game turns a front wheel about the place where the car's own wheel stood, and this one stands further out, so its shoulders swing wide
+SHOULDER = np.array([(0, .3452), (.084, .345), (.111, .344), (.124, .340), (.130, .336), (.137, .3285), (.140, .314), (.141, .293), (.139, .262)]) # the lab's tire, half of it: from the middle of its tread to its side
+def room(P, end, steer=0., lift=0., low=0., camber=1.6):
+    """How far points of the car, right side, lie from the tire: negative inside it. end: 0 front, 1 rear; steer in radians, lift: how far the wheel has come up on its springs, low: how much lower it stands at stock height."""
+    half = SHOULDER + [(.023 if end else 0), 0]; half[0, 0] = 0; c, a = np.radians(camber), steer; q = P - [.822, HUB - low + lift, (-AXLE, AXLE)[end]]; q = np.stack([q[:, 0] * np.cos(a) - q[:, 2] * np.sin(a), q[:, 1], q[:, 0] * np.sin(a) + q[:, 2] * np.cos(a)], 1) - [(.095, .081)[end], 0, 0]
+    x, r = abs(q[:, 0] * np.cos(c) + q[:, 1] * np.sin(c)), np.hypot(q[:, 1] * np.cos(c) - q[:, 0] * np.sin(c), q[:, 2]); g = np.stack([x, r], 1); out = np.full(len(P), 9.); deep = np.full(len(P), -9.)
+    for u, v in zip(half[:-1], half[1:]): d = v - u; t = np.clip((g - u) @ d / (d @ d), 0, 1); out = np.minimum(out, np.linalg.norm(g - u - t[:, None] * d, axis=1)); n = np.array([-d[1], d[0]]) / np.linalg.norm(d); deep = np.maximum(deep, (g - u) @ n)
+    return np.where(deep < 0, np.maximum(deep, -out), out)
+STATES = ([(a, 0., l) for a in np.linspace(-.62, .62, 25) for l in (0., .035)] + [(a, .025, 0.) for a in np.linspace(-.3, .3, 9)], [(0., 0., .035), (0., 0., 0.), (0., .0125, 0.), (0., .025, 0.)]) # turned from lock to lock standing, lowered and not, and 25 mm up its springs
+least = lambda P, end: np.min([room(P, end, *s) for s in STATES[end]], 0)
+
 M.part = 'liners'
 # ---------------------------------------------------------------- inside the arches, and the seal under the flanges
 for f, low in ((front, .15), (rear, .2)):
-    phi, c = f.phi, f.c; xl = f.net[:, -1, 1]; mk = lambda r, x: np.stack([x, c[1] + r * np.sin(phi), c[0] - r * np.cos(phi)], 1); r = f.rL + .0045; g = np.stack([mk(r, xl - .03), mk(r + .002, xl - .09), mk(r + .012, xl - .2)], 1); sheet(M, 'dark', g[g[:, :, 1].min(1) > low][::3], flip=True)
+    # a wheel house of our own in place of the car's: from the lip in to the inner wall, and as wide everywhere as the tire needs it
+    end = int(f is rear); phi, c = f.phi, f.c; xl = f.net[:, -1, 1]; mk = lambda r, x: np.stack([x, c[1] + r * np.sin(phi), c[0] - r * np.cos(phi)], 1); depth = np.r_[.012, .03, .05, .07, np.linspace(.10, .54, 13)]; tall = np.arange(.36, .47, .002); G = []
+    for d in depth: x = np.maximum(xl - d, .52); free = np.stack([least(mk(np.full(len(phi), r), x), end) for r in tall], 1); G.append(tall[(free > .009)[:, ::-1].cumprod(1)[:, ::-1].argmax(1)])
+    need = np.array(G).T; print('  the tire needs up to %.0f mm of radius, at the lip %.0f' % (1e3 * need.max(), 1e3 * need[c[1] + need[:, 0] * np.sin(phi) > .13, 0].max())); w = maximum_filter1d(maximum_filter1d(need, 13, axis=0), 3, axis=1); r = np.maximum(gaussian_filter1d(gaussian_filter1d(w, 4, axis=0), .7, axis=1), (f.rL + .0045)[:, None] + .006 * step(0, .1, depth)); r[:, 0] = f.rL + .0045
+    X = np.maximum(xl[:, None] - depth, .52); g = np.stack([mk(r[:, k], X[:, k]) for k in range(len(depth))] + [mk(np.full(len(phi), .30), X[:, -1])], 1); keep = g[:, :, 1].min(1) > (.114, .152)[end]; sheet(M, 'dark', g[keep][::3, :-1], flip=True); sheet(M, 'dark', g[keep][::3, -2:], np.tile([1., 0, 0], (len(g[keep][::3]), 2, 1)))
     on = (f.up < .006) & (c[1] + f.rE * np.sin(phi) > low); pE, nE = (g(np.stack([np.arange(len(phi)), np.zeros(len(phi))], 1)) for g in (f.S.at, f.S.normal)); t = unit(np.gradient(pE, axis=0)); o = unit(np.cross(t, nE)); o *= np.sign((o * (pE - [0, c[1], c[0]]) * [0, 1, 1]).sum(1, keepdims=True)) # the bead: a rubber lip of one width that looks out from under the flange all around and closes the gap below it
     lipline = [(-.003, -.0022), (.0012, -.0022), (.0026, -.0027), (.0034, -.0038), (.0036, -.0052), (.0036, -.020)]; bead = np.stack([pE + o * a + nE * b for a, b in lipline], 1); loft(M, 'rubber', bead[on], us=np.linspace(0, on.sum() - 1, max(8, on.sum() // 3)), flip=Surf(bead[on]).normal([[20, 2]])[0][0] < 0)
 
@@ -162,7 +203,9 @@ off('LightA_Material1', lambda a, b: a[2] > 2.0 and b[1] < .39); off('Coloured_M
 off('BadgeA_Material1', lambda a, b: min(abs(a[0]), abs(b[0])) > .8 and b[2] < -.7); lamp_i, lamp_c, m = off('wmit_red', lambda a, b: True) # badges on the old vents; the rain light, which moves
 for mat in ('Base_Material1', 'glass'): off(mat, lambda a, b: a[2] > 2.4 and max(b[0], -a[0]) < .06 and b[1] < .40) # what the rain light sat in
 i, c, m = off('dark', lambda a, b: a[2] > 2.1 and b[1] < .37); x, y, z = abs(c[..., 0]), c[..., 1], abs(c[..., 2]); m |= (c[..., 2].min(1) > 1.93) & (x.max(1) < .46) & (y.max(1) < .44) | (y.min(1) < .15) & (x.mean(1) > .48) & (z.mean(1) < 1.85) & (z.mean(1) > 1.0) # a beam behind the diffuser, and flaps of the old liners that hung below the body
-m |= (x.min(1) > .78) & (np.hypot(z - AXLE, np.maximum(y - .375, 0)).min(1) < LIP + .008) & (y.max(1) > .20) # liners the wider wheels would touch
+r = np.hypot(z - AXLE, y - .375); m |= (x.max(1) > .56) & (x.min(1) > .50) & (r.min(1) > .30) & (r.max(1) < .43) # the old wheel houses: the kit has its own, wide enough for its wheels to turn in
+for mat, far_ in (('dark', .006), ('Base_Material1.001', .006), ('GrilleNoAlpha9A_Material1', .006), ('EngineA_Material1', .035)): # and whatever else the tires would touch: ducts and black backs of the bumper
+    i, c, m = off(mat, lambda a, b: False); q = np.concatenate([c, c.mean(1, keepdims=True), (c + np.roll(c, 1, 1)) / 2], 1) * [1, 1, 1]; q[..., 0] = abs(q[..., 0]); k = np.flatnonzero((q[..., 0].max(1) > .6) & (np.hypot(abs(q[..., 2]) - AXLE, q[..., 1] - HUB).min(1) < .5)); g = np.min([least(q[k].reshape(-1, 3), e).reshape(len(k), -1).min(1) for e in (0, 1)], 0); m[k[g < far_]] = True; print('  %s: %d triangles go for the tires' % (mat, (g < far_).sum()))
 CUT[PI, ''] = np.ones(len(parts[PI]['idx']), bool); parts_off = {i: m for (i, _), m in CUT.items()}
 for mat, rule in (('BadgeA_Material1', lambda a, b: a[2] > 2.2 or b[2] < -2), ('Coloured_Material_004', lambda a, b: a[2] > 2.3 and a[1] > .87 and b[1] < .99 and b[0] < .3 and b[0] - a[0] < .2)): # the maker's badges, nose and tail
     i = next(i for i, p in enumerate(parts) if p['group'] == 'body' and p['mat'] == mat); p = parts[i]; lab = islands(p['pos'], p['idx']); c = p['pos'][p['idx']]; w = np.zeros(len(c), bool)
@@ -173,7 +216,7 @@ for mat, rule in (('BadgeA_Material1', lambda a, b: a[2] > 2.2 or b[2] < -2), ('
 x, y, z = abs(P_[:, 0]), P_[:, 1], P_[:, 2]; g = np.full(len(P_), 1.); outside = x > .70
 for f in (front, rear):
     a = np.degrees(np.arctan2(y - f.c[1], -(z - f.c[0]))); a = np.where(a < -90, a + 360, a); r = np.hypot(z - f.c[0], y - f.c[1]); free = step(.0005, .012, f.up); inner = (f.rE - .013) * (1 - free) + np.maximum(f.rL + .022, 0) * free; q = r - np.interp(a, f.deg, inner); g = np.where(outside & (abs(z - f.c[0]) < .75), np.minimum(g, np.where((a > -40) & (a < 220), q, 1.)), g)
-g = np.where((z < -1.80), np.minimum(g, y - (liptop(x) - .009)), g); g = np.where((z > 1.93) & (x > .72), np.minimum(g, y - (LINE + GAP + .0015)), g); g = np.where((abs(z) < 1.0) & (x > .6), np.minimum(g, y - .268), g)
+g = np.where((z < -1.80), np.minimum(g, y - (liptop(x) - .009)), g); g = np.where((z > 1.93) & (x > .72), np.minimum(g, y - (LINE + GAP + .0015)), g); g = np.where((abs(z) < 1.0) & (x > .6), np.minimum(g, y - .268), g); g = np.where((z > 2.10) & (x > .72) & (x < .82), np.minimum(g, y - .306), g); r = np.hypot(abs(z) - AXLE, y - .375); g = np.where((x > .53) & ((x < .80) & (y > .3) & (r < .42) | (x < .95) & (y < .50) & (r < .436) & (z > -AXLE) & (z < 0)), -1., g) # (bits of the inner fenders that hung into the wheel houses)
 g = np.where((z < -1.8) & (x > .27) & (x < .70), np.minimum(g, y - (intake(x, np.maximum(z, np.interp(x, lipz[:, 0], lipz[:, 1]) + .016)) - .005)), g) # the ledges in the intakes give way to the ramp
 k = np.flatnonzero((x > .78) & (z < -.70) & (z > -1.2) & (y > .2) & (y < .9)); from scipy.spatial import cKDTree; from surf import inside; q = np.stack([z[k], y[k]], 1); d = cKDTree(VENT).query(q)[0]; g[k] = np.minimum(g[k], np.where(inside(q, VENT), -d, d) - .0035)
 P1, N1, I1 = P_, N_, I_; body = [fairing.clip((P1, N1, I1[L_ == k]), g) for k in range(L_.max() + 1)]
@@ -209,10 +252,10 @@ def write():
         P, N, I, S, _ = u(P, N, I, S); out.append(dict(P=P, N=N, I=I, S=S))
     o = np.cumsum([0] + [len(p['P']) for p in out]); out = [dict(mat='paint', U=None, I=np.concatenate([p['I'] + a for p, a in zip(out, o)]), **{k: np.concatenate([p[k] for p in out]) for k in 'PNS'})]
     for k, e in kit.items():
-        mat, choice = k if isinstance(k, tuple) else (k, ''); P, N, I, U = e['P'], e['N'].copy(), e['I'], e['U'] if mat in ('carbon', 'mesh') else None; N[abs(P[:, 0]) < 1e-6, 0] = 0; N = unit(N); S = sky(P, N) if mat != 'contact' else SHADES[choice].reshape(-1)
+        mat, choice = k if isinstance(k, tuple) else (k, ''); P, N, I, U = e['P'], e['N'].copy(), e['I'], np.concatenate([e['U'], e['F']], 1) if mat in ('carbon', 'mesh') else None; N[abs(P[:, 0]) < 1e-6, 0] = 0; N = unit(N); S = sky(P, N) if mat != 'contact' else SHADES[choice].reshape(-1)
         if mat in ('paint', 'carbon') and not DRAFT: S = fairing.calm(P, I, S, 2)
-        if mat in ('paint', 'carbon', 'metal', 'steel', 'dark') and not DRAFT: I = fairing.lighter(P, np.concatenate([N, S[:, None]], 1), I, dict(paint=.6, carbon=.55, metal=.45, steel=.6, dark=.6)[mat], U=U); P, N, I, S, U = u(P, N, I, S, U)
-        both = lambda v: np.concatenate([v, v * [-1, 1, 1]]); out.append(dict(mat=mat, set=choice, P=both(P), N=both(N), U=None if U is None else np.concatenate([U, U]), I=np.concatenate([I, I[:, ::-1] + len(P)]), S=np.concatenate([S, S])))
+        if mat in ('paint', 'carbon', 'metal', 'steel', 'dark') and not DRAFT: I = fairing.lighter(P, np.concatenate([N, S[:, None]], 1), I, dict(paint=.6, carbon=.55, metal=.45, steel=.6, dark=.6)[mat], U=None if U is None else U[:, :2]); P, N, I, S, U = u(P, N, I, S, U)
+        both = lambda v: np.concatenate([v, v * [-1, 1, 1]]); out.append(dict(mat=mat, set=choice, P=both(P), N=both(N), U=None if U is None else np.concatenate([U[:, :2], U[:, 2:]]), I=np.concatenate([I, I[:, ::-1] + len(P)]), S=np.concatenate([S, S])))
     for mat, P, N, U, I in WHOLE: out.append(dict(mat=mat, P=P, N=N, U=None, I=I, S=sky(P, N)))
     q = parts[lamp_i]; out.append(dict(mat='wmit_red', P=q['pos'] + [0, 0, LZ], N=q['nor'], U=None, I=q['idx'], S=np.ones(len(q['pos'])))); cuts = [(i, c, m) for (i, c), m in CUT.items()]; total, size = pack.write(OUT, out, cuts, dict(v=1, id='apex', name='Apex', car='m4', low=.035)); print({k: 2 * v for k, v in M.count.items()}); print(OUT, 'triangles', total, {(o['mat'], o.get('set')): len(o['I']) for o in out}, 'bytes', size, 'the car loses', sum(int(m.sum()) for (i, c), m in CUT.items() if not c), '%.0f s' % (time.time() - t0))
     if DRAFT: return
@@ -228,17 +271,20 @@ def write():
 if not {'--view', '--check'} & set(sys.argv): write()
 
 
-def check(name_='front', z=-AXLE, turns=(-.62, -.45, -.3, -.15, 0, .15, .3, .45, .62), out=1.066 - .008, wide=.292, camber=1.6):
-    """Turns the front wheel to and fro and lifts it on its springs, and says where the tire meets the kit or the bodywork. The tire is the lab's: .345 m in radius, its side `out` from the middle."""
-    kitted_ = fairing.scene([(e['P'], e['I']) for k, e in kit.items() if not isinstance(k, tuple) and k not in ('dark', 'mesh')] + [(BODY[0], BODY[2])]); a = np.linspace(np.radians(-60), np.radians(240), 301); print('TIRE CHECK, ' + name_ + ': least room in mm (nought: it touches), by how far the wheel is turned and lifted')
-    for low, name in ((0, 'lowered'), (.035, 'stock height')):
-        for lift in (0, .02, .04, .06):
-            row = []
-            for turn in turns:
-                P, D = [], []
-                for r, x in ((.345, -.03), (.345, -.12), (.345, -.2), (.345, -wide + .02), (.338, -.012), (.325, -.002)): # from the tread over the shoulder to the side
-                    u = np.stack([np.full(len(a), 0.), np.sin(a), -np.cos(a)], 1); d = u if x < -.02 else unit(u + [1., 0, 0]); P.append(u * r + [x, 0, 0]); D.append(d)
-                P, D = np.concatenate(P), np.concatenate(D); t = np.radians(camber); R = np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1]]); w = np.array([[np.cos(turn), 0, np.sin(turn)], [0, 1, 0], [-np.sin(turn), 0, np.cos(turn)]]); hub = np.array([out - .145, 0, 0]); f = lambda v: ((v + [.145, 0, 0]) @ R.T) @ w.T; q = f(P) + [out - .145, HUB - low + lift, z]; d = unit(f(P + D) - f(P)); ok = q[:, 1] > .12
-                back = .05; h = kitted_.run((q[ok] - d[ok] * back).astype(np.float32), d[ok].astype(np.float32), np.full(ok.sum(), back + .06, np.float32), output=True); g = np.where(h['primID'] >= 0, h['tfar'] - back, .06); row.append(max(0, 1e3 * g.min()))
-            print('  %-12s lifted %2.0f mm:' % (name, 1e3 * lift), ' '.join('%4.0f' % v for v in row))
-if '--check' in sys.argv: check(); check('rear', AXLE, (0,), 1.076 - .009, .318)
+def check():
+    """Turns the wheels and lifts them on their springs, and says for every material how near the tire comes: millimetres, negative inside."""
+    def dots(P, I, h=.004): # points all over some triangles, no further apart than h
+        t = P[I]; n = np.ceil(np.linalg.norm(t - np.roll(t, 1, 1), axis=2).max(1) / h).astype(int); out = []
+        for k in np.unique(n): a, b = np.meshgrid(np.arange(k + 1), np.arange(k + 1)); q = (a + b <= k); w = np.stack([a[q], b[q], k - a[q] - b[q]], 1) / k; out.append((w @ t[n == k]).reshape(-1, 3))
+        return np.concatenate(out)
+    things = [((k if isinstance(k, str) else k[0]), e['P'], e['I']) for k, e in kit.items() if not isinstance(k, tuple)] + [("car's paint", *[BODY[0], BODY[2]])] + [("car's " + p['mat'], p['pos'], p['idx'][~CUT[i, '']] if (i, '') in CUT else p['idx']) for i, p in enumerate(parts) if p['group'] == 'body' and p['mat'] != PAINT]
+    for end, name in enumerate(('front', 'rear')):
+        print('TIRE ROOM,', name); Z = (-AXLE, AXLE)[end]; cases = {'standing, straight': [(0, 0, 0)], '25 mm up': [(0, .025, 0)], 'stock height': [(0, 0, .035)], 'stock height, 60 mm up': [(0, .06, .035)]}
+        if not end: cases = {**cases, 'turned .3': [(.3, 0, 0), (-.3, 0, 0)], 'lock to lock': [(a, 0, 0) for a in np.linspace(-.62, .62, 32)], '25 mm up, turned .15': [(a, .025, 0) for a in (-.15, .15)], '25 mm up, turned .3': [(a, .025, 0) for a in (-.3, .3)], 'stock height, lock to lock': [(a, 0, .035) for a in np.linspace(-.62, .62, 32)]}
+        for mat, P, I in things:
+            c = P[I]; k = (c[..., 0].max(1) > .55) & (np.hypot(c[..., 1] - HUB, c[..., 2] - Z).min(1) < .7) & (c[..., 1].min(1) > .10)
+            if not k.any(): continue
+            q = dots(P, I[k]); q = q[(np.hypot(q[:, 1] - HUB, q[:, 2] - Z) < .5) & (q[:, 0] > .6)]; row = {}
+            for case, states in cases.items(): v = np.array([room(q, end, *s) for s in states]) if len(q) else np.array([[9.]]); m = np.unravel_index(v.argmin(), v.shape); row[case] = (1e3 * v.min(), q[m[1]] if len(q) else None)
+            if min(v for v, _ in row.values()) < 25: print('  %-26s' % mat, ', '.join('%s %.0f%s' % (k, v, '' if v > 3 or a is None else ' at %.2f %.2f %.2f' % tuple(a)) for k, (v, a) in row.items()))
+if '--check' in sys.argv: check()

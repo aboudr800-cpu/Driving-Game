@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0f12"><title>For a Ride: Workshop</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./src/workshop.css"></head>
+<body>
+<div id="shop" data-tab="rims">
+  <header><h1>For a Ride</h1><span class="here">Workshop</span></header>
+  <nav id="rail" role="tablist" aria-label="What to change" aria-orientation="vertical"></nav>
+  <main id="panel" role="tabpanel" tabindex="-1"></main>
+  <section id="stage" aria-label="The car">
+    <canvas id="view" tabindex="0" aria-label="The car in the studio. Drag to go round it, scroll or pinch to go nearer, arrow keys turn it."></canvas>
+    <div id="title" aria-live="polite"><h2></h2><p></p></div>
+    <p id="busy" role="status" hidden></p>
+    <button id="stock" class="float" aria-describedby="stock-tip">Hold to see stock</button>
+    <div id="views"><div class="chips" role="group" aria-label="Camera"></div><div class="chips" role="group" aria-label="Movement"><button id="steer" aria-pressed="false">Steer</button><button id="roll" aria-pressed="false">Roll</button></div></div>
+  </section>
+  <section id="bars" aria-label="How the car drives, against the car as it came"></section>
+</div>
+<script type="module" src="./src/workshop.js"></script></body></html>

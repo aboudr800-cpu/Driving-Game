@@ -1,6 +1,6 @@
 import sys, time; from catalog import *; from cnc import Cut
 def build(name, f, out='cat'):
-    s = S[name]; W = .262 if f == 'F' else .308; depth = s.depth[f != 'F']; inset = (.046 if f == 'F' else .082) if s.multi else s.inset; zl = W / 2 + .001; zo = zl - inset; t = time.time(); r = Made(s, zo, depth, (0, 1)); face = Cut(s, zo, depth).build(); zh = zo - depth; zd = zh - .058; q = caliper(zd, turn=np.radians(72 if f == 'F' else -72), half=.056); lo = 0
+    s = S[name]; W = .262 if f == 'F' else .308; depth = s.depth[f != 'F']; inset = (.046 if f == 'F' else .082) if s.multi else s.inset; zl = W / 2 + .001; zo = zl - inset; t = time.time(); r = Made(s, zo, depth, (0, 1)); c = Cut(s, zo, depth, 1.2); c.measure(); face = c.build(); zh = zo - depth; zd = zh - .058; q = caliper(zd, turn=np.radians(72 if f == 'F' else -72), half=.056); lo = 0
     while r.at(q[0] - [0, 0, lo]).min() < .004: lo += .001
     zd -= lo; q = (q[0] - [0, 0, lo],) + q[1:]; (so, tr, si), (a, b, e) = tyre3(zl, W), disc3(zd)
     T = {'face': face, 'barrel': turn(lathe(barrel(zl, W, step=(lip3(zl, zo)) if s.multi else None), 128)), 'side': so, 'tread': tr, 'back': si, 'disc': a, 'discback': b, 'vent': e, 'bell': bell(zd), 'caliper': q}

@@ -20,7 +20,7 @@ export class Menu {
   step(d) { this.show(TABS[(TABS.indexOf(this.tab) + d + TABS.length) % TABS.length]); }
   part(sub) { this.sub = sub; this.root.dataset.sub = sub; for (const b of this.root.querySelectorAll('[data-sub]:is(button)')) b.setAttribute('aria-pressed', b.dataset.sub === sub); }
   // Controls has two pages: controller and keyboard, and the steering wheel.
-  page(name) { this.paper = name; $('pads').hidden = name !== 'pads'; $('wheel').hidden = name !== 'wheel'; for (const b of $('controls').querySelectorAll('[data-page]')) b.setAttribute('aria-pressed', b.dataset.page === name); }
+  page(name) { this.paper = this.root.dataset.page = name; $('pads').hidden = name !== 'pads'; $('wheel').hidden = name !== 'wheel'; for (const b of $('controls').querySelectorAll('[data-page]')) b.setAttribute('aria-pressed', b.dataset.page === name); }
   // Everything on this page that can be chosen.
   reach() { return [...$(this.tab).querySelectorAll('button,input,select,summary,a[href]'), ...$('fresh').querySelectorAll('button')].filter(e => !e.disabled && e.type !== 'file' && e.offsetParent && e.getClientRects().length); }
 
@@ -46,7 +46,7 @@ export class Menu {
     for (const [k, on] of Object.entries(now)) { const held = this.was[k] ?? 0; if (!on) { this.was[k] = 0; continue; } if (fresh) { this.was[k] = -1; continue; } if (held < 0) continue; this.was[k] = held + dt; const again = k in BUTTONS && held > FIRST; if (held && !again) continue; if (again) this.was[k] = FIRST - NEXT + 1e-3; this.press(k); }
   }
   press(k) {
-    if (k === 'bare') this.hide(!this.clear); else if (k === 'middle') this.centre?.(); else if (this.clear) { if (k === 'back') this.hide(false); } else if (k in BUTTONS) this.go(k); else if (k === 'prev') this.step(-1); else if (k === 'next') this.step(1);
+    if (this.busy?.(k)) return; if (k === 'bare') this.hide(!this.clear); else if (k === 'middle') this.centre?.(); else if (this.clear) { if (k === 'back') this.hide(false); } else if (k in BUTTONS) this.go(k); else if (k === 'prev') this.step(-1); else if (k === 'next') this.step(1);
     else if (k === 'back') { if (this.tab === 'home') this.leave(); else this.show('home'); }
     else { const e = document.activeElement; if (e && this.reach().includes(e)) { if (e.matches('select')) this.turn(e, e.selectedIndex === e.options.length - 1 ? -e.options.length : 1); else if (e.type !== 'range') e.click(); } else this.reach()[0]?.focus({ focusVisible: true }); }
   }

@@ -130,17 +130,17 @@ export class Force {
   // Where forces are played on a thread of their own, the page only hands over what the car did since the last time.
   play(p) { if (!this.drive?.play || this.testing) return; try { this.drive.play({ ...p, way: this.flip }); this.sent = null; } catch { this.onLost?.(); } }
   // Let go at once, whatever is still on its way.
-  letGo() { this.want = 0; if (!this.drive || this.testing) return; try { Promise.resolve(this.drive.push(0)).catch(() => {}); } catch { /* it is gone */ } this.sent = 0; }
+  letGo() { this.want = 0; this.halt = true; if (!this.drive) return; try { Promise.resolve(this.drive.push(0)).catch(() => {}); } catch { /* it is gone */ } this.sent = 0; }
   async flow(now) {
     if (now - this.at < 2.5 || this.want === this.sent && !(now - this.at > this.drive.beat)) return; this.busy = true; this.at = now; const f = this.sent = this.want, d = this.drive;
     try { await d.push(f); if (this.lit !== undefined && now - (this.litAt ?? 0) > 60) { this.litAt = now; await d.lights(this.lit); } this.bad = 0; } catch { if (++this.bad > 30 && this.drive === d) { await this.drop(); this.state = 'failed'; this.why = 'The wheel stopped answering.'; this.onChange?.(); } } this.busy = false;
   }
   async range(deg) { if (!this.drive || this.busy) return null; try { this.busy = true; return await this.drive.range(deg); } catch { return null; } finally { this.busy = false; } }
   // A gentle push to the right, then one to the left: if the wheel answers the other way round, so are the forces from then on. A wheel that is being held or
-  // turned by hand does not answer both, and then nothing is changed. `angle` gives the wheel's own angle in degrees.
+  // turned by hand does not answer both, and then nothing is changed. `angle` gives the wheel's own angle in degrees. letGo() ends it at once: then the answer is null.
   async test(angle) {
-    if (!this.drive || this.testing) return null; this.testing = true; const wait = ms => new Promise(r => setTimeout(r, ms)), d = this.drive; let moved = 0;
-    const nudge = async f => { const a = angle(); for (let i = 0; i < 9; i++) { await d.push(f); await wait(20); } const m = angle() - a; await d.push(0); await wait(160); return m; };
-    try { while (this.busy) await wait(5); for (const f of [.05, .1, .18, .3, .42]) { const r = await nudge(f), l = await nudge(-f); if (Math.abs(r) > 2 && Math.abs(l) > 2 && r * l < 0) { moved = (r - l) / 2; if (Math.abs(moved) > 3) break; } if (Math.abs(r) > 40 || Math.abs(l) > 40) break; } if (Math.abs(moved) > 3) this.flip = moved > 0 ? 1 : -1; } catch { moved = NaN; } finally { try { await d.push(0); } catch { /* unplugged */ } this.testing = false; this.sent = null; } return moved;
+    if (!this.drive || this.testing) return null; this.testing = true; this.halt = false; const wait = ms => new Promise(r => setTimeout(r, ms)), d = this.drive; let moved = 0;
+    const nudge = async f => { const a = angle(); for (let i = 0; i < 9; i++) { if (this.halt) throw null; await d.push(f); await wait(20); } const m = angle() - a; await d.push(0); await wait(160); return m; };
+    try { while (this.busy) await wait(5); for (const f of [.05, .1, .18, .3, .42]) { const r = await nudge(f), l = await nudge(-f); if (Math.abs(r) > 2 && Math.abs(l) > 2 && r * l < 0) { moved = (r - l) / 2; if (Math.abs(moved) > 3) break; } if (Math.abs(r) > 40 || Math.abs(l) > 40) break; } if (Math.abs(moved) > 3) this.flip = moved > 0 ? 1 : -1; } catch { moved = this.halt ? null : NaN; } finally { try { await d.push(0); } catch { /* unplugged */ } this.testing = false; this.sent = null; } return moved;
   }
 }

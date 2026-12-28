@@ -1,0 +1,5 @@
+// Makes the small pictures of the workshop's panel: node tools/workshop/thumbs.mjs [names or beginnings of names]   (src/rims/thumbs/*.webp)
+import { mkdirSync, writeFileSync } from 'node:fs'; import { fileURLToPath } from 'node:url'; import { open } from './shot.mjs';
+const to = fileURLToPath(new URL('../../src/rims/thumbs/', import.meta.url)), want = process.argv.slice(2), { p, said, close } = await open({ size: [600, 500] }); mkdirSync(to, { recursive: true }); let all = 0;
+try { const names = await p.evaluate(async () => { globalThis.small = await import('/tools/workshop/thumbs.js'); return small.names(); }); for (const n of names.filter(n => !want.length || want.some(w => n.startsWith(w)))) { const b = Buffer.from((await p.evaluate(n => small.one(n), n)).split(',')[1], 'base64'); writeFileSync(to + n + '.webp', b); all += b.length; } console.log((all / 1024).toFixed(0) + ' KB'); } catch (e) { console.log('FAILED', e.message.slice(0, 900)); process.exitCode = 1; }
+for (const s of new Set(said)) console.log(s); await close(); process.exit();

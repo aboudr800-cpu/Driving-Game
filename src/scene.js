@@ -1,5 +1,6 @@
 // Sky, sun, moon, tunnel light and everything that is drawn around the car.
 import * as T from 'three';
+import './chunks.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { buildCity } from './city.js';
@@ -8,6 +9,8 @@ import { Highway } from './highway.js';
 import { Gorge } from './gorge.js';
 import { Falling, G, Glows } from './lights.js';
 import { onCar, SPOTS } from './shapes.js';
+import { rank, SKY } from './order.js';
+import { thrifty } from './thrifty.js';
 
 // Air scatters light: far things grow pale and bluish even on a clear day, more so towards the sun.
 T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );', 'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - min( fogDensity, .00012 ) * .85 * vFogDepth );');
@@ -36,7 +39,7 @@ const HEAVENS = `
 const shootNoise = (renderer, sky) => { const s = new T.Scene(), t = new T.WebGLRenderTarget(4, 4), into = sky.parent; s.add(sky); renderer.setRenderTarget(t); renderer.render(s, new T.PerspectiveCamera()); renderer.setRenderTarget(null); s.remove(sky); into?.add(sky); t.dispose(); };
 
 export function buildScene(renderer, world, kit, canyon) {
-  const scene = new T.Scene(), sky = new Sky(), air = sky.material.uniforms, u = v => ({ value: v }); sky.scale.setScalar(36000); sky.frustumCulled = false;
+  const scene = new T.Scene(), sky = new Sky(), air = sky.material.uniforms, u = v => ({ value: v }); sky.scale.setScalar(36000); sky.frustumCulled = false; rank(sky.material, SKY);
   Object.entries({ rayleigh: 1.3, mieCoefficient: .0028, mieDirectionalG: .8 }).forEach(([k, v]) => { air[k].value = v; });
   Object.assign(air, { horizon: u(new T.Color()), gloom: u(0), mist: u(0), night: u(0), flash: u(0), moonAt: u(MOON), cover: u(0), sunlight: u(new T.Color()), ...slots() }); air.cloudCoverage.value = 0;
   sky.material.fragmentShader = sky.material.fragmentShader.replace('void main() {', 'uniform vec3 horizon, moonAt; uniform float gloom, mist, night, flash;\n' + READ + 'void main() {').replace('#include <tonemapping_fragment>', HEAVENS);
@@ -117,20 +120,4 @@ export function buildScene(renderer, world, kit, canyon) {
     } };
   return stage;
 }
-// The sharp shadows close by are drawn afresh every frame. The wide map for 45 to 700 m costs as much again and hardly changes, so it is redone every
-// second frame, or as often as 80 times a second on a fast screen; at once when the view jumps. Between times it stays exactly as it was, together with
-// the matrix it was drawn with, so its shadows do not move.
-export function thrifty(renderer, shadow) {
-  const maps = renderer.shadowMap, draw = maps.render, count = shadow.getViewportCount.bind(shadow), update = shadow.updateMatrices.bind(shadow), kept = new T.Matrix4(), at = new T.Vector3(1e9, 0, 0), way = new T.Vector3(), sun = new T.Vector3(), p = new T.Vector3(), d = new T.Vector3(), l = new T.Vector3(); let near = false, busy = false, frames = 0, last = 0, fov = 0;
-  shadow.getViewportCount = () => busy && near ? 1 : count();
-  shadow.updateMatrices = (light, camera) => { if (near) kept.copy(shadow._matrices[1]); update(light, camera); if (near) shadow._matrices[1].copy(kept); };
-  maps.render = (lights, scene, camera) => {
-    const light = lights.find(o => o.shadow === shadow); if (!light || !maps.autoUpdate && !maps.needsUpdate) return draw.call(maps, lights, scene, camera);
-    const now = performance.now(), size = shadow.mapSize, map = shadow.map; p.setFromMatrixPosition(camera.matrixWorld); d.set(0, 0, -1).transformDirection(camera.matrixWorld); l.setFromMatrixPosition(light.matrixWorld).normalize();
-    near = !!map && map.width === size.x * 2 && map.height === size.y && frames < 3 && (frames < 1 || now - last < 12) && camera.fov === fov && p.distanceToSquared(at) < 36 && d.dot(way) > .9986 && l.dot(sun) > .9999995;
-    if (near) { frames++; map.scissorTest = true; map.scissor.set(0, 0, size.x, size.y); } else { frames = 0; last = now; fov = camera.fov; at.copy(p); way.copy(d); sun.copy(l); if (map) { map.scissorTest = false; map.scissor.set(0, 0, map.width, map.height); } }
-    busy = true; try { draw.call(maps, lights, scene, camera); } finally { busy = false; }
-  };
-}
-
 const _s = new T.Vector3(), _c = new T.Color(), _p = new T.Vector3(), _f = new T.Vector3(), _u = new T.Vector3(), _r = new T.Vector3();

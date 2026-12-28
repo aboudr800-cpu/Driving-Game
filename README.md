@@ -30,6 +30,7 @@ npm run build:one   # one self-contained file: dist/index.html
 - `src/wheel.js`: steering wheels: reading them, checking which way they push, and `Feel`, which turns the front tyres' twist (worked out in `vehicle.js`) into newton metres
 - `src/rim.js`, `src/rimWorker.js`: the last step before the motor (damping, friction, the ends of the steering, safety), on a thread of its own so that drawing never holds it up
 - `src/force.js`: the ways to a wheel: straight over USB, or through the wheel helper
+- `src/wheelSetup.js`, `src/wheelPage.js`: the steering wheel's page in the menu: the guided setup, all settings and all buttons (first the logic and the few moments the wheel moves by itself, then the page); the photos of the cars' steering wheels in `src/steering` come from `node tools/wheel-photos/take.mjs`
 - `tools/wheel-helper`: that helper, a small Windows program (`npm run helper` builds it; needs `mingw-w64`)
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 

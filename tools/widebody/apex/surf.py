@@ -72,16 +72,16 @@ class Surf:
 
 class Mesh:
     """Collects triangles for each material."""
-    def __init__(self): self.d = {}; self.count = {}; self.part = ''; self.set = '' # `set`: parts that belong to a choice (the wing, or the tail) are kept apart
+    def __init__(self): self.d = {}; self.count = {}; self.part = ''; self.across = 0; self.set = '' # `across`: which of the two cloth coordinates runs across the car: on the other side it counts on below nought, so that one cloth covers both halves. `set`: parts that belong to a choice (the wing, or the tail) are kept apart
     def add(self, mat, P, N, U, I):
         if len(I) == 0: return
         self.count[self.part] = self.count.get(self.part, 0) + len(I)
-        e = self.d.setdefault((mat, self.set) if self.set else mat, dict(P=[], N=[], U=[], I=[], n=0)); P, N, U, I = np.asarray(P, float), np.asarray(N, float), np.asarray(U, float), np.asarray(I, int); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); bad = (g * N[I].mean(1)).sum(1) < 0; I = I.copy(); I[bad] = I[bad][:, [0, 2, 1]]; I = I[np.linalg.norm(g, axis=1) > 1e-12]
-        e['P'].append(P); e['N'].append(N); e['U'].append(U); e['I'].append(I + e['n']); e['n'] += len(P)
+        e = self.d.setdefault((mat, self.set) if self.set else mat, dict(P=[], N=[], U=[], F=[], I=[], n=0)); P, N, U, I = np.asarray(P, float), np.asarray(N, float), np.asarray(U, float), np.asarray(I, int); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); bad = (g * N[I].mean(1)).sum(1) < 0; I = I.copy(); I[bad] = I[bad][:, [0, 2, 1]]; I = I[np.linalg.norm(g, axis=1) > 1e-12]
+        e['P'].append(P); e['N'].append(N); e['U'].append(U); e['F'].append(U * np.where(np.arange(2) == self.across, -1, 1)); e['I'].append(I + e['n']); e['n'] += len(P)
     def done(self):
         out = {}
         for k, e in self.d.items():
-            P, N, U, I = (np.concatenate(e[x]) for x in 'PNUI'); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); own = np.zeros_like(N); np.add.at(own, I, g[:, None]); bad = np.linalg.norm(N, axis=1) < .5; N[bad] = own[bad]; used, inv = np.unique(I, return_inverse=True); out[k] = dict(P=P[used], N=unit(N[used]), U=U[used], I=inv.reshape(-1, 3))
+            P, N, U, F, I = (np.concatenate(e[x]) for x in 'PNUFI'); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); own = np.zeros_like(N); np.add.at(own, I, g[:, None]); bad = np.linalg.norm(N, axis=1) < .5; N[bad] = own[bad]; used, inv = np.unique(I, return_inverse=True); out[k] = dict(P=P[used], N=unit(N[used]), U=U[used], F=F[used], I=inv.reshape(-1, 3))
         return out
 
 
@@ -189,7 +189,7 @@ def loft(m, mat, P, flip=False, uv=None, us=None, vs=None):
 def blade(m, mat, line, wide, y, rise, t=.0075, tip=.011, lean=.10, curl=.03, caps=(True, True), n=None, up=None):
     """A flat blade that follows a line (x, z) seen from above and curls up along its outer edge. line: (n, 2), its outside on the left of its direction when it
     runs from the nose to the tail on the car's right. y: height of its middle; rise: how high the curl stands; both one number for every point."""
-    N = len(line); d = unit(np.gradient(line, axis=0)); out = np.stack([-d[:, 1], d[:, 0]], 1); out = out if (out[N // 2] @ [1, 0]) > 0 else -out; y, rise, wide = (np.broadcast_to(np.asarray(a, float), N) for a in (y, rise, wide)); e = np.maximum(rise, .0005)
+    N = len(line); d = unit(np.gradient(line, axis=0)); d[0] = (np.sign(d[0, 0]), 0) if abs(line[0, 0]) < 1e-9 else d[0]; out = np.stack([-d[:, 1], d[:, 0]], 1); out = out if (out[N // 2] @ [1, 0]) > 0 else -out; y, rise, wide = (np.broadcast_to(np.asarray(a, float), N) for a in (y, rise, wide)); e = np.maximum(rise, .0005)
     K = [np.stack([-wide, 0 * y], 1), np.stack([-tip * 0 - e * 0, 0 * y], 1), np.stack([e * lean, e], 1)]; mid = section(K, [np.minimum(curl, e * .9 + 1e-4)], flat=3, round_=7)
     q = np.gradient(mid, axis=1); q = unit(q); nr = np.stack([-q[..., 1], q[..., 0]], 2); h = t / 2; k = mid.shape[1]; s = np.concatenate([np.zeros((N, 1)), np.cumsum(np.linalg.norm(np.diff(mid, axis=1), axis=2), 1)], 1); left = s[:, -1:] - s; th = h * np.clip(1 - .55 * np.clip(1 - left / tip, 0, 1) ** 2, 0, 1) # thinner towards the edge
     a = np.linspace(np.pi / 2, -np.pi / 2, 6); E = mid[:, -1:]; nose = E + th[:, -1:, None] * (np.cos(a)[None, :, None] * q[:, -1:] + np.sin(a)[None, :, None] * nr[:, -1:]); top, bot = mid + nr * th[..., None], mid - nr * th[..., None]

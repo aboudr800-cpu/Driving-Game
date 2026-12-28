@@ -8,7 +8,8 @@ import { ahead, trouble, until } from './stock.js';
 import { underglow } from './lights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
-import { CONTROLS, describe, DIRECT, Feel, Guard, simagic, WHEEL_DEFAULTS, WHEEL_FIELDS } from './wheel.js';
+import { DIRECT, Feel, Guard, simagic, WHEEL_DEFAULTS, WHEEL_FIELDS } from './wheel.js';
+import { WheelPage } from './wheelPage.js';
 import { Force } from './force.js';
 import RimWorker from './rimWorker.js?worker&inline';
 import { Effects } from './effects.js';
@@ -35,6 +36,7 @@ import { rehearse } from './rehearse.js';
 import { Showcase } from './showcase.js';
 import { cleanCode } from './wire.js';
 import { DEFAULT_TUNE, STEP, Vehicle } from './vehicle.js';
+import { order } from './order.js';
 import { World } from './world.js';
 import { Canyon } from './canyon.js';
 import { loadCanyon } from './gorge.js';
@@ -46,7 +48,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
   map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
-  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', wheelKnown: false, wheelDirect: '', rimless: 'off',
+  distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', wheelKnown: false, wheelDirect: '', wheelBase: '', wheelSetup: null, rimless: 'off',
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
 try { Object.assign(set, JSON.parse(localStorage.getItem(STORE))); } catch { /* storage may be blocked */ }
@@ -60,7 +62,7 @@ function fitted(id) { const base = CARS.find(c => c.id === id) ?? CARS[0]; retur
 
 const canvas = $('view');
 const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.setOpaqueSort(order);
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
 prepare(set.car); prepareAround(); // the sounds of the chosen car are fetched alongside its model; the other cars follow once the game runs (see the end)
@@ -169,27 +171,13 @@ $('keys').onclick = e => {
 input.bind(set.binds); drawBinds();
 // The steering wheel: which button or pedal does what, and the forces sent back to it.
 const wheel = input.wheel, force = new Force(), feel = new Feel(), guard = new Guard(); force.make = () => new RimWorker(); force.flip = set.wheelFlip === 'on' ? -1 : 1;
-function drawWheel() {
-  const map = wheel.map(), q = wheel.asking; $('wheel-binds').tBodies[0].innerHTML = CONTROLS.map(([a, name, kind]) => `<tr><td>${name}</td><td><button data-put="${a}">${q?.name === a ? kind === 'turn' ? 'Turn it to the right…' : kind ? 'Press and let go…' : 'Press it…' : describe(map[a], wheel.main?.id)}</button></td><td>${map[a] && a !== 'steer' ? `<button data-off="${a}" aria-label="Clear ${name.toLowerCase()}">Clear</button>` : ''}</td></tr>`).join('');
-}
-function assign(name, b) { set.wheelMap = { ...wheel.map(), [name]: b }; wheel.was[name] = true; opened = true; save(); drawWheel(); $('wheel-binds').querySelector(`[data-put="${name}"]`)?.focus(); }
-$('wheel-binds').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; if (b.dataset.off) { assign(b.dataset.off, null); return; }
-  const a = b.dataset.put; if (wheel.asking?.name === a) { stopAsking(); return; } wheel.ask(a, input.all()); $('wheel-note').textContent = a === 'steer' ? 'Turn the wheel a quarter turn to the right. Esc cancels.' : 'Waiting. Esc cancels.'; drawWheel(); $('wheel-binds').querySelector(`[data-put="${a}"]`).focus();
-};
-function stopAsking() { if (!wheel.asking) return false; wheel.asking = null; $('wheel-note').textContent = ''; opened = true; drawWheel(); return true; }
-addEventListener('keydown', e => { if (e.code === 'Escape' && stopAsking()) e.stopImmediatePropagation(); }, true);
-$('sim-use').onclick = () => { suit(true); $('sim-note').textContent = 'Set. Drive a lap, then change only the strongest force.'; };
-$('wheel-clear').onclick = () => { set.wheelMap = null; save(); drawWheel(); };
+// The page itself, with the guided setup, is in wheelPage.js. It asks for connections and tells when it wants to move the wheel; the forces themselves only ever leave from here.
+const page = new WheelPage({ set, save, input, force, feel, guard, menu: () => menu, playing: () => playing, play: () => play(true), redraw: () => drawSettings(), helper: connectHelper, browser: connectForce, drop: async () => { await force.drop(); set.wheelVia = 'browser'; save(); wheel.span = null; page.notes(); },
+  suit, surely, sure: () => set.wheelSure === surely() && force.state === 'on', direct: () => DD.test(base()) || simagic(wheel.main), flipped, aside: () => { opened = true; }, car: () => car.spec, nm: () => sentNm, rate: () => seenRate, facts });
 async function lockWheel() { wheel.span = await force.range(set.wheelLock); const s = $('s-wheelSpan'); if (s) s.disabled = !!wheel.span; }
-const FORCES = { on: () => 'Force feedback is on' + (set.wheelVia === 'helper' ? ' through the helper.' : '.') + (wheel.span ? ' The game sets how far the wheel turns.' : ''), none: () => 'Off. Press Connect and pick your wheel from the list the browser shows. If nothing happens, close other programs that control the wheel.', missed: () => 'No wheel was picked. Press Connect, click your wheel in the list the browser shows, then click Connect there. If the wheel is not in that list, check that it is plugged in and in PC mode.', unknown: () => `${force.name || 'That device'} was picked, but this wheel does not take forces straight from a browser. Use the wheel helper below: download it, open it, then press Connect through the helper.`, failed: () => `${force.name || 'The wheel'} did not answer${force.why ? ' (' + force.why + ')' : ''}. Unplug it and plug it back in, close other games, then connect again, or use the wheel helper below.`, nohelper: () => 'The wheel helper is not running. Download it, open it and leave its window open, then press Connect through the helper. If the browser asks to reach apps on this device, allow it.', refused: () => `The helper is running, but: ${force.why || 'the wheel did not answer.'}` };
-const forceNote = () => { $('force-note').textContent = force.possible || force.state !== 'none' ? FORCES[force.state]() : 'This browser cannot send force feedback by itself. Use the wheel helper below, or open the game in Chrome or Edge.'; $('force-on').textContent = force.state === 'on' ? 'Disconnect force feedback' : 'Connect force feedback'; };
 const turned = () => { wheel.scan(input.all()); wheel.sense(performance.now()); return wheel.angle; };
-async function testForce() {
-  $('force-note').textContent = 'Let go of the wheel. It will nudge to one side.'; const m = await force.test(turned); forceNote(); if (m === null) return; if (Math.abs(m) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); $('s-wheelFlip').value = set.wheelFlip; } $('force-note').textContent = Math.abs(m) > 3 ? 'It works. The game has checked which way your wheel pushes.' : 'The game did not see the wheel move by itself. Let go of it and test again. It also checks the direction when you start driving.';
-}
-const surely = () => (force.name || 'yes') + ' 2'; // the 2: checked with the newer way of sending forces, which is quicker than the one before
-force.onChange = () => { forceNote(); guard.fresh(); if (force.state === 'on') suit(); else if (playing && set.wheelVia === 'helper' && set.wheelKnown) tip('Force feedback lost. Trying again.'); if (set.wheelSure === surely()) { guard.left = 0; guard.known = true; feel.lag = guard.lag = set.wheelLag ?? .05; } if (force.state === 'on') lockWheel(); else wheel.span = null; }; // checked once, a wheel is not checked at every start
+function surely() { return (force.name || 'yes') + ' 2'; } // the 2: checked with the newer way of sending forces, which is quicker than the one before
+force.onChange = () => { if (!force.drive) page.stop('lost'); page.notes(); guard.fresh(); if (force.state === 'on') suit(); else if (playing && set.wheelVia === 'helper' && set.wheelKnown) tip('Force feedback lost. Trying again.'); if (set.wheelSure === surely()) { guard.left = 0; guard.known = true; feel.lag = guard.lag = set.wheelLag ?? .05; } if (force.state === 'on') lockWheel(); else wheel.span = null; }; // checked once, a wheel is not checked at every start
 // A direct-drive base gets the settings that suit it once, where the player has not chosen any.
 const base = () => force.name || wheel.main?.id || '', DD = /simagic|\balpha\b|moza|simucube|asetek|\bdd\b|podium|vrs|cammus/i;
 function suit(all) {
@@ -198,49 +186,46 @@ function suit(all) {
 // The helper may be opened after the game, or closed and opened again. Once it has worked on this computer the game looks for it by itself, less and less often.
 let again = 0, pause = 1000; setInterval(async () => {
   if (set.wheelVia !== 'helper' || !set.wheelKnown || force.drive || force.calling || document.hidden || performance.now() < again) return; const was = force.state, why = force.why, ok = await force.helper(undefined, 8000); pause = ok ? 1000 : Math.min(10000, pause * 1.6); again = performance.now() + pause;
-  if (ok) { if (playing) tip('Force feedback is back.'); } else if (was !== force.state || why !== force.why) forceNote();
+  if (ok) { if (playing) tip('Force feedback is back.'); } else if (was !== force.state || why !== force.why) page.notes();
 }, 500);
-async function connectHelper() { $('force-note').textContent = 'Looking for the wheel helper. If the browser asks to reach apps on this device, allow it.'; while (force.calling) await new Promise(r => setTimeout(r, 100)); const ok = !!force.drive && set.wheelVia === 'helper' || await force.helper(); forceNote(); if (ok) { set.wheelVia = 'helper'; set.wheelKnown = true; save(); wheel.span = null; await testForce(); } }
-async function connectForce() { set.wheelVia = 'browser'; save(); const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
-$('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); set.wheelVia = 'browser'; save(); wheel.span = null; forceNote(); } else if (force.possible) await connectForce(); else await connectHelper(); };
-$('force-test').onclick = () => force.state === 'on' ? testForce() : set.wheelVia === 'helper' || !force.possible ? connectHelper() : connectForce(); // not connected yet: connecting ends with the test
-$('force-helper').onclick = () => connectHelper(); forceNote(); if (set.wheelVia === 'helper') force.helper().then(ok => { if (ok) { set.wheelKnown = true; save(); } forceNote(); }); else force.again();
-$('wheel-match').onclick = () => { const q = wheel.quarter(); if (wheel.span) { $('wheel-note').textContent = 'The game already sets how far your wheel turns, so they match.'; return; } if (!wheel.main || !q) { $('wheel-note').textContent = 'Hold your wheel exactly a quarter turn to the right, then press this button again.'; return; } set.wheelSpan = q; save(); drawSettings(); $('wheel-note').textContent = `Matched. Your wheel turns ${q} degrees in all.`; };
+async function connectHelper() { page.tried = true; while (force.calling) { page.notes(); await new Promise(r => setTimeout(r, 100)); } const asked = !!force.drive && set.wheelVia === 'helper' ? true : force.helper(); page.notes(); const ok = await asked; if (ok) { set.wheelVia = 'helper'; set.wheelKnown = true; save(); wheel.span = null; } page.notes(); }
+async function connectForce() { set.wheelVia = 'browser'; save(); const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); if (ok) await lockWheel(); page.notes(); }
+if (set.wheelVia === 'helper') force.helper().then(ok => { if (ok) { set.wheelKnown = true; save(); } page.notes(); }); else force.again();
 // The forces run on a clock of their own, much faster than the picture, and the car with them (see pump). Nothing pushes in the menu, or when the window is left.
-const steering = () => playing && !document.hidden && input.hands === 'wheel', wants = k => set[k]; let felt = performance.now(), pushed = 0;
+const steering = () => playing && !document.hidden && input.hands === 'wheel', wants = k => set[k]; let felt = performance.now(), pushed = 0, sentNm = 0;
 function flipped() { force.flip = -force.flip; set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); if ($('s-wheelFlip')) $('s-wheelFlip').value = set.wheelFlip; tip('Force feedback was pushing the wrong way. Fixed.'); }
 function press() {
-  const now = performance.now(), gap = (now - felt) / 1000, dt = Math.min(.03, gap); if (gap < .001) return; felt = now; const steps = feel.batch.splice(0); if (!force.drive || force.testing) return;
+  const now = performance.now(), gap = (now - felt) / 1000, dt = Math.min(.03, gap); if (gap < .001) return; felt = now; const steps = feel.batch.splice(0); if (page.motion) { move(page.motion, dt, gap, now); return; } sentNm = 0; if (!force.drive || force.testing) return;
   if (!steering()) { drove = false; feel.calm(); force.lit = 0; force.push(0, now); return; }
   const checking = guard.left > 0, check = set.wheelNm > 0 ? guard.update(dt, wheel.speed, set.wheelMost, flipped, gap, pushed, wheel.angle, feel.end = (wheel.span ?? set.wheelSpan) / 2) : null;
   if (checking && !guard.left) { if (guard.sure) { set.wheelSure = surely(); set.wheelLag = feel.lag = guard.lag; save(); } else feel.rim.trust = .6; } // not certain which way it pushes: strength comes in slowly, so there is time to feel it
   if (check !== null) { feel.calm(); feel.lag = guard.lag; force.push(check, now); return; }
   force.lit = set.wheelLights === 'on' ? Math.max(0, Math.min(1, (car.rpm / car.spec.redline - .6) / .34)) : 0;
-  tally(now, gap); if (!force.drive.play) { pushed = feel.send(dt, car, wheel, wants, gap); force.push(pushed, now); return; }
-  // On a thread of its own: it gets what the car did, step by step, and does the rest itself.
-  feel.stutter(dt, gap); const b = wheel.map().steer, unit = b?.kind === 'axis' && b.dev === wheel.main?.id && !b.rest ? (wheel.span ?? set.wheelSpan) / 2 / 32767 * Math.sign(b.full) : 0, seen = force.drive.seen; if (seen?.nm !== undefined) { feel.nm = seen.nm; pushed = seen.nm; }
-  force.play({ play: steps, o: { ...feel.hold(car, wants), late: feel.lag + (seen?.wait ?? .006) }, angle: wheel.angle, speed: wheel.speed, unit, most: set.wheelMost, calm: feel.rim.soft === 0, trust: feel.rim.trust < .7 ? feel.rim.trust : 0 }); if (feel.rim.soft === 0) feel.rim.soft = 1; feel.rim.trust = 1;
+  tally(now, gap); feel.stutter(dt, gap); hand(steps, feel.pull, feel.hold(car, wants), dt, now);
+}
+// Hands a pull on to the wheel. Where forces are played on a thread of their own (rimWorker.js), it gets the pulls step by step and does the rest itself; or else the rim is worked out here.
+function hand(steps, pull, o, dt, now) {
+  if (!force.drive.play) { feel.nm = feel.rim.update(dt, pull, wheel.angle, wheel.speed, o); pushed = feel.nm / set.wheelMost; force.push(pushed, now); return; }
+  const b = wheel.map().steer, unit = b?.kind === 'axis' && b.dev === wheel.main?.id && !b.rest ? (wheel.span ?? set.wheelSpan) / 2 / 32767 * Math.sign(b.full) : 0, seen = force.drive.seen; if (seen?.nm !== undefined) { feel.nm = seen.nm; pushed = seen.nm; }
+  force.play({ play: steps, o: { ...o, late: feel.lag + (seen?.wait ?? .006) }, angle: wheel.angle, speed: wheel.speed, unit, most: set.wheelMost, calm: feel.rim.soft === 0, trust: feel.rim.trust < .7 ? feel.rim.trust : 0 }); if (feel.rim.soft === 0) feel.rim.soft = 1; feel.rim.trust = 1;
+}
+// The setup page moves the wheel for a moment, to find out which way it pushes or to let the player feel the strength. Whether it still may is asked every time.
+function move(m, dt, gap, now) {
+  if (!page.safe()) { page.stop(force.drive && wheel.main ? 'left' : 'lost'); return; } if (force.testing) { sentNm = 0; return; }
+  const x = m.tick(dt, gap, wheel.angle, wheel.speed, pushed); if (m.result) { page.ended(m); return; }
+  if (x.pulls) { feel.stutter(dt, gap); hand(x.pulls, x.pull, m.hold(wants, feel.jank), dt, now); sentNm = feel.nm ?? 0; const n = force.drive.seen?.rate ?? 1 / Math.max(.001, dt); seenRate += (n - seenRate) * .02; return; }
+  pushed = x.force ?? 0; sentNm = pushed * set.wheelMost; force.push(pushed, now); if (x.begin && m.kind === 'nudge') force.test(turned).then(r => { if (page.motion !== m || r === null) return; if (Math.abs(r) > 3) { set.wheelFlip = force.flip < 0 ? 'on' : 'off'; save(); if ($('s-wheelFlip')) $('s-wheelFlip').value = set.wheelFlip; } m.stop(Math.abs(r) > 3 ? 'sure' : 'unsure'); page.ended(m); });
 }
 setInterval(() => { if (force.drive && !force.testing || steering()) turned(); if (steering()) { input.state.steer = wheel.steer(); pump(performance.now()); } press(); }, 4);
 document.addEventListener('visibilitychange', () => { if (document.hidden) force.letGo(); });
 addEventListener('pagehide', () => { force.drop(); });
-// The page in the menu, while it is open: what the wheel and pedals are doing, and waiting for one to be chosen.
-let wheelAt = 0, wheelWas;
 // What the forces have been doing: the numbers that help to set them.
 let topNm = 0; const FACTS = { nm: 'Strongest force on the last drive', clip: 'Time spent at the limit', late: 'Delay measured', rate: 'Forces sent' };
-function showForce() {
-  const on = force.state === 'on', seen = force.drive?.seen, text = on && topNm ? { nm: topNm.toFixed(1) + ' N·m of ' + set.wheelNm, clip: Math.round(atTop * 100) + '%' + (atTop > .05 ? ' (lower Tire force, or raise the strongest force)' : ''), late: set.wheelSure ? Math.round((set.wheelLag ?? .05) * 1000) + ' ms' : 'not yet: drive a few meters', rate: Math.round(seenRate) + ' a second' + (seen?.local ? ', steadied by the helper’s own reading of the wheel' : '') + (seen?.took ? `, ${seen.took.toFixed(1)} ms each` : '') } : null;
-  $('force-facts').hidden = !text; $('sim-setup').hidden = !simagic(wheel.main) && !/simagic|\balpha\b/i.test(force.name || ''); if (!text) return; const html = Object.entries(FACTS).map(([k, t]) => `<div><dt>${t}</dt><dd>${text[k]}</dd></div>`).join(''); if ($('force-facts').innerHTML !== html) $('force-facts').innerHTML = html;
+function facts() {
+  const seen = force.drive?.seen; if (force.state !== 'on' || !topNm) return null; return Object.entries({ nm: topNm.toFixed(1) + ' N·m of ' + set.wheelNm, clip: Math.round(atTop * 100) + '%' + (atTop > .05 ? ' (lower Tire force, or raise the strongest force)' : ''), late: set.wheelSure ? Math.round((set.wheelLag ?? .05) * 1000) + ' ms' : 'not yet: drive a few meters', rate: Math.round(seenRate) + ' a second' + (seen?.local ? ', steadied by the helper’s own reading of the wheel' : '') + (seen?.took ? `, ${seen.took.toFixed(1)} ms each` : '') }).map(([k, v]) => [FACTS[k], v]);
 }
 let atTop = 0, seenRate = 0, drove = false;
 function tally(now, dt) { if (!drove) { drove = true; topNm = atTop = 0; } topNm = Math.max(topNm, Math.abs(feel.nm ?? 0)); const c = force.drive.seen?.clipped ?? feel.clipped; atTop += (c - atTop) * Math.min(1, dt / 20); const n = force.drive.seen?.rate ?? 1 / Math.max(.001, dt); seenRate += (n - seenRate) * .02; }
-function showWheel(now) {
-  if (menu.tab !== 'controls' || menu.paper !== 'wheel') { stopAsking(); return; }
-  if (wheel.asking) { const { name } = wheel.asking, b = wheel.watch(input.all()); if (b) { $('wheel-note').textContent = 'Set.'; assign(name, b); } }
-  if (now - wheelAt < 40) return; wheelAt = now; showForce(); const id = wheel.list.map(p => p.id).join(); if (id !== wheelWas) { wheelWas = id; drawWheel(); $('wheel-name').textContent = wheel.main ? wheel.name + ' is connected.' : 'No wheel found yet. Plug it in, then turn it or press one of its buttons. If it still does not show up, set the steering below by hand.'; }
-  if (!$('wheel-live').firstChild) $('wheel-live').innerHTML = [['steer', 'Steering'], ['throttle', 'Gas'], ['brake', 'Brake'], ['foot', 'Clutch'], ['handbrake', 'Handbrake']].map(([k, t]) => `<div><span>${t}</span><i><b data-live="${k}"></b></i><em></em></div>`).join('');
-  for (const e of $('wheel-live').querySelectorAll('b')) { const k = e.dataset.live, v = wheel.main ? wheel.live[k] ?? 0 : 0; e.style.left = k === 'steer' ? 50 + Math.min(0, v) * 50 + '%' : 0; e.style.width = Math.abs(v) * (k === 'steer' ? 50 : 100) + '%'; e.parentNode.nextElementSibling.textContent = k === 'steer' ? Math.round(wheel.main ? wheel.angle : 0) + '°' : Math.round(v * 100) + '%'; }
-}
 // What belongs to the car stands in the Garage; cameras and the world have tabs of their own; the rest is in Settings.
 const CAR_FIELDS = [
   ['Handling'], ['realism', 'Realism', 0, 1, .05], ['grip', 'Grip', .6, 1.6, .05], ['drift', 'Drift help', 0, 1.3, .05], ['snap', 'Drift snap-back (0 is off)', 0, 1, .05], ['steering', 'Steering speed', .5, 2, .05], ['stiffness', 'Suspension stiffness', .6, 2, .05], ['power', 'Power', .5, 2, .05],
@@ -276,7 +261,7 @@ function drawSettings() {
   $('camera-set').innerHTML = slides(CAMERA) + '<button id="camera-defaults">Reset camera</button>';
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
   $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
-  $('wheel-set').innerHTML = pick('rimless', 'Hide the steering wheel and move the view in', yes) + pick('wheelFlip', 'Turn all forces the other way', yes) + pick('wheelLights', 'Shift lights on the wheel', yes) + pick('gateClutch', 'H-shifter needs the clutch', yes) + pick('wheelDonuts', 'Easy donuts (the game steers into them for you)', yes) + slides(WHEEL_FIELDS) + '<button id="wheel-defaults">Reset wheel sliders</button>'; if (wheel.span) $('s-wheelSpan').disabled = true;
+  page.settings(pick, set);
   $('tuning').innerHTML = '<h2>Equipment</h2>' + pick('manual', 'Gearbox', [['false', 'Automatic'], ['true', 'Manual']]) + pick('lights', 'Headlights', [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']]) + pick('wipers', 'Wipers', WIPERS) + pick('mirrors', 'Mirrors', [['on', 'Working'], ['off', 'Plain (faster)']]) + slides(CAR_FIELDS) + '<button id="stock">Reset car settings</button>'; lockSettings();
 }
 // In a friend's room these four belong to the host.
@@ -301,18 +286,18 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', 'wheelKnown', 'wheelDirect', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); $('defaults').focus(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', 'wheelKnown', 'wheelDirect', 'wheelBase', 'wheelSetup', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; save(); drawSettings(); drawCard(); $('stock').focus(); };
-$('wheel-set').onclick = e => { if (e.target.id !== 'wheel-defaults') return; for (const [k] of WHEEL_FIELDS.filter(f => f[1])) set[k] = DEFAULTS[k]; save(); lockWheel(); drawSettings(); $('wheel-defaults').focus(); };
+$('wheel-set').onclick = e => { if (e.target.id !== 'wheel-defaults') return; for (const [k] of WHEEL_FIELDS.filter(f => f[1])) set[k] = DEFAULTS[k]; set.wheelMost = page.limit; save(); lockWheel(); drawSettings(); $('wheel-defaults').focus(); };
 $('wheel-set').onchange = e => { if (e.target.id === 's-wheelLock') lockWheel(); };
 $('tuning').onchange = () => drawCard();
 // A name that has its own garage on this computer gets it back.
 $('player').addEventListener('change', () => { const found = changeOwner(set, set.name); if (found) { paints = colors(); setCar(car.spec.id); drawCard(); tip(`${set.name || 'Driver'}’s garage`); } save(); });
 $('quiet').onclick = () => { for (const k of SOUND_SET) set[k] = DEFAULTS[k]; music.setVolume(1); $('song-volume').value = 100; $('song-volume').nextElementSibling.value = '100%'; save(); drawSettings(); };
 
-let tipTimer, opened = true; const menu = new Menu(() => play(true)), show = new Showcase(canvas, input), facing = () => { const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); return Math.atan2(-f.x, -f.z); }; menu.centre = () => show.reset(facing()); menu.centre();
+let tipTimer, opened = true; const menu = new Menu(() => play(true)), show = new Showcase(canvas, input), facing = () => { const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); return Math.atan2(-f.x, -f.z); }; menu.centre = () => show.reset(facing()); menu.centre(); menu.busy = k => page.press(k);
 addEventListener('keydown', e => { if (playing || e.repeat || input.capture || e.ctrlKey || e.metaKey || e.target.matches?.('input:not([type=range],[type=checkbox]),select')) return; if (e.code === 'KeyH') menu.hide(!menu.clear); else if (e.code === 'KeyR') menu.centre(); });
 function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
 function play(on) {
@@ -437,8 +422,17 @@ function advance(now) {
   { const hold = weather.minutes; if (!rolling) weather.minutes = 0; weather.step(dt); weather.minutes = hold; } // the menu only hurries the weather along, so a choice made there shows at once; the clock waits
   world.slick = weather.slick; traffic.pace = weather.pace; return { dt, rolling, drive };
 }
+// What the menu itself needs for every picture: the page of the steering wheel, a controller that moves about in it, the line at the bottom and the clock.
+function desk(now, dt) {
+  page.tick(now); if (!input.capture) menu.pad(input.menuPad(), dt, opened); opened = false; if (wheel.main && !met) { met = true; if (menu.tab !== 'controls') menu.page('wheel'); } // someone with a wheel finds its page first
+  const hint = page.motion ? 'Esc or any wheel button  Stop' : page.shown ? wheel.main ? 'Any free wheel button  Go on     Esc  Drive' : 'Esc  Drive' : input.padName ? menu.clear ? 'Right stick  Turn     Left stick  Move     LB RB  Down, up     Triggers  Zoom     R3  Center     Y  Show menu' : 'LB RB  Change page     A  Select     B  Back     Right stick and triggers  Camera     Y  Hide menu' : menu.clear ? 'Drag  Turn     W A S D  Move     Q E  Down, up     Wheel  Zoom     R  Center     H  Show menu' : 'Esc  Drive     Drag and wheel  Camera     H  Hide menu'; if ($('pad').textContent !== hint) $('pad').textContent = hint;
+  const [h12, min, half] = timeParts(weather.hour), clock = `${party.active ? 'Room ' + party.code + '   ' : ''}${h12}:${String(min).padStart(2, '0')} ${half}`; if ($('now').textContent !== clock) { $('now').textContent = clock; $('with').textContent = party.active ? `In room ${party.code}` : 'Make a room or join one'; }
+}
+let met = false;
 function frame(now) {
   requestAnimationFrame(frame); const { dt, rolling, drive: state } = advance(now); if (rolling) press();
+  // The page of the steering wheel covers the car completely. Nothing is drawn behind it then, which leaves all the time to the forces.
+  if (!playing && !rolling && page.open()) { desk(now, dt); rig.fresh = post.fresh = true; return; }
   // Draw between physics steps so motion is smooth at any refresh rate. With a steering wheel the car may already be a little ahead of this picture: then it is drawn that much further back.
   const k = rolling ? (bank - (last - now) / 1000) / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
@@ -471,9 +465,7 @@ function frame(now) {
   } else { // the player's own camera behind the menu
     show.update(dt, camera, model.group.position, world, input.pad(), menu.clear, menu.tab === 'showroom' ? .75 : .4); inTube(camera.position, model.group.position, world); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
     rig.fresh = true; if (party.active && now - hudAt > 400) { hudAt = now; party.draw(); }
-    showWheel(now); if (!input.capture) menu.pad(input.menuPad(), dt, opened); opened = false;
-    const hint = input.padName ? menu.clear ? 'Right stick  Turn     Left stick  Move     LB RB  Down, up     Triggers  Zoom     R3  Center     Y  Show menu' : 'LB RB  Change page     A  Select     B  Back     Right stick and triggers  Camera     Y  Hide menu' : menu.clear ? 'Drag  Turn     W A S D  Move     Q E  Down, up     Wheel  Zoom     R  Center     H  Show menu' : 'Esc  Drive     Drag and wheel  Camera     H  Hide menu'; if ($('pad').textContent !== hint) $('pad').textContent = hint;
-    const [h12, min, half] = timeParts(weather.hour), clock = `${party.active ? 'Room ' + party.code + '   ' : ''}${h12}:${String(min).padStart(2, '0')} ${half}`; if ($('now').textContent !== clock) { $('now').textContent = clock; $('with').textContent = party.active ? `In room ${party.code}` : 'Make a room or join one'; }
+    desk(now, dt);
   }
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
