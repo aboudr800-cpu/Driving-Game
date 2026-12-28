@@ -191,7 +191,7 @@ export class Highway {
         vec3 tile = vec3(.78, .79, .75) * (.93 + .07 * fract(sin(dot(floor(g + .5), vec2(12.9, 78.2))) * 437.5)) * (1. - gap * .5) * mix(.55, 1., smoothstep(0., 1.4, h)); // grime near the road
         float low = step(h, 3.05) ; vec3 c = mix(raw, tile, low); c = mix(c, vec3(.75, .5, .03), step(abs(h - 3.12), .07)); c = mix(c, vec3(.05), step(h, .28) * .8);
         float ring = abs(fract(z / 12.) - .5) * 12.; c *= 1. - .5 * smoothstep(.06, .0, 6. - ring) * (1. - low); diffuseColor.rgb *= c;`],
-      ['f', 'aomap_fragment', `@\n{ float e = lamplight(vec3(x, h, z), vec3(vFace.xy, 0.)); reflectedLight.directDiffuse *= 0.; reflectedLight.directSpecular *= .3; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vFace.z) * (e * 8. + .09) + gDay * vFace.w); reflectedLight.indirectSpecular = lampColor(vFace.z) * e * .1 * low; }`],
+      ['f', 'aomap_fragment', `@\n{ float e = lamplight(vec3(x, h, z), vec3(vFace.xy, 0.)); reflectedLight.directDiffuse = gUnder; reflectedLight.directSpecular *= .3; reflectedLight.indirectDiffuse = diffuseColor.rgb * (lampColor(vFace.z) * (e * 8. + .09) + gDay * vFace.w); reflectedLight.indirectSpecular = lampColor(vFace.z) * e * .1 * low; }`],
     ], { concreteT: u(pic('concrete')) });
     this.lining.shadowSide = T.DoubleSide;
 

@@ -71,10 +71,10 @@ export class Lights {
 }
 
 // The light on everything around: the red and the blue half of each bar are two short tubes of light for the shader that also does the neon of the gas stations. They colour road, cars, rails and
-// tunnel walls up to some 50 m away, and show as reflections in paint, glass and wet asphalt. Called once the station had its turn; what it left free is used here.
-export function shine(list, eye, dark, most, station) {
+// tunnel walls (there the most, as nothing gets away: `inside`) up to some 50 m away, and show as reflections in paint, glass and wet asphalt. Called once the station had its turn; what it left free is used here.
+export function shine(list, eye, dark, most, station, inside = 0, boost = 2) {
   let n = station ? G.gNeonN.value : 0; const full = G.gNeonA.value.length, near = dark > .04 ? list.map(l => [l, l.model.group.position.distanceToSquared(eye)]).filter(a => a[1] < 11000 && a[0].model.group.visible).sort((a, b) => a[1] - b[1]).slice(0, most) : []; if (!n) G.gNeonAt.value.copy(eye);
   for (const [l] of near) for (const k of [0, 1]) { const a = l.wash[k]; if (a < .02 || n >= full) continue; const m = l.model.group.matrixWorld, c = k ? BLUE : RED, e = k ? 1 : -1, y = l.at.y + .3; // a little above the bar, or the car's own roof would be all there is to see
-    _p.set(e * .08, y, l.at.z).applyMatrix4(m); _n.set(e * .56, y, l.at.z).applyMatrix4(m); G.gNeonA.value[n].set(_p.x, _p.y, _p.z, a * 5.5 * dark); G.gNeonB.value[n].set(_n.x, _n.y, _n.z, a * 5 * dark); G.gNeonC.value[n].set(c[0], c[1], c[2], 0); n++; }
+    _p.set(e * .08, y, l.at.z).applyMatrix4(m); _n.set(e * .56, y, l.at.z).applyMatrix4(m); G.gNeonA.value[n].set(_p.x, _p.y, _p.z, a * 5.5 * dark * (1 + inside * boost)); G.gNeonB.value[n].set(_n.x, _n.y, _n.z, a * 5 * dark * (1 + inside * boost * .4)); G.gNeonC.value[n].set(c[0], c[1], c[2], 0); n++; }
   G.gNeonN.value = n;
 }

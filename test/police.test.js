@@ -4,6 +4,7 @@ import test from 'node:test';
 import { CARS, DEFAULT_MODS, fit, STOCK } from '../src/cars.js';
 import { dispatch } from '../src/police/chase.js';
 import { Driver } from '../src/police/driver.js';
+import { pattern } from '../src/police/lightbar.js';
 import { LEVELS } from '../src/police/levels.js';
 import { Roads, Route } from '../src/police/roads.js';
 import { clearLine } from '../src/police/sight.js';
@@ -52,4 +53,7 @@ test('the police car is as good as the level says, and never better than the pla
 });
 test('two driven cars push each other apart and nothing is gained by it', () => {
   const a = start('highway', 900, 30), b = start('highway', 900, 24), f = b.fwd; a.step(NONE); b.step(NONE); a.pos.copy(b.pos).addScaledVector(f, -4.7); const M = a.spec.mass, before = a.vel.clone().add(b.vel), energy = a.vel.lengthSq() + b.vel.lengthSq(), hit = touch(a, b); assert.ok(hit > 3); assert.ok(a.vel.clone().add(b.vel).distanceTo(before) < 1e-6 * M); assert.ok(a.vel.lengthSq() + b.vel.lengthSq() <= energy + .1); assert.ok(b.vel.length() > 25);
+});
+test('the light bar flashes on both sides in turn, never stays dark for long, and never leaves a side out', () => {
+  const o = {}, X = [-.9, -.5, -.1, .1, .5, .9]; let dark = 0, worst = 0; const sum = [0, 0]; for (let t = 0; t < 15; t += .01) { let any = 0; X.forEach((x, k) => { pattern(t, x, k, true, o); assert.ok(o.level >= 0 && o.level <= 1); any = Math.max(any, o.level); if (!o.white) sum[x < 0 ? 0 : 1] += o.level; }); dark = any < .1 ? dark + .01 : 0; worst = Math.max(worst, dark); } assert.ok(worst < .2, `dark for ${worst} s`); assert.ok(sum[0] / sum[1] > .85 && sum[0] / sum[1] < 1.18, sum.join());
 });

@@ -69,8 +69,8 @@ export class Patrol {
     }
     if (sound.ctx) sound.friends(heard, right, dt, stage.covered, set.crewCars ?? 1); this.hud(dt); return out;
   }
-  // Their light on the world, once the camera is in place and the gas station has had its turn.
-  shine(camera) { const { stage, set, world } = this.game; shine([...this.looks.values()].map(f => f.model.lights), camera.position, Math.max(stage.dark, stage.covered), { low: 1, medium: 2 }[set.quality] ?? 4, world.name === 'canyon'); }
+  // Their light on the world, once the camera is in place and the gas station has had its turn. In a tunnel by day the eye is set for far more light than at night.
+  shine(camera) { const { stage, set, world } = this.game; shine([...this.looks.values()].map(f => f.model.lights), camera.position, Math.max(stage.dark, stage.covered), { low: 1, medium: 2 }[set.quality] ?? 4, world.name === 'canyon', stage.covered, 2 + 9 * (1 - stage.dark)); }
   hide() { shine([], this.game.car.pos, 0, 0, this.game.world.name === 'canyon'); if (this.arrest) this.free(); this.dark = 0; this.fade.style.opacity = 0; this.el.hidden = true; this.said = ''; for (const [, f] of this.looks) { f.model.group.visible = false; this.pool.push(f.model); } this.looks.clear(); for (const [, s] of this.sirens) s.stop(); this.sirens.clear(); if (this.chase.state !== 'off') { this.chase.clear(); this.run = null; this.game.sound.friends?.([], { x: 1, z: 0 }, 0, 0, 1); } }
   marks() { const t = Math.floor(performance.now() / 250) % 2; return this.chase.units.filter(u => u.siren && (u.near < 700 || u.sees)).map(u => ({ x: u.car.pos.x, z: u.car.pos.z, yaw: Math.atan2(-u.car.fwd.x, -u.car.fwd.z), name: '', color: t ? '#ff3b30' : '#3b7bff' })); }
 }
