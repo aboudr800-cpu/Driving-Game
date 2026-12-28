@@ -114,8 +114,8 @@ namespace Ride
 		{
 			std::string Name; Ink Colour = White; int Fin = C.Looks[size_t(C.Car)].Of[1]; bool bBuilt = false;
 			if (Row == 0) { const Named P = PaintOf(C, C.Car, Nr); Name = P.Name; Colour = Hex(P.Color); if (Name == "Factory") Name += " " + std::to_string(Nr + 1); } else if (Row == 1) { Name = Finishes[Nr].Name; Fin = Nr; Colour = Worn(C, C.Car).Paint; } else if (Row == 4) { Name = Tints[Nr].Name; bBuilt = !Nr; Fin = 0; Colour = Toward(Hex(0xb9c9d2), Hex(0x06070a), std::max(0., TintOf[Nr])); } else { const Named& P = Row == 2 ? Rims[Nr] : Calipers[Nr]; Name = P.Name; Colour = Hex(P.Color); bBuilt = !Nr; Fin = Row == 2 ? 1 : 0; }
-			const double D = 9.6 * U * (1 + .10 * On); const Spot2 M{X + W / 2, Foot - 9.4 * U}; S.Band(M, 0, 360, D * .40, D * .74, Dark.Faded(.42), nullptr); // a soft place for it to lie in
-			{ const Ink None = Dark.Faded(0); S.Band(M, 0, 360, D * .74, D * .98, Dark.Faded(.42), &None); }
+			const double D = 9.6 * U * (1 + .10 * On); const Spot2 M{X + W / 2, Foot - 9.4 * U}; S.Band(M, 0, 360, D * .40, D * .56, Dark.Faded(.34), nullptr);
+			{ const Ink None = Dark.Faded(0); S.Band(M, 0, 360, D * .56, D * .80, Dark.Faded(.34), &None); } // a soft shadow round it
 			if (bBuilt) { S.Band(M, 0, 360, D * .46, D * .49, White.Faded(.45)); S.Text(Face::Strong, M.X, M.Y + 1 * U, 2.7 * U, "OEM", White.Faded(.8), .5); } else { const double R = D * .52; S.Picture(PictureOf("Orb_" + std::to_string(Fin)), M.X - R, M.Y - R, R * 2, R * 2, Colour); S.Picture(PictureOf("Shine_" + std::to_string(Fin)), M.X - R, M.Y - R, R * 2, R * 2, White); }
 			if (On > .02) S.Band(M, 90 - 180 * On, 90 + 180 * On, D * .60, D * .60 + .26 * U, White);
 			S.Text(Face::Plain, M.X, Foot - .9 * U, 1.95 * U, Name, Say, .5); return;
@@ -126,7 +126,7 @@ namespace Ride
 		}
 		else
 		{
-			const CarCard& Car = CarCards()[size_t(Nr)]; const auto [Maker, Model] = Split(Car.Name); const Ink T0 = Toward(Ink{.115, .125, .145, .80}, Ink{.20, .215, .245, .92}, On), T1 = Toward(Ink{.045, .05, .06, .90}, Ink{.06, .067, .08, .96}, On); S.Shade(X, Y, W, H, T0, T0, T1, T1);
+			const CarCard& Car = CarCards()[size_t(Nr)]; const auto [Maker, Model] = Split(Car.Name); const Ink T0 = Toward(Ink{.115, .125, .145, .90}, Ink{.20, .215, .245, .92}, On), T1 = Toward(Ink{.045, .05, .06, .96}, Ink{.06, .067, .08, .96}, On); S.Shade(X, Y, W, H, T0, T0, T1, T1);
 			const double Pw = W * Mix(1.20, 1.34, On), Ph = Pw * 414 / 900, Px = X + W * .5 - Pw * .475, Py = Y + H * .735 - Ph * .845; S.Picture(PictureOf("Card_" + Car.Id), Px, Py, Pw, Ph, Ink{Dim, Dim, Dim, 1}); const Ink None = T1.Faded(0); S.Shade(X, Y + H * .62, W, H * .16, None, None, T1, T1); S.Box(X, Y + H * .78, W, H * .22, T1);
 			Caps(S, X + 1.6 * U, Foot - 4.1 * U + .5 * U * On, 1.35 * U, Maker, White.Faded(Mix(.5, .7, On))); const double Room = W - 12.5 * U, Size = std::min(2.75 * U, 2.75 * U * Room / Sheet::Width(Face::Strong, 2.75 * U, Model)); S.Text(Face::Strong, X + 1.6 * U, Foot - 1.35 * U + .5 * U * On, Size, Model, Say); Badge(S, Car, X + W - 1.4 * U, Foot - 3.6 * U + .5 * U * On, 2.3 * U, 1);
 		}
@@ -158,7 +158,7 @@ namespace Ride
 	{
 		Shown = Clamp(Shown + (bOpen ? 1 : -1) * Dt / .28, 0, 1); Targets.clear(); if (Shown <= 0) { Was = -1; return; }
 		const double U = S.High / 100, Side = 6 * U, In = Ease(Shown); const int Now = At * 16 + (At == Settings ? 0 : Row), N = Count(C), Pick = Chosen(C); if (Now != Was) { Since = Was < 0 ? -.05 : 0; Eased = Pick; Was = Now; if (At != Cars) Bars = {}; } Since += Dt; Eased += (Pick - Eased) * (1 - std::exp(-Dt * 12)); Tab += (At - Tab) * (1 - std::exp(-Dt * 14));
-		S.Fade = In; const Ink None = Dark.Faded(0), Top = Dark.Faded(.72), Low = Dark.Faded(.90); S.Shade(0, 0, S.Wide, 20 * U, Top, Top, None, None); if (At != Settings) S.Shade(0, 56 * U, S.Wide, 44 * U, None, None, Low, Low); if (At == Settings) Options(S, C); // the picture darkens softly where words lie on it
+		S.Fade = In; const Ink None = Dark.Faded(0), Top = Dark.Faded(.72), Low = Dark.Faded(.90); S.Shade(0, 0, S.Wide, 20 * U, Top, Top, None, None); if (At != Settings) { const Ink Half = Dark.Faded(.55); S.Shade(0, 56 * U, S.Wide, 18 * U, None, None, Half, Half); S.Shade(0, 74 * U, S.Wide, 26 * U, Half, Half, Low, Low); } if (At == Settings) Options(S, C); // the picture darkens softly where words lie on it
 		if (At == Cars) Facts(S, C, Dt);
 
 		// The pages, along the top: words alone, and a line that slides to the one that is open.
@@ -180,7 +180,7 @@ namespace Ride
 
 		// The rows, and the cards of the one that is chosen.
 		const Spot2 Z = CardSize(); const double Foot = S.High - 8.6 * U, Names = Foot - (Z.Y + (At == Garage ? 1.2 : 4.4)) * U; X = Side;
-		if (Rows() > 1) for (int R = 0; R < Rows(); R++) { const char* Nm = At == Garage ? GarageRows[R] : DriveRows[R]; const double W = S.Text(Face::Strong, X, Names, 3.2 * U, Nm, White.Faded(R == Row ? 1 : .5)); if (R == Row) S.Box(X, Names + 1.05 * U, W * Ease(Since / .3), .3 * U, Orange); Targets.push_back({X - U, Names - 3 * U, X + W + U, Names + 1.8 * U, At, R, -1}); X += W + 4 * U; }
+		if (Rows() > 1) for (int R = 0; R < Rows(); R++) { const char* Nm = At == Garage ? GarageRows[R] : DriveRows[R]; const double W = S.Text(Face::Strong, X, Names, 3.2 * U, Nm, White.Faded(R == Row ? 1 : .62)); if (R == Row) S.Box(X, Names + 1.05 * U, W * Ease(Since / .3), .3 * U, Orange); Targets.push_back({X - U, Names - 3 * U, X + W + U, Names + 1.8 * U, At, R, -1}); X += W + 4 * U; }
 		if (At == Drive) { const double W = 27 * U, H = 7.4 * U, Bx = S.Wide - Side - W, By = Names - 5.4 * U; const Ink A = Toward(Orange, White, .10), B = Toward(Orange, Ink{.80, .16, .06, 1}, .55); S.Shade(Bx, By, W, H, A, Orange, Orange, B); S.Text(Face::Strong, Bx + 2.6 * U, By + 5.15 * U, 4.4 * U, "Drive", White); for (int E = 0; E < 2; E++) { const double Ax = Bx + W - (4.8 - E * 1.7) * U, My = By + H / 2; S.Line({{Ax, My - 1.35 * U}, {Ax + 1.35 * U, My}, {Ax, My + 1.35 * U}}, .42 * U, White.Faded(E ? 1 : .55)); } Targets.push_back({Bx, By, Bx + W, By + H, At, Row, -2}); }
 		const double W = Z.X * U, Gap = (At == Garage ? .7 : 1.4) * U, All = N * (W + Gap) - Gap, Room = S.Wide - Side * 2, Push = Clamp((Eased + .5) * (W + Gap) - Room / 2, 0, std::max(0.0, All - Room)); // the chosen one stays near the middle
 		for (int Pass : {0, 1}) for (int I = 0; I < N; I++) // the chosen one last, over the others
