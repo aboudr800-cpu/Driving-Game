@@ -3,31 +3,44 @@ one along the lake and a dead end up to the lookout. Writes ways.npz, ways.json 
 2 m apart, with its height and whether a bridge carries it. python forest_roads.py OUT"""
 import sys, json, numpy as np
 from scipy import ndimage as nd
+from scipy.linalg import solveh_banded
+from scipy.spatial import cKDTree
 from canyon_roads import OUT, H, M, C, N, SIZE, low, shore, near, px, route
 
-def climb(raw, held, limit, gap):
-    """The road's height: as near the land as a road can stay that never climbs faster than `limit`. Bridges take whatever height joins their ends."""
-    a, b = np.where(held, raw, -1e9), np.where(held, raw, 1e9)
-    for i in range(1, len(a)): a[i] = max(a[i], a[i - 1] - limit * gap[i - 1]); b[i] = min(b[i], b[i - 1] + limit * gap[i - 1])
-    for i in range(len(a) - 2, -1, -1): a[i] = max(a[i], a[i + 1] - limit * gap[i]); b[i] = min(b[i], b[i + 1] + limit * gap[i])
-    return (a + b) / 2
+def climb(t, loop, weight, pins, limit, stiff=450., gap=2.):
+    """The road's height: near the land, never steeper than `limit` (one number, or one for each point), without sudden crests, and exactly `pins` where it meets another road. Least squares, as in canyon_export.py."""
+    n = len(t); pad = 400; idx = np.arange(-pad, n + pad) % n if loop else np.arange(n); g = np.where(np.isnan(pins), t, pins)[idx]; w = np.where(np.isnan(pins), weight, 1e4)[idx]; m = len(g); limit = np.broadcast_to(limit, n)[idx][:-1]; hold = np.zeros(m - 1); want = np.zeros(m - 1)
+    for turn in range(80):
+        D = np.zeros((3, m)); D[2] = w; D[2, :-2] += stiff; D[2, 1:-1] += 4 * stiff; D[2, 2:] += stiff; D[1, 1:-1] -= 2 * stiff; D[1, 2:] -= 2 * stiff; D[0, 2:] += stiff
+        D[2, :-1] += hold; D[2, 1:] += hold; D[1, 1:] -= hold; b = w * g; b[:-1] -= hold * want; b[1:] += hold * want; y = solveh_banded(D, b); s = np.diff(y); over = np.abs(s) > limit * gap * 1.01
+        if not over.any(): break
+        want = np.where(over, np.sign(s) * limit * gap * .98, want); hold = np.where(over, np.minimum(np.maximum(hold * 3, .5), 3e4), hold)
+    return y[pad:pad + n] if loop else y
 
 
-def draw(w, main=None, loop=False, limit=.11):
+def draw(w, main=None, loop=False, limit=.11, others=()):
     """From the engineer's squares to a true line: x, z, height, bridge. A side road (`main` given) meets the main one at both ends."""
-    p = w[:, :2] * C + 10 - SIZE / 2; s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = np.arange(0, s[-1], 2.); q = np.stack([np.interp(t, s, p[:, i]) for i in (0, 1)], 1); over = w[np.clip(np.searchsorted(s, t), 0, len(w) - 1), 2] > 0; three = lambda v: np.concatenate([v, v, v]); n = len(q)
+    p = w[:, :2] * C + 10 - SIZE / 2; s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = np.arange(0, s[-1], 2.); q = np.stack([np.interp(t, s, p[:, i]) for i in (0, 1)], 1); over = w[np.clip(np.searchsorted(s, t), 0, len(w) - 1), 2] > 0; n = len(q)
     if loop: q = nd.gaussian_filter1d(q, 11, axis=0, mode='wrap')
     else: k = 45; q = nd.gaussian_filter1d(np.concatenate([2 * q[:1] - q[k:0:-1], q, 2 * q[-1:] - q[-2:-k - 2:-1]]), 11, axis=0)[k:-k]
-    ends = []
     for end in (0, -1) if main is not None else ():
         i = np.argmin(np.hypot(*(main[:, :2] - q[end]).T))
-        if np.hypot(*(main[i, :2] - q[end])) < 60: away = t if end == 0 else t[-1] - t; q = q + (main[i, :2] - q[end]) * np.clip(1 - away / 90, 0, 1)[:, None] ** 2; ends.append((end, main[i, 2]))
-    land = nd.map_coordinates(low, [(q[:, 1] + SIZE / 2 - 10) / C, (q[:, 0] + SIZE / 2 - 10) / C], order=1, mode='nearest'); land = np.maximum(land, 1.8); held = ~over
-    for end, h in ends: land[end] = h; held[end] = True; near_ = slice(1, 60) if end == 0 else slice(-60, -1); held[near_] = False
-    gap = np.hypot(*np.diff(np.r_[q, q[:1]], axis=0).T); z = climb(three(land), three(held), limit, three(gap))[n:2 * n] if loop else climb(land, held, limit, gap); z = nd.gaussian_filter1d(z, 9, mode='wrap' if loop else 'nearest')
-    for end, h in ends:  # as long as the two run side by side the main road decides the height, and from there on no faster than `limit`
-        o = slice(None) if end == 0 else slice(None, None, -1); far = np.hypot(*(main[None, :, :2] - q[o][:90, None]).transpose(2, 0, 1)); by = far.argmin(1); apart = far.min(1) > 13; m = int(np.argmax(apart)) if apart.any() else 90; v = z[o].copy(); v[:m] = main[by[:m], 2]; away = 2. * np.arange(len(v) - m); v[m:] = np.clip(v[m:], v[m - 1] - limit * away, v[m - 1] + limit * away); z = v[o]
+        if np.hypot(*(main[i, :2] - q[end])) < 60: away = t if end == 0 else t[-1] - t; q = q + (main[i, :2] - q[end]) * np.clip(1 - away / 90, 0, 1)[:, None] ** 2
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(np.r_[q, q[:1]] if loop else q, axis=0).T))]; m = int(round(s[-1] / 2)); t = np.linspace(0, s[-1], m + 1)[:-1] if loop else np.linspace(0, s[-1], m + 1); wrap = np.r_[q, q[:1]] if loop else q; over = over[np.minimum(np.searchsorted(s, t), n - 1)]; q = np.stack([np.interp(t, s, wrap[:, i]) for i in (0, 1)], 1); n = len(q)  # smoothing drew some points together: even again, 2 m apart
+    land = np.maximum(nd.map_coordinates(low, [(q[:, 1] + SIZE / 2 - 10) / C, (q[:, 0] + SIZE / 2 - 10) / C], order=1, mode='nearest'), 1.8); pins = np.full(n, np.nan)
+    if main is not None:  # wherever it touches a road that was there before it, at its ends or on the way across, that road decides the height
+        far, i = cKDTree(main[:, :2]).query(q); near_ = far < 4.5; pins[near_] = main[i[near_], 2]; over = over & ~nd.binary_dilation(near_, iterations=12)
+    weight = np.where(over, 1e-5, .02)
+    if len(others): touch = cKDTree(others).query(q)[0] < 14; pad = np.tile(touch, 3) if loop else touch; away = nd.distance_transform_edt(~pad)[n:2 * n] if loop else nd.distance_transform_edt(~pad); limit = np.where(touch.any(), .03 + (limit - .03) * np.clip((away * 2 - 8) / 45, 0, 1), limit)  # roads level out where they meet
+    if main is not None: soft = (far >= 4.5) & (far < 26); land = np.where(soft, main[i, 2], land); weight = np.where(soft, 60 * np.exp(-(far - 4.5) / 3.2) + .02, weight)  # it eases in and out of the junction alongside that road
+    z = climb(land, loop, weight, pins, limit)
+    free = np.clip(nd.distance_transform_edt(np.isnan(pins)) / 4, 0, 1) if (~np.isnan(pins)).any() else np.ones(n)  # and short bumps go, as in canyon.js
+    for _ in range(70): a, b = (np.roll(z, 1), np.roll(z, -1)) if loop else (np.r_[z[:1], z[:-1]], np.r_[z[1:], z[-1:]]); z = z + free * ((a + b) / 2 - z) * .5
     return np.column_stack([q, z, over])
+
+
+def even_(w):
+    p = w[:, :2] * C + 10 - SIZE / 2; s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = np.arange(0, s[-1], 4.); return np.stack([np.interp(t, s, p[:, i]) for i in (0, 1)], 1)
 
 
 def pic(w): return np.array(w)[:, :2] * 1100 / M
@@ -47,8 +60,9 @@ if __name__ == '__main__':
     top = over[np.argmax(low[over[:, 1], over[:, 0]])]; Y, X = np.mgrid[:M, :M]; reach = np.hypot(X - top[0], Y - top[1]); peak = np.where((reach > 25) & (reach < 75) & (near(loop, 260, 1.) == 0), low, -1e9); y, x = np.unravel_index(peak.argmax(), peak.shape)
     add('Lookout Road', pick(688, 387), (int(x), int(y)), grade=.09, steep=600., sides=.25, bend=.6, bridge=4.); add('Cedar Hollow', pick(815, 735), px(800, 600), pick(870, 455))
     np.savez(OUT + '/ways.npz', loop=loop, **{f'road{i}': w for i, (_, w) in enumerate(roads)})
-    lines = {'Timber Loop': draw(loop, loop=True)}
-    for name, w in roads: lines[name] = draw(w, np.concatenate(list(lines.values())))
+    squares = {n: even_(w) for n, w in [('Timber Loop', np.concatenate([loop, loop[:1]]))] + roads}; rest = lambda name: np.concatenate([v for n, v in squares.items() if n != name])
+    lines = {'Timber Loop': draw(loop, loop=True, others=rest('Timber Loop'))}
+    for name, w in roads: lines[name] = draw(w, np.concatenate(list(lines.values())), others=rest(name))
     np.savez(OUT + '/roads.npz', **lines)
     for name, l in lines.items(): d = np.gradient(l[:, :2], axis=0); e = np.gradient(d, axis=0); k = np.abs(d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]) / np.maximum(np.hypot(*d.T), .1) ** 3; g = np.abs(np.gradient(l[:, 2]) / np.maximum(np.hypot(*d.T), .5))[9:-9] * 100; dig = np.abs(l[:, 2] - nd.map_coordinates(low, [(l[:, 1] + SIZE / 2 - 10) / C, (l[:, 0] + SIZE / 2 - 10) / C], order=1, mode='nearest'))[l[:, 3] == 0]; print(f'{name}: tightest bend {1 / np.percentile(k[9:-9], 99.8):.0f} m, steepest {np.percentile(g, 99.5):.0f}%, digs over 12 m on {100 * (dig > 12).mean():.0f}%, bridges {int((np.diff(l[:, 3]) > 0).sum())}')
     ways = [('Timber Loop', np.concatenate([loop, loop[:1]]))] + roads; total = 0
