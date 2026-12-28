@@ -10,12 +10,13 @@ export const changes = [
     ['On your wheel too', 'All of the lights, the driver’s window, mute and the previous song can be put on a key or on a button of your steering wheel, and there is a button to look up at the lamps.'],
   ] },
   { id: '2026-12-28-garage', items: [
-    ['A Garage that shows you the car', 'The Garage now has seven sections. The camera goes to what you are changing, lamps light the car at any hour, and everything shows on it as you move the slider.'],
+    ['A Garage that shows you the car', 'The Garage now has eight sections. The camera goes to what you are changing, lamps light the car at any hour, and everything shows on it as you move the slider.'],
     ['45 rim designs', 'Forged, mesh, track, classic and more, in 24 finishes or any color, for the face, lip, barrel, bolts and brake calipers.'],
     ['Tires that change the drive', 'Street, semi-slick, slick, drift and drag, front and rear apart if you like. Pick the color of the letters on them too.'],
     ['Stance', 'Size, width, concave, spacing, camber, tire stretch and ride height, each as far as it really fits your car, and the reason when it does not. Or take a ready setup: Street, Track, Drift, Drag or Show stance.'],
     ['Interiors', '16 ready sets, or pick color and material part by part: leather, suede, cloth, carbon fiber, wood and more.'],
     ['Widebody kits', 'Apex for the M4, and two for the McLaren: Updraft, long and low without a bolt, and Afterburner, a race kit with a tall wing. All make room for much wider wheels. They are under Upgrades.'],
+    ['A sharper race driver', 'New race gloves with seams, ribs and printed grip, and colors for the helmet, visor, suit and gloves: eight ready looks or your own, under Garage, Driver. Friends see them too.'],
     ['See what it does', 'Launch, braking, cornering, steering and slide control are shown next to the stock car, and follow every change. Friends see your car the way you built it.'],
   ] },
   { id: '2026-12-28-setup', items: [

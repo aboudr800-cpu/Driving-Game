@@ -15,6 +15,7 @@ export function views(spec, wheels) {
     three: out('Corner', left - .88, .13, [0, H * .44, mid], span(left - .88)), side: out('Side', left, .05, [0, H * .46, mid], [L * .54, H * .64]), front: out('Front', Math.PI, .08, [0, H * .42, mid - L / 2 + .3], [W * .66, H * .62]), tail: out('Rear', left + .92, .16, [0, H * .47, mid + L * .1], span(left + .92).map(v => v * 1.08)), // nearer to the tail and with room for a tall wing
    
     fwheel: out('Front wheel', left - .46, .075, [-x[0], r[0] * 1.04, zf], [.52, .47]), rwheel: out('Rear wheel', left + .42, .085, [-x[2], r[2] * 1.04, zr], [.54, .48]), high: out('Above', left - .7, .62, [0, H * .6, mid], span(left - .7)),
+    driver: out('Driver', left - .62, .09, [e[0], e[1] - .17, e[2] - .02], [.42, .38]),
     seats: spec.id === 'nascar' ? cabin('Seat', [e[0] + .3, e[1] + .14, e[2] - .62], [e[0], e[1] - .36, e[2] + .2], 70) : cabin('Seats', [-e[0] * .95, e[1] + .06, e[2] - .55], [e[0] * .95, e[1] - .45, e[2] + .35], 78), // the race car has one seat, behind a cage
     dash: cabin('Dash', [e[0] * .55, e[1] + .03, e[2] - .02], [e[0] * .45, e[1] - .36, e[2] - 1], 68), floor: cabin('Floor', [-e[0] * .7, e[1] + .02, e[2] - .42], [e[0] * .75, e[1] - .95, e[2] - .32]), roof: cabin('Roof', [d * .02, e[1] - .22, e[2] - .4], [0, e[1] + .02, e[2] + .6]),
   };

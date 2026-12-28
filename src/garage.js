@@ -1,6 +1,7 @@
 // Each player's own garage: the parts, the look, the outfit and the tuning of every car, kept apart for every name used on this computer.
 import { CARS, cleanLook, withDefaults } from './cars.js';
 import { cleanOutfit } from './outfit.js';
+import { cleanCrew } from './driverLook.js';
 import { DEFAULT_TUNE } from './vehicle.js';
 
 export const TUNING = Object.keys(DEFAULT_TUNE);
@@ -8,7 +9,7 @@ const slot = name => '@' + (String(name ?? '').trim().toLowerCase() || 'driver')
 
 // Fills in what is missing from saved settings. Settings from before cars had their own tuning hold one for all of them, so every car starts with that.
 export function settle(set) {
-  const saved = set.tunes ?? {}; set.mods = withDefaults(set.mods); set.owner ??= set.name ?? '';
+  const saved = set.tunes ?? {}; set.mods = withDefaults(set.mods); set.owner ??= set.name ?? ''; set.crew = cleanCrew(set.crew);
   set.looks = Object.fromEntries(CARS.map(c => { const l = cleanLook(set.looks?.[c.id], c.id); if (l.paint === null && !c.livery) l.paint = dice(c); return [c.id, l]; })); // a first colour is drawn at random, and then stays
   set.tunes = Object.fromEntries(CARS.map(c => [c.id, Object.fromEntries(TUNING.map(k => [k, [saved[c.id]?.[k], set[k], DEFAULT_TUNE[k]].find(Number.isFinite)]))]));
   set.outfits = Object.fromEntries(CARS.map(({ id }) => [id, cleanOutfit(id, set.outfits?.[id], set.mods[id], { asked: true })])); // rims, stance, cabin and kit; settings from before there were any get none

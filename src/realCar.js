@@ -57,6 +57,11 @@ function twill() {
   threads = new T.DataTexture(px, N, N); threads.wrapS = threads.wrapT = T.RepeatWrapping; threads.minFilter = T.LinearMipmapLinearFilter; threads.magFilter = T.LinearFilter; threads.generateMipmaps = true; threads.anisotropy = 16; threads.needsUpdate = true; return threads;
 }
 // The suit's sheet holds 3 x 2 pictures of different sizes; the numbers are how often the weave fits across each.
+// Puts colours in the place of light and dark on suit, gloves and helmet, and keeps folds, seams and shading. The gloves are the lower left of the suit's six pictures.
+const toned = (s, tones, cloth) => {
+  Object.assign(s.uniforms, Object.fromEntries((cloth ? ['suit', 'trim', 'gloves', 'mark'] : ['helmet', 'shell']).map(k => ['w_' + k, tones[k]]))); const pair = (dark, light, base, white) => `{ vec4 lo = ${dark}, hi = ${light}; vec3 a = lo.a > .5 ? lo.rgb * clamp(sqrt(l / ${base}), .55, 1.5) : diffuseColor.rgb, b = hi.a > .5 ? hi.rgb * min(l / ${white}, 1.2) : diffuseColor.rgb; diffuseColor.rgb = mix(a, b, smoothstep(.035, .15, l)); }`;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 ${cloth ? 'w_suit, w_trim, w_gloves, w_mark' : 'w_helmet, w_shell'};`).replace('#include <color_fragment>', cloth ? `{ float l = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)); if (vMapUv.x < .33333 && vMapUv.y > .5) ${pair('w_gloves', 'w_mark', '.0145', '.46')} else ${pair('w_suit', 'w_trim', '.0055', '.6')} }\n#include <color_fragment>` : `#include <color_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)); ${pair('w_shell', 'w_helmet', '.004', '.62')} }`);
+};
 const weave = s => {
   s.uniforms.twill = { value: twill() };
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -288,8 +293,8 @@ export class RealCar {
     }
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
-    this.spec = spec; this.paddles = new Paddles(this, spec.id); if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
-    this.setLook(spec.look ?? LOOK); rankAll(root, CAR);
+    this.spec = spec; this.crew = spec.crew ?? null; this.tones = Object.fromEntries(['suit', 'trim', 'gloves', 'mark', 'helmet', 'shell'].map(k => [k, { value: new T.Vector4() }])); this.paddles = new Paddles(this, spec.id); if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
+    this.setLook(spec.look ?? LOOK); this.setCrew(this.crew); rankAll(root, CAR);
   }
   // One plain shape throws the shadow of a whole group of parts: a car has a hundred of them, with half a million triangles.
   shade(name) {
@@ -300,8 +305,13 @@ export class RealCar {
   suit(kind) {
     const pic = models.driver.textures, cloth = kind === 'cloth' || kind === 'collar'; this.wear ??= {}; const key = cloth ? 'cloth' : kind; if (this.wear[key]) return this.wear[key];
     const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ color: 0xdadada, map: pic[0], normalMap: pic[1], vertexColors: true, roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
-    if (kind === 'steel') return m;
-    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (cloth) weave(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => (cloth ? 'suit' : 'driver') + 'led'; m.userData.moves = true; return m;
+    if (kind === 'steel') return m; if (kind === 'visor') { this.setCrew(this.crew); return m; }
+    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (cloth) weave(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); if (cloth || kind === 'helmet') toned(s, this.tones, cloth); }; m.customProgramCacheKey = () => (cloth ? 'suit' : kind === 'helmet' ? 'helmet' : 'driver') + 'led'; m.userData.moves = true; return m;
+  }
+  // The driver's own colours (driverLook.js); without them black and white, as the pictures have it.
+  setCrew(v) {
+    this.crew = v; const c = new T.Color(); for (const k in this.tones) { const on = Number.isInteger(v?.[k]); c.set(on ? v[k] : 0); this.tones[k].value.set(c.r, c.g, c.b, on ? 1 : 0); }
+    const m = this.wear?.visor; if (m) { const on = Number.isInteger(v?.visor); m.color.set(on ? v.visor : 0x020203); m.metalness = on ? .75 : 0; m.roughness = on ? .08 : .04; } // a coloured one is a mirror
   }
   // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
   lamps(name, m, spec) {

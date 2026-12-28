@@ -1,0 +1,6 @@
+// The driver's colours: always whole, whatever comes in, and the same on a friend's screen.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { cleanCrew, CREW, LOOKS, openCrew, packCrew, plainCrew, wornLook } from '../src/driverLook.js';
+test('any input gives a whole set of colors', () => { for (const v of [undefined, null, 7, 'x', [], { suit: 'red', trim: -1, helmet: 1.5, gloves: 0x1000000, more: 1 }]) { const c = cleanCrew(v); assert.deepEqual(Object.keys(c), CREW.map(p => p[0])); assert.ok(plainCrew(c)); assert.equal(wornLook(c).id, 'mono'); } });
+test('every ready look is whole, has its own name and reaches friends unchanged', () => { assert.equal(new Set(LOOKS.map(l => l.name)).size, LOOKS.length); for (const l of LOOKS) { const c = cleanCrew(l); assert.equal(wornLook(c).id, l.id); assert.deepEqual(openCrew(JSON.parse(JSON.stringify(packCrew(c) ?? null))), c); } assert.equal(packCrew(cleanCrew(null)), undefined); });
+test('hostile messages do no harm', () => { for (const v of [{}, 'x', [1, 2], Array(99).fill(9e9), [null, 'a', {}, [], NaN, -4, 3]]) assert.ok(Object.values(openCrew(v)).every(x => x === null || Number.isInteger(x) && x >= 0 && x <= 0xffffff)); });

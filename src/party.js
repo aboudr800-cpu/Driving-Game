@@ -4,6 +4,7 @@ import { CARS, cleanLook, DEFAULT_MODS, enginesOf, fit, MODS } from './cars.js';
 import { CarModel } from './carModel.js';
 import { Room } from './net.js';
 import { prepare, voiceOf } from './audio.js';
+import { openCrew, packCrew } from './driverLook.js';
 import { collide, Remote } from './players.js';
 import { openLamps } from './cabinState.js';
 import { calm } from './cabinMotion.js';
@@ -24,7 +25,7 @@ export class Party {
   constructor(game) { Object.assign(this, { game, room: null, crew: new Map(), jump: 0, guest: false, found: false, sent: 0, sentRoad: 0, sentWorld: 0, mail: [] }); this.voice = new Voice(game.sound); this.last = new T.Vector3(); this.menu(); }
   get active() { return !!this.room; }
   get others() { return this._others ??= []; }
-  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: set.mods[s.id], look: s.look, empty: set.driver === 'off', outfit: packOutfit(s.outfit), mark: this.game.updates?.own, lamps: this.game.lamps?.() ?? 0 }; } // `mods` are the parts as they were bought, so that a game that knows nothing of kits shows the car with those
+  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: set.mods[s.id], look: s.look, empty: set.driver === 'off', crew: packCrew(set.crew), outfit: packOutfit(s.outfit), mark: this.game.updates?.own, lamps: this.game.lamps?.() ?? 0 }; } // `mods` are the parts as they were bought, so that a game that knows nothing of kits shows the car with those
 
   join(code, make) {
     this.leave(); const { set, save, sound, car } = this.game; Object.assign(this, { code, made: make, guest: false, found: false, since: performance.now(), note: '' }); this.last.copy(car.pos); save(); sound.start(car.spec, set.volume); this.game.together(true);
@@ -38,7 +39,7 @@ export class Party {
   // Who is here.
   friend(id, m, first) {
     if (typeof m.mark === 'string' && m.mark !== this.game.updates?.own) this.game.updates?.hint();
-    const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look, base.id), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
+    const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look, base.id), crew: openCrew(m.crew), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
     let f = this.crew.get(id); if (!f) { f = { id, car: new Remote(id), last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: 4.6, acc: 0 } }; this.crew.set(id, f); this.voice.add(id); } const name = cleanName(m.name) || 'Driver';
     f.want = spec; f.empty = !!m.empty; f.lamps = openLamps(m.lamps); if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
     this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; } this.draw();
@@ -69,10 +70,10 @@ export class Party {
   close(f) { const at = f.model?.group.position ?? f.car.pos, d = at.distanceTo(this.eye ?? this.game.car.pos), on = f.model?.outfit?.near ?? false; return d < (on ? 18 : 15); } // from here on a wheel is some fifty dots high, and the light version of rims and kit does as well
   // Other rims, stance or cabin on the car they are in. Its engine goes on running, as sound.js knows it by its data; so that keeps being the same object.
   wear(f) {
-    const { want } = f, now = f.car.spec, { model } = f; if (sameOutfit(now.outfit, want.outfit)) return; const { paint, look } = now; for (const k in now) if (!(k in want)) delete now[k]; Object.assign(now, want, { paint, look }); f.car.setSpec(now); model.stand?.(now); if (!model.shell) return;
+    const { want } = f, now = f.car.spec, { model } = f; if (sameOutfit(now.outfit, want.outfit)) return; const { paint, look, crew } = now; for (const k in now) if (!(k in want)) delete now[k]; Object.assign(now, want, { paint, look, crew }); f.car.setSpec(now); model.stand?.(now); if (!model.shell) return;
     this.inTurn(async () => { if (f.model !== model || f.want !== want) return; await wearOutfit(model, want.outfit, this.game.gl); model.outfit?.detail(this.close(f)); });
   }
-  paint(f) { this.wear(f); const { paint, look } = f.want, now = JSON.stringify(look); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); f.model.outfit?.look(); } f.model.shine?.(f.lamps ?? {}); }
+  paint(f) { this.wear(f); const { paint, look } = f.want, now = JSON.stringify([look, f.want.crew]); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); f.car.spec.crew = f.want.crew; f.model.setCrew?.(f.want.crew); f.model.outfit?.look(); } f.model.shine?.(f.lamps ?? {}); }
   strip(f) { if (!f.model) return; this.game.scene.remove(f.model.group); f.model.dispose(); f.model = null; }
 
   // The host's computer runs the traffic, the weather and the clock.

@@ -79,3 +79,5 @@
   #strip { margin-left: 0; } #strip #card { display: grid; grid-template: auto / auto minmax(0, 1fr); gap: 12px; padding: 5px 12px 8px; } #strip :is(h2, dl, small) { display: none; } #strip #figures { grid-area: 1 / 1; margin: 0; } #strip .class { flex-direction: column; font: 700 15px/18px Barlow, sans-serif; text-align: center; } #strip .in-bay { grid-area: 1 / 2; gap: 8px; } .fig span { font-size: 12.500px; } .fig b { font-size: 14px; } .fig em { display: none; } .fig i { height: 4px; margin-top: 2px; } .fig u { height: 10px; top: -3px; }
 }
 @media (prefers-reduced-motion: reduce) { #workshop * { transition: none; } }
+/* The driver's ready looks: helmet, suit, trim and gloves side by side. */
+.sw i.kit4 { background: linear-gradient(90deg, var(--a) 0 34%, var(--b) 34% 62%, var(--c) 62% 80%, var(--d) 80%); }

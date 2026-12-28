@@ -9,3 +9,4 @@ These scripts turn the driver model (credited in CREDITS.md) into `src/models/dr
 5. `recolor.py` paints the suit black and white.
 6. `export.py <driver.bin>` and `seats.py <seats.json>` write what the game loads. `seats.py` is run again when a car is added.
 7. `paddle.py <paddles.json>` finds the shift paddles (`src/paddles.json`); run it before `seats.py`. Then `legs.py` and `addlegs.py <seats.json>` lift the knees clear of the seats and mirror the right hand's fingers to the left. `reach.py <seats.json>` works out only the paddle fingers again (then `addlegs.py`).
+8. `gloves.py <driver.bin>` runs last, on the finished file: it draws the gloves on the shape of the hand, and evens the shoulders, the lettering and the back of the helmet. The colors a player can pick are in `src/driverLook.js`.

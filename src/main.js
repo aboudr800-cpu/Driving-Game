@@ -70,7 +70,7 @@ const save = () => { try { localStorage.setItem(STORE, JSON.stringify(set)); } c
 const colors = () => Object.fromEntries(CARS.map(c => [c.id, set.looks[c.id].paint ?? c.paints[0]])); let paints = colors();
 // What it wears besides (rims, stance, cabin, kit: see outfit.js) goes into its handling too. With nothing of that chosen these are the very numbers it always had.
 const clad = id => cleanOutfit(id, set.outfits[id], set.mods[id]);
-function fitted(id, tried) { const base = CARS.find(c => c.id === id) ?? CARS[0], outfit = tried ? cleanOutfit(base.id, tried, set.mods[base.id]) : clad(base.id), mods = partsOf(set.mods[base.id], outfit, base.id); return { ...fit(base, mods, outfit.rims), paint: paints[base.id], look: set.looks[base.id], outfit, stands: standsOf(base.id, outfit, mods) }; }
+function fitted(id, tried) { const base = CARS.find(c => c.id === id) ?? CARS[0], outfit = tried ? cleanOutfit(base.id, tried, set.mods[base.id]) : clad(base.id), mods = partsOf(set.mods[base.id], outfit, base.id); return { ...fit(base, mods, outfit.rims), paint: paints[base.id], look: set.looks[base.id], crew: set.crew, outfit, stands: standsOf(base.id, outfit, mods) }; }
 
 const canvas = $('view');
 const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -187,6 +187,7 @@ function drawCard() {
 let figured = 0; function drawFigures(tried, exact = !tried) { const now = performance.now(); if (!exact && now - figured < 80) return; figured = now; $('card').ariaLive = tried ? 'off' : 'polite'; $('card').innerHTML = card(tried ? fitted(car.spec.id, tried) : car.spec, set, !exact); }
 
 // Menu.
+function dressCrew() { car.spec.crew = set.crew; model.setCrew?.(set.crew); party.changed(); }
 function dress() { car.spec.look = set.looks[car.spec.id]; model.setLook?.(car.spec.look); model.outfit?.look(); party.changed(); }
 function paintCar(hex) { paints[car.spec.id] = car.spec.paint = hex; model.setPaint(hex); party.changed(); }
 $('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id).then(done => { if (done && (document.activeElement === document.body || $('cars').contains(document.activeElement))) $('cars').querySelector(`[data-id="${b.dataset.id}"]`).focus(); }); };
@@ -337,7 +338,7 @@ $('quiet').onclick = () => { for (const k of SOUND_SET) set[k] = DEFAULTS[k]; mu
 
 let tipTimer, opened = true, listed = true; const menu = new Menu(() => play(true)), show = new Showcase(canvas, input), facing = () => { const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); return Math.atan2(-f.x, -f.z); }; show.reset(facing()); menu.centre = () => { if (show.bay) garage.attend(); else show.reset(facing()); };
 // The Garage's own page (garagePage.js), which has the camera to itself while it is open. `sunny`: the side of the car that the sun, or by night the moon, does not leave in the dark.
-const garage = new GaragePage({ set, save, menu, playing: () => playing, view: show, spec: () => car.spec, wheels: () => model?.wheels, change, figures: drawFigures, rebuild: () => setCar(car.spec.id), paint: paintCar, dress, sunny: () => new T.Vector3(1, 0, 0).applyQuaternion(car.quat).dot(_f.copy(stage.sun.position).normalize()) > .12 ? -1 : 1,
+const garage = new GaragePage({ set, save, menu, playing: () => playing, view: show, spec: () => car.spec, wheels: () => model?.wheels, change, crew: dressCrew, window: on => pane.set(on ? 1 : 0), figures: drawFigures, rebuild: () => setCar(car.spec.id), paint: paintCar, dress, sunny: () => new T.Vector3(1, 0, 0).applyQuaternion(car.quat).dot(_f.copy(stage.sun.position).normalize()) > .12 ? -1 : 1,
   tune: { get: () => Object.fromEntries(CAR_SET.map(k => [k, set[k]])), plain: () => CAR_SET.every(k => set[k] === DEFAULTS[k]), put(v = DEFAULTS) { for (const k of CAR_SET) set[k] = v[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = set.mirrors !== 'off'; party.changed(); save(); drawSettings(); drawCard(); } }, voice: () => { prepare(voiceOf(car.spec)).then(() => { sound.setCar(car.spec); party.changed(); }); } });
 function enter() { const on = !playing && menu.tab === 'workshop', was = show.bay; if (on === was) return; show.enter(on, facing()); if (on) garage.enter(); else garage.leave(); } // into the Garage, and out of it by whatever door
 menu.onshow = tab => { enter(); if (tab === 'showroom' && !listed) drawCard(); }; menu.onpart = sub => garage.turn(sub); menu.up = () => garage.up(); menu.busy = k => page.press(k);
