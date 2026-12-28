@@ -1,0 +1,14 @@
+// What a car wears in the pictures besides the kit: wheels of the rim lab, and a plate without a maker's or a player's name on it. Used by the lab page and by game.mjs.
+import * as T from 'three';
+import * as rims from '/tools/rims/preview-kit.js';
+
+// Wheels of the rim lab, set out so that the tyre wall stands just inside the new lip. edge: how far out that lip is, front and rear.
+export async function wheels(car, { F = 'cat/apex-forkF', R = 'cat/apex-forkR', look = { face: 'gunmetal', barrel: 'gunmetal', caliper: 0xb3141b }, edge = [1.066, 1.076], tuck = [.008, .009], camber = 1.6, steer = 0 } = {}) {
+  const pf = await rims.rimParts(F), pr = await rims.rimParts(R), m = rims.mats(look); car.wheels.forEach((g, i) => { g.children.forEach(x => x.visible = false); const p = i < 2 ? pf : pr, S = g.userData.radius / .345, w = rims.build(p, m), side = p.side.attributes.position; let out = 0; for (let k = 0; k < side.count; k++) out = Math.max(out, side.getZ(k)); w.scale.setScalar(S); if (i % 2) w.rotation.y += Math.PI; w.position.x = (i % 2 ? 1 : -1) * (edge[i >> 1] - tuck[i >> 1] - out * S - g.userData.x); w.rotation.z += (i % 2 ? 1 : -1) * camber * Math.PI / 180; g.add(w); if (i < 2) g.rotation.y = steer; }); car.group.updateMatrixWorld(true); await new Promise(r => setTimeout(r, 1500)); return car; }
+
+// The car's cut-out and screen materials are drawn a little nearer than they are; edge on, that shows bits of the cabin and the engine through the panels as specks. Not here.
+export const quiet = car => { car.group.traverse(o => { if (o.isMesh && o.material.polygonOffset) { o.material.polygonOffsetFactor = 0; o.material.polygonOffsetUnits = Math.max(-2, o.material.polygonOffsetUnits); } }); return car; };
+
+// A plate of our own in place of the one that came with the model.
+export function plate(car) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1024; c.height = 512; x.fillStyle = '#e9eaec'; x.fillRect(0, 0, 1024, 512); x.fillStyle = '#17181b'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'italic 800 210px "DejaVu Sans", Arial, sans-serif'; x.fillText('APEX', 512, 262); x.fillRect(96, 420, 832, 10); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+  car.group.traverse(o => { if (!o.isMesh || o.userData.mat !== 'ManufacturerPlateA_Material1') return; const g = o.geometry = o.geometry.clone(), p = g.attributes.position; g.computeBoundingBox(); const b = g.boundingBox, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - b.min.x) / (b.max.x - b.min.x); uv[i * 2 + 1] = (p.getY(i) - b.min.y) / (b.max.y - b.min.y); } g.setAttribute('uv', new T.BufferAttribute(uv, 2)); const m = o.material = o.material.clone(); m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'plate'; m.map = map; m.normalMap = null; m.metalness = 0; m.roughness = .4; m.color.set(0xffffff); }); }
