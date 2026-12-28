@@ -3,11 +3,12 @@
 // These are the standard cars; MODS below change them.
 // curve: [rpm, fraction of peak torque]
 // eye: 25 cm above and 42 cm behind the middle of the steering wheel in every car, so the same field of view looks the same in each.
+// `swing` is how slowly the car turns about itself (1 when all its weight sits over the axles), and `loadSense` how much grip a tyre loses for every doubling of its load.
 // `nose` is how far the lowest part of the front hangs above the road.
 export const CARS = [
   {
     id: 'm4', name: '2026 BMW M4 Competition', note: 'Twin-turbo six, rear-wheel drive',
-    mass: 1730, nose: .11, wheelbase: 2.857, track: 1.61, frontWeight: 0.52, cgHeight: 0.5,
+    mass: 1730, swing: 1.05, nose: .11, wheelbase: 2.857, track: 1.61, frontWeight: 0.52, cgHeight: 0.5,
     length: 4.8, width: 1.89, height: 1.39, wheelRadius: 0.345,
     torque: 650, curve: [[800, .45], [2200, .88], [2750, 1], [5500, 1], [6250, .88], [7300, .7]],
     idle: 905, redline: 7200, gears: [5, 3.2, 2.143, 1.72, 1.313, 1, .823, .64], reverse: 3.5, final: 3.154,
@@ -33,7 +34,7 @@ export const CARS = [
   },
   {
     id: 'trackhawk', name: '2018 Jeep Trackhawk', note: 'Supercharged V8, all-wheel drive',
-    mass: 2430, nose: .125, wheelbase: 2.915, track: 1.63, frontWeight: 0.55, cgHeight: 0.66,
+    mass: 2430, swing: 1.05, loadSense: .12, nose: .125, wheelbase: 2.915, track: 1.63, frontWeight: 0.55, cgHeight: 0.66,
     length: 4.81, width: 1.95, height: 1.73, wheelRadius: 0.385,
     torque: 875, curve: [[700, .55], [2000, .85], [3500, .96], [4800, 1], [6000, .959], [6300, .85]],
     idle: 700, redline: 6200, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], reverse: 3.3, final: 3.7,
@@ -69,7 +70,7 @@ export const CARS = [
   },
   {
     id: 'nismo', name: '1997 Nissan Nismo 400R', note: 'Twin-turbo straight six, all-wheel drive, right-hand drive',
-    mass: 1550, nose: .106, wheelbase: 2.72, track: 1.5, frontWeight: 0.55, cgHeight: 0.46,
+    mass: 1550, swing: 1.05, nose: .106, wheelbase: 2.72, track: 1.5, frontWeight: 0.55, cgHeight: 0.46,
     length: 4.69, width: 1.84, height: 1.33, wheelRadius: 0.304,
     torque: 480, curve: [[1000, .4], [2000, .56], [3000, .8], [4000, .98], [4400, 1], [6000, .97], [6800, .87], [7600, .76], [8300, .62]],
     idle: 1500, redline: 8200, gears: [3.214, 1.925, 1.302, 1, .752], reverse: 3.369, final: 4.111,

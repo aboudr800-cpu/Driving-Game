@@ -1,6 +1,8 @@
 // For a Ride wheel helper (Windows). A web page can only reach wheels that follow the open USB standard. This little program passes the game's forces to the
 // wheel through its own Windows driver (DirectInput), the way other PC games do, so any wheel that works in those works here.
 // It listens on this computer only, talks only to the game's own page, and lets go of the wheel when the game stops talking for a fifth of a second.
+// A page that says 'hello 2' is also told where the rim stands, the moment it moves ('a' and a number from -32767 to 32767), and now and then how long the wheel's driver takes for one force ('t', in
+// thousandths of a millisecond). The page steadies the rim with that, far sooner than a browser could notice the wheel move.
 // Build: npm run helper
 #define DIRECTINPUT_VERSION 0x0800
 #define INITGUID
@@ -18,6 +20,8 @@ using std::string;
 
 static const int PORT = 47615;
 static HWND window; static IDirectInput8W *input; static IDirectInputDevice8W *wheel; static IDirectInputEffect *effect; static string wheelName, trouble;
+static HANDLE moved; static DWORD axis; static bool restart, polled; static double took, longest; static int forces;
+static double clockMs() { static LARGE_INTEGER f; LARGE_INTEGER n; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&n); return n.QuadPart * 1000.0 / f.QuadPart; }
 
 static string utf8(const wchar_t *w) { char b[600]; int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof b, 0, 0); return n > 0 ? string(b) : string(); }
 
@@ -33,15 +37,22 @@ static void letGo() {
   if (wheel) { wheel->Unacquire(); wheel->Release(); wheel = 0; } wheelName.clear();
 }
 static HRESULT setForce(LONG force) {
-  DICONSTANTFORCE c = { force }; DIEFFECT e = {}; e.dwSize = sizeof e; e.cbTypeSpecificParams = sizeof c; e.lpvTypeSpecificParams = &c; return effect->SetParameters(&e, DIEP_TYPESPECIFICPARAMS);
+  DICONSTANTFORCE c = { force }; DIEFFECT e = {}; e.dwSize = sizeof e; e.cbTypeSpecificParams = sizeof c; e.lpvTypeSpecificParams = &c;
+  // Only the force itself is new, so the effect should go on playing. A driver that cannot do that says so, and is then left to start it again its own way.
+  double from = clockMs(); HRESULT r = effect->SetParameters(&e, DIEP_TYPESPECIFICPARAMS | (restart ? 0 : DIEP_NORESTART)); if (FAILED(r) && !restart && (r == DIERR_EFFECTPLAYING || r == DIERR_INVALIDPARAM || r == DIERR_UNSUPPORTED)) { restart = true; r = effect->SetParameters(&e, DIEP_TYPESPECIFICPARAMS); }
+  double ms = clockMs() - from; took += (ms - took) * .02; if (ms > longest) longest = ms; forces++; return r;
 }
 static bool take(const Found &f) {
   if (FAILED(input->CreateDevice(f.id, &wheel, 0))) return false;
-  DWORD axis = DIJOFS_X; LONG along = 1; DICONSTANTFORCE c = { 0 }; HRESULT r;
+  axis = DIJOFS_X; restart = false; LONG along = 1; DICONSTANTFORCE c = { 0 }; HRESULT r;
   if (SUCCEEDED(r = wheel->SetDataFormat(&c_dfDIJoystick2)) && SUCCEEDED(r = wheel->SetCooperativeLevel(window, DISCL_EXCLUSIVE | DISCL_BACKGROUND))) {
     DIPROPDWORD p = { { sizeof(DIPROPDWORD), sizeof(DIPROPHEADER), 0, DIPH_DEVICE }, DIPROPAUTOCENTER_OFF }; wheel->SetProperty(DIPROP_AUTOCENTER, &p.diph);
-    wheel->EnumObjects(onAxis, &axis, DIDFT_AXIS);
+    wheel->EnumObjects(onAxis, &axis, DIDFT_AXIS); p.dwData = DI_FFNOMINALMAX; wheel->SetProperty(DIPROP_FFGAIN, &p.diph); // another game may have left it turned down
+    DIPROPRANGE span = { { sizeof(DIPROPRANGE), sizeof(DIPROPHEADER), axis, DIPH_BYOFFSET }, -32767, 32767 }; wheel->SetProperty(DIPROP_RANGE, &span.diph);
+    DIPROPDWORD all = { { sizeof(DIPROPDWORD), sizeof(DIPROPHEADER), axis, DIPH_BYOFFSET }, 0 }; wheel->SetProperty(DIPROP_DEADZONE, &all.diph); all.dwData = 10000; wheel->SetProperty(DIPROP_SATURATION, &all.diph);
+    HRESULT told = wheel->SetEventNotification(moved); polled = FAILED(told) || told == DI_POLLEDDEVICE;
     if (SUCCEEDED(r = wheel->Acquire())) {
+      wheel->SendForceFeedbackCommand(DISFFC_RESET); wheel->SendForceFeedbackCommand(DISFFC_SETACTUATORSON); // nothing left over from the last program
       DIEFFECT e = {}; e.dwSize = sizeof e; e.dwFlags = DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS; e.dwDuration = INFINITE; e.dwGain = DI_FFNOMINALMAX; e.dwTriggerButton = DIEB_NOTRIGGER;
       e.cAxes = 1; e.rgdwAxes = &axis; e.rglDirection = &along; e.cbTypeSpecificParams = sizeof c; e.lpvTypeSpecificParams = &c;
       if (SUCCEEDED(r = wheel->CreateEffect(GUID_ConstantForce, &e, &effect, 0)) && SUCCEEDED(r = effect->Start(1, 0))) { wheelName = f.name; return true; }
@@ -59,6 +70,8 @@ static bool push(LONG force) {
   if (r == DIERR_INPUTLOST || r == DIERR_NOTACQUIRED || r == DIERR_NOTEXCLUSIVEACQUIRED || r == DIERR_NOTDOWNLOADED) { if (SUCCEEDED(wheel->Acquire()) && SUCCEEDED(setForce(force)) && SUCCEEDED(effect->Start(1, 0))) return true; }
   return false;
 }
+// Where the rim stands. False if it cannot be read just now.
+static bool stands(LONG &at) { if (!wheel) return false; wheel->Poll(); DIJOYSTATE2 j; if (FAILED(wheel->GetDeviceState(sizeof j, &j)) || axis > sizeof j - sizeof(LONG)) return false; at = *(LONG *)((BYTE *)&j + axis); return true; }
 
 // The page speaks WebSocket.
 static string header(const string &ask, const char *name) {
@@ -83,29 +96,37 @@ static bool greet(SOCKET s) {
 }
 static void serve(SOCKET s) {
   if (!greet(s)) return; bool ok = find(); printf(ok ? "Connected to the game. Wheel: %s\n" : "The game is here, but: %s\n", ok ? wheelName.c_str() : trouble.c_str()); fflush(stdout); say(s, ok ? "wheel " + wheelName : "none " + trouble); if (!ok) return;
-  string got; char b[4096]; ULONGLONG heard = GetTickCount64(); bool pushing = false;
-  for (;;) {
-    pump(); int w = wait(s, 20); if (w < 0) break; ULONGLONG now = GetTickCount64();
-    if (!w) { if (pushing && now - heard > 200) { push(0); pushing = false; } continue; }
-    int n = recv(s, b, sizeof b, 0); if (n <= 0) break; got.append(b, n); heard = now; bool have = false, bye = false; LONG force = 0;
-    while (got.size() >= 6) { // the newest force is the only one that counts
-      unsigned char a = got[0], c = got[1]; size_t len = c & 127; if (!(c & 128) || len > 125) { bye = true; break; } if (got.size() < 6 + len) break;
-      string text; for (size_t i = 0; i < len; i++) text += (char)(got[6 + i] ^ got[2 + (i & 3)]); got.erase(0, 6 + len); int kind = a & 15; if (kind == 8) { bye = true; break; }
-      if (kind == 1 && text.size() > 2 && text[0] == 'f' && text[1] == ' ') { force = strtol(text.c_str() + 2, 0, 10); if (force > 10000) force = 10000; if (force < -10000) force = -10000; have = true; }
+  // It sleeps until the page has something to say or the rim moves, whichever comes first.
+  string got; char b[4096]; double heard = clockMs(), said = 0, lost = 0; bool pushing = false, tell = false; LONG was = 99999; WSAEVENT talk = WSACreateEvent(); WSAEventSelect(s, talk, FD_READ | FD_CLOSE); HANDLE both[2] = { talk, moved }; took = longest = 0; forces = 0;
+  for (bool open = true; open;) {
+    DWORD w = MsgWaitForMultipleObjects(tell ? 2 : 1, both, FALSE, lost ? 50 : tell && polled ? 2 : 20, QS_ALLINPUT); pump(); double now = clockMs(); if (w == WAIT_FAILED) break;
+    if (pushing && now - heard > 200) { push(0); pushing = false; }
+    if (tell) {
+      LONG at; if (stands(at) && at != was) { was = at; if (!say(s, "a " + std::to_string(at))) break; }
+      if (forces && now - said > 2000) { said = now; if (!say(s, "t " + std::to_string((int)(took * 1000)))) break; }
     }
-    if (bye) break; if (have) { pushing = force != 0; if (!push(force)) { say(s, "none The wheel stopped answering."); break; } }
+    WSANETWORKEVENTS e; WSAEnumNetworkEvents(s, talk, &e); bool have = false; LONG force = 0;
+    for (;;) { int n = recv(s, b, sizeof b, 0); if (n > 0) { got.append(b, n); heard = now; if (n == (int)sizeof b) continue; } else if (!n || WSAGetLastError() != WSAEWOULDBLOCK) open = false; break; }
+    while (got.size() >= 6) { // the newest force is the only one that counts
+      unsigned char a = got[0], c = got[1]; size_t len = c & 127; if (!(c & 128) || len > 125) { open = false; break; } if (got.size() < 6 + len) break;
+      string text; for (size_t i = 0; i < len; i++) text += (char)(got[6 + i] ^ got[2 + (i & 3)]); got.erase(0, 6 + len); int kind = a & 15; if (kind == 8) { open = false; break; } if (kind != 1) continue;
+      if (text == "hello 2") { tell = true; was = 99999; } else if (text.size() > 2 && text[0] == 'f' && text[1] == ' ') { force = strtol(text.c_str() + 2, 0, 10); if (force > 10000) force = 10000; if (force < -10000) force = -10000; have = true; }
+    }
+    // Another program may take the wheel for a moment, or its driver may stumble: that is tried again for a while before the page is told.
+    if (open && have) { pushing = force != 0; if (push(force)) { if (lost) printf("The wheel is back.\n"); lost = 0; } else if (!lost) { lost = now; printf("The wheel stopped answering. Trying again.\n"); fflush(stdout); } else if (now - lost > 2000) { say(s, "none The wheel stopped answering."); break; } }
   }
+  WSAEventSelect(s, 0, 0); WSACloseEvent(talk); u_long wait_ = 0; ioctlsocket(s, FIONBIO, &wait_); if (forces > 100) printf("%d forces sent. Your wheel's driver took %.2f ms for each, %.1f ms at most.\n", forces, took, longest);
   if (effect) push(0); letGo(); printf("The game let go of the wheel. Waiting.\n"); fflush(stdout);
 }
 
 static BOOL WINAPI closing(DWORD) { if (effect) { effect->Stop(); } return FALSE; }
 int main() {
-  SetConsoleOutputCP(CP_UTF8); SetConsoleTitleW(L"For a Ride wheel helper"); SetConsoleCtrlHandler(closing, TRUE); HINSTANCE me = GetModuleHandleW(0);
+  SetConsoleOutputCP(CP_UTF8); SetConsoleTitleW(L"For a Ride wheel helper"); SetConsoleCtrlHandler(closing, TRUE); moved = CreateEventW(0, FALSE, FALSE, 0); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); HINSTANCE me = GetModuleHandleW(0);
   WNDCLASSW k = {}; k.lpfnWndProc = DefWindowProcW; k.hInstance = me; k.lpszClassName = L"ForARideWheel"; RegisterClassW(&k); window = CreateWindowW(k.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 10, 10, 0, 0, me, 0);
   if (FAILED(DirectInput8Create(me, DIRECTINPUT_VERSION, IID_IDirectInput8W, (void **)&input, 0))) { printf("Windows game controllers are not available.\n"); getchar(); return 1; }
   WSADATA d; WSAStartup(MAKEWORD(2, 2), &d); SOCKET door = socket(AF_INET, SOCK_STREAM, 0); BOOL only = TRUE; setsockopt(door, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char *)&only, sizeof only);
   sockaddr_in at = {}; at.sin_family = AF_INET; at.sin_port = htons(PORT); at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   if (bind(door, (sockaddr *)&at, sizeof at) || listen(door, 4)) { printf("The wheel helper is already running in another window.\n"); getchar(); return 1; }
-  printf("For a Ride wheel helper\n\nKeep this window open while you play. In the game: Controls, Steering wheel, Connect through the helper.\nClose this window when you are done.\n\n"); fflush(stdout);
+  printf("For a Ride wheel helper 2\n\nKeep this window open while you play. In the game: Controls, Steering wheel, Connect through the helper.\nClose this window when you are done.\n\n"); fflush(stdout);
   for (;;) { pump(); if (wait(door, 50) <= 0) continue; SOCKET s = accept(door, 0, 0); if (s == INVALID_SOCKET) continue; BOOL fast = TRUE; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (char *)&fast, sizeof fast); serve(s); shutdown(s, SD_BOTH); closesocket(s); }
 }

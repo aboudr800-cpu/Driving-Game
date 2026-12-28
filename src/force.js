@@ -44,8 +44,9 @@ export function fields(report) {
   const out = []; let at = 0; for (const i of report.items) { const uses = i.isRange ? Array.from({ length: Math.min(256, i.usageMaximum - i.usageMinimum + 1) }, (_, k) => i.usageMinimum + k) : i.usages ?? [];
     for (let k = 0; k < i.reportCount; k++, at += i.reportSize) if (!i.isConstant) out.push({ at, size: i.reportSize, lo: i.logicalMinimum, hi: i.logicalMaximum, use: i.isArray ? null : uses[Math.min(k, uses.length - 1)], list: i.isArray ? uses : null }); } return { list: out, bytes: Math.ceil(at / 8), id: report.reportId };
 }
+const FOREVER = Symbol('without end'); // written as all ones, whatever the wheel says its longest time is; the longest time itself would end after half a minute
 export function pack({ list, bytes }, values) {
-  const d = new Uint8Array(bytes); for (const f of list) { let v = f.list ? f.list.findIndex(u => values[u] !== undefined) : values[f.use]; if (f.list) { if (v < 0) continue; v += f.lo; } if (v === undefined) continue; if (typeof v === 'function') v = v(f); v = Math.round(clamp(v, Math.min(f.lo, f.hi), Math.max(f.lo, f.hi)));
+  const d = new Uint8Array(bytes); for (const f of list) { let v = f.list ? f.list.findIndex(u => values[u] !== undefined) : values[f.use]; if (f.list) { if (v < 0) continue; v += f.lo; } if (v === undefined) continue; if (v === FOREVER) v = 2 ** f.size - 1; else v = Math.round(clamp(typeof v === 'function' ? v(f) : v, Math.min(f.lo, f.hi), Math.max(f.lo, f.hi)));
     for (let b = 0; b < f.size; b++) if (Math.floor(v / 2 ** b) & 1) d[f.at + b >> 3] |= 1 << (f.at + b & 7); } return d;
 }
 const P = n => 0x000f0000 | n;
@@ -60,7 +61,7 @@ class Standard { // the USB standard for force feedback
   async open() {
     const top = f => f.hi; if (this.control) { for (const n of [0x9a, 0x97]) await this.send(this.control, { [P(n)]: 1 }); } if (this.gain) await this.send(this.gain, { [P(0x7e)]: top }); this.block = 1;
     if (this.make) try { await this.dev.sendFeatureReport(this.make.id, pack(this.make, { [P(0x26)]: 1 })); if (this.loaded) { const d = await this.dev.receiveFeatureReport(this.loaded.id), f = this.loaded.list.find(f => f.use === P(0x22)), off = d.byteLength > this.loaded.bytes ? 8 : 0; let n = 0; for (let b = 0; b < f.size; b++) { const at = f.at + b + off; n |= (d.getUint8(at >> 3) >> (at & 7) & 1) << b; } this.block = n || 1; } } catch { /* wheels that keep fixed places for effects */ }
-    const quarter = f => f.lo + (f.hi - f.lo) / 4; await this.send(this.effect, { [P(0x22)]: this.block, [P(0x26)]: 1, [P(0x50)]: top, [P(0x52)]: top, [P(0x53)]: top, [P(0x56)]: 1, 0x00010030: f => f.size > 1 ? quarter(f) : 1, 0x000a0001: quarter, 0x000a0002: 0 });
+    const quarter = f => f.lo + (f.hi - f.lo) / 4; await this.send(this.effect, { [P(0x22)]: this.block, [P(0x26)]: 1, [P(0x50)]: FOREVER, [P(0x52)]: top, [P(0x53)]: top, [P(0x56)]: 1, 0x00010030: f => f.size > 1 ? quarter(f) : 1, 0x000a0001: quarter, 0x000a0002: 0 });
     await this.push(0); await this.send(this.run, { [P(0x22)]: this.block, [P(0x79)]: 1, [P(0x7c)]: 1 });
   }
   push(f) { return this.send(this.constant, { [P(0x22)]: this.block, [P(0x70)]: q => -f * q.hi }); }
@@ -71,8 +72,17 @@ class Standard { // the USB standard for force feedback
 
 // The helper program on this computer, which passes the forces on through the wheel's own Windows driver. It lets go by itself if it hears nothing for a while.
 const HELPER = 'ws://127.0.0.1:47615';
+// Its line can run through a thread of its own (rimWorker.js), which then plays the forces evenly while the page draws. It looks like a WebSocket from here.
+class Thread {
+  constructor(make, url) { this.readyState = 0; this.plays = true; const w = this.worker = make(); w.onmessage = ({ data: d }) => { if (d.state) this.readyState = d.state; else if (d.text !== undefined) this.onmessage?.({ data: d.text }); else if (d.error) this.fail(this.onerror); else if (d.close) this.fail(this.onclose); else this.seen = d; }; w.onerror = () => this.fail(this.onerror); w.postMessage({ open: url }); }
+  fail(tell) { if (this.readyState === 3) return; this.readyState = 3; this.worker.terminate(); tell?.({}); }
+  send(text) { this.worker.postMessage({ send: text }); }
+  play(p) { this.worker.postMessage(p); }
+  close() { if (this.readyState === 3) return; this.readyState = 3; setTimeout(() => this.worker.terminate(), 80); } // a moment for the last word, which lets go of the wheel
+}
 class Helper {
-  constructor(line) { this.line = line; this.beat = 50; }
+  constructor(line) { this.line = line; this.beat = 50; if (line.plays) { this.play = p => { if (line.readyState !== 1) throw new Error('The helper was closed'); line.play(p); }; } }
+  get seen() { return this.line.seen; }
   push(f) { if (this.line.readyState !== 1) throw new Error('The helper was closed'); this.line.send('f ' + Math.round(clamp(-f) * 10000)); }
   range() { return null; }
   lights() {}
@@ -102,16 +112,25 @@ export class Force {
     try { if (!dev.opened) await dev.open(); await drive.open(); } catch (e) { this.state = 'failed'; this.why = e.message; try { await dev.close(); } catch { /* it was never open */ } return false; }
     this.dev = dev; this.drive = drive; this.state = 'on'; this.sent = null; this.bad = 0; navigator.hid.addEventListener('disconnect', this.gone ??= e => { if (e.device === this.dev) { this.drive = this.dev = null; this.state = 'none'; this.onChange?.(); } }); this.onChange?.(); return true;
   }
-  // Through the helper program instead of straight from the browser. Works with every wheel that works in other PC games.
-  async helper(Line = globalThis.WebSocket) {
-    await this.drop(); let line; const answer = await new Promise(done => { const late = setTimeout(() => done(null), 30000); const end = x => { clearTimeout(late); done(x); }; try { line = new Line(HELPER); } catch { end(null); return; } line.onmessage = e => end(String(e.data)); line.onerror = line.onclose = () => end(null); });
-    if (!answer?.startsWith('wheel ')) { this.state = answer ? 'refused' : 'nohelper'; this.why = answer?.replace(/^none /, ''); try { line?.close(); } catch { /* never open */ } return false; }
-    const drive = this.drive = new Helper(line); this.dev = { close: () => line.close() }; this.name = answer.slice(6); this.state = 'on'; this.sent = null; this.bad = 0;
-    const lost = why => { if (this.drive !== drive) return; this.drive = this.dev = null; this.state = why ? 'refused' : 'nohelper'; this.why = why; try { line.close(); } catch { /* closed */ } this.onChange?.(); }; line.onerror = null; line.onclose = () => lost(''); line.onmessage = e => lost(String(e.data).replace(/^none /, '')); this.onChange?.(); return true;
+  // Through the helper program instead of straight from the browser. Works with every wheel that works in other PC games. `patience` is how long to wait for an answer: the browser may be asking the player first.
+  async helper(Line, patience = 30000) {
+    if (this.calling) return false; this.calling = true; try { await this.drop(true); const { make } = this, ways = Line ? [Line] : [...(make ? [class { constructor(at) { return new Thread(make, at); } }] : []), globalThis.WebSocket]; let why = null; for (const L of ways) { why = await this.call(L, patience); if (why === true) return true; if (why) break; }
+      this.state = why ? 'refused' : 'nohelper'; this.why = why || ''; return false; } finally { this.calling = false; }
   }
-  async drop() { const { drive, dev } = this; this.drive = this.dev = null; this.state = 'none'; if (!drive) return; try { await drive.stop(); await dev.close(); } catch { /* unplugged */ } }
+  // True once connected, or what the helper had to say, or '' if nobody answered.
+  async call(Line, patience) {
+    let line; const answer = await new Promise(done => { const late = setTimeout(() => done(null), patience); const end = x => { clearTimeout(late); done(x); }; try { line = new Line(HELPER); } catch { end(null); return; } line.onmessage = e => end(String(e.data)); line.onerror = line.onclose = () => end(null); });
+    if (!answer?.startsWith('wheel ')) { try { line?.close(); } catch { /* never open */ } return answer?.replace(/^none /, '') ?? ''; }
+    const drive = this.drive = new Helper(line); this.dev = { close: () => line.close() }; this.name = answer.slice(6); this.state = 'on'; this.sent = null; this.bad = 0; if (line.plays) line.send('hello 2'); // a newer helper then tells where the rim stands
+    const lost = why => { if (this.drive !== drive) return; this.drive = this.dev = null; this.state = why ? 'refused' : 'nohelper'; this.why = why; try { line.close(); } catch { /* closed */ } this.onChange?.(); }; line.onerror = null; line.onclose = () => lost(''); line.onmessage = e => { const t = String(e.data); if (/^(none|wheel)/.test(t)) lost(t.replace(/^none /, '')); }; this.onChange?.(); return true;
+  }
+  async drop(quiet) { const { drive, dev } = this; this.drive = this.dev = null; if (!quiet) this.state = 'none'; if (!drive) return; try { await drive.stop(); await dev.close(); } catch { /* unplugged */ } }
   // One message at a time and at most 400 a second. If one is still on its way the newest force goes out right after it.
   push(f, now = performance.now()) { this.want = f * this.flip; if (this.drive && !this.busy && !this.testing) this.flow(now); }
+  // Where forces are played on a thread of their own, the page only hands over what the car did since the last time.
+  play(p) { if (!this.drive?.play || this.testing) return; try { this.drive.play({ ...p, way: this.flip }); this.sent = null; } catch { this.onLost?.(); } }
+  // Let go at once, whatever is still on its way.
+  letGo() { this.want = 0; if (!this.drive || this.testing) return; try { Promise.resolve(this.drive.push(0)).catch(() => {}); } catch { /* it is gone */ } this.sent = 0; }
   async flow(now) {
     if (now - this.at < 2.5 || this.want === this.sent && !(now - this.at > this.drive.beat)) return; this.busy = true; this.at = now; const f = this.sent = this.want, d = this.drive;
     try { await d.push(f); if (this.lit !== undefined && now - (this.litAt ?? 0) > 60) { this.litAt = now; await d.lights(this.lit); } this.bad = 0; } catch { if (++this.bad > 30 && this.drive === d) { await this.drop(); this.state = 'failed'; this.why = 'The wheel stopped answering.'; this.onChange?.(); } } this.busy = false;

@@ -1,19 +1,23 @@
 // A steering wheel, its pedals, and any separate pedals, shifters or handbrake. Each is a game device of its own to the browser; every control in the game
 // remembers which device, which axis or button, and where it rests and where it ends.
+import { Rim } from './rim.js';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 
 // The player's settings and their usual values.
 export const WHEEL_DEFAULTS = {
-  wheelLock: 900, wheelSpan: 900, wheelDead: 0, wheelCurve: 1, wheelHelp: 0, wheelCatch: .5,
-  wheelNm: 8, wheelMost: 15, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8, wheelEngine: 0, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelMin: .04, wheelSmooth: .15, wheelFlip: 'off',
+  wheelLock: 900, wheelSpan: 900, wheelDead: 0, wheelCurve: 1, wheelHelp: 0, wheelCatch: .5, wheelTc: 1, wheelAbs: 1, wheelDonuts: 'off',
+  wheelNm: 8, wheelMost: 15, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8, wheelEngine: 0, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelMin: .04, wheelSmooth: .1, wheelFlip: 'off',
   gasDead: .02, gasFull: 1, gasCurve: 1, brakeDead: .02, brakeFull: 1, brakeCurve: 1, clutchBite: .5, handDead: .05, gateClutch: 'off', wheelLights: 'on', wheelMap: null,
 };
 export const WHEEL_FIELDS = [
-  ['Steering'], ['wheelLock', 'Rotation used by the car, degrees', 180, 1080, 10], ['wheelSpan', 'Rotation set in the wheel’s own software, degrees', 180, 2520, 10], ['wheelDead', 'Dead zone in the middle', 0, .1, .005], ['wheelCurve', 'Softness near the middle (1 is true to life)', 1, 2.5, .05], ['wheelHelp', 'Less steering at speed', 0, 1, .05], ['wheelCatch', 'Help catching slides', 0, 1, .05],
-  ['Force feedback'], ['wheelNm', 'Strongest force you want to feel, N·m', 0, 15, .5], ['wheelMost', 'Strongest force your wheel base can make, N·m', 2, 15, .5], ['wheelAlign', 'Weight of the front tires', 0, 2, .05], ['wheelRoad', 'Bumps and road surface', 0, 2, .05], ['wheelSlip', 'Tires sliding', 0, 2, .05], ['wheelKick', 'Crashes and gear changes', 0, 2, .05], ['wheelEngine', 'Engine vibration', 0, 2, .05],
+  ['Steering'], ['wheelLock', 'Rotation used by the car, degrees', 180, 1080, 10], ['wheelSpan', 'Rotation set in the wheel’s own software, degrees', 180, 2520, 10], ['wheelDead', 'Dead zone in the middle', 0, .1, .005], ['wheelCurve', 'Softness near the middle (1 is true to life)', 1, 2.5, .05], ['wheelHelp', 'Less steering at speed', 0, 1, .05], ['wheelCatch', 'Help catching slides (0 is true to life)', 0, 1, .05], ['wheelTc', 'Traction control (0 is off)', 0, 1, .1], ['wheelAbs', 'Anti-lock brakes (0 is off)', 0, 1, .1],
+  ['Force feedback'], ['wheelNm', 'Strongest force you want to feel, N·m', 0, 25, .5], ['wheelMost', 'Strongest force your wheel base can make, N·m', 2, 25, .5], ['wheelAlign', 'Tire force (weight of the steering)', 0, 2, .05], ['wheelRoad', 'Bumps and road surface', 0, 2, .05], ['wheelSlip', 'Tires sliding and ABS', 0, 2, .05], ['wheelKick', 'Crashes and gear changes', 0, 2, .05], ['wheelEngine', 'Engine vibration', 0, 2, .05],
   ['wheelDamp', 'Damping (slows quick turns)', 0, 1, .05], ['wheelRub', 'Friction (steady drag)', 0, 1, .05], ['wheelSpring', 'Centering spring', 0, 1, .05], ['wheelMin', 'Smallest force (raise it if the middle feels dead)', 0, .3, .01], ['wheelSmooth', 'Smoothing', 0, .9, .05],
   ['Pedals and handbrake'], ['gasDead', 'Gas dead zone', 0, .3, .01], ['gasFull', 'Gas travel for full power', .3, 1, .01], ['gasCurve', 'Gas curve (above 1 is gentler)', .5, 3, .05], ['brakeDead', 'Brake dead zone', 0, .3, .01], ['brakeFull', 'Brake travel for full force', .2, 1, .01], ['brakeCurve', 'Brake curve (above 1 is gentler)', .5, 3, .05], ['clutchBite', 'Clutch bite point', .15, .85, .05], ['handDead', 'Handbrake dead zone', 0, .4, .01],
 ];
+// What suits a direct-drive base, whose motor turns the rim itself: it needs no push to get going and no smoothing to hide cogs.
+export const DIRECT = { wheelMin: 0, wheelSmooth: .05, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelEngine: 0, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8 };
+export const simagic = p => { const { vendor, product } = idOf(p?.id ?? ''); return vendor === '3670' || vendor === '0483' && product === '0522' || /simagic/i.test(p?.id ?? ''); };
 // What can be put on the wheel. [name, label, kind]
 export const CONTROLS = [
   ['steer', 'Steering', 'turn'], ['throttle', 'Gas', 'pedal'], ['brake', 'Brake', 'pedal'], ['clutch', 'Clutch', 'pedal'], ['handbrake', 'Handbrake', 'pedal'],
@@ -66,10 +70,12 @@ export class Wheel {
   }
   // The player holds the wheel a quarter turn to the right: that tells how far it turns in all. Null if it is not held there.
   quarter() { const x = this.read(this.map().steer); return x > .06 && x < 1.01 ? clamp(Math.round(180 / x / 10) * 10, 180, 2520) : null; }
+  // How far the front wheels are asked to turn, from the angle the rim stands at now.
+  steer() { const g = this.get, turn = this.angle / (g('wheelLock') / 2), m = Math.abs(turn), dead = g('wheelDead'); return m <= dead ? 0 : Math.sign(turn) * Math.min(1, (m - dead) / (1 - dead)) ** g('wheelCurve'); }
   // Everything the wheel asks for at this moment; `events` gets the buttons that were just pressed.
   update(dt, events, quiet) {
     const map = this.map(), g = this.get, o = this.live; if (!this.main) { this.gate = null; return null; }
-    this.sense(performance.now()); const turn = this.angle / (g('wheelLock') / 2), m = Math.abs(turn), dead = g('wheelDead'); this.past = Math.max(0, m - 1) * Math.sign(turn); o.steer = m <= dead ? 0 : Math.sign(turn) * Math.min(1, (m - dead) / (1 - dead)) ** g('wheelCurve');
+    this.sense(performance.now()); o.steer = this.steer();
     const pedal = (name, dead, full, curve) => clamp((clamp(this.read(map[name])) - dead) / Math.max(.05, full - dead)) ** curve;
     o.throttle = pedal('throttle', g('gasDead'), g('gasFull'), g('gasCurve')); o.brake = pedal('brake', g('brakeDead'), g('brakeFull'), g('brakeCurve')); o.handbrake = pedal('handbrake', g('handDead'), 1, 1);
     const c = clamp(this.read(map.clutch)), bite = g('clutchBite'); o.clutch = smooth((c - (bite - .15)) / .3); o.foot = c; // 0 gripping, 1 let go of the engine
@@ -109,15 +115,17 @@ export const describe = (b, main) => !b ? 'Not set' : (b.kind === 'button' ? 'Bu
 const BEAT = .3, BEATS = 4, LOOK = .032, ENOUGH = 5; // ENOUGH: the seconds after which real forces come on, whatever the check has found
 export class Guard {
   constructor() { this.lag = .05; this.fresh(); }
-  fresh() { this.left = 4; this.t = 0; this.spent = 0; this.wild = 0; this.log = []; this.bends = {}; this.push = 1; }
+  fresh() { this.known = false; this.left = 4; this.t = 0; this.spent = 0; this.wild = 0; this.log = []; this.bends = {}; this.push = 1; }
   // The force to send instead of the real one, or null once all is well. `turned` is called when forces must go the other way. `gap` is how long it really was since the last call.
-  update(dt, speed, most, turned, gap = dt) {
-    if (!this.left) { this.wild = Math.abs(speed) > 950 ? this.wild + dt : 0; if (this.wild < .1) return null; this.fresh(); }
+  // `force` is what was sent last. A wheel that was checked before (`known`) is only doubted if it still speeds up while the game pushes against it: that is what forces the wrong way round look like, and
+  // no flick of the hands does. Until then it gets nothing at all, not pulses, and the drive goes on.
+  update(dt, speed, most, turned, gap = dt, force = 0) {
+    if (!this.left) { const fast = Math.abs(speed), up = !this.known || fast > (this.fast ?? 0) + 1 && force * speed <= 0; if (fast < 700) this.wild = 0; else if (fast > 950 && up) this.wild += dt; this.fast = fast; if (this.wild < (this.known ? .2 : .1)) return this.known && this.wild > .06 ? 0 : null; this.fresh(); }
     // A page hiccups now and then, on some computers all the time. Only the moments right around one are left out of the judging; the check itself goes on, and never holds the forces back for long.
     if ((this.spent += gap) > ENOUGH) { this.left = 0; this.sure = false; this.lag = .05; return null; }
     if (gap > .15) { this.t = 0; this.log = []; return 0; } // a real freeze, such as a car loading
     this.t += gap; this.log.push([this.t, speed]); if (this.t < BEAT * BEATS) return (Math.sign(Math.cos(this.t / BEAT * 2 * Math.PI)) || 1) * Math.min(.3, this.push / most); // about 1 N·m, more only if nothing moved
-    const { mean, sure, lag, seen } = this.judge(); if (seen && Math.abs(mean) < 60) this.push = Math.min(this.push * 1.35, Math.max(2, most * .12)); this.t = 0; this.log = []; this.sure = Math.abs(mean) >= 6 && sure; if (!this.sure) { if (seen) this.left--; return this.left ? 0 : null; } this.left = 0; this.lag = Math.max(.03, lag); if (mean < 0) turned(); return 0;
+    const { mean, sure, lag, seen } = this.judge(); if (seen && Math.abs(mean) < 60) this.push = Math.min(this.push * 1.35, Math.max(2, most * .12)); this.t = 0; this.log = []; this.sure = Math.abs(mean) >= 6 && sure; if (!this.sure) { if (seen) this.left--; return this.left ? 0 : null; } this.left = 0; this.known = true; this.lag = Math.max(.02, lag); if (mean < 0) turned(); return 0;
   }
   // Each time the pulse flips, the wheel's speed bends the same way a moment later. Hands and springs change slowly next to that. The moment at which it bends most is the delay.
   judge() {
@@ -131,39 +139,38 @@ export class Guard {
   }
 }
 
-// What the driver would feel through the rim, from what the front tyres and the car are really doing. Positive pushes to the right; 1 is the most the wheel can do.
+// What the car does to the rim, from what the front tyres and the road are really doing. Positive pushes to the right. Everything is in newton metres, scaled so that the hardest corner
+// a car can take comes close to the strength the player chose.
+const ARM = .039; // metres: side force times this arm is what the front tyres can twist the steering with at most
 export class Feel {
-  constructor() { this.lag = .05; this.out = 0; this.t = 0; this.kick = 0; this.soft = 0; this.rough = 0; this.clipped = 0; }
-  // A fresh start, or a car that was just put somewhere else: the force comes back gently.
-  calm() { this.soft = 0; this.out = 0; this.kick = 0; }
-  // Whatever the wheel and its delays are like: a rim that swings to and fro faster than hands turn it is being shaken by the forces, so they back off until it stops.
-  calmed(dt, speed) {
-    this.swing = (this.swing ?? 0) + dt; this.peak = Math.max(this.peak ?? 0, Math.abs(speed)); this.shakes = Math.max(0, (this.shakes ?? 0) - dt * .8); this.ease = Math.min(1, (this.ease ?? 1) + dt * .02);
-    const to = Math.sign(speed); if (to && to !== this.to) { if (this.swing < .2 && this.peak > 45 || this.swing < .5 && this.peak > 130) this.shakes++; this.to = to; this.swing = this.peak = 0; if (this.shakes > 2.2) { this.ease = Math.max(.12, this.ease * .65); this.shakes = 2; } } return this.ease;
+  constructor() { this.rim = new Rim(); this.t = 0; this.kick = 0; this.pull = 0; this.phase = 0; this.wind = 0; this.batch = []; }
+  get lag() { return this.rim.lag; } set lag(x) { this.rim.lag = x; }
+  get clipped() { return this.rim.clipped; }
+  calm() { this.rim.calm(); this.kick = 0; this.pull = 0; }
+  // Once for every step of the physics.
+  road(dt, car, get) { const x = this.work(dt, car, get); if (this.batch.length < 40) this.batch.push(x); return x; }
+  work(dt, car, get) {
+    const s = car.spec, v = car.vel.length(), nm = get('wheelNm'), front = car.wheels.filter(w => w.front), on = front.filter(w => w.grounded), ground = on.length / 2; this.t += dt; const moving = clamp(v / 4, 0, 1);
+    // The front tyres twist the steering back towards the way they are going. The harder a corner, the heavier; braking puts weight on them and makes it heavier still; and as they begin to slide the twist
+    // fades, so the wheel goes light just before the front lets go. Wings press the tyres down more and more with speed: most of that is taken out again, or a fast car would always be at the limit of the motor.
+    const still = (s.mass * 9.81 + .75 * (s.downforce ?? 0) * v * v) * s.frontWeight, twist = (car.column ?? on.reduce((a, w) => a - (w.side ?? 0) * .04, 0)) / still / ARM;
+    let slide = 0, slip = 0, bump = 0, drag = 0; for (const w of on) { const k = clamp((Math.abs(w.skid ?? 0) - 1.05) * 1.2, 0, 1); if (k > slide) { slide = k; slip = Math.abs(w.sy ?? .2) * v; } if (!w.paved) drag += Math.sign(w.x); }
+    // The road: one front wheel going over a bump turns the rim a little, and both together shake it.
+    if (front.length > 1) { const [a, b] = front, way = a.x < 0 ? 1 : -1, l = a.jolt ?? 0, r = b.jolt ?? 0; bump = clamp((l - r) * way * .5, -1, 1) * .55 + clamp((l + r) * .06, -.2, .2) * Math.sin(this.t * 170) * .5; }
+    if (car.shift > 0 && !this.shifting) this.kick += .18 * Math.sign(Math.sin(this.t * 91)); this.shifting = car.shift > 0;
+    // A crash twists the steering when it is the front of the car that is hit; a knock on the tail hardly reaches it.
+    if (car.hit > 1 && car.hit !== this.last) { const side = car.right.x * (car.vel.x - (this.vx ?? 0)) + car.right.z * (car.vel.z - (this.vz ?? 0)); this.kick = clamp(this.kick + (Math.sign(side) || 1) * Math.min(1.6, car.hit / 6) * clamp(.6 + .5 * (car.hitAt ?? .8), .2, 1), -2, 2); } this.last = car.hit; this.vx = car.vel.x; this.vz = car.vel.z; this.kick *= Math.exp(-dt * 9);
+    // Tyres scrubbing sideways judder, faster and rougher the faster they slide; brakes that are about to lock pulse.
+    this.phase += dt * 6.283 * clamp(8 + 5 * slip, 8, 38); this.wind += (Math.random() * 2 - 1 - this.wind) * Math.min(1, dt * 40); const judder = (Math.sin(this.phase) * .6 + this.wind) * slide * clamp(v / 8, 0, 1) * .06, pulse = car.abs ? Math.sin(this.t * 14 * 6.283) * .05 : 0;
+    const rev = clamp(car.rpm / s.redline, 0, 1), hum = Math.sin(this.t * Math.min(48, 12 + car.rpm / 160) * 6.283);
+    return this.pull = nm * (twist * moving * (1 - .35 * clamp((v - 22) / 40, 0, 1)) * get('wheelAlign') + (bump * clamp(v / 6, 0, 1) + drag * .07 * clamp(v / 12, 0, 1)) * get('wheelRoad') + (judder + pulse) * get('wheelSlip') * ground + clamp(this.kick, -.8, .8) * .6 * get('wheelKick')
+      + hum * (.018 * moving + .05 * rev * (car.throttle ?? 0) + (car.limiter ? .08 : 0)) * (1 - clamp(v / 60, 0, 1) * .6) * get('wheelEngine'));
   }
+  // What the rim needs to know to do its own part.
+  hold(car, get) { const most = get('wheelMost'), v = car.vel.length(); return { limit: Math.min(get('wheelNm'), most), damp: get('wheelDamp'), rub: get('wheelRub'), smooth: get('wheelSmooth'), low: get('wheelMin') * 3, spring: get('wheelSpring'), lock: this.limits === false ? 0 : get('wheelLock') / 2, v, stiff: 1.43 * get('wheelNm') * get('wheelAlign') * clamp(v / 4, 0, 1), jank: this.jank ?? 0 }; }
   // `gap` is how long it really was since the last force: after a stutter the page is slow to answer for a while, and steadying has to be softer.
-  update(dt, car, wheel, get, gap = dt) {
-    if (!(dt > 0)) return this.out; if (gap > .15) this.calm(); // a long freeze, such as a car loading: what it felt before is out of date
-    const s = car.spec, v = car.vel.length(), front = car.wheels.filter(w => w.front), on = front.filter(w => w.grounded), lock = get('wheelLock') / 2, a = wheel.angle / lock, turn = wheel.speed / 360 * clamp(Math.abs(wheel.speed) / 10); this.t += dt; this.soft = Math.min(1, this.soft + dt * .6); this.jank = Math.max(gap > .02 ? gap : 0, (this.jank ?? 0) * Math.exp(-dt * .7));
-    // The tyres' own side force, times how far behind the steering axis it acts. As they start to slide that distance shrinks, so the wheel goes light just before the front lets go.
-    const still = s.mass * 9.81 * s.frontWeight, moving = clamp(v / 4); let align = 0, slide = 0, bump = 0, loose = 0;
-    for (const w of on) { align -= (w.side ?? 0) / still * (.36 + .64 * Math.max(0, 1 - Math.abs(w.skid ?? 0) / 1.35)); slide = Math.max(slide, clamp((Math.abs(w.skid ?? 0) - .9) * 1.2)); if (!w.paved) loose += .5; }
-    if (front.length > 1) bump = clamp(((front[0].jolt ?? 0) - (front[1].jolt ?? 0)) * (front[0].x < 0 ? 1 : -1) * .5, -1, 1) + clamp(((front[0].jolt ?? 0) + (front[1].jolt ?? 0)) * .06, -.2, .2) * Math.sin(this.t * 170);
-    this.rough += (Math.random() * 2 - 1 - this.rough) * Math.min(1, dt * (30 + v * 5)); const ground = on.length / 2;
-    if (car.shift > 0 && !this.shifting) this.kick += .22 * Math.sign(Math.sin(this.t * 91)); this.shifting = car.shift > 0; if (car.hit > 1 && car.hit !== this.last) { const side = car.right.x * (car.vel.x - (this.vx ?? 0)) + car.right.z * (car.vel.z - (this.vz ?? 0)); this.kick = clamp(this.kick + (Math.sign(side) || 1) * Math.min(1.6, car.hit / 6), -2, 2); } this.last = car.hit; this.vx = car.vel.x; this.vz = car.vel.z; this.kick *= Math.exp(-dt * 9);
-    const rev = clamp(car.rpm / s.redline), hz = Math.min(48, 12 + car.rpm / 160), hum = Math.sin(this.t * hz * 6.283);
-    // At speed part of the pull goes by the angle of the wheel itself: the car answers late, and that lateness would make a loose wheel weave.
-    const most = get('wheelMost'), strength = clamp(get('wheelNm') / most), quick = clamp((v - 8) / 30) * .7; let f = (align * (1 - quick) / (1 + Math.max(0, v - 22) / 22) - clamp(a * lock / 60, -.8, .8) * quick * ground) * moving * (.85 - .2 * clamp((strength * most - 8) / 7)) * get('wheelAlign')
-      + (bump * .55 * clamp(v / 6) + this.rough * (loose * .38 * clamp(v / 9) + .005 * clamp(v / 30)) * ground) * get('wheelRoad')
-      + Math.sin(this.t * 26 * 6.283) * slide * clamp(v / 8) * .16 * get('wheelSlip') * ground
-      + clamp(this.kick, -.8, .8) * .6 * get('wheelKick') + hum * (.018 * moving + .05 * rev * (car.throttle ?? 0) + (car.limiter ? .08 : 0)) * (1 - clamp(v / 60) * .6) * get('wheelEngine');
-    // Every force reaches the wheel a few hundredths of a second late. Steadying that is too stiff then pushes a rim that has already turned back, and shakes it harder and
-    // harder. So there is a most that friction and damping together may push for each turn a second, and the pull to the middle grows no faster than that can calm.
-    const late = clamp((.075 + .03 * moving) / (this.lag + this.jank + .008), .25, 2.6) / most / Math.max(.02, strength);
-    const steady = Math.min(late * (.8 + .5 * get('wheelDamp')), (.1 + .9 * get('wheelDamp') + 1.6 * clamp((v - 12) / 50) * ground) * .55), rub = .55 * get('wheelRub') * (.3 + .7 * moving), grab = Math.min(rub * 14, Math.max(0, late * (.9 + .2 * get('wheelRub')) - steady));
-    f -= a * get('wheelSpring') * .9; const past = Math.abs(a) - 1; if (this.limits !== false && past > 0) f = -Math.sign(a) * clamp(past * lock / 20 + .1) * (a * turn < 0 ? .35 : 1); // the end of the steering, where the wheel itself has no stop there; on the way back it lets go, so nothing bounces
-    f -= clamp(turn * steady, -.6, .6) + clamp(turn * grab, -rub, rub);
-    this.clipped += ((Math.abs(f) > 1 ? 1 : 0) - this.clipped) * Math.min(1, dt * 4); f = clamp(f, -1, 1) * strength * this.soft * this.calmed(dt, wheel.speed); if (f * wheel.speed > 0) f *= 1 - clamp((Math.abs(wheel.speed) - 380) / 420); // never spins the rim up to where it could hurt a hand
-    this.out += (f - this.out) * (1 - Math.exp(-dt / (.002 + .06 * get('wheelSmooth') ** 2))); const m = Math.abs(this.out), low = get('wheelMin') * Math.min(1, 3 / get('wheelMost')) * clamp(m / .02) * Math.min(1, strength * 10) * this.soft; return Math.sign(this.out) * Math.min(strength, low + m * (1 - low)); // never more than was asked for
-  }
+  stutter(dt, gap) { if (gap > .15) this.rim.hitch(); this.jank = Math.max(gap > .02 ? Math.min(gap, .06) : 0, (this.jank ?? 0) * Math.exp(-dt * 1.2)); }
+  // The force to send, where 1 is the most the wheel can do, from the latest pull.
+  send(dt, car, wheel, get, gap = dt) { this.stutter(dt, gap); this.nm = this.rim.update(dt, this.pull, wheel.angle, wheel.speed, this.hold(car, get)); return this.nm / get('wheelMost'); }
+  update(dt, car, wheel, get, gap = dt) { if (!(dt > 0)) return (this.nm ?? 0) / get('wheelMost'); this.road(dt, car, get); return this.send(dt, car, wheel, get, gap); }
 }

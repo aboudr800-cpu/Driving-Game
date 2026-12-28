@@ -108,6 +108,14 @@
       <h2>Force feedback</h2>
       <p id="force-note" role="status"></p>
       <div class="pair"><button id="force-on">Connect force feedback</button><button id="force-test">Test the force</button></div>
+      <dl id="force-facts" hidden></dl>
+      <div id="sim-setup" hidden><h2>Set up a Simagic base</h2>
+        <ol><li>In SimPro Manager: overall force 100%, rotation 900 degrees, centering spring 0, inertia 0, smoothness 1 to 2, damping about 12, friction about 5. Names differ a little between versions.</li>
+        <li>Download the wheel helper below, open it and keep it open. An older copy still works, but the new one reads the wheel directly and feels steadier.</li>
+        <li>Press Connect through the helper, let go of the wheel, and allow the browser to reach apps on this device if it asks.</li>
+        <li>Turn the wheel exactly a quarter turn right, hold it and press Match the wheel on screen.</li>
+        <li>Press the button below, then drive. Set how strong it should be with Strongest force you want to feel: about 5 N·m is light, 8 is normal, 12 is hard work.</li></ol>
+        <button id="sim-use">Use the settings for a direct-drive base</button><p id="sim-note" role="status"></p></div>
       <p>If your wheel stays limp (newer Simagic bases, for one), use the wheel helper. It is a small Windows program that sends the game’s forces through your wheel’s own driver. Open it and keep it open while you play. Windows may warn that it does not know the program: choose More info, then Run anyway.</p>
       <div class="pair"><a class="button" id="force-get" href="./helper/for-a-ride-wheel-helper.exe" download>Download wheel helper</a><button id="force-helper">Connect through the helper</button></div>
       <button id="wheel-match">Match the wheel on screen (hold a quarter turn right, then press)</button>

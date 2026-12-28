@@ -43,10 +43,10 @@ export class Input {
   }
   // The wheel takes over as soon as it is turned or a pedal goes down, and hands back when the controller or the keys are used.
   drive(dt, s, other) {
-    const all = this.all(); this.wheel.scan(all); s.wheel = null; s.gate = null; s.clutch = 0; const o = this.wheel.update(dt, this.events, this.inMenu || !!this.wheel.asking), g = this.wheel.get; if (!o) { this.hands = 'pad'; return; }
+    const all = this.all(); this.wheel.scan(all); s.wheel = null; s.gate = null; s.clutch = 0; s.pull = undefined; const o = this.wheel.update(dt, this.events, this.inMenu || !!this.wheel.asking), g = this.wheel.get; if (!o) { this.hands = 'pad'; return; }
     if (other) { this.hands = 'pad'; this.held = this.wheel.angle; } else if (Math.abs(this.wheel.angle - (this.held ?? this.wheel.angle)) > 6 || o.throttle + o.brake + o.clutch > .15) this.hands = 'wheel'; this.held ??= this.wheel.angle;
     this.back ||= o.back; this.talk.radio ||= o.radio; this.talk.near ||= o.near; if (this.hands !== 'wheel') return;
-    s.steer = o.steer; s.throttle = Math.max(s.throttle, o.throttle); s.brake = Math.max(s.brake, o.brake); s.handbrake ||= o.handbrake > .35; s.clutch = o.clutch; s.gate = o.gate; s.wheel = { help: g('wheelHelp'), catch: g('wheelCatch'), strict: g('gateClutch') === 'on' };
+    s.steer = o.steer; s.throttle = Math.max(s.throttle, o.throttle); s.brake = Math.max(s.brake, o.brake); s.pull = s.handbrake ? 1 : o.handbrake; s.handbrake ||= o.handbrake > .35; s.clutch = o.clutch; s.gate = o.gate; s.wheel = { help: g('wheelHelp'), catch: g('wheelCatch'), strict: g('gateClutch') === 'on', tc: g('wheelTc') ?? 1, abs: g('wheelAbs') ?? 1, donuts: g('wheelDonuts') === 'on' };
   }
 
   update(dt, speed, options) { const s = this.hold(dt, speed, options); this.drive(dt, s, Math.abs(s.steer) > .05 || s.throttle > .05 || s.brake > .05); return s; }
