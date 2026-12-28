@@ -140,7 +140,7 @@ export class CarModel {
   }
 
   drawCluster(car, mph, gear) {
-    const x = this.canvas.getContext('2d'), r = Math.min(1, car.rpm / car.spec.redline);
+    const x = this.canvas.getContext('2d'), r = Math.min(1, car.rpm / car.spec.redline), now = [Math.floor(car.rpm * 4), mph, gear].join(); if (now === this.shown) return; this.shown = now; // only what looks different is sent to the graphics card
     x.fillStyle = '#07090b'; x.fillRect(0, 0, 512, 192);
     x.fillStyle = '#2a2f34'; x.fillRect(24, 22, 464, 18); x.fillStyle = r > .9 ? '#ff4a26' : '#f4f3ee'; x.fillRect(24, 22, 464 * r, 18);
     x.textBaseline = 'alphabetic'; x.textAlign = 'right'; x.font = '700 120px system-ui'; x.fillText(mph, 310, 162);

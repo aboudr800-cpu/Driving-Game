@@ -330,10 +330,14 @@ export class RealCar {
     for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);
   }
 
+  // Clears the dials for a new picture, unless it would look just like the last one. At a steady pace nine in ten do, and sending one to the graphics card takes longer
+  // than painting it. Numbers are told apart to a quarter: for the revs that is a fortieth of a pixel at the needle's tip.
+  anew(x, ...shown) { const now = shown.map(v => typeof v === 'number' ? Math.floor(v * 4) : v).join(); if (now === this.shown) return false; this.shown = now; x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 648); return this.tex.needsUpdate = true; }
+
   drawCluster(car, mph, gear) {
     const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
-    x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 648); if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); if (car.spec.id === 'rx7') return this.veilDials(x, car, mph, gear, text); if (car.spec.id === 'nascar') return this.raceDash(x, car, mph, gear, text); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
+    if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); if (car.spec.id === 'rx7') return this.veilDials(x, car, mph, gear, text); if (car.spec.id === 'nascar') return this.raceDash(x, car, mph, gear, text); if (!this.anew(x, car.rpm, mph, gear)) return; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {
       const a = k => from + (to - from) * k;
       x.lineWidth = R * .09; x.strokeStyle = '#22262b'; x.beginPath(); x.arc(cx, cy, R, from, to); x.stroke();
@@ -351,7 +355,6 @@ export class RealCar {
       text(mph, 92, 200, 205); text('mph', 24, 200, 262, '#9aa0a6', 500); text(gear, 92, 824, 205); text('x1000', 24, 824, 262, '#9aa0a6', 500);
       x.fillStyle = '#17325f'; x.fillRect(452, 330, 40, 8); x.fillStyle = '#4c8dff'; x.fillRect(492, 330, 40, 8); x.fillStyle = '#d3202b'; x.fillRect(532, 330, 40, 8); text('SPORT', 34, 512, 292); text(Math.round(car.rpm / 10) * 10, 44, 512, 190); text('rpm', 24, 512, 230, '#9aa0a6', 500);
     }
-    this.tex.needsUpdate = true;
   }
 
   // One round dial with `n` numbered steps, `fine` marks to each, a red band from `hot` on, and its needle at `value`, 0 to 1.
@@ -367,30 +370,28 @@ export class RealCar {
   // The Porsche's five round dials: the rev counter in the middle, speed to its left, a small display to its right.
   fiveDials(x, car, mph, gear, text) {
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt'; const { redline } = car.spec, face = this.face(x, text);
-    const blow = this.boost = (this.boost ?? 0) + (Math.min(1, Math.max(0, (car.rpm - 1400) / 1500)) * (car.throttle ?? 0) - (this.boost ?? 0)) * .2;
+    const blow = this.boost = (this.boost ?? 0) + (Math.min(1, Math.max(0, (car.rpm - 1400) / 1500)) * (car.throttle ?? 0) - (this.boost ?? 0)) * .2; if (!this.anew(x, car.rpm, mph, gear, blow * 5e3)) return;
     face(88, 243, 88, 4, .5, i => i % 2 ? '' : 120 + i * 40, 1, 2, .22); text('OIL °F', 15, 88, 306, '#9aa0a6');
     face(935, 243, 88, 4, .82, i => ['0', '', '½', '', '1'][i], 1, 2, .24); text('FUEL', 15, 935, 306, '#9aa0a6');
     face(263, 199, 114, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 2, .15); text('mph', 19, 263, 199, '#9aa0a6');
     x.fillStyle = '#08090b'; x.beginPath(); x.arc(761, 199, 114, 0, 7); x.fill(); text('SPORT PLUS', 19, 761, 128, '#f2c21a'); text((blow * 22.5).toFixed(1), 46, 761, 176); text('psi boost', 17, 761, 210, '#9aa0a6'); x.fillStyle = '#22262b'; x.fillRect(695, 234, 132, 12); x.fillStyle = '#f2c21a'; x.fillRect(695, 234, 132 * blow, 12); text('PDK ' + gear, 22, 761, 270);
     face(513, 140, 140, 9, car.rpm / 9000, i => i, redline / 9000, 5, .17); text(mph, 58, 513, 140); text('mph', 16, 513, 176, '#9aa0a6'); text(gear, 44, 513, 222, '#f2c21a'); text('GT2 RS', 14, 513, 255, '#9aa0a6');
-    this.tex.needsUpdate = true;
   }
 
   // The 400R's: rev counter and speedometer in front of the driver with two small ones, and three more over the middle of the dash.
   skylineDials(x, car, mph, gear, text) {
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt'; const { redline } = car.spec, face = this.face(x, text), gas = car.throttle ?? 0, ease = (k, v) => this[k] = (this[k] ?? 0) + (v - (this[k] ?? 0)) * .15;
-    const blow = ease('boost', Math.min(1, Math.max(0, (car.rpm - 2200) / 1800)) * gas), front = ease('split', Math.min(1, gas * .3 + (car.slideSound ?? 0) * .7));
+    const blow = ease('boost', Math.min(1, Math.max(0, (car.rpm - 2200) / 1800)) * gas), front = ease('split', Math.min(1, gas * .3 + (car.slideSound ?? 0) * .7)); if (!this.anew(x, car.rpm, mph, gear, blow * 5e3, front * 5e3)) return;
     face(888, 212, 159, 11, car.rpm / 11000, i => i, redline / 11000, 5, .15); text('x1000 rpm', 17, 888, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(850, 268, 76, 58); text(gear, 46, 888, 299, '#ff9a3c');
     face(1229, 212, 159, 10, mph / 200, i => i * 20, 1, 4, .13); text('mph', 20, 1229, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(1184, 272, 90, 46); text(mph, 38, 1229, 297, '#ff9a3c');
     face(674, 285, 73, 2, .45, i => ['C', '', 'H'][i], .92, 2, .24); text('TEMP', 14, 674, 336, '#9aa0a6'); face(1448, 285, 73, 2, .8, i => ['E', '', 'F'][i], 1, 2, .24); text('FUEL', 14, 1448, 336, '#9aa0a6');
     face(79, 147, 76, 5, front, i => i * 10, 1, 2, .22); text('FRONT', 14, 79, 192, '#9aa0a6'); text('TORQUE', 14, 79, 208, '#9aa0a6'); face(272, 147, 76, 4, .15 + blow * .75, i => i * 5, 1, 5, .22); text('BOOST', 14, 272, 194, '#9aa0a6'); text('psi', 13, 272, 210, '#9aa0a6'); face(464, 147, 76, 4, .5, i => 100 + i * 50, .9, 2, .2); text('OIL °F', 14, 464, 196, '#9aa0a6');
-    this.tex.needsUpdate = true;
   }
 
   // The RX-7's white VeilSide dials: rev counter, speed to its right, and boost, water and fuel to its left.
   veilDials(x, car, mph, gear, text) {
     x.textAlign = 'center'; x.textBaseline = 'middle'; const { redline } = car.spec, gas = car.throttle ?? 0, INK = '#26282b', A = Math.PI * .75, B = Math.PI * 2.25;
-    const blow = this.boost = (this.boost ?? 0) + (Math.min(1, Math.max(0, (car.rpm - 2600) / 2200)) * gas - (this.boost ?? 0)) * .12;
+    const blow = this.boost = (this.boost ?? 0) + (Math.min(1, Math.max(0, (car.rpm - 2600) / 2200)) * gas - (this.boost ?? 0)) * .12; if (!this.anew(x, car.rpm, mph, gear, blow * 5e3)) return;
     const dial = (cx, cy, R, n, value, label, hot, fine, big, name) => {
       const at = k => A + (B - A) * k, g = x.createRadialGradient(cx, cy, R * .1, cx, cy, R); g.addColorStop(0, '#e9e8e4'); g.addColorStop(.8, '#d2d1cd'); g.addColorStop(1, '#a5a4a1'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
       if (hot < 1) { x.lineWidth = R * .13; x.strokeStyle = '#d0201c'; x.beginPath(); x.arc(cx, cy, R * .88, at(hot), B); x.stroke(); }
@@ -402,12 +403,12 @@ export class RealCar {
     const revs = dial(799, 280, 280, 10, car.rpm / 10000, i => i, redline / 10000, 5, .16, ''); text('x1000 r/min', 22, 799, 200, INK, 700); text('VeilSide', 32, 799, 370, INK, 'italic 700'); lcd(799, 452, 116, 92, gear, 80); revs();
     const pace = dial(1311, 352, 227, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 4, .15, ''); text('mph', 24, 1311, 285, INK, 700); lcd(1311, 480, 150, 72, mph, 62); pace();
     dial(371, 234, 103, 4, .1 + blow * .8, i => i * 5, 1, 5, .26, 'PSI')(); dial(378, 543, 103, 2, .46, i => ['C', '', 'H'][i], .9, 4, .28, 'WATER')(); dial(108, 407, 108, 2, .8, i => ['E', '', 'F'][i], 1, 4, .28, 'FUEL')();
-    this.tex.needsUpdate = true;
   }
 
   // The Camaro's digital race dash: shift lights over a rev bar, the gear in the middle, speed and revs beside it, and the engine's health at the ends.
   raceDash(x, car, mph, gear, text) {
     x.textBaseline = 'middle'; x.textAlign = 'center'; const { redline } = car.spec, L = 60, W = 1416, MAX = 8000, { lit, flash } = shiftLights(car.rpm, redline), now = performance.now() / 1000, on = flash ? now % .12 < .07 ? 10 : 0 : lit, ease = (k, v) => this[k] = (this[k] ?? v) + (v - (this[k] ?? v)) * .04;
+    const oil = Math.round(ease('oil', 22 + 58 * Math.min(1, car.rpm / 5000))), water = Math.round(ease('water', 196 + 18 * (car.throttle ?? 0))), hot = Math.round(ease('hot', 228 + 14 * Math.min(1, car.rpm / 7000))); if (!this.anew(x, car.rpm, mph, gear, on, oil, water, hot)) return;
     for (let i = 0; i < 10; i++) { x.fillStyle = i < on ? i < 4 ? '#19e04a' : i < 8 ? '#ffc400' : '#ff2415' : '#15181b'; x.beginPath(); x.roundRect(L + i * W / 10 + 5, 14, W / 10 - 10, 34, 8); x.fill(); }
     const at = v => L + W * v / MAX; x.fillStyle = '#14171a'; x.fillRect(L, 64, W, 74); x.fillStyle = '#4a0d0a'; x.fillRect(at(redline), 64, L + W - at(redline), 74);
     const end = at(Math.min(MAX, car.rpm)), g = x.createLinearGradient(L, 0, L + W, 0); g.addColorStop(0, '#0f8f3a'); g.addColorStop(.6, '#25d35a'); g.addColorStop(.78, '#f4c20d'); g.addColorStop(.875, '#ff2d1a'); x.fillStyle = g; x.fillRect(L, 64, end - L, 74); x.fillStyle = '#fff'; x.fillRect(end - 4, 60, 7, 82);
@@ -415,8 +416,7 @@ export class RealCar {
     x.strokeStyle = '#2a2f34'; x.lineWidth = 3; x.beginPath(); x.roundRect(642, 192, 252, 288, 16); x.stroke(); text(gear, 250, 768, 346, '#ffffff', 800);
     text(mph, 170, 468, 312, '#ffffff', 700); text('MPH', 32, 468, 432, '#8d949a', 700); text(Math.round(car.rpm / 10) * 10, 112, 1068, 322, '#ffffff', 700); text('RPM', 32, 1068, 432, '#8d949a', 700);
     const box = (cx, cy, name, value, bad) => { x.fillStyle = bad ? '#5a0f0a' : '#101316'; x.beginPath(); x.roundRect(cx - 112, cy - 64, 224, 128, 12); x.fill(); text(name, 26, cx, cy - 36, '#8d949a', 700); text(value, 62, cx, cy + 18, '#7fe3ff', 700); };
-    const oil = ease('oil', 22 + 58 * Math.min(1, car.rpm / 5000)); box(172, 262, 'WATER °F', Math.round(ease('water', 196 + 18 * (car.throttle ?? 0)))); box(172, 404, 'OIL °F', Math.round(ease('hot', 228 + 14 * Math.min(1, car.rpm / 7000)))); box(1364, 262, 'OIL PSI', Math.round(oil)); box(1364, 404, 'FUEL PSI', 74);
-    this.tex.needsUpdate = true;
+    box(172, 262, 'WATER °F', water); box(172, 404, 'OIL °F', hot); box(1364, 262, 'OIL PSI', oil); box(1364, 404, 'FUEL PSI', 74);
   }
 
   dispose() { // geometry and pictures stay loaded for the next time this car is picked
