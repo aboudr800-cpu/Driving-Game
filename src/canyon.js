@@ -12,7 +12,7 @@ export const YARD = { along: 50, deep: 56 }; // a station's paved ground: metres
 export const CANOPY = { v: -11 }, SHOP = { v: 21 }, ISLANDS = [[-5.4, -4.1], [5.4, -4.1], [-5.4, 4.1], [5.4, 4.1]], TOTEM = { u: 42, v: -24 };
 const SOLID = [[0, SHOP.v, 11.2, 5.9], [TOTEM.u, TOTEM.v, .7, 1.8], ...ISLANDS.map(([v, u]) => [u, CANOPY.v + v, 3.1, .7]), ...[-5.4, 5.4].flatMap(v => [-8.2, 0, 8.2].map(u => [u, CANOPY.v + v, .42, .42]))];
 export const APART = 100000;
-const CELL = 32, REACH = 64, CUT = 2.7, FILL = 1.05; // APART keeps places on different roads far from each other when traffic measures distances
+const CELL = 32, REACH = 64, CUT = 2.7, FILL = 1.05, FRONT = 13.2; // APART keeps places on different roads far from each other when traffic measures distances
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const below = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; }, above = (a, b, k) => -below(-a, -b, k); // the lower or higher of two, with the corner rounded off
 
@@ -128,21 +128,25 @@ export class Canyon {
   // The land with the roads cut into it. Rock is cut back steeply above a road and earth is banked up below it.
   terrain(x, z) {
     const y = this.natural(x, z), list = this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)); if (!list) return this.level(x, z, y);
-    let brow = 1e9, top = 1e9, low = -1e9, near = 1e9, base = 0, roof = -1e9;
+    // What each point of the road does to the land dies away before the point is out of reach, and beside a tunnel's stone front it dies away over a corner.
+    // Were it cut off there instead, the land would break off in a sheer wall. `hold` is how much of it is left.
+    let top = 1e9, low = -1e9, near = 1e9, base = 0, roof = -1e9; const hills = _w; hills.length = 0;
     for (let c = 0; c < list.length; c++) {
       const i = list[c], p = this.pts[i], dx = x - p.x, dz = z - p.z, r2 = dx * dx + dz * dz; if (r2 > REACH * REACH) continue;
-      const kind = this.kind[i]; let skip = false, wide = 0; for (let e = 0; e < 2; e++) { const k = this.mouth[i * 2 + e]; if (k < 0) break; const m = this.mouths[k], ex = x - m.x, ez = z - m.z, on = ex * m.dx + ez * m.dz, by = Math.abs(ex * m.dz - ez * m.dx); if (by > 40) continue; if ((on > 0) !== (kind === 1)) { skip = true; break; }
-        if (kind === 1) brow = Math.min(brow, m.y + LID + Math.max(0, on - 1.4) * 1.25 + Math.max(0, by - 12.6) * 1.9); else wide = Math.max(wide, (WALL + .6 - this.half[i] - SHOULDER) * smooth(18, 4, -on)); } // the opening is wider than the road, so the cutting opens up towards it
-      if (skip) continue;
-      const r = Math.sqrt(r2), d = this.dir[i], lat = dz * d.x - dx * d.z, lie = p.y + clamp(lat, -7, 7) * this.bank[i]; if (kind === 1) { roof = Math.max(roof, p.y + 11.5 - Math.max(0, r - 12) * 1.1); continue; }
+      const kind = this.kind[i], r = Math.sqrt(r2); let hold = r < 34 ? 1 : smooth(REACH - 2, 34, r), wide = 0; for (let e = 0; e < 2; e++) { const k = this.mouth[i * 2 + e]; if (k < 0) break; const m = this.mouths[k], ex = x - m.x, ez = z - m.z, on = ex * m.dx + ez * m.dz, by = Math.abs(ex * m.dz - ez * m.dx);
+        if ((on > 0) !== (kind === 1)) { hold *= by > FRONT ? smooth(1.3, 0, Math.abs(on) / (by - FRONT)) : 0; if (!hold) break; if (kind === 1) continue; }
+        else if (kind === 1) { if (by < 40) { const s = hold * smooth(40, 24, by), q = hills.find(q => q.k === k); if (!q) hills.push({ k, s, y: m.y + LID + Math.max(0, on - 1.4) * 1.25 + Math.max(0, by - 12.6) * 1.9 }); else if (s > q.s) q.s = s; } }
+        else wide = Math.max(wide, (WALL + .6 - this.half[i] - SHOULDER) * smooth(18, 4, -on) * smooth(40, 30, by)); } // the opening is wider than the road, so the cutting opens up towards it
+      if (!hold) continue;
+      const d = this.dir[i], lat = dz * d.x - dx * d.z, lie = p.y + clamp(lat, -7, 7) * this.bank[i], raise = v => v > y - 4 ? mix(y - 4, v, hold) : v, cut = v => v < y + 4 ? mix(y + 4, v, hold) : v; if (kind === 1) { roof = Math.max(roof, raise(p.y + 11.5 - Math.max(0, r - 12) * 1.1)); continue; }
       const off = Math.sqrt(Math.max(0, r2 - 2)) - this.half[i] - SHOULDER - wide; if (r < near) { near = r; base = lie; }
-      if (kind === 2) { top = Math.min(top, p.y - 3.2 + Math.max(0, off) * 1.2); continue; }
-      const u = lie - (off > 0 ? 0 : .06) + foot(off - .7) * CUT, l = lie - .1 - Math.max(0, off) * FILL; if (u < top) top = u; if (l > low) low = l;
+      if (kind === 2) { top = Math.min(top, cut(p.y - 3.2 + Math.max(0, off) * 1.2)); continue; }
+      const u = cut(lie - (off > 0 ? 0 : .06) + foot(off - .7) * CUT), l = raise(lie - .1 - Math.max(0, off) * FILL); if (u < top) top = u; if (l > low) low = l;
     }
     let h = y; if (top < 1e8 || low > -1e8 || roof > -1e8) {
       if (top < 1e8) { const rough = (noise(x / 3.1, z / 3.1) - .5) * 1.7 + (noise(x / 9 + 7, z / 9) - .5) * 2.6, up = top - base; h = below(y, top + rough * smooth(.6, 4, up), 1.4); }
       if (low > -1e8) h = above(h, low, 1.2); if (h > top && top < 1e8 && low < top) h = Math.min(h, Math.max(low, top + 2.4)); h = Math.max(h, roof);
-      const fade = smooth(REACH - 2, REACH - 22, near < 1e8 ? near : 0); if (near < 1e8 && fade < 1) h = Math.max(mix(y, h, fade), roof); if (h > brow) h = brow;
+      for (const q of hills) if (h > q.y) h = mix(h, q.y, q.s);
       for (const g of this.gates ?? []) { const u = Math.abs(x - g.x), p = this.pts[g.at]; if (u < 22 && Math.abs(z - p.z) < 48 && ((z - p.z) * this.dir[g.at].x - (x - p.x) * this.dir[g.at].z > 0) === (g.k === 1)) h = mix(mix(base - .05, y, smooth(6, 34, near)), h, smooth(12, 22, u)); } // a street runs level into the road
     }
     return this.level(x, z, h);
@@ -234,4 +238,4 @@ export class Canyon {
 }
 const foot = x => x > 0 ? x * x / (x + 1.6) : 0; // a cutting starts gently, where stones have gathered, and steepens
 const lonely = (q, pads, x, z) => { for (const p of pads) if (Math.abs(x - p.x) < 70 && Math.abs(z - p.z) < 70) return p; return null; };
-const _o = {}, _h = {}, _m = {};
+const _o = {}, _h = {}, _m = {}, _w = [];

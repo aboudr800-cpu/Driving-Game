@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { burn, Gauge } from './gauge.js';
 import { CameraRig, inTube, seatOf } from './camera.js';
-import { CARS, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, LOOK, MODS, NO_ROOF, STOCK, STRIPES } from './cars.js';
+import { CARS, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, lightThrough, LOOK, MODS, NO_ROOF, STOCK, STRIPES, VOICES } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
 import { hasPaddles } from './paddles.js';
 import { underglow } from './lights.js';
+import { hasLights } from './cabinLights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
 import { CONTROLS, describe, Feel, Guard, WHEEL_DEFAULTS, WHEEL_FIELDS } from './wheel.js';
@@ -14,14 +15,15 @@ import { Effects } from './effects.js';
 import { carShade, loadKit } from './highway.js';
 import { buildScene } from './scene.js';
 import { Post } from './post.js';
-import { prepare, Sound } from './audio.js';
+import { prepare, Sound, voiceOf } from './audio.js';
 import { KINDS, Traffic } from './traffic.js';
 import { loadTraffic, TrafficModel } from './trafficModel.js';
 import { Weather, WEATHERS } from './weather.js';
 import { Cabin } from './cabin.js';
 import { Wipers, WIPERS } from './wipers.js';
 import { Pane } from './pane.js';
-import { Dash } from './dash.js';
+import { Dash, dashColor } from './dash.js';
+import { shades, UI_COLOR } from './uiColor.js';
 import { Music, Tube } from './music.js';
 import { Autopilot } from './autopilot.js';
 import { Party, VOICE_FIELDS } from './party.js';
@@ -43,7 +45,7 @@ import { changeOwner, keep, settle, TUNING, wear } from './garage.js';
 
 const $ = id => document.getElementById(id), STORE = 'for-a-ride-settings';
 const DEFAULTS = {
-  map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
+  map: 'highway', spot: 0, minimap: 'on', mapCorner: 'bottom', ui: UI_COLOR, canyonEcho: 1, speakers: 1, musicVolume: 1, sub: 0, bass: 0, mids: 0, treble: 0, balance: 0, speedLoud: 0, car: 'm4', manual: false, view: 0, quality: 'high', volume: .7, rumble: 1, deadzone: .1, curve: 1.6,
   distance: 6.2, height: 2.5, chaseFov: 58, follow: 6, seatHeight: 0, seatBack: 0, cockpitFov: 66, shake: 1, tone: 0, crackle: 4, bangs: 1, crewCars: 1, trafficSound: 1, rainSound: 1, brightness: 1, blur: .5, smoke: 1, traffic: 1, hour: 15, minutes: 48, weather: 'auto', lights: 'auto', wipers: 'auto', mirrors: 'on', driver: 'on', name: '', binds: { preset: 'standard' }, ...VOICE_FIELDS, ...DEFAULT_TUNE, ...WHEEL_DEFAULTS, wheelSure: '', wheelLag: .05, wheelQuiet: false, wheelVia: 'browser', rimless: 'off',
 };
 const set = { ...DEFAULTS, mods: structuredClone(DEFAULT_MODS) };
@@ -88,24 +90,27 @@ const build = spec => new (hasModel(spec.id) ? RealCar : CarModel)(spec), warm =
 // A different car is made ready first, while the one before it stays; only the last one asked for is used. Resolves to whether it was.
 async function setCar(id) {
   const mine = ++turn; let next = null, spec; coming = id; $('cars').querySelectorAll('button').forEach(b => { b.ariaBusy = String(b.dataset.id === id && !!model && id !== car.spec.id); });
-  if (model && id !== car.spec.id) { spec = fitted(id); next = build(spec); await Promise.all([warm(next), prepare(id)]); if (mine !== turn) { next.dispose(); return false; } }
+  if (model && id !== car.spec.id) { spec = fitted(id); next = build(spec); await Promise.all([warm(next), prepare(voiceOf(spec))]); if (mine !== turn) { next.dispose(); return false; } }
   wear(set, id); for (const k of TUNING) { const el = $('s-' + k); if (el) { el.value = set[k]; el.nextElementSibling.value = set[k]; } }
   spec ??= fitted(id); const here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { keepShaders(renderer); scene.remove(model.group); model.dispose(); }
   car.setSpec(spec); car.place(here); model = next ?? build(spec); scene.add(model.group); dash.fit(model); cabin.fit(model, spec);
-  sound.setCar(spec); prepare(spec.id); party.changed(); set.car = spec.id; save(); rig.fresh = true; coming = null;
+  sound.setCar(spec); prepare(voiceOf(spec)); party.changed(); set.car = spec.id; save(); rig.fresh = true; coming = null;
   drawGarage(); return true;
 }
 
+const through = t => `${Math.round(lightThrough(t) * 100)}% light`;
 function drawGarage() {
   const s = car.spec, m = s.mods, l = s.look, f = FACTORY[s.id], hex = v => '#' + v.toString(16).padStart(6, '0'), coats = ['secondFin', 'rimFin', 'caliperFin'], color = (k, label, v, fin) => `<div class="row"><label for="g-${k}">${label}</label><span class="${fin ? 'two' : ''}"><input type="color" id="g-${k}" value="${hex(v)}">${fin ? `<select id="g-${fin}" aria-label="${label}, material">${(coats.includes(fin) ? ['Factory material'] : []).concat(FINISHES).map((e, i) => { const n = coats.includes(fin) ? i : i + 1; return `<option value="${n}"${n === l[fin] ? ' selected' : ''}>${e}</option>`; }).join('')}</select>` : ''}</span></div>`, pick = (k, label, list) => `<label class="row">${label}<select id="g-${k}">${list.map((e, i) => `<option value="${i}"${i === l[k] ? ' selected' : ''}>${e}</option>`).join('')}</select></label>`;
+  const lamp = (k, label, note) => `<label class="part"><input type="checkbox" id="g-${k}"${l[k] ? ' checked' : ''}><span>${label}<small>${note}</small></span></label>`, level = (k, label) => `<label class="row">${label}<input type="range" id="g-${k}" min=".05" max="1" step=".05" value="${l[k]}"></label>`;
   drawCard(); $('garage').innerHTML = `<div data-part="parts"><label class="row">Engine<select id="g-engine">${enginesOf(CARS.find(c => c.id === s.id)).map((e, i) => `<option value="${i}"${i === m.engine ? ' selected' : ''}>${e}</option>`).join('')}</select></label>`
-    + MODS.filter(([id]) => id !== 'roof' || !NO_ROOF.includes(s.id)).map(([id, label, note]) => `<label class="part"><input type="checkbox" id="g-${id}"${m[id] ? ' checked' : ''}><span>${label}<small>${note}</small></span></label>`).join('')
-    + `</div><div data-part="paint">` + color('paint', 'Body', s.paint, 'paintFin') + color('second', `Secondary (${f.part})`, l.second ?? f.second, 'secondFin') + color('rim', 'Rims', l.rim ?? (m.wheels ? 0x9a7436 : f.rim), 'rimFin') + color('caliper', 'Brake calipers', l.caliper ?? f.caliper, 'caliperFin')
+    + (s.id === 'gtd' ? pick('voice', 'Engine sound', VOICES) : '') + MODS.filter(([id]) => id !== 'roof' || !NO_ROOF.includes(s.id)).map(([id, label, note]) => `<label class="part"><input type="checkbox" id="g-${id}"${m[id] ? ' checked' : ''}><span>${label}<small>${note}</small></span></label>`).join('')
+    + `</div><div data-part="paint">` + color('paint', 'Body', s.paint, 'paintFin') + color('second', `Secondary (${f.part})`, l.second ?? f.second, 'secondFin') + color('rim', 'Rims', l.rim ?? (m.wheels ? 0x9a7436 : f.rim), 'rimFin') + color('caliper', 'Brake calipers', l.caliper ?? f.caliper, 'caliperFin') + color('accent', 'Interior accents', l.accent ?? f.accent ?? s.paint)
     + pick('stripes', 'Stripes', STRIPES) + (l.stripes ? color('stripe', 'Stripe color', l.stripe, 'stripeFin') : '')
-    + `<label class="row">Window tint<input type="range" id="g-tint" min="0" max="1" step=".05" value="${l.tint}"></label>`
+    + `<label class="row"><span>Window tint<small>All windows, seen from outside only. <b id="tint-now">${through(l.tint)}</b></small></span><input type="range" id="g-tint" min="0" max="1" step=".05" value="${l.tint}"></label>`
     + `<label class="part"><input type="checkbox" id="g-under"${l.under ? ' checked' : ''}><span>Underglow<small>Light on the road under the car, brightest after dark</small></span></label>` + (l.under ? color('glow', 'Underglow color', l.glow) : '')
+    + (hasLights(s.id) ? lamp('stars', 'Stars in the ceiling', 'Small white lights, like a night sky') + (l.stars ? level('starBright', 'Star brightness') : '') + lamp('leds', 'LED strips inside', 'Along the doors, dash and console, and hidden above the feet') + (l.leds ? color('led', 'LED color', l.led) + level('ledBright', 'LED brightness') : '') : '')
     + `<div class="pair"><button id="g-random">Random body color</button><button id="g-factory">Factory look</button></div></div>`;
 }
 // The car's name, its class and what it can do, beside the car itself.
@@ -124,22 +129,23 @@ function drawFigures() {
 }
 
 // Menu.
-const COLORS = ['second', 'rim', 'caliper', 'stripe', 'glow'], worn = () => set.looks[car.spec.id];
+const COLORS = ['second', 'rim', 'caliper', 'accent', 'stripe', 'glow', 'led'], LEVELS = ['starBright', 'ledBright'], worn = () => set.looks[car.spec.id];
 function dress() { model.setLook?.(worn()); party.changed(); }
 function paintCar(hex) { paints[car.spec.id] = car.spec.paint = hex; model.setPaint(hex); party.changed(); }
 $('garage').oninput = e => {
-  const id = e.target.id.slice(2), v = e.target.value; if (id === 'paint') paintCar(worn().paint = parseInt(v.slice(1), 16)); else if (COLORS.includes(id)) { worn()[id] = parseInt(v.slice(1), 16); dress(); } else if (id === 'tint') { worn().tint = +v; dress(); }
+  const id = e.target.id.slice(2), v = e.target.value; if (id === 'paint') paintCar(worn().paint = parseInt(v.slice(1), 16)); else if (COLORS.includes(id)) { worn()[id] = parseInt(v.slice(1), 16); dress(); } else if (LEVELS.includes(id)) { worn()[id] = +v; dress(); } else if (id === 'tint') { worn().tint = +v; $('tint-now').textContent = through(+v); dress(); }
 };
 $('garage').onchange = e => {
   const id = e.target.id.slice(2), m = set.mods[car.spec.id];
-  if (id === 'paint' || id === 'tint' || COLORS.includes(id)) { save(); return; }
-  if (id.endsWith('Fin') || id === 'stripes' || id === 'under') { worn()[id] = id === 'under' ? e.target.checked : +e.target.value; dress(); save(); drawGarage(); $(e.target.id)?.focus(); return; }
+  if (id === 'paint' || id === 'tint' || LEVELS.includes(id) || COLORS.includes(id)) { save(); return; }
+  if (id.endsWith('Fin') || id === 'stripes' || ['under', 'stars', 'leds'].includes(id)) { worn()[id] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value; dress(); save(); drawGarage(); $(e.target.id)?.focus(); return; }
+  if (id === 'voice') { worn().voice = +e.target.value; save(); prepare(voiceOf(car.spec)).then(() => { sound.setCar(car.spec); party.changed(); }); return; }
   m[id] = id === 'engine' ? +e.target.value : e.target.checked;
   setCar(car.spec.id); $(e.target.id)?.focus();
 };
 $('garage').onclick = e => {
   if (e.target.id === 'g-random') { paintCar(worn().paint = Math.floor(Math.random() * 0xffffff)); save(); drawGarage(); $('g-random').focus(); }
-  if (e.target.id === 'g-factory') { const c = CARS.find(c => c.id === car.spec.id); Object.assign(worn(), LOOK, { paint: c.livery ? null : worn().paint }); if (c.livery) paintCar(c.paints[0]); dress(); save(); drawGarage(); $('g-factory').focus(); }
+  if (e.target.id === 'g-factory') { const c = CARS.find(c => c.id === car.spec.id); Object.assign(worn(), LOOK, { paint: c.livery ? null : worn().paint, voice: worn().voice }); if (c.livery) paintCar(c.paints[0]); dress(); save(); drawGarage(); $('g-factory').focus(); }
 };
 $('cars').onclick = e => { const b = e.target.closest('button'); if (b) setCar(b.dataset.id).then(done => { if (done && (document.activeElement === document.body || $('cars').contains(document.activeElement))) $('cars').querySelector(`[data-id="${b.dataset.id}"]`).focus(); }); };
 // Keybinds: a ready-made layout, or the player's own, made by pressing a button in the table and then the key it should be.
@@ -228,7 +234,7 @@ const timeRow = () => { const opt = (n, from, pad) => Array.from({ length: n }, 
 function drawSettings() {
   const pick = (id, label, opts) => `<label>${label}<select id="s-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   const slides = list => list.map(([id, label, min, max, step]) => label ? `<label>${label}<input type="range" id="s-${id}" min="${min}" max="${max}" step="${step}" value="${set[id]}"><output>${set[id]}</output></label>` : `<h2>${id}</h2>`).join('');
-  $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + pick('mapCorner', 'Mini map corner', [['bottom', 'Bottom left'], ['top', 'Top right, friends bottom left']]) + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
+  $('settings').innerHTML = pick('quality', 'Graphics', ['low', 'medium', 'high', 'ultra'].map(q => [q, q[0].toUpperCase() + q.slice(1)])) + pick('minimap', 'Mini map', [['on', 'On'], ['off', 'Off']]) + pick('mapCorner', 'Mini map corner', [['bottom', 'Bottom left'], ['top', 'Top right, friends bottom left']]) + `<label>Menu accent color<input type="color" id="s-ui" value="${set.ui}"></label>` + slides(FIELDS) + '<button id="defaults">Reset settings</button>';
   $('camera-set').innerHTML = slides(CAMERA) + '<button id="camera-defaults">Reset camera</button>';
   $('world-set').innerHTML = timeRow() + pick('minutes', 'A full day lasts', [['0', 'Time stands still'], ['24', '24 minutes'], ['48', '48 minutes'], ['96', '96 minutes'], ['1440', '24 hours']]) + pick('weather', 'Weather', WEATHERS) + slides([['traffic', 'Traffic (0 is an empty road)', 0, 2, .1]]) + '<button id="world-defaults">Reset world</button>';
   $('audio').innerHTML = slides(AUDIO); const yes = [['off', 'No'], ['on', 'Yes']];
@@ -241,6 +247,7 @@ function lockSettings() {
   $('world-defaults').disabled = shared; $('world-set').querySelector('.note')?.remove(); if (shared) $('world-set').insertAdjacentHTML('afterbegin', '<p class="note">The host sets the weather, time and traffic for the whole room.</p>');
 }
 const corner = () => $('hud').classList.toggle('swap', set.mapCorner === 'top'); corner(); // the mini map and the list of friends trade places
+function accentUi() { const c = shades(set.ui), s = document.documentElement.style; s.setProperty('--go', c.go); s.setProperty('--go-bright', c.bright); s.setProperty('--go-soft', c.soft); s.setProperty('--on-go', c.on); dashColor(c.go, c.bright); dash.drawn = ''; maps.mine = c.go; }
 $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tuning').oninput = $('audio').oninput = $('wheel-set').oninput = e => {
   const id = e.target.id.slice(2);
   if (e.target.id.startsWith('t-')) weather.hour = set.hour = timeFrom(+$('t-hour').value, +$('t-min').value, $('t-half').value);
@@ -249,6 +256,7 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else if (id === 'weather') { set.weather = e.target.value; weather.choose(set.weather); }
   else if (id === 'minutes') weather.minutes = set.minutes = +e.target.value;
   else if (id === 'minimap') set.minimap = e.target.value;
+  else if (id === 'ui') { set.ui = e.target.value; accentUi(); }
   else if (id === 'mapCorner') { set.mapCorner = e.target.value; corner(); }
   else if (['wheelFlip', 'wheelLights', 'gateClutch', 'rimless'].includes(id)) { set[id] = e.target.value; force.flip = set.wheelFlip === 'on' ? -1 : 1; if (id === 'wheelFlip') guard.left = 0; }
   else if (id === 'lights') set.lights = e.target.value;
@@ -258,7 +266,7 @@ $('settings').oninput = $('camera-set').oninput = $('world-set').oninput = $('tu
   else { set[id] = +e.target.value; if (id === 'traffic') traffic.amount = set.traffic; e.target.nextElementSibling.value = set[id]; if (TUNING.includes(id)) keep(set, car.spec.id); if (CAR_SET.includes(id)) drawFigures(); }
   party.hasty = true; save();
 };
-$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); $('defaults').focus(); };
+$('settings').onclick = e => { if (e.target.id !== 'defaults') return; Object.assign(set, DEFAULTS, Object.fromEntries(['car', 'map', 'spot', 'view', 'name', 'binds', 'wheelVia', 'rimless', 'wheelSure', 'wheelLag', 'wheelQuiet', ...CAR_SET, ...SOUND_SET, ...CAMERA_SET, ...WORLD_SET, ...Object.keys(WHEEL_DEFAULTS)].map(k => [k, set[k]]))); party.options(); save(); drawSettings(); resize(); corner(); accentUi(); $('defaults').focus(); };
 $('camera-set').onclick = e => { if (e.target.id !== 'camera-defaults') return; for (const k of CAMERA_SET) set[k] = DEFAULTS[k]; save(); drawSettings(); $('camera-defaults').focus(); };
 $('world-set').onclick = e => { if (e.target.id !== 'world-defaults' || party.guest) return; for (const k of WORLD_SET) set[k] = DEFAULTS[k]; traffic.amount = set.traffic; weather.hour = set.hour; weather.minutes = set.minutes; weather.choose(set.weather); party.hasty = true; save(); drawSettings(); $('world-defaults').focus(); };
 $('tuning').onclick = e => { if (e.target.id !== 'stock') return; for (const k of CAR_SET) set[k] = DEFAULTS[k]; keep(set, car.spec.id); car.manual = set.manual; wipers.mode = set.wipers; cabin.on = true; party.changed(); save(); drawSettings(); drawCard(); $('stock').focus(); };
@@ -330,7 +338,7 @@ $('music').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) mu
 dash.onAdd = tab => { play(false); menu.show('music', false); const to = $(tab === 'youtube' ? 'link' : 'add-songs'); to.scrollIntoView({ block: 'center' }); to.focus(); };
 
 const seat = new T.Vector3();
-const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z) => canyon ? world.urban(x, z) : stage.highway.urban(x, z)), heading = f => Math.atan2(-f.x, -f.z);
+const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z) => canyon ? world.urban(x, z) : stage.highway.urban(x, z)), heading = f => Math.atan2(-f.x, -f.z); accentUi();
 { // the big map with a mouse: the wheel zooms where it points, dragging moves the map
   const big = $('bigmap').firstElementChild; big.addEventListener('wheel', e => { e.preventDefault(); const r = big.getBoundingClientRect(); maps.closer(-Math.sign(e.deltaY) * .5, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); }, { passive: false });
   big.addEventListener('pointerdown', e => big.setPointerCapture(e.pointerId)); big.addEventListener('pointermove', e => { if (big.hasPointerCapture(e.pointerId)) maps.drag(e.movementX, e.movementY); });
@@ -431,7 +439,7 @@ function frame(now) {
   }
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
-  stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt);
+  effects.flames.without(() => stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt)); // a backfire would flash up in everything that mirrors, such as chrome badges
   model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted || away ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());

@@ -5,9 +5,10 @@ import { clock } from './weather.js';
 const APPS = [['Music', '#e4502c'], ['Map', '#3c8f5a'], ['Phone', '#4a9c3f'], ['Car', '#3f6fae'], ['Climate', '#2f93a3'], ['Sound', '#767c84']], TABS = [['radio', 'Car radio'], ['mine', 'My music'], ['youtube', 'YouTube']];
 const LOW = 560, STRIP = 108, TONES = ['bass', 'mids', 'treble', 'sub'], PRESETS = [['Flat', 0, 0, 0, 0], ['Boost', 5, 0, 0, 6], ['Rock', 4, -2, 4, 2], ['Vocal', -3, 4, 2, -3], ['Bright', 0, 0, 6, 0], ['Soft', 2, 0, -5, 0]];
 const SLIDERS = [[['musicVolume', 'Volume'], ['balance', 'Balance'], ['speakers', 'Car speaker sound'], ['speedLoud', 'Louder with speed']], [['bass', 'Bass'], ['mids', 'Middle'], ['treble', 'Treble'], ['sub', 'Subwoofer']]];
-const INK = '#f4f3ee', DIM = '#9aa3ab', HOT = '#ff6a3a', BG = '#0b0e12', CARD = '#222a33', ROW = 64, HEAD = 84;
+const INK = '#f4f3ee', DIM = '#9aa3ab', BG = '#0b0e12', CARD = '#222a33', ROW = 64, HEAD = 84;
 const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+let HOT = '#ff6a3a', HOT_BRIGHT = '#ff875f'; export const dashColor = (hot, bright) => { HOT = hot; HOT_BRIGHT = bright; }; // the accent colour the player picked
 export class Dash {
   constructor(music) { Object.assign(this, { music, page: 'home', scroll: 0, spots: [], hover: null, say: '', sayAt: 0, drawn: '', at: 0 }); this.ray = new T.Raycaster(); }
 
@@ -75,7 +76,7 @@ export class Dash {
     c.restore();
   }
 
-  btn(key, kind, x, y, r, act, col = INK, back) { const hot = this.tap(key, x - r, y - r, r * 2, r * 2, act); if (back || hot) this.box(x - r, y - r, r * 2, r * 2, hot && !back ? '#2b323a' : hot ? '#ff875f' : back, r); this.icon(kind, x, y, r * .5, col); }
+  btn(key, kind, x, y, r, act, col = INK, back) { const hot = this.tap(key, x - r, y - r, r * 2, r * 2, act); if (back || hot) this.box(x - r, y - r, r * 2, r * 2, hot && !back ? '#2b323a' : hot ? HOT_BRIGHT : back, r); this.icon(kind, x, y, r * .5, col); }
   // The way home and the name of the page.
   head(name) { this.btn('home', 'home', 48, 44, 32, () => { this.page = 'home'; }); this.text(name, 98, 46, 34, INK, 650); }
   // What is playing, along the bottom of every page but the music page. Its name opens that page.

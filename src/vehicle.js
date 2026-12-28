@@ -204,6 +204,8 @@ export class Vehicle {
       a.load = Math.max(0, a.load + t); b.load = Math.max(0, b.load - t);
     }
     this.grounded = grounded;
+    // As the nose gets light under power, the rear axle's links push the tail up instead of letting it squat, so the front wheels stay on the road at launch.
+    const keep = .95 * clamp(1.25 - (this.wheels[0].load + this.wheels[1].load) / (s.mass * G) * 5, 0, 1);
 
     // Engine and gearbox.
     this.sinceShift += dt; this.shift = Math.max(0, this.shift - dt);
@@ -304,7 +306,7 @@ export class Vehicle {
         // Side force acts part-way up to the centre of mass: visible body roll, but hard to flip.
         _p.copy(w.contact);
         this.apply(_v.copy(w.normal).multiplyScalar(w.load), _p);
-        this.apply(_v.copy(_f).multiplyScalar(Fx), _p);
+        this.apply(_v.copy(_f).multiplyScalar(Fx), !w.front && Fx > 0 ? _k.copy(_p).addScaledVector(this.up, s.cgHeight * keep) : _p);
         _p.addScaledVector(this.up, s.cgHeight * mix(.3, .1, real));
         this.apply(_v.copy(_r).multiplyScalar(Fy), _p);
       } else { w.slip = w.slide = 0; w.slipLong = 0; }
@@ -450,5 +452,5 @@ export class Vehicle {
   }
 }
 
-const _m = new Matrix4(), _q = new Quaternion(), _y = new Vector3(0, 1, 0), _s = {};
+const _m = new Matrix4(), _q = new Quaternion(), _k = new Vector3(), _y = new Vector3(0, 1, 0), _s = {};
 const [_p, _v, _f, _r, _n, _t] = Array.from({ length: 6 }, () => new Vector3());

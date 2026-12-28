@@ -1,5 +1,15 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-cosmetic', items: [
+    ['Stars and LED strips', 'The Trackhawk and M4 have white stars in the ceiling and LED strips along the doors, dash and console, plus hidden ones that light up the footwells. Set their color and brightness, or turn them off, under Garage, Cosmetic.'],
+    ['Pick your menu color', 'Swap the orange in the menus, the big map and the car\'s screen for any color you like, under Settings.'],
+    ['New Mustang GTD sound', 'Built from new recordings, from idle to full pull, with new pops. The first sound is still there: Garage, Upgrades, Engine sound.'],
+    ['Interior accent colors', 'The Paint tab is now called Cosmetic, and there you can also color the seats, piping and stitching.'],
+    ['Window tint on every window', 'The windshield now gets the same tint as the side and rear windows, down to 5% light. It never shows from the driver\'s seat.'],
+    ['GT2 RS keeps its nose down', 'No more wheelies at launch, at any engine tune, and 30% more downforce. Its wind noise is about half as loud.'],
+    ['Smooth canyon walls', 'Land beside some mountain roads broke off in sheer, striped walls with rocks in the air. It now slopes down naturally.'],
+    ['McLaren 765LT', 'The badge no longer lights up when the exhaust backfires.'],
+  ] },
   { id: '2026-12-28-paddles', items: [
     ['Fingers that click the paddles', 'On every gear change, in manual and automatic, the middle and ring finger of one hand pull the paddle and let go: left hand to shift up, right hand to shift down. The paddles swing further and the click is louder.'],
     ['Steadier hands', 'The hands keep their place on the wheel much longer and only slide in very big turns, with the arms crossing as in real track laps.'],

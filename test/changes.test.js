@@ -150,6 +150,9 @@ test('the middle barrier opens about every three miles, wide enough to cross, wi
 test('a look from old settings or from a friend only ever holds what the garage offers', async () => {
   const { cleanLook, FACTORY, FINISHES, LOOK } = await import('../src/cars.js'); assert.deepEqual(cleanLook(), LOOK); assert.deepEqual(cleanLook(cleanLook({ rim: 0xff00ff, rimFin: 7, tint: .8 })), { ...LOOK, rim: 0xff00ff, rimFin: 7, tint: .8 });
   const bad = cleanLook({ rim: '<b>', paint: -4, second: 1e9, rimFin: 99, stripes: 1.5, tint: NaN, under: 'yes', extra: 1 }); assert.deepEqual(bad, LOOK); assert.ok(FINISHES.length >= 12); for (const { id } of CARS) assert.ok(FACTORY[id].part);
+  assert.equal(cleanLook({ accent: 0x0a6cff }).accent, 0x0a6cff); assert.equal(cleanLook({ accent: 'red' }).accent, null); assert.equal(cleanLook({ voice: 1 }).voice, 1); assert.equal(cleanLook({ voice: 7 }).voice, 0);
+  const off = cleanLook({ stars: false, leds: false, led: 0x00ff00, starBright: 9, ledBright: NaN }); assert.deepEqual([off.stars, off.leds, off.led, off.starBright, off.ledBright], [false, false, 0x00ff00, 1, LOOK.ledBright]);
+  const { lightThrough } = await import('../src/cars.js'); assert.ok(Math.abs(lightThrough(1) - .05) < 1e-9); for (let t = .05; t <= 1; t += .05) assert.ok(lightThrough(t) < lightThrough(t - .05), 'each step is darker');
 });
 
 test('a car touches the guardrail with the bodywork you see, not with a box around it', () => {
