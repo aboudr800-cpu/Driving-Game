@@ -125,6 +125,8 @@ export class Vehicle {
     const vF = this.vel.dot(this.fwd), vR = this.vel.dot(this.right), v = this.vel.length();
     const yawRate = this.ang.dot(this.up); // positive turns left
     this.beta = v > 3 && (vF > 0 || this.gear > 0) ? Math.atan2(vR, vF) : 0; // past a right angle too, so a spin is still a slide
+    // How far the tail itself slides. In the middle of the car even a clean tight turn looks like a slide of 15 degrees, because the front is led round and the back only follows.
+    this.tail = v > 1.5 && (vF > 0 || this.gear > 0) ? Math.atan2(vR + yawRate * this.wheels[2].z, Math.max(vF, vF < 0 ? vF : 1.5)) * Math.min(1, (v - 1.5) / 2) : 0;
     this.force.set(0, -s.mass * G, 0); this.torque.set(0, 0, 0);
 
     // Pedals. In automatic, brake doubles as reverse once stopped.
@@ -144,8 +146,8 @@ export class Vehicle {
     if (gas < .02 && brake < .02 && v < .5) brake = v < .06 ? 1 : .3 * (1 - v); // hold on hills
 
     // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
-    const ab = Math.abs(this.beta);
-    if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || ab > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
+    const ab = Math.abs(this.beta), out = Math.abs(this.tail);
+    if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || Math.min(ab, out) > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
     else if (ab < .1 || gas < .1 && !hand || v < 5) this.drifting = Math.max(0, this.drifting - dt * 2.5);
     // Donuts: a good push of gas with the wheel well turned, slow and in a low gear, breaks the rear tyres loose and swings the
     // car round its nose. From there the pedal sets how fast the rear wheels spin, and with that how fast and how wide the car
@@ -236,11 +238,15 @@ export class Vehicle {
       if (drift) { const keep = Math.max(allowed * v, 3 + 3 * gas); this.tc = mix(this.tc, clamp((v + keep + 2 - wheelRpm / ratio * Math.PI / 30 * s.wheelRadius) / 2, .12, 1), drift); }
       // Spinning tyres take little torque to keep going, so a pedal alone would run to the limiter. Here it asks for a wheel speed.
       if (donut) this.tc = mix(this.tc, clamp((s.redline * (.3 + .6 * this.revs) - wheelRpm) / (s.redline * .09), 0, 1) / Math.max(gas, .3), donut);
+      // Slow, with a real steering wheel well turned and the pedal right down, the driver is asking for the tail to come round: it gets the power, as in the sport setting of a real car.
+      const play = held && !donut ? clamp((Math.abs(asks) - .2) / .3, 0, 1) * clamp((gas - .55) / .3, 0, 1) * clamp((20 - v) / 8, 0, 1) : 0; if (play) this.tc = mix(this.tc, 1, play);
       if (tcs < 1 && !donut) this.tc = mix(1, this.tc, tcs);
     } else this.tc = 1;
     if (burn) this.tc = mix(this.tc, clamp((s.redline * (.25 + .6 * gas) - wheelRpm) / (s.redline * .09), 0, 1), burn);
     this.throttle = gas * cut; this.pedal = gas;
-    const engine = this.engineTorque(this.rpm) * gas * cut * this.tc * tune.power;
+    // A pedal held part way lets in only so much air: the faster the engine turns, the less it still pulls. So spinning tyres settle at the speed the foot asks for, and a slide can be held on the gas.
+    const air = held && this.gear > 0 ? clamp(1 - (this.rpm / s.redline - .3 - .8 * gas) / .22, 0, 1) : 1;
+    const engine = this.engineTorque(this.rpm) * gas * air * cut * this.tc * tune.power;
     const enginebrake = !this.shift && wheelRpm > s.idle * 1.2 ? s.torque * .13 * Math.min(2, wheelRpm / s.redline) * (this.manual && wheelRpm > s.redline * 1.03 || gas < .02 ? 1 : Math.max(0, 1 - gas / .3) * (1 - drift)) : 0; // too low a gear drags the car down, gas or not
     const bite = this.pushed && !open && !hand ? clamp((this.rpm - wheelRpm) / 3000, 0, 1) * s.torque * tune.power * this.neutral : 0; // letting the clutch up on high revs hands the spin of the engine to the wheels
     const drive = parked ? 0 : (engine - enginebrake + bite) * ratio * .9 * (1 - foot);
@@ -264,7 +270,9 @@ export class Vehicle {
         else if (g > 1 && this.sinceShift > s.shiftTime + .16 && ground * this.ratio(g - 1) < (g === 2 ? Math.min(keep, s.redline * .3) : Math.max(keep, s.redline * .25 * this.ratio(g - 1) / this.ratio(g)))) g--;
       } else {
         const upAt = s.redline * (slipping ? .97 : .36 + .61 * want ** 1.3), downTo = s.redline * (.24 + .58 * want ** 1.3);
-        if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && g < top && this.sinceShift > .4) {
+        // Spinning tyres are no speed: as long as the next gear would leave the engine nothing to pull with, this one is held, up against the limiter if need be.
+        const carries = g >= top || v / s.wheelRadius * 60 / (2 * Math.PI) * this.ratio(g + 1) > s.redline * .3 * Math.min(1, want * 1.4);
+        if (wheelRpm > (this.pedalMoving ? s.redline * .97 : upAt) && carries && g < top && this.sinceShift > .4) {
           g++;
           // Cruising: skip gears too, as long as the engine is not left lugging.
           if (want < .4) while (g < top && ground * this.ratio(g) > upAt) g++;
@@ -298,7 +306,7 @@ export class Vehicle {
         const vl = _v.dot(_f), vs = _v.dot(_r), ref = Math.max(Math.abs(vl), SLOW);
         const sl = (w.omega * R - vl) / ref, sy = w.sy = held ? (w.sy ?? 0) + (-vs / ref - (w.sy ?? 0)) * (1 - Math.exp(-dt * Math.max(Math.abs(vl), 13) / ROLL)) : -vs / ref;
         const a = sl / PEAK_LONG, b = sy / peak, rho = Math.hypot(a, b);
-        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + (.25 + tail) * burn : s.rearGrip); // the held front wheels bite
+        let grip = mu * (w.paved ? 1 : .62) * (w.front ? 1 + (.25 + tail) * burn : held ? 1 + (s.rearGrip - 1) * (1 - .8 * clamp((Math.abs(b) - 1) / 1.2, 0, 1)) : s.rearGrip); // the held front wheels bite; and wide rear tyres are only better as long as they do not slide
         if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (.58 + tail) * burn) * (1 - (hand ? .24 * pull : .1 * drift * aid) * Math.min(1.3, tune.drift));
         if (!w.front && s.bite && !hand) grip *= 1 + s.bite * (held ? clamp(sl / .04, .5, 1) * clamp(1.4 - Math.abs(b), 0, 1) : clamp(1.2 - Math.abs(input.steer) * 4, 0, 1) * (1 - brake)) * (1 - drift) * (1 - donut) * (1 - burn);
         // The more weight a tyre carries, the less each kilogram of it holds. So weight that moves from one side of the car to the other costs grip, and where it moves decides which end lets go.

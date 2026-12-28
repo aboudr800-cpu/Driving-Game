@@ -6,6 +6,9 @@ export const changes = [
     ['Feel the road', 'Small bumps, one wheel on the grass, sliding tires and ABS now come through the wheel.'],
     ['The car follows your hands', 'With a steering wheel the game no longer steers against you in slides or spins you round when you pull away. Easy donuts, traction control and ABS each have a setting.'],
     ['Better tires and brakes', 'With a wheel, cars turn in sooner and weight moving across the car changes its balance. The brakes of every car are balanced so that the front wheels lock first.'],
+    ['Drifts you can hold', 'With a wheel, the car is no longer thrown into a spin when you add gas on full lock. The rear tires light up, the tail comes round as far as you let it, and you can hold it there with the gas and the wheel'],
+    ['Smarter gearbox', 'Spinning tires no longer count as speed, so the car stays in gear in a donut or a burnout'],
+    ['Safer wheel forces', 'The check of which way your wheel pushes now works with your hands on it, and the motor lets go at once if anything is the wrong way round'],
     ['Set up a Simagic base', 'Step by step, with the force, delay and strength shown while you set it up.'],
   ] },
   { id: '2026-12-28-gtd', items: [
