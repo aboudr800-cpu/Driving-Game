@@ -1,4 +1,4 @@
-"""Runs unreal_materials.py, unreal_cars.py and unreal_scene.py without Unreal: every class and property it uses is looked up in Unreal's own list, and every block of sums goes through a real shader compiler. Linux; needs make_surfaces.py to have run.
+"""Runs unreal_materials.py, unreal_cars.py, unreal_plants.py and unreal_scene.py without Unreal: every class and property it uses is looked up in Unreal's own list, and every block of sums goes through a real shader compiler. Linux; needs make_surfaces.py to have run.
     pip install unreal-stub slangpy && python tools/unreal/check_materials.py"""
 import ctypes as C, glob, importlib.util, os, re, sys, tempfile, types
 def package(name): return os.path.dirname(importlib.util.find_spec(name).origin)
@@ -66,6 +66,7 @@ def ga(n):
     if n=='new_object': return lambda c,*a:Obj(c.c)
     if n=='get_editor_subsystem': return lambda c:Obj(c.c)
     if n in ('Vector4','Rotator','Color'): return lambda *a,**k:(n,a,tuple(k))
+    if n=='ScopedSlowTask': return lambda *a:__import__('contextlib').nullcontext(types.SimpleNamespace(make_dialog=lambda *a:0,should_cancel=lambda:False,enter_progress_frame=lambda *a:0))
     if n=='log_warning': return lambda *a:None
     if n=='StaticMesh': return Cls(n)
     if n=='LinearColor' or n=='Vector': return lambda *a:tuple(a)
@@ -73,9 +74,9 @@ def ga(n):
     if n not in cls: bad.append('class '+n)
     return Cls(n)
 u.__getattr__=ga;sys.modules['unreal']=u;here=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,here)
-for script, more in (('unreal_materials.py',[]),('unreal_cars.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])):
+for script, more in (('unreal_materials.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])):
     sys.argv=[os.path.join(here,script),*more]; exec(compile(open(sys.argv[0],encoding='utf-8').read(),script,'exec'),{'__file__':sys.argv[0],'__name__':'x'})
-kind=lambda e,o:'float4' if o=='RGBA' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionLocalPosition':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
+kind=lambda e,o:'float4' if o=='RGBA' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionPerInstanceRandom':'float','MaterialExpressionLocalPosition':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
 for c in code:
     given = [(kind(*c.p['kinds'][i.p['input_name']]), i.p['input_name']) for i in c.p['inputs']]; outs = [(o.p['output_type'].split('CMOT_')[1].lower().replace('float1', 'float'), o.p['output_name']) for o in c.p['additional_outputs']]; a = {'float': 'a.x', 'float2': 'a.xy', 'float3': 'a.xyz', 'float4': 'a'}
     body = 'float3 Custom(' + ', '.join([f'{t} {n}' for t, n in given] + [f'out {t} {n}' for t, n in outs]) + ')\n{\n' + c.p['code'] + '\n}\nfloat4 main(float4 a : TEXCOORD0) : SV_Target { ' + ' '.join(f'{t} o{k};' for k, (t, _) in enumerate(outs)) + ' float3 C = Custom(' + ', '.join([a[t] for t, _ in given] + [f'o{k}' for k in range(len(outs))]) + '); return float4(C, 0)' + ''.join(f' + o{k}{"" if t == "float" else ".xyzz"}' for k, (t, _) in enumerate(outs)) + '; }'

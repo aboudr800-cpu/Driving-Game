@@ -24,8 +24,8 @@ public:
 	static UStaticMesh* Save(const FString& Path, const FRideShape& Shape, int32 NaniteBits, bool bKeepArea = false);
 	static void Keep(UObject* Asset);
 
-	// A .rmesh of car_parts.py as an ordinary mesh.
-	UFUNCTION(BlueprintCallable, Category = "Ride") static UStaticMesh* ImportParts(const FString& File, const FString& Path);
+	// A .rmesh of car_parts.py or plant_parts.py. bPlant: as Nanite, and its leaves keep their area far off.
+	UFUNCTION(BlueprintCallable, Category = "Ride") static UStaticMesh* ImportParts(const FString& File, const FString& Path, bool bPlant);
 	// Joins two outputs of a block of sums to a material's clear coat, which scripts cannot reach.
 	UFUNCTION(BlueprintCallable, Category = "Ride") static void Varnish(UMaterial* Material, UMaterialExpression* From, const FString& Coat, const FString& Rough);
 #endif

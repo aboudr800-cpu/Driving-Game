@@ -14,6 +14,7 @@ inline float clamp(float X, float A, float B) { return std::min(B, std::max(A, X
 inline float max(float A, float B) { return std::max(A, B); }
 inline float min(float A, float B) { return std::min(A, B); }
 inline float3 normalize(float3 A) { return A * (1 / std::sqrt(A.x * A.x + A.y * A.y + A.z * A.z)); }
+inline float frac(float X) { return X - std::floor(X); }
 using std::abs; using std::exp; using std::floor;
 #define OUT(T) T&
 #define INOUT(T) T&

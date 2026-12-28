@@ -1,0 +1,33 @@
+"""Brings the scanned trees, saplings, ferns and rocks of plant_parts.py into Unreal, into the folders RideForest is filled from. After unreal_materials.py, in the Output Log (Cmd):
+    py "<this repository>/tools/unreal/unreal_plants.py" [kind ...]
+A kind whose folder /Game/World/Models/<kind> already holds other models, such as the Megaplants of MODELS.md, is left alone."""
+import importlib, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ride_editor; importlib.reload(ride_editor)
+from ride_editor import *
+FOLDER = os.path.join(ROOT, 'unreal', 'Import', 'PlantParts'); MODELS = '/Game/World/Models'; INFO = json.load(open(os.path.join(FOLDER, 'parts.json'))); T['T_Macro'] = unreal.load_asset(f'{TEXS}/T_Macro'); only = sys.argv[1:]
+
+# ---- two materials: needles and leaves, which let light through, and bark and rock
+def leaf(name, **props):
+    m = Mat(name, two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, **props); m.map('Map', f'{TEXS}/T_White_C'); m.give('Who', m.node('PerInstanceRandom')); m.wet(); cut = 'blend_mode' in props
+    m.sums('Color = S.Leaf(Map, Who, Wet, Rough, Spec, Through);' + (' Hole = Map.w;' if cut else ''), {'Through': F3, **({'Hole': F1} if cut else {})}, {'Through': P.MP_SUBSURFACE_COLOR, 'Shade': None, 'Metal': None, **({'Hole': P.MP_OPACITY_MASK} if cut else {})}); return m.m
+whole, holed = leaf('M_Leaf'), leaf('M_LeafCut', blend_mode=unreal.BlendMode.BLEND_MASKED)
+m = Mat('M_Bark'); m.map('Map', f'{TEXS}/T_White_C'); m.map('More', f'{TEXS}/T_Flat_M'); m.give('Who', m.node('PerInstanceRandom')); m.give('Face', m.node('VertexNormalWS')); m.give('Place', m.node('LocalPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 7.)); m.number('Mossy', .6); m.wet()
+m.sums('Color = S.Bark(Map, More, Who, saturate(Face.z), Place.z * 0.01, Macro, Mossy, Wet, Normal, Rough, Spec, Shade);'); bark = m.m
+
+ours = {x['file'] for x in INFO['models']}; busy = set()
+for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock'):
+    have = [str(a).split('/')[-1].split('.')[0] for a in assets.list_assets(f'{MODELS}/{kind}', recursive=True)] if assets.does_directory_exist(f'{MODELS}/{kind}') else []
+    if any(h.startswith('SM_') and h not in ours for h in have): busy.add(kind); unreal.log(f'{kind}: there are other models already')
+todo = [x for x in INFO['models'] if x['kind'] not in busy and (not only or x['kind'] in only)]; need = {s for x in todo for s in x['slots']}; made = {}
+pictures(FOLDER, MODELS + '/Pictures', [f"T_{x['name']}_{k}" for x in INFO['materials'] if x['name'] in need for k in ('C', *(() if x['leaf'] else 'M'))])
+for x in INFO['materials']:
+    n = x['name']
+    if n in need: made[n] = instance('MI_' + n, (holed if x['cut'] else whole) if x['leaf'] else bark, MODELS + '/Materials', {} if x['leaf'] else dict(Mossy=.9 if 'rock' in n or 'moss' in n else .6), maps={'Map': T[f'T_{n}_C'], **({} if x['leaf'] else {'More': T[f'T_{n}_M']})})
+with unreal.ScopedSlowTask(len(todo), 'Bringing in trees and plants') as task:
+    task.make_dialog(True)
+    for x in todo:
+        if task.should_cancel(): break
+        task.enter_progress_frame(1, x['file']); mesh = unreal.RideEditor.import_parts(os.path.join(FOLDER, x['file'] + '.rmesh'), f"{MODELS}/{x['kind']}/{x['file']}", True)
+        for s in x['slots']: mesh.set_material(mesh.get_material_index(s), made[s])
+        assets.save_loaded_asset(mesh); unreal.log(f"made {x['file']}")

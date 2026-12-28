@@ -100,3 +100,17 @@ float3 Tyre(float3 Color, float4 Noise, float Wet, OUT(float) Rough) { float G =
 
 // Glass: clear to look straight through, a mirror at a glancing angle. Facing: 1 straight on, 0 from the side.
 float Pane(float Tint, float Facing, float Low, float Amount, float4 Noise) { float F = 1.0 - Facing; float F2 = F * F; return saturate(Tint + (1.0 - Tint) * (0.05 + 0.80 * F2 * F2 * F) + 0.25 * Grime(Low, Amount, Noise)); }
+
+// ---- plants. Who: a number of its own for every tree, 0 to 1, so that no two are quite the same green.
+float3 Leaf(float4 C, float Who, float Wet, OUT(float) Rough, OUT(float) Spec, OUT(float3) Through)
+{
+	float G = C.x * 0.2126 + C.y * 0.7152 + C.z * 0.0722; float Dry = Step3(0.86, 0.98, Who); float Pale = lerp(0.72, 1.12, frac(Who * 7.31)); float3 Own = float3(lerp(G, C.x, 0.88), lerp(G, C.y, 0.88), lerp(G, C.z, 0.88)) * Pale; // photographed in the sun: a little less green, a little darker
+	Own = lerp(Own, float3(G * 1.35, G * 0.95, G * 0.45), Dry * 0.6 + 0.10 * frac(Who * 3.17)); Own = Own * lerp(0.80, 0.62, Wet); Rough = lerp(0.62, 0.34, Step3(0.1, 0.8, Wet)); Spec = 0.4; Through = Own * float3(0.55, 0.62, 0.30); return Own;
+}
+
+// Bark and rock. Moss grows where it is level and, on trees, low down. Up: how level this spot is, 0 to 1. Low: metres above the foot.
+float3 Bark(float4 C, float4 M, float Who, float Up, float Low, float4 Macro, float Mossy, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
+{
+	float3 Own = float3(C.x, C.y, C.z) * lerp(0.62, 0.95, frac(Who * 5.13)); float Green = Mossy * saturate(Step3(0.35, 0.85, Up + (Macro.x - 0.5) * 0.6) + 0.55 * Step3(2.2, 0.2, Low + (Macro.y - 0.5) * 2.0)) * lerp(0.4, 1.0, Macro.z); Own = lerp(Own, float3(0.050, 0.062, 0.020) * lerp(0.7, 1.3, M.w), Green * 0.75);
+	Normal = Slant(M, 1.2); Rough = lerp(M.z, 0.95, Green); Shade = lerp(1.0, M.w, 0.9); Soak(Wet, 0.9, 0.75 + 0.2 * M.w, Own, Rough, Normal, Spec); Rough = clamp(Rough, 0.05, 1.0); Normal = normalize(Normal); return Own;
+}

@@ -4,11 +4,11 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 
 1. Install, if they are missing: the Epic Games Launcher with Unreal Engine 5.8, Visual Studio 2022 or newer with "Game development with C++", git, Node, and Python 3 (tick "Add to PATH"). About 150 GB of free disk space.
 2. Get the project: `git clone https://github.com/aboudr800-cpu/driving-game.git`, then in it `git checkout claude/dazzling-tesla-3mexac`. In the Claude app on this PC, share that folder under Settings, Claude Code, Remote Control.
-3. ★ `node tools/unreal/prepare.mjs` makes the maps, sounds, pictures and cars. About half an hour, once.
+3. ★ `node tools/unreal/prepare.mjs` makes the maps, sounds, pictures, cars, trees and plants. About an hour, once.
 4. ★ Open `unreal/ForARide.uproject` and let it compile. This code has never been compiled in Unreal, so expect some errors the first time; they are fixed here one by one.
-5. In Unreal, Window, Fab: sign in and add the four free tree packs of [MODELS.md](MODELS.md). Make old pines, spruces and saplings in the vegetation editor and export them as static meshes into `/Game/World/Models/Old`, `Tree` and `Young`; ferns and rocks from Megascans into `Fern` and `Rock`.
-6. ★ In the Output Log, set to Cmd: `py "<the folder>/tools/unreal/unreal_all.py"`. It makes the materials, the GT2 RS and a level at the bend that looks most like the target pictures.
-7. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
+5. ★ In the Output Log, set to Cmd: `py "<the folder>/tools/unreal/unreal_all.py"`. It makes the materials, the GT2 RS, a first forest of scanned pines, firs, ferns and mossy rocks, and a level at the bend that looks most like the target pictures. The trees have millions of triangles, so Unreal is busy for a while the first time.
+6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
+7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
 ## What to check first, in this order
 

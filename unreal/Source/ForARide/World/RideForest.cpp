@@ -94,7 +94,8 @@ void ARideForest::Show(const FIntPoint& Block, size_t Kind, double Tight, const 
 	{
 		if (!Mine[M])
 		{
-			if (!Places[M].Num()) continue; UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes[M]); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(!bLitter); C->SetupAttachment(RootComponent); C->RegisterComponent(); Mine[M] = C;
+			if (!Places[M].Num()) continue;
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes[M]); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(!bLitter); C->SetupAttachment(RootComponent); C->RegisterComponent(); Mine[M] = C;
 		}
 		Mine[M]->ClearInstances(); if (Places[M].Num()) Mine[M]->AddInstances(Places[M], false, true);
 	}

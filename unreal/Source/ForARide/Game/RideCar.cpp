@@ -49,7 +49,9 @@ Ride::Input ARideCar::Read(float Seconds)
 	Steer = FMath::Abs(Stick) > Free ? Asked : FMath::FInterpConstantTo(Steer, Asked, double(Seconds), Asked == 0 ? 5.0 : 3.2); In.Steer = Steer;
 	In.Throttle = FMath::Max(double(P->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)), Down(EKeys::W) || Down(EKeys::Up) ? 1.0 : 0.0); In.Brake = FMath::Max(double(P->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)), Down(EKeys::S) || Down(EKeys::Down) ? 1.0 : 0.0);
 	In.bHandbrake = Down(EKeys::SpaceBar) || Down(EKeys::Gamepad_FaceButton_Bottom); if (P->WasInputKeyJustPressed(EKeys::R) || P->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) { Physics->Reset(); bFreshView = true; }
-	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)) Physics->ShiftBy(1); if (P->WasInputKeyJustPressed(EKeys::Q) || P->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder)) Physics->ShiftBy(-1); return In;
+	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)) Physics->ShiftBy(1);
+	if (P->WasInputKeyJustPressed(EKeys::Q) || P->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder)) Physics->ShiftBy(-1);
+	return In;
 }
 
 // Key B: a minute along the road from where the car started, always the same, so that two runs can be compared. The result goes on screen, to the log and to Saved/Laps.txt.

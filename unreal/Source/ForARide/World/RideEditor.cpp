@@ -41,14 +41,14 @@ UStaticMesh* URideEditor::Save(const FString& Path, const FRideShape& Shape, int
 	Mesh->SetNaniteSettings(Nanite); Mesh->Build(true); if (bNew) FAssetRegistryModule::AssetCreated(Mesh); else Mesh->PostEditChange(); Keep(Mesh); return Mesh;
 }
 
-UStaticMesh* URideEditor::ImportParts(const FString& File, const FString& Path)
+UStaticMesh* URideEditor::ImportParts(const FString& File, const FString& Path, bool bPlant)
 {
 	TArray64<uint8> Raw; if (!FFileHelper::LoadFileToArray(Raw, *File) || Raw.Num() < 12 || FMemory::Memcmp(Raw.GetData(), "RMSH", 4)) { UE_LOG(LogTemp, Error, TEXT("%s is not a car part"), *File); return nullptr; }
 	int64 At = 4; const auto Take = [&](void* To, int64 Much) { FMemory::Memcpy(To, Raw.GetData() + At, Much); At += Much; }; int32 Points, Sections; Take(&Points, 4); Take(&Sections, 4); FRideShape S; S.Uvs.SetNum(1); TArray<int32> Counts;
 	for (int32 K = 0; K < Sections; K++) { ANSICHAR Name[65] = {}; Take(Name, 64); int32 N; Take(&N, 4); S.Parts.Add({FName(ANSI_TO_TCHAR(Name))}); Counts.Add(N); }
-	for (int32 K = 0; K < Points; K++) { float V[8]; Take(V, 32); S.At.Add(FVector3f(V[0], V[1], V[2]) * 100.f); S.Normal.Add(FVector3f(V[3], V[4], V[5])); S.Uvs[0].Add(FVector2f(V[6], V[7])); }
+	S.At.Reserve(Points); S.Normal.Reserve(Points); S.Uvs[0].Reserve(Points); for (int32 K = 0; K < Points; K++) { float V[8]; Take(V, 32); S.At.Add(FVector3f(V[0], V[1], V[2]) * 100.f); S.Normal.Add(FVector3f(V[3], V[4], V[5])); S.Uvs[0].Add(FVector2f(V[6], V[7])); }
 	for (int32 K = 0; K < Sections; K++) { S.Parts[K].Corners.SetNumUninitialized(Counts[K]); Take(S.Parts[K].Corners.GetData(), int64(Counts[K]) * 4); }
-	return Save(Path, S, -1); // cars are few and always close: without Nanite, which cannot draw their glass
+	Raw.Empty(); return Save(Path, S, bPlant ? 4 : -1, bPlant); // cars are few and always close: without Nanite, which cannot draw their glass
 }
 
 void URideEditor::Varnish(UMaterial* Material, UMaterialExpression* From, const FString& Coat, const FString& Rough)
