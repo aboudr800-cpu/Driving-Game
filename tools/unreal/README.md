@@ -48,4 +48,10 @@ One corner, one car, driven at speed on an RTX 3080. It decides whether the move
 - Several meetup spots made for photographs, and gas stations.
 - Everything at the standard of the forest corner. Nothing goes in that falls short of it.
 
+Its land and roads come from `tools/forest_land.py`, `tools/forest_roads.py` and `tools/forest_map.py`, run in that order with a work folder; the last one draws the map and picks the places for meetups and gas stations. So far that is a plan with real heights and real roads: nothing has been built on it yet.
+
+## The highway and the canyon
+
+Both get the same treatment afterwards: the forest corner's trees, ground, rock, road surface and light, with more models and small details to bring them to life. What is made for one map is used on all three.
+
 Car models marked non-commercial in `CREDITS.md` have to be replaced before the game is sold.

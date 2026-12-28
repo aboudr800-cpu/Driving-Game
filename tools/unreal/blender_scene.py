@@ -9,7 +9,7 @@ from mathutils import Vector, Matrix, Euler
 warnings.filterwarnings('ignore')
 
 SRC, SCANS, OUT = sys.argv[1:4]
-opt = dict(at=10680, width=1280, samples=96, hour=15, save='', hdri='kloofendal_38d_partly_cloudy_puresky_4k.hdr', near=95, exposure=1.1, sky=1, shutter=0, grass=42000, texture=2048, cliffs=1, more=1, forest=0, fog=0, sunrel=999, view='chase', paint='', wet=0, cracks=1, fov=48)
+opt = dict(at=10680, width=1280, samples=96, hour=15, save='', hdri='kloofendal_38d_partly_cloudy_puresky_4k.hdr', near=95, exposure=1.1, sky=1, shutter=0, grass=42000, texture=2048, cliffs=1, more=1, forest=0, fog=0, sunrel=999, view='chase', film='', first=0, last=0, every=1, paint='', wet=0, cracks=1, fov=48)
 for a in sys.argv[4:]: k, v = a.split('=', 1); opt[k] = v if isinstance(opt[k], str) else type(opt[k])(float(v))
 bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene; rnd = random.Random(7)
 st = json.load(open(f'{SRC}/stretch.json')); plants = json.load(open(f'{SRC}/plants.json'))
@@ -259,7 +259,22 @@ if opt['forest']:
 
 # ---- the car, from the game's own model, with proper paint and glass
 car = load('car'); roots = [o for o in car if o.parent is None]; pose = Matrix.Translation(spot + Vector((0, 0, .44))) @ Matrix.Rotation(math.atan2(-ahead.x, ahead.y), 4, 'Z') @ Matrix.Rotation(-math.atan(bank), 4, 'Y')
-for o in roots: o.matrix_world = pose @ o.matrix_world
+whole = bpy.data.objects.new('whole car', None); scene.collection.objects.link(whole); bpy.context.view_layer.update()
+hubs, spins = [], []  # each wheel turns round the middle of its rim
+for o in car:
+    if o.type == 'MESH' and any(m.material and m.material.name.startswith('Rims') for m in o.material_slots): c = sum((o.matrix_world @ Vector(b) for b in o.bound_box), Vector()) / 8; (all((c - h).length > .4 for h in hubs) and hubs.append(c))
+for h in hubs:
+    e = bpy.data.objects.new('hub', None); scene.collection.objects.link(e); e.parent = whole; e.location = h; spins.append(e); bpy.context.view_layer.update()
+    for o in car:
+        if o.type != 'MESH' or o.parent in spins: continue
+        c = sum((o.matrix_world @ Vector(b) for b in o.bound_box), Vector()) / 8
+        if abs(c.y - h.y) < .05 and abs(c.z - h.z) < .05 and abs(c.x - h.x) < .3: m = o.matrix_world.copy(); o.parent = e; o.matrix_parent_inverse = Matrix.Identity(4); o.matrix_basis = Matrix.Translation(-h) @ m
+for o in roots: o.parent = o.parent or whole
+whole.matrix_world = pose; roots = [whole]; print('wheels:', len(hubs))
+def drive(m):
+    """Where the car is `m` metres further along its lane."""
+    t = st['track']; s_ = opt['at'] - st['start'] + m / st['gap']; i = int(math.floor(s_)); u = s_ - i; a, b = t[i], t[i + 1]; q = [a[k] + (b[k] - a[k]) * u for k in range(6)]; f, rr = Vector((q[3], -q[4], 0)).normalized(), Vector((-q[4], -q[3], 0)).normalized(); climb = (b[1] - a[1]) / st['gap']
+    p = B(*q[:3]) + rr * st['lane']; p.z += st['lane'] * q[5]; return Matrix.Translation(p + Vector((0, 0, .44))) @ Matrix.Rotation(math.atan2(-f.x, f.y), 4, 'Z') @ Matrix.Rotation(math.atan(climb), 4, 'X') @ Matrix.Rotation(-math.atan(q[5]), 4, 'Y'), p, f, rr
 for m in {s.material for o in car if o.type == 'MESH' for s in o.material_slots if s.material}:
     p = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None); name = m.name.split('.')[0]
     if not p: continue
@@ -297,5 +312,39 @@ if opt['shutter']:  # both move forward together: the car stays sharp and the ro
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x = opt['width']; r.resolution_y = opt['width'] * 9 // 16; c = scene.cycles; c.samples = opt['samples']; c.use_adaptive_sampling = True; c.adaptive_threshold = .03; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.max_bounces = 7; c.transparent_max_bounces = 24; c.sample_clamp_indirect = 8; r.use_persistent_data = False
 r.use_simplify = True; c.texture_limit_render = str(opt['texture'])
 scene.view_settings.view_transform = 'AgX'; scene.view_settings.look = 'AgX - Medium High Contrast'; scene.view_settings.exposure = opt['exposure']
-r.filepath = os.path.abspath(OUT); bpy.ops.render.render(write_still=True)
+if opt['film']:
+    # Moving pictures at 24 a second, one file each in the folder OUT. pass: a fixed camera, the car goes by; only what is near it is drawn, to be laid over
+    # a picture of the empty road (frame 0). chase: behind the car. edge: slowly along the needles at the road's edge.
+    from bpy_extras.object_utils import world_to_camera_view as seen
+    os.makedirs(OUT, exist_ok=True); r.use_persistent_data = True; r.use_motion_blur = True; r.motion_blur_shutter = .5; pace = dict(chase=21., edge=0.).get(opt['film'], 17.) / 24; start = dict(chase=-4.).get(opt['film'], -13.); radius = .363
+    prefs = bpy.context.preferences.edit; prefs.keyframe_new_interpolation_type = 'LINEAR'; co_.rotation_mode = whole.rotation_mode = 'QUATERNION'; was = None
+    for f in range(opt['first'] - 2, opt['last'] + 3):
+        m = start + pace * f; at, p, fw, rr = drive(m); whole.matrix_world = at; whole.keyframe_insert('location', frame=f); whole.keyframe_insert('rotation_quaternion', frame=f)
+        for e in spins: e.rotation_euler = (-m / radius, 0, 0); e.keyframe_insert('rotation_euler', frame=f)
+        if opt['film'] == 'chase': u = f / 24; back = drive(m - 6.4 + .5 * u); e_ = back[1] - back[3] * (1.7 - .5 * u) + Vector((0, 0, .78 + .012 * math.sin(f * 1.9))); to = drive(m + 5)[1] - rr * .9 + Vector((0, 0, .95)); q = (to - e_).to_track_quat('-Z', 'Y')
+        elif opt['film'] == 'edge': u = f / 24; w = drive(-13 + .55 * u); e_ = w[1] - w[3] * (st['lane'] + 3.95) + Vector((0, 0, .2 + .05 * u)); q = (w[1] + w[2] * 7 - w[3] * (st['lane'] + 2.6) + Vector((0, 0, .3 + .16 * u)) - e_).to_track_quat('-Z', 'Y'); cam.angle = math.radians(34); cam.dof.focus_distance = 1.5; cam.dof.aperture_fstop = 2.8
+        else: continue
+        if was: q.make_compatible(was)
+        was = q.copy(); co_.location = e_; co_.rotation_quaternion = q; co_.keyframe_insert('location', frame=f); co_.keyframe_insert('rotation_quaternion', frame=f)
+    if opt['film'] == 'pass': co_.rotation_quaternion = (look - eye).to_track_quat('-Z', 'Y')
+    everything = [whole, *whole.children_recursive]
+    for f in range(opt['first'], opt['last'] + 1, opt['every']):
+        path = os.path.abspath(f'{OUT}/{f:04d}.png')
+        if os.path.exists(path): continue
+        scene.frame_set(f); empty = opt['film'] == 'edge' or opt['film'] == 'pass' and f == 0; r.use_border = False; c.samples = opt['samples'] * (3 if opt['film'] == 'pass' and not f else 1)
+        for o in everything: o.hide_render = empty
+        if opt['film'] == 'pass' and f:
+            pts = []
+            for g_ in (f - 1, f, f + 1):
+                at = drive(start + pace * g_)[0]
+                for X in (-1.1, 1.1):
+                    for Y in (-2.5, 2.5):
+                        for Z in (-.5, 1.): pts.append(seen(scene, co_, at @ Vector((X, Y, Z))))
+            pts = [q for q in pts if q.z > .2]
+            if not pts: continue
+            x0, x1, y0, y1 = min(q.x for q in pts), max(q.x for q in pts), min(q.y for q in pts), max(q.y for q in pts); w, h = x1 - x0, y1 - y0; x0, x1, y0, y1 = max(0, x0 - .35 * w - .02), min(1, x1 + .35 * w + .02), max(0, y0 - .75 * h - .02), min(1, y1 + .4 * h + .02)
+            if x1 <= x0 or y1 <= y0: continue
+            r.use_border = True; r.use_crop_to_border = False; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, y0, y1; json.dump([x0, x1, y0, y1], open(path[:-3] + 'json', 'w'))
+        r.filepath = path; r.image_settings.color_mode = 'RGB'; bpy.ops.render.render(write_still=True)
+else: r.filepath = os.path.abspath(OUT); bpy.ops.render.render(write_still=True)
 if opt['save']: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt['save']))

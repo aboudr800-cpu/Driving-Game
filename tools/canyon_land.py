@@ -144,4 +144,4 @@ def main():
     np.savez(OUT + '/land.npz', h=h.astype(np.float32), flow=np.log10(area.reshape(full.shape)).astype(np.float32), a=a[::4, ::4].astype(np.float32), b=b[::4, ::4].astype(np.float32), sea=sea, valley=valley); print('land', h.min(), h.max())
 
 
-main()
+if __name__ == '__main__': main()
