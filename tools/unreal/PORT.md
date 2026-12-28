@@ -11,16 +11,46 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 - The project goes in `unreal/` at the top of the repository, large files through Git LFS.
 - Look for a good ready-made pack (Fab) before modelling common things such as guard rails, signs and pumps, and ask before anything that costs money.
 
-## 0. Which version to move
+## Where it stands
 
-The newest cars and handling are not on this branch. `claude/eager-thompson-csekv4` adds the Mustang GTD, interiors and steering-wheel work; `claude/brave-carson-oni6j4` adds the race driver, cabin lights and a stronger sun. They clash with each other in 12 files, so ask the player which one they play and take `src/cars.js`, `src/vehicle.js`, `src/models` and `src/engines` from there.
+| Piece | State |
+|---|---|
+| Driving model, nine cars, all parts and tunes (`unreal/Source/ForARide/Driving`, plain C++) | Done and checked against the browser game, outside Unreal |
+| Forest and canyon as maps to drive on (`RideMap`) | Done and checked outside Unreal. The town, traffic lanes and station buildings are not in it yet |
+| `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem` | Written, never compiled or run. Start here |
+| Anything to look at: land, road, trees, car meshes, light | Not started in Unreal |
+
+The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
+
+Make the map files first; they are too big to keep here:
+
+```bash
+npm install
+node tools/unreal/export_map.mjs unreal/Data
+pip install numpy scipy numba pillow
+mkdir -p work && python tools/forest_land.py work && python tools/forest_roads.py work && python tools/forest_ride.py work unreal/Data
+```
+
+Run these after any change to the driving code or the maps (they need g++ or clang++; `unreal/Tests/Tour.cpp` drives every road of a map with one car):
+
+```bash
+node tools/unreal/match_driving.mjs
+node tools/unreal/match_map.mjs unreal/Data
+```
+
+## Speed
+
+The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or Balanced, checked with `stat unit` and `ProfileGPU` at every step, never left for the end.
+
+- The driving model takes about 0.3 ms for each second of driving, so it costs next to nothing. The road under the wheels comes from `RideMap`, not from collision meshes: leave collision off on land and trees.
+- Close trees and rocks are Nanite; far ones too, with `Preserve Area` on for needles. Prefer real needle geometry to cut-out cards, which are slow in Nanite and in virtual shadow maps.
+- If it is too slow, give up in this order: volumetric fog's grid size, virtual shadow map resolution, Lumen final gather quality, then the reach of ray-traced reflections. Keep the needles at the road's edge and the light in the air: they are what the player asked for.
 
 ## 1. One road and one car
 
-- The forest road: `export_stretch.mjs 9705 270`, scans from `fetch_scans.py`, light, fog, needles and wet asphalt as listed in `README.md`. Nanite, Lumen with hardware ray tracing, volumetric fog, DLSS with Ray Reconstruction. A 3080 has no DLSS frame generation.
+- The forest road: `export_stretch.mjs 9705 270`, scans from `fetch_scans.py`, light, fog, needles and wet asphalt as listed in `README.md`. Nanite, Lumen with hardware ray tracing, volumetric fog, DLSS with Ray Reconstruction. A 3080 has no DLSS frame generation. This stretch lies on the canyon map near point 9748, so set `MapName` to `canyon` and `StartPoint` to about 9720.
 - The black GT2 RS from `export_car.cjs gt2rs 0b0c0e`, clear-coat paint, turning wheels.
-- Driving: port `src/vehicle.js` (449 lines) to a C++ component with its own fixed step of 1/240 s, and `src/cars.js` to a data table. Do not use Unreal's own vehicle physics: the feel players know is in this file. It is a rigid body on four sprung wheels with a slip-based tyre, engine, gearbox and assists. Game space is metres, x right, y up, -z forward; Unreal is centimetres, x forward, y right, z up.
-- `test/physics.test.js` says how the cars should accelerate, brake, corner and drift. Run the same inputs through both and compare the numbers.
+- Driving: open the project, let it compile, place a `RideCar`, give it the meshes and drive. Check on screen that the wheels roll and steer the right way.
 
 ## 2. Everything about driving
 
@@ -35,11 +65,11 @@ The newest cars and handling are not on this branch. `claude/eager-thompson-csek
 
 ## 3. The new forest map
 
-`forest_land.py`, `forest_roads.py` (heights, bridges and lines in `roads.npz`) and `forest_map.py`, run in that order with a work folder. 35 miles of road, three gas stations and six meetup spots marked; none of those places is built. Heights go in as a landscape, roads as splines. Then build The Lookout first.
+`forest.ride` holds 35 miles of road with bridges, rails and lean. All nine cars have driven every road both ways in the C++ model without touching a barrier. Build what is seen from the same file, so that wheels and road always agree: the road from `Points()`, the land from `Land()`, finest near the road. `map_view.py` shows how the land, rock, trees and lake looked in Blender. Three gas stations and six meetup spots are marked in `spots.json` (from `forest_map.py`); none is built. Build The Lookout first.
 
 ## 4. The canyon and the highway
 
-- Canyon: heights and roads are in `src/scenery/canyon.bin`, read by `src/canyon.js`; what grows where comes from `src/digger.js`. `export_stretch.mjs` takes out stretches, not yet the whole map.
+- Canyon: `canyon.ride` holds its roads, tunnels, bridges, barriers and land; what grows where comes from `cover()` in `src/canyon.js` and from `src/digger.js`. The town's buildings and their walls still have to be added.
 - Highway: `src/world.js` holds its shape, `src/highway.js` and `src/city.js` what stands along it. There is no exporter for it yet.
 - Rebuild both with the forest map's materials, trees and light.
 
@@ -54,4 +84,4 @@ The BMW M4, Jeep Trackhawk and McLaren 765LT models may not be used commercially
 
 ## Progress
 
-Nothing has been run in Unreal yet.
+Nothing has been run in Unreal yet. Write the first frame rate here.
