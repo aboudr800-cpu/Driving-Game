@@ -1,7 +1,8 @@
 // The 400R's turbo: a real RB26's whistle, played faster and slower, and its flutter when the throttle shuts on a spinning turbo.
 import SPOOL from './turbo/nismo-spool.wav?inline';
 import FLUTTER from './turbo/nismo.wav?inline';
-const CLIPS = { nismo: [SPOOL, FLUTTER] }, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+export const TURBOS = { nismo: [SPOOL, FLUTTER] };
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 // How fast the turbo spins, 0 to 1: it climbs with the revs, after a moment to get going. The times come from recordings of a Nismo 400R.
 export class Spool {
@@ -16,8 +17,8 @@ export class Spool {
 }
 
 export class Turbo {
-  constructor(ctx, id, read, to) {
-    this.ctx = ctx; this.spool = new Spool(); const [spool, flutter] = CLIPS[id].map(c => read(ctx, c)); this.clip = flutter; this.out = ctx.createGain(); this.out.connect(to); this.count = 0;
+  constructor(ctx, [spool, flutter], to) { // both as sounds ready to be played
+    this.ctx = ctx; this.spool = new Spool(); this.clip = flutter; this.out = ctx.createGain(); this.out.connect(to); this.count = 0;
     this.loop = ctx.createBufferSource(); this.whistle = ctx.createGain(); this.loop.buffer = spool; this.loop.loop = true; this.whistle.gain.value = 0; this.loop.connect(this.whistle).connect(this.out); this.loop.start(0, Math.random() * 3);
   }
   update(car, level, bend = 1) {

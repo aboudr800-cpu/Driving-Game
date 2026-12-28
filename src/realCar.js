@@ -6,9 +6,12 @@ import { STEP } from './vehicle.js';
 import { LOOK } from './cars.js';
 import { finished } from './finish.js';
 import { bytes } from './bytes.js';
+import { once } from './stock.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
-export const hasModel = id => id in models;
+export const hasModel = id => id in models; // here and unpacked, so a RealCar can be made of it
+export const modelFile = id => FILES[`./models/${id}.bin`];
+const rest = () => new Promise(r => setTimeout(r)), SLICE = 4; // ms of work between two breaths, as a car can be unpacked while driving
 
 export async function read(uri) {
   const packed = await bytes(uri);
@@ -19,7 +22,8 @@ export async function read(uri) {
     t.flipY = false; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
   }));
   for (const [name, m] of Object.entries(head.mats)) m.name = name;
-  const parts = head.parts.map(p => {
+  const parts = []; let since = performance.now(); for (const p of head.parts) {
+    if (performance.now() - since > SLICE) { await rest(); since = performance.now(); }
     const g = new T.BufferGeometry(), n = p.verts, I = p.wide ? Uint32Array : Uint16Array;
     const raw = new Uint16Array(buf, base + p.pos, n * 4), pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p.lo[k] + raw[i * 4 + k] / 65535 * p.size[k];
@@ -29,8 +33,8 @@ export async function read(uri) {
     g.computeBoundingBox();
     if (p.uv !== undefined) g.setAttribute('uv', new T.BufferAttribute(new Float32Array(buf, base + p.uv, n * 2), 2));
     g.setIndex(new T.BufferAttribute(new I(buf, base + p.idx, p.tris * 3), 1)); g.computeBoundingSphere();
-    return { group: p.group, mat: p.mat, geo: g };
-  });
+    parts.push({ group: p.group, mat: p.mat, geo: g });
+  }
   for (const m of Object.values(head.mats)) if (m.map !== undefined) textures[m.map].colorSpace = T.SRGBColorSpace;
   for (const t of textures) t.needsUpdate = true;
   return { ...head, textures, parts };
@@ -121,10 +125,9 @@ function shaded(m, rough, roof, out) {
   m.customProgramCacheKey = () => (rough ? 'grain' : 'shaded') + (out ? 'out' : ''); return m;
 }
 
-export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([path, uri]) => {
-  const id = path.match(/(\w+)\.bin$/)[1];
-  try { models[id] = await read(uri); } catch (e) { console.error(`Could not load the ${id} model`, e); } // the stand-in body is used instead
-}));
+// Resolves to whether the model is here. Until it is, or if it cannot be had, the stand-in body is used instead (carModel.js).
+export const loadModel = once('model', async id => { models[id] = await read(modelFile(id)); });
+
 
 // Which materials wear the second colour, and the calipers'. `where` keeps it to some of a material that is used all over the car.
 const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'], rx7: ['paint'], nascar: ['Blade'] };

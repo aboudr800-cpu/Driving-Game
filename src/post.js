@@ -113,6 +113,9 @@ export class Post {
     this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: samples ? new T.DepthTexture(w, h, T.UnsignedIntType) : null }); for (const t of this.half) t.setSize(w >> 1, h >> 1); for (const t of this.wet) t.setSize(w >> 1, h >> 1); this.bloom.setSize(w, h); this.glow = samples > 0;
   }
 
+  // What is not used in every picture: reflections in the wet, light in the air and motion blur.
+  get later() { return this.glow ? ['trace', 'blur', 'lay', 'shafts', 'flow', 'smear', 'copy'].map(k => this[k].material) : []; }
+
   begin() { this.renderer.setRenderTarget(this.scene); }
 
   finish(dt, bright, camera) {
