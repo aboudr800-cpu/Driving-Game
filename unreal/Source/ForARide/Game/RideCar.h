@@ -2,12 +2,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "Driving/AutoDrive.h"
+#include "Game/RideScreen.h"
 #include "RideCar.generated.h"
 
 class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
-// It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, B for a test lap of a minute that drives itself and measures the frame rate.
+// It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, P for the photo view, Esc or M for the menu, B for a test lap of a minute that drives itself and measures the frame rate.
 UCLASS()
 class FORARIDE_API ARideCar : public APawn
 {
@@ -16,6 +17,7 @@ class FORARIDE_API ARideCar : public APawn
 public:
 	ARideCar();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float Seconds) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ride") FString CarId = TEXT("gt2rs");
@@ -38,6 +40,7 @@ public:
 
 private:
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
-	void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
+	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen;
+	void Enter(int32 Car); void Wear(); void Answer(Ride::Menu::Asks Asked); void Stage(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Show(float Seconds); void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
 	TUniquePtr<Ride::CarPhysics> Physics; const Ride::RideMap* Road = nullptr; TUniquePtr<Ride::AutoDrive> Driver; std::vector<float> Frames; double Left = 0, Steer = 0; FVector Eye = FVector::ZeroVector, SteeringAt = FVector::ZeroVector, SteeringAxis = FVector::BackwardVector; bool bFreshView = true;
 };

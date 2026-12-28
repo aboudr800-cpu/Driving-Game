@@ -1,17 +1,14 @@
 """Builds a level to drive in: road, land, plants, car, sky, light, mist and the camera's look, at the place on the forest map that looks most like the target pictures. After unreal_materials.py and unreal_cars.py, in the Output Log (Cmd):
     py "<this repository>/tools/unreal/unreal_scene.py" [mood] [map] [road point] [car]        for example: damp forest 20290 gt2rs
-Moods: damp (the target pictures), evening, rain. Run again with another mood, it only changes the light and the weather of the level that is open, when that level is this one.
+Moods: damp (the target pictures), evening, rain; the player can also change them in the game's menu. Run again with another mood, it only changes the light and the weather of the level that is open, when that level is this one.
 Models for the plants are taken from /Game/World/Models/Old, Tree, Young, Fern and Rock (see MODELS.md)."""
 import importlib, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ride_editor; importlib.reload(ride_editor)
 from ride_editor import *
 mood, where, point, car = [*sys.argv[1:], *('damp', 'forest', '20290', 'gt2rs')[len(sys.argv) - 1:]][:4]; LEVEL = f'/Game/Maps/{where.capitalize()}'
-# Light as it is measured outdoors: sky in cd/m2, sun in lux, so that lamps of real strength look right against it. EV is what the camera is set to. Fog thickens by the first number; the second is how quickly it thins with height.
-MOODS = dict(
-    damp=dict(sky='overcast_soil_puresky', level=70., turn=0., sun=60., high=24., soft=18., warm=6300., ev=(7.4, 9.0), fog=(.040, .02), tint=(.80, .87, .95), wet=.42, saturation=.86, contrast=1.06),
-    evening=dict(sky='kloofendal_28d_misty_puresky', level=900., turn=0., sun=14000., high=13., soft=1.2, warm=4100., ev=(10.6, 12.6), fog=(.016, .03), tint=(1., .88, .74), wet=.08, saturation=.95, contrast=1.04),
-    rain=dict(sky='overcast_soil_puresky', level=45., turn=90., sun=25., high=35., soft=25., warm=6800., ev=(6.8, 8.4), fog=(.070, .015), tint=(.78, .86, .95), wet=.85, saturation=.80, contrast=1.03))
+# The moods are in unreal/Config/Moods.json, which the game reads too. Light as it is measured outdoors: sky (level) in cd/m2, sun in lux, so that lamps of real strength look right against it. ev is what the camera is set to. Fog thickens by its first number; the second is how quickly it thins with height.
+MOODS = json.load(open(os.path.join(ROOT, 'unreal', 'Config', 'Moods.json'))); mood = mood.capitalize()
 M = MOODS[mood]; LIGHT = M['level']; M['level'] /= json.load(open(os.path.join(PICTURES, 'surfaces.json')))[M['sky']]['mean']; actors, levels, editor = (unreal.get_editor_subsystem(getattr(unreal, k)) for k in ('EditorActorSubsystem', 'LevelEditorSubsystem', 'UnrealEditorSubsystem'))
 fresh = editor.get_editor_world().get_path_name().split('.')[0] != LEVEL
 if fresh and not (assets.does_asset_exist(LEVEL) and levels.load_level(LEVEL)): levels.new_level(LEVEL)
@@ -31,7 +28,7 @@ photo = sky(M['sky']); m = Mat('M_Sky', two_sided=True, shading_model=unreal.Mat
 t = m.node('TextureSampleParameterCube', parameter_name='Photo', texture=photo, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR); w = m.node('Custom', description='Way', output_type=F3, code='float A = radians(Turn); return float3(-Way.x * cos(A) + Way.y * sin(A), -Way.x * sin(A) - Way.y * cos(A), -Way.z);'); ins = []
 for n in ('Way', 'Turn'): i = unreal.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
 w.set_editor_property('inputs', ins); [m.link(e, w, n, o) for n, e, o in m.ins if n in ('Way', 'Turn')]; m.link(w, t); m.give('Photo', t, 'RGB'); m.ins = [k for k in m.ins if k[0] not in ('Way', 'Turn')]
-m.sums('Color = 0; Glow = min(Photo, 40.0) * Level * Tint;', dict(Glow=F3), dict(Color=None, Normal=None, Rough=None, Spec=None, Shade=None, Metal=None, Glow=P.MP_EMISSIVE_COLOR)); look = instance(f'MI_Sky_{mood}', m.m, numbers=dict(Level=M['level'], Turn=M['turn']), maps=dict(Photo=photo))
+m.sums('Color = 0; Glow = min(Photo, 40.0) * Level * Tint;', dict(Glow=F3), dict(Color=None, Normal=None, Rough=None, Spec=None, Shade=None, Metal=None, Glow=P.MP_EMISSIVE_COLOR)); INFO = json.load(open(os.path.join(PICTURES, 'surfaces.json'))); looks = {k: instance(f'MI_Sky_{k}', m.m, numbers=dict(Level=v['level'] / INFO[v['sky']]['mean'], Turn=v['turn']), maps=dict(Photo=sky(v['sky']))) for k, v in MOODS.items()}; look = looks[mood]
 ball = actor('Sky', unreal.StaticMeshActor); put(ball.static_mesh_component, static_mesh=unreal.load_asset('/Engine/EngineSky/SM_SkySphere'), cast_shadow=False, affect_dynamic_indirect_lighting=False, visible_in_ray_tracing=False); ball.static_mesh_component.set_material(0, look); ball.set_actor_scale3d(unreal.Vector(400, 400, 400))
 light = actor('SkyLight', unreal.SkyLight).get_component_by_class(unreal.SkyLightComponent); put(light, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=photo, source_cubemap_angle=M['turn'], cubemap_resolution=256, intensity=M['level'], lower_hemisphere_is_black=False, volumetric_scattering_intensity=1.)
 sun = actor('Sun', unreal.DirectionalLight); sun.set_actor_rotation(unreal.Rotator(roll=0, pitch=-M['high'], yaw=200), False); put(sun.get_component_by_class(unreal.DirectionalLightComponent), mobility=unreal.ComponentMobility.MOVABLE, intensity=M['sun'], light_source_angle=M['soft'], use_temperature=True, temperature=M['warm'], cast_volumetric_shadow=True, volumetric_scattering_intensity=1.6, atmosphere_sun_light=False)

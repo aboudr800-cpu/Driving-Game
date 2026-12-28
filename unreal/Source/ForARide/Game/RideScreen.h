@@ -1,0 +1,19 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "UI/Hud.h"
+
+class APlayerController; class SRideOverlay;
+
+// Everything the player sees over the picture and does outside driving: gauge, map, menu, photo view, and what they chose, kept in Saved/Ride.txt.
+class FRideScreen
+{
+public:
+	Ride::Choices Kept; Ride::Menu Menu; bool bPhoto = false;
+	bool Open(UWorld* World, const Ride::RideMap& Map); // true when the player has chosen before
+	 void Close(UWorld* World); void Save() const;
+	Ride::Menu::Asks Keys(const APlayerController& P); // what the menu asks of the game this frame
+	void Draw(const Ride::HudState& Now, float Seconds); bool Busy() const { return Menu.bOpen || bPhoto; }
+
+private:
+	TUniquePtr<Ride::RoadMap> Roads; Ride::Hud Hud; TSharedPtr<Ride::Sheet> Sheet; TSharedPtr<SRideOverlay> Overlay; bool bPad = false;
+};

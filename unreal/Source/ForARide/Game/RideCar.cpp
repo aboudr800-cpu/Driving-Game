@@ -8,8 +8,11 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Game/RideMapSubsystem.h"
+#include "Game/RideMood.h"
 #include "Game/RideUnits.h"
 #include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Sound/RideSound.h"
@@ -26,9 +29,44 @@ ARideCar::ARideCar()
 
 void ARideCar::BeginPlay()
 {
-	Super::BeginPlay(); const Ride::CarSpec* Spec = Ride::FindCar(TCHAR_TO_UTF8(*CarId)); const Ride::RideMap* Map = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (!Spec || !Map) return;
-	Road = Map;	Dress();
-	Physics = MakeUnique<Ride::CarPhysics>(Spec->Fitted(Spec->Usual), *Map); Physics->PutAt(Map->OnRoad(FMath::Clamp(StartPoint, 0, int32(Map->Points().size()) - 1), 1)); Draw(1, 0); Sound->Play(Physics->S);
+	Super::BeginPlay(); Road = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (!Road) return;
+	const auto& All = Ride::CarCards(); int32 Mine = 4; for (size_t K = 0; K < All.size(); K++) if (All[K].Id == TCHAR_TO_UTF8(*CarId)) Mine = int32(K);
+	if (!Screen.Open(GetWorld(), *Road)) Screen.Kept.Car = Mine; // the car set in the editor, until the player chooses one
+	for (size_t K = 0; K < Screen.Menu.Places.size(); K++) if (FString(UTF8_TO_TCHAR(Screen.Menu.Places[K].c_str())).Equals(MapName, ESearchCase::IgnoreCase)) Screen.Kept.Place = int(K);
+	Enter(Screen.Kept.Car); Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting);
+}
+void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { Screen.Close(GetWorld()); Super::EndPlay(Reason); }
+
+// Another car, where the last one stood, or at the start.
+void ARideCar::Enter(int32 Car)
+{
+	const auto& All = Ride::CarCards(); CarId = UTF8_TO_TCHAR(All[size_t(FMath::Clamp(Car, 0, int32(All.size()) - 1))].Id.c_str()); const Ride::CarSpec* Spec = Ride::FindCar(TCHAR_TO_UTF8(*CarId)); if (!Spec) return;
+	Ride::Place At = Road->OnRoad(FMath::Clamp(StartPoint, 0, int32(Road->Points().size()) - 1), 1); if (Physics) At = {Physics->Pos.X, Physics->Pos.Z, FMath::Atan2(-Physics->Fwd.X, -Physics->Fwd.Z)};
+	Physics = MakeUnique<Ride::CarPhysics>(Spec->Fitted(Spec->Usual), *Road); Physics->PutAt(At); Left = 0; Driver.Reset(); Dress(); Wear(); Draw(1, 0); Sound->Play(Physics->S);
+}
+
+// Paint, finish, rims, calipers and glass as the garage has them. unreal_cars.py puts what a material is for into its name.
+void ARideCar::Wear()
+{
+	const Ride::Dress D = Ride::Worn(Screen.Kept, Screen.Kept.Car); const auto Linear = [](const Ride::Ink& C) { return FLinearColor::FromSRGBColor(FColor(uint8(C.R * 255), uint8(C.G * 255), uint8(C.B * 255))); }; UTexture* const Plain = LoadObject<UTexture>(nullptr, TEXT("/Game/World/Textures/T_White_C.T_White_C"));
+	TArray<UStaticMeshComponent*> Parts = {Body, Glass}; for (const TObjectPtr<UStaticMeshComponent>& W : WheelMeshes) Parts.Add(W); for (const TObjectPtr<UStaticMeshComponent>& C : Calipers) Parts.Add(C);
+	for (UStaticMeshComponent* C : Parts) if (UStaticMesh* M = C->GetStaticMesh()) for (int32 K = 0; K < M->GetStaticMaterials().Num(); K++)
+	{
+		UMaterialInterface* Built = M->GetMaterial(K); if (!Built) continue; const FString Name = Built->GetName(); const auto Is = [&Name](const TCHAR* Role) { return Name.Contains(FString(TEXT("_")) + Role + TEXT("__")); };
+		const bool bPaint = Is(TEXT("paint")), bRim = D.bRim && Is(TEXT("rim")), bCaliper = D.bCaliper && Is(TEXT("caliper")), bGlass = D.Tint >= 0 && Is(TEXT("glass")); if (!bPaint && !bRim && !bCaliper && !bGlass) { C->SetMaterial(K, Built); continue; }
+		UTexture* Own = nullptr; Built->GetTextureParameterValue(FName(TEXT("Map")), Own); if (bPaint && Own && Own != Plain && Screen.Kept.Looks[size_t(Screen.Kept.Car)].Of[0] == 0) { C->SetMaterial(K, Built); continue; } // a race car's own livery is its first paint
+		UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Built, this); C->SetMaterial(K, I); if (bGlass) { I->SetScalarParameterValue(TEXT("Tint"), float(D.Tint)); continue; }
+		I->SetVectorParameterValue(TEXT("Colour"), Linear(bPaint ? D.Paint : bRim ? D.Rim : D.Caliper)); if (Own) I->SetTextureParameterValue(TEXT("Map"), Plain);
+		if (bPaint) { I->SetScalarParameterValue(TEXT("Metal0"), float(D.Finish.Metal)); I->SetScalarParameterValue(TEXT("Rough0"), float(D.Finish.Rough)); I->SetScalarParameterValue(TEXT("Coat0"), float(D.Finish.Varnish)); }
+	}
+}
+
+void ARideCar::Answer(Ride::Menu::Asks Asked)
+{
+	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
+	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); }
+	else if (Asked == Asks::Setting) Sound->SetVolumeMultiplier(float(K.Volume));
+	else if (Asked == Asks::Go) { const FString To = UTF8_TO_TCHAR(Screen.Menu.Places[size_t(K.Place) % Screen.Menu.Places.size()].c_str()); if (!To.Equals(MapName, ESearchCase::IgnoreCase)) UGameplayStatics::OpenLevel(this, FName(*(FString(TEXT("/Game/Maps/")) + To))); } // only when the player drives off, not at every card
 }
 
 void ARideCar::Dress()
@@ -68,14 +106,19 @@ void ARideCar::Lap(float Seconds, Ride::Input& In)
 void ARideCar::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Physics) return;
-	if (const APlayerController* P = Cast<APlayerController>(GetController()); P)
+	APlayerController* P = Cast<APlayerController>(GetController()); if (P) { Answer(Screen.Keys(*P)); P->bShowMouseCursor = Screen.Menu.bOpen; }
+	const bool bBusy = Screen.Busy(); if (P && !bBusy)
 	{
 		if (P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
 		if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { View = (View + 1) % Views; bFreshView = true; }
 	}
+	if (bBusy) { Idle += double(Seconds); Draw(1, Seconds); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open
+	if (Idle > 0) { Idle = 0; bFreshView = true; }
 	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds);
 	Body->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); Body->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
 	const Ride::CarPhysics& C = *Physics; Sound->Tell(FMath::Min(double(Seconds), .1), {C.EngineRpm, C.Throttle, C.Pedal, C.Blip, C.ShiftLeft, C.Vel.Length(), View == Seat, 0, 1}, {C.SlideSound, C.Vel.Length(), 0, C.GroundedWheels == 0});
+	Fuel -= double(Seconds) / 1320 * (.05 + .95 * FMath::Clamp(C.Throttle, 0.0, 1.0) * FMath::Min(1.0, C.EngineRpm / C.S.Redline)); if (Fuel <= 0) Fuel = 1; // as in the browser game: a tank is 22 minutes of full power, and nobody is left stranded
+	Since += double(Seconds); Show(Seconds);
 }
 
 void ARideCar::Draw(double Between, float Seconds)
@@ -91,9 +134,29 @@ void ARideCar::Draw(double Between, float Seconds)
 	Look(At, Turn, Stand, Seconds);
 }
 
+void ARideCar::Show(float Seconds)
+{
+	const Ride::CarPhysics& C = *Physics; Ride::HudState H; H.Rpm = C.EngineRpm; H.Redline = C.S.Redline; H.Speed = C.Speed(); H.Fuel = Fuel; H.X = C.Pos.X; H.Z = C.Pos.Z; H.Yaw = FMath::Atan2(-C.Fwd.X, -C.Fwd.Z); H.Time = Since; H.Gear = C.Gear; H.bManual = C.bManual; H.bInside = View == Seat; Screen.Draw(H, Seconds);
+}
+
+// The camera while the menu or the photo view is open: round the car, gliding to whatever part is being changed. Az: degrees from straight ahead, to the right; all in the car's own measure, cm.
+void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
+{
+	FShot To; if (Screen.bPhoto) { To = Shot; if (const APlayerController* P = Cast<APlayerController>(GetController())) { float Dx = 0, Dy = 0; P->GetInputMouseDelta(Dx, Dy); const double S = double(Seconds); To.Az += Dx * 2.2 + (P->GetInputAnalogKeyState(EKeys::Gamepad_RightX) + (P->IsInputKeyDown(EKeys::D) ? 1 : 0) - (P->IsInputKeyDown(EKeys::A) ? 1 : 0)) * 70 * S; To.High = FMath::Clamp(To.High + Dy * 5 + P->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 160 * S, 22.0, 420.0); To.Far = FMath::Clamp(To.Far * (1 + ((P->IsInputKeyDown(EKeys::S) ? 1 : 0) - (P->IsInputKeyDown(EKeys::W) ? 1 : 0) - P->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)) * .9 * S), 230.0, 2600.0); To.Aim = FVector(0, 0, 55); } Shot = To; }
+	else
+	{
+		const FVector Wheel = WheelMeshes[0]->GetRelativeLocation() - Stand; switch (Screen.Menu.Where()) { case Ride::Focus::Side: To = {-58, 80, 700, FVector(0, 95, 6)}; break; case Ride::Focus::Wheel: To = {-72, 52, 255, Wheel + FVector(-14, 0, -14)}; break; case Ride::Focus::Glass: To = {-64, 128, 400, FVector(-15, -20, 78)}; break; default: break; }
+		if (Screen.Menu.At == Ride::Menu::Cars) { const double L = FMath::DegreesToRadians(To.Az); To.Aim += FVector(FMath::Sin(float(L)), -FMath::Cos(float(L)), 0) * 48; } // the car a little to the left, clear of the figures
+		To.Az += FMath::Sin(float(Idle) * .22f) * 7; const double K = Idle < .1 ? 1 : 1 - FMath::Exp(-double(Seconds) * 3.4); Shot.Az += (To.Az - Shot.Az) * K; Shot.High += (To.High - Shot.High) * K; Shot.Far += (To.Far - Shot.Far) * K; Shot.Aim += (To.Aim - Shot.Aim) * K;
+	}
+	const double A = FMath::DegreesToRadians(Shot.Az); const FVector Aim = At + Turn.RotateVector(Stand + Shot.Aim); FVector Eyes = At + Turn.RotateVector(Stand + FVector(Shot.Aim.X + FMath::Cos(float(A)) * Shot.Far, Shot.Aim.Y + FMath::Sin(float(A)) * Shot.Far, Shot.High));
+	const Ride::Vec G = Ride::FromUnreal(Eyes); Eyes.Z = FMath::Max(Eyes.Z, Road->Sample(G.X, G.Z).Height * 100 + 18); Camera->SetFieldOfView(42); Camera->SetWorldLocationAndRotation(Eyes, (Aim - Eyes).Rotation()); // never under the ground; a longer lens than when driving, as cars are photographed
+}
+
 void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
 {
-	const Ride::CarPhysics& C = *Physics; Camera->SetFieldOfView(View == Seat ? 78 : 70);
+	const Ride::CarPhysics& C = *Physics; if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); return; }
+	Camera->SetFieldOfView(float(Screen.Kept.View) + (View == Seat ? 8 : 0));
 	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(75, 0, C.S.Height * 86)); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game
 	// Behind the car, a little late, so that it moves within the picture; further back at speed.
 	const FVector Fwd = Turn.GetForwardVector().GetSafeNormal2D(), Vel = Ride::ToUnreal(C.Vel), Along = Vel.Size2D() > 300 && C.Speed() > 0 ? (Fwd * .55 + Vel.GetSafeNormal2D() * .45).GetSafeNormal2D() : Fwd, Want = At - Along * (560 + FMath::Min(140.0, C.Speed() * 2.2)) + FVector(0, 0, 150);

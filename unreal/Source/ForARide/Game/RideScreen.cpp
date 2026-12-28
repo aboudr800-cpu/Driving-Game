@@ -1,0 +1,47 @@
+#include "Game/RideScreen.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "UI/RideOverlay.h"
+
+static FString KeptAt() { return FPaths::ProjectSavedDir() / TEXT("Ride.txt"); }
+void FRideScreen::Save() const { FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Kept.Text().c_str())), *KeptAt()); }
+
+bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
+{
+	FString Old; const bool bOld = FFileHelper::LoadFileToString(Old, *KeptAt()); if (bOld) Kept.Read(TCHAR_TO_UTF8(*Old));
+	Menu.Places.clear(); for (const TCHAR* Name : {TEXT("Forest"), TEXT("Canyon"), TEXT("Highway")}) if (FPackageName::DoesPackageExist(FString(TEXT("/Game/Maps/")) + Name)) Menu.Places.push_back(TCHAR_TO_UTF8(Name)); // only places that have been built
+	if (Menu.Places.empty()) Menu.Places.push_back("Forest");
+	Menu.Moods = {"Damp", "Evening", "Rain"}; Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
+	return bOld;
+}
+void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }
+
+Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P)
+{
+	using Ride::Press; using Asks = Ride::Menu::Asks; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
+	for (const FKey& K : {EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_RightTrigger, EKeys::Gamepad_Special_Right, EKeys::Gamepad_FaceButton_Top}) if (Hit(K)) bPad = true;
+	for (const FKey& K : {EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Escape, EKeys::Up}) if (Hit(K)) bPad = false;
+	if (Hit(EKeys::P) && !Menu.bOpen) { bPhoto = !bPhoto; return Asks::Nothing; }
+	if (bPhoto) { if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) bPhoto = false; return Asks::Nothing; }
+	const bool bToggle = Hit(EKeys::Escape) || Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Right); if (!Menu.bOpen) { if (bToggle) Menu.bOpen = true; return Asks::Nothing; }
+	Asks Said = Asks::Nothing; const auto Do = [&](Press K) { const Asks A = Menu.Take(K, Kept); if (A != Asks::Nothing) Said = A; };
+	if (bToggle || Hit(EKeys::Gamepad_FaceButton_Right)) Do(Press::Back); else if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::Gamepad_FaceButton_Bottom)) Do(Press::Accept);
+	else if (Hit(EKeys::Q) || Hit(EKeys::Gamepad_LeftShoulder)) Do(Press::LastPage); else if (Hit(EKeys::E) || Hit(EKeys::Gamepad_RightShoulder)) Do(Press::NextPage);
+	else if (Hit(EKeys::W) || Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up)) Do(Press::Up); else if (Hit(EKeys::S) || Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down)) Do(Press::Down);
+	else if (Hit(EKeys::A) || Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left) || Hit(EKeys::MouseScrollUp)) Do(Press::Left); else if (Hit(EKeys::D) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_DPad_Right) || Hit(EKeys::MouseScrollDown)) Do(Press::Right);
+	else if (float X = 0, Y = 0; Hit(EKeys::LeftMouseButton) && P.GetMousePosition(X, Y)) Said = Menu.Point(X, Y, true, Kept);
+	if (Said != Asks::Nothing) Save(); return Said;
+}
+
+void FRideScreen::Draw(const Ride::HudState& Now, float Seconds)
+{
+	if (!Overlay) return;
+	Sheet->Clear(FMath::Max(1.f, Overlay->Dots.X), FMath::Max(1.f, Overlay->Dots.Y), 1);
+	if (bPhoto) return;
+	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
+	Menu.Draw(*Sheet, Kept, double(Seconds)); Sheet->Finish();
+}

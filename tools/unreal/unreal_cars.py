@@ -30,12 +30,12 @@ MASTER = dict(Coat=coat, Part=plain, Cut=cut, Glass=glass, Lamp=lamp)
 # ---- one car
 def car(cid):
     src = os.path.join(FOLDER, cid); info = json.load(open(os.path.join(src, 'parts.json'))); into = f'/Game/Cars/{cid}'; pictures(src, into + '/Pictures', sorted({m[k] for m in info['materials'] for k in ('map', 'normal') if m[k]})); made = {}
-    for m in info['materials']:
+    for m in info['materials']:  # the role in an instance's name tells RideCar what the garage may change
         colour = PAINT.get(cid, m['colour']) if m['role'] == 'paint' and not m['map'] else m['colour']; rubber = m['role'] == 'tyre' and m['kind'] in ('Part', 'Coat'); numbers = dict(Metal0=m['metal'], Rough0=m['rough'], Dirt=.05 if m['role'] in ('interior', 'screen') else .22, Bumps=1. if m['normal'] else 0.); colours = dict(Colour=colour)
         if m['kind'] == 'Coat' and not rubber: numbers['Coat0'] = m['coat'] or 1.
         if m['kind'] == 'Glass': numbers['Tint'] = m['opacity']; [numbers.pop(k) for k in ('Bumps',)]
         if m['kind'] == 'Lamp': numbers.update(OnLights=dict(headlight=40000., taillight=1200., brakelight=900.)[m['lamp']], OnBrake=0. if m['lamp'] == 'headlight' else 9000.); numbers.pop('Bumps'); colours['Shine'] = (1., .94, .86) if m['lamp'] == 'headlight' else (1., .025, .012)
-        maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal')) if m[j] and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['slot']}", (tyre if rubber else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
+        maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal')) if m[j] and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
     for p in info['parts']:
         mesh = unreal.RideEditor.import_parts(os.path.join(src, f"SM_{cid}_{p['name']}.rmesh"), f"{into}/SM_{cid}_{p['name']}", False)
         for s in p['slots']: mesh.set_material(mesh.get_material_index(s), made[s])
