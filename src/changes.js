@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-marks', items: [
+    ['Paddle marks', 'In the M4, SVJ, Trackhawk and Mustang the + is now on the left paddle, which shifts up, and the - on the right.'],
+  ] },
   { id: '2026-12-28-cosmetic', items: [
     ['Stars and LED strips', 'The Trackhawk and M4 have white stars in the ceiling and LED strips along the doors, dash and console, plus hidden ones that light up the footwells. Set their color and brightness, or turn them off, under Garage, Cosmetic.'],
     ['Pick your menu color', 'Swap the orange in the menus, the big map and the car\'s screen for any color you like, under Settings.'],

@@ -7,7 +7,7 @@ import { lightThrough, LOOK } from './cars.js';
 import { finished } from './finish.js';
 import { bytes } from './bytes.js';
 import { Driver, hasSeat } from './driver.js';
-import { Paddles } from './paddles.js';
+import { Paddles, swapMarks } from './paddles.js';
 import { CabinLights, hasLights, LED_ADD, LED_HEAD } from './cabinLights.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
@@ -146,7 +146,7 @@ function shaded(m, rough, roof, out) {
 
 export const loadModels = () => Promise.all(Object.entries(FILES).map(async ([path, uri]) => {
   const id = path.match(/(\w+)\.bin$/)[1];
-  try { models[id] = await read(uri); } catch (e) { console.error(`Could not load the ${id} model`, e); } // the stand-in body is used instead
+  try { models[id] = swapMarks(await read(uri), id); } catch (e) { console.error(`Could not load the ${id} model`, e); } // the stand-in body is used instead
 }));
 
 // Which materials wear the second colour, and the calipers'. `where` keeps it to some of a material that is used all over the car.
