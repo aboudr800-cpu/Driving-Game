@@ -60,11 +60,10 @@ def reach(p,c,sd,rim,sec,f='i'):
     p.L=keep;p.solve();return res
 
 def fingers(p,c,sd,rim,sec):
-    """Pointer and middle finger at the paddle: [resting, pulled], six joints each. Where the pointer lies above a short paddle it follows its neighbour."""
-    m,i=reach(p,c,sd,rim,sec,'m'),reach(p,c,sd,rim,sec,'i');d,w,n=hand(sd);ax=w*(1 if np.cross(w,d)@n>0 else -1);s=1 if sd=='R' else -1
-    if max(i[0][1],i[1][1])>420:
-        i=[([rot(n,.1*s)@rot(ax,max(.05,a[0]*.8)),rot(ax,a[1]*.8),rot(ax,a[2]*.8)],0,a,'follows') for a in(m[0][2],m[1][2])]
-    return [i[k][0]+m[k][0] for k in(0,1)],[(q[1],q[3]) for q in m+i]
+    """Middle and ring finger at the paddle: [resting, pulled], six joints each. The ring finger lies level with every paddle; the middle one bends along with it, as a pair, so they never cross."""
+    i=reach(p,c,sd,rim,sec,'r');d,w,n=hand(sd);ax=w*(1 if np.cross(w,d)@n>0 else -1);s=1 if sd=='R' else -1
+    pair=[[rot(n,np.clip(a[3],-.05,.05)*s*q)@rot(ax,a[0]-(1-q)*.04),rot(ax,a[1]),rot(ax,a[2])] for a in(i[0][2],i[1][2]) for q in(0,1)]
+    return [pair[0]+pair[1],pair[2]+pair[3]],[(q[1],q[3],[float(v) for v in q[2]]) for q in i]
 
 BELTS={'rx7':('int_belt',),'mclaren':('ext_black_7',)}
 def around(c):

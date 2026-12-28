@@ -73,6 +73,18 @@ for _s in 'RL':
     for _f in 'timrp':
         for _k in '123':
             for _T in (J,END):_T[_f+_k+_s]=J['hand'+_s]+(_T[_f+_k+_s]-J['hand'+_s])*HS
+FL=dict(i=1.075,m=1.02,r=.97,p=1.02)  # finger lengths as on a real hand: the pointer and the ring finger end just below the middle one
+def longer(g,P,w):
+    if g[:5]!='glove':return P
+    P=P.copy();s=g[5];Q=P.copy()
+    for f,k in FL.items():a=J[f+'1'+s];v=END[f+'3'+s]-a;v=v/np.linalg.norm(v);t=np.clip((Q-a)@v-.012,0,None);P+=((k-1)*1.15*t*w[:,[IX[f+q+s] for q in '123']].sum(1))[:,None]*v
+    return P
+MESH=[(g,m,longer(g,P,w),u,I,w) for g,m,P,u,I,w in MESH]
+for _s in 'RL':
+    for _f,_k in FL.items():
+        _a=J[_f+'1'+_s].copy();_v=END[_f+'3'+_s]-_a;_v=_v/np.linalg.norm(_v)
+        for _T,_q in((J,'23'),(END,'123')):
+            for _n in _q:_x=_T[_f+_n+_s];_T[_f+_n+_s]=_x+_v*(_k-1)*1.15*max(0,(_x-_a)@_v-.012)
 import os
 PLAIN={g:(P,w) for g,m,P,u,I,w in MESH if g[:5]=='glove'}
 if os.path.exists('cup.npz'):  # the palm shaped to the rim (cup.py)

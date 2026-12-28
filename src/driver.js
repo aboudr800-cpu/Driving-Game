@@ -11,15 +11,21 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Mat
 export const hasSeat = id => id in SEATS;
 
 // Where each hand is round the wheel. Angles are measured the way the wheel turns to the left, from the top; `at` is where the hand is in the car, `on` where it is on the rim.
-// Hands never leave the rim. Both go with the wheel for the first part of a turn. When one nears the end of its reach it eases its grip and slides back along the rim while the other keeps
+// Hands never leave the rim. As in on-board films of track laps, both keep their place on it and the arms cross, one over the top and one below, up to more than a quarter turn. When one nears the end of its reach it eases its grip and slides back along the rim while the other keeps
 // steering, then holds again and takes over: the way drivers feed a wheel through their hands. If both run out, the rim slips through their fingers.
 export class Hands {
-  constructor(spokes = [], home = 61) { this.spokes = spokes.map(a => a * RAD); this.wheel = 0; this.home = home * RAD; this.low = 14 * RAD; this.high = Math.min(122, home + 50) * RAD; this.pair = [1, -1].map(s => ({ s, at: s * this.home, on: s * this.home, lift: 0, hold: 1, vel: 0, to: null })); }
+  constructor(spokes = [], home = 61) { this.spokes = spokes.map(a => a * RAD); this.wheel = 0; this.home = home * RAD; this.low = -28 * RAD; this.high = (home + 112) * RAD; this.pair = [1, -1].map(s => ({ s, at: s * this.home, on: s * this.home, lift: 0, hold: 1, vel: 0, to: null })); }
   // How far an angle on the rim is from the nearest spoke. The hand is about 9 cm wide, so it needs some room.
   clear(on) { let d = 9; for (const a of this.spokes) d = Math.min(d, Math.abs(wrap(on - a))); return d; }
   mate(h) { return this.pair[h.s > 0 ? 1 : 0]; }
   easy(h) { let best = h.s * this.home, cost = 9; for (let k = -6; k <= 6; k++) { const at = h.s * this.home + k * 4 * RAD, c = Math.abs(k) * .05 + Math.max(0, 15 * RAD - this.clear(at - this.wheel)) * 8; if (c < cost) { cost = c; best = at; } } return best; }
-  slide(h, to) { h.to = to; h.vel *= .5; }
+  // The free place on the rim nearest to the wanted one: within reach, a good way from the other hand, and not past it.
+  free(h, want) {
+    const m = this.mate(h).at, side = a => Math.floor((a - m) / (2 * Math.PI)), low = this.low + 16 * RAD, high = this.high - 16 * RAD;
+    for (const least of [62, 48]) for (let k = 0; k < 40; k++) for (const w of [1, -1]) { const own = clamp(want, low, high) + w * k * 5 * RAD, to = h.s * own; if (own >= low && own <= high && Math.abs(wrap(to - m)) >= least * RAD && side(to) === side(h.at)) return to; }
+    return null;
+  }
+  slide(h, want, back = false) { const to = this.free(h, want); if (to === null) return; h.to = to; h.want = want; h.back = back; h.vel *= .5; }
   update(wheel, dt) {
     const by = wheel - this.wheel, speed = by / Math.max(dt, 1e-3), straight = Math.abs(wheel) < .5 && Math.abs(speed) < 1.2; this.wheel = wheel;
     if (Math.abs(by) > 2.5) { for (const h of this.pair) Object.assign(h, { at: h.s * this.home, on: h.s * this.home - wheel, to: null, lift: 0, hold: 1, vel: 0 }); return; }
@@ -27,14 +33,14 @@ export class Hands {
     for (const h of this.pair) {
       const other = this.mate(h); let slip = 0;
       if (h.to !== null) { // along the rim: off gently, across, and gently to a stop
-        if (h.back) h.to = h.s * this.home + clamp(wheel, -.5, .5); h.hold = 0; const w = h.back ? 8 : 10 + Math.min(8, Math.abs(speed) * 1.1), n = Math.max(1, Math.ceil(dt * 60)), t = dt / n;
-        for (let i = 0; i < n; i++) { h.vel += ((h.to - h.at) * w * w - 2 * w * h.vel) * t; h.at += h.vel * t; } h.at = h.s * clamp(h.at * h.s, this.low - .1, this.high + .1);
+        h.to = this.free(h, h.back ? this.home + h.s * clamp(wheel, -.5, .5) : h.want) ?? h.at; h.hold = 0; const w = h.back ? 8 : 10 + Math.min(8, Math.abs(speed) * 1.1), n = Math.max(1, Math.ceil(dt * 60)), t = dt / n;
+        for (let i = 0; i < n; i++) { h.vel += ((h.to - h.at) * w * w - 2 * w * h.vel) * t; h.vel = clamp(h.vel, -10, 10); h.at += h.vel * t; } h.at = h.s * clamp(h.at * h.s, this.low - .1, this.high + .1);
         if (Math.abs(h.to - h.at) < 2.5 * RAD) { h.to = null; h.back = false; h.vel = 0; }
       } else {
         const own = h.at * h.s, out = by * h.s, room = out > 0 ? this.high - own : own - this.low, go = Math.abs(by) < 1e-7 ? 1 : clamp(room / edge, 0, 1); // slower and slower towards the end of its reach
-        if (room < edge * .75 && Math.abs(by) > 1e-5 && other.to === null) this.slide(h, h.s * (out > 0 ? this.low + 24 * RAD : this.high - 22 * RAD));
-        else if (straight && other.to === null && Math.abs(wrap(h.at - wheel - h.s * this.home)) > .06) { this.slide(h, h.s * this.home); h.back = true; }
-        else if (!straight && this.calm > .35 && other.to === null && Math.abs(own - this.home) > .6) this.slide(h, this.easy(h)); // the wheel is held turned: back to where the arm is at rest
+        if (room < edge * .75 && Math.abs(by) > 1e-5 && other.to === null) this.slide(h, this.home + (out > 0 ? -35 : 35) * RAD);
+        else if (straight && other.to === null && Math.abs(wrap(h.at - wheel - h.s * this.home)) > .06) this.slide(h, this.home, true);
+        else if (!straight && this.calm > 1.5 && other.to === null && Math.abs(own - this.home) > 1.75) this.slide(h, this.easy(h) * h.s); // the wheel is held turned: back to where the arm is at rest
         h.hold = h.hold > .995 ? 1 : ease(h.hold, 1, 16); const k = Math.min(go, h.hold); h.at += by * k; slip = Math.abs(speed) * (1 - k);
       }
       h.on = h.at - wheel; const pass = 1 - smooth(9 * RAD, 17 * RAD, this.clear(h.on)); // fingers open to let a spoke through
@@ -94,10 +100,13 @@ export class Driver {
   // A bone where its parent carries it.
   carried(i, out) { const p = this.up[i]; return out.copy(this.at[i]).sub(this.at[p]).multiplyScalar(this.k).applyQuaternion(this.rot[p]).add(this.pos[p]); }
   // Two bones that bend at the elbow or knee to reach `to`; `pole` is the way the joint points. If it is too far, the limb stretches a little.
-  limb(up, low, end, to, pole, leg) {
+  // apart: the knee stays at least this far to its own side (left is minus), swung outwards about the line from hip to ankle, so that the thighs never meet.
+  limb(up, low, end, to, pole, leg, apart) {
     const [i, j, k] = [this.ix[up], this.ix[low], this.ix[end]]; this.carried(i, this.pos[i]); const [long, rise] = leg ? this.seat.legs : [1, 0]; this.pos[i].y += rise; let A = this.at[j].distanceTo(this.at[i]) * this.k * long, B = this.at[k].distanceTo(this.at[j]) * this.k * long; // `legs`: a little longer and higher at the hip, so that the knees clear the front of the seat
      d.copy(to).sub(this.pos[i]); const l = d.length(); if (l > (A + B) * .998) { const s = l / ((A + B) * .998); A *= s; B *= s; }
-    d.divideScalar(l); const x = (A * A - B * B + l * l) / (2 * l), h = Math.sqrt(Math.max(0, A * A - x * x)); e.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(); f.copy(this.pos[i]).addScaledVector(d, x).addScaledVector(e, h); // the joint
+    d.divideScalar(l); const x = (A * A - B * B + l * l) / (2 * l), h = Math.sqrt(Math.max(0, A * A - x * x)); e.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+    if (apart && h > .02) { const way = Math.sign(apart), t = V().crossVectors(d, e); if (t.x * way < 0) t.negate(); const size = Math.hypot(e.x, t.x), need = (apart - this.pos[i].x + this.pos[this.ix.pelvis].x - d.x * x) * way / h; if (e.x * way < need) { const turn = clamp(Math.asin(clamp(need / size, -1, 1)) - Math.atan2(e.x * way, t.x * way), 0, 1.1); e.multiplyScalar(Math.cos(turn)).addScaledVector(t, Math.sin(turn)); } }
+    f.copy(this.pos[i]).addScaledVector(d, x).addScaledVector(e, h); // the joint
     const u = V().copy(f).sub(this.pos[i]), w = V().copy(to).sub(f), across = V().crossVectors(u, w), side = V(leg ? -1 : 1, 0, 0), u0 = V().copy(this.at[j]).sub(this.at[i]), w0 = V().copy(this.at[k]).sub(this.at[j]); this.pos[j].copy(f);
     basis(this.rot[i], u, across).multiply(basis(q, u0, side).invert()); basis(this.rot[j], w, across).multiply(basis(q, w0, side).invert());
   }
@@ -109,7 +118,7 @@ export class Driver {
     this.limb('uarm' + s, 'farm' + s, 'hand' + s, goal, V((n ? 1 : -1) * (.75 + .35 * reach), -1 + .25 * reach, .35), false); const fore = this.ix['farm' + s], tw = this.ix['twist' + s];
     // Most of the hand's roll goes to the lower half of the forearm, as the bones there do.
     const along = V().copy(this.at[wrist]).sub(this.at[fore]).normalize(); q.copy(this.rot[fore]).invert().multiply(grip); let roll = wrap(2 * Math.atan2(q.x * along.x + q.y * along.y + q.z * along.z, q.w)); this.rot[tw].copy(this.rot[fore]).multiply(q.setFromAxisAngle(along, roll * .9)); const part = this.at[tw].distanceTo(this.at[fore]) / this.at[wrist].distanceTo(this.at[fore]); this.pos[tw].lerpVectors(this.pos[fore], goal, part); this.place(wrist, goal, grip);
-    DIGITS.forEach((k, i) => { const j = this.ix[k + s]; this.carried(j, this.pos[j]); q.identity().slerp(this.curl[n][i], 1 - h.lift * (i < 3 ? .3 : .62)); const near = this.near[n]; if (near > .002 && i > 2 && i < 9) q.slerp(r.copy(this.touch[n][0][i - 3]).slerp(this.touch[n][1][i - 3], this.pull[n]), near); this.rot[j].copy(this.rot[this.up[j]]).multiply(q); });
+    DIGITS.forEach((k, i) => { const j = this.ix[k + s]; this.carried(j, this.pos[j]); q.identity().slerp(this.curl[n][i], 1 - h.lift * (i < 3 ? .3 : .62)); const near = this.near[n]; if (near > .002 && i > 5 && i < 12) q.slerp(r.copy(this.touch[n][0][i - 6]).slerp(this.touch[n][1][i - 6], this.pull[n]), near); if (near > .002 && (i === 6 || i === 9)) { const c = this.curl[n][i + 1]; q.multiply(r.setFromAxisAngle(b.set(c.x, c.y, c.z).normalize(), near * (.13 * this.pull[n] - .3 * this.open[n]))); } /* stretched out, then bent */ this.rot[j].copy(this.rot[this.up[j]]).multiply(q); });
   }
   // The place of a pedal's face when it is pressed so far.
   face(name, press, out) { const p = this.pedals[name]; return out.copy(p.pad).sub(p.hinge).applyAxisAngle(X, p.far * press).add(p.hinge); }
@@ -117,15 +126,15 @@ export class Driver {
   foot(s, ball, free = ball) {
     const k = this.k, dir = s === 'L' ? -1 : 1, rise = Math.asin(clamp((free.y + .006 - this.seat.floor) / (.18 * k), 0, .85)), G = q.setFromAxisAngle(b.set(0, 1, 0), -dir * 5 * RAD).multiply(r.setFromAxisAngle(X, rise)).clone(), ankle = V().copy(BALL).multiplyScalar(-k).applyQuaternion(G).add(free); ankle.y += .006; ankle.z += .006;
     if (free !== ball) { const was = V().copy(free).sub(ankle).normalize(); ankle.addScaledVector(b.copy(ball).sub(free), .18); G.premultiply(r.setFromUnitVectors(was, b.copy(ball).sub(ankle).normalize())); }
-    this.limb('thigh' + s, 'shin' + s, 'foot' + s, ankle, V(this.seat.knees[dir > 0 ? 1 : 0], 1, -.2), true); this.place(this.ix['foot' + s], ankle, G);
+    this.limb('thigh' + s, 'shin' + s, 'foot' + s, ankle, V(this.seat.knees[dir > 0 ? 1 : 0], 1, -.2), true, dir * .108 * k); this.place(this.ix['foot' + s], ankle, G);
   }
-  // The pointer and middle finger go from the rim to behind the shift paddle when it is pulled, stay there a moment for the next one, and go back.
-  paddles(pull, since, dt) {
-    this.pull = pull; if (this.touch.length) this.hands.pair.forEach((h, n) => { const there = since[n] < .75 && h.to === null && Math.abs(wrap(h.on - h.s * this.hands.home)) < .3; this.near[n] += ((there ? 1 : 0) - this.near[n]) * (1 - Math.exp(-dt * (there ? 38 : 9))); });
+  // The middle and ring finger go from the rim to behind the shift paddle when it is pulled, stay there a moment for the next one, and go back.
+  paddles(pull, open, since, dt) {
+    this.pull = pull; this.open = open; if (this.touch.length) this.hands.pair.forEach((h, n) => { const there = since[n] < .5 && h.to === null && Math.abs(wrap(h.on - h.s * this.hands.home)) < .3; this.near[n] += ((there ? 1 : 0) - this.near[n]) * (1 - Math.exp(-dt * (there ? 38 : 14))); });
   }
-  // state: gas, brake, shifting, pull and since (of the left and right paddle). eye: where the camera is when looking through the driver's eyes, else null.
+  // state: gas, brake, shifting, pull, open and since (of the left and right paddle). eye: where the camera is when looking through the driver's eyes, else null.
   pose(state, dt, eye = null) {
-    this.hands.update(-(this.car.turn ?? 0), dt); this.feet.update(state, dt); this.paddles(state.pull ?? [0, 0], state.since ?? [9, 9], dt);
+    this.hands.update(-(this.car.turn ?? 0), dt); this.feet.update(state, dt); this.paddles(state.pull ?? [0, 0], state.open ?? [0, 0], state.since ?? [9, 9], dt);
     // Seen from inside, the shoulders stay behind and below the camera.
     a.set(0, 0, 0); if (eye) { const w = this.still[3][1]; a.set(0, Math.min(0, eye.y - .17 - w.y), Math.max(0, eye.z + .07 - w.z)); } this.back.copy(a);
     this.look += (clamp((this.car.turn ?? 0) * .16, -.3, .3) - this.look) * (1 - Math.exp(-dt * 5));

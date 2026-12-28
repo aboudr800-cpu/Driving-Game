@@ -337,7 +337,7 @@ const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z)
 }
 const mine = () => { const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion); return { x: p.x, z: p.z, yaw: heading(f), look: heading(camera.getWorldDirection(_f)), speed: Math.abs(car.speed) }; }, theirs = () => [...party.crew.values()].filter(f => f.car.heard && f.car.quiet < 6).map(f => ({ x: f.car.pos.x, z: f.car.pos.z, yaw: heading(f.car.fwd), name: f.name, color: css(f.want?.paint ?? 0x2f9bff) }));
 // A manual changes gear in every car; an automatic listens too where there are paddles to pull.
-const paddle = way => { if (!playing || !car.manual && !hasPaddles(car.spec.id)) return; car.shiftBy(way); if (hasPaddles(car.spec.id)) sound.click(); };
+const paddle = way => { if (!playing || !car.manual && !hasPaddles(car.spec.id)) return; car.shiftBy(way); };
 const ACTIONS = {
   map: () => { maps.open = !maps.open; Object.assign(maps.view, { zoom: 1, want: 1, own: false }); $('map-hint').textContent = (input.padName ? 'Right stick up and down to zoom, ' : 'Mouse wheel or + and − to zoom, drag to move, ') + [label(input.layout, 'keys', 'map'), input.padName && label(input.layout, 'pad', 'map')].filter(Boolean).join(' or ') + ' to close'; }, minimap: () => { set.minimap = set.minimap === 'off' ? 'on' : 'off'; save(); drawSettings(); tip(set.minimap === 'off' ? 'Mini map off' : 'Mini map on'); },
   menu: () => { if (playing && maps.open) maps.open = false; else play(!playing); }, camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); feel.calm(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); feel.calm(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
@@ -396,7 +396,7 @@ function frame(now) {
   // Draw between physics steps so motion is smooth at any refresh rate.
   const k = rolling ? bank / STEP : 1;
   model.group.position.lerpVectors(car.prevPos, car.pos, k); model.group.quaternion.slerpQuaternions(car.prevQuat, car.quat, k);
-  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; car.braked = rolling ? car.gear < 0 ? state.throttle : state.brake : 0; model.update(car, braking, k, dt); { const on = playing && rig.name === 'cockpit'; model.setInside(on, on ? seatOf(car.spec, set, seat) : null, set.rimless === 'on', set.driver !== 'off'); } if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
+  const braking = rolling && (car.gear < 0 ? state.throttle : state.brake) > .05; car.braked = rolling ? car.gear < 0 ? state.throttle : state.brake : 0; model.update(car, braking, k, dt); if (model.paddles?.clicked) { model.paddles.clicked = false; sound.click(); } { const on = playing && rig.name === 'cockpit'; model.setInside(on, on ? seatOf(car.spec, set, seat) : null, set.rimless === 'on', set.driver !== 'off'); } if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
 
   others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car, camera.position);
   const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);

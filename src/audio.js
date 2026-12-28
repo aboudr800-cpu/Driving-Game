@@ -198,7 +198,7 @@ export class Sound {
   // A shift paddle: a small dry click as it is pulled and a softer one as it springs back. Heard inside only.
   click() {
     if (!this.ctx || !this.within) return; const c = this.ctx;
-    for (const [wait, pitch, loud] of [[.075, 2600, .16], [.2, 1900, .08]]) { const t = c.currentTime + wait, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 2.2; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + .028); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .04); }
+    for (const [wait, pitch, loud] of [[.13, 2600, .3], [.33, 1900, .15]]) { const t = c.currentTime + wait, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 2.2; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + .028); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .04); }
   }
 
   hit(force) {

@@ -1,9 +1,16 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-paddles', items: [
+    ['Fingers that click the paddles', 'On every gear change, in manual and automatic, the middle and ring finger of one hand pull the paddle and let go: left hand to shift up, right hand to shift down. The paddles swing further and the click is louder.'],
+    ['Steadier hands', 'The hands keep their place on the wheel much longer and only slide in very big turns, with the arms crossing as in real track laps.'],
+    ['Natural fingers', 'The fingers have the lengths of a real hand.'],
+    ['Sharper race suit', 'The driver\'s suit and gloves have pictures twice as sharp, without stains: clean piping, stitches and a fine weave up close.'],
+    ['Legs keep apart', 'The driver\'s legs no longer cut into each other when braking.'],
+  ] },
   { id: '2026-12-28-hands', items: [
     ['More natural hands', 'Slim gloves with a proper cuff, seen from the thumb side as in a real car, with straight wrists and the thumbs resting along the rim.'],
     ['Hands slide along the wheel', 'In a turn one hand steers while the other slides along the rim to take over, instead of letting go and grabbing again.'],
-    ['Working shift paddles', 'In the M4, SVJ, Trackhawk, 765LT, GT2 RS and Mustang the hands sit lower and two fingers click the paddle: right for up, left for down. In automatic a paddle picks the gear for a few seconds, then the gearbox takes over again.'],
+    ['Working shift paddles', 'In the M4, SVJ, Trackhawk, 765LT, GT2 RS and Mustang the hands sit lower and two fingers click the paddle: left for up, right for down. In automatic a paddle picks the gear for a few seconds, then the gearbox takes over again.'],
     ['Calmer feet', 'A foot now takes its time from one pedal to the other. Only the ankle presses the gas, and the knees no longer sink into the seats.'],
   ] },
   { id: '2026-12-28-driver', items: [

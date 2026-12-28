@@ -59,4 +59,11 @@ for k,(Po,Uo) in W.items():
     for it in range(2):
         d,j=T.query(np.hstack([xs,us*s]),k=14);w=np.exp(-(d/(d[:,6:7]+1e-9))**2)[:,:,None];A=np.concatenate([Po[j]-xs[:,None],np.full(j.shape+(1,),.002)],2);Aw=A*w;G=np.einsum('nki,nkj->nij',Aw,A)+np.eye(4)*1e-12+np.diag([1e-9]*3+[0]);B=np.einsum('nki,nkj->nij',Aw,Uo[j]);c=np.linalg.solve(G,B);v=c[:,3]*.002;ok=(np.linalg.norm(v-us,axis=1)<.03)[:,None];us=np.where(ok,v,us)
     print(k[0],len(Po),len(P),'moved',np.percentile(np.linalg.norm(us-u[first],axis=1),[50,95,100]).round(4));R[k]=(Q,us[inv].reshape(-1,3,2),I)
+def level(P,U,I,s=.12,k=26):  # the picture lies evenly on the cloth: every corner's place follows from all those around it
+    f=I.ravel();u=U.reshape(-1,2);x=P[f];key,first,inv=np.unique(np.round(np.hstack([x*2e4,u*2e3])).astype(int),axis=0,return_index=True,return_inverse=True);inv=inv.ravel();xs,us=x[first],u[first].copy()
+    for it in range(3):
+        d,j=cKDTree(np.hstack([xs,us*s])).query(np.hstack([xs,us*s]),k=k);w=np.exp(-(d/(d[:,k//2:k//2+1]+1e-9))**2)[:,:,None];A=np.concatenate([xs[j]-xs[:,None],np.full(j.shape+(1,),.002)],2);Aw=A*w;G=np.einsum('nki,nkj->nij',Aw,A)+np.diag([1e-8]*3+[0]);c=np.linalg.solve(G,np.einsum('nki,nkj->nij',Aw,us[j]));v=c[:,3]*.002;us=np.where((np.linalg.norm(v-us,axis=1)<.02)[:,None],v,us)
+    print('level',np.percentile(np.linalg.norm(us-u[first],axis=1),[50,95,100]).round(4));return us[inv].reshape(-1,3,2)
+for k in R:
+    if k[0] in N and k[0]!='collar':P,U,I=R[k][:3];print(k);R[k]=(P,level(P,U,I,*((.5,40) if k[0][:5]=='glove' else (.12,70) if k[0]=='torso' else (.12,30))),I)
 pickle.dump(R,open('slim4.pkl','wb'))

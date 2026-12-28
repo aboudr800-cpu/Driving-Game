@@ -40,6 +40,24 @@ export async function read(uri) {
   return { ...head, textures, parts };
 }
 
+// Fine twill, far finer than the suit's own pictures: slope of the threads in red and green, how deep a spot lies in blue. 16 ribs, about 3.5 cm of cloth; it fades out where the ribs get smaller than the screen can show.
+let threads;
+function twill() {
+  if (threads) return threads;
+  const N = 256, h = (x, y) => { x = (x + N) % N; y = (y + N) % N; const rib = (x + y) / 16 % 1, over = Math.sin(rib * Math.PI) ** .7, strand = Math.sin((x - y + N) / 8 % 1 * Math.PI); return over * (.72 + .28 * strand); }, px = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px.set([128 + 90 * (h(x - 1, y) - h(x + 1, y)), 128 + 90 * (h(x, y - 1) - h(x, y + 1)), 255 * h(x, y), 255], (y * N + x) * 4);
+  threads = new T.DataTexture(px, N, N); threads.wrapS = threads.wrapT = T.RepeatWrapping; threads.minFilter = T.LinearMipmapLinearFilter; threads.magFilter = T.LinearFilter; threads.generateMipmaps = true; threads.anisotropy = 16; threads.needsUpdate = true; return threads;
+}
+// The suit's sheet holds 3 x 2 pictures of different sizes; the numbers are how often the weave fits across each.
+const weave = s => {
+  s.uniforms.twill = { value: twill() };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D twill;
+vec4 threads(vec2 uv) { vec2 c = floor(uv * vec2(3., 2.)), k = c.y < .5 ? (c.x < .5 ? vec2(46., 27.) : c.x < 1.5 ? vec2(46., 41.) : vec2(14., 30.)) : (c.x < .5 ? vec2(12., 13.) : c.x < 1.5 ? vec2(22., 15.) : vec2(16., 9.)); vec2 at = uv * vec2(3., 2.) * k * .68, one = fwidth(at) * 16.; vec4 t = texture2D(twill, at); return mix(t, vec4(.502, .502, .64, 1.), smoothstep(.2, .42, max(one.x, one.y))); }`)
+    .replace('#include <map_fragment>', '#include <map_fragment>\nvec4 weave = threads(vMapUv); diffuseColor.rgb *= .84 + .24 * weave.b;')
+    .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy = mapN.xy * normalScale + (weave.xy - .502) * .75;'));
+};
+
 // Fine leather grain, drawn as a bump picture.
 let grain;
 function leather() {
@@ -248,7 +266,7 @@ export class RealCar {
     const pic = models.driver.textures, cloth = kind === 'cloth' || kind === 'collar'; this.wear ??= {}; const key = cloth ? 'cloth' : kind; if (this.wear[key]) return this.wear[key];
     const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ map: pic[0], normalMap: pic[1], vertexColors: true, roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
     if (kind === 'steel') return m;
-    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => 'driver'; m.userData.moves = true; return m;
+    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (cloth) weave(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => cloth ? 'suit' : 'driver'; m.userData.moves = true; return m;
   }
   // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
   lamps(name, m, spec) {
@@ -344,9 +362,8 @@ export class RealCar {
     this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn = car.rimTurn ?? this.turn + ((car.facing ?? car.steer) * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
     if (this.shift) { const l = this.shift, { lit: n, flash } = shiftLights(car.rpm, car.spec.redline); l.time = flash ? (l.time + dt) % .12 : 0; const on = flash ? l.time < .07 ? 10 : 0 : n, now = `${on} ${this.dim.toFixed(2)}`;
       if (now !== l.was) { l.was = now; for (const [v, i] of l.lamps) for (const k of v) { const c = i < on ? i < 4 ? [.05, 1, .12] : i < 8 ? [1, .5, .01] : [1, .015, .01] : [.008, .008, .009], b = i < on ? 1.9 * this.dim : 1; l.at.setXYZ(k, c[0] * b, c[1] * b, c[2] * b); } l.at.needsUpdate = true; } }
-    // A friend's gear changes stand for their clicks.
-    if (car.taps === undefined ? car.gear !== this.geared && Math.abs(car.gear - this.geared) === 1 && car.gear > 0 && this.geared > 0 : car.taps !== this.tapped) this.paddles.tap(car.taps === undefined ? car.gear - this.geared : car.tapWay); this.tapped = car.taps; this.geared = car.gear; this.paddles.update(dt);
-    if (this.driver && this.driver.mode !== 'off' && !this.away) this.driver.pose({ gas: car.pedal ?? car.throttle ?? 0, brake: car.braked ?? (brake ? .8 : 0), shifting: car.shift > 0 || (car.sinceGear ?? 1) < .22, pull: this.paddles.pull, since: this.paddles.since }, dt, this.inside ? this.eye : null);
+    this.paddles.watch(car); this.paddles.update(dt);
+    if (this.driver && this.driver.mode !== 'off' && !this.away) this.driver.pose({ gas: car.pedal ?? car.throttle ?? 0, brake: car.braked ?? (brake ? .8 : 0), shifting: car.shift > 0 || (car.sinceGear ?? 1) < .22, pull: this.paddles.pull, open: this.paddles.open, since: this.paddles.since }, dt, this.inside ? this.eye : null);
     for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);
   }
 
