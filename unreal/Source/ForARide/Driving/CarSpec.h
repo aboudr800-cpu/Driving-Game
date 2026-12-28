@@ -23,7 +23,7 @@ namespace Ride
 		double Torque = 0; Curve Pull; double Idle = 0, Redline = 0; std::vector<double> Gears; double Reverse = 0, Final = 0, ShiftTime = 0, FrontDrive = 0, DiffLock = 0;
 		double DragArea = 0, Downforce = 0, Grip = 0, RearGrip = 0, Ride = 0, Brake = 0, SteerLock = 0;
 		double Nose = .1, Swing = 1.2, LoadSense = .1, Slide = 0, Bite = 0, WheelInertia = 1.6, RearDownforce = 0, Drop = 0;
-		std::vector<double> Tuning; std::optional<Swap> Big; std::vector<int> Paints; Mods Usual; std::array<double, 3> Eye{};
+		std::vector<double> Tuning; std::optional<Swap> Big; std::vector<int> Paints; Mods Usual; std::array<double, 3> Eye{}, Hood{}; double Column = 0; // eyes at the wheel and over the hood, x right, y up, z back, from the ground between the axles; Column: how much higher the steering wheel is set, so that the dials show through it
 		double SoundBright = 1, SoundWhistle = 0, SoundGain = 1, SoundLoud = 1, SoundPops = .4;
 		std::array<TireNow, 2> Tires; std::array<double, 2> Tracks{}; double Scrub = 0; // front and rear; Tracks 0: as Track says
 		std::vector<Pair> HalfOutline; // seen from above, front to back on the right: x, z from the middle between the axles

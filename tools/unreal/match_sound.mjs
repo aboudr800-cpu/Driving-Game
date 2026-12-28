@@ -36,9 +36,9 @@ for (const k of ['Gain', 'BiquadFilter', 'BufferSource', 'DynamicsCompressor', '
 // The browser's own files, with the bundler's ways of loading replaced. The recordings themselves stay out of it: a moment of silence stands for each.
 const silence = Buffer.alloc(48); silence.write('RIFF', 0, 'latin1'); silence.writeUInt32LE(32000, 24); const clip = `data:,${silence.toString('base64')}`;
 if (commit('gtd') === commit('svj')) throw new Error('the Mustang has lost its own sound');
-const wavs = [...files('svj', 'engines').filter(f => !f.includes('/gtd/')), ...files('gtd', 'engines/gtd/'), ...files('svj', 'pops').filter(f => !f.includes('/gtd-')), ...files('gtd', 'pops').filter(f => f.includes('/gtd-'))].filter(f => f.endsWith('.wav')).map(f => './' + f);
+const OWN = ['gtd', 'trackhawk'], wavs = [...files('svj', 'engines').filter(f => !OWN.some(k => f.includes(`/${k}/`))), ...files('svj', 'pops').filter(f => !OWN.some(k => f.includes(`/${k}-`))), ...OWN.flatMap(k => [...files(k, `engines/${k}/`), ...files(k, 'pops').filter(f => f.includes(`/${k}-`))])].filter(f => f.endsWith('.wav')).map(f => './' + f);
 globalThis.window = { AudioContext: Card }; globalThis.FOUND = like => { const start = [like].flat()[0].includes('pops') ? './pops/' : like.includes?.('./engines/idle/*.wav') ? './engines/idle/' : './engines/'; return Object.fromEntries(wavs.filter(f => f.startsWith(start)).map(f => [f, clip])); };
-for (const f of ['audio', 'overrun', 'turbo', 'engineLoops']) fs.writeFileSync(here(f + '.js'), fs.readFileSync(`unreal/Reference/${f}.js`, 'utf8').replace(/^import (\w+) from '\.\/([^']+)\.json';/gm, (_, name, file) => `const ${name} = ${read('gtd', file + '.json')};`)
+for (const f of ['audio', 'overrun', 'turbo', 'engineLoops']) fs.writeFileSync(here(f + '.js'), fs.readFileSync(`unreal/Reference/${f}.js`, 'utf8').replace(/^import (\w+) from '\.\/([^']+)\.json';/gm, (_, name, file) => `const ${name} = ${read('trackhawk', file + '.json')};`)
   .replace(/^import (\w+) from '[^']+\?inline';/gm, `const $1 = '${clip}';`).replace(/^import \{ Valley \}.*$/m, 'class Valley {}').replace(/import\.meta\.glob\(/g, 'FOUND('));
 fs.writeFileSync(here('package.json'), '{"type":"module"}'); const { Sound } = await import(pathToFileURL(here('audio.js')).href);
 
@@ -62,7 +62,7 @@ for (let car = 0; car < CARS.length; car++) for (const inside of [false, true]) 
     now = f.t; const row = {}; const state = { ...f, spec, vel: { length: () => f.v }, slideSound: 0, wheels: [], grounded: 4, bangs: [] };
     sound.update(state, inside, 1);
     for (const { src, when } of starts.splice(0)) { const puff = sound.turbo && src.buffer === sound.turbo.clip; if (puff) puffs.push(src); shots.push([puff ? `${spec.id}_flutter` : named.get(src.buffer), Math.max(0, when - now), src.playbackRate.value, src.to.gain.value * (puff ? sound.turbo.out.gain.value : 1), puff || src.to.to === sound.bang ? 20000 : src.to.to.frequency.value, n]); }
-    row.pitch = loops.map(e => e.src.playbackRate.value); row.gain = loops.map(e => e.out.gain.value); row.filter = loops.map(e => e.tone.frequency.value); row.blower = sound.blower.flatMap(b => [b.osc.frequency.value, b.g.gain.value]);
+    row.pitch = loops.map(e => e.src.playbackRate.value); row.gain = loops.map(e => e.out.gain.value); row.filter = loops.map(e => e.tone.frequency.value); row.blower = [0, 1, 2].flatMap(k => { const h = sound.engine.hum?.[k]; return h ? [h.f.frequency.value, h.f.gain.value] : [350, 0]; });
     const T = sound.turbo; row.rest = [sound.cabin.frequency.value, sound.bang.gain.value, sound.shut.frequency.value, sound.dip.gain.value, T ? T.loop.playbackRate.value : 1, T ? T.whistle.gain.value * T.out.gain.value : 0, T ? puffs.reduce((s, p) => s + (now < (p.end ?? Infinity) ? p.to.gain.value * T.out.gain.value : 0), 0) : 0]; want.push(row);
   }
   Math.random = chance; runs.push({ id: spec.id, inside, wild, want, shots, loops: loops.length });

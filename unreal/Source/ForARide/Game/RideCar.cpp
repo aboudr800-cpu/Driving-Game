@@ -85,7 +85,7 @@ void ARideCar::Dress()
 	const auto Wear = [this, &From](UStaticMeshComponent* C, const TCHAR* Part) { const FString Name = FString::Printf(TEXT("SM_%s_%s"), *From, Part); if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s/%s.%s"), *From, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) C->SetStaticMesh(M); };
 	Wear(Body, TEXT("body")); Wear(Glass, TEXT("glass")); Wear(SteeringWheel, TEXT("steering_wheel")); const TCHAR* const Corner[] = {TEXT("FL"), TEXT("FR"), TEXT("RL"), TEXT("RR")}; if (!Rims.bOn) for (int32 I = 0; I < 4; I++) { Wear(WheelMeshes[I], *(FString(TEXT("wheel_")) + Corner[I])); Wear(Calipers[I], *(FString(TEXT("caliper_")) + Corner[I])); }
 	const UStaticMesh* M = Body->GetStaticMesh(); if (!M) { UE_LOG(LogTemp, Warning, TEXT("No meshes for %s: run tools/unreal/unreal_cars.py"), *CarId); return; }
-	const auto Place = [M](const TCHAR* Name, FVector& Into) { if (const UStaticMeshSocket* S = M->FindSocket(Name)) Into = S->RelativeLocation; }; Place(TEXT("Steering"), SteeringAt); Place(TEXT("SteeringAxis"), SteeringAxis); SteeringAxis.Normalize();
+	const auto Place = [M](const TCHAR* Name, FVector& Into) { if (const UStaticMeshSocket* S = M->FindSocket(Name)) Into = S->RelativeLocation; }; Place(TEXT("Steering"), SteeringAt); SteeringAt.Z += Physics->S.Column * 100; Place(TEXT("SteeringAxis"), SteeringAxis); SteeringAxis.Normalize();
 	for (int32 I = 0; I < 2; I++) { FVector At(190, I ? 65 : -65, 65); Place(I ? TEXT("LampR") : TEXT("LampL"), At); Lamps[I]->SetRelativeLocationAndRotation(At + FVector(12, 0, 0), FRotator(-2.2, I ? 1.5 : -1.5, 0)); } // just in front of the glass, a little down and apart
 }
 
@@ -173,7 +173,7 @@ void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, 
 {
 	const Ride::CarPhysics& C = *Physics; if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); return; }
 	Camera->SetFieldOfView(float(Screen.Kept.View) + (View == Seat ? 8 : 0));
-	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(75, 0, C.S.Height * 86)); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game
+	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(-C.S.Hood[2], C.S.Hood[0], C.S.Hood[1]) * 100); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game
 	// Behind the car, a little late, so that it moves within the picture; further back at speed.
 	const FVector Fwd = Turn.GetForwardVector().GetSafeNormal2D(), Vel = Ride::ToUnreal(C.Vel), Along = Vel.Size2D() > 300 && C.Speed() > 0 ? (Fwd * .55 + Vel.GetSafeNormal2D() * .45).GetSafeNormal2D() : Fwd, Want = At - Along * (560 + FMath::Min(140.0, C.Speed() * 2.2)) + FVector(0, 0, 150);
 	Eye = bFreshView ? Want : FMath::VInterpTo(Eye, Want, Seconds, 14.f); bFreshView = false; Camera->SetWorldLocationAndRotation(Eye, (At + Along * 350 + FVector(0, 0, 60) - Eye).Rotation());

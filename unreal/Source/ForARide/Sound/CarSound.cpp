@@ -30,6 +30,7 @@ namespace Ride
 			Voice& V = Voices[LoopCount]; V.Clip = &L.Name; V.Pitch = Idle / L.Rpm; V.Filter = 350; Goals[LoopCount++].Pitch = V.Pitch;
 		}
 		if (Set->Turbo > 0) Voices[SpoolVoice].Clip = &Set->Spool;
+		static constexpr double Sharp[] = {6, 7, 3}; for (size_t K = 0; K < 3; K++) Calm[K].Sharp = Sharp[K];
 	}
 
 	double CarSound::Random() { return Next(Seed); }
@@ -37,17 +38,17 @@ namespace Ride
 	void CarSound::Update(double Dt, const EngineState& Car)
 	{
 		if (!Set) return;
-		const double Step = Clamp(Dt, 0, .1), Fast = std::exp(-Dt / .018), Keep = std::exp(-Dt / .03), Cabin = std::exp(-Dt / .1), Open = Car.Window, R = Car.Rpm / Spec.Redline; Clock += Dt;
+		const double Step = Clamp(Dt, 0, .1), Fast = std::exp(-Dt / .018), Keep = std::exp(-Dt / .03), Cabin = std::exp(-Dt / .1), Open = Set->Airy + (1 - Set->Airy) * Car.Window, Shut = std::pow(Set->Sealed, 1 - Open), R = Car.Rpm / Spec.Redline; Clock += Dt;
 		// First everything moves on towards the goals of the update before, then this one sets new goals.
 		for (size_t I = 0; I < LoopCount; I++) { Glide(Voices[I].Pitch, Goals[I].Pitch, Fast); Glide(Voices[I].Gain, Goals[I].Gain, Keep); Glide(Voices[I].Filter, Goals[I].Filter, Keep); }
-		for (size_t I = 0; I < 3; I++) { Glide(Blower[I].Hz, BlowGoals[I].Hz, Fast); Glide(Blower[I].Gain, BlowGoals[I].Gain, Keep); }
+		for (size_t I = 0; I < 3; I++) { Glide(Calm[I].Hz, CalmGoals[I].Hz, Fast); Glide(Calm[I].Gain, CalmGoals[I].Gain, std::exp(-Dt / .08)); }
 		Glide(OutsideFilter, OutsideGoal, Cabin); Glide(PipeFilter, PipeFilterGoal, Cabin); Glide(PipeGain, PipeGoal, std::exp(-Dt / .08));
 		double At = Clock - Dt; size_t Done = 0;
 		for (; Done < TurnCount && Turns[Done].At <= Clock; Done++) { const double Then = std::max(At, Turns[Done].At); Glide(Duck, Way.To, std::exp((At - Then) / Way.K)); At = Then; Way = Turns[Done]; }
 		Glide(Duck, Way.To, std::exp((At - Clock) / Way.K)); for (size_t I = Done; I < TurnCount; I++) Turns[I - Done] = Turns[I]; TurnCount -= Done;
 		for (size_t I = FirstShot; I < SpoolVoice; I++) Voices[I].bStart = false;
 
-		OutsideGoal = Car.bInside ? 2600 * std::pow(5.4, Open) : 18000; PipeFilterGoal = Car.bInside ? 4200 * std::pow(4, Open) : 18000; PipeGoal = Car.bInside ? .95 + .15 * Open : 1;
+		OutsideGoal = Car.bInside ? 2600 * Shut * std::pow(5.4, Open) : 18000; PipeFilterGoal = Car.bInside ? 4200 * Shut * std::pow(4, Open) : 18000; PipeGoal = Car.bInside ? .95 + .15 * Open : 1;
 		const double Push = std::max(Car.Throttle, Car.Blip * .7); Load += (Push - Load) * (1 - std::exp(-Step / (Push > Load ? .045 : .11)));
 		Loops(Car, R);
 		// The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
@@ -58,8 +59,8 @@ namespace Ride
 	// Fades between the loops either side of the current engine speed, and between pulling and slowing down.
 	void CarSound::Loops(const EngineState& Car, double R)
 	{
-		const auto& S = Set->Scale; const double Open = Car.Window, Rpm = S[0] > 0 ? std::max(200.0, S[1] + (Car.Rpm - S[0]) * (S[3] - S[1]) / (S[2] - S[0])) : Car.Rpm, On = Clamp(Load * 2.2, 0, 1);
-		for (size_t K = 0; K < 3; K++) BlowGoals[K] = {Car.Rpm / 60 * 11.65 * double(K + 1), 0};
+		const auto& S = Set->Scale; const double Open = Set->Airy + (1 - Set->Airy) * Car.Window, Rpm = S[0] > 0 ? std::max(200.0, S[1] + (Car.Rpm - S[0]) * (S[3] - S[1]) / (S[2] - S[0])) : Car.Rpm, On = Clamp(Load * 2.2, 0, 1);
+		static constexpr double Times[] = {12, 30, 54}, Part[] = {.6, 1, 1}; if (Set->Calmer > 0) for (size_t K = 0; K < 3; K++) { CalmGoals[K].Hz = std::min(15000.0, Rpm / 60 * Times[K]); CalmGoals[K].Gain = -Part[K] * Set->Calmer * (1 - Open); } // a supercharger's whine follows the engine
 		size_t Nr = 0;
 		for (const bool bSeat : {false, true}) for (const bool bOff : {false, true})
 		{
@@ -71,10 +72,8 @@ namespace Ride
 			{
 				const LoopClip& E = L[I]; Goal& G = Goals[Nr]; const double W = (I == Top ? X : I == Low ? 1 - X : 0) * (bOff ? 1 - On : On) * Heard;
 				G.Pitch = Rpm / E.Rpm * Car.Bend;
-				// Loudness follows the recording where it was measured, else a rule of thumb.
-				G.Gain = W * (Set->bRecorded ? 2.3 : 2.1) * (E.Loud > 0 ? E.Loud * (bOff ? 1 : .65 + .45 * Load) : (bOff ? .62 : .5 + .32 * Load) * (.95 + .4 * R)) * Spec.SoundLoud;
-				if (E.Loud > 0) for (size_t K = 0; K < 3; K++) BlowGoals[K].Gain += G.Gain * .2 * std::pow(10, std::min(E.Whine[K], -7.0) / 20) * (1 + (Set->Blower[bSeat] - 1) * (.25 + .75 * Load) * (K ? .7 : 1));
-				if (Set->bRecorded) G.Filter = bSeat ? 1500 + 1900 * Load + 9000 * Open : 16000;
+				G.Gain = W * (Set->bRecorded ? 2.3 : 2.1) * (bOff ? .62 : .5 + .32 * Load) * (.95 + .4 * R) * Spec.SoundLoud;
+				if (Set->bRecorded) G.Filter = bSeat ? (1500 + 1900 * Load) * std::pow(Set->Sealed, 1 - Open) + 9000 * Open : 16000;
 				else G.Filter = std::max(Set->Clear > 0 && !bSeat ? 11000.0 : 0.0, std::min(20000.0, (bOff ? 2200 + 5200 * R : 900 + 3200 * R + 9000 * Load * (.35 + R)) * Spec.SoundBright));
 			}
 		}
@@ -119,9 +118,9 @@ namespace Ride
 		}
 		// A common one, pitched for the car's pipes; quiet ones are duller, loud ones have a boom under them.
 		if (Level > .4) MakeWay(When, 1 - .72 * std::min(1.0, Level), .003, When + .1, .08);
-		const bool bBig = Set->Id == "trackhawk"; const double Dull = 1300 + Level * 10000; I = int(std::floor(Random() * double(B.size()))); if (I == LastPop) I = I ? I - 1 : 1; LastPop = I;
-		Shot(B[size_t(I)].Name, Delay, (bBig ? .74 : .9) * (.92 + Random() * .16), BangLoud * std::pow(Level, .9) * 1.05, Dull, Level, 0);
-		if (Level > .3) { const std::string& Boom = Set->Booms[size_t(Random() * double(Set->Booms.size()))]; Shot(Boom, Delay, (bBig ? .85 : 1.1) * (.92 + Random() * .16), BangLoud * .5 * (Level - .2), Dull, 0, 0); }
+		const double Dull = 1300 + Level * 10000; I = int(std::floor(Random() * double(B.size()))); if (I == LastPop) I = I ? I - 1 : 1; LastPop = I;
+		Shot(B[size_t(I)].Name, Delay, .9 * (.92 + Random() * .16), BangLoud * std::pow(Level, .9) * 1.05, Dull, Level, 0);
+		if (Level > .3) { const std::string& Boom = Set->Booms[size_t(Random() * double(Set->Booms.size()))]; Shot(Boom, Delay, 1.1 * (.92 + Random() * .16), BangLoud * .5 * (Level - .2), Dull, 0, 0); }
 	}
 
 	void CarSound::Shot(const std::string& Clip, double Delay, double Pitch, double Gain, double Filter, double Level, double Length)
@@ -149,7 +148,7 @@ namespace Ride
 		if (Gas > .5) bArmed = true;
 		const double Vent = bArmed && Gas < .25 && Spin > .4 ? Spin : 0; if (Gas < .25) bArmed = false;
 		Spin += (Aim - Spin) * (1 - std::exp(-Step / (Aim > Spin ? .3 : .22)));
-		TurboGoal = Set->Turbo * (Car.bInside ? .85 + .15 * Car.Window : 1); SpoolGoal = (2200 + 5400 * Spin) / 5000 * Car.Bend; WhistleGoal = Gas < .25 ? 0 : std::pow(Spin, 1.7); // off the gas the flutter has a whistle of its own
+		TurboGoal = Set->Turbo * (Car.bInside ? .85 + .15 * (Set->Airy + (1 - Set->Airy) * Car.Window) : 1); SpoolGoal = (2200 + 5400 * Spin) / 5000 * Car.Bend; WhistleGoal = Gas < .25 ? 0 : std::pow(Spin, 1.7); // off the gas the flutter has a whistle of its own
 		if (Gas > .4) Hush(.09); // back on the gas the air has somewhere to go again
 		if (Vent <= 0) return; // the last flutter may ring on in the other voice
 		Hush(.02); const size_t I = FlutterGain[1] < FlutterGain[0] ? 1 : 0; Fluttering = int(I); FlutterK[I] = 0; FlutterGain[I] = .45 + .55 * Vent;

@@ -7,11 +7,11 @@ import path from 'node:path';
 import { buildLoop } from '../../unreal/Reference/engineLoops.js';
 import { CARS } from '../../unreal/Reference/cars.js';
 
-const MAIN = 'cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', FROM = { gtd: '0e67212b2bab46c9e781a56dcc72e26acd9deeb8' }; // the Mustang's newest sound has a commit of its own
+const MAIN = 'cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', FROM = { gtd: '0e67212b2bab46c9e781a56dcc72e26acd9deeb8', trackhawk: '10159678192f719ffdd2c8f4403814adbd3c296a' }; // the newest sounds of these two have commits of their own
 export const commit = id => FROM[id] ?? MAIN;
 const git = (...a) => execFileSync('git', a, { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] });
 export const read = (id, file) => git('show', `${commit(id)}:src/${file}`), files = (id, folder) => git('ls-tree', '-r', '--name-only', commit(id), `src/${folder}`).toString().trim().split('\n').map(f => f.slice(4)).sort();
-export const RATE = 32000, MADE = ['trackhawk', 'mclaren'], SCALE = { gtd: [694, 855, 7450, 6900] }; // SCALE: the car's idle, the recording's, a speed near the top, the recording's
+export const RATE = 32000, MADE = ['mclaren'], SCALE = { gtd: [694, 855, 7450, 6900], trackhawk: [700, 799, 6200, 6100] }; // SCALE: the car's idle, the recording's, a speed near the top, the recording's
 
 function wav(whole, rate) {
   const b = Buffer.alloc(44 + whole.length * 2); b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8, 'latin1'); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
@@ -37,7 +37,7 @@ function main(to) {
   for (const { id, sound } of CARS) {
     begin(id); const loud = sound.gain ?? 1, made = MADE.includes(id), views = { outside: [], inside: [] }, add = (view, clip, rpm, gas, more, extra) => views[view].push({ clip, rpm, gas, gain: round((made ? 2.1 : 2.3) * loud * (extra?.loud ?? 1)), ...more, ...extra });
     if (made) for (const [view, m] of Object.entries(JSON.parse(read(id, `engines/${id}.json`)))) m.loops.forEach((l, i) => {
-      const { data, rpm } = buildLoop(l, m.phase, i + 1), clip = `${id}_${view}_${l.off ? 'off' : 'on'}_${l.rpm}`; add(view, clip, rpm, !l.off, put(clip, { whole: Int16Array.from(data, v => Math.round(Math.max(-1, Math.min(1, v)) * 32767)), rate: RATE }, true), l.whine && { loud: 10 ** (l.level * .45 / 20), whine: l.whine });
+      const { data, rpm } = buildLoop(l, m.phase, i + 1), clip = `${id}_${view}_${l.off ? 'off' : 'on'}_${l.rpm}`; add(view, clip, rpm, !l.off, put(clip, { whole: Int16Array.from(data, v => Math.round(Math.max(-1, Math.min(1, v)) * 32767)), rate: RATE }, true));
     }); else for (const f of files(id, `engines/${id}/`)) {
       const [, kind, rpm] = f.match(/(\w+)-(\d+)\.wav$/), s = wavOf(id, f), clip = `${id}_${kind}_${rpm}`; if (s.rate !== RATE) throw new Error(`${f}: ${s.rate} a second`);
       const more = put(clip, s, true); for (const view of ['outside', 'inside']) for (const gas of kind === 'idle' ? [true, false] : [kind === 'on']) add(view, clip, +rpm, gas, more);
@@ -53,8 +53,8 @@ function main(to) {
 
   const str = v => JSON.stringify(v), list = (l, f) => `{${l.map(f).join(', ')}}`; let out = '// Written by tools/unreal/export_sounds.mjs. Do not edit by hand.\n';
   for (const { id, sound } of CARS) {
-    const c = cars[id], loops = (view, gas) => list(c[view].filter(l => l.gas === gas), l => `{${str(l.clip)}, ${l.rpm}${l.whine ? `, ${l.loud}, ${list(l.whine, String)}` : ''}}`), own = c.backfires !== 'common';
-    out += `{\n\tCarClips C; C.Id = ${str(id)}; C.bRecorded = ${!MADE.includes(id)}; C.BangLoud = ${id === 'mclaren' ? 4 : 3}; C.Clear = ${sound.clear ?? 0}; C.Turbo = ${sound.turbo ?? 0};${sound.blower ? ` C.Blower = ${list(sound.blower, String)};` : ''}${c.scale ? ` C.Scale = ${list(c.scale, String)};` : ''}\n`;
+    const c = cars[id], loops = (view, gas) => list(c[view].filter(l => l.gas === gas), l => `{${str(l.clip)}, ${l.rpm}}`), own = c.backfires !== 'common';
+    out += `{\n\tCarClips C; C.Id = ${str(id)}; C.bRecorded = ${!MADE.includes(id)}; C.BangLoud = ${id === 'mclaren' ? 4 : 3}; C.Clear = ${sound.clear ?? 0}; C.Turbo = ${sound.turbo ?? 0};${sound.airy ? ` C.Airy = ${sound.airy};` : ''}${sound.sealed ? ` C.Sealed = ${sound.sealed};` : ''}${sound.calmer ? ` C.Calmer = ${sound.calmer};` : ''}${c.scale ? ` C.Scale = ${list(c.scale, String)};` : ''}\n`;
     ['outside', 'inside'].forEach((view, i) => { if (c.eq[view].length) out += `\tC.Eq[${i}] = ${list(c.eq[view], e => `{Tilt::${{ lowshelf: 'Low', highshelf: 'High', peak: 'Peak' }[e.kind]}, ${e.hz}, ${e.gain}, ${e.q ?? .7}}`)};\n`; for (const off of [0, 1]) out += `\tC.Loops[${i}][${off}] = ${loops(view, !off)};\n`; });
     out += `\tC.Bangs = ${list(own ? c.backfires : common.pops, b => `{${str(b.clip)}, ${b.bang ?? 0}}`)};${own ? '' : ` C.Booms = ${list(common.booms, b => str(b.clip))};`}${c.turbo ? ` C.Spool = ${str(c.turbo.spool.clip)}; C.Flutter = ${str(c.turbo.flutter.clip)};` : ''}\n\tL.push_back(C);\n}\n`;
   }

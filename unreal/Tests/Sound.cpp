@@ -16,7 +16,7 @@ int main(int Count, char** Names)
 		{
 			double Dt; EngineState E; E.bInside = Inside; In >> Dt >> E.Rpm >> E.Throttle >> E.Pedal >> E.Blip >> E.ShiftLeft >> E.Speed >> E.Window; S.Update(Dt, E);
 			for (size_t I = 0; I < S.LoopCount; I++) { Put(S.Voices[I].Pitch); Put(S.Voices[I].Gain); Put(S.Voices[I].Filter); }
-			for (const Tone& T : S.Blower) { Put(T.Hz); Put(T.Gain); }
+			for (const Hum& T : S.Calm) { Put(T.Hz); Put(T.Gain); }
 			const Voice& Spool = S.Voices[S.SpoolVoice]; const double Flutter = S.Voices[S.FirstFlutter].Gain + S.Voices[S.FirstFlutter + 1].Gain;
 			for (const double X : {S.OutsideFilter, S.PipeGain, S.PipeFilter, S.Duck, Spool.Pitch, Spool.Gain, Flutter}) Put(X);
 			for (size_t I = S.FirstShot; I < S.SpoolVoice; I++) if (const Voice& V = S.Voices[I]; V.bStart) Shots << Run << ' ' << F << ' ' << *V.Clip << ' ' << V.Delay << ' ' << V.Pitch << ' ' << V.Gain << ' ' << V.Filter << '\n';

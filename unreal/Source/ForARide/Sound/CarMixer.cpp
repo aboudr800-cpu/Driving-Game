@@ -49,14 +49,14 @@ namespace Ride
 	void CarMixer::Tell(double Dt, const EngineState& Car, const RoadNoise& R)
 	{
 		if (!Set) return;
-		Sound.Update(Dt, Car); const std::lock_guard<std::mutex> Lock(Door); Road = R; Blow = Sound.Blower; Cabin = {Sound.OutsideFilter, Sound.PipeGain, Sound.PipeFilter, Sound.Duck};
+		Sound.Update(Dt, Car); const std::lock_guard<std::mutex> Lock(Door); Road = R; Calm = Sound.Calm; Cabin = {Sound.OutsideFilter, Sound.PipeGain, Sound.PipeFilter, Sound.Duck};
 		for (size_t K = 0; K < Told.size(); K++) { const bool bWaiting = Told[K].bStart; const Voice Before = Told[K]; Told[K] = Sound.Voices[K]; if (bWaiting && !Told[K].bStart) { Told[K].bStart = true; Told[K].Clip = Before.Clip; Told[K].Delay = Before.Delay; } } // a start that the sound card has not seen yet is not lost
 	}
 
 	void CarMixer::Fill(float* Out, int Frames)
 	{
 		std::fill(Out, Out + Frames * 2, 0.f); if (!Set || Frames <= 0) return;
-		std::array<Voice, CarSound::MaxVoices> V; std::array<Tone, 3> Bl; std::array<double, 4> Cb; RoadNoise Rd; { const std::lock_guard<std::mutex> Lock(Door); V = Told; Bl = Blow; Cb = Cabin; Rd = Road; for (Voice& T : Told) T.bStart = false; }
+		std::array<Voice, CarSound::MaxVoices> V; std::array<Hum, 3> Bl; std::array<double, 4> Cb; RoadNoise Rd; { const std::lock_guard<std::mutex> Lock(Door); V = Told; Bl = Calm; Cb = Cabin; Rd = Road; for (Voice& T : Told) T.bStart = false; }
 		OutsideLow.LowPass(Cb[0], Rate); PipeLow.LowPass(Cb[2], Rate); static thread_local std::vector<double> Bus[4]; for (auto& B : Bus) B.assign(size_t(Frames), 0.0); // outside, seat, pipes, straight through
 		const double Each = 1.0 / Frames; for (size_t K = 0; K < V.size(); K++)
 		{
@@ -74,13 +74,14 @@ namespace Ride
 			}
 			P.Gain = T.Gain; P.Pitch = T.Pitch;
 		}
-		for (size_t H = 0; H < 3; H++) { const double G1 = Bl[H].Gain; if (G1 < 1e-5 && BlowGain[H] < 1e-5) continue; for (int I = 0; I < Frames; I++) { Bus[1][size_t(I)] += std::sin(Phase[H]) * (BlowGain[H] + (G1 - BlowGain[H]) * I * Each); Phase[H] = std::fmod(Phase[H] + 2 * Pi * Bl[H].Hz / Rate, 2 * Pi); } BlowGain[H] = G1; }
+		const bool bCalm = Set->Calmer > 0; if (bCalm) for (size_t H = 0; H < 3; H++) Softer[H].Set({Tilt::Peak, Clamp(Bl[H].Hz, 20, Rate * .45), Bl[H].Gain, Bl[H].Sharp}, Rate);
 		// Tyres, road and wind: the first simple version, not the browser game's.
 		const double Fast = Clamp(Rd.Speed / 60, 0, 1.4), Goal[3] = {Rd.bAir ? 0 : Clamp((Rd.Slide - .25) * 1.1, 0, 1) * Clamp(Rd.Speed / 6, 0, 1) * Mix(.30, .06, Rd.Wet), Rd.bAir ? 0 : std::pow(Fast, .8) * Mix(.16, .24, Rd.Wet), Fast * Fast * .22}; for (int K : {0, 1}) { Roar[K].LowPass(260 + 900 * Fast + 2400 * Rd.Wet, Rate); Wind[K].LowPass(250 + 900 * Fast, Rate); }
 		for (int I = 0; I < Frames; I++)
 		{
 			for (size_t K = 0; K < 3; K++) Beside[K] += (Goal[K] - Beside[K]) * .0004;
 			Duck += (Cb[3] - Duck) * .002; Pipe += (Cb[1] - Pipe) * .002; double O = Bus[0][size_t(I)], Se = Bus[1][size_t(I)]; for (Biquad& E : Eq[0]) O = E.Next(O);
+			if (bCalm) for (Biquad& E : Softer) Se = E.Next(Se);
 			for (Biquad& E : Eq[1]) Se = E.Next(Se);
 			const double N0 = Noise(), N1 = Noise(), Skid = (Squeal[0].Next(N0) * 3 + Squeal[1].Next(N1) * 1.6) * Beside[0]; O = OutsideLow.Next(O + Skid); const double Mid = (O + Se) * Duck + PipeLow.Next(Bus[2][size_t(I)]) * Pipe; double Lr[2]; for (int Z : {0, 1}) Lr[Z] = Mid + Roar[Z].Next(Z ? N0 : N1) * 2.2 * Beside[1] + Wind[Z].Next(Z ? N1 : N0) * 2.4 * Beside[2];
 			// Held under the loudest a sound card can play: pressed down gently when loud, rounded off at the very top.
