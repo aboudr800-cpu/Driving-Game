@@ -34,7 +34,7 @@ export class Driver {
     for (const c of list) {
       if (c === goal.skip || c.who === car) continue; const dx = c.x - car.pos.x, dz = c.z - car.pos.z; if (dx * dx + dz * dz > R * R || this.count >= seen.length || Math.abs((c.y ?? car.pos.y) - car.pos.y) > 12 + Math.hypot(dx, dz) * .15) continue;
       route.find(c.x, c.z, o); if (Math.abs(o.r) > 30 || o.off > 30 || o.i === route.n - 2 && o.t >= 1 && o.off > 12) continue; const e = seen[this.count++], turn = Math.abs(c.fx * o.dz - c.fz * o.dx) || 0, hl = c.length / 2, hw = c.width / 2;
-      e.s = o.s; e.r = o.r; e.vs = c.vx * o.dx + c.vz * o.dz; e.vr = c.vx * -o.dz + c.vz * o.dx + (c.blink ? c.blink * (c.fx * o.dx + c.fz * o.dz) : 0); if (Math.abs(e.vr) < .25) e.vr = 0; e.hl = hl + (hw - hl) * turn; e.hw = hw + (hl - hw) * turn; e.soft = c.soft ? 1 : 0; e.who = c.who ?? c;
+      e.s = o.s; e.r = o.r; e.vs = c.vx * o.dx + c.vz * o.dz; e.vr = c.vx * -o.dz + c.vz * o.dx + (c.blink ? c.blink * (c.fx * o.dx + c.fz * o.dz) : 0); if (Math.abs(e.vr) < .25) e.vr = 0; e.hl = hl + (hw - hl) * turn; e.hw = hw + (hl - hw) * turn; e.soft = c.soft ? 1 : 0; if (c.who && !c.soft) e.hw += .3; e.who = c.who ?? c;
     }
   }
 
@@ -74,7 +74,9 @@ export class Driver {
   search(s0, r0, slope0, v0) {
     const { route: R, skill, g, goal, own, seen, count, old } = this, gates = skill.gates, end = R.length, far = clamp(v0 * skill.look, 7 * gates, 60 * gates), keep = own.hw + .3 + skill.margin * .5, share = skill.grip;
     { const l = this._line ??= new Float64Array(MOST); for (let i = 0; i < R.n; i++) l[i] = clamp(R.line[i], R.lo[i] + keep, R.hi[i] - keep); this.speeds(l, v0); }
-    let N = 0, hint = 0; for (let k = 0; k < gates; k++) { const s = s0 + far * ((k + 1) / gates) ** 1.4, L = s - (k ? g.s[k - 1] : s0); if (s > end) break; g.s[k] = s; while (hint < R.n - 2 && R.s[hint + 1] < s) hint++; const lo = R.at(R.lo, s, hint) + keep, hi = R.at(R.hi, s, hint) - keep, line = R.at(R.line, s, hint), n = hi - lo < 1 ? 1 : Math.min(10, 2 + Math.ceil((hi - lo) / 1.5)); let c = 0;
+    let N = 0, hint = 0; for (let k = 0; k < gates; k++) { const s = s0 + far * ((k + 1) / gates) ** 1.4, L = s - (k ? g.s[k - 1] : s0); if (s > end) break; g.s[k] = s; while (hint < R.n - 2 && R.s[hint + 1] < s) hint++; let lo = R.at(R.lo, s, hint) + keep, hi = R.at(R.hi, s, hint) - keep; const line = R.at(R.line, s, hint); if (lo > hi) lo = hi = (lo + hi) / 2;
+      // Only places it can get to by then. Without this the nearest gates would offer nothing but going straight on, and every move would be put off for ever.
+      const mid = clamp(r0 + slope0 * (s - s0), lo, hi), wide = .5 * this.hold(v0) * share * ((s - s0) / Math.max(v0, 6)) ** 2 + .25; lo = Math.max(lo, mid - wide); hi = Math.min(hi, mid + wide); const n = hi - lo < .1 ? 1 : clamp(2 + Math.ceil((hi - lo) / 1.5), 5, 10); let c = 0;
       for (let j = 0; j < n; j++) g.r[k * WIDE + c++] = n === 1 ? (lo + hi) / 2 : mix(lo, hi, j / (n - 1)); g.r[k * WIDE + c++] = clamp(line, Math.min(lo, hi), Math.max(lo, hi)); if (goal.r !== null) g.r[k * WIDE + c++] = clamp(goal.r, Math.min(lo, hi), Math.max(lo, hi)); 
       // And right beside whoever will be about there by then: a gap is seldom exactly where the even places are.
       const t = (s - s0) / Math.max(8, v0); for (let q = 0; q < count && c < WIDE; q++) { const o = seen[q]; if (Math.abs(o.s + o.vs * t - s) > 22 + L * .4) continue; for (const e of [-1, 1]) { const r = o.r + e * (o.hw + own.hw + .45 + skill.margin * .3); if (r < lo || r > hi || c >= WIDE) continue; let fresh = true; for (let j = 0; j < c; j++) if (Math.abs(g.r[k * WIDE + j] - r) < .3) fresh = false; if (fresh) g.r[k * WIDE + c++] = r; } }
@@ -88,7 +90,7 @@ export class Driver {
       for (let j = 0; j < g.n[k]; j++) { const b = k * WIDE + j, rb = g.r[b]; g.cost[b] = 1e18;
         for (let i = 0; i < (k ? g.n[k - 1] : 1); i++) {
           const a = k ? (k - 1) * WIDE + i : -1, c0 = k ? g.cost[a] : 0; if (c0 >= g.cost[b]) continue; const ra = k ? g.r[a] : r0, ta = k ? g.t[a] : 0, va = k ? g.v[a] : v0, sl = k ? g.slope[a] : slope0, d = rb - ra;
-          const swerve = (d / L - sl) * va, miss = goal.r !== null ? (rb - goal.r) ** 2 : 0; let cost = c0 + swerve * swerve * .006 + (rb - line) ** 2 * (.0012 + Math.abs(bend) * 1.6 * skill.line) * L / 20 + (miss ? goal.pull * 3 / gates * miss / (1 + miss / 20) : 0) + (was !== null ? .006 * Math.min(16, (rb - was) ** 2) : 0);
+          const swerve = (d / L - sl) * va, miss = goal.r !== null ? (rb - goal.r) ** 2 : 0; let cost = c0 + swerve * swerve * .012 + (rb - line) ** 2 * (.0012 + Math.abs(bend) * 1.6 * skill.line) * L / 20 + (miss ? goal.pull * 3 / gates * miss / (1 + miss / 20) : 0) + (was !== null ? .006 * Math.min(16, (rb - was) ** 2) : 0);
           if (skill.line < .3) cost += .004 * (rb - lane) ** 2; if (lane > 0 && rb < 0 && !this.roads.highway) cost += (.05 + .25 * (1 - skill.line)) * Math.min(1, -rb); // the other side of a two-way road
           leg.sa = sa; leg.L = L; leg.ra = ra; leg.d = d; leg.ta = ta; leg.va = va; leg.top = top; leg.bend = bend; leg.steer = (d / L - sl) * (k ? 1.25 : 1.6) / L; leg.crash = false; this.leg(leg, near, false); let { vb, tb } = leg; const one = leg.cost; let extra = one;
           if (leg.crash) { this.leg(leg, near, true); if (leg.cost < one) { extra = leg.cost; ({ vb, tb } = leg); } } cost += extra; // no way through at full speed: perhaps on the brakes

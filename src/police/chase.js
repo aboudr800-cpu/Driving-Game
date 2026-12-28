@@ -40,7 +40,10 @@ export class Chase {
   join(player, place) {
     const spec = dispatch(this.base, player.spec, player.tune, this.skill), car = new Vehicle(spec, this.world, { ...player.tune, grip: 1, power: 1, steering: 1, drift: 1, stiffness: 1, realism: .5, snap: .4 }), p = this.world.pts[place.i], d = this.world.dir[place.i], lat = place.lat;
     car.launch({ x: p.x - d.z * lat, z: p.z + d.x * lat, yaw: Math.atan2(-d.x * place.way, -d.z * place.way) }, place.v); car.step({ steer: 0, throttle: 0, brake: 0, handbrake: false }); car.heard = true; car.hit = 0;
-    const u = { id: ++this.made, car, driver: new Driver(car, this.roads, this.skill, this.rnd), job: 'chase', mood: 0, sees: false, seen: this.time, far: 0, side: 1, plan: null, siren: this.active, near: 1e9 }; u.driver.goal.choose = (m, e, strip, way) => this.rnd() < .3 ? e === m.a ? m.b.out ?? 0 : this.rnd() < .5 ? 1 : -1 : 0; this.units.push(u); this._cars = null; this.traffic.clear?.(car.pos.x, car.pos.z, 9); return u;
+    const u = { id: ++this.made, car, driver: new Driver(car, this.roads, this.skill, this.rnd), job: 'chase', mood: 0, sees: false, seen: this.time, far: 0, side: 1, plan: null, siren: this.active, near: 1e9 }; u.driver.goal.choose = (m, e, strip, way) => this.rnd() < .3 ? e === m.a ? m.b.out ?? 0 : this.rnd() < .5 ? 1 : -1 : 0; this.units.push(u); this._cars = null;
+    // No faster than the road allows right there.
+    u.driver.goal.cap = place.v; u.driver.goal.way = place.way; u.driver.plan([]); const most = u.driver.v[u.driver.on.i ?? 0] * .92; if (most > 4 && most < place.v) { car.launch({ x: p.x - d.z * lat, z: p.z + d.x * lat, yaw: Math.atan2(-d.x * place.way, -d.z * place.way) }, most); car.step({ steer: 0, throttle: 0, brake: 0, handbrake: false }); }
+    this.traffic.clear?.(car.pos.x, car.pos.z, 9); return u;
   }
   leave(u) { this.units.splice(this.units.indexOf(u), 1); this._cars = null; }
   clear() { this.units.length = 0; this._cars = null; this.ideas.length = 0; this.trail.length = 0; this.know = null; this.state = 'off'; }
@@ -106,7 +109,7 @@ export class Chase {
     if (this.unseen > skill.giveUp) { this.end('lost'); return; }
     // Calling for more, and letting go of those who are out of it.
     this.next -= THINK; for (const u of [...units]) { u.far = u.near > (this.roads.highway ? 1000 : 750) && !u.sees ? u.far + THINK : 0; if (u.far > 9 && (units.length > 1 || this.calls > 0)) { this.leave(u); this.next = Math.min(this.next, 6); } }
-    if (this.calls > 0 && units.length < skill.cars && this.next <= 0 && this.state === 'seen') { const front = skill.ahead && !units.some(u => u.job === 'front'), p = front && this.spotFor(player, 330, 800) || this.spotFor(player, -240, -520); this.next = 2; if (p) { const w = this.know?.way ?? 1; if (p.way === w) p.v = front && this.roads.highway ? 30 : clamp(v, 15, 55); const u = this.join(player, p); u.ahead = front; u.siren = !front; this.calls--; this.next = skill.join; this.tell('call', this); } }
+    if (this.calls > 0 && units.length < skill.cars && this.next <= 0 && this.state === 'seen') { const front = skill.ahead && !units.some(u => u.job === 'front'), p = front && this.spotFor(player, 330, 800) || this.spotFor(player, -240, -520); this.next = 2; if (p) { const w = this.know?.way ?? 1; if (p.way === w) p.v = front ? this.roads.highway ? 30 : 17 : clamp(v, 15, 55); const u = this.join(player, p); u.ahead = front; u.siren = !front; this.calls--; this.next = skill.join; this.tell('call', this); } }
     if (this.state === 'search') this.seek(); else { this.jobs(); for (const u of units) this.pursue(u, player); }
   }
 
