@@ -6,11 +6,11 @@
 
 class UInstancedStaticMeshComponent;
 
-USTRUCT()
+USTRUCT(BlueprintType)
 struct FRideModels
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, Category = "Ride") TArray<TObjectPtr<UStaticMesh>> Meshes; // Nanite meshes, their foot at 0; each is scaled to the size a plant asks for
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ride") TArray<TObjectPtr<UStaticMesh>> Meshes; // Nanite meshes, their foot at 0; each is scaled to the size a plant asks for
 };
 
 // Puts the trees, plants, rocks and needles round the camera while the game runs, a few squares at a time, and never more than an RTX 3080 can draw. Place one beside the RideWorld and give it meshes.
@@ -27,7 +27,7 @@ public:
 
 #if WITH_EDITOR
 	// Makes the needle patches, twigs and pebbles of RideLitter into Nanite meshes in /Game/World/Litter, with their material, and fills in Needles, Twig and Pebbles below. Once is enough.
-	UFUNCTION(CallInEditor, Category = "Ride") void MakeLitter();
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Ride") void MakeLitter();
 #endif
 
 	UPROPERTY(EditAnywhere, Category = "Ride") FString MapName = TEXT("forest");

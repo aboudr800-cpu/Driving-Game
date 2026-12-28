@@ -16,6 +16,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ride", meta = (ClampMin = 0)) double Reach = 400; // metres
 
 #if WITH_EDITOR
-	UFUNCTION(CallInEditor, Category = "Ride") void Bake();
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Ride") void Bake();
 #endif
 };

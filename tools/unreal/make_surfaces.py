@@ -8,6 +8,8 @@ from scipy.spatial import cKDTree
 Image.MAX_IMAGE_PIXELS = None; OUT = sys.argv[1]; SMALL = 'small' in sys.argv; RAW = OUT + '/raw'; os.makedirs(RAW, exist_ok=True)
 SCANS = dict(Asphalt=('asphalt_pit_lane', '4k', 2.), Needles=('forest_leaves_04', '4k', 1.5), Straw=('forrest_ground_03', '2k', 2.), Moss=('forrest_ground_01', '2k', 2.), Soil=('forest_ground_04', '2k', 3.15), Rock=('rock_face_03', '2k', 4.), Concrete=('concrete_floor_02', '2k', 2.), Stone=('stacked_stone_wall', '2k', 2.))
 
+SKIES = ('overcast_soil_puresky', 'kloofendal_28d_misty_puresky')
+
 def get(url): return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'asset-fetch/1.0'}), timeout=300).read()
 def pick(files, names, res):
     for n in names:
@@ -31,6 +33,23 @@ def scan(job):
     save(f'T_{name}_C', np.dstack([srgb(lin), hgt])); save(f'T_{name}_M', np.dstack([out['nor'][..., :2], one(out['rough'], .8), one(out['ao'], 1.)])); return name, dict(size=size, mean=[round(float(v), 5) for v in np.clip(lin, 0, 1).mean((0, 1))], rough=round(float(one(out['rough'], .8).mean()), 3))
 srgb = lambda v: np.where(v <= .0031308, v * 12.92, 1.055 * np.clip(v, 0, 1) ** (1 / 2.4) - .055)
 def save(name, a): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1'), 'RGBA').save(f'{OUT}/{name}.png', compress_level=3)
+
+def sky(name):
+    """A photographed sky as it is, and how bright it is on average, so that the level can be lit to a brightness measured outdoors."""
+    path = f'{OUT}/{name}.hdr'
+    if not os.path.exists(path): open(path + '.part', 'wb').write(get(f'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/{"1k" if SMALL else "4k"}/{name}_{"1k" if SMALL else "4k"}.hdr')); os.replace(path + '.part', path)
+    b = open(path, 'rb').read(); at = b.index(b'\n\n') + 2; end = b.index(b'\n', at); h, w = (int(v) for v in b[at:end].split()[1::2]); p = end + 1; rows = []
+    for y in range(h):  # run-length coded, one channel after another
+        assert b[p] == 2 and b[p + 1] == 2; p += 4; line = np.empty((4, w), 'u1')
+        for c in range(4):
+            x = 0
+            while x < w:
+                n = b[p]
+                if n > 128: line[c, x:x + n - 128] = b[p + 1]; x += n - 128; p += 2
+                else: line[c, x:x + n] = np.frombuffer(b, 'u1', n, p + 1); x += n; p += n + 1
+        if y % 8 == 4: rows.append((y, line[:, ::8].astype('f4')))
+    lum = np.stack([(r[:3] * np.array((.2126, .7152, .0722))[:, None]).sum(0) * 2. ** (r[3] - 136) for _, r in rows]); tall = np.cos((np.array([y for y, _ in rows]) / h - .5) * np.pi)[:, None]; up = lum[:len(lum) // 2]; t = tall[:len(lum) // 2]
+    return name, dict(mean=round(float((up * t).sum() / (t.sum() * lum.shape[1])), 5))
 
 rng = np.random.default_rng(11)
 def cloud(h, w, size, power=1.9, stretch=1.):
@@ -57,5 +76,5 @@ def wear(w):  # 8 m across the road, 16 m along it
     d = tree.query(q, k=2, workers=-1)[0].reshape(h, w, 2); net = np.clip(1.3 - (d[..., 1] - d[..., 0]) * px * .55, 0, 1) * np.clip((cloud(h, w, 4, 1.8) - .80) * 9, 0, 1); crack = np.maximum(crack, net)                   # broken like a dry lake bed, in places
     ruts = cloud(h, w, 6, 2.4, .35); stain = np.clip(cloud(h, w, 10, 1.35, .3) * .75 + cloud(h, w, 60, 1.2) * .25, 0, 1); drops = np.zeros((h, w), 'f'); k = 500; yy, xx = rng.integers(0, h, k), rng.integers(0, w, k); drops[yy, xx] = rng.uniform(.3, 1, k); drops = nd.maximum_filter(drops, max(1, int(.012 * px)), mode='wrap'); drops = nd.gaussian_filter(drops, .008 * px, mode='wrap'); stain = np.clip(stain * .8 + drops, 0, 1)
     return np.dstack([nd.gaussian_filter(crack, .45, mode='wrap'), nd.gaussian_filter(tar, 1., mode='wrap'), ruts, stain])
-with cf.ThreadPoolExecutor(3) as pool: info = dict(pool.map(scan, SCANS.items()))
+with cf.ThreadPoolExecutor(3) as pool: info = dict(pool.map(scan, SCANS.items())); info.update(pool.map(sky, SKIES))
 save('T_Macro', macro(512)); save('T_RoadWear', wear(512 if SMALL else 2048)); save('T_White_C', np.ones((8, 8, 4))); save('T_Flat_M', np.ones((8, 8, 4)) * (.5, .5, 1, 1)); info['Macro'] = dict(size=64.); info['RoadWear'] = dict(size=8.); json.dump(info, open(OUT + '/surfaces.json', 'w'), indent=1); print(json.dumps(info))
