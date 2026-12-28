@@ -3,7 +3,7 @@
 import { horsepower } from '../cars.js';
 import { MOST, Route } from './roads.js';
 
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, G = 9.81, HIT = 8, WIDE = 12; // what running into something costs, in seconds; most places across the road that are tried
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, G = 9.81, HIT = 8, WIDE = 16; // what running into something costs, in seconds; most places across the road that are tried
 const slot = () => ({ s: 0, r: 0, vs: 0, vr: 0, hl: 0, hw: 0, near: 0, soft: 0, who: null });
 
 export class Driver {
@@ -40,20 +40,31 @@ export class Driver {
 
   // One look at the road: a new route, a new way through, and how fast to be where.
   plan(list) {
-    const { car, roads, skill, route, here, on, goal } = this, v = Math.max(0, car.vel.length()), f = car.fwd; this.reach = clamp(v * skill.look * 1.1 + 55, 100, 440);
+    const { car, roads, skill, route, here, on, goal } = this, v = Math.max(0, car.vel.length()), f = car.fwd; this.reach = clamp(v * skill.look * 1.1 + (roads.highway ? 55 : 130), 100, 440);
+    // Where the last plan wanted it to be right now. The new one goes on from there, not from where the car is: otherwise every small drift off the line would be taken for the line.
+    let off = null, lean = 0; if (route.n > 3 && !this.turning && !this.back && on.i !== undefined) { route.find(car.pos.x, car.pos.z, on, Math.max(0, on.i - 3), Math.min(route.n - 1, on.i + 14)); const i = Math.min(on.i, route.n - 2); off = on.r - mix(this.r[i], this.r[i + 1], on.t); lean = (this.r[i + 1] - this.r[i]) / Math.max(.5, route.s[i + 1] - route.s[i]); } const before = route.way[Math.min(on.i ?? 0, MOST - 1)];
     roads.spot(car.pos.x, car.pos.z, here); const moving = car.speed > 3 ? car.vel : f, way = here.on ? roads.heading(here, moving.x, moving.z) : 1;
-    if (goal.trail) roads.retrace(route, goal.trail, goal.from); else if (here.i >= 0) roads.lay(route, here, goal.way ?? way, goal.to, goal.toWay, this.reach, skill.line, goal.choose); else route.clear();
+    if (goal.trail) roads.retrace(route, goal.trail, goal.from); else if (here.i >= 0) this.set(way, v);  else route.clear();
     if (route.n < 3) { this.lost = true; return; } this.lost = false; route.find(car.pos.x, car.pos.z, on); this.s0 = on.s; const turn = Math.atan2(on.dx * f.z - on.dz * f.x, on.dx * f.x + on.dz * f.z); this.turned = turn; // how far the nose points to the right of the road
     this.watch(list); const slope = clamp(Math.tan(clamp(v > 3 ? Math.atan2(on.dx * car.vel.z - on.dz * car.vel.x, on.dx * car.vel.x + on.dz * car.vel.z) : turn, -1, 1)), -.6, .6);
-    this.search(on.s, on.r, slope, v); this.profile(v);
+    const keep = off !== null && Math.abs(off) < .7 && Math.abs(lean - slope) < .08 && route.way[on.i] === before; this.search(on.s, keep ? on.r - off : on.r, keep ? lean : slope, v); this.profile(v);
   }
+
+  // Lays the route. When the way there leads back, it first goes on the way it is going, slower and slower, until there is a gap in the traffic to turn round in.
+  set(way, v) {
+    const { roads, skill, route, here, goal } = this; let to = goal.to, go = goal.way ?? (to ? roads.trip(here, to, way, 60).way : way); this.slow = 1e3;
+    if (go !== way && !this.turning && v > 3 && (v > (skill.gates > 5 ? 17 : 9) || !this.gap(v))) { this.slow = skill.gates > 5 ? 13 : 7; this.wish = (this.wish ?? 0) + skill.think; if (this.wish < 9) { go = way; to = null; } } else this.wish = 0;
+    if (go === way || to === null) roads.lay(route, here, go, to && go === (goal.way ?? go) ? to : null, goal.toWay, this.reach, skill.line, goal.choose); else roads.lay(route, here, go, goal.way ? null : to, goal.toWay, this.reach, skill.line, goal.choose);
+  }
+  // Whether nobody is about to arrive where it wants to turn, from either side.
+  gap(v) { const { seen, count, on, own } = this, s0 = on.s ?? 0; for (let q = 0; q < count; q++) { const o = seen[q], d = o.s - s0, near = o.hl + own.hl + 5; if (o.soft) continue; if (Math.abs(d) < near + 4 || d < 0 && o.vs > 2 && -d - near < o.vs * 2.6 || d > 0 && o.vs < -2 && d - near < -o.vs * 2.6) return false; } return true; }
 
   // How fast each point of the route can be passed when it is driven along `r`: slow enough for its bend, and early enough on the brakes.
   speeds(r, v0) {
     const { route: R, skill, cap, bent, goal } = this, { n } = R, share = skill.grip * this.judge, px = this._px ??= new Float64Array(MOST), pz = this._pz ??= new Float64Array(MOST);
     for (let i = 0; i < n; i++) { px[i] = R.x[i] - R.dz[i] * r[i]; pz[i] = R.z[i] + R.dx[i] * r[i]; }
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3), m = i; let k = 0; if (m > a && b > m) { const ux = px[m] - px[a], uz = pz[m] - pz[a], wx = px[b] - px[m], wz = pz[b] - pz[m], q = Math.hypot(ux, uz) + Math.hypot(wx, wz); k = 2 * Math.atan2(ux * wz - uz * wx, ux * wx + uz * wz) / Math.max(q, 1); } bent[i] = k; }
-    for (let i = 0; i < n; i++) cap[i] = Math.min(goal.cap, this.fast(Math.max(Math.abs(bent[i]), .8 * Math.abs(bent[Math.max(0, i - 1)])) * Math.sign(bent[i] || 1), share, R.bank[i])); if (R.end) { const stop = goal.trail ? goal.cap : 0; for (let i = n - 1; i >= 0 && R.s[n - 1] - R.s[i] < 6; i--) cap[i] = Math.min(cap[i], stop); }
+    for (let i = 0; i < n; i++) cap[i] = Math.min(goal.cap, this.slow, this.fast(Math.max(Math.abs(bent[i]), .8 * Math.abs(bent[Math.max(0, i - 1)])) * Math.sign(bent[i] || 1), share, R.bank[i])); if (R.end) { const stop = goal.trail ? goal.cap : 0; for (let i = n - 1; i >= 0 && R.s[n - 1] - R.s[i] < 6; i--) cap[i] = Math.min(cap[i], stop); }
     this.brakes(cap);
   }
   brakes(cap) { const { route: R, skill, bent } = this, share = Math.min(.97, skill.grip * this.judge + .04); for (let i = R.n - 2; i >= 0; i--) { const v = cap[i + 1], side = Math.min(1, v * v * Math.abs(bent[i]) / Math.max(1, this.hold(v) * share)), a = this.stop(v) * share * Math.sqrt(Math.max(.08, 1 - side * side)); cap[i] = Math.min(cap[i], Math.sqrt(v * v + 2 * a * (R.s[i + 1] - R.s[i]))); } }
@@ -63,8 +74,11 @@ export class Driver {
   search(s0, r0, slope0, v0) {
     const { route: R, skill, g, goal, own, seen, count, old } = this, gates = skill.gates, end = R.length, L = clamp(v0 * skill.look / gates, 8, 60), keep = own.hw + .3 + skill.margin * .5, share = skill.grip;
     { const l = this._line ??= new Float64Array(MOST); for (let i = 0; i < R.n; i++) l[i] = clamp(R.line[i], R.lo[i] + keep, R.hi[i] - keep); this.speeds(l, v0); }
-    let N = 0, hint = 0; for (let k = 0; k < gates; k++) { const s = s0 + L * (k + 1); if (s > end) break; g.s[k] = s; while (hint < R.n - 2 && R.s[hint + 1] < s) hint++; const lo = R.at(R.lo, s, hint) + keep, hi = R.at(R.hi, s, hint) - keep, line = R.at(R.line, s, hint), n = hi - lo < 1 ? 1 : Math.min(WIDE - 2, 2 + Math.ceil((hi - lo) / 1.5)); let c = 0;
-      for (let j = 0; j < n; j++) g.r[k * WIDE + c++] = n === 1 ? (lo + hi) / 2 : mix(lo, hi, j / (n - 1)); g.r[k * WIDE + c++] = clamp(line, Math.min(lo, hi), Math.max(lo, hi)); if (goal.r !== null) g.r[k * WIDE + c++] = clamp(goal.r, Math.min(lo, hi), Math.max(lo, hi)); g.n[k] = c; N++; }
+    let N = 0, hint = 0; for (let k = 0; k < gates; k++) { const s = s0 + L * (k + 1); if (s > end) break; g.s[k] = s; while (hint < R.n - 2 && R.s[hint + 1] < s) hint++; const lo = R.at(R.lo, s, hint) + keep, hi = R.at(R.hi, s, hint) - keep, line = R.at(R.line, s, hint), n = hi - lo < 1 ? 1 : Math.min(10, 2 + Math.ceil((hi - lo) / 1.5)); let c = 0;
+      for (let j = 0; j < n; j++) g.r[k * WIDE + c++] = n === 1 ? (lo + hi) / 2 : mix(lo, hi, j / (n - 1)); g.r[k * WIDE + c++] = clamp(line, Math.min(lo, hi), Math.max(lo, hi)); if (goal.r !== null) g.r[k * WIDE + c++] = clamp(goal.r, Math.min(lo, hi), Math.max(lo, hi)); 
+      // And right beside whoever will be about there by then: a gap is seldom exactly where the even places are.
+      const t = (s - s0) / Math.max(8, v0); for (let q = 0; q < count && c < WIDE; q++) { const o = seen[q]; if (Math.abs(o.s + o.vs * t - s) > 22 + L * .4) continue; for (const e of [-1, 1]) { const r = o.r + e * (o.hw + own.hw + .45 + skill.margin * .3); if (r < lo || r > hi || c >= WIDE) continue; let fresh = true; for (let j = 0; j < c; j++) if (Math.abs(g.r[k * WIDE + j] - r) < .3) fresh = false; if (fresh) g.r[k * WIDE + c++] = r; } }
+      g.n[k] = c; N++; }
     this.gates = N; const near = this._near ??= []; let win = -1, least = 1e18; // `near`: those that can be met between two gates
     // The path before, moved to where it now lies on the new route: changing one's mind has to be worth it.
     const gone = old.n ? Math.hypot(this.car.pos.x - old.x, this.car.pos.z - old.z) - s0 : 0, kept = old.n ? s => { s += gone; let k = 0; while (k < old.n - 1 && old.s[k] < s) k++; return k && old.s[k] > s ? mix(old.r[k - 1], old.r[k], (s - old.s[k - 1]) / (old.s[k] - old.s[k - 1])) : old.r[k]; } : null;
@@ -75,15 +89,15 @@ export class Driver {
         for (let i = 0; i < (k ? g.n[k - 1] : 1); i++) {
           const a = k ? (k - 1) * WIDE + i : -1, c0 = k ? g.cost[a] : 0; if (c0 >= g.cost[b]) continue; const ra = k ? g.r[a] : r0, ta = k ? g.t[a] : 0, va = k ? g.v[a] : v0, sl = k ? g.slope[a] : slope0, d = rb - ra;
           let vb = Math.min(top, Math.sqrt(va * va + 2 * Math.max(0, this.pull(va)) * skill.push * L)), cost = c0; if (vb < va) vb = Math.max(vb, Math.sqrt(Math.max(0, va * va - 2 * this.stop(va) * L)));
-          const hold = this.hold(va) * share, across = Math.abs(d - sl * L * .5) * 4.5 / (L * L), room = Math.max(hold * .2, hold - va * va * Math.abs(bend)), need = va * va * across; if (need > room) { const over = need / room - 1; cost += over * 1.6; if (over > 2.5) continue; vb = Math.min(vb, va * Math.max(.6, Math.sqrt(room / need))); }
-          let tb = ta + L / Math.max(1, (va + vb) / 2); const swerve = (d / L - sl) * va; cost += swerve * swerve * .006 + (rb - line) ** 2 * (.0012 + Math.abs(bend) * 1.6 * skill.line) * L / 20 + (goal.r !== null ? goal.pull * Math.min(9, (rb - goal.r) ** 2) : 0) + (was !== null ? .006 * Math.min(16, (rb - was) ** 2) : 0);
+          const hold = this.hold(va) * share, vm = Math.min(va, top + 4), need = vm * vm * Math.abs(bend * .9 + (d / L - sl) * (k ? 1.25 : 1.6) / L), room = Math.max(hold, vm * vm * Math.abs(bend) * .9); if (need > room) { const over = need / room - 1; cost += over * 1.6 + (over > 1.5 ? 4 : 0); vb = Math.min(vb, va * Math.max(.6, Math.sqrt(room / need))); }
+          let tb = ta + L / Math.max(1, (va + vb) / 2); const swerve = (d / L - sl) * va; cost += swerve * swerve * .006 + (rb - line) ** 2 * (.0012 + Math.abs(bend) * 1.6 * skill.line) * L / 20 + (goal.r !== null ? goal.pull * Math.min(40, (rb - goal.r) ** 2) : 0) + (was !== null ? .006 * Math.min(16, (rb - was) ** 2) : 0);
           if (skill.line < .3) cost += .004 * (rb - lane) ** 2; if (lane > 0 && rb < 0 && !this.roads.highway) cost += (.05 + .25 * (1 - skill.line)) * Math.min(1, -rb); // the other side of a two-way road
           for (const o of near) { let hit = 0, close = 9;
             for (let e = 1; e <= 4; e++) { const u = e / 4, t = mix(ta, tb, u), r = ra + d * u * u * (3 - 2 * u), ds = Math.abs(sa + L * u - o.s - o.vs * t) - o.hl - own.hl, dr = Math.abs(r - o.r - o.vr * Math.min(t, 1.2)) - o.hw - own.hw; if (ds < .8 + Math.abs(va - o.vs) * .06) { if (dr < .22) hit = hit || u; else if (dr < close) close = dr; } }
             if (hit) { // behind it, at its speed, if there is room to slow down; otherwise that is a crash
               const gap = o.s + o.vs * ta - sa - o.hl - own.hl, vo = Math.max(0, o.vs); if (o.vs > -1 && gap > -1) { const a = (va * va - vo * vo) / (2 * Math.max(.5, gap - 1.5 + vo * .2)); cost += a > this.stop(va) * .85 ? HIT * (o.soft ? .3 : 1) : .25; vb = Math.min(vb, Math.max(vo, 1.5)); tb = Math.max(tb, vo > 1 ? (s1 + own.hl + o.hl + 2 + .15 * vo - o.s) / vo : tb + 3); } else cost += HIT * (o.soft ? .3 : 1) + Math.abs(va - o.vs) * .05; }
             else if (close < skill.margin + .4) cost += (1 - close / (skill.margin + .4)) * (.12 + .012 * Math.abs(va - o.vs)); }
-          cost += tb - ta; if (k === N - 1) cost += Math.max(0, top - vb) * .035; if (cost < g.cost[b]) { g.cost[b] = cost; g.t[b] = tb; g.v[b] = vb; g.slope[b] = d / L; g.from[b] = i; }
+          cost += tb - ta; if (k === N - 1) { cost += Math.max(0, top - vb) * .035; for (let q = 0; q < count; q++) { const o = seen[q]; if (o.vs > -3 || Math.abs(rb - o.r) > o.hw + own.hw + .4) continue; const left = o.s + o.vs * tb - s1; if (left > 0 && left < 100) cost += 3 * (1 - left / 130); } } if (cost < g.cost[b]) { g.cost[b] = cost; g.t[b] = tb; g.v[b] = vb; g.slope[b] = d / L; g.from[b] = i; }
         }
         if (k === N - 1 && g.cost[b] < least) { least = g.cost[b]; win = j; } }
     }
@@ -102,7 +116,7 @@ export class Driver {
   profile(v0) {
     const { route: R, own, seen, count, cap, r } = this; this.speeds(r, v0); const i0 = Math.max(0, this.index(this.s0)); this.ahead = null; let t = 0, v = v0;
     for (let i = i0 + 1; i < R.n; i++) { const ds = R.s[i] - Math.max(this.s0, R.s[i - 1]); v = Math.min(cap[i], Math.sqrt(v * v + 2 * Math.max(0, this.pull(v)) * ds)); t += ds / Math.max(1.5, v); if (t > 5) break; let done = false;
-      for (let q = 0; q < count; q++) { const o = seen[q]; if (o.soft || o.s < this.s0 - 1) continue; const at = o.s + o.vs * t, gap = at - R.s[i] - o.hl - own.hl; if (gap > .6 + v * .1 || gap < -o.hl - own.hl - 2 || Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) > o.hw + own.hw + .15) continue;
+      for (let q = 0; q < count; q++) { const o = seen[q]; if (o.soft || o.s - this.s0 < (o.hl + own.hl) * .75) continue; const at = o.s + o.vs * t, gap = at - R.s[i] - o.hl - own.hl; if (gap > .6 + v * .1 || gap < -o.hl - own.hl - 2 || Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) > o.hw + own.hw + (o.vs < -3 ? -.05 : .15)) continue;
         const vo = Math.max(0, o.vs), from = R.s[i] - 1 - vo * .15; for (let j = i0; j < R.n; j++) if (R.s[j] >= from) cap[j] = Math.min(cap[j], vo + Math.max(0, gap) * .5); this.ahead = o; done = true; break; }
       if (done) { this.brakes(cap); break; } }
     this.v.set(cap);
@@ -133,17 +147,19 @@ export class Driver {
 
   // Getting out of trouble: turning round, backing off a wall, coming back after a spin. True while it is busy with that.
   free(dt, v) {
-    const { car, on, route: R, state: st } = this, e = this.turned, far = Math.abs(e); this.away = v > 1.2 || this.want < 1 && !this.back ? 0 : (this.away ?? 0) + dt;
-    if (this.back > 0) { this.back -= dt; if (v < .4 && this.back < 1.2 && this.away > 1.6) { this.back = 0; this.away = 0; this.round = 1; } st.throttle = 0; st.brake = car.speed > 1 ? 1 : -car.speed > 5 ? 0 : .7; st.steer = clamp((this.backTo ?? e) * 2.5, -1, 1); if (far < .25 && this.back < .8) this.back = 0; return true; }
-    if (this.away > 1.1) { this.away = 0; this.back = 1.2 + this.rnd() * .8; this.backTo = far > .3 ? e : clamp(on.r, -1, 1) * -.4; return true; } // pushing against something and not moving: back off, with the tail the way that brings the nose round
-    if (far > (this.turning ? .7 : 1.25)) {
-      if (!this.turning) this.turning = 1; const lo = R.at(R.lo, on.s), hi = R.at(R.hi, on.s), way = this.turnTo ??= Math.abs(e) > 2.4 ? on.r > (lo + hi) / 2 ? -Math.sign(1) : 1 : -Math.sign(e); // round the side with more room, seen the way the route goes
-      // Too fast to turn: brake first, then swing the tail round if it knows how, or go round slowly.
-      st.steer = way; st.throttle = 0; st.brake = 0; if (v > (this.skill.nudge || this.skill.gates > 5 ? 13 : 6.5)) { st.brake = 1; st.steer = way * .2; return true; } if (v > 6.5 && far > 1.6) { st.handbrake = true; return true; }
-      const nose = car.spec.length / 2 + 1.2 + v * v / 14, fr = Math.sin(e) * nose + on.r; if (car.speed >= -.5 && (fr < lo + .5 || fr > hi - .5) && Math.sign(Math.sin(e)) === Math.sign(fr - on.r) || this.blocked(nose)) { this.back = 1.5; this.backTo = -way; st.brake = 1; return true; }
-      st.throttle = v < 5 ? .55 : .15; return true;
+    const { car, on, route: R, state: st, skill } = this, e = this.turned, far = Math.abs(e), lo = R.at(R.lo, on.s), hi = R.at(R.hi, on.s), half = car.spec.length / 2; this.away = v > 1.2 || this.want < 1 && !this.turning ? 0 : (this.away ?? 0) + dt;
+    if (this.back > 0) { // backwards, with the wheel over so that the nose comes round, until there is room in front, no more room behind, or it points the right way
+      this.back -= dt; this.backed += dt; const rolls = car.speed < -.4, out = half + .9 + v * v / 16, tail = on.r - Math.sin(e) * out; st.throttle = 0; st.handbrake = false; st.brake = car.speed < -4.5 ? 0 : car.speed > .6 ? 1 : .75; st.steer = clamp(this.backTo * 2.5, -1, 1);
+      if (far < .45 && this.turning || this.backed > .6 && (rolls && (tail < lo + .3 || tail > hi - .3) || this.blocked(-out) || !rolls && v < .3 && this.backed > 1.3)) this.back = 0; if (this.back <= 0) { this.back = 0; this.away = 0; this.rest = .8; } return true; }
+    this.rest = Math.max(0, (this.rest ?? 0) - dt);
+    if (this.away > 1.1) { this.away = 0; this.back = 1.8; this.backed = 0; this.backTo = far > .3 ? Math.sign(e) : clamp(on.r - (lo + hi) / 2, -1, 1) * -.3; return true; } // pushing against something and not moving
+    if (far > (this.turning ? .35 : 1.25)) {
+      if (!this.turning) { this.turning = 1; this.turnTo = far > 2.3 ? on.r > (lo + hi) / 2 ? 1 : -1 : -Math.sign(e); } if (far < 2) this.turnTo = -Math.sign(e); const way = this.turnTo; // round the side with more room; the way back is to the left for someone who comes the other way on the right
+      st.steer = way; st.throttle = 0; st.brake = 0; if (v > (skill.gates > 5 ? 13 : 6.5)) { st.brake = 1; st.steer = way * .15; return true; } if (v > 6.5 && far > 1.5) { st.handbrake = true; return true; } // too fast to turn: brake first, then swing the tail round if it knows how
+      const nose = half + 1 + v * v / 16, r = on.r + Math.sin(e) * nose; if (!this.rest && (r < lo + .4 && Math.sin(e) < 0 || r > hi - .4 && Math.sin(e) > 0 || this.blocked(nose))) { this.back = 3; this.backed = 0; this.backTo = -way; st.brake = 1; return true; }
+      st.throttle = v < 4.5 ? .6 : v < 6 ? .2 : 0; if (car.gear < 0) st.throttle = .6; return true;
     }
-    this.turning = 0; this.turnTo = undefined; return false;
+    this.turning = 0; return false;
   }
-  blocked(nose) { const { car, on, seen, count } = this, s = on.s + Math.cos(this.turned) * nose, r = on.r + Math.sin(this.turned) * nose; for (let q = 0; q < count; q++) { const o = seen[q]; if (Math.abs(o.s - s) < o.hl + .8 && Math.abs(o.r - r) < o.hw + .8 && Math.abs(o.vs) < 3) return true; } return false; }
+  blocked(nose) { const { on, seen, count } = this, s = on.s + Math.cos(this.turned) * nose, r = on.r + Math.sin(this.turned) * nose; for (let q = 0; q < count; q++) { const o = seen[q]; if (Math.abs(o.s - s) < o.hl + .8 && Math.abs(o.r - r) < o.hw + .8 && Math.abs(o.vs) < 3) return true; } return false; }
 }
