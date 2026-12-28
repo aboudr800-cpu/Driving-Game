@@ -5,27 +5,28 @@ Police cars that chase the player at three levels. Everything that thinks or dri
 | File | What it does |
 |---|---|
 | `levels.js` | Every difference between Easy, Medium and Hard, as one table of numbers with an explanation of each |
+| `cars.js` | The three police cars and their figures: Crown Victoria (Easy), Charger Hellcat (Medium), Viper (Hard, with a Charger to help). Which level drives what is `fleet` in `levels.js` |
 | `roads.js` | The roads as strips, the best line through every bend, the way from here to there, the route ahead |
 | `driver.js` | One driver: looks ahead at many paths through traffic, picks one, works wheel and pedals; turning round and getting unstuck |
 | `sight.js` | What a driver can see |
 | `touch.js` | Two driven cars hitting each other |
 | `chase.js` | The chase: what the police know, who does what, searching, calling for more, how it ends |
 | `menu.js`, `patrol.js`, `police.css` | The game's side: menu, cars on the screen, state at the top, the arrest. `patrol.js` is only fetched when a level is chosen |
-| `policeCar.js` | **The police car's model and lights: change it here** |
+| `policeCar.js` | **The police cars' models, paint and light bar lenses: change them here** |
 | `lightbar.js` | The lights: a bar of 26 LED modules, flash patterns, grille and rear lamps, and their light on road, cars and tunnel walls |
 | `siren.js` | **The siren: change it here** |
 
 ## Fair play
 
 - A police car is a `Vehicle` with the same physics as the player's, moved by the same four inputs. Nothing else ever moves it once it is on the road (a test watches this).
-- Its power for its weight and the hold of its tyres are matched to the player's car: on Hard exactly as good, never better.
+- Each keeps its own weight, drive, gears and manners. On Medium and Hard its power for its weight and the hold of its tyres follow the player's car, or a player with 2,000 hp could never be caught and one with 400 never get away: a Viper on Hard is as good as the player's car, a Charger pulls up to 8 per cent harder and holds 6 per cent less. The Crown Victoria on Easy stays as it left the factory: 250 hp and 129 mph.
 - What one sees all know, by radio, but late by the level's reaction time. Out of sight they really do not know where the player is.
 - A car that joins appears out of sight at the speed of the road, and how many may join is limited. One that crashes hard is out for good.
 - They do know about traffic round the next bend within the distance they plan for.
 
 ## The police car and the siren
 
-- Model: a GLB in metres with the four wheels as separate parts, and the red and blue lenses of the light bar as separate materials or parts with names of their own. Then the two steps at the top of `policeCar.js`.
+- Models (one for each car): GLB or FBX in metres with the four wheels as separate parts, and the red and blue lenses of the light bar as separate materials or parts with names of their own. Then the steps at the top of `policeCar.js`; whoever made it is credited in `CREDITS.md`.
 - Siren: `wail.mp3` and `yelp.mp3` (or wav, ogg, m4a) in this folder; nothing else has to change. Mono, siren only, 5 to 20 seconds that loop without a seam.
 
 ## In a room with friends

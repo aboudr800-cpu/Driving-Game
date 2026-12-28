@@ -11,6 +11,7 @@ import { horsepower } from '../cars.js';
 import { STEP, Vehicle } from '../vehicle.js';
 import { overlap } from '../traffic.js';
 import { carHull } from '../shapes.js';
+import { policeSpec } from './cars.js';
 import { Driver } from './driver.js';
 import { LEVELS } from './levels.js';
 import { Roads } from './roads.js';
@@ -19,18 +20,19 @@ import { touch } from './touch.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), HAND = 1 / 60, THINK = .1, NEAR = 90; // seconds between moves of the wheel, and between decisions; metres from which a police car takes up its place around the player
 
-// The police car for this chase: the given car with as much power for its weight, and tyres that hold as well, as the level says next to the player's.
+// The police car for this chase. It keeps its own weight, size, drive and manners; how much power it has for its weight and how well its tyres hold follow the player's car, as the level and the
+// car itself say, or else one player could never get away and another never be caught. A `stock` car gets no better than it left the factory.
 export function dispatch(base, player, tune, level) {
-  const best = s => (s.tires ? Math.min(s.tires[0].lat * s.tires[0].outer, s.tires[1].lat * s.tires[1].outer) : 1) * s.grip, s = { ...base }, ton = horsepower(player) * (tune?.power ?? 1) / player.mass;
-  s.torque *= clamp(ton * level.power * s.mass / horsepower(s), .35, 4); s.grip = clamp(best(player) * (tune?.grip ?? 1) * level.tires, .9, 2.2); s.tires = undefined; s.bite = player.bite ?? 0; s.brake = Math.max(s.brake, player.brake * level.tires); s.downforce = Math.max(.6, player.downforce * level.tires); s.rearDownforce = player.rearDownforce ?? 0; s.cgHeight = Math.min(s.cgHeight, .5);
+  const best = s => (s.tires ? Math.min(s.tires[0].lat * s.tires[0].outer, s.tires[1].lat * s.tires[1].outer) : 1) * s.grip, s = { ...base }, edge = base.edge ?? { power: 1, tires: 1 }, most = edge.stock ? 1 : 4, ton = horsepower(player) * (tune?.power ?? 1) / player.mass;
+  s.torque *= clamp(ton * level.power * edge.power * s.mass / horsepower(s), .35, most); s.grip = clamp(best(player) * (tune?.grip ?? 1) * level.tires * edge.tires, .9, edge.stock ? base.grip : 2.2); s.tires = undefined; s.bite = edge.stock ? 0 : Math.max(base.bite ?? 0, player.bite ?? 0); if (!edge.stock) { s.brake = Math.max(s.brake, player.brake * level.tires * edge.tires); s.downforce = Math.max(s.downforce, player.downforce * level.tires * edge.tires); s.rearDownforce = player.rearDownforce ?? 0; }
   // The gears are made longer or shorter so that the engine still pulls at the speed its power is good for.
   const top = Math.cbrt(horsepower(s) * 745.7 * .94 / (.6 * s.dragArea)), long = s.redline * .97 * Math.PI / 30 * s.wheelRadius / (top * s.gears.at(-1) * s.final), n = s.gears.length - 1; if (long < 1) s.gears = s.gears.map((g, i) => g * long ** (i / n)); return s;
 }
 
 export class Chase {
-  // `base` is the police car's data (see cars.js), `tell` hears of what happens: tell('seen'), tell('call'), tell('lost') and so on.
-  constructor(world, traffic, { level = 'medium', base, rnd = Math.random, tell = () => {}, reach = () => 1 } = {}) {
-    Object.assign(this, { world, traffic, base, rnd, tell, reach, units: [], state: 'off', time: 0, wait: 0, hand: 0, bank: 0, trail: [], ideas: [], calls: 0, next: 0, hold: 0, unseen: 0, past: [], made: 0, log: { hits: 0, touches: 0, worst: 0 } }); this.setLevel(level); this.roads = new Roads(world); this.at = {}; this.know = null; this._i = {};
+  // `tell` hears of what happens: tell('seen'), tell('call'), tell('lost') and so on.
+  constructor(world, traffic, { level = 'medium', rnd = Math.random, tell = () => {}, reach = () => 1 } = {}) {
+    Object.assign(this, { world, traffic, rnd, tell, reach, units: [], state: 'off', time: 0, wait: 0, hand: 0, bank: 0, trail: [], ideas: [], calls: 0, next: 0, hold: 0, unseen: 0, past: [], made: 0, first: 0, log: { hits: 0, touches: 0, worst: 0 } }); this.setLevel(level); this.roads = new Roads(world); this.at = {}; this.know = null; this._i = {};
   }
   setLevel(name) { this.level = name; this.skill = LEVELS[name] ?? LEVELS.medium; for (const u of this.units) u.driver.skill = this.skill; }
   get active() { return this.state === 'seen' || this.state === 'search'; }
@@ -38,9 +40,9 @@ export class Chase {
 
   // One car more. `place` is { strip, i, way, lat, v }.
   join(player, place) {
-    const spec = dispatch(this.base, player.spec, player.tune, this.skill), car = new Vehicle(spec, this.world, { ...player.tune, grip: 1, power: 1, steering: 1, drift: 1, stiffness: 1, realism: .5, snap: .4 }), p = this.world.pts[place.i], d = this.world.dir[place.i], lat = place.lat;
+    const { fleet } = this.skill, kind = fleet[(this.active ? this.made - this.first : 0) % fleet.length], spec = dispatch(policeSpec(kind), player.spec, player.tune, this.skill), car = new Vehicle(spec, this.world, { ...player.tune, grip: 1, power: 1, steering: 1, drift: 1, stiffness: 1, realism: .5, snap: .4 }), p = this.world.pts[place.i], d = this.world.dir[place.i], lat = place.lat;
     car.launch({ x: p.x - d.z * lat, z: p.z + d.x * lat, yaw: Math.atan2(-d.x * place.way, -d.z * place.way) }, place.v); car.step({ steer: 0, throttle: 0, brake: 0, handbrake: false }); car.heard = true; car.hit = 0;
-    const u = { id: ++this.made, car, driver: new Driver(car, this.roads, this.skill, this.rnd), job: 'chase', mood: 0, sees: false, seen: this.time, far: 0, side: 1, plan: null, siren: this.active, near: 1e9 }; u.driver.goal.choose = (m, e, strip, way) => this.rnd() < .3 ? e === m.a ? m.b.out ?? 0 : this.rnd() < .5 ? 1 : -1 : 0; this.units.push(u); this._cars = null;
+    const u = { id: ++this.made, kind, car, driver: new Driver(car, this.roads, this.skill, this.rnd), job: 'chase', mood: 0, sees: false, seen: this.time, far: 0, side: 1, plan: null, siren: this.active, near: 1e9 }; u.driver.goal.choose = (m, e, strip, way) => this.rnd() < .3 ? e === m.a ? m.b.out ?? 0 : this.rnd() < .5 ? 1 : -1 : 0; this.units.push(u); this._cars = null;
     // No faster than the road allows right there.
     u.driver.goal.cap = place.v; u.driver.goal.way = place.way; u.driver.plan([]); const most = u.driver.v[u.driver.on.i ?? 0] * .92; if (most > 4 && most < place.v) { car.launch({ x: p.x - d.z * lat, z: p.z + d.x * lat, yaw: Math.atan2(-d.x * place.way, -d.z * place.way) }, most); car.step({ steer: 0, throttle: 0, brake: 0, handbrake: false }); }
     this.traffic.clear?.(car.pos.x, car.pos.z, 9); return u;
@@ -60,7 +62,7 @@ export class Chase {
   // The chase begins now, with one police car coming up behind.
   begin(player) {
     if (this.active) return; if (this.state !== 'patrol' || !this.units.some(u => u.near < 260)) { this.units.length = 0; this._cars = null; const v = player.vel.length(), p = this.spotFor(player, -110, -260, false) ?? this.spotFor(player, 160, 420); if (!p) return; const way = this.roads.heading(this.roads.spot(player.pos.x, player.pos.z, {}), player.vel.x + player.fwd.x, player.vel.z + player.fwd.z); if (p.way === way) p.v = clamp(v, 15, 60); this.join(player, p); }
-    this.enter('seen'); this.calls = this.skill.calls - 1; this.next = this.skill.join; this.unseen = 0; this.hold = 0; this.trail.length = 0; this.look(player, true);
+    this.first = this.made - 1; this.enter('seen'); this.calls = this.skill.calls - 1; this.next = this.skill.join; this.unseen = 0; this.hold = 0; this.trail.length = 0; this.look(player, true);
   }
   patrol(player) { this.units.length = 0; this._cars = null; const p = this.spotFor(player, 380, 1000) ?? this.spotFor(player, -300, -900); if (p) this.join(player, p); this.enter('patrol'); }
   enter(state) { if (this.state === state) return; this.state = state; this.since = this.time; for (const u of this.units) u.siren = this.active && !u.out; this.tell(state, this); }

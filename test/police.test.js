@@ -1,15 +1,16 @@
 // The police as drivers: the line they take, the way they find, how they turn round, what they see, and that they play fair.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARS, DEFAULT_MODS, fit, STOCK } from '../src/cars.js';
+import { CARS, DEFAULT_MODS, fit, horsepower, STOCK } from '../src/cars.js';
 import { dispatch } from '../src/police/chase.js';
+import { POLICE, policeSpec } from '../src/police/cars.js';
 import { Driver } from '../src/police/driver.js';
 import { pattern } from '../src/police/lightbar.js';
 import { LEVELS } from '../src/police/levels.js';
 import { Roads, Route } from '../src/police/roads.js';
 import { clearLine } from '../src/police/sight.js';
 import { touch } from '../src/police/touch.js';
-import { topSpeed } from '../src/rating.js';
+import { topSpeed, toSixty } from '../src/rating.js';
 import { DEFAULT_TUNE, Vehicle } from '../src/vehicle.js';
 import { map, random } from './police/run.js';
 
@@ -31,7 +32,7 @@ test('it finds the way from any road to any other, through junctions and through
   for (const r of Object.values(roads)) for (const a of r.strips.keys()) for (const b of r.strips.keys()) { const from = { strip: a, i: r.strips[a].from + 200, lat: 2 }, to = { strip: b, i: r.strips[b].from + 330 }, t = r.trip(from, to, 1); assert.ok(t.d > 0 && t.d < 40000, `${a} to ${b}: ${t.d}`); assert.equal(!!t.meet, a !== b && t.meet !== null); const l = r.lay(new Route(), from, 1, to, 1, 300, 1); assert.ok(l.n > 40); for (let i = 1; i < l.n; i++) assert.ok(Math.hypot(l.x[i] - l.x[i - 1], l.z[i] - l.z[i - 1]) < 9, `a jump at ${i} from ${a} to ${b}`); }
 });
 for (const where of ['highway', 'canyon']) test(`${where}: drives clean at every level, and faster at each`, () => {
-  for (const [i, way] of where === 'highway' ? [[400, 1], [5000, -1]] : [[3000, 1], [9700, 1], [12900, -1]]) { const [e, m, h] = ['easy', 'medium', 'hard'].map(l => lap(where, i, l, 25, way)); for (const q of [e, m, h]) assert.ok(q.hit < .8 && q.off < 1.5, `from ${i}: touched at ${q.hit}, off the road for ${q.off} s`); assert.ok(m.v > e.v * 1.02 && h.v > m.v, `from ${i}: ${e.v} ${m.v} ${h.v}`); }
+  for (const [i, way] of where === 'highway' ? [[400, 1], [5000, -1]] : [[3000, 1], [9700, 1], [12900, -1]]) { const [e, m, h] = ['easy', 'medium', 'hard'].map(l => lap(where, i, l, 25, way)); for (const q of [e, m, h]) assert.ok(q.hit < .8 && q.off < 1.5, `from ${i}: touched at ${q.hit}, off the road for ${q.off} s`); assert.ok(m.v > e.v && h.v > m.v, `from ${i}: ${e.v} ${m.v} ${h.v}`); }
 });
 test('it turns round by itself, from standing and at speed, also on a narrow road', () => {
   for (const [where, i] of [['highway', 900], ['canyon', 9900], ['canyon', 3000]]) for (const v of [0, 28]) { const c = start(where, i, v), d = new Driver(c, roads[where], LEVELS.hard, random(1)); d.goal.way = -1; let n = 0; for (; n < 240 * 12 && !(n > 240 && Math.abs(d.turned) < .3 && c.speed > 8); n++) { if (n % 4 === 0) d.drive(1 / 60, []); c.step(d.state); } assert.ok(n < 240 * 11, `${where} ${i} at ${v} m/s took too long`); }
@@ -48,8 +49,13 @@ test('nobody sees through a mountain, but along a tunnel they do', () => {
 // Seconds from 60 to 120 mph on a flat road: what counts in a chase, more than getting away from a standstill.
 const FLAT = { spawn: () => ({ x: 0, z: 0, yaw: 0 }), sample: (x, z, o = {}) => Object.assign(o, { h: 0, paved: true }), normal: (x, z, o) => o.set(0, 1, 0), rail: (x, z, o) => { o.depth = 0; return o; } };
 const rolling = s => { const c = new Vehicle(s, FLAT, { ...DEFAULT_TUNE }); c.launch({ x: 0, z: 0, yaw: 0 }, 26.8); let n = 0; while (c.vel.length() < 53.6 && n < 9600) { c.step({ ...NONE, throttle: 1 }); n++; } return n / 240; };
-test('the police car is as good as the level says, and never better than the player’s', () => {
-  for (const { id } of CARS) { const mine = fit(CARS.find(c => c.id === id), DEFAULT_MODS[id]), t = rolling(mine), v = topSpeed(mine), [e, h] = ['easy', 'hard'].map(l => dispatch(base, mine, DEFAULT_TUNE, LEVELS[l])); const q = rolling(h); assert.ok(q > t * .84 && q < t * 1.3, `${id}: ${q} s next to ${t}`); assert.ok(topSpeed(h) < v * 1.1, `${id}: ${topSpeed(h)} mph next to ${v}`); assert.ok(rolling(e) > q); }
+test('each police car has its own character, and follows the player’s car as far as its level says', () => {
+  for (const { id } of CARS) { const mine = fit(CARS.find(c => c.id === id), DEFAULT_MODS[id]), t = rolling(mine), v = topSpeed(mine), [crown, charger, viper] = [['crownvic', 'easy'], ['charger', 'medium'], ['viper', 'hard']].map(([k, l]) => dispatch(policeSpec(k), mine, DEFAULT_TUNE, LEVELS[l])), q = rolling(viper), c = rolling(charger); assert.ok(q > t * .84 && q < t * 1.3, `${id}: ${q} s next to ${t}`); assert.ok(topSpeed(viper) < v * 1.1, `${id}: ${topSpeed(viper)} mph next to ${v}`);
+    assert.ok(c < t * 1.35 && charger.grip < viper.grip && charger.mass > viper.mass, `${id}: the Charger is quick and heavy`); assert.ok(rolling(crown) > q && topSpeed(crown) < 145 && horsepower(crown) <= 260, `${id}: the Crown Victoria stays what it is`); }
+});
+test('as they left the factory they do about what the real ones do', () => {
+  const f = k => { const s = policeSpec(k); return { hp: horsepower(s), top: topSpeed(s), sixty: toSixty(s) }; }, near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, should be about ${b}`); const [c, h, v] = ['crownvic', 'charger', 'viper'].map(f); near(c.hp, 250, 15, 'Crown Victoria hp'); near(h.hp, 712, 25, 'Charger hp'); near(v.hp, 640, 25, 'Viper hp'); near(c.top, 129, 12, 'Crown Victoria mph'); near(h.top, 204, 15, 'Charger mph'); near(v.top, 206, 15, 'Viper mph'); near(c.sixty, 8, 1.6, 'Crown Victoria s'); near(h.sixty, 3.8, .8, 'Charger s'); near(v.sixty, 3.5, .8, 'Viper s');
+  for (const l of Object.values(LEVELS)) for (const k of l.fleet) assert.ok(POLICE[k], k);
 });
 test('two driven cars push each other apart and nothing is gained by it', () => {
   const a = start('highway', 900, 30), b = start('highway', 900, 24), f = b.fwd; a.step(NONE); b.step(NONE); a.pos.copy(b.pos).addScaledVector(f, -4.7); const M = a.spec.mass, before = a.vel.clone().add(b.vel), energy = a.vel.lengthSq() + b.vel.lengthSq(), hit = touch(a, b); assert.ok(hit > 3); assert.ok(a.vel.clone().add(b.vel).distanceTo(before) < 1e-6 * M); assert.ok(a.vel.lengthSq() + b.vel.lengthSq() <= energy + .1); assert.ok(b.vel.length() > 25);

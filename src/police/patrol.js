@@ -10,16 +10,20 @@ const $ = id => document.getElementById(id), mph = v => Math.round(v * 2.23694),
 const HELD = { steer: 0, throttle: 0, brake: 0, handbrake: true }, SCENE = 5.5; // under arrest nothing the player does moves the car; how many seconds that lasts
 export class Patrol {
   constructor(game) {
-    Object.assign(this, { game, looks: new Map(), pool: [], sirens: new Map(), said: '', until: 0, run: null }); const { world, traffic, stage } = game; this.base = spec(); prepare(voiceOf(this.base));
+    Object.assign(this, { game, looks: new Map(), pool: [], sirens: new Map(), said: '', until: 0, run: null }); const { world, traffic, stage } = game; this.made = {};
     // At night, in rain and in fog nobody sees as far.
-    this.chase = new Chase(world, traffic, { base: this.base, tell: (what, c) => this.tell(what, c), reach: () => (1 - .3 * stage.dark) / (1 + (stage.scene?.fog?.density ?? 0) * 60) }); this.chase.roam = true;
+    this.chase = new Chase(world, traffic, { tell: (what, c) => this.tell(what, c), reach: () => (1 - .3 * stage.dark) / (1 + (stage.scene?.fog?.density ?? 0) * 60) }); this.chase.roam = true;
     const el = this.el = document.createElement('div'); el.id = 'chase'; el.hidden = true; el.setAttribute('role', 'status'); el.innerHTML = '<b></b><span></span><i hidden></i>'; $('hud').append(el); [this.head, this.line, this.bar] = el.children;
     this.fade = document.createElement('div'); this.fade.id = 'fade'; el.before(this.fade); this.arrest = 0; this.dark = 0;
   }
-  level(name) { if (this.arrest) { this.free(); this.until = 0; } this.game.set.police = name; this.chase.setLevel(name); if (name === 'off') { this.chase.clear(); this.hide(); } else if (!this.more) { this.more = true; this.stock(); } }
-  // The cars themselves are made one after the other while the game goes on, and each is ready to be drawn before it is needed.
-  async stock() { for (let k = 0; k < 4; k++) { if (this.game.set.police === 'off') { this.more = false; return; } const m = await makePoliceCar(); await this.game.warm(m); m.group.visible = false; this.game.scene.add(m.group); this.pool.push(m); await new Promise(r => setTimeout(r, 400)); } }
-  start() { this.chase.begin(this.game.car); if (!this.chase.active) this.game.tip('No room for the police here. Get on the road first'); }
+  level(name) { if (this.arrest) { this.free(); this.until = 0; } this.game.set.police = name; this.chase.setLevel(name); if (name === 'off') { this.chase.clear(); this.hide(); } else this.stock(); }
+  // The cars themselves are made one after the other while the game goes on, and each is ready to be drawn before it is needed: as many of each kind as this level can have on the road, and one more for a wreck.
+  async stock() {
+    if (this.busy) return; this.busy = true; const short = () => { const { fleet, cars, calls } = this.chase.skill, need = {}; for (let k = 0; k < Math.min(cars + 1, calls + 1); k++) { const kind = fleet[k % fleet.length]; need[kind] = (need[kind] ?? 0) + 1; } return Object.keys(need).find(k => (this.made[k] ?? 0) < need[k]); };
+    for (let kind; this.game.set.police !== 'off' && (kind = short());) { this.made[kind] = (this.made[kind] ?? 0) + 1; prepare(voiceOf(spec(kind))); const m = await makePoliceCar(kind); await this.game.warm(m); m.group.visible = false; this.game.scene.add(m.group); this.pool.push(m); await new Promise(r => setTimeout(r, 400)); } this.busy = false;
+  }
+  get ready() { return this.pool.some(m => m.kind === this.chase.skill.fleet[0]); }
+  start() { if (!this.ready && !this.looks.size) { this.game.tip('The police are on their way'); return; } this.chase.begin(this.game.car); if (!this.chase.active) this.game.tip('No room for the police here. Get on the road first'); }
   stop() { if (this.arrest) this.free(); this.chase.clear(); this.run = null; this.say('', '', 0); this.game.tip('Chase ended'); this.wait = 30; }
 
   cars(others) { const c = this.chase.cars; if (!c.length) return others; const all = this._all ??= []; all.length = 0; for (const o of others) all.push(o); for (const o of c) all.push(o); return all; }
@@ -27,7 +31,7 @@ export class Patrol {
     if (this.arrest) { this.book(dt); if (!this.arrest) return; }
     const { car } = this.game, c = this.chase, was = this.at ??= { x: car.pos.x, z: car.pos.z }, far = Math.hypot(car.pos.x - was.x, car.pos.z - was.z); was.x = car.pos.x; was.z = car.pos.z;
     if (far > 25) { if (c.state !== 'off') { c.clear(); this.run = null; this.say('', '', 0); } this.wait = 12; } // put somewhere else, such as back at the start
-    if (c.state === 'off') { if ((this.wait = (this.wait ?? 6) - dt) <= 0 && this.pool.length) { this.wait = 5; c.patrol(car); } return; }
+    if (c.state === 'off') { if ((this.wait = (this.wait ?? 6) - dt) <= 0 && this.ready) { this.wait = 5; c.patrol(car); } return; }
     c.step(dt, car); if (this.run && c.active) { this.run.time += dt; const v = car.vel.length(); this.run.way += v * dt; this.run.top = Math.max(this.run.top, v); }
   }
   // ---- The arrest: the car is held, the camera goes round it under the flashing lights, the picture fades, and the player is back where every drive starts.
@@ -62,7 +66,7 @@ export class Patrol {
     const { stage, sound, set } = this.game, { units } = this.chase, out = friends.slice(), e = camera.matrixWorld.elements, right = { x: e[0], z: e[2] }, heard = [], now = performance.now() / 1000;
     for (const [id, f] of this.looks) if (!units.some(u => u.id === id)) { f.model.group.visible = false; this.pool.push(f.model); this.looks.delete(id); this.sirens.get(id)?.stop(); this.sirens.delete(id); }
     for (const u of units) {
-      let f = this.looks.get(u.id); if (!f) { const model = this.pool.pop(); if (!model) { const old = units.find(o => o.out && o.near > 60); if (old) this.chase.leave(old); continue; } f = { id: 'police' + u.id, car: u.car, model, last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: u.car.spec.length, acc: 0 } }; this.looks.set(u.id, f); }
+      let f = this.looks.get(u.id); if (!f) { const at = this.pool.findIndex(m => m.kind === u.kind), model = at < 0 ? null : this.pool.splice(at, 1)[0]; if (!model) { const old = units.find(o => o.out && o.kind === u.kind && o.near > 60); if (old) this.chase.leave(old); continue; } f = { id: 'police' + u.id, car: u.car, model, last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: u.car.spec.length, acc: 0 } }; this.looks.set(u.id, f); }
       const c = u.car, g = f.model.group, st = u.driver.state; g.position.lerpVectors(c.prevPos, c.pos, k); g.quaternion.slerpQuaternions(c.prevQuat, c.quat, k); const d = g.position.distanceTo(camera.position); g.visible = d < 1600; f.model.away = d > 80; c.braking = (c.gear < 0 ? st.throttle : st.brake) > .05; c.beams = stage.beams > .05 || u.siren; f.model.driver?.show(f.model.away ? 'off' : 'out');
       if (c.gear !== f.gear) { f.gear = c.gear; c.sinceGear = 0; } c.sinceGear = (c.sinceGear ?? 1) + dt; f.model.update(c, c.braking, k, dt); f.model.setNight?.(stage.dark); g.updateMatrixWorld(); f.model.lights.update(now + u.id * 1.37, dt, u.siren && g.visible, (1 - stage.dark) * (1 - stage.covered), stage.glows, camera.position); Object.assign(f.sound, { x: g.position.x, y: g.position.y, z: g.position.z, v: c.vel.length() }); out.push(f);
       const x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z; heard.push({ id: f.id, car: c, x, z, d }); if (sound.ctx) { let s = this.sirens.get(u.id); if (!s && u.siren && d < 420) this.sirens.set(u.id, s = new Siren(sound)); s?.update(u.siren && dt > 0, x, z, d, right, dt, stage.covered, u.near < 45); }
