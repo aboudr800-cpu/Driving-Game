@@ -63,7 +63,7 @@ export class Chase {
     this.enter('seen'); this.calls = this.skill.calls - 1; this.next = this.skill.join; this.unseen = 0; this.hold = 0; this.trail.length = 0; this.look(player, true);
   }
   patrol(player) { this.units.length = 0; this._cars = null; const p = this.spotFor(player, 380, 1000) ?? this.spotFor(player, -300, -900); if (p) this.join(player, p); this.enter('patrol'); }
-  enter(state) { if (this.state === state) return; this.state = state; this.since = this.time; for (const u of this.units) u.siren = this.active; this.tell(state, this); }
+  enter(state) { if (this.state === state) return; this.state = state; this.since = this.time; for (const u of this.units) u.siren = this.active && !u.out; this.tell(state, this); }
   end(state) { this.enter(state); this.ideas.length = 0; }
 
   // One physics step of everything that is police. Returns how hard the player was hit.
@@ -79,7 +79,7 @@ export class Chase {
       me ??= { x: car.pos.x, z: car.pos.z, yaw: Math.atan2(-f.x, -f.z), hw: car.spec.width / 2, hl: car.spec.length / 2, hull: carHull(car.spec) }; for (const b of t.bodies(c)) { const h = overlap(me, b), was = t.hit; if (h) { t.bump(car, c, h); t.hit = was; me.x = car.pos.x; me.z = car.pos.z; } } }
     this.crash(u, 'car');
   }
-  crash(u, what) { const h = u.car.hit; u.car.hit = 0; if (!h) return; u.knock = Math.max(u.knock ?? 0, h); this.log.worst = Math.max(this.log.worst, h); if (h > 2 && !(u.hurt > this.time)) { this.log.hits++; u.hurt = this.time + 1; this.onCrash?.(u, what, h); } }
+  crash(u, what) { const h = u.car.hit; u.car.hit = 0; if (!h) return; u.knock = Math.max(u.knock ?? 0, h); this.log.worst = Math.max(this.log.worst, h); if (h > 2 && !(u.hurt > this.time)) { this.log.hits++; u.hurt = this.time + 1; this.onCrash?.(u, what, h); } if (h > this.skill.wreck && this.active && !u.out) { u.out = true; u.job = 'out'; u.siren = false; this.log.wrecks = (this.log.wrecks ?? 0) + 1; this.next = Math.min(this.next, 9); this.tell('wreck', this); } }
 
   // Everyone on the road, as the drivers see them.
   crowd(player) {
@@ -91,7 +91,7 @@ export class Chase {
   // What the police know: where the player was a moment ago, carried on to now. What changed since is missed until it is seen.
   look(player, sure) {
     const { world, skill, past } = this, reach = this.reach(player); past.push({ t: this.time, x: player.pos.x, y: player.pos.y, z: player.pos.z, vx: player.vel.x, vz: player.vel.z, fx: player.fwd.x, fz: player.fwd.z, turn: player.ang.y }); while (past.length > 1 && past[1].t <= this.time - skill.react) past.shift();
-    let any = !!sure; for (const u of this.units) { u.near = Math.hypot(player.pos.x - u.car.pos.x, player.pos.z - u.car.pos.z); u.sees = sees(world, u.car, skill, player.pos.x, player.pos.y, player.pos.z, reach); if (u.sees) { u.seen = this.time; any = true; } }
+    let any = !!sure; for (const u of this.units) { u.near = Math.hypot(player.pos.x - u.car.pos.x, player.pos.z - u.car.pos.z); u.sees = !u.out && sees(world, u.car, skill, player.pos.x, player.pos.y, player.pos.z, reach); if (u.sees) { u.seen = this.time; any = true; } }
     if (any && (this.active || sure)) { const p = past[0], late = Math.min(this.time - p.t, skill.react + .05), k = this.know ??= { spot: {} }; k.t = this.time; k.vx = p.vx; k.vz = p.vz; k.v = Math.hypot(p.vx, p.vz); k.fx = p.fx; k.fz = p.fz; k.x = p.x + p.vx * late; k.y = p.y; k.z = p.z + p.vz * late; this.roads.spot(k.x, k.z, k.spot); if (k.spot.i >= 0) k.way = this.roads.heading(k.spot, k.v > 2 ? k.vx : k.fx, k.v > 2 ? k.vz : k.fz);
       const T = this.trail, l = T.at(-1); if (!l || Math.hypot(l.x - k.x, l.z - k.z) > 3.5) { if (l && Math.hypot(l.x - k.x, l.z - k.z) > 120) T.length = 0; T.push({ x: k.x, z: k.z }); if (T.length > 500) T.splice(0, 100); } } return any;
   }
@@ -104,32 +104,32 @@ export class Chase {
     }
     if (this.state === 'lost' || this.state === 'caught') {
       // It is over: they drive on, or stay with the car they caught until it leaves. Once they are out of the way, a new patrol comes along if there is to be one.
-      const over = this.time - this.since; for (const u of [...units]) { u.siren = this.state === 'caught' && over < 6; if (this.state === 'lost' || over > 12) this.cruise(u, this.roads.highway ? 28 : 18); else this.halt(u); if (over > 5 && u.near > 260 && !clearLine(this.world, player.pos.x, player.pos.y + 1.2, player.pos.z, u.car.pos.x, u.car.pos.y + .5, u.car.pos.z) || u.near > 600) this.leave(u); }
+      const over = this.time - this.since; for (const u of [...units]) { u.siren = this.state === 'caught' && over < 6 && !u.out; if (u.out) u.driver.goal.cap = 0; else if (this.state === 'lost' || over > 12) this.cruise(u, this.roads.highway ? 28 : 18); else this.halt(u); if (over > 5 && u.near > 260 && !clearLine(this.world, player.pos.x, player.pos.y + 1.2, player.pos.z, u.car.pos.x, u.car.pos.y + .5, u.car.pos.z) || u.near > 600) this.leave(u); }
       if (this.roam && over > 25 && (!units.length || over > 70)) this.patrol(player); return;
     }
     this.unseen = any ? 0 : this.unseen + THINK; if (any && this.state === 'search') this.enter('seen'); else if (!any && this.state === 'seen' && this.unseen > .8 + skill.guess * .5) { this.enter('search'); this.imagine(); }
     // Held: hardly moving, with a police car right there.
-    const v = player.vel.length(), close = units.some(u => u.near < 9.5 && u.car.vel.length() < 9); this.hold = v < 2.6 && close ? this.hold + THINK : Math.max(0, this.hold - THINK * (v > 6 ? 4 : .7)); if (this.hold >= skill.hold) { this.end('caught'); return; }
+    const v = player.vel.length(), close = units.some(u => !u.out && u.near < 13 && u.car.vel.length() < 9); this.hold = v < 2.6 && close ? this.hold + THINK : Math.max(0, this.hold - THINK * (v > 6 ? 4 : .7)); if (this.hold >= skill.hold) { this.end('caught'); return; }
     if (this.unseen > skill.giveUp) { this.end('lost'); return; }
     // Calling for more, and letting go of those who are out of it.
-    this.next -= THINK; for (const u of [...units]) { u.far = u.near > (this.roads.highway ? 1000 : 750) && !u.sees ? u.far + THINK : 0; if (u.far > 9 && (units.length > 1 || this.calls > 0)) { this.leave(u); this.next = Math.min(this.next, 6); } }
-    if (this.calls > 0 && units.length < skill.cars && this.next <= 0 && this.state === 'seen') { const front = skill.ahead && !units.some(u => u.job === 'front'), p = front && this.spotFor(player, 330, 800) || this.spotFor(player, -240, -520); this.next = 2; if (p) { const w = this.know?.way ?? 1; if (p.way === w) p.v = front ? this.roads.highway ? 30 : 17 : clamp(v, 15, 55); const u = this.join(player, p); u.ahead = front; u.siren = !front; this.calls--; this.next = skill.join; this.tell('call', this); } }
-    if (this.roads.highway) this.makeWay(); if (this.state === 'search') this.seek(); else { this.jobs(); for (const u of units) this.pursue(u, player); }
+    this.next -= THINK; for (const u of [...units]) { u.far = u.near > (u.out ? 160 : skill.sight * 1.15) && !u.sees ? u.far + THINK : 0; if (u.far > (u.out ? 2 : 8) && (u.out || units.length > 1 || this.calls > 0)) { this.leave(u); if (!u.out) this.next = Math.min(this.next, 6); } } const fit = units.filter(u => !u.out); if (!fit.length && !this.calls) { this.end('lost'); return; }
+    if (this.calls > 0 && fit.length < skill.cars && units.length < 5 && this.next <= 0 && this.state === 'seen') { const front = skill.ahead && !fit.some(u => u.job === 'front'), p = front && this.spotFor(player, 330, 800) || this.spotFor(player, -240, -520); this.next = 2; if (p) { const w = this.know?.way ?? 1; if (p.way === w) p.v = front ? this.roads.highway ? 30 : 17 : clamp(v, 15, 55); const u = this.join(player, p); u.ahead = front; u.siren = !front; this.calls--; this.next = skill.join; this.tell('call', this); } }
+    if (this.roads.highway) this.makeWay(); if (this.state === 'search') this.seek(); else { this.jobs(); for (const u of fit) { u.car.tune.power = 1 + skill.lift * clamp((u.near - 150) / 250, 0, 1); this.pursue(u, player); } } for (const u of units) if (u.out) { const g = u.driver.goal; g.to = null; g.trail = null; g.cap = 0; g.r = null; g.skip = null; g.back = 0; } // a wreck rolls to a stop
   }
 
   // Traffic in front of a siren moves over, by the drivers' own rule for changing lanes: only into a gap that is there.
   makeWay() {
-    const t = this.traffic; if (t.led || !t.near) return; for (const u of this.units) { const h = u.driver.here; if (!u.siren || u.car.vel.length() < 15 || !(h.i >= 0)) continue; const side = h.lat < 0 ? -1 : 1, s = t.along(h), lat = Math.abs(h.lat);
+    const t = this.traffic; if (t.led || !t.near) return; for (const u of this.units) { const h = u.driver.here; if (u.out || !u.siren || u.car.vel.length() < 15 || !(h.i >= 0)) continue; const side = h.lat < 0 ? -1 : 1, s = t.along(h), lat = Math.abs(h.lat);
       for (const c of t.near[side > 0 ? 1 : 0]) { if (c.player || c.loose || c.move < 1 || c.moved > this.time) continue; const d = t.far(c.s - s) * side; if (d < 14 || d > 95 || Math.abs(c.lat - lat) > 1.9) continue;
         for (const l of [c.lane + 1, c.lane - 1]) { if (l < 0 || l >= t.lanes || l === 0 && c.slow) continue; const a = t.next(c, t.mid(c, l), 1), b = t.next(c, t.mid(c, l), -1); if (a && a.gap < 5 + c.v * .3 || b && b.gap < 6 + b.v * .3 + Math.max(0, b.v - c.v) * 2.4) continue; c.signal = l < c.lane ? -1 : 1; c.lane = l; c.from = c.lat; c.move = -.18; c.wait = 6; c.moved = this.time + 4; break; } } }
   }
 
-  cruise(u, v) { const g = u.driver.goal; g.to = null; g.trail = null; g.cap = v; g.r = null; g.skip = null; const h = u.driver.here; g.way = this.roads.highway && h.strip >= 0 ? this.roads.strips[h.strip].side : undefined; u.driver.calm = true; }
+  cruise(u, v) { const g = u.driver.goal; g.back = 0; g.to = null; g.trail = null; g.cap = v; g.r = null; g.skip = null; const h = u.driver.here; g.way = this.roads.highway && h.strip >= 0 ? this.roads.strips[h.strip].side : undefined; u.driver.calm = true; }
   halt(u) { const g = u.driver.goal; if (u.near > 14) { this.pursue(u, null); g.cap = Math.min(g.cap, Math.sqrt(Math.max(0, u.near - 10) * 6)); } else g.cap = 0; }
 
   // Who does what. Closest behind stays behind; one goes alongside; one gets in front and slows down.
   jobs() {
-    const { units, skill, know } = this; const k = know.spot; for (const u of units) { const h = u.driver.here; u.along = k.i >= 0 && h.strip === k.strip ? this.short(k.strip, h.i + (h.t ?? 0), k.i + (k.t ?? 0)) * know.way : u.near; } // metres behind the player, below 0 in front
+    const { skill, know } = this, units = this.units.filter(u => !u.out); const k = know.spot; for (const u of units) { const h = u.driver.here; u.along = k.i >= 0 && h.strip === k.strip ? this.short(k.strip, h.i + (h.t ?? 0), k.i + (k.t ?? 0)) * know.way : u.near; } // metres behind the player, below 0 in front
     const list = [...units].sort((a, b) => a.along - b.along); let front = skill.block ? list.find(u => u.along < -4) ?? (units.length > 1 || skill.nudge && know.v < 26 ? list.find(u => u.along < 30 && u.near < 40 && units.length > 2) : null) : null; const rest = list.filter(u => u !== front && u.along > -30); const tail = rest.length > 1 ? rest.reduce((a, b) => Math.abs(b.along - 9) + (b.job === 'tail' ? -6 : 0) < Math.abs(a.along - 9) + (a.job === 'tail' ? -6 : 0) ? b : a) : null;
     for (const u of units) { const job = u === front ? 'front' : u === tail || !skill.beside ? 'tail' : 'beside'; if (job !== u.job) { u.job = job; u.plan = null; } }
   }
@@ -137,18 +137,19 @@ export class Chase {
 
   // After the player, and into place around them.
   pursue(u, player) {
-    const { skill, know, roads } = this, d = u.driver, g = d.goal, h = d.here, k = know.spot; d.calm = false; u.siren = u.siren || u.near < 220; g.cap = 1e3; g.r = null; g.pull = 0; g.skip = null; g.way = undefined; g.trail = null; g.to = k.on ? k : null; g.toWay = know.way;
+    const { skill, know, roads } = this, d = u.driver, g = d.goal, h = d.here, k = know.spot; d.calm = false; u.siren = u.siren || u.near < 220; g.cap = 1e3; g.r = null; g.pull = 0; g.skip = null; g.back = 0; g.way = undefined; g.trail = null; g.to = k.on ? k : null; g.toWay = know.way;
     if (!k.on) { this.track(u); if (!g.trail) { g.to = k.i >= 0 ? k : null; } g.cap = clamp(know.v + 4 + (u.near - 14) * .35, 2.5, 60); return; }
     if (!skill.wrongWay && roads.highway && roads.strips[k.strip].side !== know.way) { g.to = null; g.way = roads.strips[h.strip]?.side ?? 1; g.cap = 24; return; } // not against the traffic
     if (h.strip !== k.strip || !(h.i >= 0)) { if (u.near < 26) g.cap = Math.max(8, know.v + 3); return; }
     // In front of someone who is coming: there is no need to turn round, only to be in the right place when they arrive.
     if (u.along < -4 && know.v > 5 && !(u.along < -NEAR && u.job !== 'front')) { g.to = null; g.way = know.way; } else if (u.along < 25 && u.near < 40 && know.v > 5) { g.to = null; g.way = know.way; }
+    if (know.v < 3 && u.along < -9 && u.near < 60 && u.car.speed < 2 && Math.abs(d.turned ?? 9) < .7) { const way = d.route.way[d.on.i] || 1; g.to = null; g.way = way; g.r = k.lat * way; g.pull = .05; g.cap = 0; g.back = -u.along - 6; return; } // they have stopped behind: back up to them
     if (know.v < 8 && u.near < 26 && Math.abs(d.turned ?? 0) < 1.2) { g.to = null; g.way = d.route.way[d.on.i] || undefined; }
-    const mine = d.on, way = d.route.way[mine.i] || 1, vt = know.vx * mine.dx + know.vz * mine.dz, ahead = this.short(k.strip, h.i + (h.t ?? 0), k.i + (k.t ?? 0)) * way, drift = -know.vx * mine.dz + know.vz * mine.dx, tr = k.lat * way + (u.job === 'front' ? clamp(drift * .45, -2.5, 2.5) - (this.units.find(o => o.job === 'beside' && o.near < 12)?.side ?? 0) * .7 : u.job === 'beside' ? clamp(drift * .25, -1.5, 1.5) : 0), v = u.car.vel.length(); // where they will be in a moment; and the one in front leans towards the side nobody guards if (Math.abs(ahead) > NEAR && vt > -3 && u.job !== 'front') return;
+    const mine = d.on, way = d.route.way[mine.i] || 1, vt = know.vx * mine.dx + know.vz * mine.dz, ahead = this.short(k.strip, h.i + (h.t ?? 0), k.i + (k.t ?? 0)) * way, drift = -know.vx * mine.dz + know.vz * mine.dx, tr = k.lat * way + (u.job === 'front' ? clamp(drift * .45, -2.5, 2.5) - (this.units.find(o => o.job === 'beside' && !o.out && o.near < 12)?.side ?? 0) * .7 : u.job === 'beside' ? clamp(drift * .25, -1.5, 1.5) : 0), v = u.car.vel.length(); // where they will be in a moment; and the one in front leans towards the side nobody guards if (Math.abs(ahead) > NEAR && vt > -3 && u.job !== 'front') return;
     if (vt < -5 && ahead > 0) { g.cap = clamp(ahead * .28 - 2, 7, 60); if (skill.block && ahead < 70) { g.r = tr; g.pull = .05; } return; } // it comes the other way: slow down in its path, ready to turn round
     const wide = (u.car.spec.width + player?.spec.width || 3.8) / 2;
     if (know.v < (skill.block ? 8 : 5) && vt > -3) { const pin = skill.block && u.near < 14, off = (u.job === 'front' ? -7 : u.job === 'beside' ? 0 : 7) * (pin ? .74 : 1); if (pin) g.skip = this.mark; if (pin && u.job === 'front' && ahead < -3.8 && ahead > -9 && Math.abs(d.on.r - tr) < 1.9) { u.press = Math.max(0, Math.min(know.v, u.press ?? know.v) - THINK * 3); g.r = tr; g.pull = .3; g.cap = u.press; return; } if (u.job === 'front' && ahead > -2 || u.job === 'beside') { g.r = tr + this.room(u, k, way, tr, wide) * (u.job === 'front' ? .3 : pin ? wide + .1 : wide + .7); g.pull = .12; } g.cap = Math.abs(ahead) < 60 ? clamp(Math.max(0, vt) * (ahead - off > -1 ? 1 : .3) + Math.sqrt(Math.max(0, ahead - off) * 5), ahead - off > .6 ? 1.6 : 0, 60) : 1e3; return; } // it stands: stop around it
-    if (u.job === 'tail') { const want = skill.gates > 5 ? 8 : skill.gates > 3 ? 11 : 20; g.cap = Math.max(3, vt + (ahead - want) * (ahead > want ? .55 : .9)); if (ahead < 40) { const o = this.units.find(o => o.job === 'beside' && o.near < 30); g.r = tr - (o ? o.side * .9 : 0); g.pull = .012; } return; }
+    if (u.job === 'tail') { const want = skill.gates > 5 ? 8 : skill.gates > 3 ? 11 : 20; g.cap = Math.max(3, vt + (ahead - want) * (ahead > want ? .55 : .9)); if (ahead < 40) { const o = this.units.find(o => o.job === 'beside' && !o.out && o.near < 30); g.r = tr - (o ? o.side * .9 : 0); g.pull = .012; } return; }
     if (u.job === 'front') { this.wait_(u, ahead, tr); return; }
     this.flank(u, ahead, tr, vt, wide, k, way, v);
   }
@@ -181,9 +182,9 @@ export class Chase {
       const p = world.pts[o.i]; for (const u of units) if (Math.hypot(p.x - u.car.pos.x, p.z - u.car.pos.z) < reach && sees(world, u.car, skill, p.x, p.y, p.z)) { o.empty = (o.empty ?? 0) + THINK; if (o.empty > .5 && skill.guess) { ideas.splice(n, 1); break; } }
     }
     if (!ideas.length && this.unseen > 3 && skill.guess > 1 && !(this.again > this.time)) { this.again = this.time + 6; const k = this.know, far = k.v * Math.min(this.unseen, 20); for (const way of [1, -1]) for (const e of [.35, .8]) if (k.spot.i >= 0) ideas.push({ strip: k.spot.strip, i: world.step(k.spot.i, Math.round(far * e / roads.gap) * way * k.way), way: way * k.way, v: k.v * .5, w: .4, f: 0 }); }
-    const taken = new Set(); for (const u of units) {
+    const taken = new Set(); for (const u of units) { if (u.out) continue;
       const g = u.driver.goal, h = u.driver.here; let best = null, most = -1; if (h.i >= 0 && h.strip >= 0) for (const o of ideas) { const d = roads.trip(h, o, roads.heading(h, u.car.fwd.x, u.car.fwd.z)).d, q = o.w * (taken.has(o) ? .25 : 1) * (u.idea === o ? 1.3 : 1) / (1 + d / 600); if (q > most) { most = q; best = o; } }
-      g.trail = null; g.skip = null; g.r = null; g.pull = 0; g.way = undefined; u.driver.calm = false; u.idea = best; if (best) { taken.add(best); g.to = best; g.toWay = best.way; const d = Math.hypot(world.pts[best.i].x - u.car.pos.x, world.pts[best.i].z - u.car.pos.z); g.cap = best.v ? 1e3 : Math.max(9, d * .35); if (!skill.wrongWay && roads.highway) g.way = roads.strips[h.strip]?.side; } else { this.cruise(u, roads.highway ? 34 : 20); }
+      g.trail = null; g.skip = null; g.back = 0; g.r = null; g.pull = 0; g.way = undefined; u.driver.calm = false; u.idea = best; if (best) { taken.add(best); g.to = best; g.toWay = best.way; const d = Math.hypot(world.pts[best.i].x - u.car.pos.x, world.pts[best.i].z - u.car.pos.z); g.cap = best.v ? 1e3 : Math.max(9, d * .35); if (!skill.wrongWay && roads.highway) g.way = roads.strips[h.strip]?.side; } else { this.cruise(u, roads.highway ? 34 : 20); }
     }
   }
 }

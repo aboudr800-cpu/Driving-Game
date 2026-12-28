@@ -15,8 +15,12 @@
 #chase[data-state="seen"] b::before { animation: beacon .5s steps(1) infinite; } #chase[data-state="seen"] b::after { animation: beacon .5s steps(1) -.25s infinite; }
 #chase[data-state="search"] b::before, #chase[data-state="search"] b::after { opacity: .35; }
 #chase[data-state="lost"] b::before, #chase[data-state="lost"] b::after, #chase[data-state="patrol"] b::before, #chase[data-state="patrol"] b::after { display: none; }
-#chase span { font-size: 16px; font-variant-numeric: tabular-nums; }
+#chase span { white-space: pre; font-size: 16px; font-variant-numeric: tabular-nums; }
 #chase i { display: block; width: 240px; height: 5px; border-radius: 3px; background: #0008; overflow: hidden; } #chase i[hidden] { display: none; }
 #chase i::before { content: ""; display: block; height: 100%; width: calc(var(--at, 0) * 100%); background: var(--ink); } #chase i.held::before { background: #ff4a3d; }
 @keyframes beacon { 0% { opacity: 1; } 50% { opacity: .15; } }
 @media (prefers-reduced-motion: reduce) { #chase b::before, #chase b::after { animation: none !important; } }
+#chase[data-state="caught"] { top: 17%; } #chase[data-state="caught"] b { font-size: 74px; gap: 20px; } #chase[data-state="caught"] b::before, #chase[data-state="caught"] b::after { width: 70px; height: 12px; } #chase[data-state="caught"] span { font-size: 19px; }
+#chase[data-state="caught"] b::before { animation: beacon .5s steps(1) infinite; } #chase[data-state="caught"] b::after { animation: beacon .5s steps(1) -.25s infinite; }
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+#hud.arrest > :not(#chase, #fade) { visibility: hidden; }

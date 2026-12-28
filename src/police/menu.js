@@ -8,7 +8,7 @@ const NAMES = [['off', 'Off'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 
 export const KEY = 'Digit0'; // starts and ends a chase while driving
 
 export class Police {
-  // `game` is what it needs from main.js: car, world, traffic, scene, stage, sound, set, save, tip, party, warm, playing().
+  // `game` is what it needs from main.js: car, world, traffic, scene, stage, sound, set, save, tip, home(), rig, party, warm, playing().
   constructor(game) {
     this.game = game; this.game.set.police ??= 'off'; if (!NAMES.some(n => n[0] === game.set.police)) game.set.police = 'off'; this.live = null; this.draw();
     addEventListener('keydown', e => { if (e.code === KEY && !e.repeat && game.playing() && this.level !== 'off' && !e.target.matches?.('input,select')) this.toggle(); }); this.fetch();
@@ -17,7 +17,7 @@ export class Police {
   get on() { return this.live && this.level !== 'off' && !this.game.party().active; } // in a room with friends there are none for now: every computer would have police of its own
   async fetch() { if (this.level === 'off' || this.live || this.coming) return; this.coming = true; try { const { Patrol } = await import('./patrol.js'); this.live = new Patrol(this.game); this.live.level(this.level); } catch (e) { console.error('The police could not be fetched', e); } this.coming = false; this.redraw(); }
   choose(level) { this.game.set.police = level; this.game.save(); if (this.live) this.live.level(level); this.fetch(); this.redraw(); }
-  toggle() { if (!this.on) { this.game.tip(this.game.party().active ? 'No police in a room with friends yet' : 'The police are on their way'); return; } if (this.live.chase.active) this.live.stop(); else this.live.start(); this.redraw(); }
+  toggle() { if (!this.on) { this.game.tip(this.game.party().active ? 'No police in a room with friends yet' : 'The police are on their way'); return; } if (this.live.arrest) return; if (this.live.chase.active) this.live.stop(); else this.live.start(); this.redraw(); }
 
   draw() {
     const el = this.el = document.createElement('fieldset'); el.id = 'police'; el.innerHTML = `<legend>Police</legend><div role="group" aria-label="Police level">${NAMES.map(([k, n]) => `<button data-level="${k}">${n}</button>`).join('')}</div><p></p><button data-go></button>`;
@@ -32,6 +32,10 @@ export class Police {
   // What main.js asks, each time through.
   cars(others) { return this.on ? this.live.cars(others) : others; } // who else is on the road, for the traffic to see
   step(dt) { if (this.on) this.live.step(dt); }
+  hands(state) { return this.on ? this.live.hands(state) : state; } // under arrest the car is held still, whatever the player does
+  film(dt, camera) { if (this.on) this.live.film(dt, camera); } // the camera during an arrest
+  shine(camera) { if (this.on) this.live.shine(camera); }
+  get filming() { return !!this.on && !!this.live.arrest; }
   place(k, dt, camera, friends) { if (!this.live) return friends; if (!this.on) { this.live.hide(); return friends; } return this.live.place(k, dt, camera, friends); }
   marks(list) { return this.on ? list.concat(this.live.marks()) : list; }
 }

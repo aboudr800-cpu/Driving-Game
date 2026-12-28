@@ -10,7 +10,7 @@ export class Driver {
   // `skill` is one row of the table in levels.js.
   constructor(car, roads, skill, rnd = Math.random) {
     Object.assign(this, { car, roads, skill, rnd, route: new Route(), here: {}, on: {}, state: { steer: 0, throttle: 0, brake: 0, handbrake: false }, wait: 0, seen: Array.from({ length: 40 }, slot), count: 0, mode: 'drive', stuck: 0, back: 0, clock: 0, judge: 1, lap: 0 });
-    this.goal = { to: null, toWay: 1, cap: 1e3, r: null, pull: 0, trail: null, from: 0, choose: null, skip: null }; // where to, how fast at most, which place across the road and how much that matters, whom not to dodge
+    this.goal = { to: null, toWay: 1, cap: 1e3, r: null, pull: 0, trail: null, from: 0, choose: null, skip: null, back: 0 }; // where to, how fast at most, which place across the road and how much that matters, whom not to dodge
     this.r = new Float64Array(MOST); this.v = new Float64Array(MOST); this.cap = new Float64Array(MOST); this.bent = new Float64Array(MOST); this.old = { n: 0, s: new Float64Array(16), r: new Float64Array(16), x: 0, z: 0 };
     const W = WIDE, D = 10; this.g = { r: new Float64Array(W * D), cost: new Float64Array(W * D), t: new Float64Array(W * D), v: new Float64Array(W * D), slope: new Float64Array(W * D), from: new Int8Array(W * D), n: new Int8Array(D), s: new Float64Array(D) };
     this.learn();
@@ -126,25 +126,27 @@ export class Driver {
   profile(v0) {
     const { route: R, own, seen, count, cap, r } = this; this.speeds(r, v0); const i0 = Math.max(0, this.index(this.s0)); this.ahead = null; let t = 0, v = v0, squeezed = false;
     for (let i = i0 + 1; i < R.n; i++) { const ds = R.s[i] - Math.max(this.s0, R.s[i - 1]); v = Math.min(cap[i], Math.sqrt(v * v + 2 * Math.max(0, this.pull(v)) * ds)); t += ds / Math.max(1.5, v); if (t > 5) break; let done = false;
-      for (let q = 0; q < count; q++) { const o = seen[q]; if (o.soft || o.s - this.s0 < (o.hl + own.hl) * .75) continue; const at = o.s + o.vs * t, gap = at - R.s[i] - o.hl - own.hl; { const by = Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) - o.hw - own.hw; if (o.vs > -1 && gap < 1 && gap > -2 * (o.hl + own.hl) && by > .15) { const most = o.vs + this.nerve(by); if (most < cap[i]) { cap[i] = most; squeezed = true; } } } if (gap > .6 + v * .1 || gap < -o.hl - own.hl - 2 || Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) > o.hw + own.hw + (o.vs < -3 ? -.05 : .15)) continue;
-        const vo = Math.max(0, o.vs), from = R.s[i] - 1 - vo * .15; for (let j = i0; j < R.n; j++) if (R.s[j] >= from) cap[j] = Math.min(cap[j], vo + Math.max(0, gap) * .5); this.ahead = o; done = true; break; }
+      for (let q = 0; q < count; q++) { const o = seen[q]; if (o.soft || o.s < this.s0 || o.s - this.s0 < (o.hl + own.hl) * .75 && Math.abs(o.r - this.on.r) > (o.hw + own.hw) * .8) continue; const at = o.s + o.vs * t, gap = at - R.s[i] - o.hl - own.hl; { const by = Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) - o.hw - own.hw; if (o.vs > -1 && gap < 1 && gap > -2 * (o.hl + own.hl) && by > .15) { const most = o.vs + this.nerve(by); if (most < cap[i]) { cap[i] = most; squeezed = true; } } } if (gap > .6 + v * .1 || gap < -o.hl - own.hl - 2 || Math.abs(o.r + o.vr * Math.min(t, 1.2) - r[i]) > o.hw + own.hw + (o.vs < -3 ? -.05 : .15)) continue;
+        const vo = Math.max(0, o.vs), from = R.s[i] - (vo > 4 ? 1 : 2.4) - vo * .15; for (let j = i0; j < R.n; j++) if (R.s[j] >= from) cap[j] = Math.min(cap[j], vo + Math.max(0, gap) * .5); this.ahead = o; done = true; break; }
       if (done) { squeezed = true; break; } }
     if (squeezed) this.brakes(cap); this.v.set(cap);
   }
 
   // Wheel and pedals. `list` is everyone in the way, see watch(). Call it as often as the car is moved, or every few steps.
   drive(dt, list) {
-    const { car, skill, route: R, on, state: st } = this; this.clock += dt;
+    const { car, skill, route: R, on, goal, state: st } = this; this.clock += dt;
     // Judgement wanders: a good driver is nearly always right, a poor one brakes too late now and then.
     if ((this.lap -= dt) <= 0) { this.lap = 1.5 + this.rnd() * 3; this.aim = 1 + (this.rnd() * 2 - .8) * skill.slip; } this.judge += ((this.aim ?? 1) - this.judge) * Math.min(1, dt * 1.5);
     if ((this.wait -= dt) <= 0) { this.wait += skill.think * (this.route.n ? 1 : .3 + this.rnd()); if (this.wait < 0) this.wait = 0; this.plan(typeof list === 'function' ? list() : list); }
     if (this.lost) { st.steer = 0; st.throttle = 0; st.brake = car.speed > .5 ? .5 : 0; st.handbrake = car.vel.length() < 1; return st; }
     const v = car.vel.length(), f = car.fwd, ry = car.right; R.find(car.pos.x, car.pos.z, on, Math.max(0, (on.i ?? 0) - 3), Math.min(R.n - 1, (on.i ?? 0) + 14)); this.turned = Math.atan2(on.dx * f.z - on.dz * f.x, on.dx * f.x + on.dz * f.z); st.handbrake = false;
+    if (goal.back && Math.abs(this.turned) < .7 && car.speed < 2) { // backwards along the road to someone standing behind, as far as there is room
+      const want = clamp((on.r - goal.r) * .1, -.25, .25), room = goal.back - Math.max(0, -car.speed) * .8; st.steer = clamp((this.turned - want) * 2, -1, 1); st.throttle = 0; st.brake = room > .5 && !this.blocked(-car.spec.length / 2 - 1.5) ? car.speed < -clamp(room * .8, 1, 6) ? 0 : .7 : 0; if (!st.brake && car.speed < -.5) st.throttle = .5; if (room <= .5 && v < 1) st.handbrake = true; this.away = 0; return st; }
     if (this.free(dt, v)) return st;
     const L = clamp(3.2 + v * .3, 4.5, 26), s = on.s + L, i = this.index(s), u = clamp((s - R.s[i]) / Math.max(.5, R.s[i + 1] - R.s[i]), 0, 1.5), r = mix(this.r[i], this.r[i + 1], Math.min(1, u)), x = mix(R.x[i], R.x[i + 1], u) - mix(R.dz[i], R.dz[i + 1], Math.min(1, u)) * r - car.pos.x, z = mix(R.z[i], R.z[i + 1], u) + mix(R.dx[i], R.dx[i + 1], Math.min(1, u)) * r - car.pos.z;
     // From where it is on to where it wants to be along a circle; going sideways a little, it goes by the way it moves, not by where the nose points.
     const side = x * ry.x + z * ry.z, front = x * f.x + z * f.z, slide = v > 5 ? clamp(car.beta, -.3, .3) : 0, angle = Math.atan2(side, front) - slide * .5, bend = 2 * Math.sin(clamp(angle, -1.4, 1.4)) / Math.max(3, Math.hypot(x, z)); this.steer(bend, v);
-    const near = Math.max(3, v * .22), j = this.index(on.s + near), want = mix(this.v[j], this.v[Math.min(R.n - 1, j + 1)], .5), a = (want * want - v * v) / (2 * near), used = clamp(v * v * Math.abs(bend) / this.hold(v), 0, 1); this.want = want;
+    const near = Math.max(3, v * .22), j = this.index(on.s + near), want = mix(this.v[j], this.v[Math.min(R.n - 1, j + 1)], .5), ease = (want * want - v * v) / (2 * near), a = want < 4 && v > want + .4 ? Math.min(ease, -2 - (v - want) * 2.2) : ease, used = clamp(v * v * Math.abs(bend) / this.hold(v), 0, 1); this.want = want;
     if (a >= -.6) { const p = this.pull(v); st.throttle = clamp(a / Math.max(1, p) + .12, 0, 1) * skill.push * (a < 0 ? .3 : 1) * Math.min(1, 1.25 - used * used * .75); if (a > p) st.throttle = skill.push * Math.min(1, 1.3 - used * used * .7); st.brake = 0; if (Math.abs(car.beta) > .16 && v > 8) st.throttle *= .35; } else { st.throttle = 0; st.brake = clamp(-a / this.stop(v), .05, 1); if (car.gear < 0) { st.brake = 0; st.throttle = .4; } }
     if (want < .4 && v < .8) { st.throttle = 0; st.brake = 0; st.handbrake = true; }
     return st;

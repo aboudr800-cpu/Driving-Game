@@ -368,7 +368,7 @@ $('maps').onclick = e => {
   if (canyon) world.home = set.spot = to; save(); drawMaps(); if (spot !== undefined) ACTIONS.home(); play(true);
 }; drawMaps();
 const party = new Party({ lamps: () => packLamps(lights.all()), warm, gl, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
-const police = new Police({ car, world, traffic, scene, stage, sound, set, save, tip, warm, party: () => party, playing: () => playing, play: () => play(true) });
+const police = new Police({ car, world, traffic, scene, stage, sound, set, save, tip, warm, rig, home: () => ACTIONS.home(), party: () => party, playing: () => playing, play: () => play(true) });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
 // The game goes quiet as soon as another tab or program is in front, and comes back with it. Friends' voices stay on, so a call goes on.
 function leave() {
@@ -462,14 +462,14 @@ let last = performance.now(), seenAt = last, bank = 0, lastV = 0, hudAt = 0, rum
 // the wheel, and the wheel the tyres, some 240 times a second instead of once for every picture. It never goes back in time, whichever clock asks.
 function pump(now, drive = input.state) {
   if (now <= last) return; bank += Math.min(.1, (now - last) / 1000); last = now; const felt_ = steering() && !!force.drive;
-  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(drive); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, police.cars(party.others)); party.step(STEP); police.step(STEP); bank -= STEP; }
+  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(police.hands(drive)); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, police.cars(party.others)); party.step(STEP); police.step(STEP); bank -= STEP; }
 }
 // Moves the world on to this moment, without drawing.
 function advance(now) {
   const dt = Math.max(0, Math.min(.1, (now - seenAt) / 1000)); seenAt = now;
   input.inMenu = !playing; const state = input.update(dt, car.vel.length(), set);
   if (playing && maps.open) { const h = c => input.down.has(c), by = (h('Equal') || h('NumpadAdd') ? 1 : 0) - (h('Minus') || h('NumpadSubtract') ? 1 : 0) - input.look.y; if (by) maps.closer(by * 2.4 * dt); input.look.x = input.look.y = 0; }
-  for (const e of input.events.splice(0)) if ((playing || e === 'menu' || e === 'car') && !(e === 'menu' && page.press('menu'))) ACTIONS[e]?.();
+  for (const e of input.events.splice(0)) if ((playing || e === 'menu' || e === 'car') && !(police.filming && e !== 'menu') && !(e === 'menu' && page.press('menu'))) ACTIONS[e]?.();
   // A gear put in with the H-shifter means the driver wants to change gears by hand.
   if (playing && state.gate && state.gate !== wheel.gateWas && !car.manual) ACTIONS.gearbox(); wheel.gateWas = state.gate; car.rimTurn = playing && input.hands === 'wheel' ? Math.max(-set.wheelLock, Math.min(set.wheelLock, wheel.angle * 2)) * Math.PI / 360 : undefined;
   const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
@@ -525,7 +525,7 @@ function paint(now) {
     sound.town(canyon ? world.urban(car.pos.x, car.pos.z) * .8 : 1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; if (ears) { sound.echoes = set.canyonEcho; sound.canyon(ears.look(car.pos), _right.setFromMatrixColumn(camera.matrixWorld, 0), dt, stage.covered, seat, car.window ?? 0); } sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
   }
   reach(dt); if (playing) {
-    rig.panel = rig.name === 'cockpit' ? above ? knobs?.overhead() ?? null : dash.panel() : null; rig.aim = !!(knobs?.over || knobs?.held); rig.busy = !!knobs?.held; rig.update(dt, car, model.group, input, set, world); if (rig.going && knobs && !knobs.held && Math.abs(input.mouse.x) + Math.abs(input.mouse.y) > .02) knobs.over = null; dash.went(Math.abs(car.speed), dt);
+    rig.panel = rig.name === 'cockpit' ? above ? knobs?.overhead() ?? null : dash.panel() : null; rig.aim = !!(knobs?.over || knobs?.held); rig.busy = !!knobs?.held; rig.update(dt, car, model.group, input, set, world); police.film(dt, camera); if (rig.going && knobs && !knobs.held && Math.abs(input.mouse.x) + Math.abs(input.mouse.y) > .02) knobs.over = null; dash.went(Math.abs(car.speed), dt);
     gauge.turn(car); maps.update(now, set.minimap !== 'off', mine, theirs);
     if (now - hudAt > 33) {
       hudAt = now; party.hud(); const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear;
@@ -537,7 +537,7 @@ function paint(now) {
     rig.fresh = true; if (party.active && now - hudAt > 400) { hudAt = now; party.draw(); }
     desk(now, dt);
   }
-  stage.follow(model.group.position, 1.2);
+  stage.follow(model.group.position, 1.2); police.shine(camera);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.stands ? (s.stands[0] + s.stands[1]) / 2 : s.track / 2, s.wheelbase / 2); }
   effects.flames.without(() => stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt, model.light)); // a backfire would flash up in everything that mirrors, such as chrome badges
   model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted || away ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, post.scene.height, dt, weather, others.glints);

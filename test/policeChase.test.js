@@ -1,0 +1,24 @@
+// Whole chases without a picture: runaways of different kinds against each level, on both maps. The bounds are wide enough for luck and narrow enough to notice when a level stops being itself.
+// To compare the levels properly, with many more chases: tools/police.sh "highway canyon" "easy medium hard" "calm quick reckless tricky" 5 150
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CARS, fit, STOCK } from '../src/cars.js';
+import { Chase } from '../src/police/chase.js';
+import { Traffic } from '../src/traffic.js';
+import { DEFAULT_TUNE, STEP, Vehicle } from '../src/vehicle.js';
+import { chase, map, random } from './police/run.js';
+
+for (const where of ['highway', 'canyon']) test(`${where}: a quick driver shakes off Easy, and Hard stays on them`, () => {
+  const e = chase({ where, level: 'easy', kind: 'quick', seed: 1, seconds: 70 }), h = chase({ where, level: 'hard', kind: 'quick', seed: 1, seconds: 45 }); assert.equal(e.end, 'lost', `Easy: ${e.end}`); assert.ok(h.end !== 'lost', 'Hard lost them'); assert.ok(h.seen > h.time * .8, `Hard saw them ${h.seen} of ${h.time} s`); assert.ok(h.gap < 200, `${h.gap} m behind`);
+  assert.ok(h.hits < 4, `${h.hits} crashes in ${h.miles} miles`); assert.ok(h.off < h.time * .25); assert.ok(h.ms < .8, `${h.ms} ms per step`);
+});
+test('Hard brings an ordinary driver to a stop', () => { const r = [1, 2].map(seed => chase({ where: 'canyon', level: 'hard', kind: 'tricky', seed, seconds: 170 })); assert.ok(r.some(o => o.end === 'caught'), r.map(o => o.end).join()); });
+test('a player who stops is caught, at every level', () => {
+  const w = map('highway'); for (const level of ['easy', 'medium', 'hard']) { const c = new Vehicle(fit(CARS[0], STOCK), w, { ...DEFAULT_TUNE }), t = new Traffic(w, random(4)), p = new Chase(w, t, { level, base: fit(CARS[8], STOCK), rnd: random(5) }); t.amount = .5; c.launch(w.spawn(3000, 10.4), 25); p.begin(c); let n = 0; for (; n < 240 * 40 && p.active; n++) { c.step({ steer: 0, throttle: 0, brake: c.speed > .3 ? .6 : 0, handbrake: c.speed < 1 }); t.step(STEP, c, p.cars); p.step(STEP, c); } assert.equal(p.state, 'caught', `${level}: ${p.state}`); }
+});
+test('no police car ever moves in any way but by driving, and none joins in plain sight close by', () => {
+  const was = new Map(); let far = 0, fast = 0; chase({ where: 'canyon', level: 'hard', kind: 'quick', seed: 2, seconds: 50, watch: (n, car, c) => { for (const u of c.units) { const p = u.car.pos, o = was.get(u.id); if (o) { far = Math.max(far, Math.hypot(p.x - o.x, p.z - o.z)); } else { assert.ok(n < 9 || Math.hypot(p.x - car.pos.x, p.z - car.pos.z) > 100, 'joined too close'); was.set(u.id, { x: 0, z: 0 }); } Object.assign(was.get(u.id), { x: p.x, z: p.z }); fast = Math.max(fast, u.car.vel.length()); } } }); assert.ok(far < .9, `${far} m in one step`); assert.ok(fast < 105);
+});
+test('a patrol notices someone speeding, and nobody else', () => {
+  const w = map('highway'); for (const [v, state] of [[28, 'patrol'], [62, 'seen']]) { const c = new Vehicle(fit(CARS[0], STOCK), w, { ...DEFAULT_TUNE }), t = new Traffic(w, random(8)), p = new Chase(w, t, { level: 'medium', base: fit(CARS[8], STOCK), rnd: random(9) }); t.amount = .3; c.launch(w.spawn(3000, 6.8), v); p.patrol(c); assert.equal(p.units.length, 1); const at = p.units[0].car.pos, q = { ...w.road(at.x, at.z) }, s = w.step(q.i, -40 * Math.sign(q.lat)); c.launch(w.spawn(s, 6.8 * Math.sign(q.lat)), v); for (let n = 0; n < 240 * 6 && p.state === 'patrol'; n++) { t.step(STEP, c, p.cars); p.step(STEP, c); const f = w.road(c.pos.x, c.pos.z), g = w.step(f.i, Math.sign(q.lat)), d = w.pts[g]; c.pos.addScaledVector(c.vel, STEP); } assert.equal(p.state, state, `at ${v} m/s`); }
+});

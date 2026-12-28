@@ -22,5 +22,5 @@ export function chase({ where = 'highway', level = 'hard', kind = 'quick', traff
     if (n % 24 === 0) { if (c.state === 'seen') out.seen += .1; let near = 1e9; for (const u of c.units) { near = Math.min(near, u.near); const v = u.car.vel.length(); if (u.car.wheels.some(w => w.grounded && !w.paved)) out.off += .1; if (Math.abs(u.car.beta) > .25 && v > 7) out.slide += .1; for (const o of cars.list) if (!o.loose && Math.hypot(o.x - u.car.pos.x, o.z - u.car.pos.z) < 4 && v > 20) out.near += .1; } out.gap += Math.min(near, 999); g++; } for (const u of c.units) out.miles += u.car.vel.length() * STEP / 1609;
     watch?.(n, car, c, run, cars, h);
   }
-  out.time = n / 240; out.end = c.active ? 'going' : c.state; out.hits = c.log.hits; out.touches = c.log.touches; out.worst = c.log.worst; out.gap /= g; out.ms = ms / n; out.made = c.made; out.top = car.vel.length(); return out;
+  out.time = n / 240; out.end = c.active ? 'going' : c.state; out.hits = c.log.hits; out.touches = c.log.touches; out.worst = c.log.worst; out.gap /= g; out.ms = ms / n; out.made = c.made; out.wrecks = c.log.wrecks ?? 0; out.top = car.vel.length(); return out;
 }
