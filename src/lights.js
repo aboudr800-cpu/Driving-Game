@@ -9,14 +9,21 @@ const HEAD = `
 uniform vec4 gLamp[${LAMPS}], gGlint[${GLINTS}], gBeam, gAir; uniform vec3 gBeamF, gBeamU, gBeamR, gDay; uniform vec4 gSun; uniform float gTime, gSide; uniform int gUnderN; uniform vec4 gUnderAt[${UNDERS}], gUnderF[${UNDERS}], gUnderU[${UNDERS}], gUnderC[${UNDERS}]; vec3 gUnder = vec3(0.);
 // Underglow: a tube of light round the underside of a car, shining on whatever is close: road, wheels, kerbs, the car beside it.
 // The nearest point of the tube lights each spot. A wet road also shows the tube itself, stretched towards the eye.
-vec2 gRim(vec2 p, vec2 b) { vec2 a = abs(p), s = vec2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.); vec2 c = min(a, b); if (a.x < b.x && a.y < b.y) { if (b.x - a.x < b.y - a.y) c.x = b.x; else c.y = b.y; } return c * s; }
+// The tube has round corners and draws in towards the nose and tail, as a car does. xy: the nearest point of it, z: how far round a corner that is, where no strip shines straight out.
+vec3 gRim(vec2 p, vec2 b) { float y = min(abs(p.y) / b.y, 1.), k = 1. - .24 * y * y * y, bend = b.x * .72; vec2 s = vec2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.), a = abs(p) / vec2(k, 1.), in_ = b - bend, e = a - in_, c; float turn = 0.;
+  if (e.x > 0. && e.y > 0.) { vec2 n = e / max(length(e), 1e-4); c = in_ + n * bend; turn = 2. * n.x * n.y; } else c = e.x > e.y ? vec2(b.x, a.y) : vec2(a.x, b.y);
+  return vec3(c * s * vec2(k, 1.), turn); }
 vec3 gUnderglow(vec3 p, vec3 n, vec3 eye, float wet) {
   vec3 sum = vec3(0.); for (int i = 0; i < ${UNDERS}; i++) { if (i >= gUnderN) break; vec3 d = p - gUnderAt[i].xyz; if (dot(d, d) > 30.) continue;
     vec3 F = gUnderF[i].xyz, U = gUnderU[i].xyz, R = cross(F, U); vec2 size = vec2(gUnderF[i].w, gUnderU[i].w), q = vec2(dot(d, R), dot(d, F)); float h = dot(d, U);
-    vec2 c = gRim(q, size) - q; vec3 l = R * c.x + F * c.y + U * (.15 - h); float r2 = dot(l, l), r = sqrt(r2 + 1e-5), face = max(0., dot(n, l) / r * .8 + .2);
-    float light = face * 1.3 / (1. + 7.5 * r2) * smoothstep(2.6, .6, r) * smoothstep(.75, .2, h); // the sills keep it from climbing the doors
+    // The body keeps it out of the cabin: nothing of the car you sit in is lit, and seen from outside its seats, dash and floor stay dark.
+    vec3 o = eye - gUnderAt[i].xyz; vec2 body = size + vec2(.25, .4), a = abs(q), in_ = abs(vec2(dot(o, R), dot(o, F))); float up = dot(o, U);
+    if (in_.x < body.x && in_.y < body.y && up > 0. && up < 1.9 && a.x < body.x && a.y < body.y) continue;
+    float cabin = smoothstep(size.x + .04, size.x - .04, a.x) * smoothstep(size.y * .54, size.y * .46, a.y) * smoothstep(.24, .34, h);
+    vec3 rim = gRim(q, size); vec2 c = rim.xy - q; vec3 l = R * c.x + F * c.y + U * (.2 - h); float r2 = dot(l, l), r = sqrt(r2 + 1e-5), face = max(0., dot(n, l) / r * .8 + .2);
+    float light = face * (1.05 - .4 * rim.z) / (1. + 4.5 * r2) * smoothstep(2.6, .2, r) * smoothstep(.75, .2, h) * (1. - cabin); // the sills keep it from climbing the doors
     sum += gUnderC[i].rgb * light;
-    if (wet > .03 && n.y > .8) { vec3 v = reflect(normalize(p - eye), n); float t = (.13 - h) / max(dot(v, U), .02); if (t > 0. && t < 5.) { vec2 at = q + vec2(dot(v, R), dot(v, F)) * t; float off = length(gRim(at, size) - at), soft = .11 + .14 * t; gUnder += gUnderC[i].rgb * wet * .11 * exp(-off * off / (soft * soft)) * smoothstep(5., 1., t); } } }
+    if (wet > .03 && n.y > .8 && cabin < .5) { vec3 v = reflect(normalize(p - eye), n); float t = (.13 - h) / max(dot(v, U), .02); if (t > 0. && t < 5.) { vec2 at = q + vec2(dot(v, R), dot(v, F)) * t; float off = length(gRim(at, size).xy - at), soft = .16 + .2 * t; gUnder += gUnderC[i].rgb * wet * .08 * exp(-off * off / (soft * soft)) * smoothstep(5., 1., t); } } }
   return sum; }
 // Neon tubes of the nearest petrol station, each a straight line of light. They colour whatever stands near them, and anything smooth or wet shows
 // the tubes themselves: sharp in paint, glass and puddles, a wide smear where the surface is rougher. Wet ground draws them out towards the eye.

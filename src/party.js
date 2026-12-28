@@ -26,7 +26,8 @@ export class Party {
   constructor(game) { Object.assign(this, { game, room: null, crew: new Map(), jump: 0, guest: false, found: false, sent: 0, sentRoad: 0, sentWorld: 0, mail: [] }); this.voice = new Voice(game.sound); this.last = new T.Vector3(); this.menu(); }
   get active() { return !!this.room; }
   get others() { return this._others ??= []; }
-  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: set.mods[s.id], look: s.look, empty: set.driver === 'off', crew: packCrew(set.crew), outfit: packOutfit(s.outfit), mark: this.game.updates?.own, lamps: this.game.lamps?.() ?? 0 }; } // `mods` are the parts as they were bought, so that a game that knows nothing of kits shows the car with those
+  get own() { return cleanName(this.game.set.name) || 'Driver'; }
+  about() { const { car, set } = this.game, s = car.spec; return { name: this.own, car: s.id, paint: s.paint, mods: set.mods[s.id], look: s.look, empty: set.driver === 'off', crew: packCrew(set.crew), outfit: packOutfit(s.outfit), mark: this.game.updates?.own, lamps: this.game.lamps?.() ?? 0 }; } // `mods` are the parts as they were bought, so that a game that knows nothing of kits shows the car with those
 
   join(code, make) {
     this.leave(); const { set, save, sound, car } = this.game; Object.assign(this, { code, made: make, guest: false, found: false, since: performance.now(), note: '' }); this.last.copy(car.pos); save(); sound.start(car.spec, set.volume); this.game.together(true);
@@ -128,7 +129,7 @@ export class Party {
       const t = performance.now(); for (const f of this.crew.values()) if (f.car.heard) for (const b of packTraffic(traffic.around(f.car.pos.x, f.car.pos.z, wide), t, TABLES)) room.quick(f.id, b); }
     if (!room.host && traffic.reports.size) { room.say({ k: 'hits', list: [...traffic.reports.values()] }, room.hostId); traffic.reports.clear(); }
     if (room.host && now - this.sentWorld > (this.hasty ? 150 : 3000)) { this.hasty = false; this.tellWorld(); }
-    if (this.dirty && now - (this.dressed ?? 0) > 200) { this.dirty = false; this.dressed = now; room.tell(this.about()); }
+    if (this.dirty && now - (this.dressed ?? 0) > 200) { this.dirty = false; this.dressed = now; room.tell(this.about()); this.draw(); }
     const on = music.playing && !music.held, s = this.song, moved = s && on && Math.abs(music.time - s.at - (now - s.when) / 1000) > 1.2; // a new song, another volume, or a jump within it
     if (!s || s.on !== on || s.source !== music.source || s.index !== music.index || s.volume !== music.volume || s.video !== music.video || moved || now - s.when > 5000) { const song = this.song = { source: music.source, index: music.index, on, volume: music.volume, video: music.video, at: music.time, when: now }; room.say({ k: 'song', song }); }
     this.voice.share(music);
@@ -173,7 +174,7 @@ export class Party {
 
   // The menu.
   menu() {
-    const { set, save } = this.game; $('player').value = set.name ?? ''; $('player').oninput = e => { set.name = cleanName(e.target.value); save(); this.changed(); };
+    const { set, save } = this.game; $('player').value = set.name ?? ''; $('player').oninput = e => { set.name = cleanName(e.target.value); save(); this.changed(); this.draw(); };
     $('make').onclick = () => this.join(newCode(), true); $('join-form').onsubmit = e => { e.preventDefault(); const code = cleanCode($('code').value); if (code.length === 6) this.join(code, false); else { this.note = 'A room code has 6 letters and numbers.'; this.draw(); } };
     $('leave').onclick = () => { this.leave(); $('make').focus(); }; $('copy').onclick = async () => { const link = location.origin + location.pathname + '?room=' + this.code; try { await navigator.clipboard.writeText(link); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = link; } setTimeout(() => { $('copy').textContent = 'Copy invite link'; }, 2500); };
     $('mic').onclick = () => this.voice.listen().then(() => this.draw());
@@ -191,12 +192,13 @@ export class Party {
     const r = this.room; $('lobby').hidden = !!r; $('in-room').hidden = !r; const say = this.status(); if ($('room-note').textContent !== say) $('room-note').textContent = say; if (!r) { $('crew').replaceChildren(); return; } $('room-code').textContent = this.code; const v = this.voice;
     $('mic-note').textContent = { on: 'Microphone on.', asking: 'Your browser is asking to use the microphone.', denied: 'Microphone blocked. Allow it in the address bar to talk; you can still listen.', none: 'No microphone found. You can still listen.', lost: 'The microphone was unplugged.', off: '' }[v.state]; $('mic').hidden = ['on', 'asking'].includes(v.state); if (this.optioned !== this.guest + '/' + this.bumps) { this.optioned = this.guest + '/' + this.bumps; this.options(); }
     const rows = [...this.crew.values()].map(f => { const li = document.createElement('li'), s = document.createElement('span'), i = document.createElement('i'), hush = v.lines.get(f.id)?.hush; i.style.background = '#' + (f.car.spec?.paint ?? 0).toString(16).padStart(6, '0'); s.append(i, f.name + (f.id === r.hostId ? ', host' : '')); li.append(s); for (const [what, text] of [['visit', 'Go there'], ['hush', hush ? 'Unmute' : 'Mute']]) { const b = document.createElement('button'); b.dataset.do = what; b.dataset.id = f.id; b.textContent = text; b.ariaLabel = `${text}: ${f.name}`; li.append(b); } return li; });
+    { const li = document.createElement('li'), s = document.createElement('span'), i = document.createElement('i'); i.style.background = '#' + (this.game.car.spec.paint ?? 0).toString(16).padStart(6, '0'); s.append(i, `${this.own} (you)${r.host ? ', host' : ''}`); li.append(s); rows.unshift(li); }
     const sign = rows.map(l => l.outerHTML).join(''); if (sign !== this.sign) { this.sign = sign; $('crew-list').replaceChildren(...rows); }
   }
   // The small list of friends on the driving screen.
   hud() {
     const r = this.room; if (!r) return; const v = this.voice, rows = [...this.crew.values()].sort((a, b) => (a.away ?? 0) - (b.away ?? 0)).map(f => { const c = f.car, mi = (f.away ?? 0) / 1609.34; return [f.name, c.radio && c.channel === v.channel ? 'radio' : c.near && f.away < REACH ? 'near' : '', !c.heard || c.quiet > 6 ? 'connecting' : mi < .1 ? Math.round((f.away ?? 0) * 3.281 / 10) * 10 + ' ft' : mi.toFixed(1) + ' mi']; });
-    const me = v.talking.radio ? 'radio' : v.talking.near ? 'near' : '', sign = JSON.stringify([rows, me, v.channel]); if (sign === this.hudSign) return; this.hudSign = sign;
+    const me = v.talking.radio ? 'radio' : v.talking.near ? 'near' : ''; rows.unshift([this.own, '', '']); const sign = JSON.stringify([rows, me, v.channel]); if (sign === this.hudSign) return; this.hudSign = sign;
     $('crew').replaceChildren(...rows.map(([n, talk, d]) => { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = n; p.className = talk; p.append(b, ' ' + (talk ? talk === 'radio' ? 'on the radio' : 'speaking' : d)); return p; }), Object.assign(document.createElement('p'), { className: me, textContent: me ? LETTER[me] : `Channel ${v.channel}` }));
   }
 }

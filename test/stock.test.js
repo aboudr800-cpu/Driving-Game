@@ -29,6 +29,6 @@ test('files for later come one at a time, quietly, and failures are tried again'
 
 test('loops made beside the game are the same to the last bit', async () => {
   const sent = []; globalThis.self = { postMessage: m => sent.push(m) }; await import('../src/forge.js');
-  for (const id of ['trackhawk', 'mclaren']) { const { inside } = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))), i = 4, recipe = { l: inside.loops[i], phase: inside.phase, seed: i + 1 };
+  for (const id of ['mclaren']) { const { inside } = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))), i = 4, recipe = { l: inside.loops[i], phase: inside.phase, seed: i + 1 };
     self.onmessage({ data: { n: i, ...recipe } }); const here = buildLoop(recipe.l, recipe.phase, recipe.seed), there = sent.pop(); assert.equal(there.n, i); assert.equal(there.rpm, here.rpm); assert.deepEqual(new Uint32Array(there.data.buffer), new Uint32Array(here.data.buffer)); }
 });

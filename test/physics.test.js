@@ -135,6 +135,13 @@ test('automatic works down through the gears when slowing', t => {
   }
 });
 
+test('the steering eases in and out, and what is seen keeps up with it', () => {
+  const c = new Vehicle(CARS[0], flat()); run(c, 20, { throttle: 1 }, () => c.speed > 15); let was = c.steer, speed = 0, kick = 0;
+  const watch = () => { const v = (c.steer - was) / STEP; kick = Math.max(kick, Math.abs(v - speed) / STEP); speed = v; was = c.steer; }; watch(); kick = 0;
+  let half = 0; run(c, .5, { steer: 1, throttle: .3 }, t => { watch(); if (!half && c.steer > .15) half = t; }); const full = c.steer; run(c, .5, { throttle: .3 }, () => { watch(); });
+  assert.ok(full > .25 && half < .12, `half way after ${half} s`); assert.ok(kick < 350, `sets off at ${kick}`); assert.ok(Math.abs(c.steer) < .03 && Math.abs(c.facing) < .03);
+});
+
 test('no car lifts its front wheels at launch, whatever is fitted', () => {
   for (const base of BASE) for (const engine of base.swap ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]) for (const mods of [{ ...STOCK, engine }, { ...full, lowered: false, splitter: true, skirts: true, hood: true, roof: true, engine }]) {
     const c = new Vehicle(fit(base, mods), flat()); run(c, .5, {}); const z = c.fwd.y; let up = 0, nose = 0; run(c, 3, { throttle: 1 }, () => { up += !c.wheels[0].grounded && !c.wheels[1].grounded; nose = Math.max(nose, deg(Math.asin(c.fwd.y) - Math.asin(z))); }); assert.equal(up, 0, `${base.id} ${engine}`); assert.ok(nose < 4, `${base.id} ${engine}: ${nose}`); }

@@ -1,10 +1,9 @@
 // Engines are built from real recordings, one loop per engine speed (see CREDITS.md), blended as the revs change.
 // Each car has one set of loops for pulling and one for slowing down.
-// The SVJ's, the M4's and the Porsche's are the turns of a real one's engine, recorded outside, laid end to end; see tools/build_turns.py. Their cabins are the same, muffled.
-// The Trackhawk's and the McLaren's are rebuilt from measurements of real recordings, one inside the car and one outside.
+// The SVJ's, the M4's, the Porsche's and the Trackhawk's are the turns of a real one's engine, recorded outside, laid end to end; see tools/build_turns.py. Their cabins are the same, muffled.
+// The McLaren's is rebuilt from measurements of real recordings, one inside the car and one outside.
 // The SVJ's idle is a recording played as it is. Tyres, wind and knocks are synthesised.
 import { overrun } from './overrun.js';
-import TRACKHAWK from './engines/trackhawk.json';
 import REAL from './pops/real.json'; // cars with backfires of their own, and how long each lasts before its tail
 import MCLAREN from './engines/mclaren.json';
 import { buildLoop, RATE } from './engineLoops.js';
@@ -18,8 +17,8 @@ import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
 
 // Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
-const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], gtd: [], gtd1: [], boom: [], other: [] };
-for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|gtd1|gtd|mclaren|boom)-/)?.[1] ?? 'other'].push(clip(data));
+const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], gtd: [], gtd1: [], trackhawk: [], boom: [], other: [] };
+for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|gtd1|gtd|trackhawk|mclaren|boom)-/)?.[1] ?? 'other'].push(clip(data));
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function samples(raw) {
@@ -32,16 +31,16 @@ function samples(raw) {
 function clip(from, rpm) { return { from, rpm, made: null, async fetch() { this.made ??= { ...samples(await bytes(from)), rpm }; }, play(ctx) { const { data, rate } = this.made; if (!this.buffer) { this.buffer = ctx.createBuffer(1, data.length, rate); this.buffer.copyToChannel(data, 0); } return this.buffer; } }; }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, gtd: 3, gtd1: 3, mclaren: 4 }; // the same for the cars with backfires of their own
+const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, gtd: 3, gtd1: 3, trackhawk: 3, mclaren: 4 }; // the same for the cars with backfires of their own
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
-const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {}, gtd1: {} }, built = {};
+const MEASURED = { svj: {}, m4: {}, trackhawk: {}, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {}, gtd1: {} }, built = {};
 // Real idles, heard whenever the engine is near that speed: the same loop for both views, with or without gas.
 const IDLES = {}; for (const [path, data] of Object.entries(import.meta.glob('./engines/idle/*.wav', { query: '?inline', import: 'default', eager: true }))) { const [, id, rpm] = path.match(/(\w+)-(\d+)\.wav$/); IDLES[id] = clip(data, +rpm); }
 const idles = id => IDLES[id] ? [false, true].flatMap(inside => [false, true].map(off => ({ inside, off, raw: true, own: IDLES[id], get made() { return this.own.made; } }))) : [];
 const TURNS = {}; for (const t of Object.entries(import.meta.glob(['./engines/*/*.wav', '!./engines/idle/*'], { query: '?inline', import: 'default', eager: true })).map(([path, data]) => { const [, car, kind, rpm] = path.match(/(\w+)\/(\w+)-(\d+)\.wav$/); return Object.assign(clip(data, +rpm), { car, kind }); }).sort((a, b) => a.rpm - b.rpm)) (TURNS[t.car] ??= []).push(t);
 const turns = id => [false, true].flatMap(inside => [false, true].flatMap(off => (TURNS[id] ?? []).filter(t => t.kind === 'idle' || (t.kind === 'off') === off).map(own => ({ inside, off, turns: true, own, get made() { return own.made; } }))));
-const jobs = id => built[id] ??= idles(id).concat(turns(id), Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, whine: l.whine, loud: l.whine ? 10 ** (l.level * .45 / 20) : undefined, recipe: { l, phase: m.phase, seed: i + 1 }, make() { this.made ??= buildLoop(l, m.phase, i + 1); } }))));
+const jobs = id => built[id] ??= idles(id).concat(turns(id), Object.entries(MEASURED[id]).flatMap(([view, m]) => m.loops.map((l, i) => ({ inside: view === 'inside', off: l.off, recipe: { l, phase: m.phase, seed: i + 1 }, make() { this.made ??= buildLoop(l, m.phase, i + 1); } }))));
 // Everything recorded that a car needs, each once: its loops, its backfires (its own, or the common ones) and its turbo.
 const TURBO = Object.fromEntries(Object.entries(TURBOS).map(([id, list]) => [id, list.map(from => clip(from))])), bangs = id => REAL[id] ? [id] : ['other', 'boom'];
 const clips = id => [...new Set(jobs(id).flatMap(j => j.own ?? [])), ...bangs(id).flatMap(k => POPS[k]), ...(TURBO[id] ?? [])], pause = () => new Promise(r => setTimeout(r, 4));
@@ -63,13 +62,28 @@ const ask = once('sounds', async id => {
 export async function prepare(id) { return !MEASURED[id] || ask(id); }
 // Which recording a car speaks with. The Mustang has two: its look says which. The newer one idles faster and is let go sooner than the car in the game, so its
 // engine speeds are read off a scale of their own: [the car's idle, the recording's, a speed near the top, the recording's].
-const SCALE = { gtd: [694, 855, 7450, 6900] };
+const SCALE = { gtd: [694, 855, 7450, 6900], trackhawk: [700, 799, 6200, 6100] };
 export const voiceOf = spec => spec.id === 'gtd' && spec.look?.voice === 1 ? 'gtd1' : spec.id;
 export const tuneOf = (voice, rpm) => { const s = SCALE[voice]; return s ? Math.max(200, s[1] + (rpm - s[0]) * (s[3] - s[1]) / (s[2] - s[0])) : rpm; };
 const heard = id => !MEASURED[id] || jobs(id).every(j => j.made) && clips(id).every(c => c.made);
 // Sounds that belong to no car. How long each is before it repeats. Fetched at the start, so they are here when the engine starts.
 const AROUND = { calm: { from: CITY, whole: 26 }, roar: { from: TYRES, whole: 4 }, truck: { from: DIESEL, whole: 5.2046 } }, around = once('sound', async key => { AROUND[key].raw ??= await bytes(AROUND[key].from); });
 export const prepareAround = () => { for (const key in AROUND) around(key); };
+
+const THUNDER = import.meta.glob('./ambience/thunder-*.mp3', { query: '?inline', import: 'default' });
+// Thunder `away` metres off: a sharp crack close by, a dull roll from afar, for air swallows the high notes first. Kept well under the engine. Never the same recording twice running.
+export function thunderFor(away, dice, last) {
+  const takes = (away < 1100 ? ['near-0', 'near-1', 'near-2'] : ['far-0', 'far-1', 'near-1']).filter(k => k !== last);
+  return { take: takes[Math.min(takes.length - 1, Math.floor(dice * takes.length))], loud: 1.1 / (1 + away / 1100), top: Math.max(350, 9000 * Math.exp(-away / 800)) };
+}
+
+// How much of the outside is heard from the seat, 0 to 1: the window, and in a car without a roof a good part of it always.
+export const heardOpen = (spec, window) => { const bare = spec.sound.airy ?? 0; return bare + (1 - bare) * window; };
+
+// How dull a shut cabin makes the sound: where the high notes stop, in Hz. `sealed` below 1 is a better sealed car; an open window undoes it.
+export const dullness = (spec, from, by, open) => from * (spec.sound.sealed ?? 1) ** (1 - open) * by ** open;
+// A supercharger's whine follows the engine: these many times its speed, how sharp each tone is, and its share of the cut.
+export const WHINE = [[12, 6, .6], [30, 7, 1], [54, 3, 1]];
 
 export class Sound {
   hush(on) { this.hushed = on; if (this.gate) this.gate.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, .04); }
@@ -115,8 +129,6 @@ export class Sound {
     this.intake = noise('bandpass', 700, 1.2);
     const osc = c.createOscillator(); osc.type = 'triangle'; const og = c.createGain(); og.gain.value = 0;
     osc.connect(og).connect(this.cabin); osc.start(); this.whine = { osc, g: og };
-    // The supercharger: 11.65 whines per turn of the engine, and two overtones.
-    this.blower = [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(this.direct); osc.start(); return { h, osc, g }; });
     this.noise = n; for (const [key, a] of Object.entries(AROUND)) until(() => around(key)).then(async () => { const b = await c.decodeAudioData(a.raw.buffer); b.whole = a.whole; this[key] = b; this.passing = null; });
     this.setCar(spec);
   }
@@ -135,11 +147,10 @@ export class Sound {
 
   update(car, inside, volume, covered = 0) {
     this.within = inside; if (!this.ctx) return;
-    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, open = Math.max(car.window ?? 0, Math.min(1, (car.ajar ?? 0) * 1.6));
-    set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 * 5.4 ** open : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
-    set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
-    set(this.buffet.g.gain, inside ? (car.window ?? 0) * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
-    this.blower.forEach((b, k) => { set(b.osc.frequency, rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, this.engine.blow[k], .03); });
+    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, glass = car.window ?? 0, open = Math.max(heardOpen(spec, glass), Math.min(1, (car.ajar ?? 0) * 1.6));
+    set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? dullness(spec, 2600, 5.4, open) : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
+    set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? dullness(spec, 4200, 4, open) : 18000, .1); this.engine.update(car, inside, 1, open);
+    set(this.buffet.g.gain, inside ? glass * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
     this.turbo?.update(car, spec.sound.turbo * (inside ? .85 + .15 * open : 1));
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, 900 + rpm * .8);
@@ -162,15 +173,15 @@ export class Sound {
   // `level` is the player's own choice of how loud friends' cars are.
   friends(list, right, dt, covered, level = 1) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, set = (p, v, k = .05) => p.setTargetAtTime(v, t, k); this.far ??= new Map();
-    for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.turbo?.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
+    for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.turbo?.stop(); f.squeal.stop(); f.pan.disconnect(); this.far.delete(id); }
     for (const o of list) {
       let f = this.far.get(o.id); if (!f) {
         if (o.d > 300 || !o.car.spec || !heard(voiceOf(o.car.spec))) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.outer);
-        squeal.buffer = this.noise; squeal.loop = true; band.type = 'bandpass'; band.frequency.value = 980; band.Q.value = 7; skid.gain.value = 0; squeal.connect(band).connect(skid).connect(dull); squeal.start(0, Math.random() * 2); const blower = MEASURED[o.car.spec.id]?.outside?.loops.some(l => l.whine) ? [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(dull); osc.start(); return { h, osc, g }; }) : [];
-        f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull), turbo: this.blowing(o.car.spec, dull) }; this.far.set(o.id, f);
+        squeal.buffer = this.noise; squeal.loop = true; band.type = 'bandpass'; band.frequency.value = 980; band.Q.value = 7; skid.gain.value = 0; squeal.connect(band).connect(skid).connect(dull); squeal.start(0, Math.random() * 2);
+        f = { spec: o.car.spec, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull), turbo: this.blowing(o.car.spec, dull) }; this.far.set(o.id, f);
       }
       if (dt > 0) f.pull += (clamp((f.d - o.d) / dt, -110, 110) - f.pull) * Math.min(1, dt * 7); f.d = o.d;
-      const bend = clamp(340 / (340 - f.pull), .75, 1.45); f.engine.update(o.car, false, bend); f.turbo?.update(o.car, o.car.spec.sound.turbo, bend); f.blower.forEach((b, k) => { set(b.osc.frequency, o.car.rpm / 60 * 11.65 * b.h, .018); set(b.g.gain, f.engine.blow[k]); }); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.9 * level / (1 + (Math.max(0, o.d - 2) / (14 + 12 * covered)) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
+      const bend = clamp(340 / (340 - f.pull), .75, 1.45); f.engine.update(o.car, false, bend); f.turbo?.update(o.car, o.car.spec.sound.turbo, bend); set(f.skid.gain, o.car.slideSound * .5); set(f.out.gain, 1.9 * level / (1 + (Math.max(0, o.d - 2) / (14 + 12 * covered)) ** 1.35) * clamp((330 - o.d) / 80) * (1 + covered * .4)); set(f.dull.frequency, 16000 / (1 + o.d / 28)); set(f.pan.pan, clamp((o.x * right.x + o.z * right.z) / (o.d + 2), -.85, .85));
     }
   }
 
@@ -179,9 +190,9 @@ export class Sound {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, out = 1 - covered, set = (p, v) => p.setTargetAtTime(v, t, .15);
     if (!this.rain) { const mk = (type, f, q, to) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(to); s.start(0, Math.random() * 2); return { b, g }; }; this.rain = { hiss: mk('highpass', 2600, .3, this.outer), roof: mk('bandpass', 620, .6, this.direct), gust: mk('bandpass', 260, .9, this.outer), tyres: mk('bandpass', 3200, .5, this.outer) }; }
     const r = this.rain, level = this.rainLevel ?? 1; set(r.hiss.g.gain, now.rain * out * .028 * level); set(r.roof.g.gain, inside ? now.rain * out * (.045 + speed * .0008) * level : 0); set(r.gust.g.gain, Math.max(0, now.wind - 3) * .012 * out * (1 + .6 * Math.sin(t * .7) * Math.sin(t * .23))); set(r.tyres.g.gain, wet * out * Math.min(.055, speed * .0014) * level);
-    for (const away of strikes) {
-      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), loud = .95 / (1 + away / 700), long = 2.5 + away / 700; s.buffer = this.noise; s.loop = true; s.playbackRate.value = .5; f.type = 'lowpass'; f.frequency.setValueAtTime(away < 900 ? 1900 : 420, t); f.frequency.exponentialRampToValueAtTime(75, t + long * .6);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + (away < 900 ? .02 : .35)); for (let k = 1; k < 9; k++) g.gain.linearRampToValueAtTime(loud * (1 - k / 9) ** 1.4 * (.45 + Math.random() * .75), t + long * k / 9); g.gain.linearRampToValueAtTime(0, t + long); s.connect(f).connect(g).connect(this.cabin); s.start(t); s.stop(t + long + .1);
+    if (now.rain > .3 && !this.claps) { this.claps = {}; for (const [path, get] of Object.entries(THUNDER)) get().then(async data => { this.claps[path.match(/(\w+-\d)\.mp3$/)[1]] = await c.decodeAudioData(Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), k => k.charCodeAt(0)).buffer); }).catch(() => {}); } // fetched when the first storm draws near
+    for (const away of strikes) { const s = thunderFor(away, Math.random(), this.lastClap), b = this.claps?.[s.take]; if (!b) continue; this.lastClap = s.take;
+      const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); n.buffer = b; n.playbackRate.value = .9 + Math.random() * .16; f.type = 'lowpass'; f.frequency.value = s.top; g.gain.value = s.loud * (1 - .75 * covered); p.pan.value = Math.random() - .5; n.connect(f).connect(g).connect(p).connect(this.outer); n.start(t);
     }
   }
 
@@ -262,19 +273,20 @@ export class Sound {
 // One car's engine and exhaust. `outside` and `seat` are where the two kinds of loops play, `pipes` where the pops do. Friends' cars have no seat.
 class Engine {
   constructor(sound, spec, outside, seat, pipes) {
-    Object.assign(this, { sound, spec, pipes, voice: voiceOf(spec), heat: 0, slow: 0, wait: 0, burst: 0, press: 0, tick: 0, seed: 7, load: 0, blow: [0, 0, 0] });
+    Object.assign(this, { sound, spec, pipes, voice: voiceOf(spec), heat: 0, slow: 0, wait: 0, burst: 0, press: 0, tick: 0, seed: 7, load: 0 });
     const c = this.ctx = sound.ctx, at = c.currentTime + .02, // All together: the loops stay in step, so blends never beat against each other.
-      ready = heard(this.voice), loops = (ready ? jobs(this.voice) : []).filter(j => seat || !j.inside).map(j => { const { data, rpm } = j.made; if (!j.buffer) { j.buffer = c.createBuffer(1, data.length, RATE); j.buffer.copyToChannel(data, 0); } return { buffer: j.buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine, raw: j.raw, turns: j.turns }; });
+      ready = heard(this.voice), loops = (ready ? jobs(this.voice) : []).filter(j => seat || !j.inside).map(j => { const { data, rpm } = j.made; if (!j.buffer) { j.buffer = c.createBuffer(1, data.length, RATE); j.buffer.copyToChannel(data, 0); } return { buffer: j.buffer, ref: rpm, off: j.off, inside: j.inside, raw: j.raw, turns: j.turns }; });
     this.pops = ready ? Object.fromEntries(bangs(this.voice).map(k => [k, POPS[k].map(p => p.play(c))])) : null; // without its sounds an engine only throws flames
     if (seat && loops.some(e => e.turns)) { const body = c.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 280; body.gain.value = 5; body.connect(seat); seat = body; } // the deep end comes through the bodywork
     if (spec.sound.clear) { const lift = c.createBiquadFilter(), rasp = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 1300; lift.gain.value = spec.sound.clear; rasp.type = 'peaking'; rasp.frequency.value = 900; rasp.Q.value = .7; rasp.gain.value = 3; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2800; air.gain.value = spec.sound.clear / 2; lift.connect(rasp).connect(air).connect(outside); outside = lift; } // a recording that came out dull
     if (seat && spec.sound.cabin) { const lift = c.createBiquadFilter(), body = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 520; lift.gain.value = spec.sound.cabin; body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = .6; body.gain.value = spec.sound.cabin / 2; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2000; air.gain.value = spec.sound.cabin / 2; lift.connect(body).connect(air).connect(seat); seat = lift; } // the same for the recording from the seat
+    if (seat && spec.sound.calmer) this.hum = WHINE.map(([times, q, part]) => { const f = c.createBiquadFilter(); f.type = 'peaking'; f.Q.value = q; f.gain.value = 0; f.connect(seat); seat = f; return { f, times, cut: part * spec.sound.calmer }; }); // the whine, softer from the seat
     this.views = !ready || loops.some(e => e.inside !== undefined);
-    this.loops = loops.map(({ buffer, ref, off, inside, loud, whine, raw, turns }) => {
+    this.loops = loops.map(({ buffer, ref, off, inside, raw, turns }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
       src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0; src.playbackRate.value = tuneOf(this.voice, spec.idle) / ref; // all at the same engine speed from the first moment, or they would drift apart and cancel each other
       src.connect(tone).connect(out).connect(inside ? seat : outside); src.start(at);
-      return { src, tone, out, off, ref, inside, loud, whine, raw, turns };
+      return { src, tone, out, off, ref, inside, raw, turns };
     });
   }
   stop() { for (const e of this.loops) { e.src.stop(); e.out.disconnect(); } }
@@ -285,18 +297,16 @@ class Engine {
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { throttle } = car, { spec, views } = this, r = car.rpm / spec.redline, rpm = tuneOf(this.voice, car.rpm), v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1); this.at = t;
     const push = Math.max(throttle, (car.blip ?? 0) * .7);
     this.load += (push - this.load) * (1 - Math.exp(-dt / (push > this.load ? .045 : .11)));
+    for (const h of this.hum ?? []) { set(h.f.frequency, Math.min(15000, rpm / 60 * h.times), .018); set(h.f.gain, -h.cut * (1 - open), .08); }
     // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
-    const blow = this.blow = [0, 0, 0];
     for (const seat of views ? [false, true] : [undefined]) for (const off of [false, true]) {
       const heard = !views ? inside ? .85 + .3 * open : 1 : inside ? seat ? 1 - .3 * open : .55 * open : seat ? 0 : 1, set1 = this.loops.filter(e => e.off === off && (!views || e.inside === seat)); if (!set1.length) continue; const hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
       const x = top === low ? 1 : clamp(Math.log(rpm / set1[low].ref) / Math.log(set1[top].ref / set1[low].ref)), on = clamp(this.load * 2.2);
       set1.forEach((e, i) => {
         const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on) * heard;
         set(e.src.playbackRate, rpm / e.ref * bend, .018);
-        // Loudness follows the recording where it was measured, else a rule of thumb.
-        const g = w * (e.turns ? 2.3 : e.raw ? 1.6 : 2.1) * (e.loud ? e.loud * (off ? 1 : .65 + .45 * this.load) : (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r)) * spec.sound.loud; set(e.out.gain, g);
-        e.whine?.forEach((d, k) => { blow[k] += g * .2 * 10 ** (Math.min(d, -7) / 20) * (1 + ((spec.sound.blower?.[+!!seat] ?? 1) - 1) * (.25 + .75 * this.load) * (k ? .7 : 1)); });
-        set(e.tone.frequency, e.turns ? e.inside ? 1500 + 1900 * this.load + 9000 * open : 16000 : e.raw ? inside ? 5000 : 15000 : Math.max(spec.sound.clear && !e.inside ? 11000 : 0, Math.min(20000, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright)));
+        const g = w * (e.turns ? 2.3 : e.raw ? 1.6 : 2.1) * (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r) * spec.sound.loud; set(e.out.gain, g);
+        set(e.tone.frequency, e.turns ? e.inside ? (1500 + 1900 * this.load) * (spec.sound.sealed ?? 1) ** (1 - open) + 9000 * open : 16000 : e.raw ? inside ? 5000 : 15000 : Math.max(spec.sound.clear && !e.inside ? 11000 : 0, Math.min(20000, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright)));
       });
     }
     // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.
@@ -319,10 +329,10 @@ class Engine {
   // One recorded backfire, pitched for the car's pipes.
   pop(at, level) {
     if (!this.pops) return this.flame(level); if (REAL[this.voice]) return this.roar(at, level); this.flame(level);
-    const { pops } = this, c = this.ctx, id = this.spec.id, set = pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * 10000; f.connect(this.pipes); // quiet pops are duller
+    const { pops } = this, c = this.ctx, set = pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * 10000; f.connect(this.pipes); // quiet pops are duller
     const play = (buffer, rate, loud) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.playbackRate.value = rate * (.92 + this.random() * .16); g.gain.value = loud; s.connect(g).connect(f); s.start(when); };
     if (level > .4 && this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.setTargetAtTime(1 - .72 * Math.min(1, level), when, .003); d.setTargetAtTime(1, when + .1, .08); } // everything else makes way for an instant, as ears do
     let i = Math.floor(this.random() * set.length); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
-    play(set[i], id === 'trackhawk' ? .74 : .9, BANG * level ** .9 * 1.05); if (level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], id === 'trackhawk' ? .85 : 1.1, BANG * .5 * (level - .2));
+    play(set[i], .9, BANG * level ** .9 * 1.05); if (level > .3) play(pops.boom[Math.floor(this.random() * pops.boom.length)], 1.1, BANG * .5 * (level - .2));
   }
 }

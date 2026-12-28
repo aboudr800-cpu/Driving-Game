@@ -6,11 +6,20 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 car, path = sys.argv[1:]; raw = gzip.open(path).read(); n = struct.unpack('<I', raw[:4])[0]; head = json.loads(raw[4:4 + n]); data = bytearray(raw[4 + n:])
-if 'window' in head: sys.exit('already adjusted')
 def put(a): at = len(data); data.extend(a.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
 def verts(p): return np.frombuffer(bytes(data[p['pos']:p['pos'] + p['verts'] * 8]), '<u2').reshape(-1, 4)
 def place(p): return verts(p)[:, :3] / 65535 * np.array(p['size']) + p['lo']
 def index(p): return np.frombuffer(bytes(data[p['idx']:p['idx'] + p['tris'] * (12 if p['wide'] else 6)]), '<u4' if p['wide'] else '<u2').reshape(-1, 3).astype(np.int64)
+def behind_display():
+    """The lip of the Trackhawk's old middle dial reaches a few mm through the display laid over it, at the top of the rev ring: goes behind it."""
+    for p in head['parts']:
+        if p['group'] != 'body' or p['mat'] != 'InteriorA_Material': continue
+        v = place(p); face = -.5928 - .2906 * (v[:, 1] - 1.1051); k = (abs(v[:, 0] + .397) < .075) & (v[:, 1] > 1.1) & (v[:, 1] < 1.2085) & (v[:, 2] > face - .0025) & (v[:, 2] < face + .012); u = verts(p).copy()
+        u[k, 2] = np.round((face[k] - .0025 - p['lo'][2]) / p['size'][2] * 65535); data[p['pos']:p['pos'] + p['verts'] * 8] = u.astype('<u2').tobytes(); print('dial lip', int(k.sum()))
+
+def save(): h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); open(path, 'wb').write(gzip.compress(struct.pack('<I', len(h)) + h + bytes(data), 9, mtime=0))
+if 'window' in head and car == 'trackhawk': behind_display(); save(); sys.exit()  # a model finished before this was found
+if 'window' in head: sys.exit('already adjusted')
 def pieces(v, t):
     _, w = np.unique(np.round(v * 2000).astype(int), axis=0, return_inverse=True); q = w.ravel()[t]; k = q.max() + 1; e = np.concatenate([q[:, :2], q[:, 1:]])
     l = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (k, k)), False)[1][q[:, 0]]; return [np.where(l == i)[0] for i in np.unique(l)]
@@ -36,6 +45,7 @@ head['window'] = dict(sill=[float(a), float(b)], slide=[float(-top * s), -top - 
 if car == 'trackhawk':
     at = np.array(head['steering']['at']); move('body', 'InteriorA_Material', 'steering', at + (-.16, -.17, .015), at + (.16, -.08, .09), at)
     move('wiper0', 'Coloured_Material', 'wiper1', (0, 1.17, -1.18), (.03, 1.21, -1.14))
+    behind_display()
 if car == 'gt2rs': at = np.array(head['steering']['at']); move('body', 'wire_141007058', 'steering', at - .06, at + .06, at)  # the crest in the middle of the wheel
 if car == 'mclaren':  # the housing behind the gauges reaches through their screen
     for p in head['parts']:
@@ -45,4 +55,4 @@ if car == 'mclaren':  # the housing behind the gauges reaches through their scre
             k = np.unique(t[q]); c = v[k]
             if len(q) == 1064 and c[:, 2].min() < -1.1 and c[:, 2].max() > -.83 and c[:, 0].max() < -.15: u[k, 2] = np.minimum(u[k, 2], round((-.85 - p['lo'][2]) / p['size'][2] * 65535)); print('gauge housing', len(k))
         data[p['pos']:p['pos'] + p['verts'] * 8] = u.astype('<u2').tobytes()
-head['parts'] = [p for p in head['parts'] if p['tris']] + new; h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4); open(path, 'wb').write(gzip.compress(struct.pack('<I', len(h)) + h + bytes(data), 9, mtime=0))
+head['parts'] = [p for p in head['parts'] if p['tris']] + new; save()

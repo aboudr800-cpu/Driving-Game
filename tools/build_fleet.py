@@ -147,7 +147,7 @@ for pack, own, lampname in ((pa, CARS, 'lampsA'), (pb, WORK, 'lampsB')):
         big = np.concatenate([s[1].reshape(-1, 3) for s in surf]); lo, hi = big.min(0), big.max(0); parts = []; rolling = []
         lampy = [s for s in surf if 'optic' in pack.name(s[0])]; pic = layers[lampname]
         # The nose is the end with the white lamps.
-        r = np.concatenate([np.c_[P.mean(1)[:, 1], pic[((U.mean(1)[:, 1] % 1) * (N - 1)).astype(int), ((U.mean(1)[:, 0] % 1) * (N - 1)).astype(int), :3], np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)] for _, P, _, U in lampy]); red = (r[:, 1] > .35) & (r[:, 2] < .4 * r[:, 1]); flip = -1 if (r[red, 0] * r[red, 4]).sum() > 0 else 1; flip *= -1 if name in ('coupe', 'taxi', 'bus') else 1  # these three have red lamps in front too, or none where expected
+        r = np.concatenate([np.c_[P.mean(1)[:, 1], pic[((U.mean(1)[:, 1] % 1) * (N - 1)).astype(int), ((U.mean(1)[:, 0] % 1) * (N - 1)).astype(int), :3], np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)] for _, P, _, U in lampy]); red = (r[:, 1] > .35) & (r[:, 2] < .4 * r[:, 1]); flip = -1 if (r[red, 0] * r[red, 4]).sum() > 0 else 1; flip *= -1 if name in ('coupe', 'service', 'bus') else 1  # these three have red lamps in front too, or none where expected
         for w in wheels if pack is pa else []:
             q = pack.meshes(w); v = np.concatenate([s[1].reshape(-1, 3) for s in q]); c = ((v.min(0) + v.max(0)) / 2 - R[:3, 3]) @ axes * k
             if lo[0] - .1 < c[0] < hi[0] + .1 and lo[1] < c[1] < hi[1]: rolling.append([(m, (P - R[:3, 3]) @ axes * k, M @ axes, U) for m, P, M, U in q])

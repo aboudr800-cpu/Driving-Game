@@ -10,7 +10,7 @@ export const changes = [
     ['Up, not out', 'The doors of the McLaren and the SVJ swing up, as they should.'],
     ['Show off the cabin', 'Open both doors in the Garage while you pick your colors. After dark the light inside comes on with the door, and friends in your room see your doors open too.'],
   ] },
-  { id: '2026-12-28-cabin', items: [
+  { id: '2026-12-28-cabin-lights', items: [
     ['Lights and buttons that work', 'Every car now has working lights inside, with dome and map lights in most of them, and the buttons do what they say: lamps, hazard lights, window, volume. Drag with the mouse to look around, point at a button to see its name, and click.'],
     ['Ambient light in all nine cars', 'Lines of light along the doors and dash, softer than before and in a color that suits each car. Nine colors or your own, steady, breathing, flowing or moving with the bass. Pick them on the car’s screen or under Garage, Interior, Lights.'],
     ['Starlights that twinkle', 'Five more cars have stars in the ceiling now. The SVJ has no roof to put them in, and the race car keeps its red map light.'],
@@ -44,6 +44,30 @@ export const changes = [
     ['Smarter gearbox', 'Spinning tires no longer count as speed, so the car stays in gear in a donut or a burnout'],
     ['Safer wheel forces', 'The check of which way your wheel pushes now works with your hands on it, and the motor lets go at once if anything is the wrong way round'],
     ['Set up a Simagic base', 'Step by step, with the force, delay and strength shown while you set it up.'],
+  ] },
+  { id: '2026-12-28-under-out', items: [
+    ['Underglow stays outside', 'Underglow no longer shines through the floor and doors into the cabin.'],
+    ['Clear hood camera', 'The hood camera sits a little higher and further forward in all nine cars, so it no longer cuts into the hood.'],
+    ['You on the player list', 'Your own name now shows at the top of the player list, without a distance.'],
+    ['Smoother steering', 'With a controller or keyboard the steering wheel, hands and front tires ease in and out together instead of snapping.'],
+  ] },
+  { id: '2026-12-28-under', items: [
+    ['Natural underglow', 'Underglow now spreads as a soft, rounded pool that follows the shape of the car and fades out gently, instead of a hard square.'],
+  ] },
+  { id: '2026-12-28-cabin', items: [
+    ['Quieter Trackhawk cabin', 'From the driver’s seat the Trackhawk is more muffled and its supercharger whine is softer. Outside it sounds the same as before.'],
+  ] },
+  { id: '2026-12-28-taxi', items: [
+    ['Taxi the right way round', 'Taxis no longer drive backwards, and neither do the roadside service trucks, which had the same fault. Every other traffic vehicle was checked.'],
+  ] },
+  { id: '2026-12-28-trackhawk', items: [
+    ['New Trackhawk sound', 'The engine, idle and exhaust crackle now come straight from new recordings of the car.'],
+    ['Open-air SVJ', 'From the driver’s seat the SVJ is no longer muffled like a closed car: with no roof you hear nearly all of the engine and exhaust, only slightly softened.'],
+    ['Dials you can read', 'Nothing hides the speed, gear or rpm from the driver’s seat any more: checked in all nine cars. In the 765LT, GT2 RS and RX-7 the steering wheel sits a little higher, so the dials show through it.'],
+    ['Real thunder', 'Thunderstorms now use recordings of real thunder: a crack when lightning is close, a low roll when it is far off, a few seconds after the flash.'],
+    ['Trees on the ground', 'Trees and rocks on the highway’s hills no longer float above the ridges.'],
+    ['Bigger paddle clicks', 'The Trackhawk’s shift paddles swing much further when you change gear.'],
+    ['Fingers on the paddles', 'In the SVJ and M4 the paddles now sit within reach, and in every paddle car the fingers pull from behind instead of poking through.'],
   ] },
   { id: '2026-12-28-light', items: [
     ['Real sunlight', 'The sun is now much stronger than the light from the sky, as it is outdoors: deep, clear shadows, richer color and more contrast, without a brighter picture.'],
