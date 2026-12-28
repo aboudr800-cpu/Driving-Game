@@ -61,10 +61,18 @@ function grove({ x0, z0, size, fine }) {
   });
   else spot(560, (x, z, clear) => { // small things, seen from close by: 0-5 shrubs, 6-8 grass, 9-11 stones, 12 dead trunks
     if (clear < 2.6) return; if (world.urban(x, z) > .3) return; const h = world.terrain(x, z); if (h < 1.2) return; world.cover(x, z, c); const sl = slope(x, z, h), r = rnd();
-    if (sl > .6 && sl < 1.7 && r < .1 || r < .035 || sl < .7 && clear > 2.8 && clear < 9 && r < .09) { const big = rnd() ** 4, k = 9 + Math.floor(rnd() * 3); out.push(k, x, h - .12 - big * .5, z, rnd() * 6.3, k === 11 ? .4 + big * 3 : .15 + rnd() * .35 + big * 1.8); return; }
+    if (sl > .5 && sl < .95 && r < .1 || r < .035 && sl < .95 || sl < .7 && clear > 2.8 && clear < 9 && r < .09) { const big = rnd() ** 4, k = 9 + Math.floor(rnd() * 3); out.push(k, x, h - .12 - big * .5, z, rnd() * 6.3, k === 11 ? .4 + big * 3 : .15 + rnd() * .35 + big * 1.8); return; }
     if (r > .9985 && clear > 12 && sl < .9) { out.push(12, x, h - .3, z, rnd() * 6.3, 1.5 + rnd() * 1.6); return; }
     if (sl > 1.3) return; if (rnd() < .22 + c.bush * .5) { const p = rnd(), k = p < .16 ? 0 : p < .3 ? 1 : p < .48 ? 2 : p < .62 ? 3 : p < .82 ? 4 : 5; out.push(k, x, h - .06, z, rnd() * 6.3, k < 2 ? .7 + rnd() * .8 : k < 4 ? 2 + rnd() * 2 : 1.4 + rnd() * 1.6); }
     else if (sl < 1) for (let a = 0; a < 5; a++) { const X = x + rnd() * 2.6 - 1.3, Z = z + rnd() * 2.6 - 1.3; out.push(6 + Math.floor(rnd() * 3), X, world.terrain(X, Z) - .03, Z, rnd() * 6.3, 1.1 + rnd() * 1.1); }
+  });
+  // Scanned rock faces let into whatever is too steep for soil: 28 a narrow one, 29 a broad one. How far each leans back is packed in with its turn (sevens), how red it is with its size (eights).
+  if (fine) spot(420, (x, z, clear) => {
+    if (rnd() < .25 || world.urban(x, z) > .3 || world.mouths.some(m => Math.hypot(m.x - x, m.z - z) < 34)) return; const h = world.terrain(x, z); if (h < 2) return; const s = 2.5, gx = (world.terrain(x + s, z) - world.terrain(x - s, z)) / (2 * s), gz = (world.terrain(x, z + s) - world.terrain(x, z - s)) / (2 * s), sl = Math.hypot(gx, gz); if (sl < .82) return;
+    const broad = rnd() < .5 && clear > 16, size = Math.min((broad ? .55 : 1) * (.75 + rnd() ** 1.7 * 1.25), (clear - 1.2) / (broad ? 2.2 : 1.3)); if (size < .45) return; world.cover(x, z, c); const n = Math.hypot(sl, 1), lean = Math.max(0, Math.min(63, Math.round(Math.asin(1 / n) * 40))), up = (broad ? 3.2 : 2.1) * size, k = 1 / (sl * n);
+    // It must lie against the slope all over: nothing that would hang in the air past a ledge or a corner, and nothing near the road.
+    const w = (broad ? 10.1 : 4.1) * size, ux = gx / sl, uz = gz / sl; for (let a = -1; a <= 1; a += .5) for (let b = -1; b <= 1; b += .5) { const v = b * up / n, X = x + ux * v - uz * a * w, Z = z + uz * v + ux * a * w, off = world.terrain(X, Z) - h - sl * v; if (off < -.45 * size - .35 || off > 3 * size + 1) return; const e = world.road(X, Z, near); if (Math.abs(e.lat) < world.half[e.i] + 2.2 + 1.2 * size) return; }
+    out.push(broad ? 29 : 28, x - gx * k * up + gx / n * size * .95, h - sl * sl * k * up - size * .95 / n, z - gz * k * up + gz / n * size * .95, (Math.atan2(-gx, -gz) + (rnd() - .5) * .7 + 12.566) % 6.283 + 7 * lean, size + 8 * Math.round(c.red * 15));
   });
   const list = Float32Array.from(out); return [{ list }, [list.buffer]];
 }
@@ -113,7 +121,19 @@ function grass({ x0, z0, size, count }) {
   const list = out.slice(0, n * 4); return [{ list, lo, hi }, [list.buffer]];
 }
 
-const DO = { piece, grove, grass, maps, shade, rim };
+// Needles, twigs and small stones at the road's edge and under the trees: x and z from the square's corner, height, turn, the way the ground leans, and how much of it is needles.
+function litter({ x0, z0, size, count }) {
+  const rnd = random(Math.imul(x0 | 0, 51234931) ^ Math.imul(z0 | 0, 77349663)), out = new Float32Array(count * 7), o = {}; let n = 0, lo = 1e9, hi = -1e9; if (world.sea(x0 + size / 2, z0 + size / 2)) return [{ list: new Float32Array(0), lo, hi }, []];
+  for (let k = 0; k < count; k++) {
+    const x = x0 + rnd() * size, z = z0 + rnd() * size, turn = rnd() * 6.283, luck = rnd(), q = world.road(x, z, at), a = Math.abs(q.lat), kind = a < Infinity ? world.kind[q.i] : 0, half = a < Infinity ? world.half[q.i] : 0, clear = kind === 1 && world.bored(q) ? 99 : a - half;
+    if (clear < -1.5 || kind === 2 && a < 9 || kind === 1 && a < 9 || atMouth(x, z) || world.yard(world.pads[0], x, z) < 1 || world.yard(world.pads[1], x, z) < 1 || world.urban(x, z) > .3) continue;
+    world.cover(x, z, o); const near_ = clear < 0 ? .5 * (1 + clear / 1.5) ** 2 : clear < 2.6 ? 1 : Math.max(0, 1 - (clear - 2.6) / 5), wood = Math.min(1, o.wood * 1.7), drift = noise(x / 1.7, z / 1.7) * .6 + noise(x / 5.3 + 9, z / 5.3) * .4, p = Math.max(near_ * (.25 + .9 * wood) * Math.max(0, Math.min(1.3, drift * 3.2 - .75)), clear > 4 ? wood * .22 : 0); if (luck > p) continue; // blown together in drifts
+    const e = .5, s = world.sample(x, z, near), h = s.h; if (h < 2.6) continue; const lx = (world.sample(x + e, z, near).h - h) / e, lz = (world.sample(x, z + e, near).h - h) / e; if (Math.abs(lx) > 1 || Math.abs(lz) > 1) continue; out.set([x - x0, h, z - z0, turn, lx, lz, wood], n++ * 7); lo = Math.min(lo, h); hi = Math.max(hi, h);
+  }
+  const list = out.slice(0, n * 7); return [{ list, lo, hi }, [list.buffer]];
+}
+
+const DO = { piece, grove, grass, litter, maps, shade, rim };
 self.onmessage = ({ data }) => {
   if (data.land) { world = new Canyon(data.land); const n = world.m; cut = world.h.slice(); for (const p of world.pts) { const i0 = Math.floor((p.x + world.size / 2) / world.cell), j0 = Math.floor((p.z + world.size / 2) / world.cell); for (let b = -7; b <= 7; b++) for (let a = -7; a <= 7; a++) { const k = (j0 + b) * n + i0 + a; if (cut[k] === world.h[k]) cut[k] = world.terrain((i0 + a + .5) * world.cell - world.size / 2, (j0 + b + .5) * world.cell - world.size / 2) + 1e-5; } } return; }
   const [reply, move] = DO[data.do](data); self.postMessage({ id: data.id, ...reply }, move);

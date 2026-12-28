@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-canyon-light', items: [
+    ['Light in the air', 'On High and Ultra, sunlight now hangs in the air between the trees, most of all in the morning and evening.'],
+    ['Real rock on the canyon map', 'Scanned rock faces break up the smooth cliffs.'],
+    ['Needles and stones', 'Pine needles, twigs and small stones lie along the canyon roads and under the trees.'],
+  ] },
   { id: '2026-12-27-force', items: [
     ['Force feedback is back', 'The last update could leave racing wheels without any force. Forces now always come on within a few seconds.'],
   ] },

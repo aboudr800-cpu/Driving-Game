@@ -61,6 +61,14 @@ export class Post {
     this.shafts = quad(`varying vec2 vUv; uniform sampler2D depth; uniform vec2 sun; uniform float wide; void main() { vec2 way = (sun - vUv) * .85; float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), sum = 0., all = 0.;
       for (float i = 0.; i < 26.; i++) { vec2 p = vUv + way * (i + grain) / 26.; float w = 1. - i / 40.; vec2 o = (p - sun) * vec2(wide, 1.); sum += (textureLod(depth, clamp(p, 0., 1.), 0.).x > .99999 ? 1. : 0.) * w * exp(-dot(o, o) * 7.); all += w; }
       vec2 o = (vUv - sun) * vec2(wide, 1.); gl_FragColor = vec4(vec3(sum / all * exp(-dot(o, o) * 1.3)), 1.); }`, { depth: { value: null }, sun: { value: new T.Vector2() }, wide: { value: 1 } });
+    // Sunlight hanging in the air, seen from any side: along every line of sight, how much of the air is reached by the sun, and how much stands in the shade of trees and rock?
+    // It asks the same shadow pictures as everything else. Thickest near the ground, brightest when looking towards the sun.
+    this.haze = quad(`varying vec2 vUv; ${see} uniform sampler2DShadow shade; uniform mat4 there[2], back; uniform vec3 from, sun; uniform float ground;
+      void main() {
+        float z = away(vUv), grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), sum = 0., last = 0.; vec3 way = (back * vec4((vUv * 2. - 1.) * lens, -1., 0.)).xyz; float stretch = length(way), end = min(z, 150.); vec3 D = way / stretch;
+        for (float i = 0.; i < 18.; i++) { float a = (i + grain) / 18., s = end * a * (.35 + .65 * a), part = s - last; last = s; vec3 p = from + way * s; vec4 q = there[s < 42. ? 0 : 1] * vec4(p, 1.); q.xyz /= q.w; float lit = q.z > 1. ? 1. : texture(shade, q.xyz); sum += lit * part * stretch * exp(-max(0., p.y - ground) / 22.) * exp(-s / 220.); }
+        float c = max(0., dot(D, sun)); gl_FragColor = vec4(vec3(sum / 60. * (.3 + .5 * c * c + 2.4 * pow(c, 9.))), 1.);
+      }`, { depth: { value: null }, shade: { value: null }, there: { value: [new T.Matrix4(), new T.Matrix4()] }, back: { value: new T.Matrix4() }, from: { value: new T.Vector3() }, sun: { value: new T.Vector3() }, ground: { value: 0 }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 } }); this.mist = [0, 1].map(() => target(4));
     // What moved while the shutter was open is smeared along its way. Everything stands still in the world except the cars, which come as boxes with their own speed;
     // so the road streams past while your own car, and those keeping up with you, stay sharp.
     // Motion blur. First how far each point of the picture moved, and which points are cars. Cars stay sharp, and nothing around them may borrow
@@ -71,14 +79,14 @@ export class Post {
         if (z < 160.) for (int i = 0; i < cars; i++) { vec3 o = v - box[i].xyz, f = ahead[i].xyz, r = rise[i].xyz; if (abs(dot(o, f)) < box[i].w && abs(dot(o, cross(f, r))) < ahead[i].w && abs(dot(o, r)) < rise[i].w) { gl_FragColor = vec4(0., 0., 1., 1.); return; } }
         vec4 q = before * vec4(v, 1.); vec2 go = q.w > .05 ? (vUv - (q.xy / q.w * .5 + .5)) * open : vec2(0.); go *= min(1., .12 / max(length(go), 1e-6)); gl_FragColor = vec4(go, 0., 1.);
       }`.replaceAll('CARS', MOVERS), { depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 }, open: { value: 0 }, cars: { value: 0 }, before: { value: new T.Matrix4() }, ...Object.fromEntries(['box', 'ahead', 'rise'].map(k => [k, { value: Array.from({ length: MOVERS }, () => new T.Vector4()) }])) });
-    this.smear = quad(`varying vec2 vUv; ${see} uniform sampler2D map, rays, flow; uniform vec3 sunlight; uniform float open;
+    this.smear = quad(`varying vec2 vUv; ${see} uniform sampler2D map, rays, mist, flow; uniform vec3 sunlight, hanging; uniform float open;
       void main() {
         vec3 c = textureLod(map, vUv, 0.).rgb;
         if (open > 0.) { vec4 f = textureLod(flow, vUv, 0.); vec2 go = f.xy;
           if (f.z < .5 && dot(go / px, go / px) > .7) { float z = away(vUv), all = 1., grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; for (float i = 0.; i < 18.; i++) { vec2 p = vUv + go * ((i + .5 + grain) / 18. - .5); if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1. || away(p) < z * .8 - .2 || textureLod(flow, p, 0.).z + textureLod(flow, p + px, 0.).z + textureLod(flow, p - px, 0.).z > 0.) continue; c += min(textureLod(map, p, 0.).rgb, vec3(60.)); all++; } c /= all; }
         }
-        gl_FragColor = vec4(c + sunlight * textureLod(rays, vUv, 0.).r, 1.);
-      }`, { map: { value: null }, rays: { value: null }, flow: { value: null }, depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 }, sunlight: { value: new T.Color() }, open: { value: 0 } });
+        gl_FragColor = vec4(c + sunlight * textureLod(rays, vUv, 0.).r + hanging * textureLod(mist, vUv, 0.).r, 1.);
+      }`, { map: { value: null }, rays: { value: null }, mist: { value: null }, hanging: { value: new T.Color() }, flow: { value: null }, depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 }, sunlight: { value: new T.Color() }, open: { value: 0 } });
     this.copy = quad('varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = texture2D(map, vUv); }', { map: { value: null } }); this.copy.material.blending = T.NoBlending; this.lastView = new T.Matrix4(); this.seen = false;
     this.blur = quad(`varying vec2 vUv; uniform sampler2D map; uniform vec2 px; void main() { vec4 c = vec4(0.); float all = 0.; for (float y = -3.; y < 4.; y++) for (float x = -1.; x < 2.; x++) { float w = exp(-x * x * .6 - y * y * .16); c += textureLod(map, vUv + vec2(x, y) * px, 0.) * w; all += w; } c /= all; vec3 b = c.rgb; if (!(b.x + b.y + b.z < 1000.)) b = vec3(0.); gl_FragColor = vec4(b, 0.); }`, { map: { value: null }, px: { value: new T.Vector2() } });
     this.lay = quad('varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 0.); }', { map: { value: null } }); Object.assign(this.lay.material, { transparent: true, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor });
@@ -95,10 +103,12 @@ export class Post {
 
   // The open shutter and the light in the air. Call after the world is drawn, with the camera it was drawn with. `sun` is its direction, `light` its colour there,
   // `amount` how long the shutter stays open (0 to 1), and `movers` the cars: { x, y, z, yaw, length, width, vx, vy, vz }.
-  air(camera, dt, sun, light, amount, movers) {
+  // `shadow` is the sun's own, `hanging` the colour of light in the air and `ground` the height it is thickest at.
+  air(camera, dt, sun, light, amount, movers, shadow, hanging, ground) {
     if (!this.glow) return; const r = this.renderer, auto = r.autoClear, t = Math.tan(camera.fov * Math.PI / 360), u = this.smear.material.uniforms, w = this.scene.width, h = this.scene.height; camera.updateMatrixWorld(); _v.copy(sun).transformDirection(camera.matrixWorldInverse);
-    const ahead = -_v.z, lit = ahead > .12 && Math.max(light.r, light.g, light.b) > .01, on = amount > 0 && dt > 0 && this.seen && !this.fresh; if (!lit && !on) { this.lastView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.seen = true; return; } r.autoClear = false;
+    const ahead = -_v.z, lit = ahead > .12 && Math.max(light.r, light.g, light.b) > .01, on = amount > 0 && dt > 0 && this.seen && !this.fresh, misty = !!shadow?.map?.depthTexture && Math.max(hanging.r, hanging.g, hanging.b) > .001; if (!lit && !on && !misty) { this.lastView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.seen = true; return; } r.autoClear = false;
     u.rays.value = this.wet[1].texture; u.sunlight.value.setRGB(0, 0, 0); if (lit) { const s = this.shafts.material.uniforms; s.depth.value = this.scene.depthTexture; s.sun.value.set(_v.x / ahead / t / camera.aspect * .5 + .5, _v.y / ahead / t * .5 + .5); s.wide.value = camera.aspect; r.setRenderTarget(this.wet[0]); this.shafts.render(r); const b = this.blur.material.uniforms; b.map.value = this.wet[0].texture; b.px.value.set(1 / this.wet[0].width, 1 / this.wet[0].height); r.setRenderTarget(this.wet[1]); this.blur.render(r); u.sunlight.value.copy(light).multiplyScalar(Math.min(1, (ahead - .12) * 3)); }
+    u.mist.value = this.mist[1].texture; u.hanging.value.setRGB(0, 0, 0); if (misty) { const s = this.haze.material.uniforms, b = this.blur.material.uniforms; s.depth.value = this.scene.depthTexture; s.shade.value = shadow.map.depthTexture; s.there.value.forEach((m, i) => m.copy(shadow._matrices[i])); s.back.value.copy(camera.matrixWorld); s.from.value.setFromMatrixPosition(camera.matrixWorld); s.sun.value.copy(sun).normalize(); s.ground.value = ground; s.lens.value.set(t * camera.aspect, t); s.near.value = camera.near; s.far.value = camera.far; r.setRenderTarget(this.mist[0]); this.haze.render(r); b.map.value = this.mist[0].texture; b.px.value.set(1 / this.mist[0].width, 1 / this.mist[0].height); r.setRenderTarget(this.mist[1]); this.blur.render(r); u.hanging.value.copy(hanging); }
     u.map.value = this.scene.texture; u.depth.value = this.scene.depthTexture; u.px.value.set(1 / w, 1 / h); u.lens.value.set(t * camera.aspect, t); u.near.value = camera.near; u.far.value = camera.far; _v.setFromMatrixPosition(camera.matrixWorld); const pace = this.seenFrom && dt > 0 ? Math.min(120, _v.distanceTo(this.seenFrom) / dt) : 0; this.pace = (this.pace ?? 0) + (pace - (this.pace ?? 0)) * Math.min(1, dt * 6); (this.seenFrom ??= new T.Vector3()).copy(_v);
     const fast = Math.min(1, Math.max(0, (this.pace - 18) / 55)); u.open.value = on ? amount * SHUTTER * (.8 + 3.2 * fast * fast * (3 - 2 * fast)) / dt : 0; // the faster the world goes by, the longer it streaks
     if (on) { const f = this.flow.material.uniforms, m4 = camera.matrixWorldInverse, n = f.cars.value = Math.min(MOVERS, movers.length); for (const k of ['depth', 'px', 'lens', 'near', 'far', 'open']) f[k].value = u[k].value; f.before.value.multiplyMatrices(this.lastView, camera.matrixWorld);
@@ -110,7 +120,7 @@ export class Post {
 
   setSize(w, h, samples) {
     if (this.scene) { if (this.scene.width === w && this.scene.height === h && this.scene.samples === samples) return; this.scene.depthTexture?.dispose(); this.scene.dispose(); }
-    this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: samples ? new T.DepthTexture(w, h, T.UnsignedIntType) : null }); for (const t of this.half) t.setSize(w >> 1, h >> 1); for (const t of this.wet) t.setSize(w >> 1, h >> 1); this.bloom.setSize(w, h); this.glow = samples > 0;
+    this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: samples ? new T.DepthTexture(w, h, T.UnsignedIntType) : null }); for (const t of this.half) t.setSize(w >> 1, h >> 1); for (const t of [...this.wet, ...this.mist]) t.setSize(w >> 1, h >> 1); this.bloom.setSize(w, h); this.glow = samples > 0;
   }
 
   begin() { this.renderer.setRenderTarget(this.scene); }

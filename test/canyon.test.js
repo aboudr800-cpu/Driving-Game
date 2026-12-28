@@ -76,3 +76,17 @@ test('barriers and bridge edges do not roll a car over', () => {
   let over = 0, all = 0; for (const { id } of CARS) for (const i of [4826, 9498, 8350, 1042, 2500, 6100]) for (const v of [20, 40]) for (const a of [-.9, -.3, .3, .9]) { const c = new Vehicle(fit(CARS.find(c => c.id === id), STOCK), world), p = world.spawn(i, 1.5); p.yaw += a; c.launch(p, v); let low = 1; for (let k = 0; k < 270; k++) { c.step({ steer: -Math.sign(a), throttle: 1, brake: 0, handbrake: false }); low = Math.min(low, c.up.y); } all++; if (low < .6) over++; }
   assert.ok(over <= all * .01, `${over} of ${all}`);
 });
+
+test('scanned rock lies against the slopes and never reaches over a road', async () => {
+  let got; globalThis.self = { postMessage: m => { got = m; } }; await import('../src/digger.js'); self.onmessage({ data: { land: unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)) } });
+  // The rocks' own corners, as in read() of realCar.js.
+  const b = zlib.gunzipSync(fs.readFileSync(new URL('../src/scenery/canyon/crags.bin', import.meta.url))), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const shape = ['crag0~far', 'crag1~far'].map(k => { const p = head.parts.find(q => q.group === k), raw = new Uint16Array(buf, 4 + n + p.pos, p.verts * 4); return Array.from({ length: p.verts }, (_, i) => [0, 1, 2].map(a => p.lo[a] + raw[i * 4 + a] / 65535 * p.size[a])); });
+  const cells = new Set(); for (let i = 0; i < world.pts.length; i += 45) { const p = world.pts[i]; cells.add(Math.floor(p.x / 64) + ',' + Math.floor(p.z / 64)); } let rocks = 0, high = 0, q = {};
+  for (const c of cells) {
+    const [i, j] = c.split(',').map(Number); self.onmessage({ data: { do: 'grove', x0: i * 64, z0: j * 64, size: 64, fine: true, id: 1 } }); const l = got.list;
+    for (let k = 0; k < l.length; k += 6) { if (l[k] < 28) continue; rocks++; const s = l[k + 5] % 8, back = Math.floor(l[k + 4] / 7), a = l[k + 4] % 7, t = .45 - back / 40, ct = Math.cos(t), st = Math.sin(t), ca = Math.cos(a), sa = Math.sin(a);
+      for (const [x, y, z] of shape[l[k] - 28]) { const Y = (y * ct - z * st) * s, Z = (y * st + z * ct) * s, X = x * s, wx = l[k + 1] + X * ca + Z * sa, wy = l[k + 2] + Y, wz = l[k + 3] - X * sa + Z * ca; world.road(wx, wz, q); if (world.kind[q.i] !== 1 && Math.abs(q.lat) < world.half[q.i] + .6) { const road = q.y + q.lat * q.bank; assert.ok(wy < road + .05 || wy > road + 9, `rock over the road at ${wx.toFixed(0)}, ${wz.toFixed(0)}`); } if (wy > world.terrain(wx, wz) + 5) high++; } }
+  }
+  assert.ok(rocks > 150, `only ${rocks} rocks`); assert.ok(high / rocks < 6, `${(high / rocks).toFixed(1)} corners a rock stand far off the ground`); console.log(`# ${rocks} rocks beside ${cells.size} stretches of road, ${(high / rocks).toFixed(1)} high corners each`);
+});
