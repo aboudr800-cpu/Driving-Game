@@ -146,7 +146,7 @@ void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand,
 	else
 	{
 		const FVector Wheel = WheelMeshes[0]->GetRelativeLocation() - Stand; switch (Screen.Menu.Where()) { case Ride::Focus::Side: To = {-58, 80, 700, FVector(0, 95, 6)}; break; case Ride::Focus::Wheel: To = {-72, 52, 255, Wheel + FVector(-14, 0, -14)}; break; case Ride::Focus::Glass: To = {-64, 128, 400, FVector(-15, -20, 78)}; break; default: break; }
-		if (Screen.Menu.At == Ride::Menu::Cars) { const double L = FMath::DegreesToRadians(To.Az); To.Aim += FVector(FMath::Sin(float(L)), -FMath::Cos(float(L)), 0) * 48; } // the car a little to the left, clear of the figures
+		if (const double Aside = Screen.Menu.At == Ride::Menu::Cars ? 48 : Screen.Menu.At == Ride::Menu::Settings ? -110 : 0; Aside != 0) { const double L = FMath::DegreesToRadians(To.Az); To.Aim += FVector(FMath::Sin(float(L)), -FMath::Cos(float(L)), 0) * Aside; } // the car clear of the figures on the right, or of the settings on the left
 		To.Az += FMath::Sin(float(Idle) * .22f) * 7; const double K = Idle < .1 ? 1 : 1 - FMath::Exp(-double(Seconds) * 3.4); Shot.Az += (To.Az - Shot.Az) * K; Shot.High += (To.High - Shot.High) * K; Shot.Far += (To.Far - Shot.Far) * K; Shot.Aim += (To.Aim - Shot.Aim) * K;
 	}
 	const double A = FMath::DegreesToRadians(Shot.Az); const FVector Aim = At + Turn.RotateVector(Stand + Shot.Aim); FVector Eyes = At + Turn.RotateVector(Stand + FVector(Shot.Aim.X + FMath::Cos(float(A)) * Shot.Far, Shot.Aim.Y + FMath::Sin(float(A)) * Shot.Far, Shot.High));

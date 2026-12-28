@@ -49,7 +49,7 @@ int main(int Count, char** Names)
 	{
 		const std::string To = Names[2]; for (const std::string& N : PictureNames()) { Pic I; if (std::ifstream G(To + "/T_" + N + ".rgba", std::ios::binary); G) { int32_t Z[2]; G.read(reinterpret_cast<char*>(Z), 8); I.W = Z[0]; I.H = Z[1]; I.B.resize(size_t(I.W * I.H * 4)); G.read(reinterpret_cast<char*>(I.B.data()), std::streamsize(I.B.size())); } Pics.push_back(I); } Sheet S; Choices C; HudState D; D.X = double(Start.X); D.Z = double(Start.Z); D.Yaw = std::atan2(double(-Start.Dx), double(-Start.Dz)); D.Time = 4; D.Speed = 29; D.Rpm = 5300; D.Gear = 3; Hud H; H.MapShown = 1; S.Clear(1920, 1080, 1); H.Draw(S, D, C, &Roads, 0); S.Finish(); Paint(S, To, "driving");
 		const auto Shot = [&](const char* Name, int Page, int Row, const auto& Do) { Menu Mn; Mn.bOpen = true; Mn.Places = {"Forest", "Canyon", "Highway"}; Mn.Moods = {"Damp", "Evening", "Rain"}; Choices Q; while (Mn.At != Page) Mn.Take(Press::NextPage, Q); while (Mn.Row != Row) Mn.Take(Press::Down, Q); Do(Q); for (int T = 0; T < 90; T++) { S.Clear(1920, 1080, 1); Mn.Draw(S, Q, .016); } S.Finish(); Paint(S, To, Name); };
-		Shot("drive", 0, 1, [](Choices&) {}); Shot("cars", 1, 0, [](Choices&) {}); Shot("garage", 2, 0, [](Choices&) {}); Shot("settings", 3, 1, [](Choices&) {});
+		Shot("weather", 0, 1, [](Choices&) {}); Shot("drive", 0, 0, [](Choices&) {}); Shot("cars", 1, 0, [](Choices&) {}); Shot("garage", 2, 0, [](Choices&) {}); Shot("settings", 3, 1, [](Choices&) {});
 	}
 	std::printf("%d wrong on 5 screens; at most %zu triangles, %.2f ms a frame\n", Bad, Most, Cost / Drawn * 1e3); return Bad ? 1 : 0;
 }

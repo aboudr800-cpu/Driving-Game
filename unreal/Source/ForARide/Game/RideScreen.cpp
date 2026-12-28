@@ -34,7 +34,8 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P)
 	else if (Hit(EKeys::W) || Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up)) Do(Press::Up); else if (Hit(EKeys::S) || Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down)) Do(Press::Down);
 	else if (Hit(EKeys::A) || Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left) || Hit(EKeys::MouseScrollUp)) Do(Press::Left); else if (Hit(EKeys::D) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_DPad_Right) || Hit(EKeys::MouseScrollDown)) Do(Press::Right);
 	else if (float X = 0, Y = 0; Hit(EKeys::LeftMouseButton) && P.GetMousePosition(X, Y)) Said = Menu.Point(X, Y, true, Kept);
-	if (Said != Asks::Nothing) Save(); return Said;
+	if (Said != Asks::Nothing) Save();
+	return Said;
 }
 
 void FRideScreen::Draw(const Ride::HudState& Now, float Seconds)
