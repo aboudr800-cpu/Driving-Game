@@ -8,7 +8,7 @@ namespace Ride
 	enum class Plant : uint8_t { Old, Tree, Young, Fern, Rock, Needles, Twig, Pebbles, Count }; // Old: a tall trunk, bare for its lower third. Needles, Twig and Pebbles: a patch, a fallen branch and a handful of stones
 	constexpr size_t PlantKinds = size_t(Plant::Count);
 
-	// Size in metres: the height of trees and ferns, the width of rocks and patches, the length of twigs. Turn is about the upright. Nx and Nz lean its upright along the ground's own (all but trees). Pick chooses a model and a shade, 0 to 1.
+	// Size in metres: the height of trees and ferns, the width of rocks and patches, the length of twigs. Turn is about the upright. Nx and Nz lean its upright along the ground's own (all but trees). Pick chooses a model and a shade, 0 to 1; for needles, its first part is the thick patches of RideLitter and the rest the loose ones.
 	struct Standing { float X, Y, Z, Turn, Size, Nx, Nz, Pick; };
 	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; }; // each list in an order that thins evenly when only its beginning is drawn
 
@@ -24,7 +24,7 @@ namespace Ride
 
 		// How much is drawn. Reach: metres beyond which nothing of a kind is. Share: how much of a square's list, by its distance; Grow: how much larger the trees that are left are drawn to fill the gaps.
 		static double Reach(Plant P); static double Share(Plant P, double Distance); static double Grow(Plant P, double Distance);
-		static constexpr size_t MostTrees = 40000, MostSmall = 14000, MostLitter = 14000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
+		static constexpr size_t MostTrees = 40000, MostSmall = 14000, MostLitter = 18000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
 		struct Near { double Distance; std::array<uint32_t, PlantKinds> Count; };
 		static double Choose(std::vector<Near>& Cells); // turns what stands in each square into how many of each are drawn, never more than the limits; what it returns, times a distance, goes into Grow
 
@@ -32,6 +32,7 @@ namespace Ride
 		struct Spot { double X, Z, Luck, Want, Room; bool bOn; };
 		Spot Try(Plant P, int64_t I, int64_t J) const; // the one place in this square of the kind's own grid where it may stand
 		bool Taken(Plant P, int64_t I, int64_t J, const Spot& S) const;
+		double NeedlePick(double X, double Z, double Wide, double Luck_) const;
 		bool Barred(double X, double Z, double Wide) const; double Clear(double X, double Z) const;
 		const RideMap& Map; const RideMesh& Shapes; Country Land; std::vector<Clearing> Free;
 	};

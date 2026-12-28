@@ -25,6 +25,11 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float Seconds) override;
 
+#if WITH_EDITOR
+	// Makes the needle patches, twigs and pebbles of RideLitter into Nanite meshes in /Game/World/Litter, with their material, and fills in Needles, Twig and Pebbles below. Once is enough.
+	UFUNCTION(CallInEditor, Category = "Ride") void MakeLitter();
+#endif
+
 	UPROPERTY(EditAnywhere, Category = "Ride") FString MapName = TEXT("forest");
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Old;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Tree;
