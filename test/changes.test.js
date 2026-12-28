@@ -229,3 +229,8 @@ test('trees on the hills stand on the hillside as it is drawn, not above it', ()
 test('every car has room behind the wheel for its dials: a raised column stays within what a real one can do', () => {
   for (const c of Object.values(CARS)) assert.ok((c.column ?? 0) >= 0 && (c.column ?? 0) <= .04, c.id);
 });
+test('the taxi and the service truck face the way they drive', async () => {
+  const { gunzipSync } = await import('node:zlib'); const raw = gunzipSync(readFileSync(new URL('../src/scenery/traffic.bin', import.meta.url))), n = raw.readUInt32LE(0), head = JSON.parse(raw.subarray(4, 4 + n).toString()), base = 4 + n;
+  // The bonnet is longer than what lies behind the roof, so the roof's middle is towards the back.
+  for (const name of ['taxi', 'sedan', 'service']) { const m = head.models.find(m => m.name === name); let sum = 0, k = 0; for (let i = 0; i < m.verts; i++) { const y = m.lo[1] + raw.readUInt16LE(base + m.pos + i * 8 + 2) / 65535 * m.size[1], z = m.lo[2] + raw.readUInt16LE(base + m.pos + i * 8 + 4) / 65535 * m.size[2]; if (y > m.size[1] * .8) { sum += z; k++; } } assert.ok(sum / k > .02, `${name} ${sum / k}`); }
+});
