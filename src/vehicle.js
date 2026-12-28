@@ -41,6 +41,7 @@ export class Vehicle {
     const m = s.mass / 12, { length: l, width: w, height: h } = s;
     this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
     this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04);
+    this.taps = 0; this.tapWay = 1; this.chosen = 0; // clicks of the shift paddles, the last one's way, and how long an automatic still keeps the gear they chose
     this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
     this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
     this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.donutTo = 0; this.ring = 0; this.revs = .3; this.tc = 1; this.slideSound = 0; this.grounded = 4;
@@ -53,7 +54,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; }
-    this.gear = 1; this.drifting = 0; this.held = 0; this.righting = this.tipped = 0; this.landing = this.aloft = 0; this.shift = 0; this.donut = this.burnout = this.neutral = 0; this.revs = .3;
+    this.gear = 1; this.chosen = 0; this.drifting = 0; this.held = 0; this.righting = this.tipped = 0; this.landing = this.aloft = 0; this.shift = 0; this.donut = this.burnout = this.neutral = 0; this.revs = .3;
   }
 
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
@@ -72,11 +73,14 @@ export class Vehicle {
   get speed() { return -(this.vel.x * -this.fwd.x + this.vel.y * -this.fwd.y + this.vel.z * -this.fwd.z); }
   ratio(g = this.gear) { return g < 0 ? -this.spec.reverse * this.spec.final : this.spec.gears[g - 1] * this.spec.final; }
 
+  // In an automatic it is a request, as in a real car: it takes the gear if the engine allows it, keeps it a while, and then goes back to choosing by itself.
   shiftBy(d) {
+    this.taps++; this.tapWay = d;
+    if (!this.manual) { const g = this.gear + d; if (this.gear < 1 || g < 1 || g > this.spec.gears.length || this.shift > 0 || d > 0 && this.wheelRpm(g) < this.spec.idle * 1.15) return; this.shiftTo(g); if (this.gear === g) this.chosen = 6; return; }
     let g = this.gear + d;
     if (g === 0) g += Math.sign(d); // reverse sits directly below first
-    if (g < -1 || g > this.spec.gears.length || !this.manual && this.shift > 0) return;
-    this.shiftTo(g, this.manual);
+    if (g < -1 || g > this.spec.gears.length) return;
+    this.shiftTo(g, true);
   }
 
   // `forced` is the driver's own choice: any forward gear, at any speed, even one that overrevs the engine. Only reverse waits until the car has nearly stopped.
@@ -242,7 +246,8 @@ export class Vehicle {
     this.lastGas = gas;
     this.sport += (Math.max(gas, brake) - this.sport) * dt * (Math.max(gas, brake) > this.sport ? .8 : .07); // how hard it has been driven lately
     this.blip = Math.max(0, this.blip - dt * 6); // short rev to match the lower gear
-    if (!this.manual && this.gear > 0 && !this.shift && grounded > 1 && !(hand && v > 3) && !donut && !burn) {
+    this.chosen = this.manual || wheelRpm > s.redline * .985 || wheelRpm < s.idle * 1.1 && this.gear > 1 ? 0 : Math.max(0, this.chosen - dt);
+    if (!this.manual && !this.chosen && this.gear > 0 && !this.shift && grounded > 1 && !(hand && v > 3) && !donut && !burn) {
       const top = s.gears.length, want = Math.max(this.demand, gas), ground = Math.max(0, vF) / s.wheelRadius * 60 / (2 * Math.PI);
       const slipping = drift > .5 || slipMax > .3, coasting = gas < .05;
       let g = this.gear;

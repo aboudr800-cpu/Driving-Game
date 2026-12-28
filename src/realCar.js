@@ -7,6 +7,7 @@ import { LOOK } from './cars.js';
 import { finished } from './finish.js';
 import { bytes } from './bytes.js';
 import { Driver, hasSeat } from './driver.js';
+import { Paddles } from './paddles.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models;
@@ -239,13 +240,13 @@ export class RealCar {
     }
     const blade = this.extra(new T.MeshStandardMaterial({ color: 0x08080a, roughness: .62, metalness: 0 }));
     if (mods.splitter) this.splitter(shell, blade, spec); if (mods.skirts) this.skirts(shell, blade, spec);
-    this.spec = spec; if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
+    this.spec = spec; this.paddles = new Paddles(this, spec.id); if (models.driver && hasSeat(spec.id)) this.driver = new Driver(models.driver, this, spec.id, k => this.suit(k));
     this.setLook(spec.look ?? LOOK);
   }
   // What the driver wears. It is lit like the rest of the cabin, by where each spot is once the body is posed.
   suit(kind) {
     const pic = models.driver.textures, cloth = kind === 'cloth' || kind === 'collar'; this.wear ??= {}; const key = cloth ? 'cloth' : kind; if (this.wear[key]) return this.wear[key];
-    const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ map: pic[0], normalMap: pic[1], roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
+    const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ map: pic[0], normalMap: pic[1], vertexColors: true, roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
     if (kind === 'steel') return m;
     shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => 'driver'; m.userData.moves = true; return m;
   }
@@ -343,7 +344,9 @@ export class RealCar {
     this.rim.quaternion.setFromAxisAngle(this.axis, -(this.turn = car.rimTurn ?? this.turn + ((car.facing ?? car.steer) * 5 - this.turn) * (1 - Math.exp(-dt * 16))));
     if (this.shift) { const l = this.shift, { lit: n, flash } = shiftLights(car.rpm, car.spec.redline); l.time = flash ? (l.time + dt) % .12 : 0; const on = flash ? l.time < .07 ? 10 : 0 : n, now = `${on} ${this.dim.toFixed(2)}`;
       if (now !== l.was) { l.was = now; for (const [v, i] of l.lamps) for (const k of v) { const c = i < on ? i < 4 ? [.05, 1, .12] : i < 8 ? [1, .5, .01] : [1, .015, .01] : [.008, .008, .009], b = i < on ? 1.9 * this.dim : 1; l.at.setXYZ(k, c[0] * b, c[1] * b, c[2] * b); } l.at.needsUpdate = true; } }
-    if (this.driver && this.driver.mode !== 'off' && !this.away) this.driver.pose({ gas: car.pedal ?? car.throttle ?? 0, brake: car.braked ?? (brake ? .8 : 0), shifting: car.shift > 0 || (car.sinceGear ?? 1) < .22 }, dt, this.inside ? this.eye : null);
+    // A friend's gear changes stand for their clicks.
+    if (car.taps === undefined ? car.gear !== this.geared && Math.abs(car.gear - this.geared) === 1 && car.gear > 0 && this.geared > 0 : car.taps !== this.tapped) this.paddles.tap(car.taps === undefined ? car.gear - this.geared : car.tapWay); this.tapped = car.taps; this.geared = car.gear; this.paddles.update(dt);
+    if (this.driver && this.driver.mode !== 'off' && !this.away) this.driver.pose({ gas: car.pedal ?? car.throttle ?? 0, brake: car.braked ?? (brake ? .8 : 0), shifting: car.shift > 0 || (car.sinceGear ?? 1) < .22, pull: this.paddles.pull, since: this.paddles.since }, dt, this.inside ? this.eye : null);
     for (const b of this.brakes ?? []) b.emissiveIntensity = (brake ? 6 : .9) * (.35 + .65 * this.dim);
   }
 

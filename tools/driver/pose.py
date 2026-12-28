@@ -46,7 +46,7 @@ def weights(g,P,I=None):
         a,b=J['farm'+s],J['hand'+s];t=np.clip((P-a)@(b-a)/((b-a)@(b-a)),0,1);t=t*t*(3-2*t);f=w[:,IX['farm'+s]]+w[:,IX['twist'+s]];w[:,IX['twist'+s]]=f*t;w[:,IX['farm'+s]]=f*(1-t)
     i=np.argsort(-w,1)[:,4:];np.put_along_axis(w,i,0,1);w[w<.01]=0;return w/w.sum(1)[:,None]
 def cuff(g,P,w):  # sleeve and glove bend together at the wrist, so that nothing opens up between them
-    m=np.where(P[:,0]>0,1,-1);X=P*np.stack([m,m*0+1,m*0+1],1);a,b=J['farmR'],J['handR'];d=(b-a)/np.linalg.norm(b-a);t=(X-a)@d;st=lambda a,b,x:np.clip((x-a)/(b-a),0,1)**2*(3-2*np.clip((x-a)/(b-a),0,1));h=st(.262,.35,t);k=st(.20,.25,t)*(1-st(.35,.375,t));w=w.copy()
+    m=np.where(P[:,0]>0,1,-1);X=P*np.stack([m,m*0+1,m*0+1],1);a,b=J['farmR'],J['handR'];d=(b-a)/np.linalg.norm(b-a);t=(X-a)@d;st=lambda a,b,x:np.clip((x-a)/(b-a),0,1)**2*(3-2*np.clip((x-a)/(b-a),0,1));h=st(.262,.35,t);k=(1 if g[:5]=='glove' else st(.20,.25,t))*(1-st(.35,.375,t));w=w.copy()
     for s,o in(('R',m>0),('L',m<0)):
         z=np.zeros((len(P),w.shape[1]));z[:,IX['hand'+s]]=h;z[:,IX['twist'+s]]=1-h;kk=(k*o)[:,None];w=w*(1-kk)+z*kk
     return w
@@ -64,6 +64,15 @@ def bulk(g,P):
     if g in('helmet','visor'):c=np.array([0,1.70,.01]);P=c+(P-c)*.945
     return P
 MESH=[(g,m,bulk(g,P),u,I,w) for g,m,P,u,I,w in MESH]
+HS=.93  # hands a touch slimmer than the figure's bulky gloves
+def small(g,P):
+    if g[:5]!='glove':return P
+    s=g[5];h=J['hand'+s];a=J['farm'+s];d=(h-a)/np.linalg.norm(h-a);t=(P-a)@d;k=1-(1-HS)*np.clip((t-.30)/.05,0,1)[:,None];return h+(P-h)*k
+MESH=[(g,m,small(g,P),u,I,w) for g,m,P,u,I,w in MESH]
+for _s in 'RL':
+    for _f in 'timrp':
+        for _k in '123':
+            for _T in (J,END):_T[_f+_k+_s]=J['hand'+_s]+(_T[_f+_k+_s]-J['hand'+_s])*HS
 import os
 PLAIN={g:(P,w) for g,m,P,u,I,w in MESH if g[:5]=='glove'}
 if os.path.exists('cup.npz'):  # the palm shaped to the rim (cup.py)
@@ -86,7 +95,7 @@ class Pose:
 def two(S,W,pole,a,b):  # elbow place for a two-bone limb
     d=W-S;l=np.linalg.norm(d);l2=min(l,(a+b)*.9995);d/=l;x=(a*a-b*b+l2*l2)/(2*l2);h=np.sqrt(max(0,a*a-x*x));p=ny(pole-d*(pole@d));return S+d*x+p*h,S+d*l2
 def limb(s,up,lo,end,W,pole):
-    a=np.linalg.norm(J[lo]-J[up])*s.k;b=np.linalg.norm(J[end]-J[lo])*s.k;E,W2=two(s.P[up],W,pole,a,b)
+    a=np.linalg.norm(J[lo]-J[up])*s.k;b=np.linalg.norm(J[end]-J[lo])*s.k;lf=getattr(s,'lf',1) if up[0]=='t' else 1;a*=lf;b*=lf;E,W2=two(s.P[up],W,pole,a,b)
     u,f=J[lo]-J[up],J[end]-J[lo];n=np.array([-1. if up[0]=='t' else 1.,0,0]);u2,f2=E-s.P[up],W2-E;n2=np.cross(u2,f2)
     if np.linalg.norm(n2)<1e-6:n2=np.cross(u2,-pole)
     s.aim(up,basis(u2,n2)@basis(u,n).T);s.aim(lo,basis(f2,n2)@basis(f,n).T);return np.linalg.norm(W2-W)

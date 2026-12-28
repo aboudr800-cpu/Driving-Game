@@ -103,7 +103,7 @@ export class Sound {
   }
 
   update(car, inside, volume, covered = 0) {
-    if (!this.ctx) return;
+    this.within = inside; if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, open = car.window ?? 0;
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 * 5.4 ** open : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
     set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
@@ -193,6 +193,12 @@ export class Sound {
     f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(620, t + long / 2); f.frequency.linearRampToValueAtTime(360, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.03 + .02 * (1 - water), t + long / 2); g.gain.linearRampToValueAtTime(0, t + long);
     s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * .5); s.stop(t + long + .05);
     const o = c.createOscillator(), b = c.createGain(); o.frequency.value = 74; b.gain.setValueAtTime(0, t); b.gain.linearRampToValueAtTime(.06, t + .012); b.gain.exponentialRampToValueAtTime(.0005, t + .1); o.connect(b).connect(this.master); o.start(t); o.stop(t + .12);
+  }
+
+  // A shift paddle: a small dry click as it is pulled and a softer one as it springs back. Heard inside only.
+  click() {
+    if (!this.ctx || !this.within) return; const c = this.ctx;
+    for (const [wait, pitch, loud] of [[.075, 2600, .16], [.2, 1900, .08]]) { const t = c.currentTime + wait, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 2.2; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + .028); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .04); }
   }
 
   hit(force) {

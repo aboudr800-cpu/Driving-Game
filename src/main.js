@@ -4,6 +4,7 @@ import { CameraRig, inTube, seatOf } from './camera.js';
 import { CARS, DEFAULT_MODS, enginesOf, FACTORY, FINISHES, fit, LOOK, MODS, NO_ROOF, STOCK, STRIPES } from './cars.js';
 import { CarModel } from './carModel.js';
 import { hasModel, loadModels, RealCar } from './realCar.js';
+import { hasPaddles } from './paddles.js';
 import { underglow } from './lights.js';
 import { GROUPS, label, layout, PRESETS, rebind } from './binds.js';
 import { Input } from './input.js';
@@ -335,10 +336,12 @@ const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z)
   big.addEventListener('pointerdown', e => big.setPointerCapture(e.pointerId)); big.addEventListener('pointermove', e => { if (big.hasPointerCapture(e.pointerId)) maps.drag(e.movementX, e.movementY); });
 }
 const mine = () => { const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion); return { x: p.x, z: p.z, yaw: heading(f), look: heading(camera.getWorldDirection(_f)), speed: Math.abs(car.speed) }; }, theirs = () => [...party.crew.values()].filter(f => f.car.heard && f.car.quiet < 6).map(f => ({ x: f.car.pos.x, z: f.car.pos.z, yaw: heading(f.car.fwd), name: f.name, color: css(f.want?.paint ?? 0x2f9bff) }));
+// A manual changes gear in every car; an automatic listens too where there are paddles to pull.
+const paddle = way => { if (!playing || !car.manual && !hasPaddles(car.spec.id)) return; car.shiftBy(way); if (hasPaddles(car.spec.id)) sound.click(); };
 const ACTIONS = {
   map: () => { maps.open = !maps.open; Object.assign(maps.view, { zoom: 1, want: 1, own: false }); $('map-hint').textContent = (input.padName ? 'Right stick up and down to zoom, ' : 'Mouse wheel or + and − to zoom, drag to move, ') + [label(input.layout, 'keys', 'map'), input.padName && label(input.layout, 'pad', 'map')].filter(Boolean).join(' or ') + ' to close'; }, minimap: () => { set.minimap = set.minimap === 'off' ? 'on' : 'off'; save(); drawSettings(); tip(set.minimap === 'off' ? 'Mini map off' : 'Mini map on'); },
   menu: () => { if (playing && maps.open) maps.open = false; else play(!playing); }, camera: () => { rig.next(); set.view = rig.view; save(); }, home: () => { party.home(); feel.calm(); car.fuel = 1; traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; tip(canyon ? `At the ${world.home ? 'south' : 'north'} station` : 'Back at the start'); }, reset: () => { car.reset(); feel.calm(); traffic.clear(car.pos.x, car.pos.z, 22); effects.resetCones(); rig.fresh = true; },
-  go: () => { if (!playing) play(true); }, up: () => { if (car.manual) car.shiftBy(1); }, down: () => { if (car.manual) car.shiftBy(-1); },
+  go: () => { if (!playing) play(true); }, up: () => paddle(1), down: () => paddle(-1),
   gearbox: () => { car.manual = set.manual = !set.manual; if (!car.manual && car.gear < 0) car.gear = 1; save(); drawSettings(); tip(set.manual ? 'Manual gearbox' : 'Automatic gearbox'); },
   car: () => { const all = ranked(), next = all[(all.findIndex(q => q.c.id === (coming ?? car.spec.id)) + 1) % all.length].c; tip(next.name); setCar(next.id); }, mute: () => { muted = !muted; tip(muted ? 'Sound off' : 'Sound on'); },
   wipers: () => { const i = WIPERS.findIndex(w => w[0] === set.wipers); set.wipers = wipers.mode = WIPERS[(i + 1) % WIPERS.length][0]; save(); drawSettings(); tip('Wipers: ' + WIPERS.find(w => w[0] === set.wipers)[1].toLowerCase()); },

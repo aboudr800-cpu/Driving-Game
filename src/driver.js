@@ -5,43 +5,55 @@ import SEATS from './seats.json' with { type: 'json' };
 
 const V = (x, y, z) => new T.Vector3(x, y, z), Q = a => new T.Quaternion().fromArray(a), X = V(1, 0, 0), RAD = Math.PI / 180;
 const STILL = ['pelvis', 'spine', 'chest', 'neck', 'head', 'clavL', 'clavR'], DIGITS = ['t', 'i', 'm', 'r', 'p'].flatMap(f => [1, 2, 3].map(k => f + k));
-const HOME = 61 * RAD, HEAD = new Set(['helmet', 'visor', 'collar']);
+const HEAD = new Set(['helmet', 'visor', 'collar']);
 const BALL = V(.004, -.105, -.15); // from the ankle to the ball of the foot, sole included
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const hasSeat = id => id in SEATS;
 
 // Where each hand is round the wheel. Angles are measured the way the wheel turns to the left, from the top; `at` is where the hand is in the car, `on` where it is on the rim.
-// A hand goes with the wheel as far as its arm reaches comfortably. Past that it lets go, one hand at a time, and takes hold again further back; while the other hand is busy the rim slides through its fingers.
+// Hands never leave the rim. Both go with the wheel for the first part of a turn. When one nears the end of its reach it eases its grip and slides back along the rim while the other keeps
+// steering, then holds again and takes over: the way drivers feed a wheel through their hands. If both run out, the rim slips through their fingers.
 export class Hands {
-  constructor(spokes = []) { this.spokes = spokes.map(a => a * RAD); this.wheel = 0; this.pair = [1, -1].map(s => ({ s, at: s * HOME, on: s * HOME, lift: 0, move: null })); }
+  constructor(spokes = [], home = 61) { this.spokes = spokes.map(a => a * RAD); this.wheel = 0; this.home = home * RAD; this.low = 14 * RAD; this.high = Math.min(122, home + 50) * RAD; this.pair = [1, -1].map(s => ({ s, at: s * this.home, on: s * this.home, lift: 0, hold: 1, vel: 0, to: null })); }
   // How far an angle on the rim is from the nearest spoke. The hand is about 9 cm wide, so it needs some room.
   clear(on) { let d = 9; for (const a of this.spokes) d = Math.min(d, Math.abs(wrap(on - a))); return d; }
-  // The best place to take hold near `want`: on the hand's own side and off the spokes.
-  hold(h, want) {
-    const mate = this.pair[h.s > 0 ? 1 : 0].at;
-    let best = want, cost = 9; for (let k = -10; k <= 10; k++) { const at = want + k * 4 * RAD, own = at * h.s; if (own < 8 * RAD || own > 95 * RAD) continue; const c = Math.abs(k) * .05 + Math.max(0, 15 * RAD - this.clear(at - this.wheel)) * 8 + Math.max(0, 52 * RAD - Math.abs(wrap(at - mate))) * 6; if (c < cost) { cost = c; best = at; } }
-    return best;
-  }
+  mate(h) { return this.pair[h.s > 0 ? 1 : 0]; }
+  easy(h) { let best = h.s * this.home, cost = 9; for (let k = -6; k <= 6; k++) { const at = h.s * this.home + k * 4 * RAD, c = Math.abs(k) * .05 + Math.max(0, 15 * RAD - this.clear(at - this.wheel)) * 8; if (c < cost) { cost = c; best = at; } } return best; }
+  slide(h, to) { h.to = to; h.vel *= .5; }
   update(wheel, dt) {
-    const by = wheel - this.wheel, fast = Math.abs(by) / Math.max(dt, 1e-3), straight = Math.abs(wheel) < .5 && fast < 1.2; this.wheel = wheel; if (Math.abs(by) > 2.5) { for (const h of this.pair) { h.at = h.s * HOME; h.on = h.at - wheel; h.move = null; h.lift = 0; } return; }
+    const by = wheel - this.wheel, speed = by / Math.max(dt, 1e-3), straight = Math.abs(wheel) < .5 && Math.abs(speed) < 1.2; this.wheel = wheel;
+    if (Math.abs(by) > 2.5) { for (const h of this.pair) Object.assign(h, { at: h.s * this.home, on: h.s * this.home - wheel, to: null, lift: 0, hold: 1, vel: 0 }); return; }
+    this.calm = Math.abs(speed) < .25 ? (this.calm ?? 0) + dt : 0; const ease = (a, b, r) => a + (b - a) * (1 - Math.exp(-dt * r)), edge = 12 * RAD;
     for (const h of this.pair) {
-      const other = this.pair[h.s > 0 ? 1 : 0]; let slid = 0;
-      if (h.move) { const m = h.move; m.t += dt / m.long; const k = smooth(0, 1, m.t); if (m.home) m.to = h.s * HOME + clamp(wheel, -.5, .5); h.at = m.from + (m.to - m.from) * k; h.lift = Math.sin(Math.PI * Math.min(1, m.t)); h.on = h.at - wheel; if (m.t >= 1) { h.move = null; h.lift = 0; h.on = m.to - wheel; h.at = m.to; } continue; }
-      h.at += by; const own = h.at * h.s, low = -20 * RAD, high = 116 * RAD; // across the top a little, and down past three o'clock
-      if (own > high || own < low) { const lim = own > high ? high : low; if (!other.move) h.move = { t: 0, from: h.at = h.s * Math.min(high + .1, Math.max(low - .1, own)), to: this.hold(h, h.s * (own > high ? 34 : 88) * RAD), long: fast > 5 ? .15 : .26 }; else { slid = Math.abs(own - lim); h.at = h.s * lim; } }
-      else if (straight && !other.move && Math.abs(wrap(h.at - wheel - h.s * HOME)) > .12) h.move = { t: 0, from: h.at, to: h.s * HOME, long: .3, home: true };
-      h.on = h.at - wheel; h.lift = Math.max(slid > 1e-4 ? .25 : 0, slid > 1e-4 ? 1 - smooth(8 * RAD, 16 * RAD, this.clear(h.on)) : 0, h.lift - dt * 6);
+      const other = this.mate(h); let slip = 0;
+      if (h.to !== null) { // along the rim: off gently, across, and gently to a stop
+        if (h.back) h.to = h.s * this.home + clamp(wheel, -.5, .5); h.hold = 0; const w = h.back ? 8 : 10 + Math.min(8, Math.abs(speed) * 1.1), n = Math.max(1, Math.ceil(dt * 60)), t = dt / n;
+        for (let i = 0; i < n; i++) { h.vel += ((h.to - h.at) * w * w - 2 * w * h.vel) * t; h.at += h.vel * t; } h.at = h.s * clamp(h.at * h.s, this.low - .1, this.high + .1);
+        if (Math.abs(h.to - h.at) < 2.5 * RAD) { h.to = null; h.back = false; h.vel = 0; }
+      } else {
+        const own = h.at * h.s, out = by * h.s, room = out > 0 ? this.high - own : own - this.low, go = Math.abs(by) < 1e-7 ? 1 : clamp(room / edge, 0, 1); // slower and slower towards the end of its reach
+        if (room < edge * .75 && Math.abs(by) > 1e-5 && other.to === null) this.slide(h, h.s * (out > 0 ? this.low + 24 * RAD : this.high - 22 * RAD));
+        else if (straight && other.to === null && Math.abs(wrap(h.at - wheel - h.s * this.home)) > .06) { this.slide(h, h.s * this.home); h.back = true; }
+        else if (!straight && this.calm > .35 && other.to === null && Math.abs(own - this.home) > .6) this.slide(h, this.easy(h)); // the wheel is held turned: back to where the arm is at rest
+        h.hold = h.hold > .995 ? 1 : ease(h.hold, 1, 16); const k = Math.min(go, h.hold); h.at += by * k; slip = Math.abs(speed) * (1 - k);
+      }
+      h.on = h.at - wheel; const pass = 1 - smooth(9 * RAD, 17 * RAD, this.clear(h.on)); // fingers open to let a spoke through
+      h.lift = ease(h.lift, h.to !== null ? Math.max(.34, pass) : slip > .4 ? Math.max(.26, pass) : 0, 15);
     }
   }
 }
 
 // Which foot is on what. Right foot: gas or brake. Left foot: the clutch while a gear goes in, the brake when both are held, else it rests. Stock car drivers always brake with the left (`lefty`).
+// A foot comes off one pedal, swings across and then presses the other, which takes it about a third of a second. The car itself answers at once.
 export class Feet {
-  constructor(clutch, lefty) { this.clutch = clutch; this.lefty = lefty; this.press = { gas: 0, brake: 0, clutch: 0 }; this.right = 0; this.left = { clutch: 0, brake: 0 }; }
+  constructor(clutch, lefty) { this.clutch = clutch; this.lefty = lefty; this.press = { gas: 0, brake: 0, clutch: 0 }; this.right = 0; this.left = { clutch: 0, brake: 0 }; this.vel = {}; this.want = 0; }
+  // Moves like a leg does: it gets going, then slows down before it is there.
+  swing(k, now, to, w, dt) { const n = Math.max(1, Math.ceil(dt * 90)), t = dt / n; let v = this.vel[k] ?? 0; for (let i = 0; i < n; i++) { v += ((to - now) * w * w - 2 * w * v) * t; now += v * t; } this.vel[k] = v; return clamp(now, 0, 1); }
   update({ gas = 0, brake = 0, shifting = false }, dt) {
     const go = (a, b, r) => a + (b - a) * (1 - Math.exp(-dt * r)), both = this.lefty ? brake > .04 : gas > .08 && brake > .08, P = this.press, L = this.left;
-    this.right = go(this.right, brake > .04 && !both ? 1 : gas > .02 || this.right < .5 ? 0 : this.right > .5 ? 1 : 0, 22); L.brake = go(L.brake, both ? 1 : 0, 20); L.clutch = go(L.clutch, this.clutch && shifting && !both ? 1 : 0, 26);
-    P.gas = go(P.gas, gas * (1 - smooth(.1, .6, this.right)), 24); P.brake = go(P.brake, brake * Math.max(smooth(.4, .95, this.right), smooth(.4, .95, L.brake)), 22); P.clutch = go(P.clutch, this.clutch && shifting ? smooth(.4, .95, L.clutch) : 0, 26);
+    const want = brake > .04 && !both ? 1 : gas > .02 ? 0 : this.want; this.want = want; const off = want > .5 ? P.gas < .12 : P.brake < .12 || both; // first off the pedal it is on
+    this.right = this.swing('right', this.right, off ? want : this.right > .5 ? 1 : 0, 13, dt); L.brake = this.swing('brake', L.brake, both ? 1 : 0, 13, dt); L.clutch = this.swing('clutch', L.clutch, this.clutch && shifting && !both ? 1 : 0, 24, dt);
+    P.gas = go(P.gas, want > .5 ? 0 : gas * (1 - smooth(.08, .3, this.right)), 13); P.brake = go(P.brake, brake * Math.max(want > .5 ? smooth(.72, .95, this.right) : 0, smooth(.72, .95, L.brake)), 13); P.clutch = go(P.clutch, this.clutch && shifting ? smooth(.4, .95, L.clutch) : 0, 24);
   }
 }
 
@@ -66,7 +78,7 @@ export class Driver {
     const inverse = B.map(x => new T.Matrix4().compose(V(...x.p), Q(x.q), one).invert()); this.skeleton = new T.Skeleton(this.bones, inverse);
     this.still = STILL.map((k, i) => [this.ix[k], V(...s.still[i]), Q(s.still[i].slice(3))]); this.hold = s.hands.map(h => ({ at: V(...h), q: Q(h.slice(3)) })); this.curl = s.fingers.map(h => h.map(Q));
     this.rest = V(...s.rest); this.axis = car.axis; this.hub = car.steering.position; { const u = V(0, 1, 0); this.high = u.addScaledVector(this.axis, -u.dot(this.axis)).normalize(); this.side = V().crossVectors(this.axis, this.high); } // side: to the driver's left... seen the way the wheel turns
-    this.hands = new Hands(s.spokes); this.feet = new Feet(!!s.pedals.clutch, id === 'nascar'); this.back = V(); this.look = 0; this.shown = true;
+    this.hands = new Hands(s.spokes, s.home); this.touch = (s.reach ?? []).map(h => h.map(l => l.map(Q))); this.near = [0, 0]; this.feet = new Feet(!!s.pedals.clutch, id === 'nascar'); this.back = V(); this.look = 0; this.shown = true;
     this.group = new T.Group(); this.meshes = model.parts.map(p => { const x = new T.SkinnedMesh(p.geo, dress(p.mat)); x.bindMode = 'detached'; x.bind(this.skeleton, new T.Matrix4()); x.castShadow = x.receiveShadow = true; x.name = p.group; x.boundingSphere = new T.Sphere(V(...s.still[2]).add(V(0, -.1, -.35)), 1.25); this.group.add(x); return x; }); shell.add(this.group);
     this.pedals = {}; for (const [name, p] of Object.entries(s.pedals)) { const o = this.pedals[name] = { pad: V(...p.pad), hinge: V(p.pad[0], ...p.hinge), group: null }, arm = Math.hypot(o.pad.y - o.hinge.y, o.pad.z - o.hinge.z); o.far = (o.hinge.y > o.pad.y ? 1 : -1) * .042 / arm;
       o.group = p.box ? cut(shell, p.box, x => car.own(x)) : id === 'nascar' ? this.made(o, dress('steel'), name) : null; if (o.group) { o.inner = new T.Group(); o.inner.position.copy(o.hinge); for (const x of o.group.children) x.position.sub(o.hinge); o.inner.add(...o.group.children); shell.add(o.inner); } }
@@ -83,37 +95,44 @@ export class Driver {
   carried(i, out) { const p = this.up[i]; return out.copy(this.at[i]).sub(this.at[p]).multiplyScalar(this.k).applyQuaternion(this.rot[p]).add(this.pos[p]); }
   // Two bones that bend at the elbow or knee to reach `to`; `pole` is the way the joint points. If it is too far, the limb stretches a little.
   limb(up, low, end, to, pole, leg) {
-    const [i, j, k] = [this.ix[up], this.ix[low], this.ix[end]]; this.carried(i, this.pos[i]); let A = this.at[j].distanceTo(this.at[i]) * this.k, B = this.at[k].distanceTo(this.at[j]) * this.k; d.copy(to).sub(this.pos[i]); const l = d.length(); if (l > (A + B) * .998) { const s = l / ((A + B) * .998); A *= s; B *= s; }
+    const [i, j, k] = [this.ix[up], this.ix[low], this.ix[end]]; this.carried(i, this.pos[i]); const [long, rise] = leg ? this.seat.legs : [1, 0]; this.pos[i].y += rise; let A = this.at[j].distanceTo(this.at[i]) * this.k * long, B = this.at[k].distanceTo(this.at[j]) * this.k * long; // `legs`: a little longer and higher at the hip, so that the knees clear the front of the seat
+     d.copy(to).sub(this.pos[i]); const l = d.length(); if (l > (A + B) * .998) { const s = l / ((A + B) * .998); A *= s; B *= s; }
     d.divideScalar(l); const x = (A * A - B * B + l * l) / (2 * l), h = Math.sqrt(Math.max(0, A * A - x * x)); e.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(); f.copy(this.pos[i]).addScaledVector(d, x).addScaledVector(e, h); // the joint
     const u = V().copy(f).sub(this.pos[i]), w = V().copy(to).sub(f), across = V().crossVectors(u, w), side = V(leg ? -1 : 1, 0, 0), u0 = V().copy(this.at[j]).sub(this.at[i]), w0 = V().copy(this.at[k]).sub(this.at[j]); this.pos[j].copy(f);
     basis(this.rot[i], u, across).multiply(basis(q, u0, side).invert()); basis(this.rot[j], w, across).multiply(basis(q, w0, side).invert());
   }
   arm(n, h) {
-    const s = n ? 'R' : 'L', { at, q: turn } = this.hold[n], by = h.at - h.s * HOME, wrist = this.ix['hand' + s], tab = this.seat.rim, on = i => { const x = ((i / RAD % 360) + 360) % 360 / 5, k = Math.floor(x), t = x - k; return [0, 1].map(j => tab[k % 72][j] * (1 - t) + tab[(k + 1) % 72][j] * t); };
-    // The hand turned about the wheel's middle, moved with the rim where that is not round, and off it while it changes places.
-    q.setFromAxisAngle(this.axis, by); const to = g.copy(at).applyQuaternion(q), [far, deep] = on(h.on), [far0, deep0] = on(h.s * HOME); a.copy(this.high).applyQuaternion(r.setFromAxisAngle(this.axis, h.at)); to.addScaledVector(a, far - far0 + h.lift * .022).addScaledVector(this.axis, deep - deep0 + h.lift * .04).add(this.hub); const grip = q.multiply(turn).clone(), goal = to.clone(), reach = clamp(-by * h.s / 1.3, -1, 1); // 1: the hand is up and across, -1: down by the leg
+    const s = n ? 'R' : 'L', { at, q: turn } = this.hold[n], home = h.s * this.hands.home, by = h.at - home, wrist = this.ix['hand' + s], tab = this.seat.rim, on = i => { const x = ((i / RAD % 360) + 360) % 360 / 5, k = Math.floor(x), t = x - k; return [0, 1].map(j => tab[k % 72][j] * (1 - t) + tab[(k + 1) % 72][j] * t); };
+    // The hand turned about the wheel's middle, moved with the rim where that is not round.
+    q.setFromAxisAngle(this.axis, by); const to = g.copy(at).applyQuaternion(q), [far, deep] = on(h.on), [far0, deep0] = on(home); a.copy(this.high).applyQuaternion(r.setFromAxisAngle(this.axis, h.at)); to.addScaledVector(a, far - far0 + h.lift * .003).addScaledVector(this.axis, deep - deep0 + h.lift * .004).add(this.hub); const grip = q.multiply(turn).clone(), goal = to.clone(), reach = clamp(-by * h.s / 1.3, -1, 1); // 1: the hand is up and across, -1: down by the leg
     { const j = this.ix['clav' + s]; this.rot[j].premultiply(r.setFromAxisAngle(b.set(0, 1, 0), h.s * -.13 * reach)); this.rot[j].premultiply(r.setFromAxisAngle(b.set(0, 0, 1), h.s * -.09 * reach)); }
     this.limb('uarm' + s, 'farm' + s, 'hand' + s, goal, V((n ? 1 : -1) * (.75 + .35 * reach), -1 + .25 * reach, .35), false); const fore = this.ix['farm' + s], tw = this.ix['twist' + s];
     // Most of the hand's roll goes to the lower half of the forearm, as the bones there do.
     const along = V().copy(this.at[wrist]).sub(this.at[fore]).normalize(); q.copy(this.rot[fore]).invert().multiply(grip); let roll = wrap(2 * Math.atan2(q.x * along.x + q.y * along.y + q.z * along.z, q.w)); this.rot[tw].copy(this.rot[fore]).multiply(q.setFromAxisAngle(along, roll * .9)); const part = this.at[tw].distanceTo(this.at[fore]) / this.at[wrist].distanceTo(this.at[fore]); this.pos[tw].lerpVectors(this.pos[fore], goal, part); this.place(wrist, goal, grip);
-    DIGITS.forEach((k, i) => { const j = this.ix[k + s]; this.carried(j, this.pos[j]); q.identity().slerp(this.curl[n][i], 1 - h.lift * .72); this.rot[j].copy(this.rot[this.up[j]]).multiply(q); });
+    DIGITS.forEach((k, i) => { const j = this.ix[k + s]; this.carried(j, this.pos[j]); q.identity().slerp(this.curl[n][i], 1 - h.lift * (i < 3 ? .3 : .62)); const near = this.near[n]; if (near > .002 && i > 2 && i < 9) q.slerp(r.copy(this.touch[n][0][i - 3]).slerp(this.touch[n][1][i - 3], this.pull[n]), near); this.rot[j].copy(this.rot[this.up[j]]).multiply(q); });
   }
   // The place of a pedal's face when it is pressed so far.
   face(name, press, out) { const p = this.pedals[name]; return out.copy(p.pad).sub(p.hinge).applyAxisAngle(X, p.far * press).add(p.hinge); }
-  foot(s, ball) {
-    const k = this.k, dir = s === 'L' ? -1 : 1, rise = Math.asin(clamp((ball.y + .006 - this.seat.floor) / (.18 * k), 0, .85)), G = q.setFromAxisAngle(b.set(0, 1, 0), -dir * 5 * RAD).multiply(r.setFromAxisAngle(X, rise)).clone(), ankle = V().copy(BALL).multiplyScalar(-k).applyQuaternion(G).add(ball); ankle.y += .006; ankle.z += .006;
+  // ball: where the ball of the foot goes. free: the same place with the pedal not pressed. The heel stays down and the ankle does the pressing; the leg only follows a little.
+  foot(s, ball, free = ball) {
+    const k = this.k, dir = s === 'L' ? -1 : 1, rise = Math.asin(clamp((free.y + .006 - this.seat.floor) / (.18 * k), 0, .85)), G = q.setFromAxisAngle(b.set(0, 1, 0), -dir * 5 * RAD).multiply(r.setFromAxisAngle(X, rise)).clone(), ankle = V().copy(BALL).multiplyScalar(-k).applyQuaternion(G).add(free); ankle.y += .006; ankle.z += .006;
+    if (free !== ball) { const was = V().copy(free).sub(ankle).normalize(); ankle.addScaledVector(b.copy(ball).sub(free), .18); G.premultiply(r.setFromUnitVectors(was, b.copy(ball).sub(ankle).normalize())); }
     this.limb('thigh' + s, 'shin' + s, 'foot' + s, ankle, V(this.seat.knees[dir > 0 ? 1 : 0], 1, -.2), true); this.place(this.ix['foot' + s], ankle, G);
   }
-  // state: gas, brake, shifting. eye: where the camera is when looking through the driver's eyes, else null.
+  // The pointer and middle finger go from the rim to behind the shift paddle when it is pulled, stay there a moment for the next one, and go back.
+  paddles(pull, since, dt) {
+    this.pull = pull; if (this.touch.length) this.hands.pair.forEach((h, n) => { const there = since[n] < .75 && h.to === null && Math.abs(wrap(h.on - h.s * this.hands.home)) < .3; this.near[n] += ((there ? 1 : 0) - this.near[n]) * (1 - Math.exp(-dt * (there ? 38 : 9))); });
+  }
+  // state: gas, brake, shifting, pull and since (of the left and right paddle). eye: where the camera is when looking through the driver's eyes, else null.
   pose(state, dt, eye = null) {
-    this.hands.update(-(this.car.turn ?? 0), dt); this.feet.update(state, dt);
+    this.hands.update(-(this.car.turn ?? 0), dt); this.feet.update(state, dt); this.paddles(state.pull ?? [0, 0], state.since ?? [9, 9], dt);
     // Seen from inside, the shoulders stay behind and below the camera.
     a.set(0, 0, 0); if (eye) { const w = this.still[3][1]; a.set(0, Math.min(0, eye.y - .17 - w.y), Math.max(0, eye.z + .07 - w.z)); } this.back.copy(a);
     this.look += (clamp((this.car.turn ?? 0) * .16, -.3, .3) - this.look) * (1 - Math.exp(-dt * 5));
     for (const [i, at, turn] of this.still) this.place(i, V().copy(at).add(this.back), turn); { const h = this.ix.head; this.rot[h].premultiply(q.setFromAxisAngle(b.set(0, 1, 0), -this.look)); }
     this.hands.pair.forEach((h, i) => this.arm(i, h));
     const F = this.feet, P = F.press, move = (from, to, k) => { const o = V().lerpVectors(from, to, smooth(0, 1, k)); o.z += Math.sin(Math.PI * k) * .035; return o; }; for (const [k, p] of Object.entries(this.pedals)) if (p.inner) p.inner.rotation.x = p.far * P[k];
-    const stop = this.face('brake', P.brake, V()); this.foot('R', move(this.face('gas', P.gas, V()), stop, F.right)); let left = this.rest; if (F.left.brake > .004) left = move(left, this.feet.lefty ? stop : V().copy(stop).add(V(-.028, 0, 0)), F.left.brake); else if (F.clutch && F.left.clutch > .004) left = move(left, this.face('clutch', P.clutch, V()), F.left.clutch); this.foot('L', left);
+    const stop = this.face('brake', P.brake, V()), up = this.face('brake', 0, V()); this.foot('R', move(this.face('gas', P.gas, V()), stop, F.right), move(this.face('gas', 0, V()), up, F.right)); let left = this.rest, free = left; if (F.left.brake > .004) { const by = V(F.lefty ? 0 : -.028, 0, 0); left = move(this.rest, stop.add(by), F.left.brake); free = move(this.rest, up.add(by), F.left.brake); } else if (F.clutch && F.left.clutch > .004) { left = move(this.rest, this.face('clutch', P.clutch, V()), F.left.clutch); free = move(this.rest, this.face('clutch', 0, V()), F.left.clutch); } this.foot('L', left, free);
     size.setScalar(this.k); this.bones.forEach((o, i) => o.matrixWorld.compose(this.pos[i], this.rot[i], size));
   }
   // mode: 'out' for the whole driver, 'eyes' for the body without the head, 'off' for nobody.

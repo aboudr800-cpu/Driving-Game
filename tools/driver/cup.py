@@ -6,10 +6,10 @@ from scipy.sparse import coo_matrix
 def lap(I,P):
     _,q=np.unique(np.round(P*2e4).astype(int),axis=0,return_inverse=True);q=q.ravel();n=q.max()+1;e=q[np.concatenate([I[:,[0,1]],I[:,[1,2]],I[:,[2,0]]])];e=e[e[:,0]!=e[:,1]];A=coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)).tocsr();A=((A+A.T)>0).astype(float);D=np.asarray(A.sum(1)).ravel();return q,n,A,np.maximum(D,1)
 sm=lambda a,b,x:np.clip((x-a)/(b-a),0,1)**2*(3-2*np.clip((x-a)/(b-a),0,1))
-r,p=fit('m4',**PARAM['m4']);arms(p,'m4');rim=Rim(RIMS['m4']);out={}
+r,p=fit('m4',**PARAM['m4']);arms(p,'m4',**ARM['m4']);rim=Rim(RIMS['m4']);out={}
 for g,m,P,u,I,w in MESH:
     if g[:5]!='glove':continue
-    sd=g[5];sec=rim.sec(61 if sd=='L' else -61);V=p.dq(P,w);q,n,A,D=lap(I,P);x=np.zeros((n,3));np.add.at(x,q,V);x/=np.bincount(q,minlength=n)[:,None];W=np.zeros((n,w.shape[1]));W[q]=w;T=q[I]
+    sd=g[5];sec=rim.sec(84 if sd=='L' else -84);V=p.dq(P,w);q,n,A,D=lap(I,P);x=np.zeros((n,3));np.add.at(x,q,V);x/=np.bincount(q,minlength=n)[:,None];W=np.zeros((n,w.shape[1]));W[q]=w;T=q[I]
     d,_,_=hand(sd);palm=(W[:,IX['hand'+sd]]+W[:,IX['t1'+sd]]+.6*sum(W[:,IX[f+'1'+sd]] for f in 'imrp')).clip(0,1);reach=.006+.013*palm;tot=np.zeros((n,3))
     def grad(x):
         h=1e-4;return ny(np.stack([rim.sd(x+h*e,sec)-rim.sd(x-h*e,sec) for e in np.eye(3)],1))

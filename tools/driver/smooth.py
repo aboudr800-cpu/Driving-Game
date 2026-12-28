@@ -33,14 +33,14 @@ def full(P,t,I):  # the glove's opening is slanted: pull it down to one even edg
     u1=np.cross(d,[0,1,0]);u1/=np.linalg.norm(u1);u2=np.cross(d,u1);o=X-a-np.outer((X-a)@d,d)-REF['g'][0];th=np.arctan2(o@u2,o@u1);G=np.linspace(-np.pi,np.pi,49);lo=[]
     for x in G:
         dd=np.abs((th[b]-x+np.pi)%(2*np.pi)-np.pi);w=np.exp(-(dd/.16)**2)+1e-9;lo.append((w*t[b]).sum()/w.sum())
-    print('edge',np.round(lo[::6],3));l=np.interp(th,G,lo);top=.365;t2=np.where(t<top,top-(top-t)*(top-.25)/(top-l),t);t2=np.where(b,.25,np.maximum(t2,.25));X=X+np.outer(t2-t,d);return X*np.stack([sg,sg*0+1,sg*0+1],1)
+    print('edge',np.round(lo[::6],3));l=np.interp(th,G,lo);top=.365;E_=.228+.012*np.cos(th-1);t2=np.where(t<top,top-(top-t)*(top-E_)/(top-l),t);t2=np.where(b,E_,np.maximum(t2,E_));X=X+np.outer(t2-t,d);return X*np.stack([sg,sg*0+1,sg*0+1],1)
 U1=lambda d:(lambda u:u/np.linalg.norm(u))(np.cross(d,[0,1,0]))
 G_=np.linspace(-np.pi,np.pi,73)
 def outline(P,x,mid):  # how far the cloth stands off the middle line, all the way round, at one place along the arm
     a,d=axis();t=along(P);m=(abs(t-x)<.012)&(P[:,0]>0);o=P[m]-a-np.outer(t[m],d)-mid;u=U1(d);v=np.cross(d,u);th=np.arctan2(o@v,o@u);r=np.linalg.norm(o,axis=1);w=np.exp(-(((G_[:,None]-th+np.pi)%(2*np.pi)-np.pi)/.22)**2)+1e-12;return (w*r).sum(1)/w.sum(1)
 def wrist(P,t,g):  # sleeve and glove share one outline from forearm to hand; the glove lies just inside
     a,d=axis();sg=np.where(P[:,0]>0,1,-1);M=np.stack([sg,sg*0+1,sg*0+1],1);X=P*M;f=st(.19,.35,t)[:,None];mid=REF['s'][0]*(1-f)+REF['g'][0]*f;al=a+np.outer((X-a)@d,d);o=X-al-mid;u=U1(d);v=np.cross(d,u);x,y=o@u,o@v;th=np.arctan2(y,x);r=np.interp(th,G_,REF['so'])*(1-f[:,0])+np.interp(th,G_,REF['go'])*f[:,0]
-    waist=1-.10*np.exp(-((t-.30)/.045)**2);r=r*waist*((1-.24*(1-st(.268,.318,t))) if g[:5]=='glove' else 1);n=al+mid+(u*np.cos(th)[:,None]+v*np.sin(th)[:,None])*r[:,None];w=(1-st(.32,.352,t)) if g[:5]=='glove' else st(.17,.20,t);X=X+(n-X)*w[:,None];return X*M
+    waist=1-.13*np.exp(-((t-.31)/.04)**2);r=r*waist*((1.05+.012*(1-st(.22,.27,t))-.05*st(.29,.35,t)) if g[:5]=='glove' else 1-.05*st(.205,.235,t));n=al+mid+(u*np.cos(th)[:,None]+v*np.sin(th)[:,None])*r[:,None];w=(1-st(.32,.352,t)) if g[:5]=='glove' else st(.17,.20,t);X=X+(n-X)*w[:,None];return X*M
 R=pickle.load(open('slim3.pkl','rb'));W=pickle.load(open('raw.pkl','rb'))
 REF={}
 for n_,k_,x_ in(('s','sleeves',.18),('g','gloveR',.35)):

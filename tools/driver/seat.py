@@ -2,6 +2,7 @@ from grip import *
 from car import *
 RIMS=pickle.load(open('rims.pkl','rb'))
 X=np.array([1.,0,0])
+import json
 from pedals import PED,REST
 BALL=np.array([.004,-.105,-.15]);HEEL=np.array([0,-.105,.03])
 def foot(p,c,sd,ball,floor,out=None):
@@ -16,7 +17,7 @@ def sit(c,k,hip,lean,bend,floor,spread=.09,head=-3,balls=None):
     p.L['pelvis']=rot(X,r(lean+bend));p.L['spine']=rot(X,r(-bend*1.3));p.L['chest']=rot(X,r(-bend*.7));p.L['neck']=np.eye(3);p.solve();p.aim('neck',rot(X,r(lean*.4)));p.aim('head',rot(X,r(head)))
     b=balls or (REST[c],PED[c]['gas'][2]);p.reach=[foot(p,c,sd,q,floor) for sd,q in zip('LR',b)]
     return p
-def arms(p,c,ph=(61,-61),al=(50,50),de=(-34,-34),pole=(.75,-1,.35),fingers=None,turn=0):
+def arms(p,c,ph=(61,-61),al=(0,0),de=(-34,-34),pole=(.75,-1,.35),fingers=None,turn=0):
     rim=Rim(RIMS[c]);o={}
     for i,(sd,s) in enumerate((('L',-1),('R',1))):
         G,P,sec=place(p,rim,sd,ph[i],np.radians(al[i]),np.radians(de[i]))
@@ -28,8 +29,42 @@ def arms(p,c,ph=(61,-61),al=(50,50),de=(-34,-34),pole=(.75,-1,.35),fingers=None,
             if a_<=0:break
             had+=a_;p.aim('clav'+sd,rot(ax,a_)@p.G['clav'+sd])
         tw,b=p.twist(sd,G);o[sd]=dict(miss=miss,twist=tw,bend=b)
-        if fingers is None:o[sd]['f']=close(p,rim,sd,sec)
+        o[sd]['sec']=sec
+        if fingers is None:o[sd]['f']=close(p,rim,sd,sec,ph=abs(ph[i]))
     return o
+
+import paddle as PD
+def reach(p,c,sd,rim,sec,f='i'):
+    """The pointer finger behind its shift paddle: at rest there, and with it pulled. Returns two sets of joint turns and how well they fit."""
+    s=1 if sd=='R' else -1;R=RIMS[c];M=np.stack([R['side'],R['up'],R['ax']]);T=PD.paddle(c,s,RIMS);h=json.load(open('paddles.json'))[c];H=np.array(h['hinge'][(s+1)//2]);keep=dict(p.L)
+    r=np.random.default_rng(3);ar=np.linalg.norm(np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0]),axis=1);k=r.choice(len(T),2500,p=ar/ar.sum());u=r.random((2500,2));u=np.where(u.sum(1)[:,None]>1,1-u,u)
+    P,W=GL['glove'+sd];b=[f+q+sd for q in '123'];ids=[IX[x] for x in b];m=W[:,ids].sum(1)>.5;Q=P[m][::2];Wq=W[m][::2];own=Wq[:,ids].argmax(1);d,w,n=hand(sd);ax=w*(1 if np.cross(w,d)@n>0 else -1);res=[];x0s=[[.2,.5,.3,0],[.5,.8,.4,.2],[0,.3,.3,-.2],[-.2,.6,.5,0]]
+    v3=END[b[2]]-J[b[2]];pad=(own==2)&(((Q-J[b[2]])@v3/(v3@v3))>.35)&((Q-J[b[2]])@np.cross(ax,ny(v3))*-1>.0) if False else (own==2)
+    for pull in(0,1):
+        A=PD.pulled(T,H,h['far'],s,pull);S=A[k,0]+u[:,:1]*(A[k,1]-A[k,0])+u[:,1:]*(A[k,2]-A[k,0]);tr=cKDTree(S[:,:2])
+        def setp(a):
+            for i in range(3):p.L[b[i]]=(rot(n,a[3]*s)@rot(ax,a[i])) if i==0 else rot(ax,a[i])
+            p.solve()
+        def back(q):  # how far in front of the paddle's far face a spot is, and how far beside it
+            dd,i=tr.query(q[:,:2],k=12);z=S[i,2].min(1);return q[:,2]-z,np.maximum(dd[:,0]-.003,0)
+        def cost(a,tell=False):
+            setp(a);V=p.lbs(Q,Wq);q=(V-R['at'])@M.T;z,o=back(q);e=rim.sd(V,sec);tip=(p.P[b[2]]+p.G[b[2]]@(v3*.6)*p.k-R['at'])@M.T;_,ot=back(tip[None])
+            hit=np.where(o<.001,np.maximum(z+.0006,0),0);near=np.sort(np.where(pad&(o<.002),-z,.05+o))[:6].mean()
+            if tell:return dict(touch=round(near*1e3,1),beside=round(ot[0]*1e3,1),into=round(hit.max()*1e3,1),rim=round(e.min()*1e3,1))
+            a=np.array(a);return ((abs(near)*1e3)**2*.7 if near<.05 else 1700+(ot[0]*1e3)**2)+(np.minimum(hit,.006)**2).sum()*4e5+(np.minimum(e+.0005,0)**2).sum()*16e5+(ot[0]*1e3)**2*.5+6*(a[3])**2+6e3*max(0,abs(a[3])-.13)**2+1.5*(a[1]-a[2]-.2)**2+80*(np.maximum(a-[1.5,1.7,1.1,.35],0)**2+np.maximum([-.45,.05,.03,-.35]-a,0)**2).sum()
+        bst=None
+        for x0 in(x0s if not pull else [bst0]):
+            o_=minimize(cost,x0,method='Nelder-Mead',options=dict(maxiter=220,xatol=.003,fatol=.05,initial_simplex=np.array([x0]+[np.array(x0)+.22*np.eye(4)[i] for i in range(4)])))
+            if bst is None or o_.fun<bst.fun:bst=o_
+        bst0=list(bst.x);t=cost(bst.x,True);res.append(([p.L[x].copy() for x in b],round(bst.fun),np.round(bst.x,2).tolist(),t))
+    p.L=keep;p.solve();return res
+
+def fingers(p,c,sd,rim,sec):
+    """Pointer and middle finger at the paddle: [resting, pulled], six joints each. Where the pointer lies above a short paddle it follows its neighbour."""
+    m,i=reach(p,c,sd,rim,sec,'m'),reach(p,c,sd,rim,sec,'i');d,w,n=hand(sd);ax=w*(1 if np.cross(w,d)@n>0 else -1);s=1 if sd=='R' else -1
+    if max(i[0][1],i[1][1])>420:
+        i=[([rot(n,.1*s)@rot(ax,max(.05,a[0]*.8)),rot(ax,a[1]*.8),rot(ax,a[2]*.8)],0,a,'follows') for a in(m[0][2],m[1][2])]
+    return [i[k][0]+m[k][0] for k in(0,1)],[(q[1],q[3]) for q in m+i]
 
 BELTS={'rx7':('int_belt',),'mclaren':('ext_black_7',)}
 def around(c):
@@ -68,7 +103,7 @@ def fit(c,k=None,lean=None,bend=14,spread=.09,press=.04,fwd=(0,.03,.06,.09,.12),
 PARAM={c:{} for c in CARS};PARAM['nismo']=dict(k=.89,lean=12,bend=22,drop=.012,fwd=(.125,));PARAM['rx7']=dict(k=.85,lean=27,bend=22,fwd=(.055,));PARAM['nascar']=dict(k=.9,lean=18,fwd=(.05,))
 def make(c,**kw):
     r,p=fit(c,**{**PARAM[c],**kw});o=arms(p,c,**ARM.get(c,{}));return r,p,o
-ARM={}
+ARM={c:dict(ph=(84,-84),de=(-35,-35)) for c in PD.PART}
 def save(c,p):pickle.dump((c,{(g,m):(p.dq(P,w),u,I) for g,m,P,u,I,w in MESH}),open(f'posed_{c}.pkl','wb'))
 if __name__=='__main__':
     import sys

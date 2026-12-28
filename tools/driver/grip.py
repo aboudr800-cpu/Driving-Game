@@ -1,7 +1,7 @@
 from pose import *
 from scipy.optimize import minimize
 GL=PLAIN  # fingers close with the unshaped hand
-F=['i','m','r','p'];TH=[145,98,.045,.45,.5];SW=[.12,.06,0,-.06];TIGHT=[0];AH=[.003];LOG={};QUICK=[0];TIP=[np.radians(195)]
+F=['i','m','r','p'];TH=[118,86,.066,.18,.2];SW=[.12,.06,0,-.06];TIGHT=[0];AH=[.004];LOG={};QUICK=[0];TIP=[np.radians(195)]
 def hand(sd):
     a=lambda n:J[n+sd];w=ny(a('i1')-a('p1'));d=(a('i1')+a('m1')+a('r1')+a('p1'))/4-a('hand');d=ny(d-w*(d@w));n=np.cross(d,w)*(1 if sd=='R' else -1)
     if n@np.array([-1 if sd=='R' else 1,0,0])<0:n=-n

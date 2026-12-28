@@ -1,5 +1,11 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-hands', items: [
+    ['More natural hands', 'Slim gloves with a proper cuff, seen from the thumb side as in a real car, with straight wrists and the thumbs resting along the rim.'],
+    ['Hands slide along the wheel', 'In a turn one hand steers while the other slides along the rim to take over, instead of letting go and grabbing again.'],
+    ['Working shift paddles', 'In the M4, SVJ, Trackhawk, 765LT, GT2 RS and Mustang the hands sit lower and two fingers click the paddle: right for up, left for down. In automatic a paddle picks the gear for a few seconds, then the gearbox takes over again.'],
+    ['Calmer feet', 'A foot now takes its time from one pedal to the other. Only the ankle presses the gas, and the knees no longer sink into the seats.'],
+  ] },
   { id: '2026-12-28-driver', items: [
     ['A race driver in every car', 'In a black and white suit and a helmet with a gloss black visor. The hands grip the wheel at 10 and 2, turn with it and take a new grip in long turns.'],
     ['Working feet', 'The driver works the gas, the brake and, in manual cars, the clutch. The pedals move too, and the NASCAR has its own set.'],
