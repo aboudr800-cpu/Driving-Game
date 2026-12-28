@@ -1,5 +1,5 @@
 // Drives the browser game's cars and the Unreal version's through the same random inputs and compares where they end up, to a fraction of a millimetre.
-//   node tools/unreal/match_driving.mjs [runs per car]     (needs a C++ compiler: g++ or clang++)
+//   node tools/unreal/match_driving.mjs [runs per car] [seed]     (needs a C++ compiler: g++ or clang++)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import { CARS, fit } from '../../unreal/Reference/cars.js';
 import { noise } from '../../unreal/Reference/world.js';
 
 const each = +(process.argv[2] ?? 24), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ride-')), code = 'unreal/Source/ForARide/Driving/', parts = ['exhaust', 'wing', 'wide', 'lowered', 'wheels', 'splitter', 'skirts', 'hood', 'roof'];
-let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, flip = p => rnd() < p;
+let seed = +(process.argv[3] ?? 7); const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, flip = p => rnd() < p;
 const ground = kind => { const high = (x, z) => kind === 1 ? 9 * noise(x / 61, z / 61) + .5 * noise(x / 11, z / 11) : 0, E = .35, two = kind === 2; return {
   sample: (x, z, o = {}) => Object.assign(o, { h: high(x, z), paved: kind !== 1 || noise(x / 40 + 9, z / 40) < .56 }), normal: (x, z, o) => kind === 1 ? o.set(-(high(x + E, z) - high(x - E, z)) / (2 * E), 1, -(high(x, z + E) - high(x, z - E)) / (2 * E)).normalize() : o.set(0, 1, 0),
   slick: kind === 1 ? .9 : 1, spawn: () => ({ x: 0, z: 0, yaw: 0 }), road: (x, z, o = {}) => Object.assign(o, { lat: two ? x : Infinity }), side: x => two ? x < 0 ? -1 : 1 : null, rail: (x, z, o) => Object.assign(o, { depth: two && Math.abs(x) >= 6 ? Math.abs(x) - 6 : 0, nx: x > 0 ? -1 : 1, nz: 0 }),
@@ -21,7 +21,7 @@ for (let car = 0; car < CARS.length; car++) for (let k = 0; k < each; k++) {
   const engine = k < 2 ? 0 : Math.floor(rnd() * (CARS[car].swap ? 5 : 4)), mods = { engine }; for (const p of parts) mods[p] = k > 1 && flip(.4); const kind = k % 3, manual = flip(.35), assists = flip(.85), wheel = flip(.4), w = { help: rnd(), catch: rnd(), tc: flip(.5) ? 1 : rnd(), abs: flip(.5) ? 1 : rnd(), strict: flip(.3), donuts: flip(.5) };
   const tune = k < 2 ? { grip: 1, drift: 1, steering: 1, stiffness: 1, power: 1, realism: .5, snap: .4 } : { grip: .8 + rnd() * .5, drift: .6 + rnd() * .8, steering: .7 + rnd() * .6, stiffness: .7 + rnd() * .8, power: .7 + rnd() * .6, realism: rnd(), snap: rnd() }, speed = flip(.4) ? 0 : rnd() * 45, steps = 240 * 12;
   lines.push([car, engine, ...parts.map(p => +mods[p]), kind, +manual, +assists, +wheel, w.help, w.catch, w.tc, w.abs, +w.strict, +w.donuts, tune.grip, tune.drift, tune.steering, tune.stiffness, tune.power, tune.realism, tune.snap, speed, steps].join(' ')); label.push(`${CARS[car].id} run ${k}, ${['flat', 'hills', 'walls'][kind]}${wheel ? ', steering wheel' : ''}${manual ? ', manual' : ''}`);
-  const start = (x, yaw) => { const c = new Vehicle(fit(CARS[car], mods), ground(kind), tune); c.manual = manual; c.assists = assists; c.launch({ x, z: 0, yaw }, speed); return c; }, c = start(1, 0), twins = [start(1 + 1e-12, 1e-12), start(1 - 1e-12, -1e-12)]; let left = 0, input, most = 0;
+  const start = (x, yaw) => { const c = new Vehicle(fit(CARS[car], mods), ground(kind), tune); c.manual = manual; c.assists = assists; c.launch({ x, z: 0, yaw }, speed); c.ang.y = yaw; return c; }, c = start(1, 0), twins = [start(1 + 1e-12, 1e-12), start(1 - 1e-12, -1e-12)]; let left = 0, input, most = 0;
   // Two twins start a hair to either side. Where they drift away the car was balanced on a knife's edge, such as being steered while rolling dead straight, and no two computers would agree.
   for (let s = 0; s < steps; s++) {
     if (!left) { const style = rnd(); input = style < .2 ? { steer: Math.sign(rnd() - .5) * (.6 + .4 * rnd()), throttle: 1, brake: 0 } : style < .3 ? { steer: 0, throttle: 1, brake: 1 } : { steer: flip(.3) ? 0 : rnd() * 2 - 1, throttle: flip(.3) ? 0 : flip(.4) ? 1 : rnd(), brake: flip(.75) ? 0 : rnd() }; input.handbrake = flip(.12); input.clutch = wheel && flip(.2) ? rnd() : 0; const way = flip(.15) ? flip(.5) ? 1 : -1 : 0, gate = wheel && manual && flip(.3) ? Math.floor(rnd() * 6) : -1; input.gate = gate < 0 ? null : gate; if (wheel) input.wheel = w;
