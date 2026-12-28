@@ -272,7 +272,7 @@ namespace Ride
 			else { static const char* const Of[] = {"factory", "street", "track", "drift", "drag", "show"}; Name = Nr ? SetupNames[Nr - 1] : "Factory"; Photo = std::string("Stance_") + Of[Nr]; Pw = W; Py = Y; }
 			if (B == Bench::Stance) { const double Bw = W * Mix(1.02, 1.08, On), Bh = Bw * 294 / 640; S.Picture(PictureOf(Photo), X + (W - Bw) / 2, Y + H * .74 - Bh * .80, Bw, Bh, Lit); } else S.Picture(PictureOf(Photo), X + (W - Pw) / 2, Py, Pw, Pw, Lit);
 			if (B == Bench::Metal) { S.Shade(X, Y + H * .50, W, H * .32, None_, None_, Low_, Low_); S.Box(X, Y + H * .82, W, H * .18, Low_); }
-			const double Size = Fit_(Face::Strong, B == Bench::Metal ? 1.9 * U : 2.4 * U, Name, W - 2.4 * U), Mid = B == Bench::Stance ? X + 1.7 * U : X + W / 2, Al = B == Bench::Stance ? 0 : .5; S.Text(Face::Strong, Mid, Foot - 1.6 * U + Down, B == Bench::Stance ? 3.2 * U : Size, Name, Say, Al); if (!Under.empty()) Caps(S, Mid, Foot - 4.4 * U + Down, 1.15 * U, Under, White.Faded(Mix(.45, .7, On)), Al); Edge(); return;
+			const double Size = Fit_(Face::Strong, B == Bench::Metal ? 1.9 * U : 2.4 * U, Name, W - 2.4 * U), Mid = B == Bench::Stance ? X + 1.7 * U : X + W / 2, Al = B == Bench::Stance ? 0 : .5; S.Text(Face::Strong, Mid, Foot - 1.6 * U + Down, B == Bench::Stance ? 3.2 * U : Size, Name, Say, Al); if (!Under.empty()) Caps(S, Mid, Foot - 4.4 * U + Down, 1.3 * U, Under, White.Faded(Mix(.45, .7, On)), Al); Edge(); return;
 		}
 		if (At == Garage && B == Bench::Body)
 		{
