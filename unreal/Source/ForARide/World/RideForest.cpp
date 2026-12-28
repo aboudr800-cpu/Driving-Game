@@ -11,17 +11,8 @@
 #include "HAL/PlatformProcess.h"
 #include <atomic>
 #if WITH_EDITOR
-#include "AssetRegistry/AssetRegistryModule.h"
-#include "Materials/Material.h"
-#include "Materials/MaterialExpressionAppendVector.h"
-#include "Materials/MaterialExpressionComponentMask.h"
-#include "Materials/MaterialExpressionConstant.h"
-#include "Materials/MaterialExpressionTextureCoordinate.h"
-#include "Misc/PackageName.h"
-#include "StaticMeshAttributes.h"
-#include "UObject/Package.h"
-#include "UObject/SavePackage.h"
-#include "UObject/UnrealType.h"
+#include "Materials/MaterialInterface.h"
+#include "World/RideEditor.h"
 #include "World/RideLitter.h"
 #endif
 
@@ -110,38 +101,17 @@ void ARideForest::Show(const FIntPoint& Block, size_t Kind, double Tight, const 
 }
 
 #if WITH_EDITOR
-static void Keep(UPackage* Package, UObject* Asset, const FString& Path)
-{
-	FAssetRegistryModule::AssetCreated(Asset); Package->MarkPackageDirty(); FSavePackageArgs Args; Args.TopLevelFlags = RF_Public | RF_Standalone; UPackage::SavePackage(Package, Asset, *FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension()), Args);
-}
-
-// Every piece carries its own colour in its second and third UV pair (red and green, blue and nothing), which stay exact, unlike vertex colours.
-static UMaterial* LitterMaterial()
-{
-	const FString Path = TEXT("/Game/World/Materials/M_Litter"); if (UMaterial* Has = LoadObject<UMaterial>(nullptr, *(Path + TEXT(".M_Litter")), nullptr, LOAD_NoWarn | LOAD_Quiet)) return Has; // one that was improved by hand is left alone
-	UPackage* Package = CreatePackage(*Path); UMaterial* M = NewObject<UMaterial>(Package, TEXT("M_Litter"), RF_Public | RF_Standalone); const auto Add = [M](auto* E) { M->GetExpressionCollection().AddExpression(E); return E; };
-	auto* Rg = Add(NewObject<UMaterialExpressionTextureCoordinate>(M)); Rg->CoordinateIndex = 1; auto* B = Add(NewObject<UMaterialExpressionTextureCoordinate>(M)); B->CoordinateIndex = 2; auto* Blue = Add(NewObject<UMaterialExpressionComponentMask>(M)); Blue->Input.Expression = B; Blue->R = 1; Blue->G = Blue->B = Blue->A = 0;
-	auto* Color = Add(NewObject<UMaterialExpressionAppendVector>(M)); Color->A.Expression = Rg; Color->B.Expression = Blue; auto* Rough = Add(NewObject<UMaterialExpressionConstant>(M)); Rough->R = .62f;
-	M->GetEditorOnlyData()->BaseColor.Expression = Color; M->GetEditorOnlyData()->Roughness.Expression = Rough; M->TwoSided = true; M->bUsedWithNanite = true; M->bUsedWithInstancedStaticMeshes = true; M->PreEditChange(nullptr); M->PostEditChange(); Keep(Package, M, Path); return M;
-}
-
 static UStaticMesh* LitterMesh(const FString& Name, const Ride::LitterMesh& From, UMaterialInterface* Material)
 {
-	const FString Path = TEXT("/Game/World/Litter/") + Name; UPackage* Package = CreatePackage(*Path); Package->FullyLoad(); UStaticMesh* Mesh = NewObject<UStaticMesh>(Package, *Name, RF_Public | RF_Standalone); const FName Slot(TEXT("Litter")); Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, Slot, Slot));
-	FMeshDescription D; FStaticMeshAttributes A(D); A.Register(); auto At = A.GetVertexPositions(); auto Normals = A.GetVertexInstanceNormals(); auto Uvs = A.GetVertexInstanceUVs(); Uvs.SetNumChannels(3); const FPolygonGroupID Group = D.CreatePolygonGroup(); A.GetPolygonGroupMaterialSlotNames()[Group] = Slot; TArray<FVertexInstanceID> Corner; Corner.Reserve(int32(From.Points.size()));
-	for (const Ride::LitterPoint& P : From.Points) { const FVertexID V = D.CreateVertex(); At[V] = FVector3f(Ride::ToUnreal({P.X, P.Y, P.Z})); const FVertexInstanceID I = D.CreateVertexInstance(V); Corner.Add(I); Normals[I] = FVector3f(Ride::WayToUnreal({P.Nx, P.Ny, P.Nz})); Uvs.Set(I, 0, FVector2f(P.U, P.V)); Uvs.Set(I, 1, FVector2f(P.R, P.G)); Uvs.Set(I, 2, FVector2f(P.B, 0)); }
-	for (size_t K = 0; K < From.Corners.size(); K += 3) D.CreateTriangle(Group, {Corner[int32(From.Corners[K])], Corner[int32(From.Corners[K + 1])], Corner[int32(From.Corners[K + 2])]});
-	FStaticMeshSourceModel& Source = Mesh->AddSourceModel(); Source.BuildSettings.bRecomputeNormals = false; Source.BuildSettings.bRecomputeTangents = true; Source.BuildSettings.bUseFullPrecisionUVs = true; Source.BuildSettings.bGenerateLightmapUVs = false; Source.BuildSettings.bRemoveDegenerates = false; *Mesh->CreateMeshDescription(0) = MoveTemp(D); Mesh->CommitMeshDescription(0);
-	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings(); Nanite.bEnabled = true; Nanite.PositionPrecision = 6; // a sixty-fourth of a centimetre: needles are under 2 mm wide
-	// Far off, the needles that are left grow, so the carpet does not wear thin. The setting has had two names.
-	if (const FEnumProperty* Shape = FindFProperty<FEnumProperty>(FMeshNaniteSettings::StaticStruct(), TEXT("ShapePreservation"))) { const int64 Value = Shape->GetEnum()->GetValueByNameString(TEXT("PreserveArea")); if (Value != INDEX_NONE) Shape->GetUnderlyingProperty()->SetIntPropertyValue(Shape->ContainerPtrToValuePtr<void>(&Nanite), Value); }
-	else if (const FBoolProperty* Area = FindFProperty<FBoolProperty>(FMeshNaniteSettings::StaticStruct(), TEXT("bPreserveArea"))) Area->SetPropertyValue_InContainer(&Nanite, true);
-	Mesh->SetNaniteSettings(Nanite); Mesh->Build(true); Keep(Package, Mesh, Path); return Mesh;
+	// Every piece carries its own colour in its second and third UV pair (red and green, blue and nothing), which stay exact, unlike vertex colours. M_Litter reads them there.
+	FRideShape S; S.Uvs.SetNum(3); for (const Ride::LitterPoint& P : From.Points) { S.At.Add(FVector3f(Ride::ToUnreal({P.X, P.Y, P.Z}))); S.Normal.Add(FVector3f(Ride::WayToUnreal({P.Nx, P.Ny, P.Nz}))); S.Uvs[0].Add(FVector2f(P.U, P.V)); S.Uvs[1].Add(FVector2f(P.R, P.G)); S.Uvs[2].Add(FVector2f(P.B, 0)); }
+	FRideShape::FPart Part{FName(TEXT("Litter")), Material}; for (uint32 K : From.Corners) Part.Corners.Add(int32(K)); S.Parts.Add(MoveTemp(Part)); return URideEditor::Save(TEXT("/Game/World/Litter/") + Name, S, 6, true); // a sixty-fourth of a centimetre: needles are under 2 mm wide
 }
 
 void ARideForest::MakeLitter()
 {
-	Modify(); UMaterialInterface* Material = LitterMaterial(); const auto Fill = [&](FRideModels& Into, const TCHAR* Name, int32 Count, Ride::LitterMesh (*Make)(int)) { Into.Meshes.Reset(); for (int32 N = 0; N < Count; N++) Into.Meshes.Add(LitterMesh(FString::Printf(TEXT("SM_%s_%02d"), Name, N), Make(N), Material)); };
+	Modify(); UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Materials/M_Litter.M_Litter")); if (!Material) { UE_LOG(LogTemp, Error, TEXT("Run tools/unreal/unreal_materials.py first")); return; }
+	const auto Fill = [&](FRideModels& Into, const TCHAR* Name, int32 Count, Ride::LitterMesh (*Make)(int)) { Into.Meshes.Reset(); for (int32 N = 0; N < Count; N++) Into.Meshes.Add(LitterMesh(FString::Printf(TEXT("SM_%s_%02d"), Name, N), Make(N), Material)); };
 	Fill(Needles, TEXT("Needles"), Ride::NeedlePatches, Ride::MakeNeedles); Fill(Twig, TEXT("Twig"), Ride::TwigShapes, Ride::MakeTwig); Fill(Pebbles, TEXT("Pebbles"), Ride::PebbleShapes, Ride::MakePebbles); // the order of the needle patches matters: thick ones first
 }
 #endif

@@ -83,3 +83,20 @@ float3 Steel(float4 Macro, float4 Wear, float Wet, OUT(float) Rough, OUT(float) 
 {
 	float Dirt = saturate(Step3(0.45, 0.85, Macro.z) * 0.6 + Wear.w * 0.35); Metal = lerp(0.95, 0.35, Dirt); Rough = lerp(0.42, 0.72, Dirt) - 0.12 * Wet; return lerp(float3(0.46, 0.47, 0.48), float3(0.16, 0.145, 0.125), Dirt) * lerp(0.85, 1.05, Macro.w);
 }
+
+// ---- cars
+// What the road throws up: thick on the sills and behind the wheels, thin on the roof. Low: metres above the ground. Noise: slow noise fixed to the car.
+float Grime(float Low, float Amount, float4 Noise) { return saturate(Amount * (Step3(0.75, 0.10, Low) * 1.1 + 0.10) * (0.45 + 1.1 * Noise.z) * (0.7 + 0.6 * Noise.x)); }
+
+// Painted, varnished or plain parts of a car. Coat: how much varnish lies on it; Unreal's clear coat shading does the rest. Dirt is dull and dry it shows, wet it hardly does.
+float3 CarPart(float3 Color, float Metal0, float Rough0, float Coat0, float Low, float Amount, float4 Noise, float Wet, OUT(float) Metal, OUT(float) Rough, OUT(float) Coat, OUT(float) CoatRough)
+{
+	float D = Grime(Low, Amount, Noise); float Seen = D * lerp(1.0, 0.55, Step3(0.1, 0.8, Wet)); float3 C = lerp(Color, float3(0.105, 0.088, 0.068) * lerp(1.0, 0.5, Wet), Seen * 0.8);
+	Metal = Metal0 * (1.0 - Seen); Rough = clamp(lerp(Rough0, 0.85, Seen) * lerp(1.0, 0.85, Wet), 0.03, 1.0); Coat = Coat0 * (1.0 - 0.85 * Seen); CoatRough = clamp(0.018 + 0.035 * Noise.y + 0.45 * D * (1.0 - 0.7 * Wet), 0.015, 1.0); return C;
+}
+
+// Tyres: not black but dark grey, paler where they have worn against the road, darker and shinier when wet.
+float3 Tyre(float3 Color, float Low, float4 Noise, float Wet, OUT(float) Rough) { float G = Grey(Color); float T = clamp(0.022 + 0.05 * G, 0.012, 0.05) * lerp(0.85, 1.2, Noise.x); Rough = lerp(0.88, 0.45, Step3(0.1, 0.9, Wet)) - 0.06 * Noise.y; return float3(T, T * 0.98, T * 0.95) * lerp(1.0, 0.6, Wet); }
+
+// Glass: clear to look straight through, a mirror at a glancing angle. Facing: 1 straight on, 0 from the side.
+float Pane(float Tint, float Facing, float Low, float Amount, float4 Noise) { float F = 1.0 - Facing; float F2 = F * F; return saturate(Tint + (1.0 - Tint) * (0.05 + 0.80 * F2 * F2 * F) + 0.25 * Grime(Low, Amount, Noise)); }

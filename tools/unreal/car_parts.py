@@ -1,0 +1,59 @@
+"""Takes each car from export_car.cjs apart into what Unreal needs: a mesh for the body, its glass, the steering wheel, and each wheel and caliper about its own hub; its pictures; and a list of its materials and lamps.
+    python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts        (needs numpy and pillow)
+A .rmesh is: 'RMSH', points, sections (i32); for each section its name (64 bytes) and corners (i32); then for each point place, slope and picture place (8 f32, metres, x forward, y right, z up); then all corners (i32)."""
+import glob, io, json, os, re, struct, sys, numpy as np
+from PIL import Image
+SRC, OUT = sys.argv[1:3]; TYPES = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; SIZES = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
+turn = lambda v: np.stack([-v[:, 2], v[:, 0], v[:, 1]], 1)  # the game's x right, y up, z back to Unreal's x forward, y right, z up
+def car(path):
+    cid = os.path.basename(path)[:-4]; raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); data = raw[28 + n:]; info = json.load(open(path[:-4] + '.json')); out = f'{OUT}/{cid}'; os.makedirs(out, exist_ok=True); role = {m['name']: m['role'] for m in info['materials']}
+    def view(i): v = g['bufferViews'][i]; o = v.get('byteOffset', 0); return data[o:o + v['byteLength']], v.get('byteStride')
+    def read(i):
+        a = g['accessors'][i]; b, stride = view(a['bufferView']); k = SIZES[a['type']]; t = np.dtype(TYPES[a['componentType']]); assert not stride or stride == k * t.itemsize; return np.frombuffer(b, t, a['count'] * k, a.get('byteOffset', 0)).reshape(-1, k)
+    # ---- pictures, each once, the largest side at most 2048
+    pics, mats = {}, []
+    def picture(ref, kind):
+        if ref is None: return None
+        src = g['textures'][ref['index']]['source']; key = (src, kind)
+        if key not in pics:
+            im = Image.open(io.BytesIO(view(g['images'][src]['bufferView'])[0])).convert('RGBA'); im.thumbnail((2048, 2048)); w, h = (2 ** round(np.log2(s)) for s in im.size); pics[key] = f'T_{cid}_{src}_{kind}'; im.resize((max(w, 4), max(h, 4)), Image.LANCZOS).save(f'{out}/{pics[key]}.png', compress_level=3)
+        return pics[key]
+    used = set()
+    for i, m in enumerate(g['materials']):
+        name = m.get('name') or f'plain{i}'; r = role.get(name, 'other'); p = m.get('pbrMetallicRoughness', {}); coat = m.get('extensions', {}).get('KHR_materials_clearcoat', {}); cut = m.get('alphaMode') == 'MASK'; clear = m.get('alphaMode') == 'BLEND' or r == 'glass'; c = p.get('baseColorFactor', [1, 1, 1, 1]); slot = re.sub(r'\W', '_', name)[:50]
+        while slot in used: slot += '_'
+        used.add(slot); lamp = r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
+        kind = 'Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Coat' if coat.get('clearcoatFactor', 0) > .3 or r in ('paint', 'second') else 'Part'
+        mats.append(dict(slot=slot, role=r, kind=kind, lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
+    # ---- meshes
+    def write(name, sections):
+        V, I, S = [], [], []; base = 0
+        for mat, (P, N, U, T) in sections: V.append(np.concatenate([P, N, U], 1)); I.append(T.ravel() + base); S.append((mats[mat]['slot'], T.size)); base += len(P)
+        V, I = np.concatenate(V).astype('<f4'), np.concatenate(I).astype('<i4')
+        with open(f'{out}/SM_{cid}_{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(S))); [f.write(s.encode().ljust(64, b'\0') + struct.pack('<i', c)) for s, c in S]; f.write(V.tobytes() + I.tobytes())
+        return dict(name=name, triangles=len(I) // 3, slots=[s for s, _ in S])
+    parts, lamps = [], {}
+    for node in g['nodes']:
+        if 'mesh' not in node: continue
+        name = node['name']; solid, glass = [], []
+        for pr in g['meshes'][node['mesh']]['primitives']:
+            a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
+            area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
+            if not len(T): continue
+            (glass if mats[m]['kind'] == 'Glass' and name == 'body' else solid).append((m, (P, N, U, T)))
+            if name == 'body' and mats[m]['lamp'] == 'headlight':
+                mid = P[T].mean(1)
+                for side, k in (('L', mid[:, 1] < -.3), ('R', mid[:, 1] > .3)):
+                    if k.any(): s = lamps.setdefault(side, [0, np.zeros(3)]); s[0] += area[k].sum(); s[1] += (mid[k] * area[k, None]).sum(0)
+        if solid: parts.append(write(name, solid))
+        if glass: parts.append(write('glass', glass))
+    if len(lamps) == 2 and abs(lamps['L'][1][0] / lamps['L'][0] - lamps['R'][1][0] / lamps['R'][0]) > .2: a = max(lamps.values(), key=lambda s: s[1][0] / s[0]); m = a[1] / a[0]; lamps = {s: [1, np.array([m[0], abs(m[1]) * z, m[2]])] for s, z in (('L', -1), ('R', 1))}  # only one side is really a lamp
+    front = lambda s: [round(float(v), 4) for v in lamps[s][1] / lamps[s][0]] if s in lamps else [1.9, -.65 if s == 'L' else .65, .65]; at, ax = (turn(np.array([info['steering'][k]], 'f'))[0] for k in ('at', 'axis'))
+    json.dump(dict(id=cid, name=info['name'], materials=mats, parts=parts, lamps=dict(L=front('L'), R=front('R')), steering=dict(at=at.round(4).tolist(), axis=ax.round(5).tolist())), open(f'{out}/parts.json', 'w'), indent=1)
+    # ---- checks: nothing lost, nothing inside out, wheels as large as they should be
+    lost = sum(g['accessors'][p['indices']]['count'] // 3 for m in g['meshes'] for p in m['primitives']) - sum(p['triangles'] for p in parts); wrong = total = 0; big = {}
+    for p in parts:
+        b = open(f"{out}/SM_{cid}_{p['name']}.rmesh", 'rb').read(); nv, ns = struct.unpack('<2i', b[4:12]); V = np.frombuffer(b, '<f4', nv * 8, 12 + ns * 68).reshape(-1, 8); I = np.frombuffer(b, '<i4', p['triangles'] * 3, 12 + ns * 68 + nv * 32).reshape(-1, 3); assert I.max() < nv and len(b) == 12 + ns * 68 + nv * 32 + I.size * 4
+        N = -np.cross(V[I[:, 1], :3] - V[I[:, 0], :3], V[I[:, 2], :3] - V[I[:, 0], :3]); wrong += int(((N * V[I[:, 0], 3:6]).sum(1) < 0).sum()); total += len(I); big[p['name']] = float(np.hypot(V[:, 0], V[:, 2]).max())  # mirrored, so the corners go round the other way, as Unreal wants
+    off = max(abs(big['wheel_' + k] - w['radius']) for k, w in info['wheels'].items()); print(f"{cid}: {total // 1000}k triangles in {len(parts)} parts, {lost} empty ones dropped, {100 * wrong / total:.1f}% face against their normal, wheels off by {off * 1000:.1f} mm, {len(pics)} pictures, lamps {front('L')} {front('R')}, kinds", {k: sum(m['kind'] == k for m in mats) for k in ('Coat', 'Part', 'Cut', 'Glass', 'Lamp')}); return off < .002 and wrong < total * .08
+sys.exit(0 if all([car(p) for p in sorted(glob.glob(SRC + '/*.glb'))]) else 1)

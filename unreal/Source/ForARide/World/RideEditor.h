@@ -1,0 +1,32 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "RideEditor.generated.h"
+
+class UMaterial; class UMaterialExpression; class UMaterialInterface; class UStaticMesh;
+
+// A mesh on its way to becoming an asset: centimetres, Unreal's axes, corners in the order Unreal wants.
+struct FRideShape
+{
+	struct FPart { FName Slot; UMaterialInterface* Material = nullptr; TArray<int32> Corners; };
+	TArray<FVector3f> At, Normal; TArray<TArray<FVector2f>> Uvs; TArray<FPart> Parts;
+};
+
+// Editor work that Unreal's own scripts cannot do. Used by RideWorld, RideForest and tools/unreal/unreal_cars.py.
+UCLASS()
+class FORARIDE_API URideEditor : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+#if WITH_EDITOR
+	// Makes the mesh or replaces the one that is there. NaniteBits: places are kept to 1 / 2^bits cm, the same in every mesh, so that neighbours meet; below 0 for a mesh without Nanite. bKeepArea: for needles, which must not wear thin far off.
+	static UStaticMesh* Save(const FString& Path, const FRideShape& Shape, int32 NaniteBits, bool bKeepArea = false);
+	static void Keep(UObject* Asset);
+
+	// A .rmesh of car_parts.py as an ordinary mesh.
+	UFUNCTION(BlueprintCallable, Category = "Ride") static UStaticMesh* ImportParts(const FString& File, const FString& Path);
+	// Joins two outputs of a block of sums to a material's clear coat, which scripts cannot reach.
+	UFUNCTION(BlueprintCallable, Category = "Ride") static void Varnish(UMaterial* Material, UMaterialExpression* From, const FString& Coat, const FString& Rough);
+#endif
+};

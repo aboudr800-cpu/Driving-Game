@@ -1,7 +1,6 @@
 #include "World/RideWorld.h"
 
 #if WITH_EDITOR
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
@@ -10,11 +9,8 @@
 #include "Game/RideUnits.h"
 #include "Async/ParallelFor.h"
 #include "Materials/MaterialInterface.h"
-#include "Misc/PackageName.h"
 #include "Misc/ScopedSlowTask.h"
-#include "StaticMeshAttributes.h"
-#include "UObject/Package.h"
-#include "UObject/SavePackage.h"
+#include "World/RideEditor.h"
 #include "World/RidePlants.h"
 
 static const TCHAR* const SkinNames[] = {TEXT("Asphalt"), TEXT("White"), TEXT("Yellow"), TEXT("Land"), TEXT("Paving"), TEXT("Concrete"), TEXT("Steel"), TEXT("Stone"), TEXT("Lining")};
@@ -29,30 +25,23 @@ static UMaterialInterface* SkinMaterial(size_t Skin, const FString& Map)
 // One or more squares as one Nanite mesh, its middle at the corner of the first.
 static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& Cells, const Ride::Vec& Origin, const Ride::RidePlants& Plants, const FString& Map)
 {
-	FMeshDescription D; FStaticMeshAttributes A(D); A.Register(); auto At = A.GetVertexPositions(); auto Normals = A.GetVertexInstanceNormals(); auto Uvs = A.GetVertexInstanceUVs(); Uvs.SetNumChannels(2); auto Slots = A.GetPolygonGroupMaterialSlotNames();
-	UPackage* Package = CreatePackage(*Path); Package->FullyLoad(); UStaticMesh* Mesh = NewObject<UStaticMesh>(Package, *FPackageName::GetLongPackageAssetName(Path), RF_Public | RF_Standalone);
+	FRideShape Shape; Shape.Uvs.SetNum(2);
 	for (size_t S = 0; S < size_t(Ride::Skin::Count); S++)
 	{
-		FPolygonGroupID Group; bool bGroup = false; double Start = 1e18; for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) Start = FMath::Min(Start, double(P.V)); Start = FMath::FloorToDouble(Start / 64) * 64; // keeps the numbers small; patterns must repeat in 64 m
-		const bool bGround = S == size_t(Ride::Skin::Land) || S == size_t(Ride::Skin::Paving);
+		double Start = 1e18; for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) Start = FMath::Min(Start, double(P.V)); Start = FMath::FloorToDouble(Start / 64) * 64; // keeps the numbers small; patterns must repeat in 64 m
+		const bool bLand = S == size_t(Ride::Skin::Land), bGround = bLand || S == size_t(Ride::Skin::Paving); FRideShape::FPart Part{FName(SkinNames[S])};
 		for (const Ride::CellMesh& C : Cells)
 		{
-			const Ride::MeshPart& Part = C.Parts[S]; if (Part.Corners.empty()) continue;
-			if (!bGroup) { bGroup = true; Group = D.CreatePolygonGroup(); const FName Slot(SkinNames[S]); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(FStaticMaterial(SkinMaterial(S, Map), Slot, Slot)); }
-			TArray<FVertexInstanceID> Corner; Corner.Reserve(int32(Part.Points.size()));
-			for (const Ride::MeshPoint& P : Part.Points)
+			const int32 First = Shape.At.Num(); for (const Ride::MeshPoint& P : C.Parts[S].Points)
 			{
-				const FVertexID V = D.CreateVertex(); At[V] = FVector3f(Ride::ToUnreal(Ride::Vec{P.X, P.Y, P.Z} - Origin)); const FVertexInstanceID I = D.CreateVertexInstance(V); Corner.Add(I); Normals[I] = FVector3f(Ride::WayToUnreal({P.Nx, P.Ny, P.Nz}));
-				Uvs.Set(I, 0, FVector2f(float(bGround ? P.U - Origin.X : P.U), float(bGround ? P.V - Origin.Z : P.V - Start))); Uvs.Set(I, 1, FVector2f(P.Edge, S == size_t(Ride::Skin::Land) ? float(Plants.Woods(P.X, P.Z)) : 0.f));
+				Shape.At.Add(FVector3f(Ride::ToUnreal(Ride::Vec{P.X, P.Y, P.Z} - Origin))); Shape.Normal.Add(FVector3f(Ride::WayToUnreal({P.Nx, P.Ny, P.Nz})));
+				Shape.Uvs[0].Add(FVector2f(float(bGround ? P.U - Origin.X : P.U), float(bGround ? P.V - Origin.Z : P.V - Start))); Shape.Uvs[1].Add(FVector2f(P.Edge, bLand ? float(Plants.Woods(P.X, P.Z)) : 0.f));
 			}
-			for (size_t K = 0; K < Part.Corners.size(); K += 3) D.CreateTriangle(Group, {Corner[int32(Part.Corners[K])], Corner[int32(Part.Corners[K + 1])], Corner[int32(Part.Corners[K + 2])]});
+			for (uint32 K : C.Parts[S].Corners) Part.Corners.Add(First + int32(K));
 		}
+		if (Part.Corners.Num()) { Part.Material = SkinMaterial(S, Map); Shape.Parts.Add(MoveTemp(Part)); }
 	}
-	FStaticMeshSourceModel& Source = Mesh->AddSourceModel(); Source.BuildSettings.bRecomputeNormals = false; Source.BuildSettings.bRecomputeTangents = true; Source.BuildSettings.bUseFullPrecisionUVs = true; Source.BuildSettings.bGenerateLightmapUVs = false; Source.BuildSettings.bRemoveDegenerates = false;
-	*Mesh->CreateMeshDescription(0) = MoveTemp(D); Mesh->CommitMeshDescription(0);
-	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings(); Nanite.bEnabled = true; Nanite.PositionPrecision = 2; Mesh->SetNaniteSettings(Nanite); // a quarter of a centimetre, the same in every square, so that borders stay closed
-	Mesh->Build(true); Mesh->MarkPackageDirty(); FAssetRegistryModule::AssetCreated(Mesh);
-	FSavePackageArgs Args; Args.TopLevelFlags = RF_Public | RF_Standalone; UPackage::SavePackage(Package, Mesh, *FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension()), Args); return Mesh;
+	return URideEditor::Save(Path, Shape, 2);
 }
 
 void ARideWorld::Bake()
