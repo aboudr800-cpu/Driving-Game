@@ -18,8 +18,8 @@ import TYRES from './ambience/tyres.mp3?inline';
 import DIESEL from './ambience/diesel.mp3?inline';
 
 // Backfires: the Lamborghini's own, small to big; and for the other cars a crack with a low boom under it.
-const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], gtd: [], boom: [], other: [] };
-for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|gtd|mclaren|boom)-/)?.[1] ?? 'other'].push(clip(data));
+const POPS = { svj: [], m4: [], mclaren: [], gt2rs: [], nismo: [], rx7: [], nascar: [], gtd: [], gtd1: [], boom: [], other: [] };
+for (const [path, data] of Object.entries(import.meta.glob('./pops/*.wav', { query: '?inline', import: 'default', eager: true })).sort()) POPS[path.match(/(svj|m4|gt2rs|nismo|rx7|nascar|gtd1|gtd|mclaren|boom)-/)?.[1] ?? 'other'].push(clip(data));
 
 // The loops are plain 16-bit mono WAVs, so reading them directly keeps the loop points exact.
 function samples(raw) {
@@ -32,10 +32,10 @@ function samples(raw) {
 function clip(from, rpm) { return { from, rpm, made: null, async fetch() { this.made ??= { ...samples(await bytes(from)), rpm }; }, play(ctx) { const { data, rate } = this.made; if (!this.buffer) { this.buffer = ctx.createBuffer(1, data.length, rate); this.buffer.copyToChannel(data, 0); } return this.buffer; } }; }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, gtd: 3, mclaren: 4 }; // the same for the cars with backfires of their own
+const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, gtd: 3, gtd1: 3, mclaren: 4 }; // the same for the cars with backfires of their own
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
-const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {} }, built = {};
+const MEASURED = { svj: {}, m4: {}, trackhawk: TRACKHAWK, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {}, gtd1: {} }, built = {};
 // Real idles, heard whenever the engine is near that speed: the same loop for both views, with or without gas.
 const IDLES = {}; for (const [path, data] of Object.entries(import.meta.glob('./engines/idle/*.wav', { query: '?inline', import: 'default', eager: true }))) { const [, id, rpm] = path.match(/(\w+)-(\d+)\.wav$/); IDLES[id] = clip(data, +rpm); }
 const idles = id => IDLES[id] ? [false, true].flatMap(inside => [false, true].map(off => ({ inside, off, raw: true, own: IDLES[id], get made() { return this.own.made; } }))) : [];
@@ -61,6 +61,11 @@ const ask = once('sounds', async id => {
   await Promise.all([worked.length ? forge(worked) : null, ...(inside ? [(async () => { for (const c of list) { await c.fetch(); await pause(); } })()] : list.map(c => c.fetch()))]);
 });
 export async function prepare(id) { return !MEASURED[id] || ask(id); }
+// Which recording a car speaks with. The Mustang has two: its look says which. The newer one idles faster and is let go sooner than the car in the game, so its
+// engine speeds are read off a scale of their own: [the car's idle, the recording's, a speed near the top, the recording's].
+const SCALE = { gtd: [694, 855, 7450, 6900] };
+export const voiceOf = spec => spec.id === 'gtd' && spec.look?.voice === 1 ? 'gtd1' : spec.id;
+export const tuneOf = (voice, rpm) => { const s = SCALE[voice]; return s ? Math.max(200, s[1] + (rpm - s[0]) * (s[3] - s[1]) / (s[2] - s[0])) : rpm; };
 const heard = id => !MEASURED[id] || jobs(id).every(j => j.made) && clips(id).every(c => c.made);
 // Sounds that belong to no car. How long each is before it repeats. Fetched at the start, so they are here when the engine starts.
 const AROUND = { calm: { from: CITY, whole: 26 }, roar: { from: TYRES, whole: 4 }, truck: { from: DIESEL, whole: 5.2046 } }, around = once('sound', async key => { AROUND[key].raw ??= await bytes(AROUND[key].from); });
@@ -123,13 +128,13 @@ export class Sound {
     this.spec = spec;
     if (!this.ctx) return;
     this.engine?.stop(); const engine = this.engine = new Engine(this, spec, this.taste[0].low, this.taste[1].low, this.bang); this.turbo?.stop(); this.turbo = this.blowing(spec, this.direct);
-    if (!heard(spec.id)) until(() => prepare(spec.id), () => this.engine === engine).then(ok => { if (ok && this.engine === engine) this.setCar(spec); }); // silent for now: it starts as soon as its sounds are here
+    if (!heard(engine.voice)) until(() => prepare(engine.voice), () => this.engine === engine).then(ok => { if (ok && this.engine === engine) this.setCar(spec); }); // silent for now: it starts as soon as its sounds are here
   }
 
-  blowing(spec, to) { return spec.sound.turbo && heard(spec.id) ? new Turbo(this.ctx, TURBO[spec.id].map(c => c.play(this.ctx)), to) : null; }
+  blowing(spec, to) { return spec.sound.turbo && heard(voiceOf(spec)) ? new Turbo(this.ctx, TURBO[spec.id].map(c => c.play(this.ctx)), to) : null; }
 
   update(car, inside, volume, covered = 0) {
-    if (!this.ctx) return;
+    this.within = inside; if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, open = car.window ?? 0;
     set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 * 5.4 ** open : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
     set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
@@ -139,7 +144,7 @@ export class Sound {
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, 900 + rpm * .8);
     set(this.whine.g.gain, views ? 0 : spec.sound.whistle * load * r * r * .03, .08);
-    set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5) * (inside ? .8 + 1.4 * open : 1)); set(this.wind.f.frequency, 350 + v * 9);
+    set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5) * (inside ? .8 + 1.4 * open : 1) * (spec.sound.wind ?? 1)); set(this.wind.f.frequency, 350 + v * 9);
     set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) * (1 + covered * .9) : 0);
     const slide = car.slideSound, off = car.wheels.some(x => x.grounded && !x.paved);
     set(this.skid.g.gain, slide * .5, .05); set(this.skid2.g.gain, slide * slide * .28, .05);
@@ -160,7 +165,7 @@ export class Sound {
     for (const [id, f] of this.far) if (!list.some(o => o.id === id && o.d < 340 && o.car.spec === f.spec)) { f.engine.stop(); f.turbo?.stop(); f.squeal.stop(); f.blower.forEach(b => b.osc.stop()); f.pan.disconnect(); this.far.delete(id); }
     for (const o of list) {
       let f = this.far.get(o.id); if (!f) {
-        if (o.d > 300 || !o.car.spec || !heard(o.car.spec.id)) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.outer);
+        if (o.d > 300 || !o.car.spec || !heard(voiceOf(o.car.spec))) continue; const dull = c.createBiquadFilter(), out = c.createGain(), pan = c.createStereoPanner(), squeal = c.createBufferSource(), band = c.createBiquadFilter(), skid = c.createGain(); dull.type = 'lowpass'; out.gain.value = 0; dull.connect(out).connect(pan).connect(this.outer);
         squeal.buffer = this.noise; squeal.loop = true; band.type = 'bandpass'; band.frequency.value = 980; band.Q.value = 7; skid.gain.value = 0; squeal.connect(band).connect(skid).connect(dull); squeal.start(0, Math.random() * 2); const blower = MEASURED[o.car.spec.id]?.outside?.loops.some(l => l.whine) ? [1, 2, 3].map(h => { const osc = c.createOscillator(), g = c.createGain(); g.gain.value = 0; osc.connect(g).connect(dull); osc.start(); return { h, osc, g }; }) : [];
         f = { spec: o.car.spec, blower, dull, out, pan, squeal, skid, d: o.d, pull: 0, engine: new Engine(this, o.car.spec, dull, null, dull), turbo: this.blowing(o.car.spec, dull) }; this.far.set(o.id, f);
       }
@@ -221,6 +226,12 @@ export class Sound {
     const o = c.createOscillator(), b = c.createGain(); o.frequency.value = 74; b.gain.setValueAtTime(0, t); b.gain.linearRampToValueAtTime(.06, t + .012); b.gain.exponentialRampToValueAtTime(.0005, t + .1); o.connect(b).connect(this.master); o.start(t); o.stop(t + .12);
   }
 
+  // A shift paddle: a small dry click as it is pulled and a softer one as it springs back. Heard inside only.
+  click() {
+    if (!this.ctx || !this.within) return; const c = this.ctx;
+    for (const [wait, pitch, loud] of [[.13, 2600, .3], [.33, 1900, .15]]) { const t = c.currentTime + wait, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 2.2; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + .028); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .04); }
+  }
+
   hit(force) {
     if (!this.ctx) return;
     const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
@@ -234,17 +245,17 @@ export class Sound {
 // One car's engine and exhaust. `outside` and `seat` are where the two kinds of loops play, `pipes` where the pops do. Friends' cars have no seat.
 class Engine {
   constructor(sound, spec, outside, seat, pipes) {
-    Object.assign(this, { sound, spec, pipes, heat: 0, slow: 0, wait: 0, burst: 0, press: 0, tick: 0, seed: 7, load: 0, blow: [0, 0, 0] });
+    Object.assign(this, { sound, spec, pipes, voice: voiceOf(spec), heat: 0, slow: 0, wait: 0, burst: 0, press: 0, tick: 0, seed: 7, load: 0, blow: [0, 0, 0] });
     const c = this.ctx = sound.ctx, at = c.currentTime + .02, // All together: the loops stay in step, so blends never beat against each other.
-      ready = heard(spec.id), loops = (ready ? jobs(spec.id) : []).filter(j => seat || !j.inside).map(j => { const { data, rpm } = j.made; if (!j.buffer) { j.buffer = c.createBuffer(1, data.length, RATE); j.buffer.copyToChannel(data, 0); } return { buffer: j.buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine, raw: j.raw, turns: j.turns }; });
-    this.pops = ready ? Object.fromEntries(bangs(spec.id).map(k => [k, POPS[k].map(p => p.play(c))])) : null; // without its sounds an engine only throws flames
+      ready = heard(this.voice), loops = (ready ? jobs(this.voice) : []).filter(j => seat || !j.inside).map(j => { const { data, rpm } = j.made; if (!j.buffer) { j.buffer = c.createBuffer(1, data.length, RATE); j.buffer.copyToChannel(data, 0); } return { buffer: j.buffer, ref: rpm, off: j.off, inside: j.inside, loud: j.loud, whine: j.whine, raw: j.raw, turns: j.turns }; });
+    this.pops = ready ? Object.fromEntries(bangs(this.voice).map(k => [k, POPS[k].map(p => p.play(c))])) : null; // without its sounds an engine only throws flames
     if (seat && loops.some(e => e.turns)) { const body = c.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 280; body.gain.value = 5; body.connect(seat); seat = body; } // the deep end comes through the bodywork
     if (spec.sound.clear) { const lift = c.createBiquadFilter(), rasp = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 1300; lift.gain.value = spec.sound.clear; rasp.type = 'peaking'; rasp.frequency.value = 900; rasp.Q.value = .7; rasp.gain.value = 3; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2800; air.gain.value = spec.sound.clear / 2; lift.connect(rasp).connect(air).connect(outside); outside = lift; } // a recording that came out dull
     if (seat && spec.sound.cabin) { const lift = c.createBiquadFilter(), body = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 520; lift.gain.value = spec.sound.cabin; body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = .6; body.gain.value = spec.sound.cabin / 2; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2000; air.gain.value = spec.sound.cabin / 2; lift.connect(body).connect(air).connect(seat); seat = lift; } // the same for the recording from the seat
     this.views = !ready || loops.some(e => e.inside !== undefined);
     this.loops = loops.map(({ buffer, ref, off, inside, loud, whine, raw, turns }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
-      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0; src.playbackRate.value = spec.idle / ref; // all at the same engine speed from the first moment, or they would drift apart and cancel each other
+      src.buffer = buffer; src.loop = true; tone.type = 'lowpass'; out.gain.value = 0; src.playbackRate.value = tuneOf(this.voice, spec.idle) / ref; // all at the same engine speed from the first moment, or they would drift apart and cancel each other
       src.connect(tone).connect(out).connect(inside ? seat : outside); src.start(at);
       return { src, tone, out, off, ref, inside, loud, whine, raw, turns };
     });
@@ -254,7 +265,7 @@ class Engine {
   // `bend` is the change in pitch as it comes or goes; `open` lets the outside in through the window.
   update(car, inside, bend = 1, open = 0) {
     this.car = car;
-    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, throttle } = car, { spec, views } = this, r = rpm / spec.redline, v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1); this.at = t;
+    const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { throttle } = car, { spec, views } = this, r = car.rpm / spec.redline, rpm = tuneOf(this.voice, car.rpm), v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1); this.at = t;
     const push = Math.max(throttle, (car.blip ?? 0) * .7);
     this.load += (push - this.load) * (1 - Math.exp(-dt / (push > this.load ? .045 : .11)));
     // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
@@ -279,7 +290,7 @@ class Engine {
 
   // One real backfire, or a quick run of them, just as recorded. The next waits for the last bang but rings over its tail.
   roar(at, level) {
-    const c = this.ctx, id = this.spec.id, set = this.pops[id], when = Math.max(at, c.currentTime); if (when < (this.busy ?? 0)) return;
+    const c = this.ctx, id = this.voice, set = this.pops[id], when = Math.max(at, c.currentTime); if (when < (this.busy ?? 0)) return;
     let i = Math.round(clamp(level + (this.random() - .5) * .34) * (set.length - 1)); if (i === this.lastPop) i = i ? i - 1 : 1; this.lastPop = i;
     const s = c.createBufferSource(), g = c.createGain(), long = REAL[id][i], loud = ROAR[id] * (.25 + .75 * level); s.buffer = set[i]; s.playbackRate.value = .97 + this.random() * .06; g.gain.value = loud; s.connect(g).connect(this.pipes); s.start(when);
     this.busy = when + long + .02;
@@ -290,7 +301,7 @@ class Engine {
 
   // One recorded backfire, pitched for the car's pipes.
   pop(at, level) {
-    if (!this.pops) return this.flame(level); if (REAL[this.spec.id]) return this.roar(at, level); this.flame(level);
+    if (!this.pops) return this.flame(level); if (REAL[this.voice]) return this.roar(at, level); this.flame(level);
     const { pops } = this, c = this.ctx, id = this.spec.id, set = pops.other, when = Math.max(at, c.currentTime), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1300 + level * 10000; f.connect(this.pipes); // quiet pops are duller
     const play = (buffer, rate, loud) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.playbackRate.value = rate * (.92 + this.random() * .16); g.gain.value = loud; s.connect(g).connect(f); s.start(when); };
     if (level > .4 && this.pipes === this.sound.bang) { const d = this.sound.dip.gain; d.setTargetAtTime(1 - .72 * Math.min(1, level), when, .003); d.setTargetAtTime(1, when + .1, .08); } // everything else makes way for an instant, as ears do

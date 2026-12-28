@@ -31,7 +31,7 @@ const loadWeaves = once('weaves', async () => {
 // The same mesh with its zones written on it. Where two zones meet, the corners they share are doubled, so that no colour runs across the seam.
 const worn = new WeakMap();
 function zoned(geo, { mark, tone, more: also }, lift) {
-  if (worn.has(geo)) return worn.get(geo);
+  if (worn.has(geo)) return worn.get(geo); const { tris } = geo.userData.cut ?? {}; if (tris) [mark, tone, also] = [mark, tone, also].map(l => Uint8Array.from(tris, t => l[t])); // only a piece of the part: see pieces.js
   const I = geo.index.array, n = geo.attributes.position.count, key = new Int32Array(n).fill(-1), more = [], extra = new Map(), J = new Uint32Array(I.length);
   for (let t = 0; t < mark.length; t++) { const k = mark[t] | tone[t] << 8 | also[t] << 16; for (let c = 0; c < 3; c++) { const v = I[t * 3 + c]; if (key[v] < 0) key[v] = k; let to = v; if (key[v] !== k) { const id = v * 1048576 + k; to = extra.get(id); if (to === undefined) { to = n + more.length; extra.set(id, to); more.push([v, k]); } } J[t * 3 + c] = to; } }
   const all = n + more.length, g = new T.BufferGeometry(), P = geo.attributes.position.array, pos = new Float32Array(all * 3), S = geo.attributes.normal.data.array, nor = new Int8Array(all * 4), U = geo.attributes.uv?.array, uv = U && new Float32Array(all * 2), cabin = new Uint8Array(all * 4);
@@ -54,7 +54,7 @@ vec2 cLook(vec3 p, vec3 n, float layer, float tile, out vec3 d) {
   return o; }`;
 // The colour. What the picture shows beyond the plain ground of its panel stays: icons and metal as they are, creases and shading as lighter and darker of the new colour, drawn stitches as thread.
 const COLOUR = `#include <color_fragment>
-  int cZone = int(vCabin.x + .5), cMark = int(vCabin.y + .5), cAlso = int(vCabin.w + .5); float cOn = 0., cRough = 0., cMetal = 0., cSheen = 0., cJoin = 1.; vec3 cLean = vec3(0.); bool cFlat = false;
+  vec3 cWas = diffuseColor.rgb; float cLoose = 0.; int cZone = int(vCabin.x + .5), cMark = int(vCabin.y + .5), cAlso = int(vCabin.w + .5); float cOn = 0., cRough = 0., cMetal = 0., cSheen = 0., cJoin = 1.; vec3 cLean = vec3(0.); bool cFlat = false;
   if ((cAlso & 4) != 0) { float up = vAt.y - cSeam.z, line = max(fwidth(up), .0008); cZone = int((up > 0. ? cSeam.y : cSeam.x) + .5); cJoin = smoothstep(line * .5, line * 1.6, abs(up)); }
   { bool thread = (cMark & 1) != 0, cloth = (cMark & 2) != 0; vec4 t = cTone[cZone]; vec3 was = diffuseColor.rgb; float ground = pow(vCabin.z / 255., 2.2), light = ground, bright = ground;
   #ifdef USE_MAP
@@ -70,7 +70,7 @@ const COLOUR = `#include <color_fragment>
       if (!cloth && !thread && (cMark & 4) == 0) { float k = clamp(light / max(ground, 1e-4), .05, 2.); c *= mix(1., k, mix(.6, .25, smoothstep(.02, .35, l))); }
       cSheen = more.z;
       float keep = cloth || thread || (cAlso & 1) != 0 || (cMark & 4) != 0 ? 0. : smoothstep(.09 + 2. * ground, .17 + 4. * ground, bright); cOn = 1. - keep; diffuseColor.rgb = mix(c * (.25 + .75 * cJoin), was, keep); cRough = feel.w + (.5 - look.y) * (feel.x > -.5 && feel.x < 1.5 ? .26 : .18) * step(feel.w, .6) * step(.2, feel.w) + slow * .05; cMetal = more.x; cLean *= feel.z * cOn; cFlat = cloth; }
-    if (sewn > 0. && cTone[${SIZE - 1}].a > .5) { diffuseColor.rgb = mix(t.a > .5 ? diffuseColor.rgb : was * (1. - sewn), cTone[${SIZE - 1}].rgb * (.55 + .5 * light), sewn); if (cOn < .5) { cOn = sewn; cMetal = 0.; } cRough = mix(cRough > 0. ? cRough : .6, .6, sewn); cLean *= 1. - sewn; } }`;
+    if (sewn > 0. && cTone[${SIZE - 1}].a > .5) { diffuseColor.rgb = mix(t.a > .5 ? diffuseColor.rgb : was * (1. - sewn), cTone[${SIZE - 1}].rgb * (.55 + .5 * light), sewn); if (cOn < .5) { cOn = sewn; cMetal = 0.; } cRough = mix(cRough > 0. ? cRough : .6, .6, sewn); cLean *= 1. - sewn; } else cLoose = sewn; }`;
 const patch = (m, u) => {
   const own = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? ''; m = Object.assign(m.clone(), { color: m.color, name: m.name, alphaTest: m.alphaTest }); // the colour is shared, as the trim's own follows the paint
   m.onBeforeCompile = s => {
@@ -79,6 +79,8 @@ const patch = (m, u) => {
     s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', () => T.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', '.15')).replace('void main() {', HEAD + '\nvoid main() {').replace('#include <color_fragment>', COLOUR).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, cRough, cOn);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, cMetal, cOn);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 cSmooth = cFlat ? nonPerturbedNormal : normal;')
       .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nif (cOn > .5) { normal = normalize(cSmooth + normalMatrix * cLean); diffuseColor.rgb *= 1. + cSheen * cOn * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.); }')
+      // The one colour for accents (realCar.js) is laid on last. It still goes where the car as built wears it, going by the picture as it was, but gives way wherever a zone has a colour of its own; stitches without one stay with it.
+      .replace(/(int kind = 0;)( float lit = dot\(diffuseColor\.rgb[^\n]*? )(diffuseColor\.rgb = mix\(diffuseColor\.rgb, tone\.rgb, tone\.a\);)/, '$1 vec3 cNow = diffuseColor.rgb; diffuseColor.rgb = cWas;$2diffuseColor.rgb = cNow; tone.a *= 1. - cOn * (1. - cLoose); $3')
       // Light bounces about in corners, the more so the lighter they are: a cream seat's folds are warm, not grey.
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif (cOn > .5) { float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)); vec3 a = diffuseColor.rgb; reflectedLight.indirectDiffuse *= max(vec3(1.), ((k * (2.0404 * a - .3324) - (4.7951 * a - .6417)) * k + (2.7552 * a + .6903))); }');
     if (!s.fragmentShader.includes('uniform mat3 normalMatrix')) s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform mat3 normalMatrix;\nvoid main() {');
@@ -98,7 +100,8 @@ export async function dressInterior(car, v, id = car.spec.id) {
   if (!car.cabinWear) { const four = () => ({ value: Array.from({ length: SIZE }, () => new T.Vector4()) }); car.cabinWear = { uniforms: { cSeam: { value: seams[id] }, cTone: four(), cFeel: four(), cMore: four() }, made: new Map(), on: null }; }
   const w = car.cabinWear; write(car, id, v); if (w.on) return true;
   const part = new Map(car.model.parts.map((p, i) => [p.geo, i])), swap = [];
-  for (const g of [car.shell, car.rim]) for (const x of g.children) { const i = part.get(x.geometry), z = maps[id].get(i); if (!z || !x.isMesh || !x.material.isMeshStandardMaterial) continue; let m = w.made.get(x.material); if (!m) { w.made.set(x.material, m = car.extra(patch(x.material, w.uniforms))); } swap.push([x, x.geometry, x.material]); x.geometry = zoned(x.geometry, z, lifts[id]); x.material = m; }
+  const all = []; for (const g of [car.shell, car.rim]) g.traverse(x => { if (x.isMesh && x.material.isMeshStandardMaterial && !all.includes(x)) all.push(x); }); // the pedals and paddles hang on groups of their own
+  for (const x of all) { const { cut } = x.geometry.userData, z = maps[id].get(part.get(cut?.of ?? x.geometry)); if (!z || cut && !cut.tris.some(t => z.mark[t] || z.more[t])) continue; let m = w.made.get(x.material); if (!m) { w.made.set(x.material, m = car.extra(patch(x.material, w.uniforms))); } swap.push([x, x.geometry, x.material]); x.geometry = zoned(x.geometry, z, lifts[id]); if (cut && !(car.owned ?? []).includes(x.geometry)) car.own(x.geometry); x.material = m; }
   w.on = swap; return true;
 }
 export function undress(car) { car.cabinTurn = (car.cabinTurn ?? 0) + 1; const w = car.cabinWear; if (!w?.on) return; for (const [x, g, m] of w.on) { x.geometry = g; x.material = m; } w.on = null; }

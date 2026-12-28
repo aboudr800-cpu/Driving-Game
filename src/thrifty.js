@@ -2,6 +2,7 @@
 // second frame, or as often as 80 times a second on a fast screen; at once when the view jumps. Between times it stays exactly as it was, together with
 // the matrix it was drawn with, so its shadows do not move.
 import * as T from 'three';
+import { SHADE, STAND } from './thrift.js';
 
 // The maps are cut to fit what the camera sees, and the camera widens with speed. Cut to the exact angle, their grid would be another one in every frame of speeding up or braking: shadow edges would
 // crawl, and the wide map could never be kept. So they are cut for the next even number of degrees up (`wide`: the last answer), which changes a handful of times between a standstill and top speed.
@@ -18,6 +19,7 @@ export function thrifty(renderer, shadow) {
     const now = performance.now(), size = shadow.mapSize, map = shadow.map; wide = roomy(camera.fov, wide); p.setFromMatrixPosition(camera.matrixWorld); d.set(0, 0, -1).transformDirection(camera.matrixWorld); l.setFromMatrixPosition(light.matrixWorld).normalize();
     near = !!map && map.width === size.x * 2 && map.height === size.y && frames < 3 && (frames < 1 || now - last < 12) && wide === fov && p.distanceToSquared(at) < 36 && d.dot(way) > .9986 && l.dot(sun) > .9999995;
     if (near) { frames++; map.scissorTest = true; map.scissor.set(0, 0, size.x, size.y); } else { frames = 0; last = now; fov = wide; at.copy(p); way.copy(d); sun.copy(l); if (map) { map.scissorTest = false; map.scissor.set(0, 0, map.width, map.height); } }
-    busy = true; try { draw.call(maps, lights, scene, camera); } finally { busy = false; }
+    busy = true; const seen = camera.layers.mask; camera.layers.enable(SHADE); camera.layers.enable(STAND); // the simple stand-ins count here, and only here
+    try { draw.call(maps, lights, scene, camera); } finally { busy = false; camera.layers.mask = seen; }
   };
 }

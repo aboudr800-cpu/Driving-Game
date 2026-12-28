@@ -32,6 +32,7 @@ export class Flames {
   // Fire has no depth of its own, so the motion blur would take it for the road behind it and drag it out into a long smear. It is left out of the
   // picture of the world, and drawn over it once the blur is done.
   without(run) { const f = [this.mesh, this.shine.points], seen = f.map(o => o.visible); f.forEach(o => { o.visible = false; }); try { run(); } finally { f.forEach((o, i) => { o.visible = seen[i]; }); } }
+  get burning() { return this.mesh.visible || this.shine.points.visible; }
   draw(renderer, camera, world) {
     if (!this.mesh.visible && !this.shine.points.visible) return; this.shine.scale.value = world.scale.value; this.shine.fog.value = world.fog.value; const auto = renderer.autoClear; renderer.autoClear = false; for (const o of [this.mesh, this.shine.points]) if (o.visible) renderer.render(o, camera); renderer.autoClear = auto;
   }

@@ -61,3 +61,8 @@ test('buttons that move about in the menu do nothing else, there or on letting g
   buttons[15].value = 1; tick(i, 3); i.inMenu = false; assert.deepEqual(tick(i, 60), []); buttons[15].value = 0; assert.deepEqual(tick(i), []);
   buttons[15].value = 1; tick(i, 3); i.inMenu = true; tick(i); buttons[15].value = 0; assert.deepEqual(tick(i), []);
 });
+for (const base of CARS) test(`${base.name}: a paddle in an automatic takes the gear, keeps it a while, then the gearbox chooses again`, () => {
+  const spec = fit(base, STOCK), c = new Vehicle(spec, flat), go = (sec, throttle, each) => { for (let s = 0; s < sec; s += STEP) { c.step({ steer: 0, throttle, brake: 0, handbrake: false }); each?.(); } };
+  go(8, .45); go(6, .12); const own = c.gear, way = own > 2 ? -1 : 1; c.shiftBy(way); assert.equal(c.gear, own + way); assert.equal(c.taps, 1); go(3, .12); assert.equal(c.gear, own + way, 'kept'); go(5, .12); assert.equal(c.chosen, 0);
+  while (c.gear > 1 && c.shift === 0 && c.wheelRpm(c.gear - 1) < spec.redline) { const g = c.gear; c.shiftBy(-1); if (c.gear === g) break; go(.4, .12); } const g = c.gear; go(4, 1); assert.ok(c.gear > g || c.rpm <= spec.redline * 1.03, 'never held on the limiter');
+});

@@ -3,8 +3,9 @@ import * as T from 'three';
 
 // For shadows three.js has one plain material that everything shares, and each change from a single object to many copies, some 40 a frame, made it look the
 // shader up again. So the copies have one of their own. What has holes cut in it keeps three's: a leaf would otherwise throw the shadow of a whole card.
-const SOLID = new T.MeshDepthMaterial(), holed = m => m.alphaTest > 0 || m.alphaToCoverage || !!m.alphaMap || !!m.displacementMap;
-export function many(geo, mat, most) { const m = new T.InstancedMesh(geo, mat, most); if (!holed(mat)) m.customDepthMaterial = SOLID; return m; }
+export const SOLID = new T.MeshDepthMaterial(), holed = m => m.alphaTest > 0 || m.alphaToCoverage || !!m.alphaMap || !!m.displacementMap;
+export const depthFor = m => { if (m.isInstancedMesh && !m.customDepthMaterial && !holed(m.material)) m.customDepthMaterial = SOLID; return m; };
+export const many = (geo, mat, most) => depthFor(new T.InstancedMesh(geo, mat, most));
 
 // Sends the first `n` entries of a list to the graphics card, not the empty rest of it. None at all must stay none: a length of 0 would mean everything.
 export function send(list, n) { list.clearUpdateRanges(); if (!n) return; list.addUpdateRange(0, n * list.itemSize); list.needsUpdate = true; }

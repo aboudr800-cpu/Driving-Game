@@ -11,9 +11,11 @@ import { Falling, G, Glows } from './lights.js';
 import { onCar, SPOTS } from './shapes.js';
 import { rank, SKY } from './order.js';
 import { thrifty } from './thrifty.js';
+import { STAND } from './thrift.js';
 
 // Air scatters light: far things grow pale and bluish even on a clear day, more so towards the sun.
 T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );', 'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - min( fogDensity, .00012 ) * .85 * vFogDepth );');
+const SUNNY = 2.5; // in clear weather the ground gets several times more light from the sun than from the whole sky: that is what makes shadows deep
 const MOON = new T.Vector3(-.42, .56, -.71).normalize();
 // Distant shadows are drawn on a much coarser grid than near ones, so they need more slack to avoid striping.
 T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('sunLightShadow.shadowBias,', 'sunLightShadow.shadowBias * ( i == 0 ? 1.0 : 16.0 ),');
@@ -52,7 +54,7 @@ export function buildScene(renderer, world, kit, canyon) {
   air.sunPosition.value.set(0, 1, 0); const dayRT = shoot(null), day = dayRT.texture;
 
   // What the car reflects: a small all-round picture of the real surroundings, retaken from the car as it moves.
-  const cube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(.4, 6000, cube), live = [null, null]; let side = 0, ready = false;
+  const cube = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(.4, 6000, cube), live = [null, null]; let side = 0, ready = false; eye.layers.enable(STAND);
   // Broken pixels stop here, whatever drew them. One that is not a number would spread through the blurring and turn every car black.
   const whole = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, depthBuffer: false }), flat = new T.OrthographicCamera(), wash = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { from: u(cube.texture), face: u(0) },
     vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -63,7 +65,7 @@ export function buildScene(renderer, world, kit, canyon) {
   // `light` shines inside the car, which is left out of its own reflection. It is turned down instead of left out: a different number of lights means different shaders.
   const reflect = (pos, car, faces, dt = .02, light) => {
     if (!faces) { scene.environment = day; return; }
-    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh, ...(highway.fine ?? [])], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; }); const closeTo = highway.closeTo?.value; if (closeTo) highway.closeTo.value = 0; const shine = light?.intensity; if (light) light.intensity = 0;
+    const auto = renderer.shadowMap.autoUpdate, hide = [car, rain.mesh, ...(highway.fine ?? []), ...(highway.beyond ?? []), ...stage.coarse], seen = hide.map(o => o.visible); renderer.shadowMap.autoUpdate = false; air.showSunDisc.value = 0; hide.forEach(o => { o.visible = false; }); const closeTo = highway.closeTo?.value; if (closeTo) highway.closeTo.value = 0; const shine = light?.intensity; if (light) light.intensity = 0;
     if (eye.position.distanceToSquared(pos) > 2500) ready = false; // the car was moved
     if (!ready) { eye.position.copy(pos); eye.position.y += .5; eye.update(renderer, scene); side = 6; ready = true; }
     else for (let k = 0, now = share(faces, dt); k < now && side < 6; k++, side++) { if (!side) { eye.position.copy(pos); eye.position.y += .5; eye.updateMatrixWorld(); } renderer.setRenderTarget(cube, side); renderer.render(scene, eye.children[side]); }
@@ -79,11 +81,11 @@ export function buildScene(renderer, world, kit, canyon) {
 
   const highway = canyon ? new Gorge(scene, world, kit, day, canyon) : new Highway(scene, world, kit, day), city = buildCity(scene, world, highway, kit, day), glows = new Glows(scene, city.beacons), rain = new Falling(scene), q = {};
   let covered = 0, mark = null, since = 0, on = 0, lampsOn = 0, dark = 0, haze = .75;
-  const stage = { scene, sun, clouds, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; }, get shafts() { return (1 - covered) * (1 - air.gloom.value) * (1 - dark); }, sunlight: air.sunlight.value,
+  const stage = { coarse: [], scene, sun, clouds, highway, city, reflect, glows, get covered() { return covered; }, get dark() { return dark; }, get haze() { return haze; }, get shafts() { return (1 - covered) * (1 - air.gloom.value) * (1 - dark); }, sunlight: air.sunlight.value,
     // Sets sun, moon, sky, fog and lamps for this moment. `mode` is the headlight switch: auto, on or off.
     light(w, dt, mode, group, car, eye) {
       const l = w.look(), s = w.sun, now = w.now; dark = w.dark; lampsOn = w.lampsOn; since += dt; G.gTime.value = w.time % 3600; air.time.value = w.time;
-      if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
+      if (l.up > 0) { sun.position.set(s.x, Math.max(s.y, .02), s.z); sun.color.setRGB(...l.sun); sun.intensity = 1 + (SUNNY - 1) * (1 - l.gloom) ** 2; } else { sun.position.copy(MOON); sun.color.setRGB(.55, .7, 1); sun.intensity = .17 * l.moon; }
       air.sunPosition.value.set(s.x, s.y, s.z); air.cover.value = now.cloud; air.sunlight.value.setRGB(...l.sun).add(_c.setRGB(.55, .7, 1).multiplyScalar(.024 * l.moon)); air.gloom.value = l.gloom; air.night.value = dark; air.mist.value = Math.min(1, now.fog * 170); air.flash.value = w.flash; air.horizon.value.setRGB(...l.horizon);
       scene.fog.color.copy(air.horizon.value).multiplyScalar(1 - .75 * covered); scene.fog.density = now.fog * (1 - .85 * covered); if (w.flash > .02) scene.fog.color.addScalar(w.flash * .3 * (1 - covered)); glows.fog.value = scene.fog.density;
       clouds.update(dt, w.time, group.position.x, group.position.z, _s.copy(sun.position).normalize(), covered > .99);

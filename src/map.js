@@ -86,7 +86,7 @@ export class Maps {
     if (this.city_.n && v.zoom < 5) word('City', X(this.city_.x), Z(this.city_.z), 19);
     for (const p of this.places) { this.pump(x, X(p.x), Z(p.z), 11 * k); word(p.name, X(p.x), Z(p.z) + 23 * k, 16); }
     for (const o of others) { this.arrow(x, X(o.x), Z(o.z), -o.yaw, 9 * k, o.color); word(o.name, X(o.x), Z(o.z) - 22 * k, 15); }
-    this.arrow(x, X(me.x), Z(me.z), -me.yaw, 12 * k); word('You', X(me.x), Z(me.z) - 26 * k, 16);
+    this.arrow(x, X(me.x), Z(me.z), -me.yaw, 12 * k, this.mine); word('You', X(me.x), Z(me.z) - 26 * k, 16);
   }
   // Called every frame of the drive.
   update(now, on, me, others) {

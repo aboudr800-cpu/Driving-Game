@@ -3,15 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
+import { SHADE, STAND } from '../src/thrift.js';
 import { roomy, thrifty } from '../src/thrifty.js';
 
 // The part of three.js that draws the maps, without a graphics card: it asks how many there are, and has their places worked out.
 function rig(hz) {
-  const sun = new SunLight(0xffffff, 1), shadow = sun.shadow, size = 4096, camera = new T.PerspectiveCamera(58, 16 / 9, .3, 40000), drawn = []; sun.position.set(.4, .7, .5); sun.updateMatrixWorld(true); shadow.mapSize.set(size, size); shadow.camera.far = 700;
+  const sun = new SunLight(0xffffff, 1), shadow = sun.shadow, size = 4096, camera = new T.PerspectiveCamera(58, 16 / 9, .3, 40000), drawn = [], layers = []; sun.position.set(.4, .7, .5); sun.updateMatrixWorld(true); shadow.mapSize.set(size, size); shadow.camera.far = 700;
   Object.defineProperty(shadow._cascadeSplits, 1, { get: () => 45, set() {} }); shadow.map = { width: size * 2, height: size, scissor: new T.Vector4() };
-  const maps = { autoUpdate: true, needsUpdate: false, render(lights, scene, camera) { const n = shadow.getViewportCount(); shadow.updateMatrices(sun, camera); drawn.push(n); } }; thrifty({ shadowMap: maps }, shadow);
+  const maps = { autoUpdate: true, needsUpdate: false, render(lights, scene, camera) { const n = shadow.getViewportCount(); shadow.updateMatrices(sun, camera); drawn.push(n); layers.push(camera.layers.mask); } }; thrifty({ shadowMap: maps }, shadow);
   let now = 1000; const real = performance.now; const frame = move => { now += 1000 / hz; move(camera, 1 / hz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); performance.now = () => now; try { maps.render([sun], null, camera); } finally { performance.now = real; } };
-  return { sun, shadow, camera, drawn, frame, size };
+  return { sun, shadow, camera, drawn, layers, frame, size };
 }
 const chase = v => 58 + Math.min(1, v / 80) ** 1.3 * 14; // as src/camera.js does it
 
@@ -34,4 +35,8 @@ test('the maps always hold at least what the camera sees, and little more', () =
   wide = roomy(60.0001); const first = wide; for (const f of [59.9, 60.1, 59.7, 60.05, 59.6]) { wide = roomy(f, wide); assert.equal(wide, first); } // a speed at the edge between two does not flick from one to the other
   const { frame, shadow, camera } = rig(60), p = new T.Vector3(); for (const fov of [58, 61.3, 66, 71.9]) { for (let i = 0; i < 3; i++) frame(c => { c.fov = fov; c.position.z -= 9; });
     for (const x of [-1, 1]) for (const y of [-1, 1]) for (const [far, k] of [[1, 0], [44, 0], [46, 1], [699, 1]]) { p.set(x, y, .5).unproject(camera).sub(camera.position); p.multiplyScalar(far / -p.clone().transformDirection(camera.matrixWorldInverse).z / p.length()).add(camera.position); const q = p.clone().project(shadow._cameras[k]); assert.ok(Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1 && Math.abs(q.z) <= 1, `${fov} at ${far} m: ${q.toArray()}`); } }
+});
+
+test('the simple stand-ins throw their shadows, and the camera itself never sees them', () => {
+  const { frame, layers, camera } = rig(60), was = camera.layers.mask; frame(() => {}); frame(() => {}); assert.equal(layers.length, 2); for (const m of layers) assert.ok(m & 1 << SHADE && m & 1 << STAND && m & was); assert.equal(camera.layers.mask, was);
 });

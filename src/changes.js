@@ -3,7 +3,7 @@ export const changes = [
   { id: '2026-12-28-setup', items: [
     ['Guided wheel setup', 'Controls, Steering wheel now takes you through it one step at a time, from the helper to the strength you like. The steering wheel of your car turns on screen with yours.'],
     ['Feel it before you drive', 'Hold the wheel and try a strength while you set it. It comes up slowly, and Esc or any button on the wheel stops it.'],
-    ['Go on without letting go', 'During the setup any free button on your wheel presses the orange button.'],
+    ['Go on without letting go', 'During the setup any free button on your wheel presses the colored button.'],
   ] },
   { id: '2026-12-28-rim', items: [
     ['Force feedback rebuilt', 'The pull now comes from the front tires at every speed. It builds as you turn in, gets heavier as you brake, and goes light just before the front lets go. A few quick turns no longer switch it off.'],
@@ -15,6 +15,47 @@ export const changes = [
     ['Smarter gearbox', 'Spinning tires no longer count as speed, so the car stays in gear in a donut or a burnout'],
     ['Safer wheel forces', 'The check of which way your wheel pushes now works with your hands on it, and the motor lets go at once if anything is the wrong way round'],
     ['Set up a Simagic base', 'Step by step, with the force, delay and strength shown while you set it up.'],
+  ] },
+  { id: '2026-12-28-light', items: [
+    ['Real sunlight', 'The sun is now much stronger than the light from the sky, as it is outdoors: deep, clear shadows, richer color and more contrast, without a brighter picture.'],
+    ['Cleaner motion blur', 'Smooth streaks without grain or dotted edges. Your car and other cars stay sharp.'],
+    ['Sharper pictures up close', 'Traffic, road blocks, boulders, rock faces and the gas station walls and floors have pictures with two to four times the detail.'],
+    ['Smoother clouds', 'Finer clouds without the specks.'],
+    ['Softer glow around lights', 'Lamps, neon and flames now fade out evenly.'],
+    ['Faster, same picture', 'Shadows, reflections and far hills take about 30% less work for the processor, with nothing taken out of what you see.'],
+    ['Frame rate tools', 'New under Settings: show the frame rate on screen, and Automatic resolution, which can hold a frame rate you pick. It is off by default, so the picture always stays at full size.'],
+  ] },
+  { id: '2026-12-28-marks', items: [
+    ['Paddle marks', 'In the M4, SVJ, Trackhawk and Mustang the + is now on the left paddle, which shifts up, and the - on the right.'],
+  ] },
+  { id: '2026-12-28-cosmetic', items: [
+    ['Stars and LED strips', 'The Trackhawk and M4 have white stars in the ceiling and LED strips along the doors, dash and console, plus hidden ones that light up the footwells. Set their color and brightness, or turn them off, under Garage, Cosmetic.'],
+    ['Pick your menu color', 'Swap the orange in the menus, the big map and the car\'s screen for any color you like, under Settings.'],
+    ['New Mustang GTD sound', 'Built from new recordings, from idle to full pull, with new pops. The first sound is still there: Garage, Upgrades, Engine sound.'],
+    ['Interior accent colors', 'The Paint tab is now called Cosmetic, and there you can also color the seats, piping and stitching.'],
+    ['Window tint on every window', 'The windshield now gets the same tint as the side and rear windows, down to 5% light. It never shows from the driver\'s seat.'],
+    ['GT2 RS keeps its nose down', 'No more wheelies at launch, at any engine tune, and 30% more downforce. Its wind noise is about half as loud.'],
+    ['Smooth canyon walls', 'Land beside some mountain roads broke off in sheer, striped walls with rocks in the air. It now slopes down naturally.'],
+    ['McLaren 765LT', 'The badge no longer lights up when the exhaust backfires.'],
+  ] },
+  { id: '2026-12-28-paddles', items: [
+    ['Fingers that click the paddles', 'On every gear change, in manual and automatic, the middle and ring finger of one hand pull the paddle and let go: left hand to shift up, right hand to shift down. The paddles swing further and the click is louder.'],
+    ['Steadier hands', 'The hands keep their place on the wheel much longer and only slide in very big turns, with the arms crossing as in real track laps.'],
+    ['Natural fingers', 'The fingers have the lengths of a real hand.'],
+    ['Sharper race suit', 'The driver\'s suit and gloves have pictures twice as sharp, without stains: clean piping, stitches and a fine weave up close.'],
+    ['Legs keep apart', 'The driver\'s legs no longer cut into each other when braking.'],
+  ] },
+  { id: '2026-12-28-hands', items: [
+    ['More natural hands', 'Slim gloves with a proper cuff, seen from the thumb side as in a real car, with straight wrists and the thumbs resting along the rim.'],
+    ['Hands slide along the wheel', 'In a turn one hand steers while the other slides along the rim to take over, instead of letting go and grabbing again.'],
+    ['Working shift paddles', 'In the M4, SVJ, Trackhawk, 765LT, GT2 RS and Mustang the hands sit lower and two fingers click the paddle: left for up, right for down. In automatic a paddle picks the gear for a few seconds, then the gearbox takes over again.'],
+    ['Calmer feet', 'A foot now takes its time from one pedal to the other. Only the ankle presses the gas, and the knees no longer sink into the seats.'],
+  ] },
+  { id: '2026-12-28-driver', items: [
+    ['A race driver in every car', 'In a black and white suit and a helmet with a gloss black visor. The hands grip the wheel at 10 and 2, turn with it and take a new grip in long turns.'],
+    ['Working feet', 'The driver works the gas, the brake and, in manual cars, the clutch. The pedals move too, and the NASCAR has its own set.'],
+    ['First person has a body', 'From the seat you see the arms, hands and legs, and never the helmet. Hiding the steering wheel hides the driver too.'],
+    ['Drive without a driver', 'Garage settings can remove the driver from your car. Friends then see it empty as well.'],
   ] },
   { id: '2026-12-28-gtd', items: [
     ['New car: 2025 Ford Mustang GTD', 'An 816 hp supercharged V8 with its own engine recordings and backfires, a carbon hood, roof and wing, a working track display and touchscreen, and four engine tunes.'],

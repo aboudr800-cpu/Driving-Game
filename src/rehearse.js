@@ -8,6 +8,7 @@ const BORES = ['fan', 'light', 'phone', 'exit'], ROADSIDE = ['column', 'lamp']; 
 
 // One small copy of `o`, sharing its shape and material, so nothing of the real scene is touched.
 function double(o, geometry = o.geometry, material = o.material, many = o.isInstancedMesh) {
+  if (o.isSkinnedMesh) { const d = new T.SkinnedMesh(geometry, material); d.bindMode = o.bindMode; d.bind(o.skeleton, new T.Matrix4()); d.castShadow = d.receiveShadow = true; d.frustumCulled = false; return d; } // the driver
   const d = many ? new T.InstancedMesh(geometry, material, 1) : o.isPoints ? new T.Points(geometry, material) : o.isLine ? new T.LineSegments(geometry, material) : o.isSprite ? new T.Sprite(material) : new T.Mesh(geometry, material);
   if (many) { d.setMatrixAt(0, new T.Matrix4()); if (o.instanceColor) d.setColorAt(0, new T.Color(1, 1, 1)); }
   d.castShadow = !!o.castShadow; d.receiveShadow = !!o.receiveShadow; d.frustumCulled = false; if (o.customDepthMaterial) d.customDepthMaterial = o.customDepthMaterial; return d;
@@ -16,7 +17,7 @@ function double(o, geometry = o.geometry, material = o.material, many = o.isInst
 // `own` marks what the car does not reflect: itself, and what is too fine for it.
 function everything(scene, highway, car, more, box) {
   const cast = new T.Group(), had = new Set(), put = (o, ...as) => { const d = double(o, ...as); cast.add(d); return d; }, fine = new Set(highway.fine ?? []); let own = false;
-  const take = o => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; const key = [[o.material].flat().map(m => m.uuid), o.isInstancedMesh, !!o.instanceColor, o.castShadow].join(); if (!had.has(key)) { had.add(key); put(o).userData.own = own; } }; for (const o of scene.children) { own = o === car || fine.has(o); o.traverse(take); }
+  const take = o => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; const key = [[o.material].flat().map(m => m.uuid), o.isInstancedMesh, o.isSkinnedMesh, !!o.instanceColor, o.castShadow].join(); if (!had.has(key)) { had.add(key); put(o).userData.own = own; } }; for (const o of scene.children) { own = o === car || fine.has(o); o.traverse(take); }
   const solid = { castShadow: true, receiveShadow: true }, dark = { receiveShadow: true };
   for (const m of [highway.lining, highway.concrete, highway.dry, highway.steel]) put(solid, box, m); put({}, box, highway.panel);
   for (const t of highway.trees) { put(solid, t.near, t.matNear, true); put({}, t.far, t.matFar, true); } // the woods, for those who start in town
