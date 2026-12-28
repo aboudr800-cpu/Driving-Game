@@ -1,5 +1,10 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-police', items: [
+    ['Police chases', 'Pick Easy, Medium or Hard under Police on the Home page. A patrol car comes after you when you speed past it, or start a chase yourself there or with the 0 key while driving. A Crown Victoria on Easy, a Charger Hellcat on Medium, Vipers on Hard. Works on both maps.'],
+    ['They really drive', 'Every police car has the same physics as yours and works its own wheel and pedals. They weave through traffic, brake for bends and turn round when you do. On Hard, three of them box you in.'],
+    ['Get away, or get busted', 'Stay out of sight long enough and they give up. Lure one into a crash and it is out. Stop with a police car next to you and you are arrested and taken back to the start.'],
+  ] },
   { id: '2026-12-28-doors', items: [
     ['Open the doors', 'Eight cars have real doors now, driver and passenger side, with everything behind them. Press [ or ] while the car stands, click the handle from your seat, or put them on a button of your wheel or controller under Controls. They shut when you drive off.'],
     ['Up, not out', 'The doors of the McLaren and the SVJ swing up, as they should.'],

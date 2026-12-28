@@ -52,12 +52,12 @@ const AFTER = `
   reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * gOpen * (gBeamAt(gP, gN) * BEAMED * vec3(1., .96, .9) + gAir.x * vec3(2.6, 2.9, 3.6) * (.45 + .55 * max(gN.y, 0.)));
   if (gNeonN > 0 && distance(gP, gNeonAt) < 85.) { vec3 shone = vec3(0.), seen = vec3(0.), eye = normalize(gP - cameraPosition); float wet = gAir.y * ROOFED * step(.8, gN.y);
     gNeon(gP, gN, eye, material.roughness, wet, shone, seen); float edge = pow(1. - clamp(dot(-eye, gN), 0., 1.), 5.);
-    reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * shone * gOpen; reflectedLight.directSpecular += seen * gOpen * mix(material.specularColorBlended, vec3(1.), edge * (1. - material.roughness * .8)); }
-  if (gUnderN > 0) { vec3 sum = gUnderglow(gP, gN, cameraPosition, gAir.y * ROOFED); sum *= material.diffuseContribution; gUnder += sum;
+    gUnder += BRDF_Lambert(material.diffuseContribution) * shone * gOpen; reflectedLight.directSpecular += seen * gOpen * mix(material.specularColorBlended, vec3(1.), edge * (1. - material.roughness * .8)); }
+  if (gUnderN > 0) { vec3 sum = gUnderglow(gP, gN, cameraPosition, gAir.y * ROOFED); sum *= material.diffuseContribution; gUnder += sum; }
 #ifndef UNDER_LATER
-    reflectedLight.directDiffuse += gUnder;
+  reflectedLight.directDiffuse += gUnder;
 #endif
-  } }`;
+  }`;
 // Rain darkens what faces up and makes it shine; snow lies on it. "tree" lets snow cling to rounder shapes.
 const SKYWARD = kind => `
 { float up = (normal * mat3(viewMatrix)).y, damp = gAir.y * (.35 + .65 * max(up, 0.)), lies = gAir.z * ${kind === 'tree' ? 'smoothstep(.25, 1., up) * .62' : 'smoothstep(.45, .85, up) * .94'};

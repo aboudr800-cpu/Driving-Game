@@ -37,6 +37,7 @@ npm run build:one   # one self-contained file: dist/index.html (without the rims
 - `src/rimKit.js`, `src/tireKit.js`, `src/wheelFit.js`, `src/setups.js`: rims and tires in any size, what fits under each car, and the ready setups; `workshop.html` (`npm run dev`) shows them in a studio of their own, for work on them
 - `tools/widebody`: where the body kits are built; `npm run kits` copies the finished ones to `src/kits`
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
+- `src/police`: the police: how they drive, think and work together, and the levels. It has a README of its own; `tools/police.sh` runs many chases without a picture to compare the levels
 
 ## Playing with friends
 
