@@ -18,7 +18,7 @@ namespace Ride
 
 	void CarPhysics::SetSpec(const CarSpec& Spec)
 	{
-		Build(Spec); Taps = 0; TapWay = 1; Chosen = 0; Gear = 1; EngineRpm = S.Idle; ShiftLeft = 0; SinceShift = 1; Steer = 0; Throttle = 0; Pedal = 0;
+		Build(Spec); Taps = 0; TapWay = 1; Chosen = 0; Gear = 1; EngineRpm = S.Idle; ShiftLeft = 0; SinceShift = 1; Steer = WheelGoing = Asked = Asking = 0; Throttle = 0; Pedal = 0;
 		Demand = 0; LastGas = 0; Sport = 0; Blip = 0; PedalMoving = 0; Drifting = 0; Beta = 0; Hit = 0; Clutch = 0; Donut = 0; DonutTo = 0; Ring = 0; Revs = .3; TractionCut = 1; SlideSound = 0; GroundedWheels = 4; Column = 0; Air = 1; bAntiLock = false;
 	}
 	void CarPhysics::Refit(const CarSpec& Spec)
@@ -140,10 +140,13 @@ namespace Ride
 		// Letting go of the wheel in a slide must not throw the car straight: with the gas on, the lock it was held at bleeds away over a moment.
 		const double Snap = Set.Snap, Asks = In.Steer, Hangs = bAssists && !Real && !bDonut && Gas > .2 && Ab > .12 ? std::min(1.0, Drift * 2) : 0;
 		Held = Hangs > 0 && Asks * Held >= 0 && std::abs(Asks) < std::abs(Held) ? Sign(Held) * std::max(std::abs(Asks), std::abs(Held) - Dt * Mix(12, .22 + 1.6 * std::pow(Snap, 1.5), Hangs)) : Asks; const double WheelTurn = Held;
-		const double Target = Clamp(WheelTurn * Limit * (1 - Donut * std::min(1.0, Ab / .5)) + Counter, -S.SteerLock * 1.15, S.SteerLock * 1.15), Rate = Real ? 14 * Dt : (Mix(4.2, 2.4, Realism) + 3 * Drift) * Set.Steering * Dt;
-		Steer += Clamp(Target - Steer, -Rate, Rate);
+		const double Target = Clamp(WheelTurn * Limit * (1 - Donut * std::min(1.0, Ab / .5)) + Counter, -S.SteerLock * 1.15, S.SteerLock * 1.15);
+		// The front wheels get going gently, turn at a hand's pace and ease into place, instead of setting off and stopping dead. In a slide they are quicker, to catch it.
+		const double Haste = Mix(1, 1.6, Drift) * Set.Steering; const auto Flow = [Haste, Dt](double& At, double To, double& Going, double Most) { Going += (Clamp((To - At) * 13 * Haste, -Most, Most) - Going) * (1 - std::exp(-Dt * 48 * Haste)); At += Going * Dt; };
+		if (Real) { Steer += Clamp(Target - Steer, -14 * Dt, 14 * Dt); WheelGoing = 0; } else Flow(Steer, Target, WheelGoing, (Mix(3.4, 2, Realism) + 3 * Drift) * Set.Steering);
 		// What is seen of it: the wheel in the car and the front tyres are shown the way the player steers.
-		Asked = Real ? Asks : Asked + Clamp(Asks - Asked, -Dt * 7, Dt * 7); const double Own = Real ? 1 : Clamp(std::abs(Asked) * 6, 0, 1) * Clamp(std::max(Drift, (Ab - .06) * 8), 0, 1); Owned = Real ? 1 : Owned + (Own - Owned) * std::min(1.0, Dt * 14);
+		if (Real) { Asked = Asks; Asking = 0; } else Flow(Asked, Asks, Asking, 5 * Set.Steering);
+		const double Own = Real ? 1 : Clamp(std::abs(Asked) * 6, 0, 1) * Clamp(std::max(Drift, (Ab - .06) * 8), 0, 1); Owned = Real ? 1 : Owned + (Own - Owned) * std::min(1.0, Dt * 14);
 		Facing = Mix(Steer, Asked * S.SteerLock * (Real ? 1 : .75), Owned); if (Own > .9 && Facing * Asked < 0) Facing = 0;
 
 		// Suspension.
