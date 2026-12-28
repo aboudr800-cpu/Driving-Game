@@ -41,6 +41,10 @@ vec4 triN(sampler2D t, float s, float o) { vec4 c = vec4(0.); vec3 p = vP / s + 
 const CROWNS = `
 vec3 ground_(sampler2D t, float s) { return textureGrad(t, vP.xz / s + s * .13, gx.xz / s, gy.xz / s).rgb; }
 // Plants seen from afar: a dome for each. xy is which way it leans, z how high, w a number of its own.
+// The same at two sizes, faded from one to the other. Half the time only one of them counts, and then the other is not looked up.
+vec3 tri2(sampler2D t, float s, float z0, float z1, float o, float f) { vec3 a = tri(t, s * z0, z0 * o); if (f > 0.) a = mix(a, tri(t, s * z1, z1 * o), f); return a; }
+vec4 triN2(sampler2D t, float s, float z0, float z1, float o, float f) { vec4 a = triN(t, s * z0, z0 * o); if (f > 0.) a = mix(a, triN(t, s * z1, z1 * o), f); return a; }
+vec3 ground2(sampler2D t, float s, float z0, float z1, float f) { vec3 a = ground_(t, s * z0); if (f > 0.) a = mix(a, ground_(t, s * z1), f); return a; }
 vec4 crowns(vec2 p) { vec2 i = floor(p), f = fract(p), at = vec2(0.); float best = 9., id = 0.; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 g = vec2(float(a), float(b)), c = i + g; float h = gHash(c), k = gHash(c + 71.3); vec2 o = f - g - .5 - (vec2(h, k) - .5) * .9; float r = .34 + .4 * fract(h * 7.3 + k), d = dot(o, o) / (r * r); if (d < best) { best = d; at = o / r; id = k; } } return vec4(at, max(0., 1. - best), id); }`;
 
 const GROUND = far => `
@@ -50,12 +54,12 @@ const GROUND = far => `
   triW = pow(abs(N), vec3(5.)); triW /= triW.x + triW.y + triW.z; float broad = gNoise(vP.xz / 37.) * .6 + gNoise(vP.xz / 9.) * .4, broad2 = gNoise(vP.xz / 210. + 5.), far_ = smoothstep(60., 420., seen);
   // Rock: weathered tan and grey, or red and layered where the old sea bed shows.
   float zoom = max(0., log2(seen / 45.) / 2.), z0 = exp2(2. * floor(zoom)), z1 = z0 * 4., zf = smoothstep(.55, 1., fract(zoom)); // pictures grow with distance, so that they never repeat into a pattern
-  float red = grow.z, steep = 1. - N.y; vec4 crag = mix(triN(cragN, 6.3 * z0, z0 * .37), triN(cragN, 6.3 * z1, z1 * .37), zf); vec3 rock = mix(mix(tri(cragT, 6.3 * z0, z0 * .37), tri(cragT, 6.3 * z1, z1 * .37), zf), tri(cragT, 47., .11), .25) * vec3(.93, 1.13, 1.42);
-  if (red > .01) { vec4 layer = mix(triN(strataN, 11. * z0, z0 * .2), triN(strataN, 11. * z1, z1 * .2), zf); vec3 r = mix(tri(strataT, 11. * z0, z0 * .2), tri(strataT, 11. * z1, z1 * .2), zf) * vec3(.72, .92, 1.25); rock = mix(rock, r, red); crag = mix(crag, layer, red); }
-  { float seam = vP.y + 7. * gNoise(vP.xz / 60.) + vP.x * .1; rock *= .84 + .3 * gNoise(vec2(seam / 3.1, broad2 * 3.)) * (1. - triW.y) + .1 * broad; float streak = gNoise(vec2(dot(vP.xz, vec2(.7, .7)) * .9, vP.y * .035)); rock *= 1. - .3 * smoothstep(.55, .9, streak) * smoothstep(.45, .8, steep); }
+  float red = grow.z, steep = 1. - N.y; bool stony = steep + .08 + (broad - .5) * .16 > .2 || N.y < .62; /* could any rock show here? It goes with the numbers of the ledge below */ vec4 crag = vec4(0.); vec3 rock = vec3(0.); if (stony) { crag = triN2(cragN, 6.3, z0, z1, .37, zf); rock = mix(tri2(cragT, 6.3, z0, z1, .37, zf), tri(cragT, 47., .11), .25) * vec3(.93, 1.13, 1.42); }
+  if (stony && red > .01) { vec4 layer = triN2(strataN, 11., z0, z1, .2, zf); vec3 r = tri2(strataT, 11., z0, z1, .2, zf) * vec3(.72, .92, 1.25); rock = mix(rock, r, red); crag = mix(crag, layer, red); }
+  if (stony) { float seam = vP.y + 7. * gNoise(vP.xz / 60.) + vP.x * .1; rock *= .84 + .3 * gNoise(vec2(seam / 3.1, broad2 * 3.)) * (1. - triW.y) + .1 * broad; float streak = gNoise(vec2(dot(vP.xz, vec2(.7, .7)) * .9, vP.y * .035)); rock *= 1. - .3 * smoothstep(.55, .9, streak) * smoothstep(.45, .8, steep); }
   // Soil: stony ground, dry earth and loose gravel under the cliffs.
-  float where_ = smoothstep(.35, .65, gNoise(vP.xz * .13 + 20.) * .7 + gNoise(vP.xz * .9) * .3); vec3 sa = mix(ground_(scrubT, 3.1 * z0), ground_(scrubT, 3.1 * z1), zf), sb = mix(ground_(dirtT, 3.7 * z0), ground_(dirtT, 3.7 * z1), zf); vec4 na = vec4(texture2D(scrubN, vP.xz / 3.1).xyz, 1.), nb = vec4(texture2D(gravelN, vP.xz / 2.3).xyz, 1.);
-  float talus = smoothstep(.1, .2, steep + (broad - .5) * .12) ; vec3 soil = mix(mix(sa, texture2D(scrubT, vP.zx / 29.).rgb, .25) * vec3(1., 1.04, 1.06), sb * vec3(.82, 1.02, 1.5), where_ * .7), stones = mix(ground_(gravelT, 2.3 * z0), ground_(gravelT, 2.3 * z1), zf) * vec3(.95, .93, .9); soil = mix(soil, stones, talus * .7);
+  float where_ = smoothstep(.35, .65, gNoise(vP.xz * .13 + 20.) * .7 + gNoise(vP.xz * .9) * .3); vec3 sa = ground2(scrubT, 3.1, z0, z1, zf), sb = ground2(dirtT, 3.7, z0, z1, zf); vec4 na = vec4(texture2D(scrubN, vP.xz / 3.1).xyz, 1.), nb = vec4(texture2D(gravelN, vP.xz / 2.3).xyz, 1.);
+  float talus = smoothstep(.1, .2, steep + (broad - .5) * .12) ; vec3 soil = mix(mix(sa, texture2D(scrubT, vP.zx / 29.).rgb, .25) * vec3(1., 1.04, 1.06), sb * vec3(.82, 1.02, 1.5), where_ * .7), stones = talus > 0. ? ground2(gravelT, 2.3, z0, z1, zf) * vec3(.95, .93, .9) : vec3(0.); soil = mix(soil, stones, talus * .7);
   soil *= .8 + .35 * broad2 + .1 * broad; soil = mix(soil, soil * vec3(1.12, .88, .74), red * .8);
   float green = max(grow.x * .9, grow.y * .62), litter = smoothstep(.2, .75, green + (gNoise(vP.xz * .31) - .5) * .7); soil = mix(soil, soil * vec3(.66, .72, .48) + vec3(.012, .016, .004), litter * .62); // dry grass and fallen leaves between the plants
   { // grass on all gentle ground, thickest where bushes and trees do well; it thins out on red earth
@@ -75,9 +79,9 @@ const GROUND = far => `
 
 const ROAD = `
   float across = vRoad.x, along = vRoad.y, side = abs(across), half_ = vRoad.w, fx = fwidth(across) + .003, fz = fwidth(along) + .003, blur = smoothstep(30., 200., length(vViewPosition)), yard = step(2.9, vRoad.z), inside_ = step(.5, vBore.x);
-  vec2 here = vec2(across, along) + vBore.y * step(vBore.x, .5) * .0; lay(here); vec3 sharp = laid(asphaltT, here / 4.), old = laid(wornT, here / 3.) * vec3(2.05, 2.02, 2.15), wide = texture2D(asphaltT, here.yx / 48.).rgb;
-  float tired = smoothstep(.42, .68, gNoise(here * vec2(.09, .021) + 7.) + .22 * (gNoise(here * .8) - .5)); vec3 base = mix(mix(sharp, old, tired), wide, .22 + .35 * blur) * vec3(.4, .395, .38);
-  surf = mix(laid(asphaltN, here / 4.), laid(wornN, here / 3.), tired); surf.xy = (surf.xy * 2. - 1.) * (1. - .85 * blur);
+  vec2 here = vec2(across, along) + vBore.y * step(vBore.x, .5) * .0; lay(here); vec2 hx = dFdx(here), hy = dFdy(here); float tired = smoothstep(.42, .68, gNoise(here * vec2(.09, .021) + 7.) + .22 * (gNoise(here * .8) - .5)); vec3 sharp = laid(asphaltT, here / 4., hx / 4., hy / 4.), old = tired > 0. ? laid(wornT, here / 3., hx / 3., hy / 3.) * vec3(2.05, 2.02, 2.15) : vec3(0.), wide = texture2D(asphaltT, here.yx / 48.).rgb;
+  vec3 base = mix(mix(sharp, old, tired), wide, .22 + .35 * blur) * vec3(.4, .395, .38);
+  surf = mix(tired < 1. ? laid(asphaltN, here / 4., hx / 4., hy / 4.) : vec3(0.), tired > 0. ? laid(wornN, here / 3., hx / 3., hy / 3.) : vec3(0.), tired); surf.xy = (surf.xy * 2. - 1.) * (1. - .85 * blur);
   { // cracks filled with tar wander over old asphalt; and here and there a patch of newer
     vec2 p = here * .55 + 1.7 * vec2(gNoise(here * .7), gNoise(here * .7 + 50.)); float a = abs(gNoise(p) - .5), w = fwidth(a) + .004; base *= 1. - .34 * smoothstep(.0045 + w, .001, a) * smoothstep(.66, .78, gNoise(here * .043 + 3.)) * min(1., .009 / w);
     float cell = floor(along / 48.); vec2 id = vec2(step(0., across), cell); float h = gHash(id + .7); vec2 q = vec2(side - half_ * .4, along - (cell + .5) * 48. + (gHash(id + 9.) - .5) * 22.), size = vec2(.8 + .8 * gHash(id + 4.), 1.5 + 11. * gHash(id + 2.)); vec2 e = size - abs(q); float in_ = min(e.x, e.y) + (gNoise(here * 5.) - .5) * .03, px = fwidth(in_) + .004, cut = smoothstep(-px, px, in_) * step(h, .16), seam = smoothstep(.035 + px, .02, abs(in_)) * step(h, .16); base = mix(base, sharp * vec3(.21, .21, .215), cut * .8); base *= 1. - .6 * seam; }

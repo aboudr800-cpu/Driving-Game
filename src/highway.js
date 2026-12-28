@@ -68,7 +68,7 @@ float underCar() {
 // The same photograph laid again and again would show; each patch of ground takes its piece from somewhere else, and patches melt into each other.
 export const LAID = `
 vec4 gLay; float gMelt; void lay(vec2 p) { float k = gNoise(p * .23) * 7., i = floor(k), f = fract(k); gLay = vec4(sin(vec2(3., 7.) * i), sin(vec2(3., 7.) * (i + 1.))); gMelt = smoothstep(.25, .75, f); }
-vec3 laid(sampler2D t, vec2 p) { vec2 x = dFdx(p), y = dFdy(p); return mix(textureGrad(t, p + gLay.xy, x, y).rgb, textureGrad(t, p + gLay.zw, x, y).rgb, gMelt); }`;
+vec3 laid(sampler2D t, vec2 p, vec2 x, vec2 y) { if (gMelt <= 0.) return textureGrad(t, p + gLay.xy, x, y).rgb; vec3 b = textureGrad(t, p + gLay.zw, x, y).rgb; return gMelt >= 1. ? b : mix(textureGrad(t, p + gLay.xy, x, y).rgb, b, gMelt); } // x and y: how fast p changes across the screen, taken by the caller before any choice is made`;
 
 // The last steps of a road surface: shine, ripples, streaks of light on wet asphalt, tunnel lamps and the shade under the car. `across` is the place across the bore.
 export const ROAD_END = across => [
@@ -147,9 +147,9 @@ export class Highway {
     // The same photograph laid again and again would show (see LAID).
     const paint = `
       float across = vRoad.x, along = vRoad.y, side = abs(across), fx = fwidth(across) + .003, blur = smoothstep(30., 200., length(vViewPosition));
-      vec2 here = vec2(across, along); lay(here); vec3 sharp = laid(asphaltT, here / 4.), old = laid(wornT, here / 3.) * vec3(2.05, 2.02, 2.15), wide = texture2D(asphaltT, here.yx / 48.).rgb;
-      float tired = smoothstep(.5, .72, gNoise(here * vec2(.09, .021) + 7.) + .22 * (gNoise(here * .8) - .5)); vec3 base = mix(mix(sharp, old, tired), wide, .22 + .35 * blur) * vec3(.352, .35, .342);
-      surf = mix(laid(asphaltN, here / 4.), laid(wornN, here / 3.), tired); surf.xy = (surf.xy * 2. - 1.) * (1. - .85 * blur);
+      vec2 here = vec2(across, along); lay(here); vec2 hx = dFdx(here), hy = dFdy(here); float tired = smoothstep(.5, .72, gNoise(here * vec2(.09, .021) + 7.) + .22 * (gNoise(here * .8) - .5)); /* new or worn: where it is all the one, the other is not even looked up */ vec3 sharp = laid(asphaltT, here / 4., hx / 4., hy / 4.), old = tired > 0. ? laid(wornT, here / 3., hx / 3., hy / 3.) * vec3(2.05, 2.02, 2.15) : vec3(0.), wide = texture2D(asphaltT, here.yx / 48.).rgb;
+      vec3 base = mix(mix(sharp, old, tired), wide, .22 + .35 * blur) * vec3(.352, .35, .342);
+      surf = mix(tired < 1. ? laid(asphaltN, here / 4., hx / 4., hy / 4.) : vec3(0.), tired > 0. ? laid(wornN, here / 3., hx / 3., hy / 3.) : vec3(0.), tired); surf.xy = (surf.xy * 2. - 1.) * (1. - .85 * blur);
       { // repairs: rectangles cut out and filled with newer, darker asphalt, their edges sealed with tar; and the joints between paving passes
         float strip = floor((across + 40.) / 3.6), cell = floor(along / 56.); vec2 id = vec2(strip, cell); float h = gHash(id + .7); vec2 q = vec2(fract((across + 40.) / 3.6) * 3.6 - 1.8, along - (cell + .5) * 56. + (gHash(id + 9.) - .5) * 22.), size = vec2(.75 + .75 * gHash(id + 4.), 1.5 + 13. * gHash(id + 2.));
         vec2 e = size - abs(q); float in_ = min(e.x, e.y) + (gNoise(here * 5.) - .5) * .03, px = fwidth(in_) + .004, cut = smoothstep(-px, px, in_) * step(h, .17), seam = smoothstep(.035 + px, .02, abs(in_)) * step(h, .17);
