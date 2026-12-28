@@ -20,7 +20,7 @@ float puff(vec3 q, float fine) {
 }
 void main() {
   vec2 e = vUv * 2. - 1., p = vec2(e.x + e.y, e.x - e.y) * .5; vec3 D = normalize(vec3(p.x, 1. - abs(p.x) - abs(p.y), p.y)); gl_FragColor = vec4(0.); if (D.y < .02 || cover < .02) return;
-  float from = ${LOW}. / D.y, to = min(${LOW + DEEP}. / D.y, from + 6500.), step_ = (to - from) / steps, t = from + step_ * (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 3., 9.) + .5) / 9.; // nine neighbours start at nine different depths; evened out afterwards, they count for nine times the steps
+  float from = ${LOW}. / D.y, to = min(${LOW + DEEP}. / D.y, from + 6500.), step_ = (to - from) / steps, t = from + step_ * (float(int[9](2, 7, 6, 9, 5, 1, 4, 3, 8)[int(gl_FragCoord.x) % 3 + int(gl_FragCoord.y) % 3 * 3]) - .5) / 9.; // nine neighbours start at nine different depths, in the order of a magic square so that no side is ahead; evened out afterwards, they count for nine times the steps
   float left = 1., fine = clamp(log2(from * texel * .0011), -1., 4.), m = max(dot(D, S), 0.), glow = .8 + .5 * pow(m, 6.) + 1.6 * pow(m, 60.); vec3 sum = vec3(0.);
   for (float i = 0.; i < steps; i++, t += step_) {
     vec3 q = vec3(eye.x, 0., eye.y) + D * t; float d = puff(q, fine); if (d < .004) continue;
@@ -62,7 +62,8 @@ export class Clouds {
   // `sun`: the direction the light comes from. The colours are those of the sky itself.
   update(dt, now, x, z, sun, shut) {
     const a = this.air; this.sun = sun; this.since += dt; const at = this.at, l = a.sunlight.value, off = at ? Math.max(Math.abs(at.cover - a.cover.value) * 4, Math.abs(at.light.r - l.r) + Math.abs(at.light.b - l.b)) : 9; this.idle = (this.idle ?? 0) + dt;
-    if (this.whole || off > .9 && !shut) { this.whole = false; this.begin(now, x, z); this.paint(SIDE * SIDE, 28); this.show(false); this.begin(now, x, z); this.rough = true; }
+    const jumped = this.is && Math.hypot(x - this.is.x, z - this.is.z) > 800; // sliding a picture that far would tear the clouds into stripes
+    if (this.whole || (off > .9 || jumped) && !shut) { this.whole = false; this.begin(now, x, z); this.paint(SIDE * SIDE, 28); this.show(false); this.begin(now, x, z); this.rough = true; }
     else if (!shut && (this.rough || this.idle > .007)) { this.idle = 0; if (this.next >= SIDE * SIDE && (this.rough || this.since > FADE)) { this.show(true); this.begin(now, x, z); this.rough = false; } else this.paint(this.rough ? 3 : 1, 48); }
     a.heapA.value = this.maps[0].texture; a.heapB.value = this.maps[1].texture; a.heapFade.value = Math.min(1, this.since / FADE); for (const [k, p] of [['fromA', this.was], ['fromB', this.is]]) a[k].value.set(p.x + (p.time - now) * WIND[0], p.z + (p.time - now) * WIND[1], 0, 0);
   }
