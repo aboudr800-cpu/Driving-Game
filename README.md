@@ -27,6 +27,10 @@ npm run build:one   # one self-contained file: dist/index.html
 - `src/shapes.js`, `src/outlines.js`: where every vehicle's lamps and exhaust pipes are, and its outline for collisions (made by `tools/outlines.py`)
 - `src/pane.js`: the driver's window (glass split off by `tools/adjust_cars.py`, run after `split_moving.py`)
 - `src/overrun.js`, `src/flames.js`: when the exhaust pops, how long and how hard (sliders in the Garage), and the flames that go with it
+- `src/wheel.js`: steering wheels: reading them, checking which way they push, and `Feel`, which turns the front tyres' twist (worked out in `vehicle.js`) into newton metres
+- `src/rim.js`, `src/rimWorker.js`: the last step before the motor (damping, friction, the ends of the steering, safety), on a thread of its own so that drawing never holds it up
+- `src/force.js`: the ways to a wheel: straight over USB, or through the wheel helper
+- `tools/wheel-helper`: that helper, a small Windows program (`npm run helper` builds it; needs `mingw-w64`)
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
 ## Playing with friends

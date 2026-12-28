@@ -188,7 +188,7 @@ let again = 0, pause = 1000; setInterval(async () => {
   if (set.wheelVia !== 'helper' || !set.wheelKnown || force.drive || force.calling || document.hidden || performance.now() < again) return; const was = force.state, why = force.why, ok = await force.helper(undefined, 8000); pause = ok ? 1000 : Math.min(10000, pause * 1.6); again = performance.now() + pause;
   if (ok) { if (playing) tip('Force feedback is back.'); } else if (was !== force.state || why !== force.why) forceNote();
 }, 500);
-async function connectHelper() { $('force-note').textContent = 'Looking for the wheel helper. If the browser asks to reach apps on this device, allow it.'; const ok = await force.helper(); forceNote(); if (ok) { set.wheelVia = 'helper'; set.wheelKnown = true; save(); wheel.span = null; await testForce(); } }
+async function connectHelper() { $('force-note').textContent = 'Looking for the wheel helper. If the browser asks to reach apps on this device, allow it.'; while (force.calling) await new Promise(r => setTimeout(r, 100)); const ok = !!force.drive && set.wheelVia === 'helper' || await force.helper(); forceNote(); if (ok) { set.wheelVia = 'helper'; set.wheelKnown = true; save(); wheel.span = null; await testForce(); } }
 async function connectForce() { set.wheelVia = 'browser'; save(); const ok = await force.choose().catch(e => { force.state = 'failed'; force.why = e.message; return false; }); forceNote(); if (ok) { await lockWheel(); await testForce(); } }
 $('force-on').onclick = async () => { if (force.state === 'on') { await force.drop(); set.wheelVia = 'browser'; save(); wheel.span = null; forceNote(); } else if (force.possible) await connectForce(); else await connectHelper(); };
 $('force-test').onclick = () => force.state === 'on' ? testForce() : set.wheelVia === 'helper' || !force.possible ? connectHelper() : connectForce(); // not connected yet: connecting ends with the test
@@ -406,7 +406,7 @@ let last = performance.now(), seenAt = last, bank = 0, lastV = 0, hudAt = 0, rum
 // the wheel, and the wheel the tyres, some 240 times a second instead of once for every picture. It never goes back in time, whichever clock asks.
 function pump(now, drive = input.state) {
   if (now <= last) return; bank += Math.min(.1, (now - last) / 1000); last = now; const felt_ = steering() && !!force.drive;
-  while (bank >= STEP) { if (drawn) { car.hit = 0; drawn = false; } car.step(drive); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; }
+  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(drive); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; }
 }
 // Moves the world on to this moment, without drawing.
 function advance(now) {

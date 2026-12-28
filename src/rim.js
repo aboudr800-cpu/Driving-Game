@@ -16,7 +16,7 @@ export class Rim {
     const to = Math.sign(speed); if (to && to !== this.to) { this.shakes = this.swing < .09 && this.peak > 60 ? this.shakes + 1 : 0; this.to = to; this.swing = this.peak = 0; if (this.shakes >= 5) { this.ease = Math.max(.5, this.ease * .8); this.steady = 0; } } return this.ease;
   }
   // `pull` is what the car does to the wheel, positive to the right. `angle` and `speed` are the rim's, in degrees. `o`: limit (the most that may ever be felt), damp and rub (sliders, 0 to 1), smooth, low,
-  // spring, lock (degrees to the end of the steering, 0 if the wheel stops there itself), v (the car's speed) jank (seconds the page is late now and then),
+  // spring, lock (degrees to the end of the steering, 0 if the wheel stops there itself), v (the car's speed), jank (seconds the page is late now and then),
   // stiff (how hard the pull changes as the rim turns) and late (seconds the pull itself is behind the rim, where that is more than `lag`, the lateness of everything done here).
   update(dt, pull, angle, speed, o) {
     if (!(dt > 0)) return this.out; this.soft = Math.min(1, this.soft + dt * this.rise); this.trust = Math.min(1, this.trust + dt * .15); const { limit, v } = o, w = speed * TURN * clamp(Math.abs(speed) / 8, 0, 1), moving = clamp(v / 4, 0, 1); let f = pull;

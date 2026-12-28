@@ -1,5 +1,13 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-rim', items: [
+    ['Force feedback rebuilt', 'The pull now comes from the front tires at every speed. It builds as you turn in, gets heavier as you brake, and goes light just before the front lets go. A few quick turns no longer switch it off.'],
+    ['Smoother and quicker', 'Forces go out hundreds of times a second and no longer wait for the picture. For the best feel, download the new wheel helper under Controls, Steering wheel.'],
+    ['Feel the road', 'Small bumps, one wheel on the grass, sliding tires and ABS now come through the wheel.'],
+    ['The car follows your hands', 'With a steering wheel the game no longer steers against you in slides or spins you round when you pull away. Easy donuts, traction control and ABS each have a setting.'],
+    ['Better tires and brakes', 'With a wheel, cars turn in sooner and weight moving across the car changes its balance. The brakes of every car are balanced so that the front wheels lock first.'],
+    ['Set up a Simagic base', 'Step by step, with the force, delay and strength shown while you set it up.'],
+  ] },
   { id: '2026-12-27-force', items: [
     ['Force feedback is back', 'The last update could leave racing wheels without any force. Forces now always come on within a few seconds.'],
   ] },
