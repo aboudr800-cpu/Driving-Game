@@ -12,6 +12,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Sound/RideSound.h"
 
 ARideCar::ARideCar()
 {
@@ -19,6 +20,7 @@ ARideCar::ARideCar()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); const auto Part = [this](const FString& Name) { UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*Name); C->SetupAttachment(RootComponent); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); return C; };
 	Body = Part(TEXT("Body")); Glass = Part(TEXT("Glass")); Glass->SetCastShadow(false); SteeringWheel = Part(TEXT("SteeringWheel")); for (const TCHAR* Name : {TEXT("FrontLeft"), TEXT("FrontRight"), TEXT("RearLeft"), TEXT("RearRight")}) { WheelMeshes.Add(Part(Name)); Calipers.Add(Part(FString(Name) + TEXT("Caliper"))); }
 	for (const TCHAR* Name : {TEXT("LampLeft"), TEXT("LampRight")}) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(Name); L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(22000); L->SetAttenuationRadius(9000); L->SetInnerConeAngle(9); L->SetOuterConeAngle(33); L->SetUseTemperature(true); L->SetTemperature(5400); L->SetVolumetricScatteringIntensity(.6f); L->SetSourceRadius(4); Lamps.Add(L); }
+	Sound = CreateDefaultSubobject<URideSound>(TEXT("Sound")); Sound->SetupAttachment(RootComponent);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(RootComponent); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true); Camera->SetFieldOfView(70);
 }
 
@@ -26,7 +28,7 @@ void ARideCar::BeginPlay()
 {
 	Super::BeginPlay(); const Ride::CarSpec* Spec = Ride::FindCar(TCHAR_TO_UTF8(*CarId)); const Ride::RideMap* Map = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (!Spec || !Map) return;
 	Road = Map;	Dress();
-	Physics = MakeUnique<Ride::CarPhysics>(Spec->Fitted(Spec->Usual), *Map); Physics->PutAt(Map->OnRoad(FMath::Clamp(StartPoint, 0, int32(Map->Points().size()) - 1), 1)); Draw(1, 0);
+	Physics = MakeUnique<Ride::CarPhysics>(Spec->Fitted(Spec->Usual), *Map); Physics->PutAt(Map->OnRoad(FMath::Clamp(StartPoint, 0, int32(Map->Points().size()) - 1), 1)); Draw(1, 0); Sound->Play(Physics->S);
 }
 
 void ARideCar::Dress()
@@ -64,9 +66,14 @@ void ARideCar::Lap(float Seconds, Ride::Input& In)
 void ARideCar::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Physics) return;
-	if (const APlayerController* P = Cast<APlayerController>(GetController()); P && P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
+	if (const APlayerController* P = Cast<APlayerController>(GetController()); P)
+	{
+		if (P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
+		if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { View = (View + 1) % Views; bFreshView = true; }
+	}
 	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds);
 	Body->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); Body->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
+	const Ride::CarPhysics& C = *Physics; Sound->Tell(FMath::Min(double(Seconds), .1), {C.EngineRpm, C.Throttle, C.Pedal, C.Blip, C.ShiftLeft, C.Vel.Length(), View == Seat, 0, 1}, {C.SlideSound, C.Vel.Length(), 0, C.GroundedWheels == 0});
 }
 
 void ARideCar::Draw(double Between, float Seconds)
@@ -79,6 +86,13 @@ void ARideCar::Draw(double Between, float Seconds)
 		const Ride::WheelState& W = C.Wheels[I]; const double Drop = FMath::Lerp(W.PrevDrop, W.Drop, Between); const FQuat Way(FVector::UpVector, W.bFront ? FMath::Lerp(C.WasFacing, C.Facing, Between) : 0); const FVector Hub = FVector(-W.Z, W.X, C.S.WheelRadius - C.S.CgHeight + Drop) * 100;
 		WheelMeshes[I]->SetRelativeLocationAndRotation(Hub, Way * FQuat(FVector::RightVector, W.Spin)); Calipers[I]->SetRelativeLocationAndRotation(Hub, Way);
 	}
+	Look(At, Turn, Stand, Seconds);
+}
+
+void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
+{
+	const Ride::CarPhysics& C = *Physics; Camera->SetFieldOfView(View == Seat ? 78 : 70);
+	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(75, 0, C.S.Height * 86)); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game
 	// Behind the car, a little late, so that it moves within the picture; further back at speed.
 	const FVector Fwd = Turn.GetForwardVector().GetSafeNormal2D(), Vel = Ride::ToUnreal(C.Vel), Along = Vel.Size2D() > 300 && C.Speed() > 0 ? (Fwd * .55 + Vel.GetSafeNormal2D() * .45).GetSafeNormal2D() : Fwd, Want = At - Along * (560 + FMath::Min(140.0, C.Speed() * 2.2)) + FVector(0, 0, 150);
 	Eye = bFreshView ? Want : FMath::VInterpTo(Eye, Want, Seconds, 14.f); bFreshView = false; Camera->SetWorldLocationAndRotation(Eye, (At + Along * 350 + FVector(0, 0, 60) - Eye).Rotation());

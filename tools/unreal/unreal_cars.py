@@ -18,7 +18,7 @@ part = 'Color = S.CarPart(Base, Metal0, Rough0, Coat0, Low, Dirt, Noise, Wet, Me
 coat = basis('M_CarCoat', two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT); coat.number('Coat0', 1); coat.sums(LEVEL + part, dict(Coat=F1, CoatRough=F1)); unreal.RideEditor.varnish(coat.m, coat.block, 'Coat', 'CoatRough'); coat.done()
 plain = basis('M_CarPart', two_sided=True); plain.sums(LEVEL + part.replace('Coat0', '0'))
 cut = basis('M_CarCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED); cut.sums(LEVEL + part.replace('Coat0', '0') + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
-tyre = basis('M_CarTyre', two_sided=True); tyre.sums(LEVEL + 'Color = S.Tyre(Base, Low, Noise, Wet, Rough);')
+tyre = basis('M_CarTyre', two_sided=True); tyre.sums(LEVEL + 'Color = S.Tyre(Base, Noise, Wet, Rough);')
 lamp = basis('M_CarLamp', normals=False, two_sided=True)
 for n, k in (('Brake', 0), ('Lights', 1)): lamp.give(n, lamp.node('ScalarParameter', parameter_name=n, default_value=0, use_custom_primitive_data=True, primitive_data_index=k))
 for n in ('OnBrake', 'OnLights'): lamp.number(n, 0)

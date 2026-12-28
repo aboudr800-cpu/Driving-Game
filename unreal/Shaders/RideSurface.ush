@@ -92,11 +92,11 @@ float Grime(float Low, float Amount, float4 Noise) { return saturate(Amount * (S
 float3 CarPart(float3 Color, float Metal0, float Rough0, float Coat0, float Low, float Amount, float4 Noise, float Wet, OUT(float) Metal, OUT(float) Rough, OUT(float) Coat, OUT(float) CoatRough)
 {
 	float D = Grime(Low, Amount, Noise); float Seen = D * lerp(1.0, 0.55, Step3(0.1, 0.8, Wet)); float3 C = lerp(Color, float3(0.105, 0.088, 0.068) * lerp(1.0, 0.5, Wet), Seen * 0.8);
-	Metal = Metal0 * (1.0 - Seen); Rough = clamp(lerp(Rough0, 0.85, Seen) * lerp(1.0, 0.85, Wet), 0.03, 1.0); Coat = Coat0 * (1.0 - 0.85 * Seen); CoatRough = clamp(0.018 + 0.035 * Noise.y + 0.45 * D * (1.0 - 0.7 * Wet), 0.015, 1.0); return C;
+	Metal = Metal0 * (1.0 - Seen); Rough = clamp(lerp(Rough0, 0.85, Seen) * lerp(1.0, 0.85, Wet), 0.05, 1.0); Coat = Coat0 * (1.0 - 0.85 * Seen); CoatRough = clamp(0.018 + 0.035 * Noise.y + 0.45 * D * (1.0 - 0.7 * Wet), 0.015, 1.0); return C;
 }
 
 // Tyres: not black but dark grey, paler where they have worn against the road, darker and shinier when wet.
-float3 Tyre(float3 Color, float Low, float4 Noise, float Wet, OUT(float) Rough) { float G = Grey(Color); float T = clamp(0.022 + 0.05 * G, 0.012, 0.05) * lerp(0.85, 1.2, Noise.x); Rough = lerp(0.88, 0.45, Step3(0.1, 0.9, Wet)) - 0.06 * Noise.y; return float3(T, T * 0.98, T * 0.95) * lerp(1.0, 0.6, Wet); }
+float3 Tyre(float3 Color, float4 Noise, float Wet, OUT(float) Rough) { float G = Grey(Color); float T = clamp(0.022 + 0.05 * G, 0.012, 0.05) * lerp(0.85, 1.2, Noise.x); Rough = lerp(0.88, 0.45, Step3(0.1, 0.9, Wet)) - 0.06 * Noise.y; return float3(T, T * 0.98, T * 0.95) * lerp(1.0, 0.6, Wet); }
 
 // Glass: clear to look straight through, a mirror at a glancing angle. Facing: 1 straight on, 0 from the side.
 float Pane(float Tint, float Facing, float Low, float Amount, float4 Noise) { float F = 1.0 - Facing; float F2 = F * F; return saturate(Tint + (1.0 - Tint) * (0.05 + 0.80 * F2 * F2 * F) + 0.25 * Grime(Low, Amount, Noise)); }

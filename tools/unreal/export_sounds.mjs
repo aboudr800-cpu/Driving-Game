@@ -55,7 +55,7 @@ function main(to) {
   for (const { id, sound } of CARS) {
     const c = cars[id], loops = (view, gas) => list(c[view].filter(l => l.gas === gas), l => `{${str(l.clip)}, ${l.rpm}${l.whine ? `, ${l.loud}, ${list(l.whine, String)}` : ''}}`), own = c.backfires !== 'common';
     out += `{\n\tCarClips C; C.Id = ${str(id)}; C.bRecorded = ${!MADE.includes(id)}; C.BangLoud = ${id === 'mclaren' ? 4 : 3}; C.Clear = ${sound.clear ?? 0}; C.Turbo = ${sound.turbo ?? 0};${sound.blower ? ` C.Blower = ${list(sound.blower, String)};` : ''}${c.scale ? ` C.Scale = ${list(c.scale, String)};` : ''}\n`;
-    ['outside', 'inside'].forEach((view, i) => { for (const off of [0, 1]) out += `\tC.Loops[${i}][${off}] = ${loops(view, !off)};\n`; });
+    ['outside', 'inside'].forEach((view, i) => { if (c.eq[view].length) out += `\tC.Eq[${i}] = ${list(c.eq[view], e => `{Tilt::${{ lowshelf: 'Low', highshelf: 'High', peak: 'Peak' }[e.kind]}, ${e.hz}, ${e.gain}, ${e.q ?? .7}}`)};\n`; for (const off of [0, 1]) out += `\tC.Loops[${i}][${off}] = ${loops(view, !off)};\n`; });
     out += `\tC.Bangs = ${list(own ? c.backfires : common.pops, b => `{${str(b.clip)}, ${b.bang ?? 0}}`)};${own ? '' : ` C.Booms = ${list(common.booms, b => str(b.clip))};`}${c.turbo ? ` C.Spool = ${str(c.turbo.spool.clip)}; C.Flutter = ${str(c.turbo.flutter.clip)};` : ''}\n\tL.push_back(C);\n}\n`;
   }
   fs.writeFileSync('unreal/Source/ForARide/Sound/Sounds.inc', out);

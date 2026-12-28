@@ -1,6 +1,6 @@
 // What a car's engine, backfires and turbo play from moment to moment: which recordings, how fast, how loud and how dull. It makes no sound itself.
 // The browser game's src/audio.js, turbo.js and overrun.js, sum for sum: tools/unreal/match_sound.mjs plays both the same drives and compares them.
-// Not in it: tyres, wind, rain, traffic, the echo of tunnels and rock, and the filters that never change ("eq" in sounds.json).
+// Not in it: tyres, wind, rain, traffic, the echo of tunnels and rock, and the filters that never change (Eq), which CarMixer puts on.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -13,6 +13,8 @@ namespace Ride
 	// Names are those of the files export_sounds.mjs writes. The clips of every car are in Sounds.inc.
 	struct LoopClip { std::string Name; double Rpm = 0, Loud = 0; std::array<double, 3> Whine{}; }; // Loud 0: goes by a rule of thumb
 	struct BangClip { std::string Name; double Length = 0; };                                        // seconds before its tail
+	enum class Tilt : uint8_t { Low, High, Peak };
+	struct Shelf { Tilt Kind; double Hz = 0, Gain = 0, Sharp = .7; }; // a filter that never changes; Gain in decibels
 	struct CarClips
 	{
 		std::string Id; bool bRecorded = true; double BangLoud = 3, Clear = 0, Turbo = 0; std::array<double, 2> Blower{1, 1};
@@ -20,6 +22,7 @@ namespace Ride
 		std::vector<LoopClip> Loops[2][2];      // [heard inside][off the gas], slowest first
 		std::vector<BangClip> Bangs; std::vector<std::string> Booms; // booms only where the car has no backfires of its own
 		std::string Spool, Flutter;
+		std::vector<Shelf> Eq[2];               // [heard inside], in this order
 	};
 	const std::vector<CarClips>& Clips();
 

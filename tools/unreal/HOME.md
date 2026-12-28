@@ -8,7 +8,7 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 4. ★ Open `unreal/ForARide.uproject` and let it compile. This code has never been compiled in Unreal, so expect some errors the first time; they are fixed here one by one.
 5. In Unreal, Window, Fab: sign in and add the four free tree packs of [MODELS.md](MODELS.md). Make old pines, spruces and saplings in the vegetation editor and export them as static meshes into `/Game/World/Models/Old`, `Tree` and `Young`; ferns and rocks from Megascans into `Fern` and `Rock`.
 6. ★ In the Output Log, set to Cmd: `py "<the folder>/tools/unreal/unreal_all.py"`. It makes the materials, the GT2 RS and a level at the bend that looks most like the target pictures.
-7. Press Play. W A S D or a controller to drive, L for the lights, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
+7. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 
 ## What to check first, in this order
 
