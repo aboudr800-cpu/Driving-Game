@@ -40,7 +40,7 @@ export function steering(was, is) {
 }
 
 // The buttons page: what belongs together stands together.
-export const SORTS = [['Steering and pedals', ['steer', 'throttle', 'brake', 'clutch', 'handbrake']], ['Gears', ['up', 'down', 'gearbox', 'gear1', 'gear2', 'gear3', 'gear4', 'gear5', 'gear6', 'gear7', 'gearR']], ['Driving', ['camera', 'back', 'glance', 'reset', 'map', 'wipers', 'menu']], ['Music and friends', ['music', 'track', 'radio', 'near']], ['In the menu', ['ok', 'cancel']]];
+export const SORTS = [['Steering and pedals', ['steer', 'throttle', 'brake', 'clutch', 'handbrake']], ['Gears', ['up', 'down', 'gearbox', 'gear1', 'gear2', 'gear3', 'gear4', 'gear5', 'gear6', 'gear7', 'gearR']], ['Driving', ['camera', 'back', 'glance', 'reset', 'map', 'wipers', 'window', 'menu']], ['Lights in the cabin', ['dome', 'mapLight', 'leds', 'ledColor', 'ledBright', 'stars', 'hazard', 'lookUp']], ['Music and friends', ['music', 'track', 'trackBack', 'mute', 'radio', 'near']], ['In the menu', ['ok', 'cancel']]];
 
 // Hands are never exact: a rotation close to one that people really set is that one.
 const USUAL = [270, 360, 450, 540, 720, 900, 1080, 1440, 1800, 2160, 2520]; export const usual = q => q === null ? null : USUAL.find(u => Math.abs(q - u) <= u * .035) ?? q;

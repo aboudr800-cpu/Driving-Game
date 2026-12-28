@@ -22,10 +22,11 @@ export const simagic = p => { const { vendor, product } = idOf(p?.id ?? ''); ret
 export const CONTROLS = [
   ['steer', 'Steering', 'turn'], ['throttle', 'Gas', 'pedal'], ['brake', 'Brake', 'pedal'], ['clutch', 'Clutch', 'pedal'], ['handbrake', 'Handbrake', 'pedal'],
   ['up', 'Shift up'], ['down', 'Shift down'], ...[1, 2, 3, 4, 5, 6, 7].map(n => ['gear' + n, 'H-shifter ' + ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'][n - 1]]), ['gearR', 'H-shifter reverse'],
-  ['camera', 'Change view'], ['back', 'Look back'], ['glance', 'Look at the dash screen'], ['reset', 'Back to road'], ['gearbox', 'Automatic or manual'], ['wipers', 'Wipers'], ['music', 'Play or pause music'], ['track', 'Next song'], ['map', 'Map'], ['radio', 'Talk on the radio (hold)'], ['near', 'Talk to cars nearby (hold)'], ['menu', 'Pause'],
+  ['camera', 'Change view'], ['back', 'Look back'], ['glance', 'Look at the dash screen'], ['reset', 'Back to road'], ['gearbox', 'Automatic or manual'], ['wipers', 'Wipers'], ['window', 'Driver’s window'], ['music', 'Play or pause music'], ['track', 'Next song'], ['trackBack', 'Previous song'], ['mute', 'Mute'], ['map', 'Map'], ['radio', 'Talk on the radio (hold)'], ['near', 'Talk to cars nearby (hold)'], ['menu', 'Pause'],
+  ['dome', 'Dome light'], ['mapLight', 'Map light on your side'], ['leds', 'Ambient light'], ['ledColor', 'Next ambient color'], ['ledBright', 'Ambient brightness'], ['stars', 'Starlights'], ['hazard', 'Hazard lights'], ['lookUp', 'Look up at the lights'],
   ['ok', 'Menu: choose'], ['cancel', 'Menu: back'],
 ];
-const HELD = new Set(['steer', 'throttle', 'brake', 'clutch', 'handbrake', 'back', 'radio', 'near', 'ok', 'cancel']);
+const HELD = new Set(['steer', 'throttle', 'brake', 'clutch', 'handbrake', 'back', 'radio', 'near', 'ok', 'cancel']), STAYS = new Set(['up', 'down', 'glance', 'menu']); // STAYS: what a button goes on doing while it also works the touchscreen
 
 const MAKERS = { '046d': 'Logitech', '044f': 'Thrustmaster', '0eb7': 'Fanatec', '346e': 'Moza', '0f0d': 'Hori', '3416': 'Cammus', '3670': 'Simagic', '2433': 'Asetek', '1fc9': 'VRS' };
 const LOGI = ['c24f', 'c262', 'c266', 'c267', 'c26e', 'c294', 'c298', 'c299', 'c29a', 'c29b', 'c295', 'c260', 'c261', 'c268', 'c26d'];
@@ -73,16 +74,20 @@ export class Wheel {
   // How far the front wheels are asked to turn, from the angle the rim stands at now.
   steer() { const g = this.get, turn = this.angle / (g('wheelLock') / 2), m = Math.abs(turn), dead = g('wheelDead'); return m <= dead ? 0 : Math.sign(turn) * Math.min(1, (m - dead) / (1 - dead)) ** g('wheelCurve'); }
   // Everything the wheel asks for at this moment; `events` gets the buttons that were just pressed.
-  update(dt, events, quiet) {
+  // `leaning`: the player leans in to the touchscreen, and the buttons that work it (choose, back and the cross) leave their other jobs alone, until they have been let go of after sitting back.
+  update(dt, events, quiet, leaning = false) {
     const map = this.map(), g = this.get, o = this.live; if (!this.main) { this.gate = null; return null; }
     this.sense(performance.now()); o.steer = this.steer();
     const pedal = (name, dead, full, curve) => clamp((clamp(this.read(map[name])) - dead) / Math.max(.05, full - dead)) ** curve;
     o.throttle = pedal('throttle', g('gasDead'), g('gasFull'), g('gasCurve')); o.brake = pedal('brake', g('brakeDead'), g('brakeFull'), g('brakeCurve')); o.handbrake = pedal('handbrake', g('handDead'), 1, 1);
     const c = clamp(this.read(map.clutch)), bite = g('clutchBite'); o.clutch = smooth((c - (bite - .15)) / .3); o.foot = c; // 0 gripping, 1 let go of the engine
-    o.back = this.read(map.back) > .5; o.radio = this.read(map.radio) > .5; o.near = this.read(map.near) > .5; o.ok = this.read(map.ok) > .5; o.cancel = this.read(map.cancel) > .5;
-    let gate = null; for (const [name, b] of Object.entries(map)) { if (!b || name === 'steer') continue; const on = this.read(b) > .5, just = on && !this.was[name]; this.was[name] = on; if (/^gear/.test(name)) { if (on) gate = name === 'gearR' ? -1 : +name.slice(4); } else if (just && !quiet && !HELD.has(name)) { if (name === 'up' || name === 'down') this.gated = false; events.push(name); } else if (just && quiet && name === 'menu' && !this.asking) events.push('menu'); }
+    const busy = this.busy ??= new Set(), held = name => { const on = this.read(map[name]) > .5; if (!on) busy.delete(name); else if (leaning && this.works(map[name])) busy.add(name); return on && !busy.has(name); };
+    o.back = held('back'); o.radio = held('radio'); o.near = held('near'); o.ok = this.read(map.ok) > .5; o.cancel = this.read(map.cancel) > .5;
+    let gate = null; for (const [name, b] of Object.entries(map)) { if (!b || name === 'steer') continue; const on = this.read(b) > .5, just = on && !this.was[name]; this.was[name] = on; if (/^gear/.test(name)) { if (on) gate = name === 'gearR' ? -1 : +name.slice(4); } else if (just && !quiet && !HELD.has(name) && !(leaning && !STAYS.has(name) && this.works(b))) { if (name === 'up' || name === 'down') this.gated = false; events.push(name); } else if (just && quiet && name === 'menu' && !this.asking) events.push('menu'); }
     if (gate !== null) this.gated = true; o.gate = this.gated ? gate ?? 0 : null; return o; // null: no H-shifter; 0: between gears
   }
+  // Whether this is one of the buttons that work the touchscreen: the one that chooses, the one that goes back, or the cross.
+  works(b) { const { ok, cancel } = this.map(), same = o => o && o.dev === b.dev && o.kind === b.kind && o.i === b.i && (o.kind === 'button' || !o.step || Math.abs(o.full - b.full) < .08); return !!b && (same(ok) || same(cancel) || b.kind === 'axis' && !!b.step && (Math.abs(b.rest) > 1.1 || !!this.hats?.has(b.dev + '#' + b.i))); }
   // The steering wheel's cross of buttons for the menu, wherever the browser put it.
   cross() {
     const o = { x: 0, y: 0 }; for (const p of this.list) for (let i = 4; i < p.axes.length; i++) { const v = p.axes[i], k = p.id + '#' + i; if (Math.abs(v) > 1.1) (this.hats ??= new Set()).add(k); else if (this.hats?.has(k) && Math.abs((v + 1) * 3.5 - Math.round((v + 1) * 3.5)) < .05) { const a = Math.round((v + 1) * 3.5) * Math.PI / 4; o.x = Math.round(Math.sin(a) * 1.2); o.y = -Math.round(Math.cos(a) * 1.2); } } return o;

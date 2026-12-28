@@ -1,23 +1,35 @@
-// The touchscreen in the middle of the dashboard. It is drawn on a canvas, worked with the mouse, and shaped to each car's own screen.
+// The touchscreen in the middle of the dashboard, shaped to each car's own screen. What stands on it is worked out in screenPages.js and painted by screenDraw.js; here it is laid on the glass,
+// worked with the mouse, a controller or the buttons of a steering wheel, and kept up to date with as few new pictures as possible.
 import * as T from 'three';
 import { clock } from './weather.js';
+import { LOUDEST } from './music.js';
+import { COLORS, MODES } from './cabinState.js';
+import { fromRgb, HOLD, layout, NEAR, nextSpot, PRESETS, RAIL, SCREENS, TONES, toRgb } from './screenPages.js';
+import { ground, paint, paintCover, palette } from './screenDraw.js';
 
-const APPS = [['Music', '#e4502c'], ['Map', '#3c8f5a'], ['Phone', '#4a9c3f'], ['Car', '#3f6fae'], ['Climate', '#2f93a3'], ['Sound', '#767c84']], TABS = [['radio', 'Car radio'], ['mine', 'My music'], ['youtube', 'YouTube']];
-const LOW = 560, STRIP = 108, TONES = ['bass', 'mids', 'treble', 'sub'], PRESETS = [['Flat', 0, 0, 0, 0], ['Boost', 5, 0, 0, 6], ['Rock', 4, -2, 4, 2], ['Vocal', -3, 4, 2, -3], ['Bright', 0, 0, 6, 0], ['Soft', 2, 0, -5, 0]];
-const SLIDERS = [[['musicVolume', 'Volume'], ['balance', 'Balance'], ['speakers', 'Car speaker sound'], ['speedLoud', 'Louder with speed']], [['bass', 'Bass'], ['mids', 'Middle'], ['treble', 'Treble'], ['sub', 'Subwoofer']]];
-const INK = '#f4f3ee', DIM = '#9aa3ab', BG = '#0b0e12', CARD = '#222a33', ROW = 64, HEAD = 84;
-const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-let HOT = '#ff6a3a', HOT_BRIGHT = '#ff875f'; export const dashColor = (hot, bright) => { HOT = hot; HOT_BRIGHT = bright; }; // the accent colour the player picked
+const TURN = 190, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), NONE = { version: 0, has: () => false, get: () => false, set() {}, next() {} };
+let HOT = ['#ff6a3a', '#ff875f', '#1a0b06'], tint = 0; export const dashColor = (hot, bright, on = '#111111') => { HOT = [hot, bright, on]; tint++; }; // the accent colour the player picked
 export class Dash {
-  constructor(music) { Object.assign(this, { music, page: 'home', scroll: 0, spots: [], hover: null, say: '', sayAt: 0, drawn: '', at: 0 }); this.ray = new T.Raycaster(); }
+  constructor(music) {
+    Object.assign(this, { at: 0, music, lights: NONE, host: {}, page: 'home', near: false, scroll: 0, goal: 0, sheet: { spots: [], items: [] }, hover: null, ring: null, say: '', sayAt: 0, drawn: '', touched: -1e9, listing: false, half2: 0, picker: null, trip: { miles: 0, top: 0 }, covers: new Map() }); this.ray = new T.Raycaster();
+    globalThis.document?.fonts && Promise.all([500, 600].map(w => document.fonts.load(`${w} 20px Barlow`))).then(() => { this.type = 1; this.drawn = ''; }, () => {}); // drawn before that, the letters would be the computer's own
+  }
 
   // Takes over the screen of the car now being driven. Cars without one simply have none.
   fit(model) {
-    this.model = model; this.canvas = model.screenCanvas; this.pad = model.screenPad; this.drawn = ''; this.quad = null; let mesh; model.group.traverse(o => { if (o.isMesh && o.material === model.display) mesh = o; }); this.mesh = mesh; if (!mesh) return; const id = model.spec?.id; if (['rx7', 'm4', 'mclaren'].includes(id)) this.straighten(mesh.geometry, id === 'rx7' ? 1.045 : 1);
+    if (this.model !== model) this.trip = { miles: 0, top: 0 }; this.model = model; this.canvas = model.screenCanvas; this.pad = model.screenPad; this.drawn = this.shape = ''; this.quad = this.look = null; let mesh; model.group.traverse(o => { if (o.isMesh && o.material === model.display) mesh = o; }); this.mesh = mesh; if (!mesh) return; const id = model.spec?.id; if (['rx7', 'm4', 'mclaren'].includes(id)) this.straighten(mesh.geometry, id === 'rx7' ? 1.045 : 1);
+    this.units = [this.canvas.width / model.screenScale, this.canvas.height / model.screenScale]; this.seatUnits = SCREENS[id]?.[4] ?? 4; this.glass(model, mesh);
     // The screen is flat: find the corner and edges that turn picture coordinates into a place in the car.
     this.quad = this.plane(mesh.geometry);
   }
+  // A pane of glass with the picture shining through from behind it, instead of a picture stuck on: it mirrors what is in front of it, more so at a flat angle.
+  glass(model, mesh) {
+    if (model.display.userData.glass) return; const was = model.display, m = new T.MeshStandardMaterial({ color: 0, emissive: 0xffffff, emissiveMap: model.screenTex, roughness: .1, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: was.polygonOffsetFactor, polygonOffsetUnits: was.polygonOffsetUnits }), own = was.onBeforeCompile;
+    m.onBeforeCompile = s => { own(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * .14, vec3(.03)); reflectedLight.directSpecular *= 0.; reflectedLight.indirectDiffuse *= 0.;'); }; m.customProgramCacheKey = () => 'dash glass'; // under a roof it sees only a piece of the sky; the glint of a lamp would stand on the writing like a white dot
+    m.userData.glass = true; model.extra?.(m); was.dispose(); mesh.material = model.display = m; mesh.receiveShadow = true; this.shine();
+  }
+  // By day the screen has to stand up to the light around it; after dark it goes down with the lamps.
+  shine() { const m = this.model, d = m.dim ?? 1, day = clamp((d - .4) / .5); if (!m.display?.userData.glass) return; m.display.color.setScalar(0); m.display.emissiveIntensity = d * (.62 + .23 * day); m.dials?.color.setScalar(d * (.55 + .2 * day)); }
   plane(g) {
     const P = g.attributes.position, U = g.attributes.uv, n = P.count; let a = [0, 0, 0, 0, 0, 0], r = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (let i = 0; i < n; i++) { const f = [1, U.getX(i), U.getY(i)], p = [P.getX(i), P.getY(i), P.getZ(i)]; a[0] += 1; a[1] += f[1]; a[2] += f[2]; a[3] += f[1] * f[1]; a[4] += f[1] * f[2]; a[5] += f[2] * f[2]; for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) r[j][k] += f[j] * p[k]; }
     const inv = new T.Matrix3().set(a[0], a[1], a[2], a[1], a[3], a[4], a[2], a[4], a[5]).invert(), row = j => new T.Vector3(...[0, 1, 2].map(k => [0, 1, 2].reduce((s, q) => s + inv.elements[q * 3 + j] * r[q][k], 0))); return [row(0), row(1), row(2)];
@@ -29,10 +41,10 @@ export class Dash {
     for (let t = -.2; t <= .2; t += .001) { const c = Math.cos(t), d = Math.sin(t), X = at.map(([x, y]) => x * c + y * d), Y = at.map(([x, y]) => y * c - x * d), x0 = Math.min(...X), y0 = Math.min(...Y), w = Math.max(...X) - x0, h = Math.max(...Y) - y0; if (!best || w * h < best.w * best.h) best = { X, Y, x0, y0, w, h }; }
     const q = new T.Vector3(), mid = new T.Vector3(); g.computeBoundingBox(); g.boundingBox.getCenter(mid); for (let i = 0; i < n; i++) { U.setXY(i, (best.X[i] - best.x0) / best.w, (best.Y[i] - best.y0) / best.h); q.fromBufferAttribute(P, i).sub(mid).multiplyScalar(grow).add(mid); P.setXYZ(i, q.x, q.y, q.z); } U.needsUpdate = P.needsUpdate = true;
   }
-  // The size of the picture inside the frame, in the units everything is drawn in; the canvas itself is finer.
-  get size() { const k = this.model.screenScale, [px, py] = this.pad; return [this.canvas.width / k - 2 * px, this.canvas.height / k - 2 * py]; }
+  // The size of the picture inside the frame, in the units everything is placed in; the canvas itself is finer.
+  get size() { const [px, py] = this.pad; return [this.units[0] - 2 * px, this.units[1] - 2 * py]; }
   // Where a point of the picture (in drawing pixels, inside the frame) is in the world.
-  place(x, y, out = new T.Vector3()) { const [o, u, v] = this.quad, k = this.model.screenScale; return out.copy(o).addScaledVector(u, (x + this.pad[0]) * k / this.canvas.width).addScaledVector(v, 1 - (y + this.pad[1]) * k / this.canvas.height).applyMatrix4(this.mesh.matrixWorld); }
+  place(x, y, out = new T.Vector3()) { const [o, u, v] = this.quad; return out.copy(o).addScaledVector(u, (x + this.pad[0]) / this.units[0]).addScaledVector(v, 1 - (y + this.pad[1]) / this.units[1]).applyMatrix4(this.mesh.matrixWorld); }
 
   // The screen's middle, width and which way it faces, for a camera that wants to look at it.
   panel(eye) { if (!this.quad) return null; this.mesh.updateWorldMatrix(true, false); const [W, H] = this.size, p = this.look ??= { at: new T.Vector3(), out: new T.Vector3(), up: new T.Vector3(), wide: 0, high: 0 }; this.place(W / 2, H / 2, p.at); const side = this.place(W, H / 2, _a).sub(p.at); p.wide = side.length() * 2; p.high = this.place(W / 2, 0, p.up).sub(p.at).length() * 2; p.up.normalize(); p.out.crossVectors(side.normalize(), p.up).normalize(); return p; }
@@ -40,131 +52,134 @@ export class Dash {
   // The canvas pixel under the mouse, or null when it is not on the screen.
   under(e, camera) {
     if (!this.quad) return null; _m.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); this.ray.setFromCamera(_m, camera); const inv = _i.copy(this.mesh.matrixWorld).invert(), o = _a.copy(this.ray.ray.origin).applyMatrix4(inv), d = _b.copy(this.ray.ray.direction).transformDirection(inv), [c, u, v] = this.quad, n = _c.crossVectors(u, v), k = n.dot(_d.copy(c).sub(o)) / n.dot(d); if (!(k > 0)) return null;
-    const p = _d.copy(o).addScaledVector(d, k).sub(c), uu = u.dot(u), vv = v.dot(v), uv = u.dot(v), pu = p.dot(u), pv = p.dot(v), q = uu * vv - uv * uv, x = (pu * vv - pv * uv) / q, y = (pv * uu - pu * uv) / q; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x: x * this.canvas.width / this.model.screenScale - this.pad[0], y: (1 - y) * this.canvas.height / this.model.screenScale - this.pad[1] } : null;
+    const p = _d.copy(o).addScaledVector(d, k).sub(c), uu = u.dot(u), vv = v.dot(v), uv = u.dot(v), pu = p.dot(u), pv = p.dot(v), q = uu * vv - uv * uv, x = (pu * vv - pv * uv) / q, y = (pv * uu - pu * uv) / q; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x: x * this.units[0] - this.pad[0], y: (1 - y) * this.units[1] - this.pad[1] } : null;
   }
-  spot(p) { return p && this.spots.findLast(s => p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h); }
-  point(p) { if (this.grip) { if (p) { this.grip.act(p); this.drawn = ''; } return true; } const s = this.spot(p), key = s?.key ?? null; if (key !== this.hover) { this.hover = key; this.drawn = ''; } return !!s; }
-  press(p) { const s = this.spot(p); if (s) { this.grip = s.nudge ? s : null; s.act(p); this.drawn = ''; } }
-  wheel(by) { const s = this.hover && this.spots.find(s => s.key === this.hover); if (s?.nudge) { s.nudge(-Math.sign(by)); this.drawn = ''; return; } this.scroll += Math.sign(by); this.drawn = ''; }
-  tell(text) { this.say = text; this.sayAt = performance.now(); this.drawn = ''; }
 
-  update(now, hour, dark) {
-    if (!this.canvas) return; const m = this.music, music = this.page === 'music', live = music && m.playing; if (this.say && now - this.sayAt > 2600) { this.say = ''; this.drawn = ''; }
-    const key = [this.page, m.version, m.tab, this.scroll, this.hover, clock(hour), this.say, this.page === 'car' ? Math.round((this.pane?.at ?? 0) * 40) : 0, live ? Math.floor(now / 66) : 0, this.page === 'sound' ? this.knobs.list.map(k => this.knobs.get(k[0])).join() : ''].join('|'); if (key === this.drawn || now - this.at < 60 && live) return; this.drawn = key; this.at = now;
-    const x = this.x = this.canvas.getContext('2d'), [px, py] = this.pad, [W, H] = this.size, k = this.model.screenScale; this.spots = []; this.video = null; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = BG; x.fillRect(0, 0, this.canvas.width, this.canvas.height); x.scale(k, k); x.translate(px, py); x.textBaseline = 'middle';
-    if (music) this.drawMusic(W, H); else if (this.page === 'car') this.drawCar(W, H); else if (this.page === 'sound') this.drawSound(W, H); else this.drawHome(W, H, hour);
-    if (this.say) { this.font(30, 600); const w = x.measureText(this.say).width + 60; this.box((W - w) / 2, H - 84, w, 62, '#eceae4', 31); this.text(this.say, W / 2, H - 52, 30, '#111', 600, 'center'); }
+  // Points to units: how large everything is just now.
+  get k() { return this.near ? NEAR : this.seatUnits; }
+  get page() { return this.page_; } set page(p) { if (p === this.page_) return; this.from = this.page_; this.page_ = p; this.scroll = this.goal = 0; this.ring = this.picker = null; this.listing = false; this.touched = this.at; this.drawn = ''; }
+
+  // The mouse. A press on a row of a list only counts when it is let go without having pulled the list along.
+  spot(p) { if (!p) return null; const k = this.k, x = p.x / k, y = p.y / k; return this.sheet.spots.findLast(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) ?? null; }
+  point(p) {
+    if (p) { if (!this.mouse || Math.hypot(p.x - this.mouse.x, p.y - this.mouse.y) > 1) { this.touched = this.at; this.ring = null; } this.mouse = p; }
+    if (this.grip) { if (p) { this.slide(this.grip, p.x / this.k); this.drawn = ''; } return true; } if (this.pull) { if (p) { const by = this.pull.y - p.y / this.k; if (Math.abs(by) > 6) this.pull.moved = true; if (this.pull.moved) this.goal = this.scroll = clamp(this.pull.at + by, 0, this.sheet.list?.max ?? 0); } return true; }
+    const s = this.spot(p), key = s?.key ?? null; if (key !== this.hover) { this.hover = key; this.drawn = ''; } return !!s;
+  }
+  press(p) { const s = this.spot(p); this.touched = this.at; if (!s) return; this.pressed = s.key; this.pressedAt = this.touched; this.drawn = ''; if (s.slide) { this.grip = s; this.slide(s, p.x / this.k); } else if (s.row) this.pull = { s, y: p.y / this.k, at: this.scroll, moved: false }; else this.act(...s.act); }
+  release() { const q = this.pull; this.grip = this.pull = null; if (q && !q.moved) this.act(...q.s.act); this.pressed = null; this.drawn = ''; }
+  slide(s, x) { const { min, max, step } = s.slide, v = clamp(min + (x - s.slide.x) / s.slide.w * (max - min), min, max); this.act(...s.act, step ? clamp(Math.round(Math.round(v / step) * step * 1e4) / 1e4, min, max) : v); }
+  nudge(s, d) { const { min, max, step, v, by } = s.slide; this.act(...s.act, clamp(Math.round((v + d * (by ?? step)) * 1e4) / 1e4, min, max)); }
+  wheel(by) { this.touched = this.at; const s = this.hover && this.sheet.spots.find(s => s.key === this.hover); if (s?.slide) { this.nudge(s, -Math.sign(by)); this.drawn = ''; return; } this.goal = clamp(this.goal + Math.sign(by) * (this.sheet.list?.row ?? 0) * 2, 0, this.sheet.list?.max ?? 0); }
+  tell(text) { this.say = text; this.sayAt = this.at; this.drawn = ''; }
+
+  // The same without a mouse, while leaning in: the cross of a controller or steering wheel moves a ring from button to button, one button presses, one goes back. Returns 'out' when there is nothing left to go back from.
+  move(dx, dy) {
+    this.touched = this.at; this.hover = null; const S = this.sheet, at = this.ring && S.spots.find(s => s.key === this.ring), L = S.list; this.drawn = '';
+    if (at?.slide && dx) { this.nudge(at, dx); return; }
+    if (at?.row && dy && L) { const i = at.key === 'add' ? -1 : +at.key.slice(3), to = i + dy, top = (to + L.skip) * L.row; if (to >= -L.skip && to < L.n) { this.ring = to < 0 ? 'add' : 'row' + to; this.goal = clamp(this.goal, clamp(top + L.row - L.h, 0, L.max), clamp(top, 0, L.max)); return; } }
+    const s = nextSpot(S.spots, at, dx, dy); if (s) this.ring = s.key;
+  }
+  choose() { this.touched = this.at; const s = this.ring && this.sheet.spots.find(s => s.key === this.ring); this.drawn = ''; if (!s) { this.ring = nextSpot(this.sheet.spots, null, 0, 0)?.key ?? null; return; } this.pressed = s.key; this.pressedAt = this.touched; if (!s.slide) { const page = this.page; this.act(...s.act); if (page !== this.page) this.ring = 'to-' + this.page; } }
+  back() { this.touched = this.at; this.drawn = ''; if (this.picker) this.picker = null; else if (this.page === 'music' && this.music.open >= 0 && this.music.tab === 'youtube' && (this.listing || !this.tube)) this.act('close'); else if (this.page !== 'home') { this.page = 'home'; this.ring = 'to-home'; } else return 'out'; return 'on'; }
+  // `pad`: a controller, or a steering wheel standing in for one (input.js menuPad). Holding a direction repeats it.
+  steer(pad, dt) {
+    const on = i => (pad?.buttons[i]?.value ?? 0) > .5, was = this.down ??= {}; let out = null; for (const [i, f] of [[12, () => this.move(0, -1)], [13, () => this.move(0, 1)], [14, () => this.move(-1, 0)], [15, () => this.move(1, 0)], [0, () => this.choose()], [1, () => { if (this.back() === 'out') out = 'out'; }]]) {
+      if (!on(i)) { was[i] = undefined; continue; } if (was[i] === undefined) { was[i] = this.held === false ? 1e9 : .42; if (was[i] < 1e9) f(); } else if (i > 1 && (was[i] -= dt) < 0) { was[i] = .11; f(); } } this.held = true; return out;
+  }
+  // Leaning in with a button still down from driving must not press anything.
+  lean(near) { if (near === this.near) return; this.near = near; this.held = false; this.down = {}; this.ring = this.hover = null; this.scroll = this.goal = 0; this.drawn = ''; }
+
+  sleep() { this.page = this.page === 'off' ? 'home' : 'off'; } // the car's own button for a dark screen
+  // What a press does.
+  act(what, a, b) {
+    const m = this.music, L = this.lights; this.drawn = '';
+    ({ page: () => { if (a === 'music' && this.page !== 'music') m.tab = m.source; this.page = a; }, wake: () => { this.page = 'home'; }, view: () => { m.tab = 'youtube'; this.listing = a === 'list'; this.goal = this.scroll = 0; }, tab: () => { m.tab = a; this.scroll = this.goal = 0; this.listing = true; m.touch(); }, toggle: () => m.toggle(), go: () => m.go(a), shuffle: () => m.setShuffle(!m.shuffle), seek: () => m.seek(a),
+      volume: () => this.act('volumeTo', clamp(this.volume + a, 0, 100)), volumeTo: () => m.setVolume(a / 100 * LOUDEST), knob: () => this.knobs?.set(a, b), preset: () => TONES.forEach((k, j) => this.knobs?.set(k, PRESETS[a][j + 1])),
+      row: () => this.row(a), add: () => this.onAdd?.(a), close: () => { this.goal = this.scroll = 0; m.open = -1; m.touch(); }, reload: () => m.refresh(m.open),
+      light: () => L.next(a), set: () => L.set(a, b), picker: () => { this.picker = this.picker ? null : { ...fromRgb(L.get('led') || 0xff0000) }; }, hue: () => { this.picker.hue = a % 1; this.picker.sat ||= 1; L.set('led', toRgb(this.picker)); }, sat: () => { this.picker.sat = a; L.set('led', toRgb(this.picker)); }, half: () => { this.half2 = a; },
+      window: () => this.pane?.set(this.pane.at > .02 ? 0 : 1), windowTo: () => this.pane?.set(a), do: () => this.host.act?.(a) })[what]?.();
+  }
+  row(i) { const m = this.music, box = this.inside, l = this.list[i]; if (!l) return; const on = this.isOn(i); if (!box && l.list) { this.enter(i); return; } if (on) { if (this.tube) this.listing = false; else m.toggle(); return; } if (box) m.play('youtube', m.open, i); else m.play(m.tab, i); if (m.tab === 'youtube') this.listing = false; }
+  // Opens a playlist, at the song that is on. One whose songs are not known yet starts playing, which is how YouTube tells them.
+  enter(k) { const m = this.music, l = m.links[k]; m.open = k; m.touch(); this.listing = true; this.scroll = this.goal = 0; this.follow = m.playlist === l; if (!l.songs) m.play('youtube', k); }
+  get volume() { return Math.round(this.music.volume / LOUDEST * 100); }
+  get inside() { const m = this.music, l = m.tab === 'youtube' ? m.links[m.open] : null; return l?.list ? l : null; } // the playlist that is open
+  get list() { const m = this.music, l = this.inside; return l ? l.songs ?? [] : m.list(m.tab); }
+  get tube() { const m = this.music; return m.source === 'youtube' && !!m.tube.item && !m.tube.blocked; } // a video is on
+  isOn(i) { const m = this.music; return m.source === m.tab && (this.inside ? m.index === m.open && m.song === i : m.index === i); }
+
+  // Everything the pages show, as plain values.
+  env(now, hour) {
+    const m = this.music, s = m.now, [W, H] = this.size, k = this.k, [time, half] = clock(hour).split(' '), tube = m.source === 'youtube', K = this.knobs, box = this.inside, pic = id => id ? m.names.art(id) : null;
+    const one = (l, i) => { const t = box ? m.track(box, i) : m.tab === 'youtube' ? m.label(l) : l; return { title: t.title, artist: t.bad ? 'Cannot play outside YouTube' : t.artist || (m.tab === 'mine' ? 'Unknown artist' : ''), on: this.isOn(i), bad: t.bad, group: !box && !!l.list, get art() { return m.tab === 'youtube' ? pic(box ? l : l.songs?.[0] ?? l.id) : null; } }; };
+    const note = m.note || (box && !this.list.length && !m.tube.blocked ? 'Getting the songs from YouTube…' : m.tab === 'youtube' && m.tube.blocked ? 'YouTube is blocked on this website. It works when the game runs on a site of its own.' : !this.list.length && !box ? m.tab === 'mine' ? 'Songs you add stay in this browser.' : 'Paste a video or playlist link in the menu.' : '');
+    return { W: W / k, H: H / k, lean: this.near, right: !((this.model.spec?.eye?.[0] ?? -1) > 0), page: this.page, hover: this.hover, clock: time, half, say: this.say, video: this.tube && m.tab === 'youtube', listing: this.listing, idle: this.idle, scroll: this.scroll, lights: this.lights, colors: COLORS, modes: MODES, picker: this.picker, half2: this.half2,
+      m: { title: s?.title ?? 'Nothing playing', artist: s?.artist ?? '', playing: m.playing, time: m.time, length: m.length, shuffle: m.shuffle, volume: this.volume, source: m.source, tab: m.tab, tube: this.tube, live: this.live, note, inside: box && m.label(box), list: this.page === 'music' ? this.list.map(one) : [] },
+      knobs: { volume: { v: this.volume, min: 0, max: 100, step: 1, base: 40 }, ...Object.fromEntries((K?.list ?? []).map(([id, , min, max, step]) => [id, { v: K.get(id), min, max, step, base: K.base(id) }])) }, window: { at: this.pane?.at ?? 0, fixed: !!this.model.spec?.netted },
+      car: { wipers: 'Auto', headlights: 'Auto', gearbox: 'Automatic', fuel: 1, ...this.host.car?.(), ...this.trip } };
+  }
+  went(speed, dt) { const t = this.trip; t.miles += speed * dt / 1609.34; t.top = Math.max(t.top, speed * 2.23694); }
+
+  // `now` in ms. A new picture is painted and sent to the graphics card only when it would differ from the last one.
+  update(now, hour) {
+    if (!this.canvas || !this.mesh) return; const m = this.music, dt = Math.min(.05, (now - this.at) / 1000), page = this.page, night = this.night = (this.model.dim ?? 1) < (this.night ? .62 : .5); this.at = now; this.shine(); if (this.say && now - this.sayAt > 2600) this.say = ''; if (this.pressed && now - this.pressedAt > 90 && !this.grip && !this.pull) this.pressed = null;
+    if (this.pull && !this.pull.moved && now - this.pressedAt > 90) this.pressed = null; if (page === 'music' && m.version !== this.known) { this.known = m.version; const L = this.sheet.list; if (L && this.inside && (this.follow || this.followed !== m.song) && m.source === 'youtube' && m.index === m.open) { this.follow = false; this.followed = m.song; this.goal = clamp((m.song - 1) * L.row, 0, Math.max(0, this.list.length * L.row - L.h)); } }
+    const tube = m.tube; this.live = !!tube.live || now - (tube.began ?? 0) > 2600; this.idle = now - this.touched > HOLD && !this.ring; const max = this.sheet.list?.max ?? 0; if (!this.pull) this.goal = clamp(this.goal, 0, max); this.scroll += (this.goal - this.scroll) * (1 - Math.exp(-14 * dt)); if (Math.abs(this.goal - this.scroll) < .3) this.scroll = this.goal;
+    const music = page === 'music', lit = page === 'lights' || page === 'home' || page === 'car', running = page === 'home' || music, watching = music && this.tube && m.tab === 'youtube' && !this.listing, beat = this.near && music && m.playing && !watching ? Math.floor(now / 83) : 0, half = watching && this.idle;
+    const key = [page, this.near, m.version, m.tab, this.listing, half, music ? this.scroll.toFixed(1) : 0, this.hover, this.ring, this.pressed, clock(hour), this.say, this.live, this.tube, tint, night, this.type, lit ? this.lights.version : 0, this.picker && page === 'lights' ? 1 : 0, this.half2, page === 'car' ? Math.round((this.pane?.at ?? 0) * 40) : (this.pane?.at ?? 0) > .02, running && !half ? Math.floor(m.time * (this.near ? 4 : 1)) + '/' + m.length : 0, beat, page === 'sound' ? this.volume + ',' + (this.knobs?.list ?? []).map(k => this.knobs.get(k[0])).join() : 0, page === 'car' || page === 'home' ? JSON.stringify(this.host.car?.() ?? 0) : 0, page === 'car' ? this.trip.miles.toFixed(1) + Math.round(this.trip.top) : 0].join('|');
+    const turning = this.turn && now - this.turn.at < TURN; if (key === this.drawn && !turning && !this.turn) return; this.drawn = key; this.count = (this.count ?? 0) + 1; this.draw(now, hour, night);
+  }
+  draw(now, hour, night) {
+    const c = this.canvas, shape = [this.page === 'music' && this.tube && this.music.tab === 'youtube' && !this.listing ? 'video' : this.page, this.near].join(), scale = this.near ? this.host.fine?.() ? 2 : 1.5 : 1.2;
+    if (this.shape && shape !== this.shape) { const o = this.old ??= document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); const order = RAIL.map(r => r[0]), near = this.shape.split(',')[1] !== String(this.near); this.turn = { at: now, way: near ? 0 : Math.sign(order.indexOf(this.page) - order.indexOf(this.shape.split(',')[0])) || 1 }; } this.shape = shape;
+    const w = Math.round(this.units[0] * scale), h = Math.round(this.units[1] * scale); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.model.screenScale = scale; this.model.screenTex.dispose(); } // a texture keeps the size it was made with, so it is made anew
+    const x = this.x = c.getContext('2d'), k = this.k, env = this.env(now, hour), S = this.sheet = layout(env), colors = palette(...HOT, night), m = this.music, s = m.now; if (this.goal > (S.list?.max ?? 0)) this.goal = S.list?.max ?? 0;
+    x.setTransform(1, 0, 0, 1, 0, 0); ground(x, colors, w, h); const zoom = scale * k; x.setTransform(zoom, 0, 0, zoom, this.pad[0] * scale, this.pad[1] * scale); const ring = this.ring && S.spots.find(q => q.key === this.ring);
+    const state = { colors, pressed: this.pressed, ring, k: zoom, title: env.m.title, cover: this.cover(s), art: t => this.painted(t), beat: m.playing ? now / 1000 : 0, hue: this.picker?.hue }, t = this.turn, e = t ? clamp((now - t.at) / TURN) : 1, ease = 1 - (1 - e) ** 3;
+    if (!t) paint(x, S, state); else { // the new page slides in under the old one, which fades
+      const a = S.mark ?? 0; paint(x, S, state, 0, a); x.save(); if (S.rail) { x.beginPath(); x.rect(S.rail.x, S.rail.y, S.rail.w, S.rail.h); x.clip(); } x.translate((1 - ease) * 16 * t.way, 0); paint(x, S, state, a); x.restore();
+      if (e < 1) { x.save(); if (S.rail && t.way) { x.beginPath(); x.rect(S.rail.x, S.rail.y, S.rail.w, S.rail.h); x.clip(); } x.globalAlpha = 1 - ease; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.old, 0, 0, w, h); x.restore(); } else this.turn = null; }
     this.model.screenTex.needsUpdate = true;
   }
+  // The cover of what is playing: YouTube's, the one in the song's own file, or one painted from its name.
+  cover(s) { if (!s) return null; if (this.music.source === 'youtube') return s.id ? this.music.names.art(s.id) : null; if (!s.cover) return null; if (s.pic === undefined) { s.pic = null; createImageBitmap(s.cover).then(b => { s.pic = b; this.drawn = ''; }).catch(() => { s.cover = null; this.drawn = ''; }); } return s.pic; }
+  painted(name) { let c = this.covers.get(name); if (!c) { c = document.createElement('canvas'); c.width = c.height = 256; paintCover(c.getContext('2d'), name); this.covers.set(name, c); if (this.covers.size > 40) this.covers.delete(this.covers.keys().next().value); } return c; }
 
-  font(px, w = 500) { this.x.font = `${w} ${px}px system-ui, sans-serif`; }
-  box(x, y, w, h, col, r = 14) { const c = this.x; c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }
-  text(s, x, y, px, col = INK, w = 500, align = 'left', max = 0) { const c = this.x; this.font(px, w); c.fillStyle = col; c.textAlign = align; s = String(s); if (max && c.measureText(s).width > max) { while (s.length > 1 && c.measureText(s + '…').width > max) s = s.slice(0, -1); s = s.trimEnd() + '…'; } c.fillText(s, x, y); }
-  tap(key, x, y, w, h, act) { this.spots.push({ key, x, y, w, h, act }); return this.hover === key; }
-
-  icon(kind, x, y, r, col = INK) { // simple shapes, centred on x, y
-    const c = this.x; c.save(); c.translate(x, y); c.scale(r, r); c.fillStyle = c.strokeStyle = col; c.lineWidth = .17; c.lineCap = c.lineJoin = 'round'; const line = (...p) => { c.beginPath(); p.forEach(([a, b], i) => i ? c.lineTo(a, b) : c.moveTo(a, b)); c.stroke(); }, fill = (...p) => { c.beginPath(); p.forEach(([a, b], i) => i ? c.lineTo(a, b) : c.moveTo(a, b)); c.closePath(); c.fill(); }, ring = (a, b, q, from = 0, to = 7) => { c.beginPath(); c.arc(a, b, q, from, Math.min(to, from + Math.PI * 2)); };
-    if (kind === 'play') fill([-.5, -.75], [.8, 0], [-.5, .75]); else if (kind === 'pause') { c.fillRect(-.6, -.7, .4, 1.4); c.fillRect(.2, -.7, .4, 1.4); }
-    else if (kind === 'next' || kind === 'prev') { if (kind === 'prev') c.scale(-1, 1); fill([-.7, -.65], [.35, 0], [-.7, .65]); c.fillRect(.4, -.65, .24, 1.3); }
-    else if (kind === 'back') line([.35, -.7], [-.35, 0], [.35, .7]); else if (kind === 'into') line([-.3, -.6], [.3, 0], [-.3, .6]); else if (kind === 'reload') { ring(0, 0, .6, -.9, 4.2); c.stroke(); fill([.1, -.95], [.72, -.5], [.05, -.1]); }
-    else if (kind === 'home') { line([-.75, 0], [0, -.7], [.75, 0]); line([-.5, -.1], [-.5, .65], [.5, .65], [.5, -.1]); }
-    else if (kind === 'plus') { line([-.6, 0], [.6, 0]); line([0, -.6], [0, .6]); } else if (kind === 'minus') line([-.6, 0], [.6, 0]);
-    else if (kind === 'shuffle') { line([-.8, -.45], [-.35, -.45], [.35, .45], [.75, .45]); line([-.8, .45], [-.35, .45], [.35, -.45], [.75, -.45]); fill([.6, -.75], [1, -.45], [.6, -.15]); fill([.6, .75], [1, .45], [.6, .15]); }
-    else if (kind === 'Music') { ring(-.42, .5, .27); c.fill(); ring(.5, .36, .27); c.fill(); line([-.2, .5], [-.2, -.55], [.72, -.72], [.72, .36]); } else if (kind === 'Map') { ring(0, -.2, .5, Math.PI * .85, Math.PI * 2.15); c.stroke(); line([-.44, .03], [0, .8], [.44, .03]); ring(0, -.2, .15); c.fill(); }
-    else if (kind === 'Phone') { c.lineWidth = .34; ring(.45, -.45, .95, Math.PI * .62, Math.PI * .88); c.beginPath(); c.arc(.5, -.5, 1.05, Math.PI * .58, Math.PI * .92); c.stroke(); } else if (kind === 'Car') { line([-.85, .3], [-.85, -.02], [-.55, -.1], [-.3, -.5], [.35, -.5], [.62, -.1], [.85, 0], [.85, .3], [-.85, .3]); for (const s of [-.48, .48]) { ring(s, .34, .2); c.fill(); } }
-    else if (kind === 'Climate') { for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; line([-Math.cos(a) * .78, -Math.sin(a) * .78], [Math.cos(a) * .78, Math.sin(a) * .78]); } } else if (kind === 'Sound') { for (const [a, b] of [[-.55, .25], [0, -.35], [.55, .05]]) { line([a, -.75], [a, .75]); ring(a, b, .2); c.fill(); } } else if (kind === 'Settings') { ring(0, 0, .38); c.stroke(); c.lineWidth = .24; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line([Math.cos(a) * .6, Math.sin(a) * .6], [Math.cos(a) * .76, Math.sin(a) * .76]); } }
-    c.restore();
-  }
-
-  btn(key, kind, x, y, r, act, col = INK, back) { const hot = this.tap(key, x - r, y - r, r * 2, r * 2, act); if (back || hot) this.box(x - r, y - r, r * 2, r * 2, hot && !back ? '#2b323a' : hot ? HOT_BRIGHT : back, r); this.icon(kind, x, y, r * .5, col); }
-  // The way home and the name of the page.
-  head(name) { this.btn('home', 'home', 48, 44, 32, () => { this.page = 'home'; }); this.text(name, 98, 46, 34, INK, 650); }
-  // What is playing, along the bottom of every page but the music page. Its name opens that page.
-  strip(W, H) {
-    const m = this.music, s = m.now, y = H - STRIP + 4, h = STRIP - 24, x = 24, w = W - 48, cy = y + h / 2, open = () => { this.page = 'music'; this.scroll = 0; }, hot = this.tap('now', x, y, w - 330, h, open), pic = m.source === 'youtube' && s?.id && m.names.art(s.id); this.box(x, y, w, h, hot ? '#242b33' : CARD, 18);
-    this.box(x + 12, cy - 28, 56, 56, '#2b323a', 10); if (pic) this.picture(pic, x + 12, cy - 28, 56, 56, 10); else if (s?.cover) this.cover(s, x + 12, cy - 28, 56); else this.icon('Music', x + 40, cy, 15, HOT);
-    this.text(s?.title ?? 'Nothing playing', x + 86, cy - 13, 26, INK, 600, 'left', w - 430); this.text(s?.artist || 'Music', x + 86, cy + 17, 21, DIM, 500, 'left', w - 430);
-    const r = x + w - 46; this.btn('s-next', 'next', r, cy, 29, () => m.go(1)); this.btn('s-play', m.playing ? 'pause' : 'play', r - 74, cy, 32, () => m.toggle(), '#111', HOT); this.btn('s-prev', 'prev', r - 148, cy, 29, () => m.go(-1)); this.text(Math.round(m.volume * 100), r - 226, cy + 1, 24, DIM, 600, 'center');
-  }
-
-  drawHome(W, H, hour) {
-    this.text(clock(hour), 40, 48, 38, INK, 650); this.text('For a Ride', W - 40, 48, 26, DIM, 500, 'right');
-    const cols = H > W ? 2 : H > LOW ? 3 : 6, rows = 6 / cols, cw = (W - 48) / cols, top = HEAD + 6, ch = (H - top - STRIP) / rows, s = Math.min(170, cw * .78, ch * .64);
-    APPS.forEach(([name, col], i) => { const cx = 24 + cw * (i % cols + .5), cy = top + ch * (Math.floor(i / cols) + .5) - 18, hot = this.tap('app' + i, cx - cw / 2 + 4, cy - ch / 2 + 18, cw - 8, ch - 4, () => { if (name === 'Music') { this.page = 'music'; this.scroll = 0; } else if (name === 'Car') this.page = 'car'; else if (name === 'Sound') this.page = 'sound'; else this.tell(`${name} is not connected`); }); if (hot) this.box(cx - s / 2 - 7, cy - s / 2 - 7, s + 14, s + 14, '#ffffff', s * .27); this.box(cx - s / 2, cy - s / 2, s, s, col, s * .23); this.icon(name, cx, cy, s * .3, '#fff'); this.text(name, cx, cy + s / 2 + 30, 28, INK, 550, 'center'); });
-    this.strip(W, H);
-  }
-
-  // The driver's window, with a picture of how far down it is.
-  drawCar(W, H) {
-    this.head('Driver’s window'); this.strip(W, H); H -= STRIP - 6; const at = this.pane?.at ?? 0;
-    const tall = H > W, h = Math.min(H - HEAD - 24, tall ? 420 : 480), w = Math.min(W * (tall ? .8 : .46), h * 1.4), x = tall ? (W - w) / 2 : 24, y = HEAD + 10 + (tall ? 20 : 0), c = this.x; this.box(x, y, w, h, CARD, 22); this.box(x + 24, y + 24, w - 48, h * .62, '#05070a', 12); const top = y + 24 + h * .62 * at; if (at < .98) this.box(x + 24, top, w - 48, y + 24 + h * .62 - top, '#5d8bb0', 8); this.text(at < .02 ? 'Shut' : at > .98 ? 'Open' : `${Math.round(at * 100)}% open`, x + w / 2, y + h * .86, 32, INK, 600, 'center'); c.textAlign = 'left';
-    const bx = tall ? x : x + w + 24, bw = tall ? w : W - bx - 24, bh = tall ? 92 : (h - 32) / 3, down = tall ? h + 24 : 0; [['Open', 1], ['Half way', .5], ['Shut', 0]].forEach(([label, to], i) => { const by = y + down + i * (bh + 16), on = Math.abs(at - to) < .02, over = this.tap('win' + i, bx, by, bw, bh, () => this.pane?.set(to)); this.box(bx, by, bw, bh, on ? HOT : over ? '#4a5663' : '#313b46', 16); this.text(label, bx + bw / 2, by + bh / 2 + 1, 32, on ? '#111' : INK, 600, 'center'); });
-  }
-
-  // Bass, treble and the other music sliders: click, drag or turn the mouse wheel over one. Presets set the tone in one go.
-  drawSound(W, H) {
-    const K = this.knobs, low = H <= LOW, tall = H > W; this.head('Sound'); if (!low) this.strip(W, H); if (this.music.source === 'youtube') this.text(tall ? 'YouTube only follows Volume' : 'YouTube only follows Volume. The rest is for the radio and your songs.', W - 30, low ? H - 22 : 46, 21, DIM, 500, 'right', W - 260);
-    // Presets: beside the title on a low screen, in a row of their own on the others.
-    const px = low ? 220 : 24, py = low ? 16 : HEAD + 8, pw = (W - px - 24 + 10) / PRESETS.length; PRESETS.forEach(([name, ...v], i) => { const x = px + i * pw, on = TONES.every((k, j) => K.get(k) === v[j]), over = this.tap('p' + i, x, py, pw - 10, 56, () => TONES.forEach((k, j) => K.set(k, v[j]))); this.box(x, py, pw - 10, 56, on ? HOT : over ? '#4a5663' : '#313b46', 28); this.text(name, x + (pw - 10) / 2, py + 29, 25, on ? '#111' : INK, 600, 'center', pw - 20); });
-    const top = py + 56 + 16, bottom = low ? H - 40 : H - STRIP - 10, cols = tall ? 1 : 2, gap = 20, cw = (W - 48 - (cols - 1) * gap) / cols, ch = (bottom - top - (2 / cols - 1) * gap) / (2 / cols), show = { musicVolume: v => Math.round(v * 100) + '%', speakers: v => Math.round(v * 100) + '%', speedLoud: v => v ? Math.round(v * 100) + '%' : 'Off', balance: v => v ? (v < 0 ? 'Left ' : 'Right ') + Math.round(Math.abs(v) * 100) : 'Center' };
-    SLIDERS.forEach((side, g) => { const gx = 24 + (cols > 1 ? g * (cw + gap) : 0), gy = top + (cols > 1 ? 0 : g * (ch + gap)), rh = (ch - 16) / 4, x = gx + 30, w = cw - 60; this.box(gx, gy, cw, ch, CARD, 20);
-      side.forEach(([id, name], i) => { const [, , min, max, step] = K.list.find(k => k[0] === id), y = gy + 8 + i * rh, v = K.get(id), to = n => K.set(id, Math.round(Math.max(min, Math.min(max, Math.round(n / step) * step)) * 100) / 100), over = this.tap('k-' + id, x - 24, y, w + 48, rh, p => to(min + (p.x - x) / w * (max - min))), by = y + rh / 2 + 20, ty = y + rh / 2 - 16, at = (v - min) / (max - min) * w, from = min < 0 ? w * -min / (max - min) : 0; this.spots.at(-1).nudge = d => to(v + d * step);
-        this.text(name, x, ty, 27, INK, 600); this.text((show[id] ?? (v => (v > 0 ? '+' : '') + v))(v), x + w, ty, 27, v === K.base(id) ? DIM : HOT, 600, 'right'); this.box(x, by - 5, w, 10, '#4d5965', 5); this.box(x + Math.min(from, at), by - 5, Math.abs(at - from), 10, HOT, 5); if (min < 0) this.box(x + from - 2, by - 10, 4, 20, '#6a757f', 2); this.box(x + at - 14, by - 14, 28, 28, over ? '#fff' : INK, 14); }); });
-  }
-
-  drawMusic(W, H) {
-    const m = this.music, box = m.tab === 'youtube' ? m.links[m.open] : null, songs = box?.list ? box.songs ?? [] : null, list = songs ?? m.list(m.tab), btn = this.btn.bind(this), low = H <= LOW;
-    // Top row: back to the apps, the three sources, volume.
-    btn('home', 'home', 48, 44, 32, () => { this.page = 'home'; }); let tx = 92; for (const [id, label] of TABS) { this.font(27, 600); const w = this.x.measureText(label).width + 34, on = m.tab === id, hot = this.tap('tab' + id, tx, 14, w, 60, () => { m.tab = id; this.scroll = 0; }); if (on || hot) this.box(tx, 18, w, 52, on ? INK : '#2b323a', 26); this.text(label, tx + w / 2, 45, 27, on ? '#111' : INK, 600, 'center'); tx += w + 4; }
-    const tall = H > W, vy = tall ? 118 : 44; if (tall) this.text('Volume', 28, vy + 1, 27, DIM);
-    btn('eq', 'Sound', W - 320, vy, 30, () => { this.page = 'sound'; }); btn('vol-', 'minus', W - 226, vy, 30, () => m.setVolume(m.volume - .1)); this.text(Math.round(m.volume * 100), W - 138, vy + 1, 27, INK, 600, 'center'); btn('vol+', 'plus', W - 50, vy, 30, () => m.setVolume(m.volume + .1));
-    const top = HEAD + (tall ? 72 : 4), tube = m.source === 'youtube' && !!m.tube.item && m.tab === 'youtube', L = tall ? W - 48 : tube && songs && low ? 480 : tube ? Math.min(W * .5, (H - top - 14) * 16 / 9) : W * .37, lx = 24; let y0 = top;
-    if (tall) { let h = 330; if (tube) { h = L * 9 / 16; this.video = { x: lx, y: top, w: L, h }; this.box(lx, top, L, h, '#000', 6); this.playing(lx, top + h + 6, L, 176, btn, false); h += 182; } else { this.box(lx, top, L, h, CARD, 18); this.playing(lx, top, L, h, btn, false); } y0 = top + h + 14; }
-    else if (tube) { this.video = { x: lx, y: top, w: L, h: L * 9 / 16 }; this.box(lx, top, L, L * 9 / 16, '#000', 6); if (H - top - L * 9 / 16 > 110) this.playing(lx, top + L * 9 / 16 + 6, L, H - top - L * 9 / 16 - 14, btn, false); } else { this.box(lx, top, L, H - top - 14, CARD, 18); this.playing(lx, top, L, H - top - 14, btn, !low); }
-    // Right side: the list, or how to fill it.
-    let y = y0; const x0 = tall ? lx : lx + L + 16, w = W - x0 - 24, short = !tall && tube && H - top - L * 9 / 16 <= 110; if (short) { this.playing(x0, top, w, 176, btn, false); y += 182; }
-    if (songs) { // inside a playlist: its name, the way back, and a fresh look at what is in it
-      const l = m.label(box); btn('back', 'back', x0 + 30, y + 27, 28, () => { this.scroll = Math.max(0, m.open - 1); m.open = -1; }); btn('reload', 'reload', x0 + w - 30, y + 27, 28, () => m.refresh(m.open), DIM); this.text(l.title, x0 + 70, y + 15, 27, INK, 650, 'left', w - 140); this.text(l.artist, x0 + 70, y + 42, 21, DIM, 500, 'left', w - 140); y += 62;
-    } else if (m.tab !== 'radio') { const hot = this.tap('add', x0, y, w, 54, () => this.onAdd?.(m.tab)); this.box(x0, y, w, 54, hot ? '#4a5663' : '#313b46', 14); this.icon('plus', x0 + 32, y + 27, 15, HOT); this.text(m.tab === 'mine' ? 'Add your own songs' : 'Add a YouTube link', x0 + 62, y + 28, 27, INK, 600, 'left', w - 76); y += 62; }
-    const note = m.note || (songs && !list.length && !m.tube.blocked ? 'Getting the songs from YouTube…' : m.tab === 'youtube' && m.tube.blocked ? 'YouTube is blocked on this website. It works when the game runs on a site of its own.' : !list.length ? m.tab === 'mine' ? 'Songs you add stay in this browser.' : 'Paste a video or playlist link in the menu.' : '');
-    if (note) { this.font(26); let row = ''; for (const word of note.split(' ')) { if (row && this.x.measureText(row + ' ' + word).width > w - 16) { this.text(row, x0 + 6, y + 20, 26, DIM); y += 34; row = word; } else row = row ? row + ' ' + word : word; } this.text(row, x0 + 6, y + 20, 26, DIM); y += 46; }
-    const fit = Math.max(1, Math.floor((H - y - 4) / ROW)); if (songs && m.source === 'youtube' && m.index === m.open && this.followed !== m.song) { this.followed = m.song; if (m.song < this.scroll || m.song >= this.scroll + fit) this.scroll = Math.max(0, m.song - 1); } this.scroll = Math.max(0, Math.min(this.scroll, list.length - fit));
-    for (let i = 0; i < Math.min(fit, list.length); i++) { const k = i + this.scroll, l = list[k], group = !songs && !!l.list, s = songs ? m.track(box, k) : m.tab === 'youtube' ? m.label(l) : l, on = m.source === m.tab && (songs ? m.index === m.open && m.song === k : m.index === k), hot = this.tap('row' + k, x0, y, w - 18, ROW - 4, () => group ? this.enter(k) : on ? m.toggle() : songs ? m.play('youtube', m.open, k) : m.play(m.tab, k)), art = m.tab === 'youtube' ? songs ? l : l.songs?.[0] ?? l.id : null, dx = m.tab === 'youtube' ? 100 : 0; if (on || hot) this.box(x0, y, w - 18, ROW - 4, on ? '#33211b' : '#20262d', 12); if (dx) { this.box(x0 + 6, y + 5, 86, 48, '#20262d', 8); const p = art && m.names.art(art); if (p) this.picture(p, x0 + 6, y + 5, 86, 48, 8); else this.icon('Music', x0 + 49, y + 29, 14, DIM); } this.text(s.title, x0 + 16 + dx * .9, y + 20, 27, on ? HOT : s.bad ? DIM : INK, 600, 'left', w - 50 - dx - (group ? 30 : 0)); this.text(s.bad ? 'Cannot play outside YouTube' : s.artist || (songs ? '' : 'Unknown artist'), x0 + 16 + dx * .9, y + 45, 21, DIM, 500, 'left', w - 50 - dx - (group ? 30 : 0)); if (group) this.icon('into', x0 + w - 44, y + 29, 14, DIM); y += ROW; }
-    if (list.length > fit) { const h = fit * ROW - 4, y0 = y - fit * ROW, bar = Math.max(30, h * fit / list.length); this.tap('bar', x0 + w - 18, y0, 34, h, p => { this.scroll = Math.round((p.y - y0) / h * (list.length - fit)); }); this.box(x0 + w - 9, y0, 8, h, '#20262d', 4); this.box(x0 + w - 9, y0 + (h - bar) * this.scroll / (list.length - fit), 8, bar, '#6b757e', 4); }
-  }
-
-  // What is playing now, with its buttons. Tall screens also show the cover or a level meter.
-  playing(x, y, w, h, btn, tall) {
-    const m = this.music, s = m.now, mid = x + w / 2, bottom = y + h, c = this.x; let up = y + 10;
-    const art = h - 184; if (art > 60) { const size = tall ? Math.min(art, w - 40) : art, pic = m.source === 'youtube' && s?.id && m.names.art(s.id); if (pic) { const wide = Math.min(w - 40, size * 16 / 9); this.picture(pic, mid - wide / 2, up + 6, wide, wide * 9 / 16, 12); } else if (s?.cover) this.cover(s, mid - size / 2, up + 6, size); else if (art > 260) { const size = Math.min(art - 110, w - 90); this.box(mid - size / 2, up + 6 + (art - 104 - size) / 2, size, size, '#313b46', 20); this.icon('Music', mid, up + 6 + (art - 104) / 2, size * .28, HOT); this.meter(x + 26, up + art - 84, w - 52, 84); } else this.meter(x + 26, up + 4, w - 52, art); up += art + 4; }
-    if (h > 140) { this.text(s?.title ?? 'Nothing playing', mid, up + 22, 32, INK, 650, 'center', w - 36); this.text(s?.artist ?? '', mid, up + 56, 24, DIM, 500, 'center', w - 36); } // too low for a name: the list beside it marks the song
-    const by = bottom - 88, t = m.time, l = m.length, bw = w - 176, k = l ? Math.min(1, t / l) : 0; this.text(time(t), x + 18, by, 21, DIM); this.text(l ? time(l) : '', x + w - 18, by, 21, DIM, 500, 'right'); this.box(x + 88, by - 4, bw, 8, '#4d5965', 4); this.box(x + 88, by - 4, bw * k, 8, HOT, 4); this.box(x + 88 + bw * k - 8, by - 8, 16, 16, INK, 8); this.tap('seek', x + 78, by - 18, bw + 20, 36, p => m.seek(Math.max(0, Math.min(1, (p.x - x - 88) / bw))));
-    const cy = bottom - 38; btn('prev', 'prev', mid - 92, cy, 31, () => m.go(-1)); btn('play', m.playing ? 'pause' : 'play', mid, cy, 36, () => m.toggle(), '#111', HOT); btn('next', 'next', mid + 92, cy, 31, () => m.go(1)); btn('mix', 'shuffle', x + w - 40, cy, 28, () => m.setShuffle(!m.shuffle), m.shuffle ? HOT : DIM); c.textAlign = 'left';
-  }
-  meter(x, y, w, h) { const m = this.music, n = 24, d = this.data ??= new Uint8Array(64); if (m.meter && m.playing && m.source !== 'youtube') m.meter.getByteFrequencyData(d); else d.fill(0); const bw = w / n; for (let i = 0; i < n; i++) { const v = Math.max(.03, (d[Math.floor(1 + i ** 1.25 * .85)] / 255) ** 1.6); this.box(x + i * bw + 2, y + h - h * v, bw - 5, h * v, i % 2 ? '#ff6a3a' : '#e4502c', 3); } }
-  cover(s, x, y, size) { if (s.pic === undefined) { s.pic = null; createImageBitmap(s.cover).then(b => { s.pic = b; this.drawn = ''; }).catch(() => { s.cover = null; this.drawn = ''; }); } if (s.pic) this.picture(s.pic, x, y, size, size, 12); }
-  // A picture that fills its place, cut at the edges where the shape differs.
-  picture(p, x, y, w, h, r) { const c = this.x, k = Math.min(p.width / w, p.height / h), a = w * k, b = h * k; c.save(); c.beginPath(); c.roundRect(x, y, w, h, r); c.clip(); c.drawImage(p, (p.width - a) / 2, (p.height - b) / 2, a, b, x, y, w, h); c.restore(); }
-  // Opens a playlist, at the song that is on. One whose songs are not known yet starts playing, which is how YouTube tells them.
-  enter(k) { const m = this.music, l = m.links[k]; m.open = k; m.touch(); this.scroll = m.playlist === l ? Math.max(0, m.song - 1) : 0; if (!l.songs) m.play('youtube', k); }
-
-  // The browser draws the video on top of the game, so the part of it behind the steering wheel is cut away.
+  // The browser draws the video on top of the game, so what stands before it is cut away. This is the rim of the steering wheel, wider where the driver's hands hold it: its two edges as a path in the video's own pixels, or nothing.
   behindWheel(camera, v, W, H) {
-    const { steering, axis, grip } = this.model; if (!steering || !grip || !steering.visible) return ''; const eye = _a.copy(camera.position), o = this.place(v.x, v.y, _b), ex = this.place(v.x + v.w, v.y, _c).sub(o), ey = this.place(v.x, v.y + v.h, _d).sub(o), n = _e.crossVectors(ex, ey), k = n.dot(_f.copy(o).sub(eye)), xx = ex.lengthSq(), yy = ey.lengthSq();
-    steering.updateWorldMatrix(true, false); const side = _g.set(1, 0, 0).cross(axis).normalize(), over = _h.crossVectors(axis, side), rings = [[], []]; let near = false;
-    for (let i = 0; i < 48; i++) { const a = i / 24 * Math.PI, c = _i2.set(0, 0, 0).addScaledVector(side, Math.cos(a) * grip).addScaledVector(over, Math.sin(a) * grip), mid = steering.localToWorld(c.clone()), out = mid.clone().sub(steering.getWorldPosition(_f)).normalize(), look = mid.clone().sub(eye).normalize(); out.addScaledVector(look, -out.dot(look)).normalize();
-      for (const [j, r] of [[0, .018], [1, -.018]]) { const d = mid.clone().addScaledVector(out, r).sub(eye), t = k / n.dot(d); if (!(t > 0) || t > 50) return ''; const p = d.multiplyScalar(t).add(eye).sub(o), x = p.dot(ex) / xx * W, y = p.dot(ey) / yy * H; rings[j].push(`${x.toFixed(1)} ${y.toFixed(1)}`); if (x > -5 && x < W + 5 && y > -5 && y < H + 5) near = true; } }
-    return near ? `path(evenodd, "M0 0H${W}V${H}H0Z${rings.map(r => 'M' + r.join('L') + 'Z').join('')}")` : '';
+    const { steering, axis, grip, driver } = this.model; if (!steering || !grip || !steering.visible) return ''; const eye = _a.copy(camera.position), o = this.place(v.x, v.y, _b), ex = this.place(v.x + v.w, v.y, _c).sub(o), ey = this.place(v.x, v.y + v.h, _d).sub(o), n = _e.crossVectors(ex, ey), k = n.dot(_f.copy(o).sub(eye)), xx = ex.lengthSq(), yy = ey.lengthSq();
+    steering.updateWorldMatrix(true, false); const side = _g.set(1, 0, 0).cross(axis).normalize(), over = _h.crossVectors(axis, side), rings = [[], []], hands = driver && driver.mode !== 'off' && driver.group.visible ? ['handL', 'handR'].map(b => driver.pos[driver.bone(b)].clone().applyMatrix4(driver.group.matrixWorld)) : []; let near = false;
+    for (let i = 0; i < 96; i++) { const a = i / 48 * Math.PI, c = _i2.set(0, 0, 0).addScaledVector(side, Math.cos(a) * grip).addScaledVector(over, Math.sin(a) * grip), mid = steering.localToWorld(c.clone()), out = mid.clone().sub(steering.getWorldPosition(_f)).normalize(), look = mid.clone().sub(eye).normalize(), held = hands.reduce((q, h) => Math.max(q, clamp((.13 - h.distanceTo(mid)) / .05)), 0), wide = .018 + .018 * held * held * (3 - 2 * held); out.addScaledVector(look, -out.dot(look)).normalize();
+      for (const [j, r] of [[0, wide], [1, -wide]]) { const d = mid.clone().addScaledVector(out, r).sub(eye), t = k / n.dot(d); if (!(t > 0) || t > 50) return ''; const p = d.multiplyScalar(t).add(eye).sub(o), x = p.dot(ex) / xx * W, y = p.dot(ey) / yy * H; rings[j].push(`${x.toFixed(1)} ${y.toFixed(1)}`); if (x > -5 && x < W + 5 && y > -5 && y < H + 5) near = true; } }
+    return near ? rings.map(r => 'M' + r.join('L') + 'Z').join('') : '';
   }
-  // Lays YouTube's frame exactly over its place on the screen. Out of view of the dash it is only heard.
+  // The driver's arms, where they are between the eye and the video: each of the four halves as an outline in the video's own pixels.
+  arms(camera, v, W, H) {
+    const D = this.model.driver; if (!D || D.mode === 'off' || !D.group.visible) return []; const eye = camera.position, o = this.place(v.x, v.y), ex = this.place(v.x + v.w, v.y).sub(o), ey = this.place(v.x, v.y + v.h).sub(o), n = new T.Vector3().crossVectors(ex, ey), far = n.dot(o.clone().sub(eye)), xx = ex.lengthSq(), yy = ey.lengthSq(), at = b => D.pos[D.bone(b)].clone().applyMatrix4(D.group.matrixWorld), out = [];
+    for (const s of ['L', 'R']) { const [hand, elbow, shoulder] = ['hand', 'farm', 'uarm'].map(b => at(b + s)); for (const [a, b, ra, rb] of [[hand, elbow, .042, .056], [elbow, shoulder, .054, .056]]) {
+      const deep = p => n.dot(p.clone().sub(eye)) / far, dots = [], p = [a.clone(), b.clone()], d = p.map(deep); if (d[0] < .34 && d[1] < .34 || d[0] > .98 && d[1] > .98) continue; for (const [i, j] of [[0, 1], [1, 0]]) if (d[i] < .34) p[i].lerp(p[j], (.34 - d[i]) / (d[j] - d[i])); // what is beside or behind the eye covers nothing
+      p.forEach((c, i) => { const look = c.clone().sub(eye).normalize(), u = new T.Vector3().crossVectors(look, _i2.set(0, 1, 0)).normalize(), w = new T.Vector3().crossVectors(u, look); for (let k = 0; k < 14; k++) { const q = c.clone().addScaledVector(u, Math.cos(k * .4488) * (i ? rb : ra)).addScaledVector(w, Math.sin(k * .4488) * (i ? rb : ra)).sub(eye), t = far / n.dot(q); if (t > 0) { q.multiplyScalar(t).add(eye).sub(o); dots.push([q.dot(ex) / xx * W, q.dot(ey) / yy * H]); } } });
+      const h = hull(dots); if (h.length > 2 && Math.max(...h.map(q => q[0])) > 0 && Math.min(...h.map(q => q[0])) < W && Math.max(...h.map(q => q[1])) > 0 && Math.min(...h.map(q => q[1])) < H) out.push(h); } } return out;
+  }
+  // Cuts out the wheel and the arms together. Shapes that overlap cannot be left out by one path, so every one has a path of its own, and each of them is cut by the next.
+  cut(camera, v, W, H) {
+    const rim = this.behindWheel(camera, v, W, H), shapes = [...rim ? [rim] : [], ...this.arms(camera, v, W, H).map(h => 'M' + h.map(q => q.map(c => c.toFixed(1)).join(' ')).join('L') + 'Z')], r = (W * .012).toFixed(1); if (!shapes.length) return `inset(1px round ${r}px)`; const NS = 'http://www.w3.org/2000/svg', all = this.cuts ??= (() => { const svg = document.createElementNS(NS, 'svg'), list = [0, 1, 2, 3, 4, 5].map(i => { const c = document.createElementNS(NS, 'clipPath'), p = document.createElementNS(NS, 'path'); c.id = 'tube-cut' + i; p.setAttribute('clip-rule', 'evenodd'); c.append(p); svg.append(c); return [c, p]; }); svg.style.cssText = 'position:fixed;width:0;height:0'; document.body.append(svg); return list; })();
+    const frame = `M${r} 1H${W - r}Q${W - 1} 1 ${W - 1} ${r}V${H - r}Q${W - 1} ${H - 1} ${W - r} ${H - 1}H${r}Q1 ${H - 1} 1 ${H - r}V${r}Q1 1 ${r} 1Z`, paths = [frame, ...shapes.map(d => 'M-9e4 -9e4H9e4V9e4H-9e4Z' + d)]; all.forEach(([c, p], i) => { if (!paths[i]) return; p.setAttribute('d', paths[i]); if (paths[i + 1]) c.setAttribute('clip-path', `url(#tube-cut${i + 1})`); else c.removeAttribute('clip-path'); }); return 'url("#tube-cut0")';
+  }
+  // Lays YouTube's frame exactly over its place on the screen. It comes in once it has a picture, moves along when its place changes, and fades when its page is left. Out of view of the dash it is only heard.
   layVideo(camera, inside) {
-    const f = this.music.tube.frame; if (!f) return; const v = this.video, W = 640, H = 360; let q = null;
-    if (inside && this.quad && this.page === 'music' && v) { q = [[v.x, v.y], [v.x + v.w, v.y], [v.x + v.w, v.y + v.h], [v.x, v.y + v.h]].map(([x, y]) => { const p = this.place(x, y).project(camera); return p.z < 1 && Math.abs(p.x) < 3 ? [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight] : null; }); if (q.includes(null)) q = null; }
-    f.style.clipPath = q ? this.behindWheel(camera, v, W, H) : '';
-    f.classList.toggle('away', !q); f.tabIndex = -1; if (!q) { f.style.transform = ''; return; }
+    const f = this.music.tube.frame; if (!f) { this.laid = null; return; } const now = performance.now(), v = this.sheet.video, big = this.near, W = big ? 1280 : 640, H = big ? 720 : 360, k = this.k, on = inside && this.quad && this.page === 'music' && v && this.live; let q = null, r = this.laid;
+    if (f !== this.framed) { this.framed = f; f.addEventListener('pointerenter', () => { this.touched = this.at; }); } // the mouse over the video itself is the video's: the game only sees it come and go
+    if (on) { const to = { x: v.x * k, y: v.y * k, w: v.w * k, h: v.h * k }, e = r?.on ? 1 - Math.exp(-Math.min(.1, (now - r.at) / 1000) * 15) : 1; if (!r?.on) r = { ...to }; for (const i of 'xywh') { r[i] += (to[i] - r[i]) * e; if (Math.abs(to[i] - r[i]) < .5) r[i] = to[i]; } this.laid = Object.assign(r, { at: now, on: true }); } else if (r) r.on = false;
+    if (inside && this.quad && r) { q = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]].map(([x, y]) => { const p = this.place(x, y).project(camera); return p.z < 1 && Math.abs(p.x) < 3 ? [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight] : null; }); if (q.includes(null)) q = null; }
+    const s = f.style, set = (k, v) => { if (s[k] !== v) s[k] = v; }; f.tabIndex = -1; f.classList.toggle('away', !on || !q); set('transition', inside && q ? 'opacity .22s' : 'none'); if (!q) { set('transform', ''); set('clipPath', ''); return; }
+    set('width', W + 'px'); set('height', H + 'px'); set('filter', `brightness(${(.44 + .4 * (Math.round((this.model.dim ?? 1) * 25) / 25)).toFixed(2)})`); set('clipPath', this.cut(camera, r, W, H));
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, a1 = x1 - x2, a2 = x3 - x2, b1 = y1 - y2, b2 = y3 - y2, d = a1 * b2 - a2 * b1, g = (sx * b2 - a2 * sy) / d, h = (a1 * sy - sx * b1) / d;
-    f.style.transform = `matrix3d(${[(x1 - x0 + g * x1) / W, (y1 - y0 + g * y1) / W, 0, g / W, (x3 - x0 + h * x3) / H, (y3 - y0 + h * y3) / H, 0, h / H, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
+    s.transform = `matrix3d(${[(x1 - x0 + g * x1) / W, (y1 - y0 + g * y1) / W, 0, g / W, (x3 - x0 + h * x3) / H, (y3 - y0 + h * y3) / H, 0, h / H, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
   }
 }
+// The outline round a handful of points.
+export function hull(p) { p = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = l => { const o = []; for (const q of l) { while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (q[1] - o.at(-2)[1]) <= (o.at(-1)[1] - o.at(-2)[1]) * (q[0] - o.at(-2)[0])) o.pop(); o.push(q); } o.pop(); return o; }; return [...half(p), ...half(p.reverse())]; }
 const [_e, _f, _g, _h, _i2] = Array.from({ length: 5 }, () => new T.Vector3());
 const _m = new T.Vector2(), _i = new T.Matrix4(), _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3(), _d = new T.Vector3();

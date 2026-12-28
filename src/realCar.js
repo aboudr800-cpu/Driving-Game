@@ -11,7 +11,8 @@ import { CAR, rankAll } from './order.js';
 import { Driver, hasSeat } from './driver.js';
 import { Paddles, swapMarks } from './paddles.js';
 import { clump, shadeOnly } from './thrift.js';
-import { CabinLights, hasLights, LED_ADD, LED_HEAD } from './cabinLights.js';
+import { CabinLights, LED_ADD, LED_CEILING, LED_HEAD, LED_VERTEX } from './cabinLights.js';
+import { fittings, symbols } from './cabinFittings.js';
 
 const FILES = import.meta.glob('./models/*.bin', { query: '?inline', import: 'default', eager: true }), models = {};
 export const hasModel = id => id in models; // here and unpacked, so a RealCar can be made of it
@@ -147,6 +148,7 @@ function shaded(m, rough, roof, out) {
   m.onBeforeCompile = s => {
     s.uniforms.roof = roof; const leds = !out && roof.leds; if (leds) Object.assign(s.uniforms, leds); if (rough) s.uniforms.grain = { value: leather() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; varying vec3 vAt, vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = clamp(shade, 0., 1.); vAt = position; vFace = normal;');
+    if (leds) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + LED_VERTEX[0]).replace('#include <project_vertex>', '#include <project_vertex>' + LED_VERTEX[1]);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShade; varying vec3 vAt, vFace; uniform vec3 roof;\nfloat roofed(float a) { return mix(1., a, smoothstep(roof.z - .1, roof.z + .1, vAt.z) * smoothstep(1.02, .92, abs(vAt.x))); }\n#define ROOFED roofed(roof.x)${leds ? LED_HEAD : ''}${rough ? '\nuniform sampler2D grain; uniform mat3 normalMatrix;' : ''}`).replace('#include <aomap_fragment>',
       '#include <aomap_fragment>' + (leds ? LED_ADD : '') + '\n{ float s = clamp(vShade, 0., 1.), k = mix(.24, 1., s * sqrt(s)) * roofed(roof.y); reflectedLight.indirectDiffuse *= k; reflectedLight.indirectSpecular *= k;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= k;\n#endif\n}');
     if (rough) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -156,7 +158,7 @@ function shaded(m, rough, roof, out) {
         else { g = texture2D(grain, vAt.xy * 19.).xy * 2. - 1.; d = vec3(g, 0.); }
         normal = normalize(normal + normalize(normalMatrix * vec3(0., 0., 1.)) * d.z * .2 + normalize(normalMatrix * vec3(1., 0., 0.)) * d.x * .2 + normalize(normalMatrix * vec3(0., 1., 0.)) * d.y * .2); }`);
   };
-  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (out) rained(s); lit(s); };
+  const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (out) rained(s); lit(s); if (!out && roof.leds) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', () => LED_CEILING); };
   m.customProgramCacheKey = () => (rough ? 'grain' : 'shaded') + (out ? 'out' : roof.leds ? 'led' : ''); return m;
 }
 
@@ -211,14 +213,18 @@ function hem(m) {
 
 // How far a wheel is seen to be turned, between two steps of the car.
 const seen = (car, w, k) => w.front && car.facing !== undefined ? car.wasFacing + (car.facing - car.wasFacing) * k : w.prevSteer + (w.steer - w.prevSteer) * k;
+// The gear, large. An automatic's "D5" is the figure with a small D at its shoulder, so that it fits the frame a single figure fits.
+const geared = (text, gear, x, y, px, w) => { const auto = /^D\d/.test(gear); text(auto ? gear.slice(1) : gear, px, x + (auto ? px * .1 : 0), y, '#ffffff', w); if (auto) text('D', px * .3, x - px * .34, y - px * .27, '#aeb6bd', w); };
 export class RealCar {
   constructor(spec) {
     const m = this.model = models[spec.id], root = this.group = new T.Group(), shell = this.shell = new T.Group(), { mods } = spec; root.add(shell);
     this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; const hue = () => ({ value: new T.Vector4() }); this.hues = { second: hue(), rim: hue(), caliper: hue(), accent: hue(), body: hue(), stripe: hue(), band: hue() }; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid); this.gone = false; this.outfit = null; // what it wears beyond its paint and parts: see outfit.js
-    if (hasLights(spec.id)) { this.leds = new CabinLights(spec.id); this.roof.leds = this.leds.uniforms; shell.add(this.leds.group); }
+    this.leds = new CabinLights(spec.id); this.roof.leds = this.leds.uniforms; shell.add(this.leds.group);
     this.first = spec.paints?.[0]; this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.lamps(k, this.material(v, mods, spec), spec)]));
     const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see && this.mats[p.mat].alphaTest > 0; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } const s = this.shade(name); if (s) g.add(s); return g; };
     fill(shell, 'body');
+    // Keys, plates and lamps that were not in the model (cabinFittings.js).
+    { const f = fittings(spec.id); if (f) { const m = this.extra(shaded(new T.MeshStandardMaterial({ map: symbols(), roughness: .58, metalness: 0, side: T.DoubleSide }), false, this.roof)), x = this.fittings = new T.Mesh(f.geo, m); x.receiveShadow = true; shell.add(x); } }
     // Parts that cabin.js works: wiper arms with a material each, mirror glass, and the windows.
     const some = (name, own) => m.parts.filter(p => p.group === name).map(p => { const x = new T.Mesh(p.geo, own ? this.extra(this.material(m.mats[p.mat], mods, spec)) : this.mats[p.mat]); x.receiveShadow = true; shell.add(x); return x; });
     if (m.wipers) this.moving = { wipers: [some('wiper0', true), some('wiper1', true)], mirrors: [0, 1, 2].map(i => some('mirror' + i)[0]), glass: shell.children.filter(x => x.material === this.glass) };
@@ -295,7 +301,7 @@ export class RealCar {
     const pic = models.driver.textures, cloth = kind === 'cloth' || kind === 'collar'; this.wear ??= {}; const key = cloth ? 'cloth' : kind; if (this.wear[key]) return this.wear[key];
     const m = this.wear[key] = this.extra(cloth ? new T.MeshStandardMaterial({ color: 0xdadada, map: pic[0], normalMap: pic[1], vertexColors: true, roughness: .86, normalScale: new T.Vector2(.8, .8) }) : kind === 'visor' ? new T.MeshPhysicalMaterial({ color: 0x020203, roughness: .04, metalness: 0, clearcoat: 1, clearcoatRoughness: .02 }) : kind === 'helmet' ? new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 }) : kind === 'steel' ? new T.MeshStandardMaterial({ color: 0x55585c, roughness: .4, metalness: .8 }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
     if (kind === 'steel') return m;
-    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (cloth) weave(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => (cloth ? 'suit' : 'driver') + (this.leds ? 'led' : ''); m.userData.moves = true; return m;
+    shaded(m, false, this.roof); const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); if (cloth) weave(s); s.vertexShader = s.vertexShader.replace('vShade = clamp(shade, 0., 1.); vAt = position;', 'vShade = .86;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvAt = transformed;'); }; m.customProgramCacheKey = () => (cloth ? 'suit' : 'driver') + 'led'; m.userData.moves = true; return m;
   }
   // The stock car's lamps are printed on its body: only the red of the tail lamps lights up, and the paint around a lamp follows the car's.
   lamps(name, m, spec) {
@@ -321,7 +327,7 @@ export class RealCar {
   setLook(l) {
     this.look = l; const c = new T.Color(), h = this.hues; for (const k of ['second', 'rim', 'caliper', 'accent']) { c.set(l[k] ?? 0); h[k].value.set(c.r, c.g, c.b, (l[k + 'Fin'] ?? 0) + ((l[k] ?? null) === null ? 0 : .5)); } this.trimmed();
     c.set(l.stripe); h.stripe.value.set(c.r, c.g, c.b, l.stripeFin || 1); h.body.value.set(0, 0, 0, l.paintFin || 1); h.band.value.x = l.stripes;
-    this.tinted(); this.leds?.set(l, this.dim);
+    this.tinted(); this.leds.set(l);
   }
   // Seen from the seat the glass is perfectly clear, whatever the tint.
   // The tint goes on every window alike, the windscreen too.
@@ -357,7 +363,8 @@ export class RealCar {
     const m = d.coat ? new T.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: .04 }) : new T.MeshStandardMaterial(o);
     if (d.role === 'brake') { m.emissive.set(0xff1408); (this.brakes ??= []).push(m); }
     if (d.role === 'trim') (this.trims ??= []).push(m);
-    shaded(m, d.grain, this.roof); if (d.cut) proud(m); const name = d.name;
+    shaded(m, d.grain, d.name === 'ext_win_decal' || d.name === 'Banner' ? { value: this.roof.value } : this.roof); if (d.cut) proud(m); // a sun strip lies on the outside of the glass, where the cabin's lights do not reach
+    const name = d.name;
     if (d.role === 'rim') return hued(m, this.hues.rim, 'true', !!o.map && spec.id === 'nismo'); if (SECOND[spec.id]?.includes(name)) return hued(m, this.hues.second, WHERE[spec.id], false, spec.id === 'gtd' ? woven(carbonOn(spec.id, mods)) : carbonOn(spec.id, mods)); if (CALIPER[spec.id] === name) return hued(m, this.hues.caliper); const a = ACCENT[spec.id]?.[name]; return a ? accented(m, this.hues.accent, a) : m;
   }
 
@@ -381,11 +388,14 @@ export class RealCar {
   // Under a roof it is much darker than outside; the open SVJ less so. Direct sun still falls in, with its shadows.
   shadeCabin() { const d = this.dim, open = this.airy; this.light.intensity = this.inside ? .22 * d * d * (1 - .8 * this.cover) : 0; if (this.inside) { this.roof.value.x = open ? .6 : .42; this.roof.value.y = (open ? .72 : .6) * (.8 + .2 * d); } else { this.roof.value.x = this.roof.value.y = 1; } }
   // Screens and lamps turn down after dark, when eyes are more sensitive.
-  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.leds?.set(this.look, d); this.shadeCabin(); }
+  setNight(dark, cover = 0) { const d = 1 - .84 * dark; if (Math.abs(d - this.dim) < .004 && Math.abs(cover - this.cover) < .02) return; this.dim = d; this.cover = cover; this.dials?.color.setScalar(.55 * d); this.display?.color.setScalar(.45 * d); this.leds.night(d, cover); this.shadeCabin(); }
 
+  // The lights inside, as cabinState.js has them.
+  shine(on) { this.leds.set(this.look); this.leds.shine(on); }
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
     const { carAt, carUp, carBack } = this.arch; carAt.value.copy(this.group.position); carUp.value.set(0, 1, 0).applyQuaternion(this.group.quaternion); carBack.value.set(0, 0, 1).applyQuaternion(this.group.quaternion);
+    this.leds.at(this.shell); this.leds.update(dt, car.speed ?? 0, this.beat ?? 0);
     this.pane.open.value = car.window ?? 0; this.light.position.copy(this.lamp).applyQuaternion(this.group.quaternion).add(this.group.position);
     { this.arch.lock.value.set(seen(car, car.wheels[0], k), this.wheels[0].userData.x); }
     this.wheels.forEach((g, i) => {
@@ -484,7 +494,7 @@ export class RealCar {
     const at = v => L + W * v / MAX; x.fillStyle = '#14171a'; x.fillRect(L, 64, W, 74); x.fillStyle = '#4a0d0a'; x.fillRect(at(redline), 64, L + W - at(redline), 74);
     const end = at(Math.min(MAX, car.rpm)), g = x.createLinearGradient(L, 0, L + W, 0); g.addColorStop(0, '#0f8f3a'); g.addColorStop(.6, '#25d35a'); g.addColorStop(.78, '#f4c20d'); g.addColorStop(.875, '#ff2d1a'); x.fillStyle = g; x.fillRect(L, 64, end - L, 74); x.fillStyle = '#fff'; x.fillRect(end - 4, 60, 7, 82);
     for (let i = 0; i <= 16; i++) { x.fillStyle = '#050608'; x.fillRect(at(i * 500) - 1.5, i % 2 ? 112 : 64, 3, i % 2 ? 26 : 74); if (!(i % 2)) text(i / 2, 34, at(i * 500), 162, i * 500 >= redline ? '#ff5a48' : '#cfd3d6', 700); }
-    x.strokeStyle = '#2a2f34'; x.lineWidth = 3; x.beginPath(); x.roundRect(642, 192, 252, 288, 16); x.stroke(); text(gear, 250, 768, 346, '#ffffff', 800);
+    x.strokeStyle = '#2a2f34'; x.lineWidth = 3; x.beginPath(); x.roundRect(642, 192, 252, 288, 16); x.stroke(); geared(text, gear, 768, 346, 250, 800);
     text(mph, 170, 468, 312, '#ffffff', 700); text('MPH', 32, 468, 432, '#8d949a', 700); text(Math.round(car.rpm / 10) * 10, 112, 1068, 322, '#ffffff', 700); text('RPM', 32, 1068, 432, '#8d949a', 700);
     const box = (cx, cy, name, value, bad) => { x.fillStyle = bad ? '#5a0f0a' : '#101316'; x.beginPath(); x.roundRect(cx - 112, cy - 64, 224, 128, 12); x.fill(); text(name, 26, cx, cy - 36, '#8d949a', 700); text(value, 62, cx, cy + 18, '#7fe3ff', 700); };
     box(172, 262, 'WATER °F', water); box(172, 404, 'OIL °F', hot); box(1364, 262, 'OIL PSI', oil); box(1364, 404, 'FUEL PSI', 74);
@@ -498,7 +508,7 @@ export class RealCar {
     const L = 70, R = 1466, top = u => 78 + 92 * Math.max(0, 1 - u / .42) ** 1.7, at = v => L + (R - L) * v / MAX, band = (a, b, fill) => { x.fillStyle = fill; x.beginPath(); const n = 40, p = i => (a + (b - a) * i / n) / MAX; for (let i = 0; i <= n; i++) x.lineTo(L + (R - L) * p(i), top(p(i))); for (let i = n; i >= 0; i--) x.lineTo(L + (R - L) * p(i), top(p(i)) + 104); x.fill(); };
     band(0, MAX, '#121c2b'); band(redline - 350, MAX, '#5d0d0d'); const end = Math.min(MAX, Math.max(0, car.rpm)), g = x.createLinearGradient(L, 0, R, 0); g.addColorStop(0, '#1c5fd0'); g.addColorStop(.7, '#49b4ff'); g.addColorStop(.86, '#ffffff'); g.addColorStop(.92, '#ff3a26'); band(0, end, red ? '#ff2415' : g); band(Math.max(0, end - 45), end, '#ffffff');
     for (let i = 0; i <= 16; i++) { const u = i * 500 / MAX; x.fillStyle = '#04070d'; x.fillRect(at(i * 500) - 2, top(u) + (i % 2 ? 66 : 0), 4, i % 2 ? 40 : 106); if (!(i % 2)) text(i / 2, 46, Math.min(R - 12, Math.max(L + 12, at(i * 500))), top(u) + 138, i * 500 >= redline - 400 ? '#ff5a48' : '#d5dde6', 700); }
-    text(gear, 250, 768, 408, '#ffffff', 700); text(mph, 176, 400, 398, '#ffffff', 700); text('MPH', 34, 400, 506, '#8fa3b8', 700); text(Math.round(car.rpm / 10) * 10, 100, 1136, 370, '#ffffff', 700); text('RPM', 30, 1136, 440, '#8fa3b8', 700);
+    geared(text, gear, 768, 408, 250, 700); text(mph, 176, 400, 398, '#ffffff', 700); text('MPH', 34, 400, 506, '#8fa3b8', 700); text(Math.round(car.rpm / 10) * 10, 100, 1136, 370, '#ffffff', 700); text('RPM', 30, 1136, 440, '#8fa3b8', 700);
     x.fillStyle = '#121c2b'; x.beginPath(); x.roundRect(990, 480, 292, 20, 10); x.fill(); x.fillStyle = '#49b4ff'; x.beginPath(); x.roundRect(990, 480, Math.max(20, 292 * psi / 12), 20, 10); x.fill(); text('BOOST  ' + psi.toFixed(1) + ' PSI', 26, 1136, 526, '#8fa3b8', 700);
     text('TRACK', 34, 768, 556, '#49b4ff', 700); const low = (cx, name, v) => { text(name, 24, cx, 480, '#8fa3b8', 700); text(v, 50, cx, 524, '#ffffff', 700); }; low(150, 'OIL °F', hot); low(1404, 'WATER °F', water);
     x.fillStyle = '#1b2c44'; x.fillRect(60, 584, 1416, 3);
@@ -508,7 +518,7 @@ export class RealCar {
   stand(spec, drop = spec.drop) { this.spec = spec; const y = -spec.cgHeight - drop, up = y - this.shell.position.y; if (!up) return; this.shell.position.y = y; this.arch.archF.value.x += up; this.arch.archR.value.x += up; this.lamp.y += up; }
 
   dispose() { // geometry and pictures stay loaded for the next time this car is picked
-    this.gone = true; this.outfit?.dispose(); this.driver?.dispose(); this.leds?.dispose();
+    this.gone = true; this.outfit?.dispose(); this.driver?.dispose(); this.leds.dispose();
     for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
   }
 }

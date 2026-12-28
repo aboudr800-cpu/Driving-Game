@@ -1,5 +1,14 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-cabin', items: [
+    ['Lights and buttons that work', 'Every car now has working lights inside, with dome and map lights in most of them, and the buttons do what they say: lamps, hazard lights, window, volume. Drag with the mouse to look around, point at a button to see its name, and click.'],
+    ['Ambient light in all nine cars', 'Lines of light along the doors and dash, softer than before and in a color that suits each car. Nine colors or your own, steady, breathing, flowing or moving with the bass. Pick them on the car’s screen or under Garage, Interior, Lights.'],
+    ['Starlights that twinkle', 'Five more cars have stars in the ceiling now. The SVJ has no roof to put them in, and the race car keeps its red map light.'],
+    ['A new screen in every car', 'The touchscreen is new from the ground up: large enough to read from your seat, with pages for music, lights, sound and the car, and covers for the radio songs. Lean in to see more.'],
+    ['Videos as large as the screen', 'A YouTube video now fills the car’s screen, with its buttons beside or under it. It dims after dark, and the wheel and your hands stay in front of it.'],
+    ['The screen without a mouse', 'Lean in, then use the D-pad, A and B, or the cross and the choose and back buttons of your steering wheel.'],
+    ['On your wheel too', 'All of the lights, the driver’s window, mute and the previous song can be put on a key or on a button of your steering wheel, and there is a button to look up at the lamps.'],
+  ] },
   { id: '2026-12-28-garage', items: [
     ['A Garage that shows you the car', 'The Garage now has seven sections. The camera goes to what you are changing, lamps light the car at any hour, and everything shows on it as you move the slider.'],
     ['45 rim designs', 'Forged, mesh, track, classic and more, in 24 finishes or any color, for the face, lip, barrel, bolts and brake calipers.'],

@@ -19,6 +19,7 @@ export function inTube(p, car, world) {
 
 // Puts the camera `far` behind a point, in a tunnel only as far as the walls allow. It always stays on its line through the point, so the
 // picture never swings round; where a wall is close it climbs over the car instead of closing right up to it.
+const WALK = 2.2; // m/s
 const LEAST = 3.6, STEEP = 1.2, w = { x: 0, y: 0, z: 0 };
 export function boom(at, yaw, pitch, far, car, world, out) {
   const spot = (p, l) => { w.x = out.x = at.x + Math.sin(yaw) * l * Math.cos(p); w.y = out.y = at.y + Math.sin(p) * l; w.z = out.z = at.z + Math.cos(yaw) * l * Math.cos(p); return w; };
@@ -36,9 +37,17 @@ export class CameraRig {
   get name() { return VIEWS[this.view]; }
   next() { this.glance = false; this.view = (this.view + 1) % VIEWS.length; this.fresh = true; }
 
+  // Whether a view turned with the mouse stays where it is. From the seat it waits, so that there is time to reach a button there: for as long as one is pointed at, and for 2.5 seconds after the mouse was last moved.
+  // On the move the road matters more: it goes back sooner, and at once when the car is steered. Once it has started back, only the mouse stops it. `aim`: a button is under the pointer; `busy`: one is held down.
+  stays(now, speed, { mouse, state }) {
+    const turned = now - mouse.at, still = now - Math.max(mouse.at, mouse.moved ?? -1e9), steer = state?.steer ?? 0; if (mouse.held || turned < 100) this.steerWas = steer; if (mouse.held || this.busy && this.name === 'cockpit') { this.going = false; return true; }
+    if (this.name !== 'cockpit') return turned < 600; const slow = speed < WALK, hard = Math.abs(steer - (this.steerWas ?? steer)) > .3; if (still < 100 && !hard) this.going = false;
+    if (this.going || hard || !(slow ? this.aim || still < 2500 : still < (this.aim ? 1200 : 600))) this.going = true; return !this.going;
+  }
+
   update(dt, car, body, input, set, world) {
     const cam = this.camera, name = this.name, ease = r => 1 - Math.exp(-r * dt);
-    const speed = car.vel.length(), recent = input.mouse.held || performance.now() - input.mouse.at < 600; // stays wherever it is put for as long as the button is down
+    const speed = car.vel.length(), recent = this.stays(performance.now(), speed, input); // stays wherever it is put for as long as the button is down
     if (!recent) { input.mouse.x *= 1 - ease(5); input.mouse.y *= 1 - ease(5); }
     input.mouse.y = Math.max(-.7, Math.min(.9, input.mouse.y));
     this.lookX += (input.look.x * (name === 'chase' ? Math.PI * .9 : 1.7) - this.lookX) * ease(9);
@@ -82,7 +91,7 @@ export class CameraRig {
     }
     // Leaning over to read the touchscreen; `panel` is its middle and the direction it faces, in the world.
     this.lean += ((this.glance && name === 'cockpit' && this.panel ? 1 : 0) - this.lean) * ease(7); if (name !== 'cockpit' || input.back) this.lean = 0;
-    if (this.lean > .002 && this.panel) { const { at, out, up, wide, high } = this.panel, k = this.lean, far = Math.max(wide * 1.02 / Math.min(cam.aspect, 2), high * .62) / Math.tan(cam.fov * Math.PI / 360) ; target.copy(at).addScaledVector(out, far); cam.up.copy(up); m.lookAt(target, at, up); cam.position.lerp(target, k); cam.quaternion.slerp(q.setFromRotationMatrix(m), k); cam.up.copy(Y); }
+    if (this.lean > .002 && this.panel) { const { at, out, up, wide, high } = this.panel, k = this.lean, far = Math.max(wide * .56 / Math.min(cam.aspect, 2), high * .56) / Math.tan(cam.fov * Math.PI / 360); target.copy(at).addScaledVector(out, far); cam.up.copy(up); m.lookAt(target, at, up); cam.position.lerp(target, k); cam.quaternion.slerp(q.setFromRotationMatrix(m), k); cam.up.copy(Y); }
     const s = (this.shake * .05 + Math.max(0, speed - 45) * .00012) * set.shake;
     if (s) cam.position.add(v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(s));
     this.fresh = false;

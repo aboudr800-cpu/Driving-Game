@@ -12,8 +12,8 @@ export class Post {
   constructor(renderer) {
     this.renderer = renderer; renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = 1;
     this.meter = target(64, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.eyes = [0, 1].map(() => target(1, { type: T.FloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
-    this.measure = quad(`varying vec2 vUv; uniform sampler2D map; uniform float cabin; void main() { vec3 c = texture2D(map, vUv).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); c = clamp(c, 0., 4.); /* a broken pixel would read as blinding light */ float l = log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)), w = cabin > .5 ? mix(.5, 1., smoothstep(.42, .52, vUv.y)) : mix(1., .3, smoothstep(.42, .7, vUv.y)); // from the driver's seat, eyes are on what is outside
-      gl_FragColor = vec4(l * w, w, 0., 1.); /* the road counts for more than the sky */ }`, { map: { value: null }, cabin: { value: 0 } });
+    this.measure = quad(`varying vec2 vUv; uniform sampler2D map; uniform float cabin, lid; void main() { vec3 c = texture2D(map, vUv).rgb; uvec3 b = floatBitsToUint(c) & uvec3(0x7f800000u); if (b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u) c = vec3(0.); c = clamp(c, 0., 4.); /* a broken pixel would read as blinding light */ float l = log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)), w = 1.; if (cabin > .5 && lid > 0. && vUv.y < .5) l = min(l, mix(l, log2(.012), lid)); /* a lamp that is on in the cabin at night must not darken the road */ w = cabin > .5 ? mix(.5, 1., smoothstep(.42, .52, vUv.y)) : mix(1., .3, smoothstep(.42, .7, vUv.y)); // from the driver's seat, eyes are on what is outside
+      gl_FragColor = vec4(l * w, w, 0., 1.); /* the road counts for more than the sky */ }`, { map: { value: null }, cabin: { value: 0 }, lid: { value: 0 } });
     // The meter reads the average of the scene. Eyes get used to light faster than to the dark, and never fully even it out.
     this.adapt = quad(`uniform sampler2D meter, last; uniform float dt; void main() { vec2 all = textureLod(meter, vec2(.5), 6.).rg; float seen = all.x / all.y, was = texture2D(last, vec2(.5)).r, now = dt < 0. ? seen : was + (seen - was) * (1. - exp(-dt * (seen > was ? 2.6 : 1.3))); gl_FragColor = vec4(now, 0., 0., 1.); }`, { meter: { value: this.meter.texture }, last: { value: null }, dt: { value: -1 } });
     // Corners, seams and the ground under things get less light from the sky. Worked out at half size from how far away everything is.
@@ -149,7 +149,7 @@ export class Post {
 
   begin() { this.shot = this.scene; this.renderer.setRenderTarget(this.scene); }
 
-  finish(dt, bright, camera, inside = false) { this.measure.material.uniforms.cabin.value = inside ? 1 : 0;
+  finish(dt, bright, camera, inside = false) { this.measure.material.uniforms.cabin.value = inside ? 1 : 0; this.measure.material.uniforms.lid.value = this.lid ?? 0;
     const r = this.renderer, map = this.shot.texture, auto = r.autoClear; r.setRenderTarget(null); r.autoClear = false;
     this.measure.material.uniforms.map.value = map; r.setRenderTarget(this.meter); this.measure.render(r);
     this.adapt.material.uniforms.last.value = this.eyes[0].texture; this.adapt.material.uniforms.dt.value = this.fresh ? -1 : dt; r.setRenderTarget(this.eyes[1]); this.adapt.render(r); this.eyes.reverse(); this.fresh = false;

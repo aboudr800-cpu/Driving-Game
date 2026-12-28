@@ -100,6 +100,7 @@ export async function dressInterior(car, v, id = car.spec.id, before = null) {
   const ok = await Promise.all([loadZones(id), loadWeaves('all')]); if (car.cabinTurn !== turn) return false; if (!ok.every(Boolean)) return false;
   if (!car.cabinWear) { const four = () => ({ value: Array.from({ length: SIZE }, () => new T.Vector4()) }); car.cabinWear = { uniforms: { cSeam: { value: seams[id] }, cTone: four(), cFeel: four(), cMore: four() }, made: new Map(), on: null }; }
   const w = car.cabinWear; if (w.on) { write(car, id, v); return true; }
+  car.buttons?.rest(); // what is copied from is the model with every switch where it was built
   const part = new Map(car.model.parts.map((p, i) => [p.geo, i])), swap = [];
   const all = []; for (const g of [car.shell, car.rim]) g.traverse(x => { if (x.isMesh && x.material.isMeshStandardMaterial && !all.includes(x)) all.push(x); }); // the pedals and paddles hang on groups of their own
   for (const x of all) { const { cut, from } = x.geometry.userData, z = maps[id].get(part.get(cut?.of ?? x.geometry) ?? from?.part); if (!z || cut && !cut.tris.some(t => z.mark[t] || z.more[t])) continue; let m = w.made.get(x.material); if (!m) { w.made.set(x.material, m = car.extra(patch(x.material, w.uniforms))); } const g = zoned(x.geometry, z, lifts[id]); if (cut && !(car.owned ?? []).includes(g)) car.own(g); swap.push([x, x.geometry, x.material, g, m]); }

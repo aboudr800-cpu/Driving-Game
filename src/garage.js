@@ -9,7 +9,7 @@ const slot = name => '@' + (String(name ?? '').trim().toLowerCase() || 'driver')
 // Fills in what is missing from saved settings. Settings from before cars had their own tuning hold one for all of them, so every car starts with that.
 export function settle(set) {
   const saved = set.tunes ?? {}; set.mods = withDefaults(set.mods); set.owner ??= set.name ?? '';
-  set.looks = Object.fromEntries(CARS.map(c => { const l = cleanLook(set.looks?.[c.id]); if (l.paint === null && !c.livery) l.paint = dice(c); return [c.id, l]; })); // a first colour is drawn at random, and then stays
+  set.looks = Object.fromEntries(CARS.map(c => { const l = cleanLook(set.looks?.[c.id], c.id); if (l.paint === null && !c.livery) l.paint = dice(c); return [c.id, l]; })); // a first colour is drawn at random, and then stays
   set.tunes = Object.fromEntries(CARS.map(c => [c.id, Object.fromEntries(TUNING.map(k => [k, [saved[c.id]?.[k], set[k], DEFAULT_TUNE[k]].find(Number.isFinite)]))]));
   set.outfits = Object.fromEntries(CARS.map(({ id }) => [id, cleanOutfit(id, set.outfits?.[id], set.mods[id], { asked: true })])); // rims, stance, cabin and kit; settings from before there were any get none
   return set;

@@ -5,6 +5,8 @@ import { CarModel } from './carModel.js';
 import { Room } from './net.js';
 import { prepare, voiceOf } from './audio.js';
 import { collide, Remote } from './players.js';
+import { openLamps } from './cabinState.js';
+import { calm } from './cabinMotion.js';
 import { cleanOutfit, dressCar, isStock, openOutfit, packOutfit, partsOf, sameOutfit, standsOf, wearOutfit } from './outfit.js';
 import { hasModel, loadModel, RealCar } from './realCar.js';
 import { until } from './stock.js';
@@ -22,7 +24,7 @@ export class Party {
   constructor(game) { Object.assign(this, { game, room: null, crew: new Map(), jump: 0, guest: false, found: false, sent: 0, sentRoad: 0, sentWorld: 0, mail: [] }); this.voice = new Voice(game.sound); this.last = new T.Vector3(); this.menu(); }
   get active() { return !!this.room; }
   get others() { return this._others ??= []; }
-  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: set.mods[s.id], look: s.look, empty: set.driver === 'off', outfit: packOutfit(s.outfit), mark: this.game.updates?.own }; } // `mods` are the parts as they were bought, so that a game that knows nothing of kits shows the car with those
+  about() { const { car, set } = this.game, s = car.spec; return { name: cleanName(set.name) || 'Driver', car: s.id, paint: s.paint, mods: set.mods[s.id], look: s.look, empty: set.driver === 'off', outfit: packOutfit(s.outfit), mark: this.game.updates?.own, lamps: this.game.lamps?.() ?? 0 }; } // `mods` are the parts as they were bought, so that a game that knows nothing of kits shows the car with those
 
   join(code, make) {
     this.leave(); const { set, save, sound, car } = this.game; Object.assign(this, { code, made: make, guest: false, found: false, since: performance.now(), note: '' }); this.last.copy(car.pos); save(); sound.start(car.spec, set.volume); this.game.together(true);
@@ -36,9 +38,9 @@ export class Party {
   // Who is here.
   friend(id, m, first) {
     if (typeof m.mark === 'string' && m.mark !== this.game.updates?.own) this.game.updates?.hint();
-    const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
+    const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look, base.id), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
     let f = this.crew.get(id); if (!f) { f = { id, car: new Remote(id), last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: 4.6, acc: 0 } }; this.crew.set(id, f); this.voice.add(id); } const name = cleanName(m.name) || 'Driver';
-    f.want = spec; f.empty = !!m.empty; if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
+    f.want = spec; f.empty = !!m.empty; f.lamps = openLamps(m.lamps); if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
     this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; } this.draw();
   }
   gone(id, quietly) { const f = this.crew.get(id); if (!f) return; this.strip(f); f.label?.remove(); this.crew.delete(id); this.voice.remove(id); this._others = [...this.crew.values()].map(o => o.car); if (!quietly) { this.game.tip(`${f.name} left`); this.draw(); } }
@@ -70,7 +72,7 @@ export class Party {
     const { want } = f, now = f.car.spec, { model } = f; if (sameOutfit(now.outfit, want.outfit)) return; const { paint, look } = now; for (const k in now) if (!(k in want)) delete now[k]; Object.assign(now, want, { paint, look }); f.car.setSpec(now); model.stand?.(now); if (!model.shell) return;
     this.inTurn(async () => { if (f.model !== model || f.want !== want) return; await wearOutfit(model, want.outfit, this.game.gl); model.outfit?.detail(this.close(f)); });
   }
-  paint(f) { this.wear(f); const { paint, look } = f.want, now = JSON.stringify(look); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); f.model.outfit?.look(); } }
+  paint(f) { this.wear(f); const { paint, look } = f.want, now = JSON.stringify(look); if (f.car.spec.paint !== paint) { f.car.spec.paint = paint; f.model.setPaint(paint); } if (f.lookKey !== now) { f.lookKey = now; f.car.spec.look = look; f.model.setLook?.(look); f.model.outfit?.look(); } f.model.shine?.(f.lamps ?? {}); }
   strip(f) { if (!f.model) return; this.game.scene.remove(f.model.group); f.model.dispose(); f.model = null; }
 
   // The host's computer runs the traffic, the weather and the clock.
@@ -142,7 +144,7 @@ export class Party {
   place(k, dt, camera) {
     const list = this.shown = []; if (!this.room) return list; const { stage, set, car } = this.game; this.eye = camera.position;
     for (const f of this.crew.values()) {
-      const c = f.car, g = f.model?.group; if (!g || !c.heard) continue; if (c.quiet > 6) { g.visible = false; continue; } g.visible = true; g.position.lerpVectors(c.prevPos, c.pos, k); g.quaternion.slerpQuaternions(c.prevQuat, c.quat, k); if (c.gear !== f.wasGear) { f.wasGear = c.gear; c.sinceGear = 0; } c.sinceGear = (c.sinceGear ?? 1) + dt; f.model.away = g.position.distanceToSquared(camera.position) > 6400; if (f.model.driver) f.model.driver.show(f.model.away || f.empty ? 'off' : 'out'); f.model.update(c, c.braking, k, dt); f.model.setNight?.(stage.dark); const d = g.position.distanceTo(camera.position); g.visible = d < 1600; c.touch(); if (f.model.outfit && !f.busy) { f.model.outfit.detail(this.close(f)); f.model.outfit.watch(camera.position); }
+      const c = f.car, g = f.model?.group; if (!g || !c.heard) continue; if (c.quiet > 6) { g.visible = false; continue; } g.visible = true; g.position.lerpVectors(c.prevPos, c.pos, k); g.quaternion.slerpQuaternions(c.prevQuat, c.quat, k); if (c.gear !== f.wasGear) { f.wasGear = c.gear; c.sinceGear = 0; } c.sinceGear = (c.sinceGear ?? 1) + dt; { const off = g.position.distanceToSquared(camera.position); f.model.away = off > 6400; f.model.leds?.detail(off < 625); f.model.beat = f.car.spec?.look?.mode === 'music' ? calm(performance.now() / 1000) : 0; } if (f.model.driver) f.model.driver.show(f.model.away || f.empty ? 'off' : 'out'); f.model.update(c, c.braking, k, dt); f.model.setNight?.(stage.dark); const d = g.position.distanceTo(camera.position); g.visible = d < 1600; c.touch(); if (f.model.outfit && !f.busy) { f.model.outfit.detail(this.close(f)); f.model.outfit.watch(camera.position); }
       Object.assign(f.sound, { x: g.position.x, y: g.position.y, z: g.position.z, v: c.vel.length() });
       list.push(f);
     }

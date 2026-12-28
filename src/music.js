@@ -101,7 +101,7 @@ export class Music {
   level(car, boost) { this.car = car ?? this.car ?? 1; this.boost = boost ?? this.boost ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.car > 0 ? this.volume ** 1.6 * .68 * this.boost * (this.duck ?? 1) : 0, this.out.context.currentTime, .03); this.tube?.volume(this.car > 0 ? tubeLoud(this.volume * this.boost) * Math.max(.75, this.duck ?? 1) : 0); }
   // What friends need to play the same video.
   get video() { return this.source === 'youtube' ? this.tube?.now ?? this.now?.id ?? null : null; }
-  setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 20) / 20; this.level(); this.save(); }
+  setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 200) / 200; this.level(); this.save(); }
 
   // `song` is a place in a YouTube playlist. Without it a playlist starts where its link points, or anywhere when shuffled.
   async play(source, index, song) {

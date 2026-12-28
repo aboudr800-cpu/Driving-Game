@@ -232,6 +232,12 @@ export class Sound {
     for (const [wait, pitch, loud] of [[.13, 2600, .3], [.33, 1900, .15]]) { const t = c.currentTime + wait, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 2.2; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + .028); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .04); }
   }
 
+  // The buttons of the cabin, much softer than a paddle: 'key' in and 'up' out again, a 'toggle' that snaps over, and the relay of the hazard lights, 'tick' and 'tock'. Heard inside only.
+  key(kind) {
+    if (!this.ctx || !this.within) return; const c = this.ctx, [pitch, sharp, loud, long] = { key: [3200, 1.8, .11, .012], up: [2100, 1.8, .06, .012], toggle: [1500, 1.6, .17, .018], tick: [1900, 3, .05, .014], tock: [1350, 3, .05, .014] }[kind], t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = sharp; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.0004, t + long * 2.2); s.connect(f).connect(g).connect(this.master); s.start(t, Math.random(), .06);
+  }
+
   hit(force) {
     if (!this.ctx) return;
     const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;

@@ -5,7 +5,7 @@ import { Wheel, WHEEL_DEFAULTS } from './wheel.js';
 export class Input {
   constructor(canvas, get = k => WHEEL_DEFAULTS[k]) {
     this.wheel = new Wheel(get); this.hands = 'pad'; // which of them is being driven with: 'pad' for a controller or the keyboard, or 'wheel'
-    this.down = new Set(); this.events = []; this.look = { x: 0, y: 0 }; this.mouse = { x: 0, y: 0, at: -1e9, held: false };
+    this.down = new Set(); this.events = []; this.look = { x: 0, y: 0 }; this.mouse = { x: 0, y: 0, at: -1e9, moved: -1e9, held: false };
     this.keySteer = 0; this.pressed = {}; this.live = false; this.capture = null; this.bind(); this.padName = ''; this.talk = { near: false, radio: false }; this.pane = false;
     this.state = { steer: 0, throttle: 0, brake: 0, handbrake: false };
     addEventListener('keydown', e => {
@@ -22,6 +22,7 @@ export class Input {
     canvas.addEventListener('pointerdown', e => { if (this.onPress?.(e)) return; drag = this.mouse.held = true; canvas.setPointerCapture(e.pointerId); });
     const drop = () => { if (drag) this.mouse.at = performance.now(); drag = this.mouse.held = false; }; for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(e, drop); addEventListener('blur', drop);
     canvas.addEventListener('pointermove', e => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.mouse.moved = performance.now(); // a desk that shakes with the steering wheel does not count
       if (!drag) { this.onHover?.(e); return; }
       this.mouse.x += e.movementX * .005; this.mouse.y += e.movementY * .004; this.mouse.at = performance.now();
     });
@@ -43,7 +44,7 @@ export class Input {
   }
   // The wheel takes over as soon as it is turned or a pedal goes down, and hands back when the controller or the keys are used.
   drive(dt, s, other) {
-    const all = this.all(); this.wheel.scan(all); s.wheel = null; s.gate = null; s.clutch = 0; s.pull = undefined; const o = this.wheel.update(dt, this.events, this.inMenu || !!this.wheel.asking), g = this.wheel.get; if (!o) { this.hands = 'pad'; return; }
+    const all = this.all(); this.wheel.scan(all); s.wheel = null; s.gate = null; s.clutch = 0; s.pull = undefined; const o = this.wheel.update(dt, this.events, this.inMenu || !!this.wheel.asking, !!this.leaning), g = this.wheel.get; if (!o) { this.hands = 'pad'; return; }
     if (other) { this.hands = 'pad'; this.held = this.wheel.angle; } else if (Math.abs(this.wheel.angle - (this.held ?? this.wheel.angle)) > 6 || o.throttle + o.brake + o.clutch > .15) this.hands = 'wheel'; this.held ??= this.wheel.angle;
     this.back ||= o.back; this.talk.radio ||= o.radio; this.talk.near ||= o.near; if (this.hands !== 'wheel') return;
     s.steer = o.steer; s.throttle = Math.max(s.throttle, o.throttle); s.brake = Math.max(s.brake, o.brake); s.pull = s.handbrake ? 1 : o.handbrake; s.handbrake ||= o.handbrake > .35; s.clutch = o.clutch; s.gate = o.gate; s.wheel = { help: g('wheelHelp'), catch: g('wheelCatch'), strict: g('gateClutch') === 'on', tc: g('wheelTc') ?? 1, abs: g('wheelAbs') ?? 1, donuts: g('wheelDonuts') === 'on' };

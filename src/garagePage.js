@@ -1,7 +1,8 @@
 // The Garage: everything that can be changed on a car, one section at a time, with the car itself in view beside it. Rims, tires, stance and cabin are an outfit (outfit.js); parts and paint are the player's `mods` and `looks`.
 // Whatever is touched goes on the car at once: while a slider moves only the picture follows, and a moment after it is let go the car is refitted, saved and shown to friends (`change` in main.js).
-import { CARS, enginesOf, FACTORY, FINISHES as COATS, fit, lightThrough, LOOK, MODS, NO_ROOF, STOCK, STRIPES, VOICES } from './cars.js';
+import { CARS, enginesOf, FACTORY, FINISHES as COATS, fit, lightThrough, LOOK, lookOf, MODS, NO_ROOF, STOCK, STRIPES, VOICES } from './cars.js';
 import { hasLights } from './cabinLights.js';
+import { COLORS, FITTED, MODES } from './cabinState.js';
 import { materialsOf, SETS, setFor, wornSet, zonesOf } from './interiors/sets.js';
 import { KITS } from './kits/list.js';
 import { cleanOutfit, PARTS_HERE, partsOf, RIDE, rideRange, RIM_LIMITS, STOCK_OUTFIT } from './outfit.js';
@@ -82,9 +83,13 @@ const PAGES = {
 const designs = p => { const { STYLES } = p.shelf, groups = [...new Set(STYLES.map(s => s.group))]; return `<div class="stick"><div class="jump" role="group" aria-label="Jump to">${groups.map(g => `<button data-jump="${g}">${g}</button>`).join('')}</div></div><button class="card plain" data-style="" ${pressed(!p.rims)}>${icon(ICONS.rims)}<span><b>Factory wheels</b></span></button>${groups.map(g => `<h3 id="g-${g}">${g}</h3><div class="grid">${STYLES.filter(s => s.group === g).map(s => `<button class="pick" data-style="${s.id}" ${pressed(s.id === p.rims?.style)}>${p.pic(s.id)}<span>${s.name}</span></button>`).join('')}</div>`).join('')}`; };
 const colors = p => { const { FINISHES, finish } = p.shelf, r = p.rims, v = r[p.part], mine = v != null && !(v in FINISHES), none = p.part === 'caliper' ? 'As on the Paint page' : 'As designed'; return seg(PARTS, p.part, 'part', 'Which part') + `<div class="grid swatches">${swatch('data-finish=""', v == null, asIs, none)}${Object.entries(FINISHES).map(([k, f]) => swatch(`data-finish="${k}"`, k === v, p.shelf.PICS['finish-' + k] ? `<i class="pic" style="background-image:url('${p.shelf.PICS['finish-' + k]}')"></i>` : dab(f.color), f.name)).join('')}</div>${own('own-finish', 'Any color', mine ? typeof v === 'number' ? hex(v) : v : hex(finish(v ?? (p.part === 'caliper' ? 'red' : p.style()?.finish ?? 'silver')).color))}`; };
 const setups = p => `<p class="soft">Rims, tires and stance in one go, worked out for this car. Change anything afterwards.</p><div class="cards">${SETUPS.map(s => `<button class="card" data-setup="${s.id}" ${pressed(p.isSetup(s.id))}>${p.pic(p.keepRims && p.rims ? p.rims.style : s.style)}<span><b>${s.name}</b><small>${s.note}</small></span></button>`).join('')}</div>${p.rims ? `<label class="tick"><input type="checkbox" id="keep-rims" ${p.keepRims ? 'checked' : ''}>Keep my rims and colors</label>` : ''}`;
+// The part of a look that belongs to the lights inside.
+const inside = l => Object.fromEntries(['stars', 'starBright', 'twinkle', 'leds', 'led', 'ledBright', 'mode'].map(k => [k, l[k]]));
 const through = t => `${Math.round(lightThrough(t) * 100)}% light`;
 const glows = p => { const l = p.look, lamp = (k, label, note) => `<label class="part"><input type="checkbox" id="g-${k}"${l[k] ? ' checked' : ''}><span>${label}<small>${note}</small></span></label>`, level = (k, label) => `<label class="row">${label}<input type="range" id="g-${k}" min=".05" max="1" step=".05" value="${l[k]}"></label>`;
-  return lamp('stars', 'Stars in the ceiling', 'Small white lights, like a night sky') + (l.stars ? level('starBright', 'Star brightness') : '') + lamp('leds', 'LED strips inside', 'Along the doors, dash and console, and hidden above the feet') + (l.leds ? own('g-led', 'LED color', hex(l.led)) + level('ledBright', 'LED brightness') : ''); };
+  const has = FITTED[p.id], race = p.id === 'nascar', mine = !COLORS.some(c => c[0] === l.led);
+  return (has.ambient ? lamp('leds', race ? 'Glow under the dash' : 'Ambient light', race ? 'A soft light at your feet' : 'Along the doors and dash, and hidden above the feet') + (l.leds ? `<div class="grid swatches paints">${COLORS.map(([c, name]) => swatch(`data-led="${c}"`, l.led === c, dab(c), name, true)).join('')}</div>` + own('g-led', mine ? 'Your own color' : 'Any color', hex(l.led)) + level('ledBright', 'Brightness') + seg(MODES, l.mode, 'mode', 'How the light moves') + `<p class="soft">${{ steady: 'One color, always the same.', breathe: 'Slowly brighter and darker.', flow: 'The colors wander from your feet to the doors.', music: 'Follows the bass of the radio and your own songs. YouTube cannot be heard by the lights, so there they keep a beat of their own.' }[l.mode]}</p>` : '') : '')
+    + (has.stars ? lamp('stars', 'Starlights', 'Small white lights in the ceiling, like a night sky') + (l.stars ? level('starBright', 'Star brightness') + lamp('twinkle', 'Twinkle', 'Some of them flicker a little') : '') : ''); };
 const zones = p => {
   const list = zonesOf(p.id), z = list.find(z => z.id === p.zone) ?? list[0], v = p.o.interior ?? {}, now = v[z.id], kinds = materialsOf(z.id), dabs = apart([...SETS.map(s => setFor(p.id, s.id)[z.id]?.color).filter(c => c !== undefined), ...HIDES]).slice(0, 23); p.zone = z.id;
   return `<div class="grid zones">${list.map(q => { const w = v[q.id]; return `<button class="zone" data-zone="${q.id}" ${pressed(q === z)}>${w ? dab(w.color) : asIs}<span>${q.name}<small>${w ? materialsOf(q.id).find(m => m.id === w.material).name : 'Factory'}</small></span></button>`; }).join('')}</div><h3>${z.name}</h3><p class="soft">${z.note}</p>`
@@ -157,7 +162,7 @@ export class GaragePage {
   // ---- Back to factory, one section at a time, and one step back from that.
   plain() {
     const { o, id } = this, r = o.rims, own = stockEnds(id); return { parts: () => !o.kit && same({ ...this.mods }, { ...this.mods, ...STOCK }), rims: () => !r, tires: () => !r || r.letters == null && ENDS.every(e => r[e].tire === 'street'), stance: () => !o.ride && (!r || same(this.sizes(r), this.sizes(cleanRims(id, { ...r, front: { ...own.front, tire: r.front.tire }, rear: { ...own.rear, tire: r.rear.tire } }, this.parts)))),
-      paint: () => same({ ...this.look, paint: 0 }, { ...LOOK, paint: 0 }) && !(CARS.find(c => c.id === id).livery && this.look.paint != null), interior: () => !o.interior, tune: () => this.on.tune.plain() }[this.section]?.();
+      paint: () => same({ ...this.look, ...inside(LOOK), paint: 0 }, { ...LOOK, paint: 0 }) && !(CARS.find(c => c.id === id).livery && this.look.paint != null), interior: () => !o.interior && (!hasLights(id) || same(inside(this.look), inside(lookOf(id)))), tune: () => this.on.tune.plain() }[this.section]?.();
   }
   sizes(r) { return ENDS.map(e => ({ ...r[e], tire: 0 })); }
   back() { const b = $('garage').querySelector('[data-back]'); if (!b) return; const u = this.undo?.section === this.section; b.textContent = u ? 'Undo' : 'Back to factory'; b.ariaLabel = `${b.textContent}: ${low(SECTIONS.find(s => s[0] === this.section)[1])}`; b.setAttribute('aria-disabled', !u && this.plain()); }
@@ -166,8 +171,9 @@ export class GaragePage {
     const { id, o } = this, s = this.section, { set } = this.on; if (this.undo?.section === s) { const u = this.undo; this.undo = null; set.mods[id] = u.mods; set.looks[id] = u.look; this.o = u.o; } else {
       if (this.plain()) return; this.undo = { section: s, o, mods: structuredClone(this.mods), look: structuredClone(this.look) }; const r = o.rims, own = stockEnds(id);
       if (s === 'parts') { set.mods[id] = { ...this.mods, ...STOCK }; this.o = this.rehome({ ...o, kit: null }, this.undo.mods); } else if (s === 'rims') { this.left[id] = r; this.o = { ...o, rims: null }; } else if (s === 'tires') this.o = { ...o, rims: { ...r, letters: null, front: { ...r.front, tire: 'street' }, rear: { ...r.rear, tire: 'street' } } };
-      else if (s === 'stance') this.o = { ...o, ride: 0, rims: r && { ...r, front: { ...own.front, tire: r.front.tire }, rear: { ...own.rear, tire: r.rear.tire } } }; else if (s === 'interior') this.o = { ...o, interior: null }; else if (s === 'paint') { const c = CARS.find(c => c.id === id); set.looks[id] = { ...this.look, ...LOOK, paint: c.livery ? null : this.look.paint, voice: this.look.voice }; }
+      else if (s === 'stance') this.o = { ...o, ride: 0, rims: r && { ...r, front: { ...own.front, tire: r.front.tire }, rear: { ...own.rear, tire: r.rear.tire } } }; else if (s === 'interior') { this.o = { ...o, interior: null }; Object.assign(this.look, inside(lookOf(id))); this.on.dress(); } else if (s === 'paint') { const c = CARS.find(c => c.id === id); set.looks[id] = { ...this.look, ...LOOK, ...inside(this.look), paint: c.livery ? null : this.look.paint, voice: this.look.voice }; }
     }
+    if (s === 'interior') { this.on.dress(); this.on.save(); }
     if (s === 'paint') { this.on.paint(this.look.paint ?? CARS.find(c => c.id === id).paints[0], true); this.on.dress(); this.on.save(); } else if (s === 'parts') { this.stash(); await this.on.rebuild(); } else this.put(this.o, { keep: true, now: true }); this.draw();
   }
   // Rims stay as far out under other arches as they were under these: a kit or a wide body takes them along, both ways. `was`: the parts before.
@@ -189,7 +195,7 @@ export class GaragePage {
     else if (d.set) { this.put({ ...o, interior: setFor(id, d.set) }); this.press('set', v => v === d.set); } else if (d.zone) { this.zone = d.zone; this.draw(); this.go(ROOMS[d.zone]); }
     else if (d.tone !== undefined) { const v = { ...o.interior }; if (d.tone === '') delete v[this.zone]; else v[this.zone] = { color: +d.tone, material: v[this.zone]?.material ?? materialsOf(this.zone)[0].id }; this.put({ ...o, interior: v }); this.draw(); }
     else if (d.kit) { const on = o.kit !== d.kit; b.ariaBusy = 'true'; this.go('three'); const was = this.mods; await this.put(this.rehome({ ...o, kit: on ? d.kit : null }, was), { now: true }); b.ariaBusy = 'false'; this.draw(); }
-    else if (d.paint) { this.undo = null; this.on.paint(this.look.paint = +d.paint); this.on.save(); this.draw(); } else if (b.id === 'g-random') { this.undo = null; this.on.paint(this.look.paint = Math.floor(Math.random() * 0xffffff)); this.on.save(); this.draw(); }
+    else if (d.led || d.mode) { this.undo = null; if (d.led) this.look.led = +d.led; else this.look.mode = d.mode; this.on.dress(); this.on.save(); this.draw(); } else if (d.paint) { this.undo = null; this.on.paint(this.look.paint = +d.paint); this.on.save(); this.draw(); } else if (b.id === 'g-random') { this.undo = null; this.on.paint(this.look.paint = Math.floor(Math.random() * 0xffffff)); this.on.save(); this.draw(); }
   }
   input(e) {
     const t = e.target, { o, rims: r } = this; if (t.dataset.slide) this.slid(t.dataset.slide, +t.value); else if (t.id === 'own-finish') { this.put({ ...o, rims: { ...r, [this.part]: t.value } }, { live: true }); this.press('finish', () => false); } else if (t.id === 'own-ink') { this.put({ ...o, rims: { ...r, letters: num(t.value) } }, { live: true }); this.press('ink', () => false); }
@@ -200,7 +206,7 @@ export class GaragePage {
     const t = e.target, k = t.id.slice(2), { o } = this; if (t.dataset.slide || ['own-finish', 'own-ink', 'own-tone'].includes(t.id)) { clearTimeout(this.timer); this.timer = setTimeout(() => this.settle(), 200); if (t.id === 'own-tone') this.draw(); return; }
     if (t.id === 'keep-rims') { this.keepRims = t.checked; this.draw(); return; } if (t.id === 'zone-material') { const was = o.interior?.[this.zone], m = materialsOf(this.zone).find(m => m.id === t.value); if (m) { this.put({ ...o, interior: { ...o.interior, [this.zone]: { color: m.color ?? was?.color ?? 0x1b1b1d, material: m.id } } }); this.draw(); } return; }
     if (!t.id.startsWith('g-')) return; this.undo = null; const l = this.look; if (['paint', 'second', 'rim', 'caliper', 'accent', 'stripe', 'glow', 'led', 'starBright', 'ledBright', 'tint'].includes(k)) { this.on.save(); return; }
-    if (k === 'voice') { l.voice = +t.value; this.on.save(); this.on.voice(); return; } if (k.endsWith('Fin') || k === 'stripes' || ['under', 'stars', 'leds'].includes(k)) { l[k] = t.type === 'checkbox' ? t.checked : +t.value; this.on.dress(); this.on.save(); this.draw(); return; }
+    if (k === 'voice') { l.voice = +t.value; this.on.save(); this.on.voice(); return; } if (k.endsWith('Fin') || k === 'stripes' || ['under', 'stars', 'leds', 'twinkle'].includes(k)) { l[k] = t.type === 'checkbox' ? t.checked : +t.value; this.on.dress(); this.on.save(); this.draw(); return; }
     const was = { ...this.mods }; this.go(SEEN[k] ?? 'three'); this.mods[k] = k === 'engine' ? +t.value : t.checked; this.o = this.rehome(this.o, was); this.stash(); this.rail(); this.back(); await this.on.rebuild();
   }
 
@@ -223,7 +229,7 @@ export class GaragePage {
 
   // ---- The camera. It goes to what is being changed, until the player moves it by hand; another section, or a touch on one of the views, takes it back.
   where(k) {
-    const s = this.section, wheel = this.end === 'rear' ? 'rwheel' : 'fwheel'; if (k === 'ride') return 'side'; if (s === 'rims') return wheel; if (s === 'tires') return this.rims ? wheel : 'fwheel'; if (s === 'stance') return this.sheet.stance === 'tune' && this.rims ? wheel : 'three'; if (s === 'interior') return this.sheet.interior === 'zones' ? ROOMS[this.zone] : 'seats'; return 'three';
+    const s = this.section, wheel = this.end === 'rear' ? 'rwheel' : 'fwheel'; if (k === 'ride') return 'side'; if (s === 'rims') return wheel; if (s === 'tires') return this.rims ? wheel : 'fwheel'; if (s === 'stance') return this.sheet.stance === 'tune' && this.rims ? wheel : 'three'; if (s === 'interior') return this.sheet.interior === 'zones' ? ROOMS[this.zone] : this.sheet.interior === 'lights' ? 'dash' : 'seats'; return 'three';
   }
   // `asked`: the player pressed that view. Without it a camera that was moved by hand stays where it is.
   go(name, asked) { const v = this.on.view; if (!asked && !v.name && this.aimed) return; const anew = asked || !this.aimed; this.aimed = true; if (anew || v.name !== name) v.look(name, views(this.on.spec(), this.on.wheels())[name]); this.chips(); }

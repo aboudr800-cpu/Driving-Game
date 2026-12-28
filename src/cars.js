@@ -1,4 +1,5 @@
 import { kitOf } from './kits/list.js';
+import { MODES, START } from './cabinState.js';
 
 // Handling data in SI units (metres, kilograms, newton-metres).
 // Figures approximate the real cars; grip here is the arcade end of the Realism setting.
@@ -139,7 +140,9 @@ export const enginesOf = base => base.swap ? [...ENGINES, base.swap.name] : ENGI
 
 // How a car looks beyond its parts. A colour of null is the one it left the factory with; FACTORY says which that is. A finish of 0 is as built, and 1 the first of FINISHES.
 export const FINISHES = ['Gloss', 'Metallic', 'Pearlescent', 'Satin', 'Matte', 'Chrome', 'Carbon fiber', 'Forged carbon', 'Brushed metal', 'Candy', 'Color-shift', 'Metal flake'], STRIPES = ['None', 'Twin racing stripes', 'Single wide stripe', 'Lower side stripes'];
-export const LOOK = { paint: null, second: null, rim: null, caliper: null, accent: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false, voice: 0, stars: true, starBright: .5, leds: true, led: 0xb026ff, ledBright: .5 };
+export const LOOK = { paint: null, second: null, rim: null, caliper: null, accent: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false, voice: 0, stars: true, starBright: .5, leds: true, led: 0xb026ff, ledBright: .5, mode: 'steady', twinkle: true, cabin: 2 };
+// The same with the cabin lights this car starts with.
+export const lookOf = id => ({ ...LOOK, ...START[id] });
 // The Mustang's engine sound can be changed back to the one it had first.
 export const VOICES = ['New', 'Original'];
 // How much light the windows let through, for each place of the slider: from nearly clear down to 5 %. The glass is drawn this much less solid.
@@ -149,10 +152,11 @@ export const FACTORY = {
   m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, accent: 0xc6d438, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, accent: 0x4a1414, part: 'grille and lower trim' },
   mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, accent: 0xad1919, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, accent: 0x2a2a2c, part: 'hood, roof, door panels and wing' }, nascar: { second: 0x1c1c1d, rim: 0x232325, caliper: 0x3f3f41, accent: 0x2c2c2e, part: 'spoiler and side skirts' }, gtd: { second: 0x111112, rim: 0x272729, caliper: 0x272729, accent: 0x242427, part: 'hood, roof, wing and splitter' },
 };
-// Only what a look may hold, whoever it came from: old settings or a friend's computer.
-export function cleanLook(l) {
-  const hex = (v, d) => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d, pick = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length ? v : 0; l ??= {};
-  return { ...Object.fromEntries(['paint', 'second', 'rim', 'caliper', 'accent'].map(k => [k, hex(l[k], null)])), stripe: hex(l.stripe, LOOK.stripe), glow: hex(l.glow, LOOK.glow), ...Object.fromEntries(['paintFin', 'secondFin', 'rimFin', 'caliperFin', 'stripeFin'].map(k => [k, Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= FINISHES.length ? l[k] : LOOK[k]])), stripes: pick(l.stripes, STRIPES), tint: Number.isFinite(l.tint) ? Math.min(1, Math.max(0, l.tint)) : LOOK.tint, under: l.under === true, voice: pick(l.voice, VOICES), stars: l.stars !== false, leds: l.leds !== false, led: hex(l.led, LOOK.led), ...Object.fromEntries(['starBright', 'ledBright'].map(k => [k, Number.isFinite(l[k]) ? Math.min(1, Math.max(0, l[k])) : LOOK[k]])) };
+// Only what a look may hold, whoever it came from: old settings or a friend's computer. Every look from before all cars had cabin lights says that they are on, though only two cars had any:
+// the others (`id`) take what they start with instead. `cabin: 2` marks a look that knows them all.
+export function cleanLook(l, id) {
+  const hex = (v, d) => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d, pick = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length ? v : 0; l ??= {}; if (START[id] && l.cabin !== 2 && !(['m4', 'trackhawk'].includes(id) && Number.isInteger(l.led))) l = { ...l, leds: undefined, stars: undefined, ...START[id] };
+  return { ...Object.fromEntries(['paint', 'second', 'rim', 'caliper', 'accent'].map(k => [k, hex(l[k], null)])), stripe: hex(l.stripe, LOOK.stripe), glow: hex(l.glow, LOOK.glow), ...Object.fromEntries(['paintFin', 'secondFin', 'rimFin', 'caliperFin', 'stripeFin'].map(k => [k, Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= FINISHES.length ? l[k] : LOOK[k]])), stripes: pick(l.stripes, STRIPES), tint: Number.isFinite(l.tint) ? Math.min(1, Math.max(0, l.tint)) : LOOK.tint, under: l.under === true, voice: pick(l.voice, VOICES), stars: l.stars !== false, leds: l.leds !== false, led: hex(l.led, LOOK.led), ...Object.fromEntries(['starBright', 'ledBright'].map(k => [k, Number.isFinite(l[k]) ? Math.min(1, Math.max(0, l[k])) : LOOK[k]])), mode: MODES.some(m => m[0] === l.mode) ? l.mode : LOOK.mode, twinkle: l.twinkle !== false, cabin: 2 };
 }
 export const STOCK = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false };
 export const DEFAULT_MODS = {
