@@ -1,0 +1,115 @@
+#include "RideMap.h"
+#include <cstring>
+
+namespace Ride
+{
+	static constexpr double Reach = 64, Square = 32, TunnelWall = 7.75, Away = 1.8, BigNumber = std::numeric_limits<double>::infinity();
+	static int64_t Key(int64_t I, int64_t J) { return (I + 0x40000000) << 32 | (J + 0x40000000); }
+	static int64_t Cell(double V, double S) { return int64_t(std::floor(V / S)); }
+
+	bool RideMap::Read(const uint8_t* Bytes, size_t Size)
+	{
+		int32_t H[16]; float F[8]; if (Size < sizeof H + sizeof F) return false;
+		std::memcpy(H, Bytes, sizeof H); std::memcpy(F, Bytes + sizeof H, sizeof F); if (H[0] != 0x45444952 || H[1] != 1) return false;
+		for (int I = 2; I < 9; I++) if (H[I] < 0 || H[I] > 1 << 24) return false;
+		static_assert(sizeof(RoadPoint) == 40, "a road point is 40 bytes in the file");
+		const size_t Count = size_t(H[2]), Lines = size_t(H[3]), N = size_t(H[4]), Tn = size_t(H[5]), Sq = size_t(H[6]), Sn = size_t(H[7]), Pn = size_t(H[8]), One = (Sq + 1) * (Sq + 1);
+		if (Count < 4 || !Lines || N < 4 || Sq < 1 || Size != 96 + Lines * 16 + Count * 40 + Sn * 24 + Pn * 32 + N * N * 2 + Tn * (12 + One * 2)) return false;
+		size_t At = 96; const auto Take = [&](void* To, size_t Much) { std::memcpy(To, Bytes + At, Much); At += Much; };
+		Wide = double(F[0]); Low = double(F[1]); Rise = double(F[2]); TileSize = double(F[3]); CoarseN = int(N); Squares = int(Sq); Roads.clear(); Things.clear(); Yards.clear(); Tiles.clear(); Near.clear(); Of.assign(Count, 0);
+		for (size_t I = 0; I < Lines; I++) { int32_t A[3]; float Gap; Take(A, 12); Take(&Gap, 4); if (A[0] < 0 || A[1] < 2 || size_t(A[0]) + size_t(A[1]) > Count) return false; Roads.push_back({A[0], A[1], A[2] != 0, Gap}); std::fill(Of.begin() + A[0], Of.begin() + A[0] + A[1], uint16_t(I)); }
+		Pts.resize(Count); Take(Pts.data(), Count * 40);
+		for (size_t I = 0; I < Sn; I++) { float A[6]; Take(A, 24); Things.push_back({A[0], A[1], A[2], A[3], A[4], A[5]}); }
+		for (size_t I = 0; I < Pn; I++) { float A[8]; Take(A, 32); Yards.push_back({A[0], A[1], A[2], A[3], A[4], A[5], A[6], A[7]}); }
+		Coarse.resize(N * N); Take(Coarse.data(), N * N * 2); TileLow.resize(Tn); for (size_t I = 0; I < Tn; I++) { int32_t A[2]; Take(A, 8); Take(&TileLow[I], 4); Tiles[Key(A[0], A[1])] = int(I); } Fine.resize(Tn * One); Take(Fine.data(), Tn * One * 2);
+		const int W = int(std::ceil(Reach / Square)); for (size_t I = 0; I < Count; I++) { const int64_t A = Cell(double(Pts[I].X), Square), B = Cell(double(Pts[I].Z), Square); for (int U = -W; U <= W; U++) for (int V = -W; V <= W; V++) Near[Key(A + U, B + V)].push_back(int(I)); }
+		return true;
+	}
+
+	int RideMap::StepAlong(int Point, int By) const { const RoadLine& R = Roads[Of[size_t(Point)]]; if (R.bLoop) return R.From + ((Point - R.From + By) % R.Count + R.Count) % R.Count; return std::clamp(Point + By, R.From, R.From + R.Count - 1); }
+
+	double RideMap::Land(double X, double Z) const
+	{
+		const auto Blend = [](const uint16_t* H, size_t Row, double U, double V) { const size_t I = size_t(U), J = size_t(V), K = J * Row + I; const double A = U - double(I), B = V - double(J); return (H[K] * (1 - A) + H[K + 1] * A) * (1 - B) + (H[K + Row] * (1 - A) + H[K + Row + 1] * A) * B; };
+		const int64_t I = Cell(X, TileSize), J = Cell(Z, TileSize); const auto T = Tiles.find(Key(I, J));
+		if (T != Tiles.end()) { const double S = Squares / TileSize; const size_t Row = size_t(Squares) + 1; return double(TileLow[size_t(T->second)]) + .01 * Blend(&Fine[size_t(T->second) * Row * Row], Row, std::min((X - double(I) * TileSize) * S, Squares - 1e-9), std::min((Z - double(J) * TileSize) * S, Squares - 1e-9)); }
+		const double C = Wide / CoarseN, Most = CoarseN - 1.001; return Low + Rise * Blend(Coarse.data(), size_t(CoarseN), Clamp((X + Wide / 2) / C - .5, 0, Most), Clamp((Z + Wide / 2) / C - .5, 0, Most));
+	}
+
+	// Closest road point: Lat is metres to the right of the centre line, endless when far away.
+	RoadSpot RideMap::Road(double X, double Z) const
+	{
+		RoadSpot Out; const auto L = Near.find(Key(Cell(X, Square), Cell(Z, Square))); if (L == Near.end()) return Out;
+		double Best = 1e9, Other = 1e9; int Bi = -1, Oi = -1; // the closest point, and the closest on any other road
+		for (int I : L->second)
+		{
+			const RoadPoint& P = Pts[size_t(I)]; const double Dx = P.X - X, Dz = P.Z - Z, D = Dx * Dx + Dz * Dz;
+			if (Bi >= 0 && Of[size_t(I)] != Of[size_t(Bi)]) { if (D < Best) { Other = Best; Oi = Bi; Best = D; Bi = I; } else if (D < Other) { Other = D; Oi = I; } }
+			else if (D < Best) { Best = D; Bi = I; }
+		}
+		if (Best > Reach * Reach) return Out;
+		Fit(X, Z, Bi, Out);
+		if (Oi >= 0 && Other < 400) // where roads meet, the one that closes runs through
+		{
+			RoadSpot O; Fit(X, Z, Oi, O); const double A = std::abs(Out.Lat) + Out.Past - Pts[size_t(Out.Index)].Half, B = std::abs(O.Lat) + O.Past - Pts[size_t(O.Index)].Half;
+			if (Roads[Of[size_t(O.Index)]].bLoop ? B < std::max(.2, A) : B < A && A > .2) Out = O;
+		}
+		return Out;
+	}
+
+	void RideMap::Fit(double X, double Z, int Bi, RoadSpot& Out) const
+	{
+		const RoadPoint& P = Pts[size_t(Bi)]; const RoadLine& R = Roads[Of[size_t(Bi)]]; const double On = (X - P.X) * P.Dx + (Z - P.Z) * P.Dz; int I = On >= 0 ? Bi : StepAlong(Bi, -1); if (!R.bLoop && I == R.From + R.Count - 1) I--;
+		const RoadPoint &A = Pts[size_t(I)], &B = Pts[size_t(StepAlong(I, 1))]; const double Ex = double(B.X) - A.X, Ez = double(B.Z) - A.Z, F = ((X - A.X) * Ex + (Z - A.Z) * Ez) / (Ex * Ex + Ez * Ez), T = Clamp(F, 0, 1);
+		double Dx = Mix(A.Dx, B.Dx, T), Dz = Mix(A.Dz, B.Dz, T); const double L = std::hypot(Dx, Dz); Dx /= L; Dz /= L;
+		Out.Index = I; Out.T = T; Out.Dx = Dx; Out.Dz = Dz; Out.Lat = (X - A.X - Ex * T) * -Dz + (Z - A.Z - Ez * T) * Dx; Out.Bank = Mix(A.Bank, B.Bank, T); Out.Height = Mix(A.Y, B.Y, T); Out.Past = !R.bLoop && (F < 0 || F > 1) ? std::abs(F < 0 ? F : F - 1) * std::hypot(Ex, Ez) : 0;
+	}
+
+	double RideMap::Yard(const Pad& P, double X, double Z) const { const double Dx = X - P.X, Dz = Z - P.Z, A = std::abs(Dx * P.Dx + Dz * P.Dz) - P.Along, B = std::abs(Dz * P.Dx - Dx * P.Dz) - P.Deep; return A > 0 && B > 0 ? std::hypot(A, B) : std::max(A, B); }
+	const Pad* RideMap::PadNear(double X, double Z) const { for (const Pad& P : Yards) if (std::abs(X - P.X) < 70 && std::abs(Z - P.Z) < 70) return &P; return nullptr; }
+
+	Surface RideMap::Sample(double X, double Z) const
+	{
+		const RoadSpot Q = Road(X, Z); const double A = std::abs(Q.Lat); const RoadKind Kind = Q.Index >= 0 ? Pts[size_t(Q.Index)].Kind : RoadKind::Ground;
+		const double On = Q.Index >= 0 && !(Q.Past > 1) ? A - (Kind == RoadKind::Tunnel ? TunnelWall : Pts[size_t(Q.Index)].Half + (Kind == RoadKind::Bridge ? .6 : 0)) : 99, Flat = Q.Index >= 0 ? Q.Height + Q.Lat * Q.Bank : 0;
+		if (On < 0) return {Flat, true};
+		for (const Pad& P : Yards) if (Yard(P, X, Z) < 0) return {P.Height, true};
+		if (Kind == RoadKind::Tunnel && On < 3) return {Flat, false};
+		double H = Land(X, Z); if (On < 1.2 && Kind == RoadKind::Ground) H = Mix(Flat, H, Smooth(0, 1.2, On)); return {H, false};
+	}
+
+	// Which way the ground faces. A sheer drop or a wall right beside a point, such as the edge of a bridge, says nothing about the ground at the point itself.
+	Vec RideMap::Normal(double X, double Z) const
+	{
+		const double E = .35, H = Sample(X, Z).Height; const auto Lean = [H](double A, double B) { A -= H; B = H - B; const bool P = std::abs(A) > .7, Q = std::abs(B) > .7; return P && Q ? 0 : P ? B * 2 : Q ? A * 2 : A + B; };
+		const double Hx = Lean(Sample(X + E, Z).Height, Sample(X - E, Z).Height), Hz = Lean(Sample(X, Z + E).Height, Sample(X, Z - E).Height); return Vec{-Hx / (2 * E), 1, -Hz / (2 * E)}.Unit();
+	}
+
+	bool RideMap::Clear(const RoadSpot& On, double Out, double Long) const { return On.Index >= 0 && Out < BigNumber && !PadNear(Pts[size_t(On.Index)].X, Pts[size_t(On.Index)].Z) && Out < Pts[size_t(On.Index)].Half - Long + .5; }
+
+	bool RideMap::Solids(double X, double Z, double Far, std::vector<Solid>& Out) const
+	{
+		for (const Solid& S : Things) { const double Dx = X - S.X, Dz = Z - S.Z, U = Dx * S.Ux + Dz * S.Uz, V = Dz * S.Ux - Dx * S.Uz; if (std::hypot(std::max(0.0, std::abs(U) - S.A), std::max(0.0, std::abs(V) - S.B)) < Far) Out.push_back(S); }
+		return true;
+	}
+
+	// Depth past whatever stands beside the road, and the direction that pushes back.
+	Barrier RideMap::RailAt(double X, double Z, std::optional<int> SideOf) const
+	{
+		const RoadSpot Q = Road(X, Z); const Pad* P = PadNear(X, Z);
+		if (P && SideOf) for (const Solid& S : Things)
+		{
+			const double Dx = X - S.X, Dz = Z - S.Z, U = Dx * S.Ux + Dz * S.Uz, V = Dz * S.Ux - Dx * S.Uz, Ou = S.A - std::abs(U), Ov = S.B - std::abs(V); if (Ou <= 0 || Ov <= 0) continue;
+			const bool bAlong = Ou < Ov; const double E = (bAlong ? U : V) < 0 ? -1 : 1; return {std::min(Ou, Ov), E * (bAlong ? S.Ux : -S.Uz), E * (bAlong ? S.Uz : S.Ux)};
+		}
+		if (P && (Q.Index < 0 || Q.Lat * P->Side > Pts[size_t(Q.Index)].Half + Away)) // the edge of a station's paving, except towards the road
+		{
+			const double Dx = X - P->X, Dz = Z - P->Z, U = Dx * P->Dx + Dz * P->Dz, V = (Dz * P->Dx - Dx * P->Dz) * P->Side, Ou = std::abs(U) - P->Along - .4, Ov = V - P->Deep - .4, Over = std::max(Ou, Ov);
+			if (Over > 0 && Over < 4) { const double E = Sign(U); return Ou > Ov ? Barrier{Over, -E * P->Dx, -E * P->Dz} : Barrier{Over, P->Dz * P->Side, -P->Dx * P->Side}; }
+		}
+		if (Q.Index < 0) return {};
+		const RoadPoint& R = Pts[size_t(Q.Index)]; const double Lat = std::abs(Q.Lat), S = Q.Lat < 0 ? -1 : 1, Edge = double(S > 0 ? R.Right : R.Left); if (Lat > Edge && Lat < Edge + 4) return {Lat - Edge, Q.Dz * S, -Q.Dx * S}; return {};
+	}
+
+	Place RideMap::OnRoad(int Point, int Way) const { const RoadPoint& P = Pts[size_t(Point)]; const double Lane = (P.Half > 5.5f ? 2.15 : 1.85) * Way; return {P.X - P.Dz * Lane, P.Z + P.Dx * Lane, std::atan2(double(-P.Dx), double(-P.Dz)) + (Way < 0 ? Pi : 0)}; }
+}
