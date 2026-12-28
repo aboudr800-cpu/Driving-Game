@@ -4,6 +4,8 @@ Decided: the entire game moves to Unreal Engine 5.8, played on a PC with an RTX 
 
 Work in this order. Each step ends in something that can be driven, and nothing made in one step is thrown away in the next. Show the player each step running and write its frame rate down here.
 
+**The target pictures are in `tools/unreal/target` (1 to 3).** The player sent them as the bar for quality; look at them before any work on the look, and hold the running game up against them. What to notice: tall old trunks standing close together with bare lower stems, dark gaps between them and pale misty sky behind; a thick carpet of brown needles right up to the white line; smooth damp asphalt that takes a soft sheen from the sky; paint so dark that only reflections draw the car's shape. They show how real it has to look, not that every road must be this dark.
+
 ## Working rules
 
 - Work in the live editor and check on screen; do not write long code that has never been run.
