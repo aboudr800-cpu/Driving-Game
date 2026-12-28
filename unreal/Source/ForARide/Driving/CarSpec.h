@@ -10,7 +10,11 @@ namespace Ride
 	using Pair = std::array<double, 2>;
 	struct Curve { std::vector<Pair> Points; double At(double X) const; };
 	struct Swap { std::string Name; double Torque = 0, Redline = 0; Curve Pull; bool bDrift = false; };
-	struct Mods { int Engine = 0; bool bExhaust = false, bWing = false, bWide = false, bLowered = false, bWheels = false, bSplitter = false, bSkirts = false, bHood = false, bRoof = false; };
+	// What is on an axle now, next to what the car came with: 1 is as before, 0 nothing extra. Worked out in Wheels/Handling.cpp, which says what each one means.
+	struct TireNow { double Lat = 1, Long = 1, Pull = 1, Slip = 1, Grab = 1, Slide = .84, Sharp = 1, Sense = 1, Relax = 1, Lag = 0, Trail = 1, Late = 1, Wet = 0, Dirt = 1, Outer = 1, Inner = 1, Even = 1, Thrust = 0, Tram = 0, Harsh = 1, Size = 1, Broad = 1, Inertia = 1, Mass = 0, Wide = 0; };
+	struct KitWeight { double Width = 0, Grip = 1, Mass = 0, DragArea = 0, Downforce = 0, RearDownforce = 0, Nose = .1, Track = 0; }; // what a body kit does to a car. Track: its spacers, for as long as no other rims are on
+
+	struct Mods { int Engine = 0; bool bExhaust = false, bWing = false, bWide = false, bLowered = false, bWheels = false, bSplitter = false, bSkirts = false, bHood = false, bRoof = false; double Ride = 0; std::optional<KitWeight> Kit; }; // Ride: mm above (+) or below (-) the factory's height
 
 	struct CarSpec
 	{
@@ -21,6 +25,7 @@ namespace Ride
 		double Nose = .1, Swing = 1.2, LoadSense = .1, Slide = 0, Bite = 0, WheelInertia = 1.6, RearDownforce = 0, Drop = 0;
 		std::vector<double> Tuning; std::optional<Swap> Big; std::vector<int> Paints; Mods Usual; std::array<double, 3> Eye{};
 		double SoundBright = 1, SoundWhistle = 0, SoundGain = 1, SoundLoud = 1, SoundPops = .4;
+		std::array<TireNow, 2> Tires; std::array<double, 2> Tracks{}; double Scrub = 0; // front and rear; Tracks 0: as Track says
 		std::vector<Pair> HalfOutline; // seen from above, front to back on the right: x, z from the middle between the axles
 
 		std::vector<Pair> Hull() const; // the whole outline, from the centre of mass

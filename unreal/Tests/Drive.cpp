@@ -4,6 +4,7 @@
 #include <iostream>
 #include <string>
 #include "../Source/ForARide/Driving/CarPhysics.h"
+#include "../Source/ForARide/Wheels/Handling.h"
 using namespace Ride;
 
 // 0: endless flat tarmac. 1: rolling hills with patches of dirt. 2: a walled lane with a pillar and the end of a barrier in it. The same as in match_driving.mjs.
@@ -30,8 +31,9 @@ int main(int Count, char** Names)
 	{
 		int Car, Kind, Manual, Assists, Wheel, Steps, B[9]; double Speed; Mods M; Tune T; RealWheel W; In >> Car >> M.Engine; for (int& X : B) In >> X;
 		M.bExhaust = B[0]; M.bWing = B[1]; M.bWide = B[2]; M.bLowered = B[3]; M.bWheels = B[4]; M.bSplitter = B[5]; M.bSkirts = B[6]; M.bHood = B[7]; M.bRoof = B[8];
+		int Shod; FitWith With; RimSet Rims; In >> M.Ride >> With.Kit >> Shod; With.bWide = M.bWide; With.bLowered = M.bLowered; for (RimEnd& E : Rims.End) { int K; In >> E.Size >> E.Width >> E.Concave >> E.Spacing >> E.Camber >> E.Stretch >> K; E.Kind = Tire(K); }
 		int Strict, Donuts; In >> Kind >> Manual >> Assists >> Wheel >> W.Help >> W.Catch >> W.TractionControl >> W.AntiLock >> Strict >> Donuts >> T.Grip >> T.Drift >> T.Steering >> T.Stiffness >> T.Power >> T.Realism >> T.Snap >> Speed >> Steps; W.bStrict = Strict; W.bDonuts = Donuts;
-		TestGround G; G.Kind = Kind; CarPhysics C(Cars()[size_t(Car)].Fitted(M), G, T); C.bManual = Manual; C.bAssists = Assists; C.Launch({1, 0, 0}, Speed); Input I; if (Wheel) I.Wheel = W; int Left = 0;
+		TestGround G; G.Kind = Kind; CarPhysics C(FittedOut(Cars()[size_t(Car)], M, Shod ? &Rims : nullptr, With), G, T); C.bManual = Manual; C.bAssists = Assists; C.Launch({1, 0, 0}, Speed); Input I; if (Wheel) I.Wheel = W; int Left = 0;
 		for (int S = 0; S < Steps; S++)
 		{
 			if (!Left) { int Hand, Way, Gate; In >> Left >> I.Steer >> I.Throttle >> I.Brake >> Hand >> I.Clutch >> Way >> Gate; I.bHandbrake = Hand; if (Gate < 0) I.Gate.reset(); else I.Gate = Gate; if (Way) C.ShiftBy(Way); }

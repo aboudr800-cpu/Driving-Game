@@ -1,5 +1,5 @@
 """Takes each car from export_car.cjs apart into what Unreal needs: a mesh for the body, its glass, the steering wheel, and each wheel and caliper about its own hub; its pictures; and a list of its materials and lamps.
-    python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts        (needs numpy and pillow)
+    python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts [ids]        (needs numpy and pillow)
 A .rmesh is: 'RMSH', points, sections (i32); for each section its name (64 bytes) and corners (i32); then for each point place, slope and picture place (8 f32, metres, x forward, y right, z up); then all corners (i32)."""
 import glob, io, json, os, re, struct, sys, numpy as np
 from PIL import Image
@@ -18,6 +18,12 @@ def car(path):
         if key not in pics:
             im = Image.open(io.BytesIO(view(g['images'][src]['bufferView'])[0])).convert('RGBA'); im.thumbnail((2048, 2048)); w, h = (2 ** round(np.log2(s)) for s in im.size); pics[key] = f'T_{cid}_{src}_{kind}'; im.resize((max(w, 4), max(h, 4)), Image.LANCZOS).save(f'{out}/{pics[key]}.png', compress_level=3)
         return pics[key]
+    def weave(): # two by two twill of 2.1 mm tows, one repeat of it; the kits' carbon has its places in metres of cloth
+        n, k = 512, np.arange(512) / 128; X, Y = np.meshgrid(k, k); i, j = np.floor(X), np.floor(Y); warp = (i + j) % 4 < 2; side = np.where(warp, X - i, Y - j) - .5; along = np.where(warp, (i + j) % 4 + Y - j, (i + j) % 4 - 2 + X - i) / 2 - .5; rng = np.random.default_rng(3); hair = rng.random((9, 4, 4))[np.clip((side + .5) * 9, 0, 8).astype(int), i.astype(int) % 4, j.astype(int) % 4]
+        g = np.clip((.5 - abs(side)) / .13, 0, 1) * np.clip((.5 - abs(along)) / .1, 0, 1); v = np.where(warp, 1.3, .7) * (.35 + .65 * g) * (.8 + .4 * hair); s = np.clip(v * .032, 0, 1); s = np.where(s <= .0031308, s * 12.92, 1.055 * s ** (1 / 2.4) - .055); rgb = np.stack([s, s, s * 1.02], 2)
+        nx, ny = np.where(warp, side * .55, along * .4) * g, np.where(warp, along * .4, side * .55) * g; nz = np.sqrt(1 - nx ** 2 - ny ** 2); N = np.stack([nx, ny, nz], 2) * .5 + .5
+        for p, a in (('C', rgb), ('N', N)): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1')).convert('RGBA').save(f'{out}/T_{cid}_weave_{p}.png')
+        return [f'T_{cid}_weave_C', f'T_{cid}_weave_N']
     used = set()
     for i, m in enumerate(g['materials']):
         name = m.get('name') or f'plain{i}'; r = role.get(name, 'other'); p = m.get('pbrMetallicRoughness', {}); coat = m.get('extensions', {}).get('KHR_materials_clearcoat', {}); cut = m.get('alphaMode') == 'MASK'; clear = m.get('alphaMode') == 'BLEND' or r == 'glass'; c = p.get('baseColorFactor', [1, 1, 1, 1]); slot = re.sub(r'\W', '_', name)[:50]
@@ -25,6 +31,8 @@ def car(path):
         used.add(slot); lamp = r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
         kind = 'Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Coat' if coat.get('clearcoatFactor', 0) > .3 or r in ('paint', 'second') else 'Part'
         mats.append(dict(slot=slot, role=r, kind=kind, lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
+    if any(m['slot'] == 'kit_carbon' for m in mats):
+        w = weave(); m = next(m for m in mats if m['slot'] == 'kit_carbon'); m.update(map=w[0], normal=w[1], colour=[1., 1., 1.], metal=.15, rough=.4, coat=1., kind='Coat')
     # ---- meshes
     def write(name, sections):
         V, I, S = [], [], []; base = 0
@@ -40,6 +48,7 @@ def car(path):
             a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
             area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
             if not len(T): continue
+            if mats[m]['slot'] == 'kit_carbon': U = U / .0084 # metres to repeats of the weave
             (glass if mats[m]['kind'] == 'Glass' and name == 'body' else solid).append((m, (P, N, U, T)))
             if name == 'body' and mats[m]['lamp'] == 'headlight':
                 mid = P[T].mean(1)
@@ -56,4 +65,4 @@ def car(path):
         b = open(f"{out}/SM_{cid}_{p['name']}.rmesh", 'rb').read(); nv, ns = struct.unpack('<2i', b[4:12]); V = np.frombuffer(b, '<f4', nv * 8, 12 + ns * 68).reshape(-1, 8); I = np.frombuffer(b, '<i4', p['triangles'] * 3, 12 + ns * 68 + nv * 32).reshape(-1, 3); assert I.max() < nv and len(b) == 12 + ns * 68 + nv * 32 + I.size * 4
         N = -np.cross(V[I[:, 1], :3] - V[I[:, 0], :3], V[I[:, 2], :3] - V[I[:, 0], :3]); wrong += int(((N * V[I[:, 0], 3:6]).sum(1) < 0).sum()); total += len(I); big[p['name']] = float(np.hypot(V[:, 0], V[:, 2]).max())  # mirrored, so the corners go round the other way, as Unreal wants
     off = max(abs(big['wheel_' + k] - w['radius']) for k, w in info['wheels'].items()); print(f"{cid}: {total // 1000}k triangles in {len(parts)} parts, {lost} empty ones dropped, {100 * wrong / total:.1f}% face against their normal, wheels off by {off * 1000:.1f} mm, {len(pics)} pictures, lamps {front('L')} {front('R')}, kinds", {k: sum(m['kind'] == k for m in mats) for k in ('Coat', 'Part', 'Cut', 'Glass', 'Lamp')}); return off < .002 and wrong < total * .08
-sys.exit(0 if all([car(p) for p in sorted(glob.glob(SRC + '/*.glb'))]) else 1)
+sys.exit(0 if all([car(p) for p in sorted(glob.glob(SRC + '/*.glb')) if not sys.argv[3:] or os.path.basename(p)[:-4] in sys.argv[3:]]) else 1)

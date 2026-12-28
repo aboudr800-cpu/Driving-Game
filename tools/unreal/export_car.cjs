@@ -1,11 +1,13 @@
 // Saves cars as the game draws them, without upgrades, as <id>.glb and <id>.json: nodes body, steering_wheel and, for FL, FR, RL, RR,
 // wheel_* (origin at the hub) and caliper_*. Metres, y up, -z forward, ground at y = 0, the middle between the axles at the origin.
 //   npm run dev, then: node tools/unreal/export_car.cjs <all | id,id,...> [folder] [address]
+// m4+apex: the M4 with its Apex body kit, as m4_apex.glb. all: every car, and every kit there is.
 // The models are those of the branch the dev server runs from.
 const { chromium } = require('playwright'), fs = require('node:fs'), path = require('node:path');
 const ALL = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd'];
 
-async function bake(id) {
+async function bake(what) {
+  const [id, kit] = what.split('+');
   const { GLTFExporter } = await import('/@id/three/examples/jsm/exporters/GLTFExporter.js'), source = (await import('/src/realCar.js?raw')).default;
   const table = name => Function('return ' + source.match(new RegExp(`${name} = (\\{[^{}]*\\})`))[1])();
   const SECOND = table('SECOND'), WHERE = table('WHERE'), CALIPER = table('CALIPER');
@@ -13,7 +15,10 @@ async function bake(id) {
   model.setPaint(spec.paints[0]); model.update(car, false, 1, .016); // sets the wheels where they belong
   root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
   const Vec = root.position.constructor, Group = root.constructor, Physical = model.glass.constructor, parts = new Map(data.parts.map(p => [p.geo, p])), meshes = [];
-  root.traverse(o => { if (o.isMesh && parts.has(o.geometry)) meshes.push(o); });
+  // A body kit takes the place of some of the car's own triangles, and brings parts of its own.
+  if (kit) { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); new K.BodyKit(model, kit, true); root.updateMatrixWorld(true); }
+  const keyOf = new Map(Object.entries(model.mats).map(([k, m]) => [m, k])), extra = new Map();
+  root.traverse(o => { if (!o.isMesh || !o.visible) return; const from = o.geometry.userData.from; if (from) parts.set(o.geometry, data.parts[from.part]); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
   const where = WHERE[id] && Function('x', 'y', 'z', 'const abs = Math.abs; return ' + WHERE[id].replace(/vAt\./g, ''));
 
   // The nodes and their origins.
@@ -35,7 +40,7 @@ async function bake(id) {
   const made = new Map(), materials = [];
   const material = (key, role) => {
     const tag = key + '/' + role; if (made.has(tag)) return made.get(tag);
-    const d = data.mats[key], s = model.mats[key], m = new Physical(); m.name = [...made.keys()].some(t => t.startsWith(key + '/')) ? key + '_' + role : key;
+    const d = data.mats[key] ?? {}, s = model.mats[key] ?? extra.get(key), m = new Physical(); m.name = [...made.keys()].some(t => t.startsWith(key + '/')) ? key + '_' + role : key;
     const flat = s.isMeshBasicMaterial; // the screens, which the game draws on as it runs
     m.color.copy(flat ? m.color.set(0) : s.color); m.metalness = flat ? 0 : s.metalness; m.roughness = flat ? .2 : s.roughness; m.clearcoat = s.clearcoat ?? 0; m.clearcoatRoughness = s.clearcoatRoughness ?? 0;
     if (!flat) { for (const f of ['map', 'normalMap', 'emissiveMap']) m[f] = s[f]; if (s.normalMap) m.normalScale.copy(s.normalScale); if (s.emissive) m.emissive.copy(s.emissive); if (role === 'brakelight') m.emissive.set(0); m.alphaTest = s.alphaTest; m.transparent = s.transparent; m.opacity = s.opacity; }
@@ -45,7 +50,7 @@ async function bake(id) {
     return m;
   };
   const roleOf = (key, node, o) => {
-    const d = data.mats[key], has = re => re.test(key);
+    if (key.startsWith('kit_')) return key === 'kit_carbon' ? 'carbon' : key === 'kit_lamp' ? 'headlight' : 'other'; const d = data.mats[key], has = re => re.test(key);
     if (d.role === 'paint') return 'paint'; if (SECOND[id]?.includes(key)) return 'second'; if (CALIPER[id] === key) return 'caliper'; if (d.role === 'rim') return 'rim';
     if (d.role === 'glass' || d.role === 'lens') return 'glass'; if (d.role === 'brake') return 'brakelight'; if (d.role === 'screen' || d.role === 'cluster') return 'screen'; if (d.role === 'mirror') return 'chrome';
     if (node.startsWith('wheel')) { let far = 0; radial(o, nodes[node].at, r => { far = Math.max(far, r); }); if (far > .97 * nodes[node].radius && !has(/disc|disk|nut|cap|(?<!svj)logo/i)) return 'tyre'; } // only the tyre reaches right out
@@ -88,7 +93,7 @@ async function bake(id) {
   }
   const buf = await new GLTFExporter().parseAsync(out, { binary: true, maxTextureSize: 4096 }); let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
   const xyz = p => [p.x, p.y, p.z].map(x => +x.toFixed(4)), hex = c => '#' + c.toString(16).padStart(6, '0');
-  const info = { id, name: spec.name, paint: hex(spec.paints[0]), paints: spec.paints.map(hex), materials,
+  const info = { id: kit ? id + '_' + kit : id, name: spec.name, paint: hex(spec.paints[0]), paints: spec.paints.map(hex), materials,
     steering: { at: xyz(nodes.steering_wheel.at.clone().sub(origin)), axis: data.steering.axis },
     wheels: Object.fromEntries(corner.map(c => [c.name, { hub: xyz(c.at.clone().sub(origin)), axle: xyz(new Vec(1, 0, 0).applyQuaternion(c.g.userData.spin.parent.quaternion)), radius: +nodes['wheel_' + c.name].radius.toFixed(4) }])) };
   return { data: btoa(s), info };
@@ -100,12 +105,14 @@ async function bake(id) {
   const stock = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false };
   fs.mkdirSync(folder, { recursive: true });
   try {
-    for (const id of which === 'all' ? ALL : which.split(',')) {
+    const KITS = which === 'all' ? await (async () => { const p = await b.newPage(); await p.goto(url); const l = await p.evaluate(async () => (await import('/src/kits/list.js')).KITS.map(k => k.car + '+' + k.id)); await p.close(); return l; })() : [];
+    for (const what of which === 'all' ? [...ALL, ...KITS] : which.split(',')) {
+      const [id] = what.split('+');
       const p = await b.newPage({ viewport: { width: 320, height: 200 } });
       await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [id, stock]); // nothing needs to be drawn
       await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
-      const got = await p.evaluate(bake, id), file = path.join(folder, id + '.glb');
-      fs.writeFileSync(file, Buffer.from(got.data, 'base64')); fs.writeFileSync(path.join(folder, id + '.json'), JSON.stringify(got.info, null, 1));
+      const got = await p.evaluate(bake, what), name = what.replace('+', '_'), file = path.join(folder, name + '.glb');
+      fs.writeFileSync(file, Buffer.from(got.data, 'base64')); fs.writeFileSync(path.join(folder, name + '.json'), JSON.stringify(got.info, null, 1));
       console.log(file, fs.statSync(file).size); await p.close();
     }
   } finally { await b.close(); }

@@ -28,7 +28,7 @@ namespace Ride
 	{
 		double X = 0, Z = 0; bool bFront = false; double Load = 0, Omega = 0, Spin = 0, Steer = 0, Comp = 0; std::optional<double> PrevComp = 0.0;
 		double Drop = 0, PrevDrop = 0, PrevSteer = 0, Slip = 0, SlipLong = 0, Slide = 0, SideSlip = 0, Jolt = 0, Side = 0, Skid = 0, Omega0 = 0, Bump = 0;
-		bool bGrounded = false, bPaved = true; Vec Contact, Normal{0, 1, 0};
+		bool bGrounded = false, bPaved = true; Vec Contact, Normal{0, 1, 0}; TireNow Tire; double Radius = .33;
 	};
 
 	class CarPhysics
@@ -36,6 +36,7 @@ namespace Ride
 	public:
 		CarPhysics(const CarSpec& Spec, const Ground& World, const Tune& Settings = {});
 		void SetSpec(const CarSpec& Spec);
+		void Refit(const CarSpec& Spec); // other wheels, another ride height or a body kit on the car as it stands or drives: it keeps its place, its speed and its gear
 		void PutAt(const Place& Where);
 		void Launch(const Place& Where, double Speed); // already moving, settled on its springs
 		void Reset();                                  // back upright on the nearest road
@@ -55,10 +56,11 @@ namespace Ride
 	private:
 		void Apply(const Vec& F, const Vec& At) { Force += F; Torque += (At - Pos).Cross(F); }
 		void AddSpin(const Vec& T, double Scale);
-		void BodyContact(); void RightItself(double Dt); void RailContact(const Input& In);
+		void Build(const CarSpec& Spec); void BodyContact(); void RightItself(double Dt); void RailContact(const Input& In);
 		double AxleOmega() const;
 
 		const Ground* World; Vec Force, Torque, Inertia; std::vector<Pair> Outline;
+		double Driven = .33, Loose = 1, Beside = .012; // the driven wheels' radius, how much slip their tyres like, and how far beside its steering axis a front tyre stands
 		double Lazy = 0, Keen = 0, Bias = .6, Travel = .2, Dive = .02, Chosen = 0, Demand = 0, LastGas = 0, Sport = 0, PedalMoving = 0, Clutch = 0, DonutTo = 0, Revs = .3, Air = 1, Neutral = 0, Held = 0, Asked = 0, Owned = 0, Floored = 0, Aloft = 0, Landing = 0, Righting = 0, Tipped = 0, Flare = 0;
 		bool bPushed = false, bRose = false; std::optional<double> Room;
 	};

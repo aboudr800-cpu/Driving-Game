@@ -33,9 +33,11 @@ namespace Ride
 		if (Parts.bWing) { S.RearDownforce = 1.1; S.DragArea += .07; }
 		if (Parts.bWide) { S.Track += .06; S.Width += .08; S.Grip *= 1.05; S.DragArea += .02; S.Mass += 10; }
 		if (Parts.bLowered) { S.CgHeight -= .04; S.Drop = .035; S.Ride *= 1.2; }
+		if (Parts.Ride != 0) { const double Down = -Parts.Ride / 35; S.CgHeight -= .04 * Down; S.Drop += .035 * Down; if (Down > 0) S.Ride *= 1 + .2 * Down; } // a car set lower needs firmer springs, as they have less room to work in
 		if (Parts.bWheels) { S.WheelInertia = 1.05; S.Mass -= 18; S.Grip *= 1.01; }
 		if (Parts.bSplitter) { S.Downforce += .22; S.DragArea += .012; }
 		if (Parts.bSkirts) { S.Downforce += .12; S.DragArea += .006; }
+		if (Parts.Kit) { const KitWeight& K = *Parts.Kit; S.Width += K.Width; S.Grip *= K.Grip; S.Mass += K.Mass; S.DragArea += K.DragArea; S.Downforce += K.Downforce; S.RearDownforce = K.RearDownforce; S.Nose = K.Nose; S.Track += K.Track; }
 		if (Parts.bHood) S.Mass -= 8;
 		if (Parts.bRoof && Id != "svj" && Id != "gtd") { S.Mass -= 6; S.CgHeight -= .004; } // the first is open on top, and the other's is carbon as it comes
 		const bool bDrift = bBig && Big->bDrift;
