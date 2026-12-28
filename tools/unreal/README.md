@@ -1,5 +1,7 @@
 # Taking the game to Blender and Unreal
 
+**The whole game is moving to Unreal. Start with [PORT.md](PORT.md)**, which has the order of work; this page has the tools and the look.
+
 The goal is a game that could be mistaken for a photograph. These tools take real pieces of the canyon map out of the browser game, so that nothing about the roads has to be made twice.
 
 ```bash
@@ -40,7 +42,7 @@ Everything is in metres with y up, measured from the road halfway along the stre
 
 ## The first test in Unreal
 
-One corner, one car, driven at speed on an RTX 3080. It decides whether the move is worth it, before any more of the map is built. Compare it with the Blender picture and write down the frame rate.
+One corner, one car, driven at speed on an RTX 3080. It is step 1 of the move in [PORT.md](PORT.md). Compare it with the Blender picture and write down the frame rate.
 
 ## The new map, once the corner holds up
 
