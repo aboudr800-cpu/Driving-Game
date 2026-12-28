@@ -5,7 +5,8 @@ public class ForARide : ModuleRules
 	public ForARide(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "MeshDescription", "StaticMeshDescription" });
+		if (Target.bBuildEditor) PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "AssetRegistry" }); // for ARideWorld's Bake button
 		PublicIncludePaths.Add(ModuleDirectory);
 		// The driving model is plain C++ shared with the checks in unreal/Tests, so its files are compiled one by one and never merged.
 		bUseUnity = false;

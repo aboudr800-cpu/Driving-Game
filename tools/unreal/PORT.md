@@ -17,10 +17,11 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 |---|---|
 | Driving model, nine cars, all parts and tunes (`unreal/Source/ForARide/Driving`, plain C++) | Done and checked against the browser game, outside Unreal |
 | Forest, canyon and highway as maps to drive on (`RideMap`) | Done and checked outside Unreal. The canyon's town, station buildings and the forest's stops are not in it yet |
+| Road and land shapes of all three maps (`World/RideMesh`, plain C++): asphalt, lines, land, bridges, rails, tunnels, one square of 64 m at a time | Done and checked outside Unreal: 9 thousand triangles a square, about 24 million for the whole forest |
 | Engine, backfire and turbo sound for nine cars (`unreal/Source/ForARide/Sound`, plain C++) | Done and checked against the browser game, never heard in Unreal. Tyres, road, wind, rain, echo, knocks and voices are not ported |
 | Nine car models as .glb with a role for every material | Exported and measured, never imported in Unreal |
-| `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem` | Written, never compiled or run. Start here |
-| Anything to look at: land, road, trees, car meshes, light | Not started in Unreal |
+| `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes) | Written, never compiled or run. Start here |
+| Materials, trees, car meshes, light | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 
@@ -49,6 +50,7 @@ Things to know when importing:
 
 - Cars: each wheel is its own node at its hub. It spins about `axle` in the car's json, not quite about its own side axis: the wheels lean a little. Screens are black and have to be drawn. Many unnamed materials are only `other`; look at paint, glass and rims first. Wipers, mirror glass and the driver's window are still part of the body.
 - Sound: start all loops of a car at the same moment and keep them running while silent, or the blends drift apart. Loops go beyond the usual limits for pitch, and gain reaches 5.8 on the tuned Trackhawk, so scale all gains down together. The fixed filters of each view are listed as `eq` in `sounds.json` and are not in the recordings.
+- Land: place a `RideWorld`, leave Reach at 400 and press Bake; Reach 0 does the whole map and will take long. In the materials, U and V on asphalt are metres from the middle and along the road, and the second pair's U is metres outside the asphalt (below 0 on it), for gravel, dirt and moss. The finer bumps of soil and tarmac are the materials' job.
 - Maps: `OnRoad` takes a lane, 1 next to the middle, below 0 the other way.
 
 Run these after any change to the driving code or the maps (they need g++ or clang++; `unreal/Tests/Tour.cpp` drives every road of a map with one car):
@@ -57,6 +59,7 @@ Run these after any change to the driving code or the maps (they need g++ or cla
 node tools/unreal/match_driving.mjs
 node tools/unreal/match_map.mjs unreal/Data
 node tools/unreal/match_sound.mjs
+node tools/unreal/check_world.mjs unreal/Data        # the road and land shapes
 ```
 
 ## Speed
