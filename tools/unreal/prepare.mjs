@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')); const said = process.argv.slice(2), again = said.includes('--again'), named = said.filter(s => !s.startsWith('-')), CARS = 'claude/eager-thompson-csekv4', PORT = 5199;
+process.env.PYTHONUTF8 = '1'; // Windows would read text in its own old alphabet
 const run = (cmd, cwd) => { console.log('  > ' + cmd); execSync(cmd, { stdio: 'inherit', cwd }); }, works = cmd => { try { execSync(cmd, { stdio: 'ignore' }); return true; } catch { return false; } }, there = (...files) => files.every(f => fs.existsSync(f));
 const python = ['python3', 'python', 'py -3'].find(p => works(`${p} -c "import sys; sys.exit(sys.version_info < (3, 10))"`)); if (!python) { console.error('Python 3.10 or newer is missing: get it from python.org and tick "Add to PATH".'); process.exit(1); } if (!works('git --version')) { console.error('git is missing: get it from git-scm.com.'); process.exit(1); }
 const part = async (name, files, work) => { if (named.length ? !named.includes(name) : there(...files) && !again) { console.log(`${name}: ${named.length ? 'not asked for' : 'there already'}`); return; } const start = Date.now(); console.log(`${name}:`); await work(); const lost = files.filter(f => !fs.existsSync(f)); if (lost.length) throw Error(`${name}: ${lost.join(', ')} did not come out`); console.log(`${name}: done in ${((Date.now() - start) / 60000).toFixed(1)} minutes`); };
@@ -18,7 +19,7 @@ await part('surfaces', ['unreal/Import/Surfaces/surfaces.json'], () => run(`${py
 await part('cars', [...all, 'm4_apex', 'mclaren_updraft', 'mclaren_afterburner'].map(c => `unreal/Import/CarParts/${c}/parts.json`), async () => {
   const at = path.resolve('unreal/Import/ride-cars'); if (there(at + '/.git')) { run(`git fetch --depth 1 origin ${CARS}`, at); run('git checkout -q --detach FETCH_HEAD', at); } else run(`git clone -q --depth 1 --single-branch --branch ${CARS} ${execSync('git remote get-url origin').toString().trim()} "${at}"`); // the branch with all nine, as it is now
   run('npm install', at); if (!there('node_modules/playwright')) run('npm install --no-save playwright'); run('npx playwright install chromium');
-  const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], { cwd: at, stdio: 'ignore' }); try {
+  const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: at, stdio: 'ignore' }); try {
     const url = `http://127.0.0.1:${PORT}/`; for (let k = 0; ; k++) { try { await fetch(url); break; } catch { if (k > 60) throw Error('the browser game does not start'); await new Promise(r => setTimeout(r, 1000)); } }
     run(`node tools/unreal/export_car.cjs all unreal/Import/Cars ${url}`); } finally { vite.kill(); }
   run(`${python} tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`);
