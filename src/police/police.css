@@ -1,0 +1,22 @@
+#police { grid-column: 1 / -1; border: 0; margin: 0; padding: 12px 18px 14px; background: var(--slab); min-width: 0; }
+#police legend { float: left; width: 100%; padding: 0; font: italic 700 27px/1.05 Barlow, sans-serif; }
+#police div { clear: both; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding-top: 8px; }
+#police button { min-height: 38px; padding: 4px 8px; }
+#police [aria-pressed="true"] { background: var(--ink); color: #101215; }
+#police p { margin: 8px 0; font-size: 15px; line-height: 1.3; min-height: 2.6em; }
+#police [data-go] { width: 100%; background: var(--go); color: var(--on-go); font-weight: 700; }
+#police [data-go]:disabled { opacity: .5; }
+
+#chase { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); display: grid; justify-items: center; gap: 5px; text-align: center; transition: opacity .5s; }
+#chase[hidden] { display: none; }
+#chase b { display: flex; align-items: center; gap: 12px; font: italic 700 30px/1 Barlow, "Avenir Next", sans-serif; letter-spacing: .01em; }
+#chase b::before, #chase b::after { content: ""; width: 34px; height: 7px; border-radius: 2px; background: #2f6bff; }
+#chase b::after { background: #ff2b2b; }
+#chase[data-state="seen"] b::before { animation: beacon .5s steps(1) infinite; } #chase[data-state="seen"] b::after { animation: beacon .5s steps(1) -.25s infinite; }
+#chase[data-state="search"] b::before, #chase[data-state="search"] b::after { opacity: .35; }
+#chase[data-state="lost"] b::before, #chase[data-state="lost"] b::after, #chase[data-state="patrol"] b::before, #chase[data-state="patrol"] b::after { display: none; }
+#chase span { font-size: 16px; font-variant-numeric: tabular-nums; }
+#chase i { display: block; width: 240px; height: 5px; border-radius: 3px; background: #0008; overflow: hidden; } #chase i[hidden] { display: none; }
+#chase i::before { content: ""; display: block; height: 100%; width: calc(var(--at, 0) * 100%); background: var(--ink); } #chase i.held::before { background: #ff4a3d; }
+@keyframes beacon { 0% { opacity: 1; } 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { #chase b::before, #chase b::after { animation: none !important; } }

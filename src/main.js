@@ -35,6 +35,7 @@ import { shades, UI_COLOR } from './uiColor.js';
 import { Music, Tube } from './music.js';
 import { Autopilot } from './autopilot.js';
 import { Party, VOICE_FIELDS } from './party.js';
+import { Police } from './police/menu.js';
 import { Menu } from './menu.js';
 import { rate, tuned } from './rating.js';
 import { changes } from './changes.js';
@@ -367,6 +368,7 @@ $('maps').onclick = e => {
   if (canyon) world.home = set.spot = to; save(); drawMaps(); if (spot !== undefined) ACTIONS.home(); play(true);
 }; drawMaps();
 const party = new Party({ lamps: () => packLamps(lights.all()), warm, gl, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
+const police = new Police({ car, world, traffic, scene, stage, sound, set, save, tip, warm, party: () => party, playing: () => playing, play: () => play(true) });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
 // The game goes quiet as soon as another tab or program is in front, and comes back with it. Friends' voices stay on, so a call goes on.
 function leave() {
@@ -416,7 +418,7 @@ const maps = new Maps(world, $('minimap'), $('bigmap').firstElementChild, (x, z)
   const big = $('bigmap').firstElementChild; big.addEventListener('wheel', e => { e.preventDefault(); const r = big.getBoundingClientRect(); maps.closer(-Math.sign(e.deltaY) * .5, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); }, { passive: false });
   big.addEventListener('pointerdown', e => big.setPointerCapture(e.pointerId)); big.addEventListener('pointermove', e => { if (big.hasPointerCapture(e.pointerId)) maps.drag(e.movementX, e.movementY); });
 }
-const mine = () => { const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion); return { x: p.x, z: p.z, yaw: heading(f), look: heading(camera.getWorldDirection(_f)), speed: Math.abs(car.speed) }; }, theirs = () => [...party.crew.values()].filter(f => f.car.heard && f.car.quiet < 6).map(f => ({ x: f.car.pos.x, z: f.car.pos.z, yaw: heading(f.car.fwd), name: f.name, color: css(f.want?.paint ?? 0x2f9bff) }));
+const mine = () => { const p = model.group.position, f = _f.set(0, 0, -1).applyQuaternion(model.group.quaternion); return { x: p.x, z: p.z, yaw: heading(f), look: heading(camera.getWorldDirection(_f)), speed: Math.abs(car.speed) }; }, theirs = () => police.marks([...party.crew.values()].filter(f => f.car.heard && f.car.quiet < 6).map(f => ({ x: f.car.pos.x, z: f.car.pos.z, yaw: heading(f.car.fwd), name: f.name, color: css(f.want?.paint ?? 0x2f9bff) })));
 // A manual changes gear in every car; an automatic listens too where there are paddles to pull.
 const paddle = way => { if (!playing || !car.manual && !hasPaddles(car.spec.id)) return; car.shiftBy(way); };
 const ACTIONS = {
@@ -460,7 +462,7 @@ let last = performance.now(), seenAt = last, bank = 0, lastV = 0, hudAt = 0, rum
 // the wheel, and the wheel the tyres, some 240 times a second instead of once for every picture. It never goes back in time, whichever clock asks.
 function pump(now, drive = input.state) {
   if (now <= last) return; bank += Math.min(.1, (now - last) / 1000); last = now; const felt_ = steering() && !!force.drive;
-  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(drive); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, party.others); party.step(STEP); bank -= STEP; }
+  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(drive); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, police.cars(party.others)); party.step(STEP); police.step(STEP); bank -= STEP; }
 }
 // Moves the world on to this moment, without drawing.
 function advance(now) {
@@ -506,7 +508,7 @@ function paint(now) {
   model.outfit?.watch(camera.position, seated_); if (model.steering) model.steering.visible = !(playing && rig.name === 'cockpit' && set.rimless === 'on');
 
   others.lamps.value = stage.beams ?? 0; others.eye.copy(camera.position); stage.light(weather, dt, set.lights, model.group, car, camera.position); if (playing) show.mix = 0; else show.shine(G, model.group, stage.dark, stage.covered); // the Garage's lamps stay in the Garage
-  const friends = party.place(k, dt, camera); others.update(traffic, k, rolling ? dt : 0, friends);
+  const friends = police.place(k, dt, camera, party.place(k, dt, camera)); others.update(traffic, k, rolling ? dt : 0, friends);
 
   underglow([model, ...friends.map(f => f.model)], camera.position, stage.dark, stage.covered);
 
@@ -561,7 +563,7 @@ function paint(now) {
 resize(); await (first = setCar(set.car)); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
 try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessionStorage.removeItem('for-a-ride-room'); party.join(code, false); } } catch { /* no storage, no joining again */ }
 await rehearse({ renderer, scene, camera, target: () => post.scene, highway: stage.highway, model, more: [...cabin.mirrors.map(m => [m.mesh.geometry, m.m]), [new T.BoxGeometry(), MASK], ...knobs?.mesh ? [[knobs.mesh.geometry, knobs.mat], [model.leds.strips.geometry, model.leds.tube]] : []], alone: [...post.later, cabin.copy.material, effects.flames.mesh, effects.flames.shine.points] }); // what is only seen later: tunnels, rain, fire, mirrors
-window.ride = { change, garage, show, menu, maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, lights, get hand() { return knobs; }, get model() { return model; } }; // handy for testing from the console
+window.ride = { police, change, garage, show, menu, maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, lights, get hand() { return knobs; }, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);
 trouble.tell = () => party.game.updates?.hint(); // a file that is gone may mean that this page is an old one
