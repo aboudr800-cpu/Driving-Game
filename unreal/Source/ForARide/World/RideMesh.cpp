@@ -121,6 +121,23 @@ namespace Ride
 		const double M = double(S) / 4, D = ToRoad((double(X) + double(S) / 2) / 4, (double(Z) + double(S) / 2) / 4, Far) - M * .71; return D < (S > 16 ? 190.0 : S > 8 ? 64.0 : S > 4 ? 20.0 : 3.5);
 	}
 
+	// The corners along one side of a square, where the land on its other side is cut finer.
+	void RideMesh::Side(std::vector<V2>& P, int64_t X, int64_t Z, int64_t Dx, int64_t Dz, int64_t Nx, int64_t Nz, int64_t S) const
+	{
+		if (S > 2 && Split(std::min({X, X + Dx * S, X + Nx * S, X + (Dx + Nx) * S}), std::min({Z, Z + Dz * S, Z + Nz * S, Z + (Dz + Nz) * S}), S)) { const int64_t H = S / 2; Side(P, X, Z, Dx, Dz, Nx, Nz, H); Side(P, X + Dx * H, Z + Dz * H, Dx, Dz, Nx, Nz, H); return; }
+		P.push_back({double(X) / 4, double(Z) / 4});
+	}
+	std::vector<RideMesh::V2> RideMesh::Around(int64_t X, int64_t Z, int64_t S) const { std::vector<V2> P; Side(P, X, Z, 1, 0, 0, -1, S); Side(P, X + S, Z, 0, 1, 1, 0, S); Side(P, X + S, Z + S, -1, 0, 0, 1, S); Side(P, X, Z + S, 0, -1, -1, 0, S); return P; }
+
+	double RideMesh::Drawn(double X, double Z) const
+	{
+		if (const double Edge = At(X, Z, -1, Which::NoBridge).Outside; Edge < 1 || std::abs(YardAt(X, Z)) < 1) return Ground(X, Z); // so fine here that it makes no difference
+		int64_t S = 32, I = Floor(X * 4, 32) * 32, J = Floor(Z * 4, 32) * 32; while (Split(I, J, S)) { S /= 2; if (X * 4 >= double(I + S)) I += S; if (Z * 4 >= double(J + S)) J += S; }
+		const std::vector<V2> P = Around(I, J, S); const V2 C{double(2 * I + S) / 8, double(2 * J + S) / 8}; const auto Try = [&](const V2& A, const V2& B, const V2& D, double& H) { const double Bx = B.X - A.X, Bz = B.Z - A.Z, Dx = D.X - A.X, Dz = D.Z - A.Z, Q = Bx * Dz - Bz * Dx, U = ((X - A.X) * Dz - (Z - A.Z) * Dx) / Q, V = (Bx * (Z - A.Z) - Bz * (X - A.X)) / Q; if (U < -1e-9 || V < -1e-9 || U + V > 1 + 1e-9) return false; H = Ground(A.X, A.Z) * (1 - U - V) + Ground(B.X, B.Z) * U + Ground(D.X, D.Z) * V; return true; };
+		double H = 0; if (P.size() == 4) { if (Try(P[0], P[1], P[2], H) || Try(P[0], P[2], P[3], H)) return H; } else for (size_t K = 0; K < P.size(); K++) if (Try(C, P[K], P[(K + 1) % P.size()], H)) return H;
+		return Ground(X, Z);
+	}
+
 	RideMesh::Row RideMesh::RowAt(int S, double T) const
 	{
 		if (T >= 1) { const int N = Map.StepAlong(S, 1); const RoadLine& R = Map.Lines()[size_t(LineOf[size_t(S)])]; if (R.bLoop || N < R.From + R.Count - 1) { Row Q = RowAt(N, 0); Q.Along = (S - R.From + 1) * double(R.Gap); return Q; } }
@@ -131,7 +148,7 @@ namespace Ride
 	struct RideMesh::Maker
 	{
 		const RideMesh& Me; CellMesh& Out; const RideMap& Map;
-		struct V2 { double X, Z; }; struct Spot { Vec P; double U, V; };
+		struct Spot { Vec P; double U, V; };
 		std::array<std::unordered_map<int64_t, uint32_t>, 2> Seen;
 		Maker(const RideMesh& M, CellMesh& O) : Me(M), Out(O), Map(M.Map) {}
 		MeshPart& Part(Skin S) { return Out.Parts[size_t(S)]; }
@@ -164,19 +181,10 @@ namespace Ride
 			Cut(Kept, [&](const V2& P) { const Beside Q = Me.At(P.X, P.Z, -1, Which::NoBridge); return Q.Kind == RoadKind::Ground && Q.Outside < 0; }, On, Off); // the strip that goes under the asphalt ends exactly at its edge
 			for (const auto& Q : {On, Off}) if (Q.size() > 2) { Cut(Q, [&](const V2& P) { return Me.YardAt(P.X, P.Z) < 0; }, Yard, Wild); if (Yard.size() > 2) Fan(Skin::Paving, Yard); if (Wild.size() > 2) Fan(Skin::Land, Wild); }
 		}
-		// The corners along one side of a square, where the land on its other side is cut finer.
-		void Side(std::vector<V2>& P, int64_t X, int64_t Z, int64_t Dx, int64_t Dz, int64_t Nx, int64_t Nz, int64_t S) const
-		{
-			P.push_back({double(X) / 4, double(Z) / 4}); 
-			if (S <= 2) return;
-			const int64_t Qx = std::min({X, X + Dx * S, X + Nx * S, X + (Dx + Nx) * S}), Qz = std::min({Z, Z + Dz * S, Z + Nz * S, Z + (Dz + Nz) * S});
-			if (!Me.Split(Qx, Qz, S)) return;
-			P.pop_back(); const int64_t H = S / 2; Side(P, X, Z, Dx, Dz, Nx, Nz, H); Side(P, X + Dx * H, Z + Dz * H, Dx, Dz, Nx, Nz, H);
-		}
 		void Square(int64_t X, int64_t Z, int64_t S)
 		{
 			if (Me.Split(X, Z, S)) { const int64_t H = S / 2; Square(X, Z, H); Square(X + H, Z, H); Square(X, Z + H, H); Square(X + H, Z + H, H); return; }
-			std::vector<V2> P; Side(P, X, Z, 1, 0, 0, -1, S); Side(P, X + S, Z, 0, 1, 1, 0, S); Side(P, X + S, Z + S, -1, 0, 0, 1, S); Side(P, X, Z + S, 0, -1, -1, 0, S);
+			const std::vector<V2> P = Me.Around(X, Z, S);
 			const V2 C{double(2 * X + S) / 8, double(2 * Z + S) / 8}; const bool bPlain = Me.ToRoad(C.X, C.Z, Far) > double(S) / 4 + 2; // well away from every edge of asphalt or paving
 			if (P.size() == 4) { Piece(P[0], P[1], P[2], bPlain); Piece(P[0], P[2], P[3], bPlain); } else for (size_t K = 0; K < P.size(); K++) Piece(C, P[K], P[(K + 1) % P.size()], bPlain);
 		}

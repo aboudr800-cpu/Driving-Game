@@ -1,0 +1,46 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "World/RidePlants.h"
+#include "RideForest.generated.h"
+
+class UInstancedStaticMeshComponent;
+
+USTRUCT()
+struct FRideModels
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, Category = "Ride") TArray<TObjectPtr<UStaticMesh>> Meshes; // Nanite meshes, their foot at 0; each is scaled to the size a plant asks for
+};
+
+// Puts the trees, plants, rocks and needles round the camera while the game runs, a few squares at a time, and never more than an RTX 3080 can draw. Place one beside the RideWorld and give it meshes.
+UCLASS()
+class FORARIDE_API ARideForest : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ARideForest();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float Seconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Ride") FString MapName = TEXT("forest");
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Old;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Tree;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Young;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Fern;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Rock;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Needles;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Twig;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Pebbles;
+
+private:
+	struct FMaker; // the plain C++ parts, shared with the threads that use them
+	struct FSquare { TSharedPtr<Ride::CellPlants> Plants; bool bSmall = false, bAsked = false; std::array<uint32_t, Ride::PlantKinds> Shown{}; };
+	const FRideModels& Models(size_t Kind) const;
+	void Show(const FIntPoint& Block, size_t Kind, double Tight, const Ride::Vec& Eye);
+
+	TSharedPtr<FMaker> Maker; TMap<FIntPoint, FSquare> Squares; TMap<FIntVector, TArray<UInstancedStaticMeshComponent*>> Shown; // by block and kind; the actor owns the components
+	TArray<FIntVector> Waiting; double Tightness = 1, Pause = 0;
+};

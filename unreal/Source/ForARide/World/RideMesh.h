@@ -25,6 +25,7 @@ namespace Ride
 		void Range(int& From, int& To) const;              // I and J of the whole map: From up to but not including To
 
 		double Ground(double X, double Z) const;           // the land as it is drawn: like RideMap::Sample beside the road, just under the asphalt at its edge, and as it lies under bridges and over tunnels
+		double Drawn(double X, double Z) const;            // the height of the triangles themselves, which are coarser far from the road: for what stands on them
 		double ToRoad(double X, double Z, double Most) const; // metres to the closest asphalt, or to the edge of paved yards; Most when it is further
 		enum class Which : uint8_t { Any, NoBridge, Bridges };
 		Beside At(double X, double Z, int NotLine = -1, Which Want = Which::Any, double Level = std::numeric_limits<double>::quiet_NaN()) const; // the road whose asphalt is closest, within a few metres; with a level, only roads at about that height
@@ -32,10 +33,11 @@ namespace Ride
 
 	private:
 		struct Row { double X, Y, Z, Rx, Rz, Bank, Left, Right, Along; };
-		struct Maker;
+		struct Maker; struct V2 { double X, Z; };
+		void Side(std::vector<V2>& P, int64_t X, int64_t Z, int64_t Dx, int64_t Dz, int64_t Nx, int64_t Nz, int64_t S) const;
+		std::vector<V2> Around(int64_t X, int64_t Z, int64_t S) const;
 		double Paved(int Point, double Side) const;
-		double Size(double X, double Z, double S) const;   // whether a square of land around here is cut in four: the side it should have
-		bool Split(int64_t X, int64_t Z, int64_t S) const; // in quarters of a metre
+		bool Split(int64_t X, int64_t Z, int64_t S) const; // whether a square of land is cut in four, in quarters of a metre
 		Beside One(int Segment, double X, double Z) const;
 		Row RowAt(int Segment, double T) const;
 		bool Hole(double X, double Z) const;               // no land here: the road, or a tunnel's opening
