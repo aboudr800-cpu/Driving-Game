@@ -5,7 +5,7 @@ from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 import forest_ground as fg
 WORK, OUT = sys.argv[1:3]; fg.load(WORK); SIZE, N, TILE, SQ, NEAR = 12288., 3072, 64., 64, 72.
-HALF, SHOULDER = 3.6, 1.8; GROUND, BRIDGE = 0, 2; BARE, STEEL, PARAPET, JOIN = 0, 1, 5, 7  # as in canyon.js
+HALF, SHOULDER, LANE = 3.6, 1.8, 1.85; GROUND, BRIDGE = 0, 2; BARE, STEEL, PARAPET, JOIN = 0, 1, 5, 7  # as in canyon.js
 points, lines, first = [], [], 0; names = list(fg.roads); every = np.concatenate([fg.roads[k][:, :2] for k in names]); of = np.concatenate([np.full(len(fg.roads[k]), i) for i, k in enumerate(names)]); tree = cKDTree(every)
 for k, name in enumerate(names):
     r = fg.roads[name]; n = len(r); loop = name == 'Timber Loop'; mode = 'wrap' if loop else 'nearest'; p, y, over = r[:, :2], r[:, 2], r[:, 3] > 0
@@ -32,6 +32,6 @@ for s in range(0, len(want), 400):
 tiles = np.concatenate(tiles); c = (np.arange(N) + .5) * SIZE / N - SIZE / 2; coarse = np.concatenate([fg.ground(*(w.ravel() for w in np.meshgrid(c, c[j:j + 256])), np.full(N * len(c[j:j + 256]), 1200.))[0] for j in range(0, N, 256)]).astype('f')
 low = float(np.floor(coarse.min())); step = max(.002, (float(coarse.max()) - low + 1) / 65535); base = (tiles.min(1) - .01).astype('<f4'); os.makedirs(OUT, exist_ok=True)
 with open(OUT + '/forest.ride', 'wb') as f:
-    f.write(struct.pack('<16i', 0x45444952, 1, first, len(lines), N, len(want), SQ, 0, 0, *[0] * 7)); f.write(struct.pack('<8f', SIZE, low, step, TILE, 0, 0, 0, 0)); [f.write(struct.pack('<3if', *l)) for l in lines]; [f.write(a.tobytes()) for a in points]; f.write(np.round((coarse - low) / step).astype('<u2').tobytes())
+    f.write(struct.pack('<16i', 0x45444952, 2, first, len(lines), N, len(want), SQ, 0, 0, *[0] * 7)); f.write(struct.pack('<8f', SIZE, low, step, TILE, 0, 0, 0, 0)); [f.write(struct.pack('<3i5f', *l, LANE, 0, 0, 0)) for l in lines]; [f.write(a.tobytes()) for a in points]; f.write(np.round((coarse - low) / step).astype('<u2').tobytes())
     head = np.zeros(len(want), dtype=[('k', '<i4', 2), ('l', '<f4')]); head['k'] = want; head['l'] = base; f.write(head.tobytes()); f.write(np.clip(np.round((tiles - base[:, None]) * 100), 0, 65535).astype('<u2').tobytes())
 print('forest.ride', os.path.getsize(OUT + '/forest.ride') // 1000000, 'MB,', first, 'road points,', len(want), 'fine tiles')

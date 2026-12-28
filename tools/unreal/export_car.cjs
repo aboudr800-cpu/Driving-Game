@@ -1,18 +1,112 @@
-// Saves a car as the game draws it, paint, wheels and all, as a .glb for Blender or Unreal.
-//   npm run dev, then: node tools/unreal/export_car.cjs <car id> <paint, as in ff0000> <out.glb> [address]
-const { chromium } = require('playwright'), fs = require('node:fs');
+// Saves cars as the game draws them, without upgrades, as <id>.glb and <id>.json: nodes body, steering_wheel and, for FL, FR, RL, RR,
+// wheel_* (origin at the hub) and caliper_*. Metres, y up, -z forward, ground at y = 0, the middle between the axles at the origin.
+//   npm run dev, then: node tools/unreal/export_car.cjs <all | id,id,...> [folder] [address]
+// The models are those of the branch the dev server runs from.
+const { chromium } = require('playwright'), fs = require('node:fs'), path = require('node:path');
+const ALL = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd'];
+
+async function bake(id) {
+  const { GLTFExporter } = await import('/@id/three/examples/jsm/exporters/GLTFExporter.js'), source = (await import('/src/realCar.js?raw')).default;
+  const table = name => Function('return ' + source.match(new RegExp(`${name} = (\\{[^{}]*\\})`))[1])();
+  const SECOND = table('SECOND'), WHERE = table('WHERE'), CALIPER = table('CALIPER');
+  const { model, car } = window.ride, spec = car.spec, root = model.group, data = model.model; if (spec.id !== id || !data) throw new Error('the game shows ' + spec.id);
+  model.setPaint(spec.paints[0]); model.update(car, false, 1, .016); // sets the wheels where they belong
+  root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
+  const Vec = root.position.constructor, Group = root.constructor, Physical = model.glass.constructor, parts = new Map(data.parts.map(p => [p.geo, p])), meshes = [];
+  root.traverse(o => { if (o.isMesh && parts.has(o.geometry)) meshes.push(o); });
+  const where = WHERE[id] && Function('x', 'y', 'z', 'const abs = Math.abs; return ' + WHERE[id].replace(/vAt\./g, ''));
+
+  // The nodes and their origins.
+  const corner = model.wheels.map(g => { const at = g.userData.spin.getWorldPosition(new Vec()); return { g, at, name: (at.z < 0 ? 'F' : 'R') + (at.x < 0 ? 'L' : 'R') }; });
+  const nodes = { body: { at: new Vec(), list: [] }, steering_wheel: { at: model.steering.getWorldPosition(new Vec()), list: [] } };
+  for (const c of corner) { nodes['wheel_' + c.name] = { at: c.at, list: [], radius: 0 }; nodes['caliper_' + c.name] = { at: c.at, list: [] }; }
+  for (const o of meshes) {
+    const p = parts.get(o.geometry); let name = 'body', up = o; while (up && up !== model.steering && !model.wheels.includes(up)) up = up.parent;
+    if (up === model.steering) name = 'steering_wheel'; else if (up) name = (p.group.startsWith('caliper') ? 'caliper_' : 'wheel_') + corner.find(c => c.g === up).name;
+    nodes[name].list.push({ o, p });
+  }
+  const radial = (o, at, f) => { const a = o.geometry.attributes.position, v = new Vec(); for (let i = 0; i < a.count; i++) f(Math.hypot(v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).y - at.y, v.z - at.z)); };
+  for (const [k, n] of Object.entries(nodes)) if (k.startsWith('wheel')) for (const { o } of n.list) radial(o, n.at, r => { n.radius = Math.max(n.radius, r); });
+
+  // The ground under the tyres and the middle between the axles.
+  let ground = Infinity; const v = new Vec(); for (const [k, n] of Object.entries(nodes)) if (k.startsWith('wheel')) for (const { o } of n.list) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) ground = Math.min(ground, v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).y); }
+  const origin = new Vec(0, ground, (corner[0].at.z + corner[2].at.z) / 2);
+
+  const made = new Map(), materials = [];
+  const material = (key, role) => {
+    const tag = key + '/' + role; if (made.has(tag)) return made.get(tag);
+    const d = data.mats[key], s = model.mats[key], m = new Physical(); m.name = [...made.keys()].some(t => t.startsWith(key + '/')) ? key + '_' + role : key;
+    const flat = s.isMeshBasicMaterial; // the screens, which the game draws on as it runs
+    m.color.copy(flat ? m.color.set(0) : s.color); m.metalness = flat ? 0 : s.metalness; m.roughness = flat ? .2 : s.roughness; m.clearcoat = s.clearcoat ?? 0; m.clearcoatRoughness = s.clearcoatRoughness ?? 0;
+    if (!flat) { for (const f of ['map', 'normalMap', 'emissiveMap']) m[f] = s[f]; if (s.normalMap) m.normalScale.copy(s.normalScale); if (s.emissive) m.emissive.copy(s.emissive); if (role === 'brakelight') m.emissive.set(0); m.alphaTest = s.alphaTest; m.transparent = s.transparent; m.opacity = s.opacity; }
+    if (d.role === 'paint' && s.map) m.color.set(0xffffff); // the first paint is a livery, which replaces the colour
+    m.side = s.side; made.set(tag, m);
+    materials.push({ name: m.name, role, colour: '#' + m.color.getHexString(), metalness: +m.metalness.toFixed(3), roughness: +m.roughness.toFixed(3), clearCoat: m.clearcoat, opacity: m.opacity, textured: !!m.map });
+    return m;
+  };
+  const roleOf = (key, node, o) => {
+    const d = data.mats[key], has = re => re.test(key);
+    if (d.role === 'paint') return 'paint'; if (SECOND[id]?.includes(key)) return 'second'; if (CALIPER[id] === key) return 'caliper'; if (d.role === 'rim') return 'rim';
+    if (d.role === 'glass' || d.role === 'lens') return 'glass'; if (d.role === 'brake') return 'brakelight'; if (d.role === 'screen' || d.role === 'cluster') return 'screen'; if (d.role === 'mirror') return 'chrome';
+    if (node.startsWith('wheel')) { let far = 0; radial(o, nodes[node].at, r => { far = Math.max(far, r); }); if (far > .97 * nodes[node].radius && !has(/disc|disk|nut|cap|(?<!svj)logo/i)) return 'tyre'; } // only the tyre reaches right out
+    if (has(/licen[cs]e|number_?plate|^kenteken(?!licht)/i)) return 'plate'; if (has(/carbon/i)) return 'carbon'; if (has(/chrome/i) && !has(/non_ao/i) || has(/ext_chrome/i)) return 'chrome';
+    if ((d.glow || has(/light|lamp|beam|drl|tail|^head|angle_?eye|achterlicht/i)) && !has(/shell|black|^int/i)) return 'light';
+    if (d.role === 'trim' || node === 'steering_wheel' || has(/interior|^int_|carpet|seat|leather|alcantara|suede|hide|dash|airbag|belt/i)) return 'interior';
+    return 'other';
+  };
+
+  const out = new Group(); out.name = id;
+  for (const [name, node] of Object.entries(nodes)) {
+    if (!node.list.length) continue;
+    const by = new Map(); // material -> its triangles
+    for (const { o, p } of node.list) {
+      const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, index = g.index.array, matrix = o.matrixWorld, turn = matrix.determinant() < 0;
+      const normal = new matrix.constructor().copy(matrix).invert().transpose(), base = roleOf(p.mat, name, o), seen = new Map(), a = new Vec();
+      for (let t = 0; t < index.length; t += 3) {
+        const tri = [index[t], index[t + 1], index[t + 2]]; if (turn) tri.reverse();
+        if (name === 'body' && tri.some(i => a.fromBufferAttribute(pos, i).applyMatrix4(matrix).y < ground - .01)) continue; // strays under the road
+        const mid = [0, 1, 2].map(k => (pos.getComponent(tri[0], k) + pos.getComponent(tri[1], k) + pos.getComponent(tri[2], k)) / 3); // in the model's own coordinates, as WHERE is
+        let role = base; if (role === 'second' && where && !where(...mid)) role = 'carbon';
+        if (role === 'light') { let z = 0; for (const i of tri) z += a.fromBufferAttribute(pos, i).applyMatrix4(matrix).z / 3; role = z < origin.z ? 'headlight' : 'taillight'; }
+        const m = material(p.mat, role); let to = by.get(m); if (!to) by.set(m, to = { position: [], normal: [], uv: [], index: [] });
+        for (const i of tri) {
+          let at = seen.get(m.name + i); if (at === undefined) { seen.set(m.name + i, at = to.position.length / 3);
+            a.fromBufferAttribute(pos, i).applyMatrix4(matrix).sub(origin).sub(node.at).add(name === 'body' ? v.set(0, 0, 0) : origin); to.position.push(a.x, a.y, a.z);
+            a.fromBufferAttribute(nor, i).applyMatrix4(normal).sub(v.setFromMatrixPosition(normal)); if (a.lengthSq() < 1e-12) a.set(0, 1, 0); a.normalize(); to.normal.push(a.x, a.y, a.z);
+            to.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0); }
+          to.index.push(at);
+        }
+      }
+    }
+    const first = node.list[0].o.geometry, Geometry = first.constructor, Attribute = data.parts[0].geo.attributes.position.constructor, geo = new Geometry(), all = { position: [], normal: [], uv: [] }, index = [], mats = [];
+    for (const [m, s] of by) {
+      const from = all.position.length / 3; geo.addGroup(index.length, s.index.length, mats.push(m) - 1);
+      for (const k in all) for (const x of s[k]) all[k].push(x); for (const i of s.index) index.push(from + i);
+    }
+    for (const k in all) geo.setAttribute(k, new Attribute(new Float32Array(all[k]), k === 'uv' ? 2 : 3)); geo.setIndex(index);
+    const mesh = new node.list[0].o.constructor(geo, mats); mesh.name = name; mesh.position.copy(node.at); if (name !== 'body') mesh.position.sub(origin); out.add(mesh);
+  }
+  const buf = await new GLTFExporter().parseAsync(out, { binary: true, maxTextureSize: 4096 }); let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+  const xyz = p => [p.x, p.y, p.z].map(x => +x.toFixed(4)), hex = c => '#' + c.toString(16).padStart(6, '0');
+  const info = { id, name: spec.name, paint: hex(spec.paints[0]), paints: spec.paints.map(hex), materials,
+    steering: { at: xyz(nodes.steering_wheel.at.clone().sub(origin)), axis: data.steering.axis },
+    wheels: Object.fromEntries(corner.map(c => [c.name, { hub: xyz(c.at.clone().sub(origin)), axle: xyz(new Vec(1, 0, 0).applyQuaternion(c.g.userData.spin.parent.quaternion)), radius: +nodes['wheel_' + c.name].radius.toFixed(4) }])) };
+  return { data: btoa(s), info };
+}
+
 (async () => {
-  const [, , car = 'gt2rs', paint = 'b80f16', out = car + '.glb', url = 'http://127.0.0.1:5173/'] = process.argv;
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 180 } }); p.on('pageerror', e => console.log('page:', e.message));
-  await p.addInitScript(car => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, car); // nothing needs drawing
-  await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
-  const got = await p.evaluate(async hex => {
-    const { GLTFExporter } = await import('/node_modules/three/examples/jsm/exporters/GLTFExporter.js'), { model } = window.ride, g = model.group; model.setPaint(parseInt(hex, 16)); model.update(window.ride.car, false, 1, .016); // sets the wheels where they belong
-    g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true); const names = new Map(), drop = [];
-    g.traverse(o => { if (!o.isMesh) return; const m = o.material; if (!m || !m.isMeshStandardMaterial && !m.isMeshBasicMaterial || !o.visible) { drop.push(o); return; } if (m.isMeshBasicMaterial) { drop.push(o); return; } if (!names.has(m)) { const id = Object.entries(model.mats ?? {}).find(([, v]) => v === m)?.[0]; m.name = (model.paints?.includes(m) ? 'paint' : m === model.glass || m === model.side ? 'glass' : model.brakes?.includes(m) ? 'brake' : m.name || id || 'part') + '.' + names.size; names.set(m, m.name); }
-      const geo = o.geometry = o.geometry.clone(); for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k); const n = geo.attributes.normal, F = n.array.constructor, a = new Float32Array(n.count * 3); for (let i = 0; i < n.count; i++) { const x = n.getX(i), y = n.getY(i), z = n.getZ(i), l = Math.hypot(x, y, z) || 1; a.set([x / l, y / l, z / l], i * 3); } geo.setAttribute('normal', new geo.attributes.position.constructor(a, 3)); });
-    for (const o of drop) o.removeFromParent();
-    const buf = await new GLTFExporter().parseAsync(g, { binary: true, onlyVisible: true, maxTextureSize: 4096 }); let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return { data: btoa(s), names: [...names.values()], spec: { cg: ride.car.spec.cgHeight, drop: ride.car.spec.drop, base: ride.car.spec.wheelbase, length: ride.car.spec.length, front: ride.car.spec.frontWeight } };
-  }, paint);
-  fs.writeFileSync(out, Buffer.from(got.data, 'base64')); console.log(out, fs.statSync(out).size, JSON.stringify(got.spec), got.names.join(' ')); await b.close();
+  const [, , which = 'all', folder = path.join(__dirname, '../../unreal/Import/Cars'), url = 'http://127.0.0.1:5173/'] = process.argv;
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const stock = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false };
+  fs.mkdirSync(folder, { recursive: true });
+  try {
+    for (const id of which === 'all' ? ALL : which.split(',')) {
+      const p = await b.newPage({ viewport: { width: 320, height: 200 } });
+      await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [id, stock]); // nothing needs to be drawn
+      await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
+      const got = await p.evaluate(bake, id), file = path.join(folder, id + '.glb');
+      fs.writeFileSync(file, Buffer.from(got.data, 'base64')); fs.writeFileSync(path.join(folder, id + '.json'), JSON.stringify(got.info, null, 1));
+      console.log(file, fs.statSync(file).size); await p.close();
+    }
+  } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

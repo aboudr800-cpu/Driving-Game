@@ -16,26 +16,47 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Piece | State |
 |---|---|
 | Driving model, nine cars, all parts and tunes (`unreal/Source/ForARide/Driving`, plain C++) | Done and checked against the browser game, outside Unreal |
-| Forest and canyon as maps to drive on (`RideMap`) | Done and checked outside Unreal. The town, traffic lanes and station buildings are not in it yet |
+| Forest, canyon and highway as maps to drive on (`RideMap`) | Done and checked outside Unreal. The canyon's town, station buildings and the forest's stops are not in it yet |
+| Engine, backfire and turbo sound for nine cars (`unreal/Source/ForARide/Sound`, plain C++) | Done and checked against the browser game, never heard in Unreal. Tyres, road, wind, rain, echo, knocks and voices are not ported |
+| Nine car models as .glb with a role for every material | Exported and measured, never imported in Unreal |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem` | Written, never compiled or run. Start here |
 | Anything to look at: land, road, trees, car meshes, light | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 
-Make the map files first; they are too big to keep here:
+Make the files the game needs first; they are too big to keep here:
 
 ```bash
 npm install
+git fetch origin claude/eager-thompson-csekv4 claude/brave-carson-oni6j4
 node tools/unreal/export_map.mjs unreal/Data
+node tools/unreal/export_sounds.mjs
 pip install numpy scipy numba pillow
 mkdir -p work && python tools/forest_land.py work && python tools/forest_roads.py work && python tools/forest_ride.py work unreal/Data
 ```
+
+The cars come out of the running game, from the branch that has all nine:
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+git worktree add --detach ../ride-cars origin/claude/eager-thompson-csekv4
+cd ../ride-cars && npm install && npx vite --port 5199        # leave this running, and in a second window, back in this folder:
+node tools/unreal/export_car.cjs all unreal/Import/Cars http://127.0.0.1:5199/
+```
+
+Things to know when importing:
+
+- Cars: each wheel is its own node at its hub. It spins about `axle` in the car's json, not quite about its own side axis: the wheels lean a little. Screens are black and have to be drawn. Many unnamed materials are only `other`; look at paint, glass and rims first. Wipers, mirror glass and the driver's window are still part of the body.
+- Sound: start all loops of a car at the same moment and keep them running while silent, or the blends drift apart. Loops go beyond the usual limits for pitch, and gain reaches 5.8 on the tuned Trackhawk, so scale all gains down together. The fixed filters of each view are listed as `eq` in `sounds.json` and are not in the recordings.
+- Maps: `OnRoad` takes a lane, 1 next to the middle, below 0 the other way.
 
 Run these after any change to the driving code or the maps (they need g++ or clang++; `unreal/Tests/Tour.cpp` drives every road of a map with one car):
 
 ```bash
 node tools/unreal/match_driving.mjs
 node tools/unreal/match_map.mjs unreal/Data
+node tools/unreal/match_sound.mjs
 ```
 
 ## Speed
@@ -70,7 +91,7 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 ## 4. The canyon and the highway
 
 - Canyon: `canyon.ride` holds its roads, tunnels, bridges, barriers and land; what grows where comes from `cover()` in `src/canyon.js` and from `src/digger.js`. The town's buildings and their walls still have to be added.
-- Highway: `src/world.js` holds its shape, `src/highway.js` and `src/city.js` what stands along it. There is no exporter for it yet.
+- Highway: `highway.ride` holds the 33 mile loop with its lanes, middle barrier, openings and rest area. What stands along it is in `src/highway.js` and `src/city.js`.
 - Rebuild both with the forest map's materials, trees and light.
 
 ## 5. Traffic, weather and friends
