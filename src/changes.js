@@ -1,5 +1,14 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-trackhawk', items: [
+    ['New Trackhawk sound', 'The engine, idle and exhaust crackle now come straight from new recordings of the car.'],
+    ['Open-air SVJ', 'From the driver’s seat the SVJ is no longer muffled like a closed car: with no roof you hear nearly all of the engine and exhaust, only slightly softened.'],
+    ['Dials you can read', 'Nothing hides the speed, gear or rpm from the driver’s seat any more: checked in all nine cars. In the 765LT, GT2 RS and RX-7 the steering wheel sits a little higher, so the dials show through it.'],
+    ['Real thunder', 'Thunderstorms now use recordings of real thunder: a crack when lightning is close, a low roll when it is far off, a few seconds after the flash.'],
+    ['Trees on the ground', 'Trees and rocks on the highway’s hills no longer float above the ridges.'],
+    ['Bigger paddle clicks', 'The Trackhawk’s shift paddles swing much further when you change gear.'],
+    ['Fingers on the paddles', 'In the SVJ and M4 the paddles now sit within reach, and in every paddle car the fingers pull from behind instead of poking through.'],
+  ] },
   { id: '2026-12-28-light', items: [
     ['Real sunlight', 'The sun is now much stronger than the light from the sky, as it is outdoors: deep, clear shadows, richer color and more contrast, without a brighter picture.'],
     ['Cleaner motion blur', 'Smooth streaks without grain or dotted edges. Your car and other cars stay sharp.'],

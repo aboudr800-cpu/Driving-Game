@@ -36,14 +36,19 @@ recording are estimated from the nearest one.
 | NASCAR Camaro, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Mustang GTD, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, turbo and blow-off | [RB26 turbo flutter stututu](https://www.myinstants.com/en/instant/rb26-turbo-flutter-stututu-33089/), chosen by the player; cut up by `tools/build_flutter.py` and `tools/build_spool.py` | not stated | not stated |
-| Exhaust pops, Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Exhaust pops, Trackhawk (`trackhawk-*.wav`) | Cut from the same recording as its engine by `tools/build_turns.py` | the player's own upload | not checked |
 | City in the car park | [Ambience City Quiet Night Air Tone](https://freesound.org/s/427841/) | leonelmail | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Thunder `near-0` | [Heavy Thunder Strike - no Rain - QUADRO](https://freesound.org/s/446753/), cut by `tools/build_thunder.py` | BlueDelta | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Thunder `near-1` | [Thunder Clap OWB KY](https://freesound.org/s/194364/), cut by `tools/build_thunder.py` | Dave Welsh | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Thunder `near-2` | [Close lightning strike 2018 07 07](https://freesound.org/s/434359/), cut by `tools/build_thunder.py` | csengeri | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Thunder `far-0` | [Thunder3](https://freesound.org/s/267550/), cut by `tools/build_thunder.py` | Yoyodaman234 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Thunder `far-1` | [Distant Thunder Clap_Gentle](https://freesound.org/s/347562/), cut by `tools/build_thunder.py` | mikala_oidua | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Tyres of passing traffic | [Traffic passing by on freeway](https://freesound.org/s/795499/) | nickeverest69 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Lorries and buses | [Orion VII bus engine idle](https://freesound.org/s/733370/) | chungus43A | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Exhaust bangs, McLaren (`mclaren-*.wav`) | Cut from a clip of a 765LT supplied by the project owner; same tool | the player's own upload | not checked |
 | Low boom under the pops (`boom-*.wav`) | synthesised by `tools/build_backfires.py` | this project | |
 | McLaren 765LT | Two recordings, inside and outside the car, supplied by the project owner; built by `tools/build_765lt_sound.py`, which leaves the wind out | | not stated |
-| Jeep Trackhawk | Two recordings, inside and outside the car, supplied by the project owner; their sources are not recorded here | | not stated |
+| Jeep Trackhawk | Two recordings of one from outside, supplied by the project owner; built by `tools/build_turns.py` | | not stated |
 
 ## Scenery
 

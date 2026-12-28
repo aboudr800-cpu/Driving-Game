@@ -215,7 +215,8 @@ export class RealCar {
     if (m.window && this.moving) { const p = m.parts.find(p => p.group === 'window'), g = this.side = this.extra(this.glass.clone()), x = this.moving.pane = new T.Mesh(p.geo, g); x.renderOrder = 2; shell.add(x);
       g.onBeforeCompile = s => { Object.assign(s.uniforms, this.pane); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 slide, sill; uniform float open; varying float vOver;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy += slide * open; vOver = transformed.y - sill.x - sill.y * transformed.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOver;').replace('#include <clipping_planes_fragment>', 'if (vOver < 0.) discard;\n#include <clipping_planes_fragment>'); s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'pane'; }
 
-    this.turn = 0; this.steering = new T.Group(); this.steering.position.fromArray(m.steering.at); this.axis = new T.Vector3().fromArray(m.steering.axis);
+    this.turn = 0; this.steering = new T.Group(); this.steering.position.fromArray(m.steering.at); this.steering.position.y += spec.column ?? 0; // some columns are set higher, so that the dials show through the wheel
+    this.axis = new T.Vector3().fromArray(m.steering.axis);
     this.rim = fill(new T.Group(), 'steering'); this.steering.add(this.rim); shell.add(this.steering);
     { const p = new T.Vector3(); let R = 0; for (const x of this.rim.children) { const at = x.geometry.attributes.position; for (let i = 0; i < at.count; i++) { p.fromBufferAttribute(at, i); R = Math.max(R, p.addScaledVector(this.axis, -p.dot(this.axis)).length()); } } this.grip = R - .017; } // to the middle of the part you hold
 
@@ -399,9 +400,10 @@ export class RealCar {
       for (let i = 0; i <= n; i++) { const t = a(i / n), c = Math.cos(t), s = Math.sin(t); x.lineWidth = 4; x.strokeStyle = '#cfd3d6'; x.beginPath(); x.moveTo(cx + c * R * .84, cy + s * R * .84); x.lineTo(cx + c * R * .94, cy + s * R * .94); x.stroke(); text(label(i), R * .13, cx + c * R * .72, cy + s * R * .72, '#cfd3d6', 500); }
     };
     if (one) {
-      dial(512, 215, 180, Math.PI * .8, Math.PI * 2.2, one[0], Math.min(1, car.rpm / one[0] / 1000), i => i, redline / one[0] / 1000, one[1]);
-      text(gear, 74, 512, 150); text(mph, 104, 512, 236); text('mph', 24, 512, 300, '#9aa0a6', 500);
-      text(one[2], 25, 176, 190, one[1]); text(one[3], 24, 176, 228, '#9aa0a6', 500); text(Math.round(car.rpm / 10) * 10, 40, 848, 200); text('rpm', 22, 848, 238, '#9aa0a6', 500);
+      const [cy, R, side, low] = { svj: [244, 152, 408, 262], mclaren: [222, 164, 336, 190] }[car.spec.id] ?? [215, 180, 336, 190], big = R / 180; // the SVJ has a small window either side of the big one, and the McLaren's hood hangs over the top edge
+      dial(512, cy, R, Math.PI * .8, Math.PI * 2.2, one[0], Math.min(1, car.rpm / one[0] / 1000), i => i, redline / one[0] / 1000, one[1]);
+      text(gear, 74 * big, 512, cy - 65 * big); text(mph, 104 * big, 512, cy + 21 * big); text('mph', 24 * big, 512, cy + 85 * big, '#9aa0a6', 500);
+      text(one[2], 25, 512 - side, low, one[1]); text(one[3], 24, 512 - side, low + 38, '#9aa0a6', 500); text(Math.round(car.rpm / 10) * 10, 40, 512 + side, low + 10); text('rpm', 22, 512 + side, low + 48, '#9aa0a6', 500);
     } else {
       dial(200, 205, 165, Math.PI * .78, Math.PI * 1.95, 10, Math.min(1, mph / 200), i => i * 20, 1, '#4c8dff');
       dial(824, 205, 165, Math.PI * 1.05, Math.PI * 2.22, 8, Math.min(1, car.rpm / 8000), i => i, redline / 8000, '#4c8dff');
@@ -437,7 +439,7 @@ export class RealCar {
   skylineDials(x, car, mph, gear, text) {
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt'; const { redline } = car.spec, face = this.face(x, text), gas = car.throttle ?? 0, ease = (k, v) => this[k] = (this[k] ?? 0) + (v - (this[k] ?? 0)) * .15;
     const blow = ease('boost', Math.min(1, Math.max(0, (car.rpm - 2200) / 1800)) * gas), front = ease('split', Math.min(1, gas * .3 + (car.slideSound ?? 0) * .7));
-    face(888, 212, 159, 11, car.rpm / 11000, i => i, redline / 11000, 5, .15); text('x1000 rpm', 17, 888, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(850, 268, 76, 58); text(gear, 46, 888, 299, '#ff9a3c');
+    face(882, 208, 146, 11, car.rpm / 11000, i => i, redline / 11000, 5, .15); text('x1000 rpm', 16, 882, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(846, 260, 72, 54); text(gear, 44, 882, 289, '#ff9a3c'); // a little smaller than its hole, whose lower right corner is out of sight
     face(1229, 212, 159, 10, mph / 200, i => i * 20, 1, 4, .13); text('mph', 20, 1229, 166, '#9aa0a6'); x.fillStyle = '#1b0d05'; x.fillRect(1184, 272, 90, 46); text(mph, 38, 1229, 297, '#ff9a3c');
     face(674, 285, 73, 2, .45, i => ['C', '', 'H'][i], .92, 2, .24); text('TEMP', 14, 674, 336, '#9aa0a6'); face(1448, 285, 73, 2, .8, i => ['E', '', 'F'][i], 1, 2, .24); text('FUEL', 14, 1448, 336, '#9aa0a6');
     face(79, 147, 76, 5, front, i => i * 10, 1, 2, .22); text('FRONT', 14, 79, 192, '#9aa0a6'); text('TORQUE', 14, 79, 208, '#9aa0a6'); face(272, 147, 76, 4, .15 + blow * .75, i => i * 5, 1, 5, .22); text('BOOST', 14, 272, 194, '#9aa0a6'); text('psi', 13, 272, 210, '#9aa0a6'); face(464, 147, 76, 4, .5, i => 100 + i * 50, .9, 2, .2); text('OIL °F', 14, 464, 196, '#9aa0a6');
@@ -457,7 +459,7 @@ export class RealCar {
     };
     const lcd = (cx, cy, w, h, s, px) => { x.fillStyle = '#1c0505'; x.fillRect(cx - w / 2, cy - h / 2, w, h); text(s, px, cx, cy + 2, '#ff4a34', 700); };
     const revs = dial(799, 280, 280, 10, car.rpm / 10000, i => i, redline / 10000, 5, .16, ''); text('x1000 r/min', 22, 799, 200, INK, 700); text('VeilSide', 32, 799, 370, INK, 'italic 700'); lcd(799, 452, 116, 92, gear, 80); revs();
-    const pace = dial(1311, 352, 227, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 4, .15, ''); text('mph', 24, 1311, 285, INK, 700); lcd(1311, 480, 150, 72, mph, 62); pace();
+    const pace = dial(1311, 352, 227, 11, mph / 220, i => i % 2 ? '' : i * 20, 1, 4, .15, ''); text('mph', 24, 1311, 285, INK, 700); lcd(1311, 420, 140, 62, mph, 56); pace(); // above the hole the old odometer sat in
     dial(371, 234, 103, 4, .1 + blow * .8, i => i * 5, 1, 5, .26, 'PSI')(); dial(378, 543, 103, 2, .46, i => ['C', '', 'H'][i], .9, 4, .28, 'WATER')(); dial(108, 407, 108, 2, .8, i => ['E', '', 'F'][i], 1, 4, .28, 'FUEL')();
     this.tex.needsUpdate = true;
   }

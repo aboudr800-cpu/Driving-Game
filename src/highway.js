@@ -24,6 +24,8 @@ export async function loadKit(size = 4096) {
 }
 const REACH = 15, NEAR = 3, WIDE = 380, FAR_CUT = 330, FAR_NEAR = 2300, SNAP = 240, TREE3D = 120, LITE = 50, CLOSE = 36, MOST = 512; // pieces each way, detailed pieces each way, metres
 const BAY = 3, ROWS = [0, -5.6, -19.1, -24.7]; // the car park: metres between bays, and where its rows stand
+const SIDES = [RAIL + .1, 18, 22, 28, 36, 46, 58, EDGE, 90, 112, 138, 168, 202, 240, 284, 330, WIDE]; // how far from the middle of the road the hills beside it have their corners
+const OVER = [0, ...SIDES]; // and on top of a tunnel
 const STREETS = { x: 17.5, z: 3142.5, wide: 230, deep: 184 }; // where the city's streets run: one every `wide` metres across the map and every `deep` metres down it
 export const LAMP_GAP = 12, BORE = 8.15; // tunnel lights every 12 m; each bore's middle is this far from the centre line
 export const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
@@ -330,6 +332,15 @@ export class Highway {
     let h = w.beside(x, z, lat, p.y, b, kind); if (w.inPad(x, z, w.pad.r + 3)) h = Math.min(h, w.pad.y - .35); return h;
   }
 
+  // The same, but on the hillside as it is drawn: flat faces between `rows` along the road and SIDES across it. On a peak that lies metres
+  // below the true ground, and whatever stands there would float. `seen` remembers the corners.
+  drawnGround(i, lat, kind, [a, b], seen) {
+    const s = Math.sign(lat), l = Math.abs(lat), L = OVER, k = Math.max(0, L.findIndex(v => v > l) - 1), r = Math.max(a, Math.min(b - 1, a + Math.floor((i - a) / 2) * 2)), e = Math.min(b, r + 2);
+    const at = (j, n) => { const key = j * 64 + n * 2 + (s > 0); let v = seen.get(key); if (v === undefined) seen.set(key, v = this.ground(j, s * L[n], kind) - (L[n] === WIDE ? 14 : 0)); return v; };
+    const u = Math.min(1, (l - L[k]) / (L[k + 1] - L[k])), v = (i - r) / (e - r), A = at(r, k), B = at(r, k + 1), C = at(e, k), D = at(e, k + 1);
+    return Math.min(u + v < 1 ? A + (B - A) * u + (C - A) * v : D + (C - D) * (1 - u) + (B - D) * (1 - v), v > u ? A + (C - A) * v + (D - C) * u : A + (B - A) * u + (D - B) * v); // whichever way the face is folded
+  }
+
   // The k-th of the four tunnel lamps nearest to a place on the road.
   boreLamp(q, k, out) { const m = (q.i + q.t) * STEP_M, base = Math.round((m - 6) / LAMP_GAP) + (k >> 1) - ((m - 6) / LAMP_GAP > Math.round((m - 6) / LAMP_GAP) ? 0 : 1); return this.spot((base * LAMP_GAP + 6) / STEP_M, (q.lat < 0 ? -1 : 1) * BORE + (k & 1 ? 6.2 : -6.2), 5.3, ORIGIN, out); }
 
@@ -398,7 +409,7 @@ export class Highway {
     // Hills beside the road, and the forest on them. Deep inside a tunnel nothing outside can be seen.
     const deep = runs.length === 1 && runs[0][2] === 1 && Math.min(this.tunnelAt(w.at(a0)).near, this.tunnelAt(w.at(b0 - 1)).near) > 500; group.userData.deep = deep;
     if (!deep) {
-      const lats = [RAIL + .1, 18, 22, 28, 36, 46, 58, EDGE, 90, 112, 138, 168, 202, 240, 284, 330, WIDE], all = [...lats.map(l => -l).reverse(), ...lats], cover = [...lats.map(l => -l).reverse(), 0, ...lats];
+      const lats = SIDES, all = [...lats.map(l => -l).reverse(), ...lats], cover = [...lats.map(l => -l).reverse(), 0, ...lats];
       for (const [a, b, kind] of runs) for (const L of kind ? [cover] : [all.slice(0, lats.length), all.slice(lats.length)]) {
         const rows = [a - 2]; for (let i = a; ; i = Math.min(b, i + 2)) { rows.push(i); if (i === b) break; } rows.push(b + 2);
         const n = L.length, V = []; let count = 0;
@@ -414,6 +425,7 @@ export class Highway {
         yield; use();
       }
       const lists = this.trees.map(() => []), up = new T.Vector3(0, 1, 0), qt = new T.Quaternion();
+      const seen = new Map(), stand = (i, l, kind) => this.drawnGround(i, l, kind, runs.find(([a, b]) => i >= a && i < b), seen);
       const idx = Object.fromEntries(this.trees.map((t, k) => [t.name, k]));
       for (let k = 0; k < 2600; k++) {
         const f = rnd() * CHUNK, i = a0 + Math.floor(f), kind = kindAt(i), least = kind === 1 && kindAt(i - 2) === 1 && kindAt(i + 2) === 1 ? 0 : RAIL + 5, l = (k < 1500 ? least + rnd() ** 1.3 * (150 - least) : 130 + rnd() * 235) * (rnd() < .5 ? -1 : 1); if (k % 100 === 99) { yield; use(); }
@@ -421,11 +433,11 @@ export class Highway {
         const wood = this.forest(x, z), town = this.urban(x, z);
         if (town > .3) { // in the city: a planted strip beside the expressway, and trees along the pavements
           const near = (v, wide) => Math.abs(((v % wide) + wide * 1.5) % wide - wide / 2), sx = near(x + STREETS.x, STREETS.wide), sz = near(z - STREETS.z, STREETS.deep), m = Math.min(sx, sz), strip = kind === 0 && Math.abs(l) > 19 && Math.abs(l) < 23.5, kerb = Math.abs(l) > 27 && m > 8.2 && m < 9.9 && Math.max(sx, sz) > 13;
-          if (!strip && !kerb || kind === 1) continue; const low = strip && rnd() < .6, s = 1.6 + rnd() * (low ? 1.6 : .9), name = low ? 'bush0' : 'small0', h = this.ground(i, l, kind);
+          if (!strip && !kerb || kind === 1) continue; const low = strip && rnd() < .6, s = 1.6 + rnd() * (low ? 1.6 : .9), name = low ? 'bush0' : 'small0', h = stand(a0 + f, l, kind);
           lists[idx[name]].push(new T.Matrix4().compose(new T.Vector3(x - origin.x, h - .15, z - origin.z), qt.setFromAxisAngle(up, rnd() * 6.3), new T.Vector3(s, s, s))); continue;
         }
         const pick = rnd(), edge = kind !== 1 && Math.abs(l) < 24; if (!edge && pick > wood * .97 + .018) continue;
-        const h = this.ground(i, l, kind), slope = Math.abs(this.ground(i, l + 3, kind) - h) / 3; if (slope > 1.1 || h < 1) continue;
+        const h = stand(a0 + f, l, kind), slope = Math.abs(this.ground(i, l + 3, kind) - this.ground(i, l, kind)) / 3; if (slope > 1.1 || h < 1) continue;
         if (kind === 2 && Math.abs(l) < 34 && h > p.y - 24) continue;
         const r = rnd(), kindOf = edge ? 'bush0' : r < .42 ? 'fir0' : r < .72 ? 'fir1' : r < .93 ? 'young0' : 'small0', s = edge ? 1.5 + rnd() * 2 : kindOf === 'young0' ? .7 + rnd() * .9 : kindOf === 'small0' ? 1.3 + rnd() * 1 : .75 + rnd() * .6;
         if (edge && rnd() > .5) continue;

@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd|gtd1 <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd|gtd1|trackhawk <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -83,6 +83,15 @@ CARS = {
         refs=dict(on=[4500, 4850, 5250, 5650, 6050, 6450, 6850], off=[900, 1250, 1800, 2400, 3000, 3600, 4200, 4650, 5100, 5600]),
         low=[900, 1250, 1800, 2400, 3000, 3700], launch=True, blips=[(1.1, 1.45)],
         pops=[(18.25, 19.65, [4360, 4310, 4238, 4150]), (20.55, 23.25, [5850, 5710, 5620, 5520, 5430, 5345, 5270, 5195]), (24.25, 27.1, [5220, 5050, 4960, 4850, 4740, 4660, 4580, 4500]), (27.65, 30.0, [4760, 4590, 4440, 4330, 4255, 4165, 4080]), (30.55, 33.6, [5580, 5250, 5010, 4770, 4580, 4400, 4160, 3900]), (34.3, 36.9, [3990, 3700, 3440, 3210, 2980, 2745, 2550, 2400])], cracks=None),
+    # The Trackhawk's supercharged V8, crossed crank too. It coasts down to 2300 and is then let out to its idle at once, so there is nothing in between.
+    'trackhawk': dict(even=1.1, hold=.14, fire=4, idle=799,
+        on=[('run', 4.45, 7.5, [1150, 1500, 1800, 1980, 2040, 1900, 2199, 3162, 4300, 4885, 5525], 5), ('run', 7.8, 9.2, [4380, 4750, 5130, 5520, 5850, 6100], 5), ('run', 9.45, 12.05, [4230, 4505, 4741, 4974, 5234, 5508, 5850, 6020], 5), ('run', 12.35, 14.15, [4900, 5230, 5508, 5744, 6060], 5), ('run', 14.4, 18.45, [4690, 5004, 5203, 5442, 5693, 5920], 5), ('run', 18.9, 20.5, [4628, 4741, 4827, 4880], 5),
+            ('pull', 8.5, 10.1, [4280, 4827, 5266, 5659, 5930], 5), ('pull', 10.5, 12.2, [4960, 5345, 5608, 5991], 5), ('pull', 12.55, 16.75, [4700, 5019, 5282, 5492, 5866, 6020], 5), ('pull', 17.1, 28.2, [4680, 5019, 5250, 5525, 5659, 5890], 5), ('pull', 28.6, 38.4, [5000, 5110, 5172, 5234, 5240], 5)],
+        off=[('run', 20.8, 22.35, [4742, 4644, 4520], 5), ('run', 22.8, 24.95, [4400, 4244, 4106, 3850], 5), ('run', 25.6, 27.7, [4490, 4270, 4143, 3910], 5), ('run', 28.2, 30.85, [4460, 4244, 4069, 3800], 5), ('run', 31.9, 34.2, [4370, 3997, 3719, 3430], 5), ('run', 34.8, 36.75, [3420, 3201, 2970, 2739, 2500, 2274]), ('run', 37.6, 39.4, [850, 810, 799, 799], 16)],
+        still=[('pull', 2.5, 4.2, [799, 799], 16), ('run', .2, 4.1, [799, 799], 16)],
+        refs=dict(on=[4600, 4950, 5300, 5650, 5950], off=[900, 1600, 2300, 2950, 3450, 3850, 4200, 4600]),
+        low=[950, 1300, 1800, 2400, 3000, 3700], launch=True, blips=[(4.5, 4.8)],
+        pops=[(20.5, 22.4, [4860, 4742, 4644, 4520]), (22.7, 25.0, [4410, 4244, 4106, 3840]), (25.4, 27.75, [4530, 4270, 4143, 3900]), (28.1, 30.9, [4480, 4244, 4069, 3790]), (31.8, 34.25, [4390, 3997, 3719, 3420]), (34.7, 36.75, [3440, 3201, 2970, 2739, 2500, 2274])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):

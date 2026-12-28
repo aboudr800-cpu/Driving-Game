@@ -92,7 +92,7 @@ test('after a donut the car still has its power: straight ahead, the other way r
 test('both pedals down is a burnout: the car stays put, the rear tyres spin and smoke, and it pulls away when the brake is let go', () => { for (const { id } of CARS) for (const mods of [STOCK, FULL]) { const c = run(id, mods, 4, t => [0, 1, t < .3 ? 0 : 1]); assert.ok(c.vel.length() < .5 && Math.abs(c.pos.z) < 4, `${id} moved ${c.pos.z} at ${c.vel.length()}`); assert.ok(c.wheels[2].slide > .8 && c.wheels[3].slide > .8 && c.wheels[0].omega < 1); assert.ok(c.rpm > c.spec.redline * .7 && c.rpm < c.spec.redline * .97, `${id} revs ${c.rpm}`); for (let i = 0; i < 2 / STEP; i++) c.step({ ...go, throttle: 1 }); assert.ok(c.speed > 10); } });
 
 test('every car has its model, sound, outline and lamps', async () => { const { existsSync, readFileSync } = await import('node:fs'), { SPOTS } = await import('../src/shapes.js'); for (const { id } of CARS) { assert.ok(existsSync(new URL(`../src/models/${id}.bin`, import.meta.url)), id); assert.ok(hull(id).length > 6 && SPOTS[id].tips.length); }
-  for (const id of ['trackhawk', 'mclaren']) { const j = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))); for (const v of ['inside', 'outside']) for (const off of [false, true]) { const l = j[v].loops.filter(l => l.off === off); assert.ok(l.length > 5 && l.every((x, i) => !i || x.rpm > l[i - 1].rpm), `${id} ${v}`); } } });
+  for (const id of ['mclaren']) { const j = JSON.parse(readFileSync(new URL(`../src/engines/${id}.json`, import.meta.url))); for (const v of ['inside', 'outside']) for (const off of [false, true]) { const l = j[v].loops.filter(l => l.off === off); assert.ok(l.length > 5 && l.every((x, i) => !i || x.rpm > l[i - 1].rpm), `${id} ${v}`); } } });
 
 test('settings saved before a car or part was added still work for it', async () => { const { DEFAULT_MODS, withDefaults } = await import('../src/cars.js'), old = { m4: { ...DEFAULT_MODS.m4, engine: 2 }, svj: { exhaust: true } }, now = withDefaults(old);
   for (const c of CARS) assert.ok(mod(c, now[c.id]).mass > 0, c.id); assert.equal(now.m4.engine, 2); assert.equal(withDefaults(undefined).mclaren.engine, 0); });
@@ -219,4 +219,13 @@ test('the RX-7 has a drift tune past 1,800 horsepower that holds a longer, wider
 test('trees beyond the cabin are drawn from the seat, whatever distance the camera was last set to', async () => {
   const T = await import('three'), { inView } = await import('../src/inView.js'), cam = new T.PerspectiveCamera(70, 1.6, .04, 20); cam.updateMatrixWorld(); const see = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), ball = (x, z) => new T.Sphere(new T.Vector3(x, 0, z), 5);
   assert.equal(see.intersectsSphere(ball(0, -30)), false); for (const z of [-10, -26, -36, -46]) assert.ok(inView(see, ball(0, z))); assert.ok(!inView(see, ball(0, 20)) && !inView(see, ball(80, -30)));
+});
+
+test('trees on the hills stand on the hillside as it is drawn, not above it', () => {
+  const src = readFileSync(new URL('../src/highway.js', import.meta.url), 'utf8'), body = src.slice(src.indexOf('  drawnGround('), src.indexOf('\n  }\n', src.indexOf('  drawnGround(')) + 5);
+  const S = [15, 20, 60], Hill = new Function('OVER', 'SIDES', 'WIDE', `return class {${body}}`)([0, ...S], S, 380), h = new Hill(); h.ground = (i, l) => Math.abs(l) === 60 ? 0 : 40 - Math.abs(Math.abs(l) - 40) + i; // a ridge at 40 m that the corners at 20 and 60 miss
+  const at = (i, l) => h.drawnGround(i, l, 0, [0, 8], new Map()); assert.equal(at(2, 20), 22); assert.ok(at(2, 40) < h.ground(2, 40) - 15); assert.equal(at(3, -20), 23); assert.ok(at(4.5, 40) <= h.ground(4.5, 40));
+});
+test('every car has room behind the wheel for its dials: a raised column stays within what a real one can do', () => {
+  for (const c of Object.values(CARS)) assert.ok((c.column ?? 0) >= 0 && (c.column ?? 0) <= .04, c.id);
 });
