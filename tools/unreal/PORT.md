@@ -25,36 +25,21 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Materials of asphalt, lines, ground, concrete, stone, steel and litter, all wetted by one number (`unreal/Shaders/RideSurface.ush`, `unreal_materials.py`) | Done. The sums are checked here and held up against the target pictures, the shader code compiles; never run in Unreal |
 | Trees, ferns and rocks | Chosen, not brought in yet: [MODELS.md](MODELS.md) says which, where from and how. Needs an Epic account and the home PC |
 | Engine, backfire and turbo sound for nine cars (`unreal/Source/ForARide/Sound`, plain C++) | Done and checked against the browser game, never heard in Unreal. Tyres, road, wind, rain, echo, knocks and voices are not ported |
-| Nine car models as .glb with a role for every material | Exported and measured, never imported in Unreal |
+| The nine cars: meshes, paint, glass, lamps, headlights, brake lights, steering wheel (`car_parts.py`, `unreal_cars.py`, `RideCar`) | Taken apart and measured here; never seen in Unreal. Screens are black, and wipers, mirrors and the cockpit view are still to do |
+| Level, sky, light, mist, camera look, three moods (`unreal_scene.py`) | Written, every name checked against Unreal's own list; the numbers are first settings |
+| Test lap that drives itself and measures the frame rate (key B, `Driving/AutoDrive`) | The driver is checked on all roads here |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes), `World/RideForest` (puts the plants round the camera while driving) | Written, never compiled or run. Start here |
-| Car meshes, light, mist | Not started in Unreal |
+| Cockpit, dash screens, mirrors, rain on glass, traffic, friends, town and stations | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 
-Make the files the game needs first; they are too big to keep here:
+[HOME.md](HOME.md) has the steps for the home PC. `node tools/unreal/prepare.mjs` makes all the files that are too big to keep here (maps, sounds, pictures, cars), and `unreal_all.py` builds everything inside Unreal from them.
 
-```bash
-npm install
-git fetch origin claude/eager-thompson-csekv4 claude/brave-carson-oni6j4
-node tools/unreal/export_map.mjs unreal/Data
-node tools/unreal/export_sounds.mjs
-pip install numpy scipy numba pillow
-mkdir -p work && python tools/forest_land.py work && python tools/forest_roads.py work && python tools/forest_ride.py work unreal/Data
-```
-
-The cars come out of the running game, from the branch that has all nine:
-
-```bash
-npm install --no-save playwright
-npx playwright install chromium
-git worktree add --detach ../ride-cars origin/claude/eager-thompson-csekv4
-cd ../ride-cars && npm install && npx vite --port 5199        # leave this running, and in a second window, back in this folder:
-node tools/unreal/export_car.cjs all unreal/Import/Cars http://127.0.0.1:5199/
-```
+Other people work on this game too. Before starting and before every push, look at what is new on this branch and on the branches of the browser game. On 28 December 2026 `claude/eager-thompson-csekv4` (734aed2) had gained tyre kinds, rims, wheel fitment and set-ups. With the standard wheels its cars drive exactly as the C++ does; `tires.js`, `wheelFit.js`, `rimKit.js` and the per-axle sizes in `vehicle.js` are still to be brought over, once that work has settled.
 
 Things to know when importing:
 
-- Cars: each wheel is its own node at its hub. It spins about `axle` in the car's json, not quite about its own side axis: the wheels lean a little. Screens are black and have to be drawn. Many unnamed materials are only `other`; look at paint, glass and rims first. Wipers, mirror glass and the driver's window are still part of the body.
+- Cars: wheels spin about their own side axis for now; in the car's json `axle` says how they really lean, a little. Many unnamed materials are only `other`; look at paint, glass and rims first. Wipers, mirror glass and the driver's window are still part of the body.
 - Sound: start all loops of a car at the same moment and keep them running while silent, or the blends drift apart. Loops go beyond the usual limits for pitch, and gain reaches 5.8 on the tuned Trackhawk, so scale all gains down together. The fixed filters of each view are listed as `eq` in `sounds.json` and are not in the recordings.
 - Materials, before baking any land: `python tools/unreal/make_surfaces.py unreal/Import/Surfaces`, then in the editor's Output Log `py "<repository>/tools/unreal/unreal_materials.py"`. `Wet` in `MPC_Ride` wets the whole world: 0 dry, .42 damp as in the target pictures, 1 streaming; keep the grip (`SetWetness`) in step with it. `Age` on the asphalt goes from new to falling apart. First thing to check on screen: the wheel tracks shine a little more than the rest, and the light on the grain moves the right way when the sun does.
 - Land: place a `RideWorld`, leave Reach at 400 and press Bake; Reach 0 does the whole map and will take long. In the materials, U and V on asphalt are metres from the middle and along the road, and the second pair's U is metres outside the asphalt (below 0 on it), for gravel, dirt and moss. The finer bumps of soil and tarmac are the materials' job.

@@ -1,13 +1,13 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
-#include "Driving/CarPhysics.h"
+#include "Driving/AutoDrive.h"
 #include "RideCar.generated.h"
 
 class UCameraComponent; class USpotLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
-// It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. Keys: W A S D or the arrows, space for the handbrake, L for the lights.
+// It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. Keys: W A S D or the arrows, space for the handbrake, L for the lights, B for a test lap of a minute that drives itself and measures the frame rate.
 UCLASS()
 class FORARIDE_API ARideCar : public APawn
 {
@@ -36,6 +36,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride") float TyreSlide() const { return Physics ? float(Physics->SlideSound) : 0; }
 
 private:
-	void Dress(); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
-	TUniquePtr<Ride::CarPhysics> Physics; double Left = 0, Steer = 0; FVector Eye = FVector::ZeroVector, SteeringAt = FVector::ZeroVector, SteeringAxis = FVector::BackwardVector; bool bFreshView = true;
+	void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
+	TUniquePtr<Ride::CarPhysics> Physics; const Ride::RideMap* Road = nullptr; TUniquePtr<Ride::AutoDrive> Driver; std::vector<float> Frames; double Left = 0, Steer = 0; FVector Eye = FVector::ZeroVector, SteeringAt = FVector::ZeroVector, SteeringAxis = FVector::BackwardVector; bool bFreshView = true;
 };

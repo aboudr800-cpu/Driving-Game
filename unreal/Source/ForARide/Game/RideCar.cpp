@@ -2,12 +2,16 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Game/RideMapSubsystem.h"
 #include "Game/RideUnits.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 ARideCar::ARideCar()
 {
@@ -21,7 +25,7 @@ ARideCar::ARideCar()
 void ARideCar::BeginPlay()
 {
 	Super::BeginPlay(); const Ride::CarSpec* Spec = Ride::FindCar(TCHAR_TO_UTF8(*CarId)); const Ride::RideMap* Map = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (!Spec || !Map) return;
-	Dress();
+	Road = Map;	Dress();
 	Physics = MakeUnique<Ride::CarPhysics>(Spec->Fitted(Spec->Usual), *Map); Physics->PutAt(Map->OnRoad(FMath::Clamp(StartPoint, 0, int32(Map->Points().size()) - 1), 1)); Draw(1, 0);
 }
 
@@ -46,11 +50,22 @@ Ride::Input ARideCar::Read(float Seconds)
 	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)) Physics->ShiftBy(1); if (P->WasInputKeyJustPressed(EKeys::Q) || P->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder)) Physics->ShiftBy(-1); return In;
 }
 
+// Key B: a minute along the road from where the car started, always the same, so that two runs can be compared. The result goes on screen, to the log and to Saved/Laps.txt.
+void ARideCar::Lap(float Seconds, Ride::Input& In)
+{
+	const APlayerController* P = Cast<APlayerController>(GetController()); if (P && P->WasInputKeyJustPressed(EKeys::B)) { const int32 At = FMath::Clamp(StartPoint, 0, int32(Road->Points().size()) - 1); Physics->PutAt(Road->OnRoad(At, 1)); Driver = MakeUnique<Ride::AutoDrive>(At, 1, 1); Frames.clear(); bFreshView = true; return; }
+	if (!Driver) return;
+	const Ride::RoadLine* Line = nullptr; for (const Ride::RoadLine& L : Road->Lines()) if (Driver->At >= L.From && Driver->At < L.From + L.Count) Line = &L;
+	Frames.push_back(Seconds); float Time = 0; for (float F : Frames) Time += F; if (Line && Time < 63) { In = Driver->Next(*Physics, *Road, *Line); return; }
+	Frames.erase(Frames.begin(), Frames.begin() + FMath::Min(int32(Frames.size()), 180)); const Ride::Smoothness S = Ride::Judge(Frames); const FString Says = FString::Printf(TEXT("%s, %s from point %d: %.0f frames a second, %.0f in the slowest hundredth, %.1f%% later than a sixtieth"), *CarId, *MapName, StartPoint, S.Average, S.Low, S.Late * 100); // the first frames still load things
+	UE_LOG(LogTemp, Display, TEXT("%s"), *Says); if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 30, FColor::White, Says); FFileHelper::SaveStringToFile(FDateTime::Now().ToString() + TEXT("  ") + Says + LINE_TERMINATOR, *(FPaths::ProjectSavedDir() / TEXT("Laps.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append); Driver.Reset();
+}
+
 void ARideCar::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Physics) return;
 	if (const APlayerController* P = Cast<APlayerController>(GetController()); P && P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
-	const Ride::Input In = Read(Seconds); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds);
+	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds);
 	Body->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); Body->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
 }
 

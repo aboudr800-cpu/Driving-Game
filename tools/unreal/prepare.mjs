@@ -1,0 +1,26 @@
+// Makes everything the Unreal project needs that is too big for the repository: maps, sounds, pictures of road and ground, skies and cars. About half an hour the first time; what is there already is skipped.
+//   node tools/unreal/prepare.mjs            all of it, on the home PC. Needs git, Node and Python 3.
+//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds surfaces cars
+import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')); const said = process.argv.slice(2), again = said.includes('--again'), named = said.filter(s => !s.startsWith('-')), CARS = 'claude/eager-thompson-csekv4', PORT = 5199;
+const run = (cmd, cwd) => { console.log('  > ' + cmd); execSync(cmd, { stdio: 'inherit', cwd }); }, works = cmd => { try { execSync(cmd, { stdio: 'ignore' }); return true; } catch { return false; } }, there = (...files) => files.every(f => fs.existsSync(f));
+const python = ['python3', 'python', 'py -3'].find(p => works(`${p} -c "import sys; sys.exit(sys.version_info < (3, 10))"`)); if (!python) { console.error('Python 3.10 or newer is missing: get it from python.org and tick "Add to PATH".'); process.exit(1); } if (!works('git --version')) { console.error('git is missing: get it from git-scm.com.'); process.exit(1); }
+const part = async (name, files, work) => { if (named.length ? !named.includes(name) : there(...files) && !again) { console.log(`${name}: ${named.length ? 'not asked for' : 'there already'}`); return; } const start = Date.now(); console.log(`${name}:`); await work(); const lost = files.filter(f => !fs.existsSync(f)); if (lost.length) throw Error(`${name}: ${lost.join(', ')} did not come out`); console.log(`${name}: done in ${((Date.now() - start) / 60000).toFixed(1)} minutes`); };
+const all = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd'];
+if (!there('node_modules/three')) run('npm install');
+if (!works(`${python} -c "import numpy, scipy, numba, PIL"`)) run(`${python} -m pip install numpy scipy numba pillow`);
+await part('maps', ['forest', 'canyon', 'highway'].map(m => `unreal/Data/${m}.ride`), () => { run('node tools/unreal/export_map.mjs unreal/Data'); fs.mkdirSync('work', { recursive: true }); run(`${python} tools/forest_land.py work`); run(`${python} tools/forest_roads.py work`); run(`${python} tools/forest_ride.py work unreal/Data`); });
+await part('sounds', ['unreal/Import/Sounds/sounds.json'], () => run('node tools/unreal/export_sounds.mjs'));
+await part('surfaces', ['unreal/Import/Surfaces/surfaces.json'], () => run(`${python} tools/unreal/make_surfaces.py unreal/Import/Surfaces`));
+await part('cars', all.map(c => `unreal/Import/CarParts/${c}/parts.json`), async () => {
+  const at = path.resolve('unreal/Import/ride-cars'); if (there(at + '/.git')) { run(`git fetch --depth 1 origin ${CARS}`, at); run('git checkout -q --detach FETCH_HEAD', at); } else run(`git clone -q --depth 1 --single-branch --branch ${CARS} ${execSync('git remote get-url origin').toString().trim()} "${at}"`); // the branch with all nine, as it is now
+  run('npm install', at); if (!there('node_modules/playwright')) run('npm install --no-save playwright'); run('npx playwright install chromium');
+  const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], { cwd: at, stdio: 'ignore' }); try {
+    const url = `http://127.0.0.1:${PORT}/`; for (let k = 0; ; k++) { try { await fetch(url); break; } catch { if (k > 60) throw Error('the browser game does not start'); await new Promise(r => setTimeout(r, 1000)); } }
+    run(`node tools/unreal/export_car.cjs all unreal/Import/Cars ${url}`); } finally { vite.kill(); }
+  run(`${python} tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`);
+});
+console.log('Everything is there. Open unreal/ForARide.uproject, let it compile, and run in its Output Log (Cmd):\n  py "' + path.resolve('tools/unreal/unreal_all.py').replaceAll('\\', '/') + '"');

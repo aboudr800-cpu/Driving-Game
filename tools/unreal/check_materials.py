@@ -55,7 +55,7 @@ class Cls:
                 return True
             if n=='recompile_material': return None
             if n=='connect_material_property':
-                if a[1]=='return': code.append(a[0])
+                if a[0] not in code: code.append(a[0])
                 return a[1]!='return' or True
             return True
         if 'CMOT' in n or n.isupper() or n.startswith(('TC_','SAMPLERTYPE','SSM_','MP_')): return s.c+'.'+n

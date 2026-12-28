@@ -1,0 +1,19 @@
+# On the home PC, from nothing to driving
+
+What Claude can do through Remote Control is marked with a star. The rest needs the player.
+
+1. Install, if they are missing: the Epic Games Launcher with Unreal Engine 5.8, Visual Studio 2022 or newer with "Game development with C++", git, Node, and Python 3 (tick "Add to PATH"). About 150 GB of free disk space.
+2. Get the project: `git clone https://github.com/aboudr800-cpu/driving-game.git`, then in it `git checkout claude/dazzling-tesla-3mexac`. In the Claude app on this PC, share that folder under Settings, Claude Code, Remote Control.
+3. ★ `node tools/unreal/prepare.mjs` makes the maps, sounds, pictures and cars. About half an hour, once.
+4. ★ Open `unreal/ForARide.uproject` and let it compile. This code has never been compiled in Unreal, so expect some errors the first time; they are fixed here one by one.
+5. In Unreal, Window, Fab: sign in and add the four free tree packs of [MODELS.md](MODELS.md). Make old pines, spruces and saplings in the vegetation editor and export them as static meshes into `/Game/World/Models/Old`, `Tree` and `Young`; ferns and rocks from Megascans into `Fern` and `Rock`.
+6. ★ In the Output Log, set to Cmd: `py "<the folder>/tools/unreal/unreal_all.py"`. It makes the materials, the GT2 RS and a level at the bend that looks most like the target pictures.
+7. Press Play. W A S D or a controller to drive, L for the lights, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
+
+## What to check first, in this order
+
+1. Does the car face forwards, do its wheels turn and steer the right way, and does the steering wheel follow?
+2. Do land and road meet without gaps, and is the road's grain lit from the right side?
+3. Are the needles brown and lying flat, and the trees standing on the ground?
+4. The frame rate of a test lap, with trees and without. The floor is 60; the goal is 77 and more.
+5. Then the look, with target picture 1 beside the screen: brightness of the sky (`MOODS` in `unreal_scene.py`), thickness of the mist, sheen of the road (`Wet` in `MPC_Ride`), darkness between the trunks.
