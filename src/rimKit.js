@@ -8,20 +8,20 @@ import { finished } from './finish.js';
 import { FINISHES as PAINTS } from './cars.js';
 import { bytes } from './bytes.js';
 import { once } from './stock.js';
-import { tireGeometry, tireMaterials, disposeTire, loadTire } from './tireKit.js';
+import { LETTERS, tireGeometry, tireMaterials, disposeTire, loadTire, ownWall } from './tireKit.js';
 import { corner as fitted, cleanRims } from './wheelFit.js';
 import * as S from './rimShape.js';
 import LIST from './rims/index.json';
 
 export const STYLES = LIST;
 const FILES = import.meta.glob('./rims/*.bin', { query: '?inline', import: 'default', eager: true }), styles = {};
-const MOST = 60e3, FAR = 2800; // triangles of a face from close by and from afar
+const rest = () => new Promise(r => setTimeout(r)), MOST = 60e3, FAR = 2800; // triangles of a face from close by and from afar
 
 // Fetches and unpacks a style, once. Gives what RimCorner.set wants, or null when it could not be had.
 const open = once('rim', async id => {
-  const [, buf] = await Promise.all([fewer.ready, bytes(FILES[`./rims/${id}.bin`]).then(S.unzip)]), st = S.openStyle(buf); st.id = id; st.valve = S.gap(st);
+  const [, buf] = await Promise.all([fewer.ready, bytes(FILES[`./rims/${id}.bin`]).then(S.unzip)]), st = S.openStyle(buf); st.id = id; await rest(); st.valve = S.gap(st); await rest(); // a breath between the steps: it can happen while driving
   const less = (idx, n, err) => { const from = idx instanceof Uint32Array ? idx : new Uint32Array(idx); return fewer.simplifyWithAttributes(from, st.pos, 3, st.nor, 3, [.004, .004, .004], null, Math.floor(n) * 3, err, ['ErrorAbsolute'])[0]; };
-  const near = st.idx.length / 3 > MOST ? less(st.idx, MOST * .9, .00008) : st.idx; let far = less(near, FAR, .012); if (far.length > FAR * 4) far = fewer.simplifySloppy(new Uint32Array(near), st.pos, 3, null, FAR * 3, .03)[0];
+  const near = st.idx.length / 3 > MOST ? less(st.idx, MOST * .9, .00008) : st.idx; if (near !== st.idx) await rest(); let far = less(near, FAR, .012); if (far.length > FAR * 4) far = fewer.simplifySloppy(new Uint32Array(near), st.pos, 3, null, FAR * 3, .03)[0];
   st.near = new T.BufferAttribute(near, 1); st.far = new T.BufferAttribute(far, 1); st.cuts = new T.BufferAttribute(st.cut, 2); styles[id] = st;
 });
 export async function loadStyle(id) { if (styles[id]) return styles[id]; const [ok] = await Promise.all([open(id), brakes('caliper')]); return ok ? styles[id] : null; }
@@ -160,7 +160,7 @@ export class RimCorner {
     this.parts = { face: mesh(metal, 'face', true), lip: mesh(metal, 'lip', true), barrel: mesh(metal, 'barrel', true), bits: mesh(metal, 'bits', false), disc: mesh(metal, 'disc', false), caliper: mesh(hold, 'caliper', false, NONE), side: mesh(this.spin, 'side', true, NONE), tread: mesh(metal, 'tread', true, NONE), back: mesh(this.spin, 'back', false, NONE), rubber: mesh(this.spin, 'rubber', true) };
     this.drum = new S.Heap(4096); this.bits = new S.Heap(9000, 14000); this.disc = new S.Heap(3400); this.rubber = null; this.own = [];
   }
-  // styleData: from loadStyle. info: from corner() in wheelFit.js. look: { face, barrel, lip, caliper, bolts, tire, stretch }.
+  // styleData: from loadStyle. info: from corner() in wheelFit.js. look: { face, barrel, lip, caliper, bolts, tire, letters, stretch }.
   // Only what changed is worked out again.
   set(style, info, look = {}) {
     const { keys, parts: P, near } = this, head = style.head, f = finish(look.face ?? head.finish), pocket = f.pocket, bar = look.barrel != null ? finish(look.barrel) : pocket ? finish(pocket) : head.valve ? FINISHES['satin-black'] : f, lip = look.lip != null ? finish(look.lip) : head.multi ? FINISHES.polished : pocket ? PLAINER.turned : f, bolts = finish(look.bolts ?? 'hardware'), caliper = finish(look.caliper ?? 'red');
@@ -194,7 +194,9 @@ export class RimCorner {
     // The tire keeps its own shape and pictures (tireKit.js). Where a car has arches, each car needs materials that know them.
     const kind = look.tire ?? 'street', stretch = look.stretch ?? 0, dims = { R: info.R, rimR: info.rimR, width: info.tireWidth, rimWidth: info.rimWidth, stretch };
     if (near) { if (now('tire', kind, info.R, info.rimR, info.tireWidth, info.rimWidth, stretch)) { const was = this.tire, t = this.tire = tireGeometry(kind, dims, { into: was }); if (was && was !== t) disposeTire(was); for (const n of ['side', 'tread', 'back']) P[n].geometry = t[n]; }
-      if (now('rubber', kind)) { this.shed(); const m = tireMaterials(kind); for (const n of ['side', 'tread', 'back']) P[n].material = this.arch ? this.keep(tucked(copy(m[n] ?? m.side), this.arch)) : m[n] ?? m.side; } }
+      const own = look.letters != null && kind in LETTERS; // letters in a colour of the player's own need a wall of their own
+      if (now('rubber', kind, own)) { this.shed(); keys.letters = null; const m = { ...tireMaterials(kind) }; if (own) { m.side = this.wall = ownWall(kind); if (!this.arch) this.keep(m.side); } for (const n of ['side', 'tread', 'back']) P[n].material = this.arch ? this.keep(tucked(copy(m[n] ?? m.side), this.arch)) : m[n] ?? m.side; }
+      if (own && now('letters', look.letters)) this.wall.paintLetters(look.letters === 'off' ? null : look.letters); }
     else if (now('plain', info.R, info.rimR, info.tireWidth, zl)) { const h = (this.rubber ??= new S.Heap(700)).clear().turn(S.plainTire({ R: info.R, rimR: info.rimR + .01, width: info.tireWidth, zl: info.rimWidth / 2 }), 36, { shade: .8 }); show(P.rubber.geometry, h, PLAIN); P.rubber.material = this.plain ??= (m => this.arch ? tucked(m, this.arch) : m)(new T.MeshStandardMaterial(RUBBER)); }
     for (const n in P) P[n].visible = near ? n !== 'rubber' && !(n === 'barrel' && same) : !['side', 'tread', 'back'].includes(n) && !(n === 'barrel' && same); return this;
   }
@@ -230,7 +232,7 @@ class Dressed {
     this.asked++; if (!this.corners) this.mount(); this.infos = { front: fitted(this.id, rims, 'front', this.mods), rear: fitted(this.id, rims, 'rear', this.mods) }; const mine = this.car.look, paint = mine?.caliper != null ? [mine.caliper, PAINTS[(mine.caliperFin || 1) - 1]] : 'red';
     this.corners.forEach((c, i) => {
       const end = i < 2 ? 'front' : 'rear', left = i % 2 === 0, info = this.infos[end], e = rims[end] ?? {}, g = this.car.wheels[i], was = this.was[i];
-      c.near = this.near && c.close !== false; c.set(style, info, { face: rims.face, barrel: rims.barrel, lip: rims.lip, bolts: rims.bolts, caliper: rims.caliper ?? paint, tire: e.tire, stretch: e.stretch });
+      c.near = this.near && c.close !== false; c.set(style, info, { face: rims.face, barrel: rims.barrel, lip: rims.lip, bolts: rims.bolts, caliper: rims.caliper ?? paint, tire: e.tire, letters: rims.letters, stretch: e.stretch });
       // The car's own update() moves these groups by the numbers it finds here, so steering, springs and rolling go on as before.
       g.userData.x = info.x; g.userData.radius = info.R; g.userData.ratio = was.ratio * was.radius / info.R;
       const lean = info.camber ?? 0, hub = info.hub ?? 0, hx = left ? -hub : hub, t = c.tilt, sink = Math.max(.002, SINK - Math.abs(lean) * .03); // it leans about the hub; the middle of the rim stays at the tire's own height, and the tire kit presses the low side flat

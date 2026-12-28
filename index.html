@@ -7,6 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/style.css">
 <link rel="stylesheet" href="/src/wheelPage.css">
+<link rel="stylesheet" href="/src/garagePage.css">
 </head>
 <body>
 <canvas id="view" aria-label="Driving view"></canvas>
@@ -38,7 +39,7 @@
     <div class="tiles">
       <button id="drive" class="tile big"><b>Drive</b><small id="where"></small></button>
       <button class="tile" data-to="showroom"><b>Cars</b><small>Pick what you drive</small></button>
-      <button class="tile" data-to="workshop"><b>Garage</b><small>Tune it and paint it</small></button>
+      <button class="tile" data-to="workshop"><b>Garage</b><small>Rims, stance, paint, cabin</small></button>
       <button class="tile" data-to="friends"><b>Multiplayer</b><small id="with">Make a room or join one</small></button>
       <button class="tile" id="back-home"><b id="back-name">Rest area</b><small id="back-note">Start again from the car park</small></button>
     </div>
@@ -56,9 +57,11 @@
 
   <section id="showroom" role="tabpanel" aria-labelledby="tab-showroom" hidden><div id="cars" role="group" aria-label="Car"></div></section>
 
-  <section id="workshop" class="panel" role="tabpanel" aria-labelledby="tab-workshop" hidden>
-    <div class="subs" role="group" aria-label="Garage section"><button data-sub="parts">Upgrades</button><button data-sub="paint">Cosmetic</button><button data-sub="tune">Tuning</button></div>
-    <div class="scroll"><div id="garage"></div><div id="tuning" data-part="tune"></div></div>
+  <section id="workshop" role="tabpanel" aria-labelledby="tab-workshop" hidden>
+    <div id="bay" class="subs" role="group" aria-label="Garage section"></div>
+    <div class="scroll"><div id="garage"></div><div id="tuning"></div></div>
+    <div id="stage"><p id="bay-note" role="status"></p><div id="sightbar"><div id="sights" class="chips" role="group" aria-label="Camera"></div><div class="chips"><button data-turn>Turn wheels</button><button data-bare>Show factory</button></div></div></div>
+    <div id="strip"></div>
   </section>
 
   <section id="friends" class="panel" role="tabpanel" aria-labelledby="tab-friends" hidden><div class="scroll"><h2>Play with friends</h2>

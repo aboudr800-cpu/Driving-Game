@@ -37,6 +37,19 @@ export class Vehicle {
   }
 
   setSpec(s) {
+    this.build(s);
+    this.taps = 0; this.tapWay = 1; this.chosen = 0; // clicks of the shift paddles, the last one's way, and how long an automatic still keeps the gear they chose
+    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
+    this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
+    this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.donutTo = 0; this.ring = 0; this.revs = .3; this.tc = 1; this.slideSound = 0; this.grounded = 4; this.column = 0; this.air = 1; this.abs = 0;
+  }
+  // Other wheels, another ride height or a body kit on the car as it stands or drives: it keeps its place, its speed and its gear, and its wheels go on turning. Only its weight hangs a little higher or lower than before.
+  refit(s) {
+    const was = this.wheels, up = s.cgHeight - this.spec.cgHeight; this.build(s); this.wheels = was.map((w, i) => { const { tire, radius, x, z } = this.wheels[i]; return Object.assign(w, { omega: w.omega * w.radius / radius, tire, radius, x, z, prevComp: null }); });
+    _f.set(0, up, 0).applyQuaternion(this.quat); this.pos.add(_f); this.prevPos.add(_f);
+  }
+  // What follows from the car's data alone.
+  build(s) {
     this.spec = s;
     const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight, [x, y] = (s.tracks ?? [s.track, s.track]).map(t => t / 2), [tf, tr] = s.tires ?? [PLAIN, PLAIN]; // what is on each axle, next to what the car came with: see tires.js
     this.wheels = [[-x, front], [x, front], [-y, rear], [y, rear]].map(([wx, wz], i) => ({
@@ -51,10 +64,6 @@ export class Vehicle {
     // Braking moves weight onto the front wheels, so they get the bigger share of the brakes: as much as lets them lock just before the rear ones do.
     { const z = 1.05 * s.grip * (tf.long + tr.long) / 2, f = s.frontWeight + z * s.cgHeight / s.wheelbase, r = (1 - f) * s.rearGrip * (tr.long / tf.long); this.bias = clamp(f / (f + r) + .02, .55, .82); }
     this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04);
-    this.taps = 0; this.tapWay = 1; this.chosen = 0; // clicks of the shift paddles, the last one's way, and how long an automatic still keeps the gear they chose
-    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
-    this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
-    this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.donutTo = 0; this.ring = 0; this.revs = .3; this.tc = 1; this.slideSound = 0; this.grounded = 4; this.column = 0; this.air = 1; this.abs = 0;
   }
 
   place({ x, z, yaw }) {

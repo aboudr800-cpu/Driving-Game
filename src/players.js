@@ -13,7 +13,7 @@ export class Remote {
     this.at = new Vector3(); this.way = new Quaternion(); this.off = new Vector3(); this.turn = new Quaternion(); this.wheels = Array.from({ length: 4 }, wheel);
   }
   setSpec(s) {
-    this.spec = s; const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight; this.wheels.forEach((w, i) => { w.x = (i & 1 ? .5 : -.5) * s.track; w.z = i < 2 ? front : rear; w.front = i < 2; });
+    this.spec = s; const front = -s.wheelbase * (1 - s.frontWeight), rear = s.wheelbase * s.frontWeight; this.wheels.forEach((w, i) => { w.x = (i & 1 ? .5 : -.5) * (s.tracks?.[i >> 1] ?? s.track); w.z = i < 2 ? front : rear; w.front = i < 2; });
     this.inertia = s.mass / 12 * (s.width ** 2 + s.length ** 2) * 1.1;
   }
   get speed() { return this.vel.dot(this.fwd); }

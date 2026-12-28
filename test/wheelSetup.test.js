@@ -1,7 +1,7 @@
 // The guided setup of a steering wheel: its steps, what counts as done, what it leaves alone, and the moments in which it moves the wheel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BASES, baseOf, hint, kept, LAST, levels, Motion, progress, software, SORTS, STEPS, usual, WAIT, WIDE } from '../src/wheelSetup.js';
+import { BASES, baseOf, hint, kept, LAST, levels, Motion, progress, settle, software, SORTS, steering, STEPS, usual, WAIT, WIDE } from '../src/wheelSetup.js';
 import { CONTROLS, Guard, WHEEL_DEFAULTS } from '../src/wheel.js';
 import { Rim } from '../src/rim.js';
 import { Force } from '../src/force.js';
@@ -24,6 +24,13 @@ test('Simagic bases are told apart by name, and unknown ones are not guessed', (
 test('strengths fit the base, and a rotation close to a usual one is that one', () => {
   assert.deepEqual(levels(15).map(l => l.nm), [5, 8, 12]); assert.deepEqual(levels(23).map(l => l.nm), [5, 8, 12]); for (const most of [2, 2.5, 4, 9, 10, 12, 18, 25]) { const l = levels(most); assert.ok(l.length >= 1 && l.every((x, i) => x.nm > 0 && x.nm <= most && (!i || x.nm > l[i - 1].nm)), `${most}: ${l.map(x => x.nm)}`); }
   assert.equal(usual(null), null); assert.equal(usual(880), 900); assert.equal(usual(920), 900); assert.equal(usual(550), 540); assert.equal(usual(1200), 1200); assert.equal(hint(84).text, '6° to go'); assert.ok(hint(90.4).good); assert.ok(!hint(95).good); assert.ok(hint(-60).way);
+});
+test('a rotation is only changed without asking where it is the same as before, and an odd one is never offered first', () => {
+  assert.deepEqual(settle(900, 900), { span: 900 }); assert.deepEqual(settle(920, 900), { span: 900 }); assert.deepEqual(settle(960, 900), { ask: [900, 960] }); assert.deepEqual(settle(1080, 900), { ask: [1080] }); assert.deepEqual(settle(1010, 1000), { span: 1000 }, 'a number of his own stays');
+  assert.deepEqual(settle(540, 900), { ask: [540] }); assert.deepEqual(settle(640, 900), { ask: [720, 640] }); for (let q = 180; q <= 2520; q += 10) for (const span of [360, 900, 1000, 2520]) { const { span: s, ask } = settle(q, span); assert.ok(s === span || ask[0] !== span || ask[1] === q, `${q} ${span}`); if (ask) assert.ok(ask.every(x => x >= 180 && x <= 2520)); }
+});
+test('steering that is put elsewhere: turned round, the forces have to turn with it, and on another axis nothing checked holds', () => {
+  const a = { dev: 'x', kind: 'axis', i: 0, rest: 0, full: 1 }; assert.equal(steering(a, { ...a }), 'same'); assert.equal(steering(a, { ...a, full: -1 }), 'turned'); assert.equal(steering({ ...a, full: -1 }, a), 'turned'); assert.equal(steering(a, { ...a, i: 2 }), 'other'); assert.equal(steering(a, { ...a, dev: 'y', full: -1 }), 'other'); assert.equal(steering(undefined, a), 'other'); assert.equal(steering(undefined, undefined), 'same');
 });
 test('every control has its place among the buttons, once', () => { const all = SORTS.flatMap(s => s[1]); assert.equal(new Set(all).size, all.length); assert.deepEqual([...all].sort(), CONTROLS.map(c => c[0]).sort()); });
 
@@ -50,7 +57,18 @@ test('the pull to the middle comes up slowly, is as strong as was asked and no s
   const done = ride('feel', { hands: () => 2, seconds: WAIT + LAST + 3 }); assert.equal(done.m.result, 'done'); assert.equal(done.after, 0);
 });
 test('a wheel that pushes away from the middle is let go of before it gets anywhere', () => {
-  for (const nm of [5, 8, 12, 15]) for (const J of [.03, .065]) for (const hold of [0, .15]) { const r = ride('feel', { sign: -1, nm, J, a: 6, hands: () => hold }); assert.equal(r.m.result, 'fast', `${nm} ${J} ${hold}`); assert.equal(r.after, 0); assert.ok(r.far < 420, `${nm} N·m, ${J}: ${r.far} degrees`); assert.ok(r.top < 700, `${r.top} degrees a second`); }
+  for (const nm of [5, 8, 12, 15]) for (const J of [.03, .065]) for (const hold of [0, .15]) { const r = ride('feel', { sign: -1, nm, J, a: 6, hands: () => hold }); assert.equal(r.m.result, 'away', `${nm} ${J} ${hold}`); assert.equal(r.after, 0); assert.ok(r.far < 440, `${nm} N·m, ${J}: ${r.far} degrees`); assert.ok(r.top < 400, `${r.top} degrees a second`); }
+  // held against the wrong pull at full strength, then let go
+  for (const nm of [5, 8]) { const r = ride('feel', { sign: -1, nm, J: .05, hands: t => t < 9 ? 20 : 0, want: t => t < 5 ? 0 : Math.min(40, (t - 5) * 60) }); assert.equal(r.m.result, 'away'); assert.ok(r.top < 380, `${r.top} degrees a second`); }
+});
+// Hands that turn it to and fro, 80 degrees each way, at a steady speed.
+const saw = (speed, from) => t => { if (t < from) return 0; const x = (t - from) * speed / 320 % 1; return 80 * (x < .25 ? 4 * x : x < .75 ? 2 - 4 * x : 4 * x - 4); };
+test('turning the wheel briskly by hand is not taken for that', () => {
+  for (const from of [WAIT + .6, WAIT + 4]) for (const nm of [5, 8, 12]) for (const J of [.03, .065]) for (const speed of [100, 150, 200]) { const r = ride('feel', { nm, J, hands: () => 5, want: saw(speed, from) }); assert.equal(r.m.result, null, `${speed} degrees a second by hand, ${nm} N·m, ${J}: ${r.m.result}`); }
+  const wild = ride('feel', { hands: () => 5, want: saw(700, WAIT + 4) }); assert.ok(['away', 'fast'].includes(wild.m.result)); assert.equal(wild.after, 0); assert.equal(wild.flip, 1, 'and even then nothing is turned round');
+});
+test('nor is a busy computer, where the news of the wheel comes late and then all at once', () => {
+  for (const nm of [5, 8, 12]) for (const every of [55, 90, 140]) for (const stall of [20, 30, 45]) { const m = new Motion('feel', { nm }); m.phase = 'run'; m.t = 4; m.level = 1; let last = 0, seen = 0, next = every; for (let ms = 4; ms < 1500; ms += 4) { const true_ = 80 * Math.sin(ms / 1000 * 1.5); let gap = 4; if (ms > next) { gap = stall; ms += stall; next = ms + every; } else seen = true_; m.tick(Math.min(.03, gap / 1000), (ms - last) / 1000, seen, 0); last = ms; assert.equal(m.result, null, `${nm} N·m, ${stall} ms every ${every}`); } }
 });
 test('stopping is at once, and nothing comes after it', () => {
   for (const kind of ['check', 'feel']) { const r = ride(kind, { stop: 3600, hands: () => 1, want: () => 15, a: 15 }); assert.equal(r.m.result, 'stopped'); assert.equal(r.after, 0); assert.deepEqual(r.m.tick(.004, .004, 50, 0), { force: 0 }); }

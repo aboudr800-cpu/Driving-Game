@@ -1,3 +1,5 @@
+import { kitOf } from './kits/list.js';
+
 // Handling data in SI units (metres, kilograms, newton-metres).
 // Figures approximate the real cars; grip here is the arcade end of the Realism setting.
 // These are the standard cars; MODS below change them.
@@ -185,9 +187,13 @@ export function fit(base, mods, rims = null) {
   if (mods.wing) { s.rearDownforce = 1.1; s.dragArea += .07; }
   if (mods.wide) { s.track += .06; s.width += .08; s.grip *= 1.05; s.dragArea += .02; s.mass += 10; }
   if (mods.lowered) { s.cgHeight -= .04; s.drop = .035; s.ride *= 1.2; }
+  // Moved up or down from there by `ride` millimetres, at the same rate as the lowered suspension does it. A car set lower needs firmer springs, as they have less room to work in.
+  if (mods.ride) { const down = -mods.ride / 35; s.cgHeight -= .04 * down; s.drop += .035 * down; if (down > 0) s.ride *= 1 + .2 * down; }
   if (mods.wheels) { s.wheelInertia = 1.05; s.mass -= 18; s.grip *= 1.01; }
   if (mods.splitter) { s.downforce += .22; s.dragArea += .012; }
   if (mods.skirts) { s.downforce += .12; s.dragArea += .006; }
+  // A body kit has arches, wing, splitter and skirts of its own, in place of the car's. Without other rims the car's own wheels stand on spacers under it; with other rims, how far out they stand is part of their settings (tires.js).
+  const kit = mods.kit && kitOf(base.id, mods.kit); if (kit) { s.width += kit.width; s.grip *= kit.grip; s.mass += kit.mass; s.dragArea += kit.dragArea; s.downforce += kit.downforce; s.rearDownforce = kit.rearDownforce; s.nose = kit.nose; if (!rims) s.track += kit.spacers[0] + kit.spacers[1]; }
   if (mods.hood) s.mass -= 8; if (mods.roof && !NO_ROOF.includes(base.id)) { s.mass -= 6; s.cgHeight -= .004; }
   // A drift car wants the opposite of a race car: wide sticky tyres to carry speed through the slide, much more steering lock, both rear wheels
   // turning together, and short gears so the engine stays on boost all through a long corner. `slide` is how much further the tail may hang out.

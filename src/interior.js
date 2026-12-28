@@ -31,7 +31,7 @@ const loadWeaves = once('weaves', async () => {
 // The same mesh with its zones written on it. Where two zones meet, the corners they share are doubled, so that no colour runs across the seam.
 const worn = new WeakMap();
 function zoned(geo, { mark, tone, more: also }, lift) {
-  if (worn.has(geo)) return worn.get(geo); const { tris } = geo.userData.cut ?? {}; if (tris) [mark, tone, also] = [mark, tone, also].map(l => Uint8Array.from(tris, t => l[t])); // only a piece of the part: see pieces.js
+  if (worn.has(geo)) return worn.get(geo); const { tris } = geo.userData.cut ?? geo.userData.from ?? {}; if (tris) [mark, tone, also] = [mark, tone, also].map(l => Uint8Array.from(tris, t => l[t])); // only a piece of the part (pieces.js), or what a body kit has left of it (kits.js)
   const I = geo.index.array, n = geo.attributes.position.count, key = new Int32Array(n).fill(-1), more = [], extra = new Map(), J = new Uint32Array(I.length);
   for (let t = 0; t < mark.length; t++) { const k = mark[t] | tone[t] << 8 | also[t] << 16; for (let c = 0; c < 3; c++) { const v = I[t * 3 + c]; if (key[v] < 0) key[v] = k; let to = v; if (key[v] !== k) { const id = v * 1048576 + k; to = extra.get(id); if (to === undefined) { to = n + more.length; extra.set(id, to); more.push([v, k]); } } J[t * 3 + c] = to; } }
   const all = n + more.length, g = new T.BufferGeometry(), P = geo.attributes.position.array, pos = new Float32Array(all * 3), S = geo.attributes.normal.data.array, nor = new Int8Array(all * 4), U = geo.attributes.uv?.array, uv = U && new Float32Array(all * 2), cabin = new Uint8Array(all * 4);
@@ -94,14 +94,16 @@ function write(car, id, v) {
   ZONES.forEach(({ id: zone }, k) => { const w = v[zone]; if (!w) return; const i = k + 1, m = material(w.material), flat = painted(id, zone); _c.set(w.color); u.cTone.value[i].set(_c.r, _c.g, _c.b, 1); u.cFeel.value[i].set(flat ? -1 : m.weave, m.tile, m.bump, flat ? .42 : m.rough); u.cMore.value[i].set(m.metal, flat ? 0 : m.tone, m.sheen, 0); });
 }
 // Trims the cabin of `car` (a RealCar) in what `v` says; null puts it back as it came. Changing colours on a car that is dressed already takes no time at all. Resolves to whether it worked.
-export async function dressInterior(car, v, id = car.spec.id) {
+// `before` gets the meshes that are about to change, as [geometry, material], and is waited for: a car that is on screen has the shaders built first (outfit3d.js).
+export async function dressInterior(car, v, id = car.spec.id, before = null) {
   v = cleanInterior(id, v); const turn = car.cabinTurn = (car.cabinTurn ?? 0) + 1; if (!v || !car.model) { undress(car); return true; }
   const ok = await Promise.all([loadZones(id), loadWeaves('all')]); if (car.cabinTurn !== turn) return false; if (!ok.every(Boolean)) return false;
   if (!car.cabinWear) { const four = () => ({ value: Array.from({ length: SIZE }, () => new T.Vector4()) }); car.cabinWear = { uniforms: { cSeam: { value: seams[id] }, cTone: four(), cFeel: four(), cMore: four() }, made: new Map(), on: null }; }
-  const w = car.cabinWear; write(car, id, v); if (w.on) return true;
+  const w = car.cabinWear; if (w.on) { write(car, id, v); return true; }
   const part = new Map(car.model.parts.map((p, i) => [p.geo, i])), swap = [];
   const all = []; for (const g of [car.shell, car.rim]) g.traverse(x => { if (x.isMesh && x.material.isMeshStandardMaterial && !all.includes(x)) all.push(x); }); // the pedals and paddles hang on groups of their own
-  for (const x of all) { const { cut } = x.geometry.userData, z = maps[id].get(part.get(cut?.of ?? x.geometry)); if (!z || cut && !cut.tris.some(t => z.mark[t] || z.more[t])) continue; let m = w.made.get(x.material); if (!m) { w.made.set(x.material, m = car.extra(patch(x.material, w.uniforms))); } swap.push([x, x.geometry, x.material]); x.geometry = zoned(x.geometry, z, lifts[id]); if (cut && !(car.owned ?? []).includes(x.geometry)) car.own(x.geometry); x.material = m; }
-  w.on = swap; return true;
+  for (const x of all) { const { cut, from } = x.geometry.userData, z = maps[id].get(part.get(cut?.of ?? x.geometry) ?? from?.part); if (!z || cut && !cut.tris.some(t => z.mark[t] || z.more[t])) continue; let m = w.made.get(x.material); if (!m) { w.made.set(x.material, m = car.extra(patch(x.material, w.uniforms))); } const g = zoned(x.geometry, z, lifts[id]); if (cut && !(car.owned ?? []).includes(g)) car.own(g); swap.push([x, x.geometry, x.material, g, m]); }
+  if (before) { await before(swap.map(s => [s[3], s[4]])); if (car.cabinTurn !== turn) return false; }
+  write(car, id, v); for (const [x, , , g, m] of swap) { x.geometry = g; x.material = m; } w.on = swap; return true;
 }
 export function undress(car) { car.cabinTurn = (car.cabinTurn ?? 0) + 1; const w = car.cabinWear; if (!w?.on) return; for (const [x, g, m] of w.on) { x.geometry = g; x.material = m; } w.on = null; }

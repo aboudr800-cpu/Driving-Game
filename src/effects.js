@@ -74,20 +74,20 @@ export class Effects {
   // Smoke, spray and tyre marks of one car. `last` remembers where each of its marks ended.
   lay(dt, car, wet, last) {
     let dirty = false; const pace = car.vel.length();
-    if (wet > .2 && pace > 9) for (const w of car.wheels) if (!w.front && w.grounded && w.paved && Math.random() < dt * 20 * wet) this.puff(w.contact, car.vel, .036 * wet * Math.min(1, pace / 28), 0, true);
+    if (wet > .2 && pace > 9) for (const w of car.wheels) if (!w.front && w.grounded && w.paved && Math.random() < dt * 20 * wet) this.puff(under(car, w), car.vel, .036 * wet * Math.min(1, pace / 28) * broad(car, 2), 0, true);
     car.wheels.forEach((w, i) => {
       const dirt = !w.paved, on = w.grounded && (dirt ? car.vel.length() > 5 && w.slip > .5 : w.slide > .12);
       const slides = on && !dirt ? w.slide : 0, was = this.heat.get(w) ?? 0, hot = Math.min(1, Math.max(0, was + dt * (slides > .3 ? slides * .55 : -.4))); this.heat.set(w, hot);
-      if (!on) { last[i] = null; return; }
-      const level = this.smokiness ?? 1, thick = w.slide * (.25 + .75 * hot); if (Math.random() < dt * (dirt ? 12 : 6 + 11 * thick) * Math.min(1, level * 1.4)) this.puff(w.contact, car.vel, (dirt ? .16 : .05 + .21 * thick) * level * Math.min(1, w.slide * 1.6) * (1 - wet * .65), dirt ? 1 : 0, false, dirt ? .3 : hot);
+      if (!on) { last[i] = null; return; } const at = under(car, w);
+      const level = this.smokiness ?? 1, thick = w.slide * (.25 + .75 * hot); if (Math.random() < dt * (dirt ? 12 : 6 + 11 * thick) * Math.min(1, level * 1.4)) this.puff(at, car.vel, (dirt ? .16 : .05 + .21 * thick) * level * Math.min(1, w.slide * 1.6) * (1 - wet * .65), dirt ? 1 : 0, false, dirt ? .3 : hot);
       if (dirt) { last[i] = null; return; } // only asphalt takes rubber
       const L = last[i];
-      if (L && L.c.distanceToSquared(w.contact) < .04) return;
+      if (L && L.c.distanceToSquared(at) < .04) return;
       // Across the way it moves: a rolling or spinning tyre leaves its width, one going sideways the length of its footprint as well.
-      _a.copy(L ? _b.copy(w.contact).sub(L.c) : car.vel).setY(0); if (_a.lengthSq() < .01) _a.copy(car.fwd); _a.normalize(); const turn = Math.min(1, Math.abs(_a.dot(car.right))), half = (w.front ? .125 : .15) * Math.sqrt(1 - turn * turn) + .1 * turn;
-      _a.cross(w.normal).normalize().multiplyScalar(half); const l = w.contact.clone().sub(_a), r = w.contact.clone().add(_a); if (!this.world.sample(l.x, l.z, _s).paved || !this.world.sample(r.x, r.z, _s).paved) { last[i] = null; return; }
-      const joined = L && L.c.distanceToSquared(w.contact) < 16, rubber = joined ? Math.min(.98, (w.slide - .1) * 1.25) * (1 - wet * .75) : 0;
-      const now = { c: w.contact.clone(), l: l.addScaledVector(w.normal, .022), r: r.addScaledVector(w.normal, .022), h: half, a: rubber, t: turn, on: joined ? (L.on + L.c.distanceTo(w.contact)) % 4096 : Math.random() * 900 };
+      _a.copy(L ? _b.copy(at).sub(L.c) : car.vel).setY(0); if (_a.lengthSq() < .01) _a.copy(car.fwd); _a.normalize(); const turn = Math.min(1, Math.abs(_a.dot(car.right))), half = (w.front ? .125 : .15) * broad(car, i) * Math.sqrt(1 - turn * turn) + .1 * turn;
+      _a.cross(w.normal).normalize().multiplyScalar(half); const l = at.clone().sub(_a), r = at.clone().add(_a); if (!this.world.sample(l.x, l.z, _s).paved || !this.world.sample(r.x, r.z, _s).paved) { last[i] = null; return; }
+      const joined = L && L.c.distanceToSquared(at) < 16, rubber = joined ? Math.min(.98, (w.slide - .1) * 1.25) * (1 - wet * .75) : 0;
+      const now = { c: at.clone(), l: l.addScaledVector(w.normal, .022), r: r.addScaledVector(w.normal, .022), h: half, a: rubber, t: turn, on: joined ? (L.on + L.c.distanceTo(at)) % 4096 : Math.random() * 900 };
       if (joined && now.on > L.on) {
         const k = this.head; this.head = (k + 1) % this.max; const put = (v, e, j, side) => { v.toArray(this.pos, k * 18 + j * 3); this.tread.set([e.h * side, e.on, e.h, e.a], k * 24 + j * 4); this.aside[k * 6 + j] = e.t; };
         put(L.l, L, 0, -1); put(L.r, L, 1, 1); put(now.l, now, 2, -1); put(L.r, L, 3, 1); put(now.r, now, 4, 1); put(now.l, now, 5, -1); this.fresh_.push(k); dirty = true;
@@ -127,4 +127,7 @@ export class Effects {
     return struck;
   }
 }
-const _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3(), _q = new T.Quaternion(), _s = {};
+const broad = (car, i) => car.spec.tires?.[i >> 1].broad ?? 1; // how wide a tire is next to the one the car came with: wider ones leave wider marks and throw up more water
+// The spot where a wheel stands on the road as it is seen. With the wheels a car came with that is where the handling has it, as it always was.
+const under = (car, w) => { const to = car.spec.stands?.[w.front ? 0 : 1]; return to === undefined ? w.contact : _u.copy(w.contact).addScaledVector(car.right, Math.sign(w.x) * to - w.x); };
+const _u = new T.Vector3(), _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3(), _q = new T.Quaternion(), _s = {};

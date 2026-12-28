@@ -13,25 +13,28 @@ export class Menu {
   }
   show(tab, focus = true) {
     this.tab = tab; this.root.dataset.tab = tab; for (const t of TABS) { $(t).hidden = t !== tab; const b = $('tab-' + t); b.setAttribute('aria-selected', t === tab); b.tabIndex = t === tab ? 0 : -1; } $('tab-' + tab).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (focus) this.reach()[0]?.focus({ focusVisible: true });
+    this.onshow?.(tab); if (focus) ($(tab).querySelector('#bay [aria-pressed=true]') ?? this.reach()[0])?.focus({ focusVisible: true });
   }
   // Hides the pages, so only the car and its surroundings are left to look at.
   hide(on) { this.clear = on; this.root.classList.toggle('clear', on); }
   step(d) { this.show(TABS[(TABS.indexOf(this.tab) + d + TABS.length) % TABS.length]); }
-  part(sub) { this.sub = sub; this.root.dataset.sub = sub; for (const b of this.root.querySelectorAll('[data-sub]:is(button)')) b.setAttribute('aria-pressed', b.dataset.sub === sub); }
+  part(sub) { this.sub = sub; this.root.dataset.sub = sub; for (const b of this.root.querySelectorAll('[data-sub]:is(button)')) if (b.closest('.subs')) b.setAttribute('aria-pressed', b.dataset.sub === sub); this.onpart?.(sub); }
   // Controls has two pages: controller and keyboard, and the steering wheel.
   page(name) { this.paper = this.root.dataset.page = name; $('pads').hidden = name !== 'pads'; $('wheel').hidden = name !== 'wheel'; for (const b of $('controls').querySelectorAll('[data-page]')) b.setAttribute('aria-pressed', b.dataset.page === name); }
   // Everything on this page that can be chosen.
   reach() { return [...$(this.tab).querySelectorAll('button,input,select,summary,a[href]'), ...$('fresh').querySelectorAll('button')].filter(e => !e.disabled && e.type !== 'file' && e.offsetParent && e.getClientRects().length); }
 
-  // The nearest thing in that direction, leaning towards what lies straight ahead.
+  // The nearest thing in that direction, leaning towards what lies straight ahead. Up and down stay within the same part of the page (`data-zone`) for as long as there is something there.
   go(dir) {
     const all = this.reach(), now = document.activeElement; if (!all.includes(now)) { all[0]?.focus({ focusVisible: true }); return; }
-    const side = dir === 'left' || dir === 'right', way = dir === 'left' || dir === 'up' ? -1 : 1;
+    const side = dir === 'left' || dir === 'right', part = e => e.closest('.scroll, .subs, .chips'), way = dir === 'left' || dir === 'up' ? -1 : 1;
     if (side && now.matches('input[type=range],select,input[type=color]')) { this.turn(now, way); return; }
-    const a = now.getBoundingClientRect(); let best = null, least = 1e9;
-    for (const e of all) { if (e === now) continue; const b = e.getBoundingClientRect(), on = side ? (b.left + b.right - a.left - a.right) / 2 * way : (b.top + b.bottom - a.top - a.bottom) / 2 * way; if (on < 4) continue;
-      const off = side ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right), v = on + off * 3 + Math.abs(side ? b.top - a.top : b.left - a.left) * .05; if (v < least) { least = v; best = e; } }
+    const a = now.getBoundingClientRect(), zone = !side && now.closest('[data-zone]'); let best = null, least = 1e9;
+    const near = zone ? all.filter(e => zone.contains(e)) : [];
+    for (const list of [near, all]) { // up and down stay in the same list as long as it goes on
+      if (best) break; for (const e of list) { if (e === now) continue; const b = e.getBoundingClientRect(), on = side ? (b.left + b.right - a.left - a.right) / 2 * way : (b.top + b.bottom - a.top - a.bottom) / 2 * way; if (on < 4) continue;
+      const off = side ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right), v = on + off * 3 + Math.abs(side ? b.top - a.top : b.left - a.left) * .05 + (side || part(e) === part(now) ? 0 : 900); if (v < least) { least = v; best = e; } }
+      if (list === near) best ??= near[near.indexOf(now) + way]; } // the foot of one column goes on at the top of the next
     if (best) { best.focus({ focusVisible: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   }
   // Left and right on a slider, a list or a colour change it.
@@ -47,7 +50,7 @@ export class Menu {
   }
   press(k) {
     if (this.busy?.(k)) return; if (k === 'bare') this.hide(!this.clear); else if (k === 'middle') this.centre?.(); else if (this.clear) { if (k === 'back') this.hide(false); } else if (k in BUTTONS) this.go(k); else if (k === 'prev') this.step(-1); else if (k === 'next') this.step(1);
-    else if (k === 'back') { if (this.tab === 'home') this.leave(); else this.show('home'); }
+    else if (k === 'back') { if (this.tab === 'workshop' && this.up?.()) return; if (this.tab === 'home') this.leave(); else this.show('home'); }
     else { const e = document.activeElement; if (e && this.reach().includes(e)) { if (e.matches('select')) this.turn(e, e.selectedIndex === e.options.length - 1 ? -e.options.length : 1); else if (e.type !== 'range') e.click(); } else this.reach()[0]?.focus({ focusVisible: true }); }
   }
 }

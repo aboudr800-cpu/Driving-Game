@@ -1,6 +1,6 @@
 // Stars in the ceiling and LED strips along the doors, the dash and the middle console, and under the dash for the feet, for the cars that have them. The strips light the cabin round them.
 import * as T from 'three';
-import PLACES from './cabinLights.json';
+import PLACES from './cabinLights.json' with { type: 'json' };
 
 export const hasLights = id => id in PLACES;
 const LAMPS = 7;
