@@ -54,7 +54,7 @@ Its land and roads come from `tools/forest_land.py`, `tools/forest_roads.py` and
 
 ```bash
 python tools/unreal/map_view.py map scans lake.png at=453,664 up=2.2 to=335,440,170 open=0 width=1600 samples=40 hdri=kloofendal_48d_partly_cloudy_puresky_4k.hdr
-python tools/unreal/map_view.py map scans pass.png at=690,285 high=560 to=722,260,425 fov=42 sunrel=-110 open=0 width=1600 samples=40 hdri=kloofendal_48d_partly_cloudy_puresky_4k.hdr model=export/car.glb "car=Lookout Road,1690"
+python tools/unreal/map_view.py map scans pass.png at=695,284 high=650 to=722,258,430 fov=40 sunrel=-110 open=0 width=1600 samples=40 hdri=kloofendal_48d_partly_cloudy_puresky_4k.hdr model=export/car.glb "car=Lookout Road,1690"
 ```
 
 The five roads come to 35 miles. `forest_roads.py` writes them to `roads.npz` as smooth lines with heights and bridges: nothing is steeper than 14%, the tightest bend has a radius of 11 m, and every junction meets within 2 m of height. The gas stations and meetup spots are places on the map, not built yet.

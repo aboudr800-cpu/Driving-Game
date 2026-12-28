@@ -32,7 +32,8 @@ def ground(x, z, r):
     if len(j):
         D_, I = near_some.query(np.stack([x, z], -1)[j], k=20, workers=-1, distance_upper_bound=95); w = np.isfinite(D_); E = np.clip(D_ - 5.6 - .006 * r[j, None], 0, None); Q = some[np.minimum(I, len(some) - 1), 2]; a = np.where(w, Q + fall(E), -1e9).max(1); b = np.where(w, Q + rise(E), 1e9).min(1); mid = (a + b) / 2; g[j] = np.clip(h[j], np.where(a > b, mid, a), np.where(a > b, mid, b))
     g[on] = np.clip(g[on], q[on] + fall(e[on]), q[on] + rise(e[on])); d = np.where(on, d, 1e3)
-    if near_deck is not None: d = np.minimum(d, np.minimum(near_deck.query(np.stack([x, z], -1), workers=-1, distance_upper_bound=60)[0], 1e3) + 2)  # no trees up through a bridge
+    if near_deck is not None:  # a bridge: room beneath it and beside it, and no trees up through it
+        u, i = near_deck.query(np.stack([x, z], -1), workers=-1, distance_upper_bound=60); v = np.isfinite(u); e = np.clip(u[v] - 6, 0, None); g[v] = np.minimum(g[v], decks[i[v], 2] - 2.1 + 1.15 * e + (e / 22) ** 4); d = np.minimum(d, np.minimum(u, 1e3) + 2)
     return g, d
 
 # ---- the camera, and the land laid out in rings round it so that every picture point gets its share of detail
@@ -96,7 +97,7 @@ def road():
     stripe = lambda c, w: n.step(n.math('ABSOLUTE', n.math('SUBTRACT', a, c)), w + .015, w - .015); base = n.mix(stripe(.13, .055), base, (.62, .36, .03, 1)); base = n.mix(stripe(3.25, .06), base, (.66, .66, .63, 1)); base = n.mix(n.step(n.math('ADD', a, n.math('MULTIPLY', n.noise(at, 1.5, 6.), .5)), 3.8, 3.95), base, n.add('HueSaturation', None, Saturation=.35, Value=.5, Color=n.scan('gravel_floor_02', at, 2.6)).outputs[0]); return n.finish(n.add('BsdfPrincipled', None, Base_Color=base, Roughness=.75).outputs[0])
 
 # ---- where trees stand: everywhere but on bare rock, by the water, on the road and in the odd clearing
-def woods(x, z, h, d): return step(1.28, .95, pick(STEEP, x, z) + .3 * noise(x, z, 90, 5)) * step(1.6, 3.5, h) * step(10.5, 14, d + 2 * noise(x, z, 9, 6)) * step(830, 640, h + 120 * noise(x, z, 260, 7)) * step(-.8, -.66, noise(x, z, 210, 8))
+def woods(x, z, h, d): return step(1.28, .95, pick(STEEP, x, z) + .3 * noise(x, z, 90, 5)) * step(1.6, 3.5, h) * step(12, 17, d + 2 * noise(x, z, 9, 6)) * step(830, 640, h + 120 * noise(x, z, 260, 7)) * step(-.8, -.66, noise(x, z, 210, 8))
 W = woods(X.ravel(), Z.ravel(), G.ravel(), D.ravel()).reshape(shape); a = np.arange(n)[:, None]; b = np.arange(m - 1)[None]; q = np.stack([a * m + b, a * m + b + 1, (a + 1) % n * m + b + 1, (a + 1) % n * m + b], -1).reshape(-1, 4)[:, ::-1]
 mesh('land', np.stack([X, -Z, G], -1).reshape(-1, 3), q, land(), wood=W, far=W * step(opt['reach'] * .85, opt['reach'], R) * (opt['trees'] > 0) + W * (not opt['trees']), verge=step(6.8, 5.2, D + .8 * noise(X.ravel(), Z.ravel(), 2.3, 12).reshape(shape)))
 k = 15000; mesh('lake', [(-k, -k, 0), (k, -k, 0), (k, k, 0), (-k, k, 0)], [(0, 1, 2, 3)], lake()); tar = road()
@@ -121,18 +122,18 @@ def bank(model, names):
     for o in b.objects: o.parent = None; o.matrix_world.identity(); o.location = (0, 0, 0); o.rotation_euler = (0, 0, 0); o.scale = (1, 1, 1)
     return list(b.objects)
 done = set()
-def leaf(o, light):
+def leaf(o, light, color=1.):
     for m in o.data.materials:
         if not m or m.name in done: continue
         done.add(m.name); p = next((x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None)
         if not p: continue
         n = Mat(m=m); l = p.inputs['Base Color'].links; al = p.inputs['Alpha'].links; al = al[0].from_socket if al else None
         if l:
-            who = n.add('ObjectInfo').outputs['Random']; c = l[0].from_socket; h = n.add('HueSaturation', None, Hue=n.step(who, 0., 1., .478, .512), Saturation=n.step(n.math('FRACT', n.math('MULTIPLY', who, 7.)), 0., 1., .75, 1.05), Value=n.step(n.math('FRACT', n.math('MULTIPLY', who, 13.)), 0., 1., *light), Color=c); n.put(p, 'Base Color', h.outputs[0])
+            who = n.add('ObjectInfo').outputs['Random']; c = l[0].from_socket; h = n.add('HueSaturation', None, Hue=n.step(who, 0., 1., .478, .512), Saturation=n.step(n.math('FRACT', n.math('MULTIPLY', who, 7.)), 0., 1., .75 * color, 1.05 * color), Value=n.step(n.math('FRACT', n.math('MULTIPLY', who, 13.)), 0., 1., *light), Color=c); n.put(p, 'Base Color', h.outputs[0])
         for q in list(p.inputs['Alpha'].links): m.node_tree.links.remove(q)
         p.inputs['Alpha'].default_value = 1.; n.finish(p.outputs[0], al)
-def scatter(o, at, turn, size, light=(1.5, 2.6)):
-    leaf(o, light); me = bpy.data.meshes.new('places'); me.vertices.add(len(at)); me.vertices.foreach_set('co', at.astype('f').ravel()); me.attributes.new('turn', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', turn.astype('f').ravel()); me.attributes.new('size', 'FLOAT', 'POINT').data.foreach_set('value', size.astype('f')); host = bpy.data.objects.new('places ' + o.name, me); scene.collection.objects.link(host)
+def scatter(o, at, turn, size, light=(1.5, 2.6), color=1.):
+    leaf(o, light, color); me = bpy.data.meshes.new('places'); me.vertices.add(len(at)); me.vertices.foreach_set('co', at.astype('f').ravel()); me.attributes.new('turn', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', turn.astype('f').ravel()); me.attributes.new('size', 'FLOAT', 'POINT').data.foreach_set('value', size.astype('f')); host = bpy.data.objects.new('places ' + o.name, me); scene.collection.objects.link(host)
     g = bpy.data.node_groups.new('stand', 'GeometryNodeTree'); [g.interface.new_socket('Geometry', in_out=w, socket_type='NodeSocketGeometry') for w in ('INPUT', 'OUTPUT')]; N = g.nodes.new; i, u, s, info = N('NodeGroupInput'), N('NodeGroupOutput'), N('GeometryNodeInstanceOnPoints'), N('GeometryNodeObjectInfo'); info.inputs['Object'].default_value = o; info.inputs['As Instance'].default_value = True
     for name, kind, to in (('turn', 'FLOAT_VECTOR', 'Rotation'), ('size', 'FLOAT', 'Scale')): a = N('GeometryNodeInputNamedAttribute'); a.data_type = kind; a.inputs['Name'].default_value = name; g.links.new(next(x for x in a.outputs if x.enabled), s.inputs[to])
     g.links.new(i.outputs[0], s.inputs['Points']); g.links.new(info.outputs['Geometry'], s.inputs['Instance']); g.links.new(s.outputs[0], u.inputs[0]); host.modifiers.new('stand', 'NODES').node_group = g
@@ -140,7 +141,7 @@ if opt['trees']:
     rise = np.maximum.accumulate((G - eye.z) / R, axis=1); spread = []
     for gap, r0, r1, grow in ((4.7, 0, 900, 1.), (7.2, 900, 2600, 1.22), (9.5, 2600, opt['reach'], 1.5)):
         c = np.arange(-r1, r1, gap); u, v = (w.ravel() for w in np.meshgrid(c, c)); u = u + rng.uniform(-.48, .48, u.size) * gap; v = v + rng.uniform(-.48, .48, v.size) * gap; r = np.hypot(u, v); off = (np.arctan2(-v, u) - face + math.pi) % (2 * math.pi) - math.pi; ok = (r >= r0) & (r < r1) & ((np.abs(off) < wide * 1.02) | (r < 160)); u, v, r, off = u[ok], v[ok], r[ok], off[ok]; x, z = ax + u, az + v; h, d = ground(x, z, r); ok = rng.random(len(x)) < woods(x, z, h, d); ok &= r > 5
-        size = (rng.normal(1.45, .28, len(x)).clip(.7, 2.1)) * grow; top = (h + 17 * size - eye.z) / np.maximum(r, 1); seen = np.abs(off) < wide; col = np.clip(((off + wide) / (2 * wide) * (int(1700 * g_) - 1)).astype(int), 0, int(1700 * g_) - 1); row = np.clip(np.searchsorted(rings, r * .97) - 1, 0, m - 1); ok &= ~seen | (top > rise[col, row] - .004) | (r < 200)
+        size = (rng.normal(1.45, .28, len(x)).clip(.7, 2.1)) * grow; size = size * (.5 + .5 * step(16, 46, d)); top = (h + 17 * size - eye.z) / np.maximum(r, 1); seen = np.abs(off) < wide; col = np.clip(((off + wide) / (2 * wide) * (int(1700 * g_) - 1)).astype(int), 0, int(1700 * g_) - 1); row = np.clip(np.searchsorted(rings, r * .97) - 1, 0, m - 1); ok &= ~seen | (top > rise[col, row] - .004) | (r < 200)
         ok &= ~(seen & (r < opt['open']) & (top > math.tan(math.asin(ahead.z)) - .10)); spread.append(np.stack([x, -z, h - .25, size, r], 1)[ok])
     P = np.concatenate(spread); print('trees', [len(s) for s in spread], flush=True)
     fine = bank('fir_tree_01', [f'fir_tree_01_{c}_LOD1' for c in 'abc']) + bank('pine_tree_01', ['pine_tree_01_a_LOD1', 'pine_tree_01_c_LOD1']); rough = bank('fir_tree_01', [f'fir_tree_01_{c}_LOD2' for c in 'abc']) + bank('pine_tree_01', ['pine_tree_01_b_LOD2', 'pine_tree_01_c_LOD2']); stand = noise(P[:, 0], P[:, 1], 160, 11) + rng.normal(0, .25, len(P)); kind = np.where(stand > .28, rng.integers(3, 5, len(P)), rng.integers(0, 3, len(P)))
@@ -149,13 +150,21 @@ if opt['trees']:
             s = P[pick_ & (kind == k)]
             if len(s): scatter(o, s[:, :3], np.stack([rng.normal(0, .025, len(s)), rng.normal(0, .025, len(s)), rng.uniform(0, 6.28, len(s))], 1), s[:, 3])
 
+    # Scanned rock faces let into every slope too steep for soil, leaning as the slope leans.
+    for gap, r0, r1, lo, hi, end in ((8.5, 0, 700, 1.3, 2.8, 1), (15, 700, 2400, 2.6, 5., 2), (30, 2400, 8000, 5., 11., 3)):
+        c = np.arange(-r1, r1, gap); u, v = (w.ravel() + rng.uniform(-.5, .5, w.size) * gap for w in np.meshgrid(c, c)); r = np.hypot(u, v); off = (np.arctan2(-v, u) - face + math.pi) % (2 * math.pi) - math.pi; ok = (r >= r0) & (r < r1) & (np.abs(off) < wide * 1.02); x, z, r = ax + u[ok], az + v[ok], r[ok]; sx, sz = pick(gx, x, z), pick(gz, x, z); sl = np.hypot(sx, sz); ok = sl + .25 * noise(x, z, 60, 23) > .92; x, z, r, sx, sz, sl = (w[ok] for w in (x, z, r, sx, sz, sl)); h, d = ground(x, z, r); size = lo + (hi - lo) * rng.random(len(x)) ** 1.6; ok = (h > 3) & (d > 9 + 4.6 * size); x, z, sx, sz, sl, h, size = (w[ok] for w in (x, z, sx, sz, sl, h, size))
+        l = np.sqrt(1 + sl ** 2); N = np.stack([-sx, sz, np.ones_like(sx)], 1) / l[:, None]; T_ = np.stack([sx / sl, -sz / sl, sl], 1) / l[:, None]; broad = rng.random(len(x)) < .5; at = np.stack([x, -z, h], 1) - T_ * np.where(broad, 3.2, 2.1)[:, None] * size[:, None] - N * (.7 * size)[:, None]; turn = np.stack([.5 - np.arcsin(N[:, 2]) + rng.normal(0, .1, len(x)), rng.normal(0, .12, len(x)), np.arctan2(N[:, 0], -N[:, 1]) + rng.normal(0, .3, len(x))], 1)
+        for k, name in enumerate(('namaqualand_cliff_01', 'namaqualand_cliff_02')):
+            j = broad == k; o = bank(name, [f'{name}_LOD{end}'])[0]
+            if j.any(): scatter(o, at[j], turn[j], size[j], (.42, .72), .38)
+        print('rock faces', len(x), flush=True)
     # Close by, what grows and lies under them: stones along the water and the slopes, ferns, grass and young firs.
     c = np.arange(-150, 150, .8); u, v = (w.ravel() + rng.uniform(-.4, .4, w.size) for w in np.meshgrid(c, c)); r = np.hypot(u, v); off = (np.arctan2(-v, u) - face + math.pi) % (2 * math.pi) - math.pi; ok = (r < 150) & (r > 3) & (np.abs(off) < wide); u, v, r = u[ok], v[ok], r[ok]; x, z = ax + u, az + v; h, d = ground(x, z, r); w = woods(x, z, h, d); shore = step(-.25, .1, h) * step(2., .9, h); lot = rng.random(len(x)); patch = noise(x, z, 14, 19)
     def big(model, end, k): return sorted((o for o in bank(model, names(model)) if o.type == 'MESH' and o.name.split('.')[0].endswith(end)), key=lambda o: -max(o.dimensions))[:k]
     def names(model):
         with bpy.data.libraries.load(f'{SCANS}/models/{model}/{model}.blend') as (a, b): return list(a.objects)
     stones = sum((big(f'namaqualand_boulder_0{k}', '_LOD2', 1) for k in (2, 4, 6)), []) + big('rock_moss_set_01', '', 6)
-    for objs, where, lo, hi, light in ((stones, lot < .42 * shore * step(-.35, .3, patch) + .008 * w, .06, .85, (.45, .8)), (big('fern_02', '', 4), (lot > .5) & (lot < .5 + .22 * w * step(-.1, .3, patch)), .8, 1.7, (.9, 1.5)), (big('grass_medium_01', '_LOD1', 6) + big('grass_medium_02', '_LOD1', 6), (lot > .55) & (lot < .55 + .45 * step(.6, 1.5, h) * step(5.5, 7, d) * step(.45, -.1, patch)), 1., 2.2, (.7, 1.2)), (big('fir_sapling_medium', '_LOD1', 3), (lot > .45) & (lot < .45 + .012 * w), .25, .7, (1.3, 2.2))):
+    for objs, where, lo, hi, light in ((stones, lot < .42 * shore * step(-.35, .3, patch) + .008 * w, .06, .85, (.42, .75)), (big('fern_02', '', 4), (lot > .5) & (lot < .5 + .22 * w * step(-.1, .3, patch)), .8, 1.7, (.9, 1.5)), (big('grass_medium_01', '_LOD1', 6) + big('grass_medium_02', '_LOD1', 6), (lot > .55) & (lot < .55 + .45 * step(.6, 1.5, h) * step(5.5, 7, d) * step(.45, -.1, patch)), 1., 2.2, (.7, 1.2)), (big('fir_sapling_medium', '_LOD1', 3), (lot > .45) & (lot < .45 + .012 * w), .25, .7, (1.3, 2.2))):
         at = np.stack([x, -z, h - .04], 1)[where]; kind = rng.integers(0, len(objs), len(at)); size = lo + (hi - lo) * rng.random(len(at)) ** 2
         for k, o in enumerate(objs):
             j = kind == k
