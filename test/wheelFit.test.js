@@ -97,3 +97,7 @@ test('no style of rim touches the brake, on any car', { skip: !FILES.length || !
       for (const [k, z] of front[e]) see(k * .002, z); for (let r = .106; r < .12; r += .002) see(r, .0262); for (let r = .072; r < .086; r += .002) see(r, .012); assert.ok(air > (by < .1 ? -.001 : .002), `${h.id} on ${id} ${e}: ${(air * 1000).toFixed(1)} mm at ${by}`); if (c.notes.some(n => /^The brake sets/.test(n))) assert.ok(air < .013, `${h.id} on ${id} ${e}: ${(air * 1000).toFixed(1)} mm at ${by} are left, so it could be deeper`); }
   }
 });
+test('the tire goes up behind the fender: the bodywork above each opening is known, with and without a kit', () => {
+  for (const id of IDS) for (const e of ENDS) { const { well } = corner(id, null, e); assert.equal(well.length, 4); assert.ok(well[0] > .82 && well[0] < 1.05 && well[1] <= well[0] + .012 && well[1] > .8, `${id} ${e} ${well}`); assert.deepEqual(well.slice(2), [0, 0]); }
+  const k = corner('m4', null, 'front', { flare: [.043, .050], arch: [[.035, .3655], [.035, .3655]] }).well; assert.ok(k[0] > 1.03); assert.deepEqual(k.slice(2), [.035, .3655]);
+});

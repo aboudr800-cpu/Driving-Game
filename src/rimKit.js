@@ -155,7 +155,7 @@ export class RimCorner {
   // end: 'front' or 'rear'; side: 'left' or 'right' of the car. `arch`: the wheel openings of a RealCar, so that no rubber is drawn outside them.
   // What has a direction (swept spokes, tread, where the caliper sits) is mirrored on the right, what carries letters (the tire's walls, the hub of a straight style) is not.
   constructor(end = 'front', side = 'left', arch = null) {
-    this.end = end; this.side = side; this.arch = arch; this.near = true; this.keys = {}; this.group = new T.Group(); this.spin = new T.Group(); this.fixed = new T.Group(); this.group.add(this.spin, this.fixed); const metal = this.metal = new T.Group(), hold = this.hold = new T.Group(); this.spin.add(metal); this.fixed.add(hold); if (side === 'right') metal.scale.x = hold.scale.x = -1;
+    this.end = end; this.side = side; this.arch = arch && { carAt: arch.carAt, carUp: arch.carUp, carBack: arch.carBack, archF: arch.archF, archR: arch.archR, well: { value: new T.Vector4(9, 9, 0, 0) } }; this.near = true; this.keys = {}; this.group = new T.Group(); this.spin = new T.Group(); this.fixed = new T.Group(); this.group.add(this.spin, this.fixed); const metal = this.metal = new T.Group(), hold = this.hold = new T.Group(); this.spin.add(metal); this.fixed.add(hold); if (side === 'right') metal.scale.x = hold.scale.x = -1;
     const mesh = (to, name, cast, g = heapGeometry()) => { const m = new T.Mesh(g, BLANK); m.name = 'rim ' + name; m.castShadow = cast; m.receiveShadow = true; m.visible = false; to.add(m); return m; };
     this.parts = { face: mesh(metal, 'face', true), lip: mesh(metal, 'lip', true), barrel: mesh(metal, 'barrel', true), bits: mesh(metal, 'bits', false), disc: mesh(metal, 'disc', false), caliper: mesh(hold, 'caliper', false, NONE), side: mesh(this.spin, 'side', true, NONE), tread: mesh(metal, 'tread', true, NONE), back: mesh(this.spin, 'back', false, NONE), rubber: mesh(this.spin, 'rubber', true) };
     this.drum = new S.Heap(4096); this.bits = new S.Heap(9000, 14000); this.disc = new S.Heap(3400); this.rubber = null; this.own = [];
@@ -164,7 +164,7 @@ export class RimCorner {
   // Only what changed is worked out again.
   set(style, info, look = {}) {
     const { keys, parts: P, near } = this, head = style.head, f = finish(look.face ?? head.finish), pocket = f.pocket, bar = look.barrel != null ? finish(look.barrel) : pocket ? finish(pocket) : head.valve ? FINISHES['satin-black'] : f, lip = look.lip != null ? finish(look.lip) : head.multi ? FINISHES.polished : pocket ? PLAINER.turned : f, bolts = finish(look.bolts ?? 'hardware'), caliper = finish(look.caliper ?? 'red');
-    this.info = info; this.style = style; this.look = look; const d = info.rimR - S.SEAT, zl = info.lip, zo = info.face, depth = info.depth, now = (k, ...v) => { const s = v.join(); if (keys[k] === s) return false; keys[k] = s; return true; };
+    this.info = info; this.style = style; this.look = look; if (this.arch && info.well) this.arch.well.value.fromArray(info.well); const d = info.rimR - S.SEAT, zl = info.lip, zo = info.face, depth = info.depth, now = (k, ...v) => { const s = v.join(); if (keys[k] === s) return false; keys[k] = s; return true; };
     const mat = (mesh, kind, f) => { const m = take(kind, f); if (mesh.material !== m) { drop(mesh.material); mesh.material = m; } else drop(m); };
     mat(P.face, 'metal', f); mat(P.lip, 'metal', lip); mat(P.barrel, 'metal', bar); mat(P.bits, 'parts', bolts); mat(P.caliper, 'parts', caliper); P.disc.material = rotor();
 
@@ -208,12 +208,13 @@ export class RimCorner {
 }
 
 // ---- A whole car.
-// A tire is only drawn inside its opening, as in realCar.js: whatever camber, springs or steering push past the edge is behind the bodywork.
+// A tire that comes up past the edge of its opening goes up behind the fender, at its full height: only what would stand out through the bodywork there is moved in under it. (Making it smaller instead, as realCar.js does with the car's own thin
+// overlap, took the top off the tires of lowered cars and left the rim bare.) well: how far out the fender stands 8 and 64 mm above the edge, and a body kit's own opening: how much higher its centre is, and its radius (0: as the car has it).
 function tucked(m, arch) {
-  const own = m.onBeforeCompile, was = m.customProgramCacheKey(); m.onBeforeCompile = function (s, r) { own.call(this, s, r); Object.assign(s.uniforms, arch); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR; uniform vec2 lock;').replace('#include <project_vertex>', `#include <project_vertex>
-      { vec3 q = (modelMatrix * vec4(transformed, 1.)).xyz - carAt, side = cross(carUp, carBack); float y = dot(q, carUp), z = dot(q, carBack), x = dot(q, side); bool f = z < 0.; vec3 a = f ? archF : archR; y -= a.x; z -= a.y; vec3 along = carBack;
-        if (f) { x -= sign(x) * lock.y; along = side * -sin(lock.x) + carBack * cos(lock.x); z = z * cos(lock.x) - x * sin(lock.x); }
-        float r = length(vec2(y, z)); if (y > -.12 && r > a.z) { vec2 d = vec2(y, z) * (a.z / r - 1.); mvPosition.xyz += mat3(viewMatrix) * (carUp * d.x + along * d.y); gl_Position = projectionMatrix * mvPosition; } }`); };
+  const own = m.onBeforeCompile, was = m.customProgramCacheKey(); m.onBeforeCompile = function (s, r) { own.call(this, s, r); Object.assign(s.uniforms, arch); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR; uniform vec4 well;').replace('#include <project_vertex>', `#include <project_vertex>
+      { vec3 q = (modelMatrix * vec4(transformed, 1.)).xyz - carAt, side = cross(carUp, carBack); float y = dot(q, carUp), z = dot(q, carBack), x = dot(q, side); bool f = z < 0.; vec3 a = f ? archF : archR; y -= a.x + well.z; z -= a.y; float edge = well.w > 0. ? well.w : a.z, over = length(vec2(y, z)) - edge;
+        if (y > -.12 && over > 0.) { float out_ = abs(x) - mix(well.x, well.y, clamp((over - .008) / .056, 0., 1.)); vec3 by = side * -sign(x) * max(out_, 0.) * smoothstep(0., .006, over); if (over > .075) by += (carUp * y + carBack * z) * ((edge + .075) / (over + edge) - 1.); // deeper than any fender: a hard landing
+          mvPosition.xyz += mat3(viewMatrix) * by; gl_Position = projectionMatrix * mvPosition; } }`); };
   m.customProgramCacheKey = () => was + 'tucked'; m.userData.moves = true; return m;
 }
 // Another of the same material. three.js leaves the changes to the shader out, and would write the notes kept with it out as text.
