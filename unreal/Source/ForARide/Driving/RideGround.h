@@ -1,0 +1,36 @@
+// What the driving model asks of the world. The forest road, the canyon and the highway each answer it in their own way.
+#pragma once
+#include <limits>
+#include <optional>
+#include <vector>
+#include "RideMath.h"
+
+namespace Ride
+{
+	constexpr double Rail = 15.6, Median = .36; // the highway's barriers, metres from the centre line
+
+	struct Surface { double Height = 0; bool bPaved = true; };
+	struct RoadSpot { double Lat = std::numeric_limits<double>::infinity(); int Index = -1; double T = 0, Dx = 0, Dz = 0, Height = 0, Bank = 0, Past = 0; };
+	struct Barrier { double Depth = 0, Nx = 0, Nz = 0; };      // how deep a point is in it, and the way out
+	struct Post { double X = 0, Z = 0, Radius = 0; };           // the end of a barrier
+	struct Solid { double X = 0, Z = 0, Ux = 1, Uz = 0, A = 0, B = 0; }; // a pillar, a pump or a wall: its middle, its long axis, half its length and half its depth
+	struct Place { double X = 0, Z = 0, Yaw = 0; };
+
+	class Ground
+	{
+	public:
+		virtual ~Ground() = default;
+		virtual Surface Sample(double X, double Z) const = 0;
+		virtual Vec Normal(double X, double Z) const = 0;
+		virtual double Slick() const { return 1; }              // 1 dry, less in the wet
+		virtual RoadSpot Road(double, double) const { return {}; }
+		virtual std::optional<int> Side(double, double) const { return std::nullopt; }
+		// True when a car this long, this far from the middle of the road, cannot be touching a barrier.
+		virtual bool Clear(const RoadSpot&, double Out, double Reach) const { return Out > Median + Reach && Out < Rail - Reach; }
+		virtual Barrier RailAt(double, double, std::optional<int>) const { return {}; }
+		virtual std::optional<Post> Stub(double, double) const { return std::nullopt; }
+		virtual bool Solids(double, double, double, std::vector<Solid>&) const { return false; } // false when this world has none at all
+		virtual Place Spawn() const { return {}; }
+		virtual Place Spawn(const RoadSpot&) const { return Spawn(); }
+	};
+}
