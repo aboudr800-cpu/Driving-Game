@@ -196,9 +196,10 @@ const known = id => typeof id === 'string' && has(CARS, id), at = which => which
 export function stockEnds(carId) { return known(carId) ? { front: own(CARS[carId][0]), rear: own(CARS[carId][1]) } : null; }
 // Only what can be built, whoever it came from: old settings or a friend's computer. null stays null: the car as it came.
 // `mods`, here and below, may hold what the player fitted: { wide, lowered } as in cars.js, and flare: [front, rear], metres that a kit adds to the arches.
+const letters = v => v === 'off' || Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : null; // painted letters on the tyres: a colour, 'off' for plain black, null for what the tyre comes with
 export function cleanRims(carId, rims, mods) {
   if (!known(carId) || rims === null || typeof rims !== 'object' || Array.isArray(rims)) return null; const id = typeof rims.style === 'string' && has(STYLES, rims.style) ? rims.style : null, style = styleOf(id);
-  return { style: id, face: color(rims.face), barrel: color(rims.barrel), lip: color(rims.lip), caliper: color(rims.caliper), bolts: color(rims.bolts), front: fitEnd(place(carId, 0, mods), rims.front, style), rear: fitEnd(place(carId, 1, mods), rims.rear, style) };
+  return { style: id, face: color(rims.face), barrel: color(rims.barrel), lip: color(rims.lip), caliper: color(rims.caliper), bolts: color(rims.bolts), letters: letters(rims.letters), front: fitEnd(place(carId, 0, mods), rims.front, style), rear: fitEnd(place(carId, 1, mods), rims.rear, style) };
 }
 const only = (carId, rims, i, mods) => { const o = rims !== null && typeof rims === 'object' ? rims : {}, style = styleOf(o.style), p = place(carId, i, mods); return { p, style, s: fitEnd(p, o[i ? 'rear' : 'front'], style) }; };
 

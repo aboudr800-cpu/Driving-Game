@@ -9,6 +9,7 @@
     "build": "vite build --mode web",
     "build:web": "vite build --mode web",
     "build:one": "vite build",
+    "kits": "node tools/kits.mjs",
     "preview": "vite preview",
     "test": "node --test test/*.test.js"
   },

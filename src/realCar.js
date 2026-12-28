@@ -184,7 +184,7 @@ const seen = (car, w, k) => w.front && car.facing !== undefined ? car.wasFacing 
 export class RealCar {
   constructor(spec) {
     const m = this.model = models[spec.id], root = this.group = new T.Group(), shell = this.shell = new T.Group(), { mods } = spec; root.add(shell);
-    this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; const hue = () => ({ value: new T.Vector4() }); this.hues = { second: hue(), rim: hue(), caliper: hue(), body: hue(), stripe: hue(), band: hue() }; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid);
+    this.mid = spec.wheelbase * (spec.frontWeight - .5); this.cover = 0; this.airy = spec.id === 'svj'; const hue = () => ({ value: new T.Vector4() }); this.hues = { second: hue(), rim: hue(), caliper: hue(), body: hue(), stripe: hue(), band: hue() }; this.roof = { value: new T.Vector3(1, 1, spec.eye[2] - this.mid - 1.15) }; shell.position.set(0, -spec.cgHeight - spec.drop, this.mid); this.gone = false; this.outfit = null; // what it wears beyond its paint and parts: see outfit.js
     this.first = spec.paints?.[0]; this.mats = Object.fromEntries(Object.entries(m.mats).map(([k, v]) => [k, this.lamps(k, this.material(v, mods, spec), spec)]));
     const fill = (g, name) => { for (const p of m.parts) if (p.group === name) { const x = new T.Mesh(p.geo, this.mats[p.mat]), see = this.mats[p.mat].transparent; x.castShadow = !see; x.receiveShadow = !see; if (see) x.renderOrder = 2; g.add(x); } return g; };
     fill(shell, 'body');
@@ -453,7 +453,11 @@ export class RealCar {
     x.fillStyle = '#1b2c44'; x.fillRect(60, 584, 1416, 3);
   }
 
+  // Puts the body at its height above the ground: as `spec` has it, or `drop` metres lower than the factory did. The wheels stay where they are, the openings around them, the seat and the lamp in the cabin go along.
+  stand(spec, drop = spec.drop) { this.spec = spec; const y = -spec.cgHeight - drop, up = y - this.shell.position.y; if (!up) return; this.shell.position.y = y; this.arch.archF.value.x += up; this.arch.archR.value.x += up; this.lamp.y += up; }
+
   dispose() { // geometry and pictures stay loaded for the next time this car is picked
+    this.gone = true; this.outfit?.dispose();
     for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
   }
 }

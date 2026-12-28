@@ -16,7 +16,7 @@ export const WHEEL_FIELDS = [
   ['Pedals and handbrake'], ['gasDead', 'Gas dead zone', 0, .3, .01], ['gasFull', 'Gas travel for full power', .3, 1, .01], ['gasCurve', 'Gas curve (above 1 is gentler)', .5, 3, .05], ['brakeDead', 'Brake dead zone', 0, .3, .01], ['brakeFull', 'Brake travel for full force', .2, 1, .01], ['brakeCurve', 'Brake curve (above 1 is gentler)', .5, 3, .05], ['clutchBite', 'Clutch bite point', .15, .85, .05], ['handDead', 'Handbrake dead zone', 0, .4, .01],
 ];
 // What suits a direct-drive base, whose motor turns the rim itself: it needs no push to get going and no smoothing to hide cogs.
-export const DIRECT = { wheelMin: 0, wheelSmooth: .05, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelEngine: 0, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8 };
+export const DIRECT = { wheelMin: 0, wheelSmooth: .05, wheelDamp: .15, wheelRub: .1, wheelSpring: 0, wheelEngine: 0, wheelAlign: 1, wheelRoad: 1, wheelSlip: 1, wheelKick: .8, wheelCatch: .25 };
 export const simagic = p => { const { vendor, product } = idOf(p?.id ?? ''); return vendor === '3670' || vendor === '0483' && product === '0522' || /simagic/i.test(p?.id ?? ''); };
 // What can be put on the wheel. [name, label, kind]
 export const CONTROLS = [
@@ -177,7 +177,7 @@ export class Feel {
     // Tyres scrubbing sideways judder, faster and rougher the faster they slide; brakes that are about to lock pulse.
     this.phase += dt * 6.283 * clamp(8 + 5 * slip, 8, 38); this.wind += (Math.random() * 2 - 1 - this.wind) * Math.min(1, dt * 40); const judder = (Math.sin(this.phase) * .6 + this.wind) * slide * clamp(v / 8, 0, 1) * .06, pulse = car.abs ? Math.sin(this.t * 14 * 6.283) * .05 : 0;
     const rev = clamp(car.rpm / s.redline, 0, 1), hum = Math.sin(this.t * Math.min(48, 12 + car.rpm / 160) * 6.283);
-    return this.pull = nm * (twist * moving * (1 - .35 * clamp((v - 22) / 40, 0, 1)) * get('wheelAlign') + (bump * clamp(v / 6, 0, 1) + drag * .07 * clamp(v / 12, 0, 1)) * get('wheelRoad') + (judder + pulse) * get('wheelSlip') * ground + clamp(this.kick, -.8, .8) * .6 * get('wheelKick')
+    return this.pull = nm * (twist * moving * (1 - .15 * clamp((v - 22) / 40, 0, 1)) * get('wheelAlign') + (bump * clamp(v / 6, 0, 1) + drag * .07 * clamp(v / 12, 0, 1)) * get('wheelRoad') + (judder + pulse) * get('wheelSlip') * ground + clamp(this.kick, -.8, .8) * .6 * get('wheelKick')
       + hum * (.018 * moving + .05 * rev * (car.throttle ?? 0) + (car.limiter ? .08 : 0)) * (1 - clamp(v / 60, 0, 1) * .6) * get('wheelEngine'));
   }
   // What the rim needs to know to do its own part.

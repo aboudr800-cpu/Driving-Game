@@ -7,7 +7,7 @@ npm install
 npm run dev     # play at the address it prints
 npm test        # physics checks: acceleration, braking, cornering, drifting, barriers, the full loop
 npm run build   # the website: dist-web, with the big files on their own
-npm run build:one   # one self-contained file: dist/index.html
+npm run build:one   # one self-contained file: dist/index.html (without the rims, tires and body kits, which would add some 27 MB)
 ```
 
 ## Where things are
@@ -32,6 +32,10 @@ npm run build:one   # one self-contained file: dist/index.html
 - `src/force.js`: the ways to a wheel: straight over USB, or through the wheel helper
 - `src/wheelSetup.js`, `src/wheelPage.js`: the steering wheel's page in the menu: the guided setup, all settings and all buttons (first the logic and the few moments the wheel moves by itself, then the page); the photos of the cars' steering wheels in `src/steering` come from `node tools/wheel-photos/take.mjs`
 - `tools/wheel-helper`: that helper, a small Windows program (`npm run helper` builds it; needs `mingw-w64`)
+- `src/outfit.js`: what a car wears beyond parts and paint: rims, tires, stance, cabin colors, body kit. It is kept per car, sent to friends and worked into the handling; `src/outfit3d.js` puts it on the car, and is only fetched when a car wears something
+- `src/garagePage.js`, `src/garagePage.css`: the Garage: upgrades, rims, tires, stance, paint and interior, with the card that says what they do. `src/showcase.js` is its camera, and the lamps round the car; `src/shelf.js` brings the pictures of rims, finishes and tires, and is only fetched when the Garage is opened
+- `src/rimKit.js`, `src/tireKit.js`, `src/wheelFit.js`, `src/setups.js`: rims and tires in any size, what fits under each car, and the ready setups; `workshop.html` (`npm run dev`) shows them in a studio of their own, for work on them
+- `tools/widebody`: where the body kits are built; `npm run kits` copies the finished ones to `src/kits`
 - `src/input.js`, `src/camera.js`, `src/audio.js`, `src/main.js`: controls, views, sound, game loop
 
 ## Playing with friends

@@ -95,6 +95,7 @@ const scale = (x, a, b) => Math.round(100 * clamp((x - a) / (b - a), 0, 1)), BAR
   ['corner', 'Cornering', x => scale(x, .55, 1.85), x => `${x.toFixed(2)} g`], ['launch', 'Launch', x => scale(1 / x, 1 / 8, 1 / 2), x => `0-60 in ${x.toFixed(1)} s`], ['stop', 'Braking', x => scale(1 / x, 1 / 170, 1 / 62), x => `60-0 in ${Math.round(x)} ft`],
   ['sharp', 'Sharpness', x => scale(x, .4, 2.4), () => ''], ['slide', 'Slide control', x => scale(x, 0, 1), () => '']];
 export function describe(carId, rims, mods = STOCK) {
-  const base = CARS.find(c => c.id === carId); if (!base) return []; const was = figures(fit(base, mods)), now = rims ? figures(fit(base, mods, rims)) : was;
-  return BARS.map(([id, name, bar, text]) => ({ id, name, value: bar(now[id]), stock: bar(was[id]), text: text(now[id]) }));
+  const base = CARS.find(c => c.id === carId); if (!base) return []; const was = fit(base, mods); return compare(rims ? fit(base, mods, rims) : was, was);
 }
+// The same for any two cars as fit() gives them; `now` and `was` are the bare figures, for whoever prints them another way.
+export function compare(spec, stock) { const a = figures(spec), b = spec === stock ? a : figures(stock); return BARS.map(([id, name, bar, text]) => ({ id, name, value: bar(a[id]), stock: bar(b[id]), text: text(a[id]), now: a[id], was: b[id] })); }

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { statSync, readdirSync } from 'node:fs'; import * as T from 'three';
-import { KINDS, tireGeometry, tireMaterials, disposeTire, loadTire, sizeText, layText } from '../src/tireKit.js'; import { GLYPHS, loadIndex } from '../src/tires/kinds.js';
+import { LETTERS, ownWall, KINDS, tireGeometry, tireMaterials, disposeTire, loadTire, sizeText, layText } from '../src/tireKit.js'; import { GLYPHS, loadIndex } from '../src/tires/kinds.js';
 
 const IN = .0254, SIZES = []; for (const [size, width, R, tire, stretch] of [[20, 9.5, .345, .267, 0], [17, 7, .30, .195, 0], [23, 13, .37, .335, 0], [18, 14, .33, .265, 1], [19, 12, .34, .285, .6], [17, 10, .36, .33, 0], [22, 9, .345, .255, .2], [21, 7, .33, .245, 0]]) SIZES.push({ R, rimR: size * IN / 2, width: tire, rimWidth: width * IN, stretch });
 const each = (g, f) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) f(Math.hypot(p.getX(i), p.getY(i)), p.getZ(i), i); };
@@ -22,7 +22,7 @@ test('the grooves are real: as deep as the table says, and the shoulder is notch
   for (const id of ['street', 'semi', 'drift']) { const k = KINDS[id], d = SIZES[0], t = tireGeometry(id, d), p = t.tread.attributes.position; let deepest = 0; each(t.tread, (r, z) => { if (Math.abs(z) < .06) deepest = Math.max(deepest, d.R - r); }); assert.ok(deepest > Math.max(...k.tread.grooves.map(g => g[2])) / 1000 - 1e-4 && deepest < .0095, `${id} ${deepest}`); disposeTire(t); assert.ok(p.count > 4000); }
 });
 test('a slider changes the same tire in place, quickly', () => {
-  for (const id in KINDS) { const t = tireGeometry(id, SIZES[0]), one = t.tread; for (let i = 0; i < 30; i++) tireGeometry(id, SIZES[i % 8], { into: t }); const t0 = performance.now(); for (let i = 0; i < 40; i++) assert.equal(tireGeometry(id, { ...SIZES[0], width: .24 + i * .001 }, { into: t }), t); const ms = (performance.now() - t0) / 40; assert.equal(t.tread, one); assert.ok(ms < 5, `${id} ${ms} ms`); disposeTire(t); }
+  for (const id in KINDS) { const t = tireGeometry(id, SIZES[0]), one = t.tread; for (let i = 0; i < 30; i++) tireGeometry(id, SIZES[i % 8], { into: t }); const took = []; for (let i = 0; i < 40; i++) { const t0 = performance.now(); assert.equal(tireGeometry(id, { ...SIZES[0], width: .24 + i * .001 }, { into: t }), t); took.push(performance.now() - t0); } const ms = took.sort((a, b) => a - b)[20]; /* the middle one: a computer busy with something else must not decide it */ assert.equal(t.tread, one); assert.ok(ms < 5, `${id} ${ms} ms`); disposeTire(t); }
 });
 test('the size on the wall is that of the tire', () => {
   assert.equal(sizeText('street', { R: 19 * IN / 2 + .265 * .35, rimR: 19 * IN / 2, width: .267 }), '265/35 ZR19 (98Y) XL'); assert.equal(sizeText('semi', { R: 21 * IN / 2 + .325 * .3, rimR: 21 * IN / 2, width: .325 }), '325/30 ZR21 (108Y) XL');
@@ -37,3 +37,4 @@ test('many sizes at once share the strips, and give them back', () => {
 });
 test('the materials of a kind are shared, with letters in any color', () => { const a = tireMaterials('track'); assert.equal(tireMaterials('track'), a); assert.notEqual(tireMaterials('track', { letters: null }), a); assert.equal(Object.keys(a).join(), 'side,tread,back'); });
 test('all pictures together stay under 700 KB', () => { const dir = new URL('../src/tires/', import.meta.url); let sum = 0; for (const f of readdirSync(dir)) if (f.endsWith('.webp')) sum += statSync(new URL(f, dir)).size; assert.ok(sum < 700 * 1024, `${sum}`); });
+test('the letters take a color of their own without touching the tires of others', () => { assert.deepEqual(Object.keys(LETTERS).sort(), ['drag', 'drift', 'track']); const a = ownWall('drag'), b = ownWall('drag'), seen = m => { const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; m.onBeforeCompile(s); return s.uniforms.tPaint.value.toArray(); }; const was = seen(b); a.paintLetters(0xff0000); assert.deepEqual(seen(a), [1, 0, 0, 1]); assert.deepEqual(seen(b), was); a.paintLetters(null); assert.equal(seen(a)[3], 0); assert.equal(seen(tireMaterials('drag').side)[3], 1); });

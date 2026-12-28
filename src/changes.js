@@ -1,5 +1,14 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-garage', items: [
+    ['A Garage that shows you the car', 'The Garage now has seven sections. The camera goes to what you are changing, lamps light the car at any hour, and everything shows on it as you move the slider.'],
+    ['45 rim designs', 'Forged, mesh, track, classic and more, in 24 finishes or any color, for the face, lip, barrel, bolts and brake calipers.'],
+    ['Tires that change the drive', 'Street, semi-slick, slick, drift and drag, front and rear apart if you like. Pick the color of the letters on them too.'],
+    ['Stance', 'Size, width, concave, spacing, camber, tire stretch and ride height, each as far as it really fits your car, and the reason when it does not. Or take a ready setup: Street, Track, Drift, Drag or Show stance.'],
+    ['Interiors', '16 ready sets, or pick color and material part by part: leather, suede, cloth, carbon fiber, wood and more.'],
+    ['Apex widebody for the M4', 'Riveted carbon arches, a deep splitter and a tall wing, with room for much wider wheels. It is under Upgrades.'],
+    ['See what it does', 'Launch, braking, cornering, steering and slide control are shown next to the stock car, and follow every change. Friends see your car the way you built it.'],
+  ] },
   { id: '2026-12-28-setup', items: [
     ['Guided wheel setup', 'Controls, Steering wheel now takes you through it one step at a time, from the helper to the strength you like. The steering wheel of your car turns on screen with yours.'],
     ['Feel it before you drive', 'Hold the wheel and try a strength while you set it. It comes up slowly, and Esc or any button on the wheel stops it.'],

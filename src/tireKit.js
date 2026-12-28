@@ -153,7 +153,11 @@ function rubber(k, part, look) {
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= tAo; reflectedLight.indirectSpecular *= tAo * tAo; reflectedLight.directDiffuse *= mix(1., tAo, .6); reflectedLight.directSpecular *= tAo; { float edge = pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 3.) * tSheen * tAo; reflectedLight.indirectDiffuse *= 1. + 1.6 * edge; reflectedLight.directDiffuse *= 1. + 1.2 * edge; }`);
     T.MeshStandardMaterial.prototype.onBeforeCompile.call(this, s); // the game's own lamps, rain and snow, where they are in use
   };
-  m.customProgramCacheKey = () => 'tire-' + part; return m;
+  m.customProgramCacheKey = () => 'tire-' + part; m.paintLetters = v => { c.set(v ?? 0); u.tPaint.value.set(c.r, c.g, c.b, v == null ? 0 : 1); }; return m; // its copies follow too: they share what it is drawn with
 }
+// Outer walls for one tyre alone, with letters that can change colour while a player picks one: .paintLetters(colour, or null for black).
+export const ownWall = kind => rubber(KINDS[kind] ?? KINDS.street, 'side', {});
+// The kinds with painted letters, and the colour they come in. The others have theirs moulded in black.
+export const LETTERS = Object.fromEntries(Object.values(KINDS).filter(k => k.wall.paint != null).map(k => [k.id, k.wall.paint]));
 // The materials of a kind, shared by every tyre of that kind: { side, tread, back }. letters: colour of the painted letters; null leaves them black; without it each kind has its own.
 export function tireMaterials(kind, { letters } = {}) { const k = KINDS[kind] ?? KINDS.street, c = letters === undefined ? k.wall.paint : letters, key = k.id + c; if (!sets.has(key)) { if (typeof document !== 'undefined') until(() => fetchPicture('glyphs')); sets.set(key, { side: rubber(k, 'side', { letters: c }), tread: rubber(k, 'tread', {}), back: rubber(k, 'back', {}) }); } return sets.get(key); }

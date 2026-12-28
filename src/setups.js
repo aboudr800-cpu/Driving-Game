@@ -1,6 +1,7 @@
 // The rules of the workshop that are plain numbers, so that the tests can run them: how low a car can sit, moving both ends together, the ready-made setups, and how it all reads.
 // Settings are those of wheelFit.js (inches, millimetres, degrees); `ride` is how many millimetres the body stands above (+) or below (-) where the factory put it.
 import { CARS } from './cars.js';
+import { kitOf } from './kits/list.js';
 import { RIM_LIMITS, cleanRims, corner, limits, stockEnds } from './wheelFit.js';
 
 export const ENDS = ['front', 'rear'], SLIDERS = ['size', 'width', 'concave', 'spacing', 'camber', 'stretch'], RIDE = { min: -60, max: 40, step: 1 };
@@ -12,9 +13,10 @@ const TUCK = -.006, ROOM = .075, GROUND = .028, FILLED_IN = { rx7: [.004, .004],
 // How far the highest point of the rim's flange lies above the edge of the arch while the body stands at its factory height (below 0: under it).
 export const flange = c => (c.rimR + .0118) * Math.cos(c.camber) + (c.rimWidth / 2 + .0075) * Math.abs(Math.sin(c.camber)) - c.R - c.gap;
 const low = (carId, c, e) => { const under = FILLED_IN[carId]?.[ENDS.indexOf(e)]; return Math.max(-Math.floor(c.drop * 1000 + 1e-6), under == null ? -99 : (flange(c) + under) * 1000); }; // the lowest the metal lets the body come, mm
-export function rideLimits(carId, rims) {
-  const nose = CARS.find(c => c.id === carId).nose, out = { min: RIDE.min, max: RIDE.max }, stop = (mm, why) => { if (Math.ceil(mm - 1e-9) > out.min) { out.min = Math.min(0, Math.ceil(mm - 1e-9)) + 0; out.why = why; } };
-  stop(-(nose - GROUND) * 1000, 'The nose would touch the road'); for (const e of ENDS) { const c = corner(carId, rims, e); stop(-(c.gap + (c.poke < TUCK ? ROOM : 0)) * 1000, `The ${e} arches would sit on the tires`); if (rims?.style) stop(low(carId, c, e), `The ${e} rims would touch the arches`); } return out;
+// `mods`, here and below: the parts fitted, as in wheelFit.js. The height then counts from where the car stands with them.
+export function rideLimits(carId, rims, mods) {
+  const down = mods?.lowered === true ? .035 : 0, nose = (kitOf(carId, mods?.kit) ?? CARS.find(c => c.id === carId)).nose - down, out = { min: RIDE.min + down * 1000, max: RIDE.max }, stop = (mm, why) => { if (Math.ceil(mm - 1e-9) > out.min) { out.min = Math.min(0, Math.ceil(mm - 1e-9)) + 0; out.why = why; } };
+  stop(-(nose - GROUND) * 1000, 'The nose would touch the road'); for (const e of ENDS) { const c = corner(carId, rims, e, mods); stop(-(c.gap + (c.poke < TUCK ? ROOM : 0)) * 1000, `The ${e} arches would sit on the tires`); if (rims?.style) stop(low(carId, c, e), `The ${e} rims would touch the arches`); } return out;
 }
 
 // One slider for both ends: it shows the front, and the rear keeps its distance `apart` from it. It stops as soon as either end has to.
@@ -26,7 +28,7 @@ export function together(front, rear, apart, k) {
 }
 
 // Moves the wheels of one end out or in until the tire stands `poke` mm past the arch, or as near to that as fits.
-export function flush(carId, rims, end, poke) { const c = corner(carId, rims, end), l = limits(carId, rims, end).spacing, s = clamp(tidy(rims[end].spacing + poke - c.poke * 1000, 1), l.min, l.max); return { ...rims, [end]: { ...rims[end], spacing: s } }; }
+export function flush(carId, rims, end, poke, mods) { const c = corner(carId, rims, end, mods), l = limits(carId, rims, end, mods).spacing, s = clamp(tidy(rims[end].spacing + poke - c.poke * 1000, 1), l.min, l.max); return { ...rims, [end]: { ...rims[end], spacing: s } }; }
 
 export const SETUPS = [
   { id: 'street', name: 'Street', note: 'Filled arches, a little lower, easy to live with', style: 'duo-ten', look: { face: 'brushed' }, ride: -15, poke: [-7, -7], end: (o, i) => ({ size: o.size, width: o.width, concave: .85, camber: i ? -1 : -1.2, tire: 'street', stretch: 0 }) },
@@ -36,15 +38,17 @@ export const SETUPS = [
   { id: 'show', name: 'Show stance', note: 'Big, deep, stretched, leaning in and as low as it goes', style: 'terrace', look: { face: 'polished', lip: 'chrome', barrel: 'polished' }, ride: -60, low: 26, poke: [-7, -7], end: (o, i) => ({ size: 22, width: o.width + (i ? 1 : .5), concave: 1, camber: i ? -7 : -8, tire: 'street', stretch: .9 }) },
 ];
 // The settings of a ready-made setup on this car. `keep`: the rims and colours the player has; then only sizes, stance and tires change.
-export function setup(carId, id, keep = null) {
-  const s = SETUPS.find(s => s.id === id), own = stockEnds(carId), look = keep?.style ? { style: keep.style, face: keep.face, lip: keep.lip, barrel: keep.barrel, bolts: keep.bolts, caliper: keep.caliper } : { style: s.style, ...s.look, caliper: keep?.caliper ?? null };
+export function setup(carId, id, keep = null, mods) {
+  const s = SETUPS.find(s => s.id === id), own = stockEnds(carId), down = mods?.lowered === true ? 35 : 0, look = keep?.style ? { style: keep.style, face: keep.face, lip: keep.lip, barrel: keep.barrel, bolts: keep.bolts, caliper: keep.caliper, letters: keep.letters ?? null } : { style: s.style, ...s.look, caliper: keep?.caliper ?? null, letters: keep?.letters ?? null };
   const ends = Object.fromEntries(ENDS.map((e, i) => { const x = s.end(own[e], i); return [e, { ...x, spacing: 0, size: clamp(x.size, 15, 23), width: clamp(x.width, RIM_LIMITS.width.min, RIM_LIMITS.width.max) }]; }));
-  let rims = cleanRims(carId, { ...look, ...ends }); const sit = () => { ENDS.forEach((e, i) => { rims = flush(carId, rims, e, s.poke[i]); }); rims = cleanRims(carId, rims); }; sit();
-  if (s.low) for (const e of ENDS) while (rims[e].size > 18 && low(carId, corner(carId, rims, e), e) > -s.low) { rims = cleanRims(carId, { ...rims, [e]: { ...rims[e], size: rims[e].size - 1 } }); sit(); } // a rim too big for the arch would hold the car up: rather a smaller one, and low
-  return { rims, ride: Math.max(s.ride, rideLimits(carId, rims).min) };
+  let rims = cleanRims(carId, { ...look, ...ends }, mods); const sit = () => { ENDS.forEach((e, i) => { rims = flush(carId, rims, e, s.poke[i], mods); }); rims = cleanRims(carId, rims, mods); }; sit();
+  // Under the arches of a kit the usual width can end far inside them, with the spacers at their longest: then a wider rim fills them, as whoever fits such a kit would do. The skinny fronts for the drag strip stay skinny.
+  if (mods?.flare) ENDS.forEach((e, i) => { if (id === 'drag' && !i) return; for (let n = 0; n < 6 && rims[e].width < 13.5 && corner(carId, rims, e, mods).poke * 1000 < s.poke[i] - 4; n++) { rims = cleanRims(carId, { ...rims, [e]: { ...rims[e], width: rims[e].width + .5 } }, mods); sit(); } });
+  if (s.low) for (const e of ENDS) while (rims[e].size > 18 && low(carId, corner(carId, rims, e, mods), e) > down - s.low) { rims = cleanRims(carId, { ...rims, [e]: { ...rims[e], size: rims[e].size - 1 } }, mods); sit(); } // a rim too big for the arch would hold the car up: rather a smaller one, and low
+  return { rims, ride: Math.max(s.ride + down, rideLimits(carId, rims, mods).min) };
 }
 // How new rims go on a car: its own sizes, moved out until they fill the arches, with just enough room to lower the car over them.
-export function fresh(carId, style) { let r = cleanRims(carId, { style, ...stockEnds(carId) }); for (const e of ENDS) r = flush(carId, { ...r, [e]: { ...r[e], concave: .85 } }, e, -7); return cleanRims(carId, r); }
+export function fresh(carId, style, mods) { let r = cleanRims(carId, { style, ...stockEnds(carId) }, mods); for (const e of ENDS) r = flush(carId, { ...r, [e]: { ...r[e], concave: .85 } }, e, -7, mods); return cleanRims(carId, r, mods); }
 
 // ---- How it reads.
 const sign = v => v > 0 ? '+' + v : v < 0 ? '-' + -v : '0', trim = v => String(tidy(v, .1));

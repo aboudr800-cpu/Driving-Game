@@ -15,5 +15,7 @@ export async function ready(model, { renderer, scene, camera, target }) {
       if (performance.now() - since > SLICE) { await rest(); since = performance.now(); }
     }
     await Promise.race([Promise.all(built), new Promise(r => setTimeout(r, 15e3))]); keep(renderer);
+    // Some pictures are known only to a shader of their own: leather, weaves, the writing on a tire. They go across now too, and not in the middle of the first frame.
+    for (const m of meshes.keys()) for (const u of Object.values(renderer.properties.get(m).uniforms ?? {})) { const v = u?.value; if (v?.isTexture && !v.isRenderTargetTexture && (v.isDataTexture || v.isDataArrayTexture || v.image?.width) && v.version > 0 && !pictures.has(v) && renderer.properties.get(v).__version !== v.version) { pictures.add(v); renderer.initTexture(v); await rest(); } }
   } catch (e) { console.error('Could not prepare the car ahead of time', e); } // it is then prepared when first drawn
 }
