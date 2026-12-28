@@ -56,6 +56,11 @@ export function thunderFor(away, dice, last) {
 // How much of the outside is heard from the seat, 0 to 1: the window, and in a car without a roof a good part of it always.
 export const heardOpen = (spec, window) => { const bare = spec.sound.airy ?? 0; return bare + (1 - bare) * window; };
 
+// How dull a shut cabin makes the sound: where the high notes stop, in Hz. `sealed` below 1 is a better sealed car; an open window undoes it.
+export const dullness = (spec, from, by, open) => from * (spec.sound.sealed ?? 1) ** (1 - open) * by ** open;
+// A supercharger's whine follows the engine: these many times its speed, how sharp each tone is, and its share of the cut.
+export const WHINE = [[12, 6, .6], [30, 7, 1], [54, 3, 1]];
+
 export class Sound {
   hush(on) { this.hushed = on; if (this.gate) this.gate.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, .04); }
   start(spec, volume) {
@@ -117,8 +122,8 @@ export class Sound {
   update(car, inside, volume, covered = 0) {
     this.within = inside; if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { rpm, spec } = car, r = rpm / spec.redline, v = car.vel.length(), views = this.engine.views, glass = car.window ?? 0, open = heardOpen(spec, glass);
-    set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? 2600 * 5.4 ** open : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
-    set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? 4200 * 4 ** open : 18000, .1); this.engine.update(car, inside, 1, open);
+    set(this.master.gain, volume * .78); set(this.cabin.frequency, inside ? dullness(spec, 2600, 5.4, open) : 18000, .1); set(this.outer.gain, inside ? .62 + .63 * open : 1, .08);
+    set(this.echo.gain, covered * (inside ? .55 + .85 * open : 1.45), .12); set(this.room.gain, covered * (inside ? 3 + 2 * open : 5.5), .12); set(this.lift.gain, 1 + covered * (inside ? .15 + .15 * open : .35), .12); set(this.post.gain, 1 + covered * (inside ? .06 + .04 * open : .1), .12); set(this.bang.gain, inside ? .95 + .15 * open : 1, .08); set(this.shut.frequency, inside ? dullness(spec, 4200, 4, open) : 18000, .1); this.engine.update(car, inside, 1, open);
     set(this.buffet.g.gain, inside ? glass * Math.min(.85, (v / 45) ** 2 * .7) * (1 + .35 * Math.sin(t * 13) * Math.sin(t * 3.1)) : 0, .06); set(this.motor.g.gain, inside && this.winding ? .09 : 0, .02); const load = this.engine.load;
     this.turbo?.update(car, spec.sound.turbo * (inside ? .85 + .15 * open : 1));
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
@@ -231,6 +236,7 @@ class Engine {
     if (seat && loops.some(e => e.turns)) { const body = c.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 280; body.gain.value = 5; body.connect(seat); seat = body; } // the deep end comes through the bodywork
     if (spec.sound.clear) { const lift = c.createBiquadFilter(), rasp = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 1300; lift.gain.value = spec.sound.clear; rasp.type = 'peaking'; rasp.frequency.value = 900; rasp.Q.value = .7; rasp.gain.value = 3; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2800; air.gain.value = spec.sound.clear / 2; lift.connect(rasp).connect(air).connect(outside); outside = lift; } // a recording that came out dull
     if (seat && spec.sound.cabin) { const lift = c.createBiquadFilter(), body = c.createBiquadFilter(); lift.type = 'highshelf'; lift.frequency.value = 520; lift.gain.value = spec.sound.cabin; body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = .6; body.gain.value = spec.sound.cabin / 2; const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2000; air.gain.value = spec.sound.cabin / 2; lift.connect(body).connect(air).connect(seat); seat = lift; } // the same for the recording from the seat
+    if (seat && spec.sound.calmer) this.hum = WHINE.map(([times, q, part]) => { const f = c.createBiquadFilter(); f.type = 'peaking'; f.Q.value = q; f.gain.value = 0; f.connect(seat); seat = f; return { f, times, cut: part * spec.sound.calmer }; }); // the whine, softer from the seat
     this.views = loops.some(e => e.inside !== undefined);
     this.loops = loops.map(({ buffer, ref, off, inside, raw, turns }) => {
       const src = c.createBufferSource(), tone = c.createBiquadFilter(), out = c.createGain();
@@ -247,6 +253,7 @@ class Engine {
     const t = this.ctx.currentTime, set = (p, v, k = .03) => p.setTargetAtTime(v, t, k), { throttle } = car, { spec, views } = this, r = car.rpm / spec.redline, rpm = tuneOf(this.voice, car.rpm), v = car.vel.length(), dt = clamp(t - (this.at ?? t), 0, .1); this.at = t;
     const push = Math.max(throttle, (car.blip ?? 0) * .7);
     this.load += (push - this.load) * (1 - Math.exp(-dt / (push > this.load ? .045 : .11)));
+    for (const h of this.hum ?? []) { set(h.f.frequency, Math.min(15000, rpm / 60 * h.times), .018); set(h.f.gain, -h.cut * (1 - open), .08); }
     // Fade between the loops either side of the current engine speed, and between pulling and slowing down.
     for (const seat of views ? [false, true] : [undefined]) for (const off of [false, true]) {
       const heard = !views ? inside ? .85 + .3 * open : 1 : inside ? seat ? 1 - .3 * open : .55 * open : seat ? 0 : 1, set1 = this.loops.filter(e => e.off === off && (!views || e.inside === seat)); if (!set1.length) continue; const hi = set1.findIndex(e => e.ref > rpm), top = hi < 0 ? set1.length - 1 : hi, low = hi < 0 ? top : Math.max(0, hi - 1);
@@ -255,7 +262,7 @@ class Engine {
         const w = (i === top ? x : i === low ? 1 - x : 0) * (off ? 1 - on : on) * heard;
         set(e.src.playbackRate, rpm / e.ref * bend, .018);
         const g = w * (e.turns ? 2.3 : e.raw ? 1.6 : 2.1) * (off ? views ? .62 : .5 : .5 + .32 * this.load) * (.95 + .4 * r) * spec.sound.loud; set(e.out.gain, g);
-        set(e.tone.frequency, e.turns ? e.inside ? 1500 + 1900 * this.load + 9000 * open : 16000 : e.raw ? inside ? 5000 : 15000 : Math.max(spec.sound.clear && !e.inside ? 11000 : 0, Math.min(20000, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright)));
+        set(e.tone.frequency, e.turns ? e.inside ? (1500 + 1900 * this.load) * (spec.sound.sealed ?? 1) ** (1 - open) + 9000 * open : 16000 : e.raw ? inside ? 5000 : 15000 : Math.max(spec.sound.clear && !e.inside ? 11000 : 0, Math.min(20000, (off ? 2200 + 5200 * r : 900 + 3200 * r + 9000 * this.load * (.35 + r)) * spec.sound.bright)));
       });
     }
     // The exhaust runs on its own clock of 120 steps a second, so it never depends on the screen's refresh rate.

@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-cabin', items: [
+    ['Quieter Trackhawk cabin', 'From the driver’s seat the Trackhawk is more muffled and its supercharger whine is softer. Outside it sounds the same as before.'],
+  ] },
   { id: '2026-12-28-taxi', items: [
     ['Taxi the right way round', 'Taxis no longer drive backwards, and neither do the roadside service trucks, which had the same fault. Every other traffic vehicle was checked.'],
   ] },
