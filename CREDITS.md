@@ -17,6 +17,7 @@ They are for private, non-commercial use only.
 | Nismo 400R, cabin | Built by `tools/nismo.py`; its bucket seats are from the Porsche model above | this project, COOL601 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (seats) |
 | Mazda RX-7 VeilSide Fortune | [1997 VeilSide Fortune Mazda RX-7 FD Tokyo Drift](https://sketchfab.com/3d-models/1997-veilside-fortune-mazda-rx-7-fd-tokyo-drift-25c8f83edab0404db891436c537d7087) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 2018 NASCAR Camaro | [Nascar Camaro 2018, www.vecarz.com](https://sketchfab.com/3d-models/nascar-camaro-2018-wwwvecarzcom-449ad2cd67d14a688ec02e924b3a9101) | vecarz | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 2025 Ford Mustang GTD | [2025 Ford Mustang GTD](https://sketchfab.com/3d-models/2025-ford-mustang-gtd-9e3ac32b67594e078da516e38205f979) | HYPR:IMPS 3D | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sounds
 
@@ -32,6 +33,7 @@ recording are estimated from the nearest one.
 | Nismo 400R, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Mazda RX-7, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | NASCAR Camaro, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
+| Mustang GTD, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, turbo and blow-off | [RB26 turbo flutter stututu](https://www.myinstants.com/en/instant/rb26-turbo-flutter-stututu-33089/), chosen by the player; cut up by `tools/build_flutter.py` and `tools/build_spool.py` | not stated | not stated |
 | Exhaust pops, Trackhawk | [Audi R8 idling, revving, backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | City in the car park | [Ambience City Quiet Night Air Tone](https://freesound.org/s/427841/) | leonelmail | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

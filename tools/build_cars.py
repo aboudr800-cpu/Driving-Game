@@ -8,6 +8,7 @@ import bpy, bmesh, mathutils, gzip, io, json, math, struct, sys
 import numpy as np
 from collections import defaultdict
 from PIL import Image
+import os
 
 car, src, out = sys.argv[-3:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -69,6 +70,16 @@ CONF = {
                         'Wheel': dict(metal=.35, rough=.42), 'Hub': dict(metal=.6, rough=.35), 'Disc': dict(color=[.3, .3, .31], metal=.9, rough=.35), 'Calliper': dict(color=[.05, .05, .053], metal=.3, rough=.4, coat=1), 'Tyre': dict(metal=0, rough=.9), 'Inside_frame_baked': dict(metal=0, rough=.55), 'black_trim': dict(color=[.012, .012, .013], metal=0, rough=.85, grain=1),
                         'Carbon_Fiber': dict(color=[.02, .02, .021], metal=0, rough=.4, coat=1), 'Carbon_Fiber_0': dict(color=[.16, .16, .165], metal=.8, rough=.35), 'Carbon_Fiber_1': dict(color=[.05, .05, .052], metal=.6, rough=.45), 'Material_4096_0': dict(color=[.02, .02, .021], metal=0, rough=.7), 'Pipe': dict(metal=.85, rough=.35), 'WiperA': dict(color=[.012, .012, .013], metal=0, rough=.5),
                         'Bezel': dict(color=[.012, .012, .013], metal=0, rough=.3), 'Mirror': dict(color=[.8, .8, .8], metal=1, rough=0)}),
+    # Every part of this one is sorted by number. Most of its metal settings are made up, and everything without a picture is plain white.
+    'gtd': dict(wheelbase=2.72, edge=.12, ratio={}, drop=('-',), roles={'paint': 'paint', 'glass': 'glass', 'Tail': 'brake', 'Rim': 'rim'},
+                skip={*range(458, 493), 620, 622, 624, 626, 628},
+                fix={'Carbon': dict(color=[.012, .012, .013], metal=0, rough=.32, coat=1), 'CarbonIn': dict(metal=0, rough=.35, coat=1), 'Black': dict(color=[.012, .012, .013], metal=0, rough=.55, grain=1), 'Gloss': dict(color=[.008, .008, .009], metal=0, rough=.2, coat=1), 'Trim': dict(color=[.014, .014, .015], metal=0, rough=.62, grain=1),
+                     'Satin': dict(color=[.15, .15, .155], metal=.9, rough=.38), 'Metal': dict(color=[.22, .22, .23], metal=.8, rough=.45), 'Pipe': dict(color=[.5, .47, .43], metal=1, rough=.28), 'Paddle': dict(color=[.42, .42, .43], metal=1, rough=.34), 'Mark': dict(color=[.7, .7, .7], metal=0, rough=.6), 'Back': dict(color=[.012, .012, .013], metal=0, rough=.6),
+                     'Rim': dict(color=[.02, .02, .022], metal=.6, rough=.28), 'Nut': dict(color=[.03, .03, .032], metal=.7, rough=.35), 'Tyre': dict(metal=0, rough=.88), 'Hat': dict(metal=.5, rough=.45), 'Cap': dict(metal=.3, rough=.4), 'Disc': dict(metal=.8, rough=.32), 'Calliper': dict(color=[.02, .02, .022], metal=.15, rough=.35, coat=1),
+                     'Pony': dict(color=[.46, .47, .49], metal=.9, rough=.3), 'Airbag': dict(color=[.3, .3, .31], metal=0, rough=.55), 'Badge': dict(color=[.45, .45, .47], metal=1, rough=.22), 'Tail': dict(color=[.3, .004, .003], metal=0, rough=.25, glow=[0, 0, 0]), 'TailGlass': dict(color=[.16, .004, .004], alpha=.5, metal=0, rough=.04),
+                     'SideMark': dict(color=[.6, .13, .01], metal=0, rough=.2), 'DRL': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.3, 1.35, 1.45]), 'Beam': dict(metal=.2, rough=.08, coat=1, glow=[1.6, 1.65, 1.8]), 'Shell': dict(metal=.4, rough=.25), 'Reverse': dict(metal=.4, rough=.15), 'Mirror': dict(color=[.8, .8, .8], metal=1, rough=0),
+                     'Wiper': dict(color=[.012, .012, .013], metal=0, rough=.5), 'WiperA': dict(color=[.012, .012, .013], metal=0, rough=.5), 'WiperB': dict(color=[.012, .012, .013], metal=0, rough=.5), 'Material.031': dict(color=[.03, .03, .031], metal=0, rough=.75, grain=1), 'Material.022': dict(metal=0, rough=.62), 'Material.025': dict(metal=0, rough=.7), 'Material.011': dict(metal=0, rough=.85),
+                     'Material.010': dict(metal=0, rough=.45), 'Material.005': dict(metal=0, rough=.9), 'Material.009': dict(metal=0, rough=.95), 'Material.002': dict(metal=0, rough=.58), 'Material.016': dict(metal=.4, rough=.4), 'Material.039': dict(metal=0, rough=.85), 'Material.012': dict(metal=0, rough=.6)}),
 }[car]
 if car == 'rx7': CONF['skip'] = {346, 44, 136, 138, 250, 324, 28, 54, 72, 128, 328, 102, 314, 310, 152, 76, 58, 114, 120, 130, 268, 273, 298}
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
@@ -236,6 +247,26 @@ for name, mat, *t in raws:
             wheel = 'Alcantara' if mat == 'color2' else mat; mark = np.array([(lab == l).sum() == 112 for l in lab])
             add('steering', wheel, t, (k == 1) & ~mark); add('steering', mat, t, (k == 1) & mark); add('body', 'cluster', t, k == 2); add('body', mat, t, k == 0)
         else: add('body', mat, t)
+    elif car == 'gtd':
+        n = int(name[7:]); e = 'F' if c[:, 1].mean() < 0 else 'R'; m = {'Material.003': 'Material.008', 'Material.044': 'Material.086'}.get(mat, mat[:-4] if mat.startswith('material_0.') else mat); near = t[0].reshape(-1, 3)
+        if 422 <= n <= 456: add('wheel' + e, {424: 'Tyre', 442: 'Tyre', 432: 'Hat', 450: 'Hat', 438: 'Cap', 456: 'Cap', 436: 'Pony', 454: 'Pony'}.get(n) or {'Material.028': 'Rim', 'Material.034': 'Disc'}.get(m, 'Nut'), t)
+        elif 630 <= n <= 638: add('caliper' + e, 'Calliper', t)
+        elif n in (50, 238): add('steering', 'Pony' if n == 50 else 'Airbag', (t[0] + t[1] * .0013, *t[1:]))  # clear of the pad they were half sunk into
+        elif n in (6, 32, 64) or 398 <= n <= 412: add('steering', {32: 'CarbonIn', 64: 'Back', 400: 'Paddle', 406: 'Paddle', 410: 'Mark'}.get(n, m), t)
+        elif n in (590, 282): add('body', 'cluster' if n == 590 else 'screen', t)
+        elif m == 'Material.086':  # one mesh holds the windows and the covers of all the lamps
+            lab = pieces(t[0]); k = np.array(['lens'] * len(c), object)
+            for l in np.unique(lab):
+                w = lab == l; lo, hi = t[0][w].reshape(-1, 3).min(0), t[0][w].reshape(-1, 3).max(0)
+                if hi[2] - lo[2] > .13 and lo[2] > .8: k[w] = 'glass'
+                elif lo[1] > 1.6 and w.sum() > 60 and not (lo[2] < .26 and hi[0] - lo[0] < .4) or 1.16 < lo[2] < 1.18 and lo[1] > 1: k[w] = 'TailGlass'
+            for q in set(k): add('body', q, t, k == q)
+        elif m == 'Material.041': add('body', {592: 'SideMark', 594: 'DRL', 598: 'DRL', 596: 'Beam', 600: 'Beam', 602: 'Shell', 614: 'Reverse', 618: 'Reverse'}.get(n, 'Tail'), t)
+        elif n in (18, 30, 36, 80, 82, 212): add('body', 'Carbon', t)
+        elif n in (148, 234, 236): add('body', 'Mirror', t)
+        elif n in (192, 204): add('body', 'WiperB' if n == 192 else 'WiperA', t)
+        elif m == 'material_0': add('body', 'Pipe' if 240 <= n <= 242 else 'Metal' if c[:, 1].mean() > .9 else 'Satin', t)
+        else: add('body', {'Material.008': 'paint', 'Material.001': 'CarbonIn', 'Material.006': 'CarbonIn', 'Material.004': 'Black', 'Material.007': 'Black', 'Material.018': 'Badge' if n == 88 else 'Trim', 'Material.015': 'Gloss'}.get(m, m), t)
     else:
         n = next((o.name for o in bpy.context.scene.objects if o.type == 'MESH' and label(o) == name), '')
         if name.startswith(WHEEL): add(('caliper' if name.startswith('hub_') else 'wheel') + ('F' if c[:, 1].mean() < 0 else 'R'), mat, t)
@@ -310,10 +341,20 @@ if car == 'nismo':
     for m in ('Meshesunderbody1Mtl', 'Meshescarbon1Mtl', 'Meshestrim21Mtl'): MATS[m]['alphaMode'] = 'OPAQUE'
     MATS.update({k: MATS[f'Meshes{v}1Mtl'] for k, v in dict(Tyre='wheel4', Rim='wheel4', Tail='underbody', Head='underbody').items()}); PICS['Badge'] = nismo.badges()
 if car == 'nascar': MATS.update({k: MATS['car_body_1'] for k in ('paint', 'Tail', 'Head', 'Grille', 'Trim', 'Banner', 'Wheel')}, Tyre=MATS['rubber_0'], Hub=MATS['orig_19_-_Default'], Pipe=MATS['Side_Pipes'], Strip=MATS[''], Edge=MATS['MainGlass'], EdgeS=MATS['GLASS_side_window'])
+if car == 'gtd': MATS.update({k: MATS[f'Material.{v}'] for k, v in dict(CarbonIn='006', Tyre='032', Hat='032', Cap='032', Disc='034', Beam='041', Shell='041', Reverse='041').items()})
 images, data, parts, mats, made = [], [], [], {}, {}
 def picture(i):
     im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]
     return np.array(Image.open(io.BytesIO(blob[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGBA'))
+def stencil(k):
+    """The Mustang's badges come as a black horse on a green card, and pale letters with a horn on a white one: only the horse is kept, and the word is written anew."""
+    from PIL import ImageDraw, ImageFont
+    a = np.array(Image.fromarray(picture(MATS['Material.023' if k == 'Pony' else 'Material.027']['pbrMetallicRoughness']['baseColorTexture']['index'])).convert('RGB').resize((1024, 512), Image.BICUBIC)).astype(float)
+    if k == 'Pony': see = 1 - np.clip((a[..., 1] - np.maximum(a[..., 0], a[..., 2]) - 9) / 14, 0, 1); from scipy.ndimage import gaussian_filter; see = np.clip((gaussian_filter(see, 2.2) - .5) * 3 + .5, 0, 1)  # smooth edges, not steps
+    else:
+        see = np.zeros((512, 1024)); big = Image.new('L', (1600, 400)); ImageDraw.Draw(big).text((40, 40), 'AIRBAG', 255, ImageFont.truetype(next(f for f in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf') if os.path.exists(f)), 240))
+        x0, x1, y0, y1 = 166, 408, 386, 432; see[y0:y1, x0:x1] = np.array(big.crop(big.getbbox()).resize((x1 - x0, y1 - y0), Image.LANCZOS)) / 255
+    return np.dstack([np.full((512, 1024, 3), 255.), see * 255]).round().astype(np.uint8)
 def image(a, alpha=False, quality=88):
     if a.shape[0] == 4096 and car == 'nascar':  # the livery, once for everything that wears it
         if 'big' not in made: b = io.BytesIO(); Image.fromarray(a[..., :3]).resize((3072, 3072), Image.LANCZOS).save(b, 'WEBP', quality=86, method=6); images.append(b.getvalue()); made['big'] = len(images) - 1
@@ -345,6 +386,7 @@ def material(name):
         a = picture(n['index'])
         if a[..., :2].std((0, 1)).max() > 1.5: r['bump'] = image(a, quality=92); r['bumpRepeat'] = rep(n)
     r.update(color=[round(float(v), 4) for v in c[:3]], metal=round(float(metal), 3), rough=round(float(rough), 3))
+    if car == 'gtd' and name in ('Pony', 'Airbag'): r.update(map=image(stencil(name), True), repeat=[1, 1], cut=1)
     if name in PICS: r.update(map=image(PICS[name]), repeat=[1, 1])
     if role: r['role'] = role
     if car == 'rx7' and not role and not any(k in name.lower() for k in ('chrome', 'mirror', 'rim_')): r['rough'] = max(r['rough'], .28 if name.startswith('ext') else .5)  # the file leaves most stickers and buttons mirror smooth

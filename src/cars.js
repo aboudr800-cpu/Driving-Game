@@ -105,6 +105,18 @@ export const CARS = [
     paints: [0xf4f5f7, 0x15161a, 0xb80f16, 0x0b4fb3, 0xf0c000, 0xe75900],
     sound: { bright: 1.1, whistle: 0, gain: .95 }, livery: true, wrap: true, netted: true, // its first colour is the race livery; and there is a net where the driver's window would be
   },
+  {
+    id: 'gtd', name: '2025 Ford Mustang GTD', note: 'Supercharged V8, rear-wheel drive, eight-speed gearbox at the back',
+    mass: 1980, nose: .103, wheelbase: 2.72, track: 1.71, frontWeight: 0.5, cgHeight: 0.44,
+    length: 4.91, width: 2.04, height: 1.38, wheelRadius: 0.358,
+    torque: 900, curve: [[700, .42], [1500, .68], [2500, .86], [3500, .95], [4800, 1], [6000, .97], [7000, .91], [7400, .873], [7800, .78]],
+    idle: 694, redline: 7650, gears: [3.4, 2.3, 1.7, 1.33, 1.08, .89, .74, .6], reverse: 3.2, final: 3.73,
+    shiftTime: .07, frontDrive: 0, diffLock: 520, dragArea: 1.13, downforce: 3.0,
+    grip: 1.46, rearGrip: 1.16, ride: 2.15, brake: 1.52, steerLock: .6,
+    eye: [-.37, 1.126, .278], hood: [0, 1.14, -.8], tuning: [1, 1.28, 1.62, 2.1],
+    paints: [0x0a4fc4, 0x15161a, 0xb7babd, 0x9c1518, 0xe8e8e4, 0x2f5d3a],
+    sound: { bright: 1.1, whistle: 0, gain: 1.05 },
+  },
 ];
 
 export const MODS = [
@@ -118,7 +130,7 @@ export const MODS = [
   ['hood', 'Carbon hood', 'Lighter nose, in bare carbon weave'],
   ['roof', 'Carbon roof', 'Less weight up high, in bare carbon weave'],
 ];
-export const NO_ROOF = ['svj']; // open on top
+export const NO_ROOF = ['svj', 'gtd']; // the first is open on top, and the other's is carbon as it comes
 export const ENGINES = ['Standard', 'Street tune', 'Full build', 'Race tune'];
 export const enginesOf = base => base.swap ? [...ENGINES, base.swap.name] : ENGINES;
 
@@ -127,7 +139,7 @@ export const FINISHES = ['Gloss', 'Metallic', 'Pearlescent', 'Satin', 'Matte', '
 export const LOOK = { paint: null, second: null, rim: null, caliper: null, stripe: 0xf2f2ee, glow: 0x2f6bff, paintFin: 1, secondFin: 0, rimFin: 0, caliperFin: 0, stripeFin: 1, stripes: 0, tint: .35, under: false };
 export const FACTORY = {
   m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, part: 'grille and lower trim' },
-  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, part: 'hood, roof, door panels and wing' }, nascar: { second: 0x1c1c1d, rim: 0x232325, caliper: 0x3f3f41, part: 'spoiler and side skirts' },
+  mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, part: 'hood, roof, door panels and wing' }, nascar: { second: 0x1c1c1d, rim: 0x232325, caliper: 0x3f3f41, part: 'spoiler and side skirts' }, gtd: { second: 0x111112, rim: 0x272729, caliper: 0x272729, part: 'hood, roof, wing and splitter' },
 };
 // Only what a look may hold, whoever it came from: old settings or a friend's computer.
 export function cleanLook(l) {
@@ -144,6 +156,7 @@ export const DEFAULT_MODS = {
   nismo: { ...STOCK },
   rx7: { ...STOCK },
   nascar: { ...STOCK },
+  gtd: { ...STOCK },
 };
 
 // Returns the car's handling data with its chosen parts fitted.
