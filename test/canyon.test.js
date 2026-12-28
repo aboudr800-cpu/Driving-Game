@@ -78,7 +78,7 @@ test('barriers and bridge edges do not roll a car over', () => {
 });
 
 test('scanned rock lies against the slopes and never reaches over a road', async () => {
-  let got; globalThis.self = { postMessage: m => { got = m; } }; await import('../src/digger.js'); self.onmessage({ data: { land: unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)) } });
+  let got; (globalThis.self ??= {}).postMessage = m => { got = m; }; await import('../src/digger.js'); self.onmessage({ data: { land: unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)) } });
   // The rocks' own corners, as in read() of realCar.js.
   const b = zlib.gunzipSync(fs.readFileSync(new URL('../src/scenery/canyon/crags.bin', import.meta.url))), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const shape = ['crag0~far', 'crag1~far'].map(k => { const p = head.parts.find(q => q.group === k), raw = new Uint16Array(buf, 4 + n + p.pos, p.verts * 4); return Array.from({ length: p.verts }, (_, i) => [0, 1, 2].map(a => p.lo[a] + raw[i * 4 + a] / 65535 * p.size[a])); });
