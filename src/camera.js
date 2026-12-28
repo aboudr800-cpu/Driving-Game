@@ -50,6 +50,7 @@ export class CameraRig {
     const heading = Math.atan2(-v.x, -v.z);
     const base = name === 'chase' ? set.chaseFov : set.cockpitFov;
     const fov = base + Math.min(1, speed / 80) ** 1.3 * (name === 'chase' ? 14 : 7);
+    this.near = name === 'hood' ? .3 * Math.min(1, .74 / Math.tan(fov * Math.PI / 360)) * (1 - .66 * Math.min(1, Math.abs(lx) * 3 + Math.max(0, ly) * 4 + (input.back ? 1 : 0))) : .3; // over the hood nothing closer than this is drawn: less when looking aside or down, so the car never shows a cut edge
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
 
     if (name === 'chase') {

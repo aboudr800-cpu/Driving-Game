@@ -42,7 +42,7 @@ export class Vehicle {
     this.inertia = new Vector3(m * (h * h + l * l), m * (w * w + l * l) * 1.1, m * (w * w + h * h) * 1.3);
     this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04);
     this.taps = 0; this.tapWay = 1; this.chosen = 0; // clicks of the shift paddles, the last one's way, and how long an automatic still keeps the gear they chose
-    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = 0; this.throttle = 0; this.pedal = 0;
+    this.gear = 1; this.rpm = s.idle; this.shift = 0; this.sinceShift = 1; this.steer = this.turning = this.asked = this.asking = 0; this.throttle = 0; this.pedal = 0;
     this.demand = 0; this.lastGas = 0; this.sport = 0; this.blip = 0; this.pedalMoving = 0;
     this.drifting = 0; this.beta = 0; this.hit = 0; this.clutch = 0; this.donut = 0; this.donutTo = 0; this.ring = 0; this.revs = .3; this.tc = 1; this.slideSound = 0; this.grounded = 4;
   }
@@ -163,11 +163,12 @@ export class Vehicle {
     const { snap } = tune, asks = input.steer, hangs = this.assists && !held && !donut && gas > .2 && ab > .12 ? Math.min(1, drift * 2) : 0;
     this.held = hangs && asks * this.held >= 0 && Math.abs(asks) < Math.abs(this.held) ? Math.sign(this.held) * Math.max(Math.abs(asks), Math.abs(this.held) - dt * mix(12, .22 + 1.6 * snap ** 1.5, hangs)) : asks; const wheel = this.held;
     const target = clamp(wheel * limit * (1 - donut * Math.min(1, ab / .5)) + counter, -s.steerLock * 1.15, s.steerLock * 1.15);
-    const rate = held ? 14 * dt : (mix(4.2, 2.4, real) + 3 * drift) * tune.steering * dt;
-    this.steer += clamp(target - this.steer, -rate, rate);
+    // The front wheels get going gently, turn at a hand's pace and ease into place, instead of setting off and stopping dead. In a slide they are quicker, to catch it.
+    const pace = mix(1, 1.6, drift) * tune.steering, flow = (at, to, speed, most) => { const go = speed + (clamp((to - at) * 13 * pace, -most, most) - speed) * (1 - Math.exp(-dt * 48 * pace)); return [at + go * dt, go]; };
+    if (held) { this.steer += clamp(target - this.steer, -14 * dt, 14 * dt); this.turning = 0; } else [this.steer, this.turning] = flow(this.steer, target, this.turning ?? 0, (mix(3.4, 2, real) + 3 * drift) * tune.steering);
     // What is seen of it. The game steers into a slide by itself, but the wheel in the car and the front tyres are shown the way the player steers. Only with the
     // stick let go do they follow the slide. A real steering wheel is always shown exactly as it is held.
-    this.asked = held ? asks : (this.asked ?? 0) + clamp(asks - (this.asked ?? 0), -dt * 7, dt * 7); const own = held ? 1 : clamp(Math.abs(this.asked) * 6, 0, 1) * clamp(Math.max(drift, (ab - .06) * 8), 0, 1); this.owned = held ? 1 : (this.owned ?? 0) + (own - (this.owned ?? 0)) * Math.min(1, dt * 14);
+    if (held) { this.asked = asks; this.asking = 0; } else [this.asked, this.asking] = flow(this.asked ?? 0, asks, this.asking ?? 0, 5 * tune.steering); const own = held ? 1 : clamp(Math.abs(this.asked) * 6, 0, 1) * clamp(Math.max(drift, (ab - .06) * 8), 0, 1); this.owned = held ? 1 : (this.owned ?? 0) + (own - (this.owned ?? 0)) * Math.min(1, dt * 14);
     this.facing = mix(this.steer, this.asked * s.steerLock * (held ? 1 : .75), this.owned); if (own > .9 && this.facing * this.asked < 0) this.facing = 0;
 
     // Suspension.

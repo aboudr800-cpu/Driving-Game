@@ -1,5 +1,11 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-28-under-out', items: [
+    ['Underglow stays outside', 'Underglow no longer shines through the floor and doors into the cabin.'],
+    ['Clear hood camera', 'The hood camera sits a little higher and further forward in all nine cars, so it no longer cuts into the hood.'],
+    ['You on the player list', 'Your own name now shows at the top of the player list, without a distance.'],
+    ['Smoother steering', 'With a controller or keyboard the steering wheel, hands and front tires ease in and out together instead of snapping.'],
+  ] },
   { id: '2026-12-28-under', items: [
     ['Natural underglow', 'Underglow now spreads as a soft, rounded pool that follows the shape of the car and fades out gently, instead of a hard square.'],
   ] },

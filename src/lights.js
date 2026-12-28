@@ -16,10 +16,14 @@ vec3 gRim(vec2 p, vec2 b) { float y = min(abs(p.y) / b.y, 1.), k = 1. - .24 * y 
 vec3 gUnderglow(vec3 p, vec3 n, vec3 eye, float wet) {
   vec3 sum = vec3(0.); for (int i = 0; i < ${UNDERS}; i++) { if (i >= gUnderN) break; vec3 d = p - gUnderAt[i].xyz; if (dot(d, d) > 30.) continue;
     vec3 F = gUnderF[i].xyz, U = gUnderU[i].xyz, R = cross(F, U); vec2 size = vec2(gUnderF[i].w, gUnderU[i].w), q = vec2(dot(d, R), dot(d, F)); float h = dot(d, U);
+    // The body keeps it out of the cabin: nothing of the car you sit in is lit, and seen from outside its seats, dash and floor stay dark.
+    vec3 o = eye - gUnderAt[i].xyz; vec2 body = size + vec2(.25, .4), a = abs(q), in_ = abs(vec2(dot(o, R), dot(o, F))); float up = dot(o, U);
+    if (in_.x < body.x && in_.y < body.y && up > 0. && up < 1.9 && a.x < body.x && a.y < body.y) continue;
+    float cabin = smoothstep(size.x + .04, size.x - .04, a.x) * smoothstep(size.y * .54, size.y * .46, a.y) * smoothstep(.24, .34, h);
     vec3 rim = gRim(q, size); vec2 c = rim.xy - q; vec3 l = R * c.x + F * c.y + U * (.2 - h); float r2 = dot(l, l), r = sqrt(r2 + 1e-5), face = max(0., dot(n, l) / r * .8 + .2);
-    float light = face * (1.05 - .4 * rim.z) / (1. + 4.5 * r2) * smoothstep(2.6, .2, r) * smoothstep(.75, .2, h); // the sills keep it from climbing the doors
+    float light = face * (1.05 - .4 * rim.z) / (1. + 4.5 * r2) * smoothstep(2.6, .2, r) * smoothstep(.75, .2, h) * (1. - cabin); // the sills keep it from climbing the doors
     sum += gUnderC[i].rgb * light;
-    if (wet > .03 && n.y > .8) { vec3 v = reflect(normalize(p - eye), n); float t = (.13 - h) / max(dot(v, U), .02); if (t > 0. && t < 5.) { vec2 at = q + vec2(dot(v, R), dot(v, F)) * t; float off = length(gRim(at, size).xy - at), soft = .16 + .2 * t; gUnder += gUnderC[i].rgb * wet * .08 * exp(-off * off / (soft * soft)) * smoothstep(5., 1., t); } } }
+    if (wet > .03 && n.y > .8 && cabin < .5) { vec3 v = reflect(normalize(p - eye), n); float t = (.13 - h) / max(dot(v, U), .02); if (t > 0. && t < 5.) { vec2 at = q + vec2(dot(v, R), dot(v, F)) * t; float off = length(gRim(at, size).xy - at), soft = .16 + .2 * t; gUnder += gUnderC[i].rgb * wet * .08 * exp(-off * off / (soft * soft)) * smoothstep(5., 1., t); } } }
   return sum; }
 // Neon tubes of the nearest petrol station, each a straight line of light. They colour whatever stands near them, and anything smooth or wet shows
 // the tubes themselves: sharp in paint, glass and puddles, a wide smear where the surface is rougher. Wet ground draws them out towards the eye.
