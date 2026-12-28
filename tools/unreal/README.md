@@ -1,0 +1,51 @@
+# Taking the game to Blender and Unreal
+
+The goal is a game that could be mistaken for a photograph. These tools take real pieces of the canyon map out of the browser game, so that nothing about the roads has to be made twice.
+
+```bash
+node tools/unreal/export_stretch.mjs 9705 270 export     # a stretch of road: first point, metres, folder
+npm run dev                                              # in a second window, for the next line
+node tools/unreal/export_car.cjs gt2rs 0b0c0e export/car.glb
+python tools/unreal/fetch_scans.py scans                 # about 2 GB of CC0 scans from Poly Haven
+pip install bpy pillow numpy                             # Blender as a Python package
+```
+
+The forest corner, which sets the standard for everything else:
+
+```bash
+python tools/unreal/blender_scene.py export scans forest.png at=9748 width=1600 samples=110 forest=1 cliffs=0 fog=310 sunrel=-9 hdri=kloofendal_28d_misty_puresky_4k.hdr view=verge paint=0b0c0e wet=1 cracks=.1 exposure=1.4 fov=44
+```
+
+Use `width=640 samples=16` for a quick look, and `save=forest.blend` to open the scene in Blender. One picture needs 6 to 12 GB of memory.
+
+## What the files hold
+
+- `land-near`, `land-mid`, `land-far`: the ground at 0.5, 4 and 24 m. Corner colours say what grows there: red for trees, green for bushes, blue for red rock, alpha for how close the road is.
+- `road`, `lines`, `walls`, `rails`: the asphalt with its real slope and lean. Its picture coordinates are in metres, across and along.
+- `plants.json`: where every tree, bush and stone stands: x, y, z, turn, size.
+- `stretch.json`: the road's middle line, lane and width, for driving and for traffic.
+
+Everything is in metres with y up, measured from the road halfway along the stretch. In `plants.json` and `stretch.json`, Unreal's place in centimetres is (x, z, y) × 100.
+
+## What makes the picture look real, and what does it in Unreal
+
+| In Blender | In Unreal |
+|---|---|
+| Light that bounces between everything | Lumen with hardware ray tracing |
+| Scanned trees, from a few hundred thousand to over a million polygons each close by; the game has about 26 thousand | Nanite meshes, placed by PCG or as instances from `plants.json` |
+| Light hanging in the air | Exponential height fog with volumetric fog on, and a sun that casts volumetric shadows |
+| Needles, twigs and bark as real shapes, straying over the white line | Nanite litter patches, placed along the road's edge |
+| Damp asphalt with polished wheel tracks | A road material with the same three layers, reflections by Lumen |
+| Clear coat on the car | The Automotive paint (clear coat) shading model |
+
+## The first test in Unreal
+
+One corner, one car, driven at speed on an RTX 3080. It decides whether the move is worth it, before any more of the map is built. Compare it with the Blender picture and write down the frame rate.
+
+## The new map, once the corner holds up
+
+- Tight, flowing roads through dense mountains and forest, made for driving fast and for drifting.
+- Several meetup spots made for photographs, and gas stations.
+- Everything at the standard of the forest corner. Nothing goes in that falls short of it.
+
+Car models marked non-commercial in `CREDITS.md` have to be replaced before the game is sold.

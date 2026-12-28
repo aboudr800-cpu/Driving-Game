@@ -42,6 +42,10 @@ Up to 5 players join a private room by code or by an invite link (`?room=CODE`).
 
 The host's computer runs the traffic, weather and clock; the others follow it and report what they hit. If the host leaves, whoever joined next takes over. Microphone, rooms and YouTube need the game on its own https address (or `localhost`). Without a TURN server a few strict networks cannot connect directly.
 
+## Towards Blender and Unreal
+
+`tools/unreal` takes stretches of the canyon map and the cars out of the game, and rebuilds them in Blender with scanned trees, rock and ground. Its README has the steps and the plan.
+
 ## Hosting
 
 Any static host works. Build command `npm run build`, output folder `dist-web`, Node 22 (`.node-version`). `wrangler.jsonc` tells Cloudflare Workers the same. The largest file is about 6 MB.
