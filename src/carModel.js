@@ -44,7 +44,7 @@ function wheel(spec, side) {
 
 export class CarModel {
   constructor(spec) {
-    const s = SHAPES[spec.id], root = this.group = new T.Group(), shell = new T.Group(); root.add(shell);
+    const s = SHAPES[spec.id], root = this.group = new T.Group(), shell = new T.Group(); root.add(shell); this.light = new T.PointLight(0, 0); // the detailed cars have one inside; a black one here keeps the number of lights, and so the shaders, the same
     const mid = spec.wheelbase * (spec.frontWeight - .5); // body middle, relative to the centre of mass
     shell.position.set(0, -spec.cgHeight - spec.drop, mid);
     const { mods } = spec;

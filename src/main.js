@@ -91,8 +91,8 @@ async function setCar(id) {
   wear(set, id); for (const k of TUNING) { const el = $('s-' + k); if (el) { el.value = set[k]; el.nextElementSibling.value = set[k]; } }
   spec ??= fitted(id); const here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
-  if (model) { keepShaders(renderer); scene.remove(model.group); model.dispose(); }
-  car.setSpec(spec); car.place(here); model = next ?? build(spec); scene.add(model.group); dash.fit(model); cabin.fit(model, spec);
+  if (model) { keepShaders(renderer); scene.remove(model.group, model.light); model.dispose(); }
+  car.setSpec(spec); car.place(here); model = next ?? build(spec); scene.add(model.group, model.light); dash.fit(model); cabin.fit(model, spec);
   sound.setCar(spec); prepare(spec.id); party.changed(); set.car = spec.id; save(); rig.fresh = true; coming = null;
   drawGarage(); return true;
 }
@@ -427,7 +427,7 @@ function frame(now) {
   }
   stage.follow(model.group.position, 1.2);
   { const g = model.group, f = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion), s = car.spec, back = model.mid ?? 0; carShade.place.value.set(g.position.x - f.x * back, world.sample(g.position.x, g.position.z).h, g.position.z - f.z * back, Math.atan2(-f.x, -f.z)); carShade.size.value.set(s.width / 2, s.length / 2, s.track / 2, s.wheelbase / 2); }
-  stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt);
+  stage.reflect(model.group.position, model.group, (QUALITY[set.quality] ?? QUALITY.high)[4], dt, model.light);
   model.setNight?.(stage.dark, stage.covered); if (!playing) drawSongs(); const loud = muted || away ? 0 : 1; if (loud !== music.car || set.musicVolume !== music.boost) music.level(loud, set.musicVolume); music.speakers?.update(car.spec.id, playing && rig.name === 'cockpit', car.window ?? 0, set.speakers); music.tone?.update(set, Math.abs(car.speed)); if (!playing || rig.name === 'cockpit') dash.update(now, weather.hour); camera.updateMatrixWorld(); stage.highway.look(camera); stage.finish(camera, renderer.domElement.height, dt, weather, others.glints);
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());

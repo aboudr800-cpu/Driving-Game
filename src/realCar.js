@@ -222,7 +222,8 @@ export class RealCar {
       const a = box(1.44, .045, .008, 0, 1.068, 2.165); a.rotation.x = -.2;
     }
     this.light = new T.PointLight(0xfff4e6, 0, 2.2, 1.6); // a trace of light off the seats and the sky behind
-    this.light.position.set(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15); shell.add(this.light);
+    // It stands in the scene beside the car, not in the car, so that it stays when the car is hidden: with every change in the number of lights all shaders are looked up again. main.js puts it there; friends' cars go without.
+    this.lamp = new T.Vector3(0, spec.eye[1] + .06, spec.eye[2] - this.mid - .15).add(shell.position);
     if (mods.roof && spec.id === 'm4') { // its roof is one sheet of glass: lay a carbon one over it
       const src = m.parts.find(p => p.group === 'body' && m.mats[p.mat].role === 'glass').geo, a = src.attributes.position, at = src.index.array, keep = []; for (let i = 0; i < at.length; i += 3) { const [p, q, r] = [at[i], at[i + 1], at[i + 2]], z = (a.getZ(p) + a.getZ(q) + a.getZ(r)) / 3, x = Math.max(...[p, q, r].map(k => Math.abs(a.getX(k)))), y = Math.min(a.getY(p), a.getY(q), a.getY(r)); if (z > -.17 && z < 1.235 && x < .56 && y > 1.24) keep.push(p, q, r); }
       const g = this.own(new T.BufferGeometry()); g.setIndex(keep); for (const k of ['position', 'normal', 'shade']) g.setAttribute(k, src.attributes[k]); const p = this.extra(new T.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: .45, roughness: .34, clearcoat: 1, clearcoatRoughness: .03, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -316,7 +317,7 @@ export class RealCar {
   // k is how far the picture is between the last two physics steps.
   update(car, brake, k = 1, dt = 1 / 60) {
     const { carAt, carUp, carBack } = this.arch; carAt.value.copy(this.group.position); carUp.value.set(0, 1, 0).applyQuaternion(this.group.quaternion); carBack.value.set(0, 0, 1).applyQuaternion(this.group.quaternion);
-    this.pane.open.value = car.window ?? 0;
+    this.pane.open.value = car.window ?? 0; this.light.position.copy(this.lamp).applyQuaternion(this.group.quaternion).add(this.group.position);
     { this.arch.lock.value.set(seen(car, car.wheels[0], k), this.wheels[0].userData.x); }
     this.wheels.forEach((g, i) => {
       const w = car.wheels[i];

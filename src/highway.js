@@ -14,6 +14,7 @@ import WORN_N from './scenery/road/worn_n.webp';
 
 import { loadClose } from './closeTrees.js';
 import { inView } from './inView.js';
+import { many, send } from './many.js';
 
 // The road's own pictures, 4096 across. `size` shrinks them for slower graphics cards.
 export async function loadKit(size = 4096) {
@@ -195,7 +196,8 @@ export class Highway {
     const con = pic('concrete'), cn = pic('concrete_n', false);
     const plain = () => std({ map: con, normalMap: cn, color: 0xc9c9c4, roughness: .95, side: T.DoubleSide }); this.dry = plain(); this.concrete = patch(plain(), 'concrete', [], {}, 'out');
     this.steel = std({ color: 0xaab0b3, metalness: .7, roughness: .42, side: T.DoubleSide });
-    this.panel = std({ color: 0xcfe0e4, transparent: true, opacity: .32, roughness: .15, metalness: .1, side: T.DoubleSide, depthWrite: false });
+    // Clear glass, its far side drawn before its near one. As one material three.js would switch it from side to side, and look its shader up again, twice for every pane.
+    this.panel = [T.BackSide, T.FrontSide].map(side => std({ color: 0xcfe0e4, transparent: true, opacity: .32, roughness: .15, metalness: .1, side, depthWrite: false }));
     this.kitMats = Object.fromEntries(Object.entries(this.kit.mats).map(([k, d]) => {
       const m = std({ color: new T.Color(...d.color), metalness: d.metal, roughness: d.rough, side: T.DoubleSide }), t = this.kit.textures; if (d.map !== undefined) m.map = tex(t[d.map]); if (d.bump !== undefined) m.normalMap = tex(t[d.bump], false);
       if (d.glow) m.emissive = new T.Color(...d.glow);
@@ -255,7 +257,7 @@ export class Highway {
     const by = this.trees.map(() => 0), reach = (this.closeTo.value + 10) ** 2 * (this.closeTo.value > 0);
     for (const g of this.chunks.values()) for (const [near, , k] of g.userData.lods) { const s = near.boundingSphere, gx = g.position.x, gz = g.position.z; if (Math.hypot(s.center.x + gx - pos.x, s.center.z + gz - pos.z) > s.radius + TREE3D + 10) continue;
       const a = near.instanceMatrix.array, t = this.trees[k]; for (let i = 0; i < a.length; i += 16) { const x = a[i + 12] + gx, z = a[i + 14] + gz; const d2 = (x - pos.x) ** 2 + (z - pos.z) ** 2, lite = t.lite && (t.close && this.closeTo.value > 0 || d2 > LITE * LITE), count = lite ? few : n, out = (lite ? t.lite : t.full).instanceMatrix.array; if (d2 > far || count[k] >= 2600) continue; if (t.close && d2 < reach && by[k] < MOST) { const c = by[k]++ * 16, v = t.besides ??= new Float32Array(MOST * 16); for (let j = 0; j < 16; j++) v[c + j] = a[i + j]; v[c + 12] = x - ox; v[c + 14] = z - oz; } const o = count[k]++ * 16; for (let j = 0; j < 16; j++) out[o + j] = a[i + j]; out[o + 12] = x - ox; out[o + 14] = z - oz; } }
-    this.trees.forEach((t, k) => { for (const [m, c] of [[t.full, n[k]], [t.lite, few[k]]]) if (m) { m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; } t.beside = by[k]; });
+    this.trees.forEach((t, k) => { for (const [m, c] of [[t.full, n[k]], [t.lite, few[k]]]) if (m) { m.count = c; m.visible = c > 0; send(m.instanceMatrix, c); } t.beside = by[k]; });
   }
   // The finest trees are heavy, so only those this camera can see are drawn at all. Called once a frame, when the camera stands where it will.
   look(camera) {
@@ -263,7 +265,7 @@ export class Highway {
     for (const t of this.trees) {
       if (!t.close) continue; const from = t.besides, [leaf, trunk] = t.close, to = leaf.instanceMatrix.array; let n = 0; for (let i = 0; i < (t.beside ?? 0) * 16 && near > 0; i += 16) {
         const x = from[i + 12] + leaf.position.x, z = from[i + 14] + leaf.position.z, tall = Math.hypot(from[i + 4], from[i + 5], from[i + 6]) * t.close.tall; if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > near * near) continue; _ball.center.set(x, from[i + 13] + tall / 2, z); _ball.radius = tall * .62; if (!inView(_see, _ball)) continue; for (let j = 0; j < 16; j++) to[n + j] = from[i + j]; n += 16; }
-      leaf.count = trunk.count = n / 16; leaf.visible = trunk.visible = n > 0; if (n) { leaf.instanceMatrix.clearUpdateRanges(); leaf.instanceMatrix.addUpdateRange(0, n); leaf.instanceMatrix.needsUpdate = true; }
+      leaf.count = trunk.count = n / 16; leaf.visible = trunk.visible = n > 0; send(leaf.instanceMatrix, n / 16);
     }
   }
   // Runs something, such as drawing a mirror or a reflection, with the plain trees and no blades of grass.
@@ -289,7 +291,7 @@ export class Highway {
 
   instanced(group, name, list, { shadow = true, mats = this.kitMats } = {}) {
     if (!list.length) return;
-    let first; for (const [geo, mat] of this.kitParts[name]) { const m = new T.InstancedMesh(geo, mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
+    let first; for (const [geo, mat] of this.kitParts[name]) { const m = many(geo, mats[mat], list.length); if (first) m.instanceMatrix = first; else { list.forEach((x, k) => m.setMatrixAt(k, x)); first = m.instanceMatrix; } m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
   }
 
   geometry(arrays, idx) { const g = new T.BufferGeometry(); for (const [k, [a, n]] of Object.entries(arrays)) g.setAttribute(k, new T.Float32BufferAttribute(a, n)); g.setIndex(idx); if (!arrays.normal) g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
@@ -388,7 +390,7 @@ export class Highway {
     for (let i = a0 + 6; i < b0; i += 12) if (this.hasLamp(i)) lamps.push(this.stand(i, 0, 0));
     for (const c of w.gaps) for (const e of [-1, 1]) { const i = w.at(c + e * GAP); if (i >= a0 && i < b0) this.cushion(group, i, e); }
 
-    this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, curb, this.dry, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); this.sweeps(group, glass, this.panel, { receive: false });
+    this.sweeps(group, conc, this.concrete, { cast: true }); this.sweeps(group, curb, this.dry, { cast: true }); this.sweeps(group, steel, this.steel, { cast: true }); const pane = this.sweeps(group, glass, this.panel[0], { receive: false }); if (pane) { const near = pane.clone(); near.material = this.panel[1]; group.add(near); }
     this.instanced(group, 'post', post, { shadow: false }); this.instanced(group, 'portal', portals); this.instanced(group, 'pier', piers); this.instanced(group, 'column', columns); this.instanced(group, 'lamp', lamps); this.instanced(group, 'stripes', stripes);
     const T_ = { shadow: false, mats: this.tunnelMats }; this.instanced(group, 'fan', fans, T_); this.instanced(group, 'light', lights, T_); this.instanced(group, 'phone', phones, T_); this.instanced(group, 'exit', exits, T_);
     yield; use();
