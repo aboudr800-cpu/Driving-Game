@@ -1,0 +1,39 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Components/SynthComponent.h"
+#include "Net/Party.h"
+#include "UI/CrewView.h"
+#include "UObject/GCObject.h"
+#include <atomic>
+#include "RideCrew.generated.h"
+
+class APlayerController; class ARideCar; class URideAnim; class URideParty; class URideSound; class USkeletalMeshComponent;
+
+// A friend's voice, as it comes over the line: quieter further away, but never gone, as over a radio.
+UCLASS()
+class FORARIDE_API URideVoice : public USynthComponent
+{
+	GENERATED_BODY()
+
+public:
+	URideVoice(const FObjectInitializer& Init); void Add(const TArray<int16>& Sound); void SetLoudness(float To) { Loud = To; }
+
+protected:
+	virtual bool Init(int32& SampleRate) override; virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
+
+private:
+	FCriticalSection Door; TArray<float> Kept; int32 At = 0; bool bRuns = false; double Step = 1, Part = 0; std::atomic<float> Loud{1.f};
+};
+
+// Friends as one sees and hears them: their cars, which are the same ARideCar as the player's, moved by what their computers say; themselves when they walk or ride along; their voices. RideCar owns one.
+class FRideCrew : public FGCObject
+{
+public:
+	void Open(AActor* Owner, const FString& Map); void Close(); void Show(URideParty& P, double Between, float Seconds, const FVector& Eye, const FVector& Right, URideSound* Ears, const FTransform& Mine); // Mine: the player's own car as it is drawn, for whoever sits in it
+	void Quiet(); void Tags(URideParty& P, const APlayerController& C, const Ride::CarPhysics& Mine, Ride::CrewState& Out) const;
+	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideCrew"); }
+
+private:
+	struct FMate { Ride::PeerId Id = 0; uint32 Dressed = 0; TObjectPtr<ARideCar> Car; TObjectPtr<AActor> Person; TObjectPtr<USkeletalMeshComponent> Body; TObjectPtr<URideAnim> Move; TObjectPtr<URideVoice> Voice; }; TArray<FMate> Mates; void Drop(FMate& M); void Bring(FMate& M, int32 Nr); void Walk(FMate& M, const Ride::Friend& F, URideParty& P, double Between, const FTransform& Mine);
+	TWeakObjectPtr<AActor> Of; FString Map_; double Time = 0; bool bMissed = false;
+};

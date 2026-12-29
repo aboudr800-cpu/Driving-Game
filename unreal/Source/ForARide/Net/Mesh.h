@@ -8,7 +8,7 @@
 namespace Ride
 {
 	using Address = uint64_t; // an IPv4 address times 65536, and the port
-	class Mesh : public Line
+	class Mesh : public Carrier
 	{
 	public:
 		static constexpr uint16_t Port = 7788; Mesh(PeerId Mine, const std::string& Room, std::function<void(Address, std::span<const uint8_t>)> Throw_) : Me(Mine), Throw(std::move(Throw_)) { for (const char C : Room) Key = (Key ^ uint8_t(C)) * 16777619u; }

@@ -18,7 +18,8 @@ namespace Ride
 		}
 		void Step(CarPhysics& C, double Dt)
 		{
-			if (!bHeard) return; C.PrevPos = C.Pos; C.PrevRot = C.Rot; Quiet += Dt; if (Quiet > .35) { const double K = std::exp(-Dt * 2.5); Vel *= K; Ang *= K; for (double& S : Spins) S *= K; C.Throttle = 0; for (WheelState& W : C.Wheels) W.Slide = 0; C.SlideSound = 0; } // nothing for a third of a second: it rolls to a stop
+			if (!bHeard) return;
+			C.PrevPos = C.Pos; C.PrevRot = C.Rot; Quiet += Dt; if (Quiet > .35) { const double K = std::exp(-Dt * 2.5); Vel *= K; Ang *= K; for (double& S : Spins) S *= K; C.Throttle = 0; for (WheelState& W : C.Wheels) W.Slide = 0; C.SlideSound = 0; } // nothing for a third of a second: it rolls to a stop
 			Forward(At, Way, Vel, Ang, Dt); const double K = std::exp(-Dt * 8); Off *= K; Turn = Quat{Turn.X * K, Turn.Y * K, Turn.Z * K, 1 - (1 - Turn.W) * K}.Unit(); C.Pos = At + Off; C.Rot = (Turn * Way).Unit(); C.Vel = Vel; C.Ang = Ang; Vec Back; C.Rot.Axes(C.Right, C.Up, Back); C.Fwd = -Back;
 			const double E = std::min(1., Dt * 14); C.WasFacing = C.Facing; C.Facing += (Steers - C.Facing) * E; C.Steer = C.Facing; for (size_t I = 0; I < 4; I++) { WheelState& W = C.Wheels[I]; W.PrevDrop = W.Drop; W.PrevSteer = W.Steer; W.Drop += (Drops[I] - W.Drop) * E; W.Steer = W.bFront ? C.Facing : 0; W.Omega = Spins[I]; W.Spin += W.Omega * Dt; W.Normal = C.Up; W.Contact = C.Pos + C.Right * W.X - C.Fwd * W.Z + C.Up * (W.Drop - C.S.CgHeight); }
 		}

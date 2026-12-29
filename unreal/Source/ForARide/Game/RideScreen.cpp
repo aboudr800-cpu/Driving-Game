@@ -29,6 +29,12 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector
 	if (bPhoto) { if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) bPhoto = false; return Asks::Nothing; }
 	const bool bToggle = Hit(EKeys::Escape) || Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Right); if (!Menu.bOpen) { if (bToggle) Menu.bOpen = true; return Asks::Nothing; }
 	Asks Said = Asks::Nothing; const auto Do = [&](Press K) { const Asks A = Menu.Take(K, Kept); if (A != Asks::Nothing) Said = A; };
+	if (Menu.bTypes()) // the code of a friend's room: letters are letters now
+	{
+		for (int32 K = 0; K < 26; K++) { const TCHAR C[] = {TCHAR(TEXT('A') + K), 0}; if (Hit(FKey(C))) Menu.Type(char('A' + K)); } static const FKey Digits[] = {EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine}; for (int32 K = 0; K < 8; K++) if (Hit(Digits[K])) Menu.Type(char('2' + K)); if (Hit(EKeys::BackSpace)) Menu.Type(8);
+		if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) Do(Press::Back); else if (Hit(EKeys::Enter) || Hit(EKeys::Gamepad_FaceButton_Bottom)) Do(Press::Accept); else if (Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up)) Do(Press::Up); else if (Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down)) Do(Press::Down); else if (Hit(EKeys::Tab) || Hit(EKeys::Gamepad_RightShoulder)) Do(Press::NextPage); else if (Hit(EKeys::Gamepad_LeftShoulder)) Do(Press::LastPage); else if (float X = 0, Y = 0; Hit(EKeys::LeftMouseButton) && P.GetMousePosition(X, Y)) Said = Menu.Point(X, Y, true, Kept);
+		if (Said != Asks::Nothing) Save(); return Said;
+	}
 	if (bToggle || Hit(EKeys::Gamepad_FaceButton_Right)) Do(Press::Back); else if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::Gamepad_FaceButton_Bottom)) Do(Press::Accept);
 	else if (Hit(EKeys::Q) || Hit(EKeys::Gamepad_LeftShoulder)) Do(Press::LastPage); else if (Hit(EKeys::E) || Hit(EKeys::Gamepad_RightShoulder)) Do(Press::NextPage);
 	else if (Hit(EKeys::W) || Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up)) Do(Press::Up); else if (Hit(EKeys::S) || Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down)) Do(Press::Down);

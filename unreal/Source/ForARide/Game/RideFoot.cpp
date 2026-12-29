@@ -46,6 +46,10 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 }
 void FRideFoot::Close() { Store.Close(); Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
 
+void FRideFoot::SetFriends(std::vector<Ride::NearCar> Now)
+{
+	const int Mine_ = Rides(), At = Who ? Who->InCar() : -1; Friends = std::move(Now); if (Mine_ && Rides() != Mine_) { By.clear(); for (const Ride::NearCar& N : Friends) By.push_back(Ride::ShapeOf(N)); Who->Drop(By); } else if (At > 0 && size_t(At) > Friends.size()) Who->Drop({}); // whoever drove has left the room: out on the road
+}
 double FRideFoot::FromCar(const Ride::CarPhysics& Car) const { return OnFoot() ? (Who->Eyes(0).At - Car.Pos).Length() : 0; }
 Ride::Afoot FRideFoot::Shared() const { Ride::Afoot A; if (!Who) return A; A.X = float(Who->Pos.X); A.Y = float(Who->Pos.Y); A.Z = float(Who->Pos.Z); A.Yaw = float(Who->Yaw); A.Pitch = float(Who->Pitch); A.Body = float(Who->Body); A.Speed = float(Who->Speed); A.Phase = float(FMath::Fmod(Who->Phase, 2.0)); A.Low = float(Who->Low); A.What = Who->Now(); A.Hand = Phone.Hand() ? Phone.Hand() : Store.InHand() ? uint8(2 + Store.InHand()) : uint8(0); A.Ride = uint8(Who->SeatNr() && Who->InCar() >= 0 ? 1 + Who->InCar() : 0); return A; }
 

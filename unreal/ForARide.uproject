@@ -8,6 +8,7 @@
 		{ "Name": "ModelContextProtocol", "Enabled": true },
 		{ "Name": "AllToolsets", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
-		{ "Name": "PCG", "Enabled": true }
+		{ "Name": "PCG", "Enabled": true },
+		{ "Name": "SteamShared", "Enabled": true, "PlatformAllowList": ["Win64"] }
 	]
 }

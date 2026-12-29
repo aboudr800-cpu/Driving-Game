@@ -3,6 +3,7 @@
 #include "GameFramework/Pawn.h"
 #include "Driving/AutoDrive.h"
 #include "Force/WheelRig.h"
+#include "Game/RideCrew.h"
 #include "Game/RideFoot.h"
 #include "Game/RideRig.h"
 #include "Game/RideScreen.h"
@@ -10,7 +11,7 @@
 #include "UI/ChaseView.h"
 #include "RideCar.generated.h"
 
-class ARideLamps; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
+class ARideLamps; class URideParty; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
 // It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. F gets out and in again, see Game/RideFoot.h. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, P for the photo view, Esc or M for the menu, B for a test lap of a minute that drives itself and measures the frame rate.
@@ -45,7 +46,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride") int32 Gear() const { return Physics ? Physics->Gear : 0; }
 	UFUNCTION(BlueprintPure, Category = "Ride") float TyreSlide() const { return Physics ? float(Physics->SlideSound) : 0; }
 
+	// The same car as a friend's: spawned by Game/RideCrew with bGhost set, it does nothing by itself. Follow_ puts it where the friend's is in this picture, dresses it and makes it heard; nothing for a car that is not to be seen. LetGo before it goes away.
+	bool bGhost = false; void Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNew, double Between, float Seconds, const FVector& Eye, const FVector& Right, URideSound* Ears); void Hush(); void LetGo(); const Ride::CarSpec* Spec() const { return Physics ? &Physics->S : nullptr; }
+
 private:
+	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideCrew Crew; Ride::CrewView Names; bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
 	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts; UPROPERTY() TObjectPtr<ARidePolice> Police; Ride::ChaseView Chased; void Home();
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
 	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; FRideFoot Foot; FRideRig Under; bool bWasPhoto = false; Ride::WheelRig Rig; std::array<int, 2> Crossed{}; void Desk(bool bBusy); // Rig: the steering wheel on the player's desk

@@ -149,6 +149,11 @@ namespace Ride
 		using enum Joint; P.Rest(); const double Hip = P.B.At[0].Y; Hips(P, {0, .42 + .10 - Hip, .12}, .06, .22, 0); P.Bend(Spine1, {1, 0, 0}, -.22); P.Bend(Spine2, {1, 0, 0}, -.30); P.Bend(Spine3, {1, 0, 0}, -.24 + .012 * std::sin(T * 1.4)); P.Bend(Neck, {1, 0, 0}, .34); // elbows on the knees
 		for (const bool W : {false, true}) { const double Sg = W ? 1 : -1; Vec A = P.B.At[N(On(FootL, W))]; A.X += Sg * .09; A.Z -= W ? .44 : .34; P.Step(W, A, About({0, 1, 0}, -Sg * .22), {Sg * .28, .4, -1}); const Vec Knee = P.S.At[N(On(ShinL, W))]; const Vec X = Vec{-Sg * .45, -.35, -.8}.Unit(); Vec Y = Vec{-Sg * .3, -.9, .2}; Y = (Y - X * X.Dot(Y)).Unit(); P.Reach(W, Knee + Vec{-Sg * .03, .10, -.16}, {X, Y, X.Cross(Y) * Sg}, {Sg * .5, -.6, .5}); P.Fingers(W, Grasp(Holds::Relaxed)); }
 	}
+	void SitIn(Poser& P, double T)
+	{
+		using enum Joint; P.Rest(); const double Hip = P.B.At[0].Y; Hips(P, {0, .34 - Hip, 0}, 0, .38, 0); P.Bend(Spine1, {1, 0, 0}, -.06); P.Bend(Spine2, {1, 0, 0}, -.05 + .010 * std::sin(T * 1.3)); P.Bend(Neck, {1, 0, 0}, -.18); P.Bend(Head, {1, 0, 0}, -.12);
+		for (const bool W : {false, true}) { const double Sg = W ? 1 : -1; P.Step(W, {Sg * .13, .08, -.60}, About({1, 0, 0}, .45), {Sg * .14, .6, -1}); const Vec Knee = P.S.At[N(On(ShinL, W))], Hip_ = P.S.At[N(On(ThighL, W))]; const Vec X = Vec{-Sg * .22, .05, -1}.Unit(); Vec Y = {0, -1, 0}; Y = (Y - X * X.Dot(Y)).Unit(); P.Reach(W, Hip_ + (Knee - Hip_) * .52 + Vec{Sg * .02, .105, 0}, {X, Y, X.Cross(Y) * Sg}, {Sg * .8, -.5, .5}); P.Fingers(W, Grasp(Holds::Relaxed)); }
+	}
 	void Mingle(Poser& P, const Stance& Was, double T) { static const auto& Up = Parents(); T = Ease(T); for (size_t K = 0; K < Joints; K++) P.S.Turn[K] = Slerp(Was.Turn[K], P.S.Turn[K], T); P.S.At[0] = Was.At[0] + (P.S.At[0] - Was.At[0]) * T; for (size_t K = 1; K < Joints; K++) { const size_t U = size_t(Up[K]); P.S.At[K] = P.S.Turn[U].Turn(P.B.At[K] - P.B.At[U]) + P.S.At[U]; } }
 	void LookAt(Poser& P, const Vec& To, double How, double Most)
 	{

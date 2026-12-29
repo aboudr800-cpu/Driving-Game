@@ -42,7 +42,7 @@ namespace Ride
 	// Whole bodies.
 	struct Gait { double Phase = 0, Speed = 0, Low = 0, Lean = 0; };                                                        // Phase counts steps, as Foot/Walker's does
 	void Stand(Poser& P, double Time, double Sway = 1); void Walk(Poser& P, const Gait& G, double Time);                     // at ease with the arms down; walking and running so that the planted foot stays where it is
-	void LeanOn(Poser& P, double Time); void SitLow(Poser& P, double Time);                                                  // back and one foot against a wall behind; on something low, such as a crate, .42 m high
+	void LeanOn(Poser& P, double Time); void SitLow(Poser& P, double Time); void SitIn(Poser& P, double Time);                                                  // back and one foot against a wall behind; on something low, such as a crate, .42 m high; in a car's seat, leaning back, the legs out in front and the hands on the thighs
 	void Mingle(Poser& P, const Stance& Was, double T);                                                                      // from an earlier stance over to this one: T from 0 to 1
 	void LookAt(Poser& P, const Vec& At, double How, double Most = 1.2);                                                     // neck and head, in the body's own measure
 }

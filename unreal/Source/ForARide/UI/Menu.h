@@ -23,6 +23,7 @@ namespace Ride
 		Choices() { Looks[4].Of[0] = 6; } // the GT2 RS begins in jet black, as in the target pictures
 		std::string Text() const; void Read(const std::string& From);
 	};
+	std::string WornText(const Choices& C); // only the chosen car and what it wears: that is what friends have to know, and Read takes it
 	struct CarCard { std::string Id, Name, Class; int Score = 0; double Power = 0, Weight = 0, Top = 0, Sixty = 0; std::array<double, 5> Bars{}; std::vector<uint32_t> Paints; }; // hp, kg, m/s, seconds
 	const std::vector<CarCard>& CarCards();
 	const std::vector<std::string>& PictureNames(); // the pictures the menu draws with, by number: tools/unreal/pictures/T_<name>.png

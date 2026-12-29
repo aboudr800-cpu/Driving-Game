@@ -7,6 +7,9 @@ public class ForARide : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "AudioMixer", "Slate", "SlateCore", "Json", "MeshDescription", "StaticMeshDescription" });
 		if (Target.bBuildEditor) PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "AssetRegistry" }); // for ARideWorld's Bake button
+		PrivateDependencyModuleNames.AddRange(new[] { "Sockets", "Networking" }); // friends on one network, Game/RideLine.cpp
+		// Friends anywhere, by way of Steam. Set bSteam to false if Unreal's Steamworks should be missing: everything else goes on working.
+		bool bSteam = Target.Platform == UnrealTargetPlatform.Win64; PublicDefinitions.Add("RIDE_STEAM=" + (bSteam ? "1" : "0")); if (bSteam) { AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks"); PrivateDependencyModuleNames.Add("SteamShared"); }
 		PublicIncludePaths.Add(ModuleDirectory);
 		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "dinput8.lib", "dxguid.lib" }); // the steering wheel, Force/WheelLoop.cpp
 		// The driving model is plain C++ shared with the checks in unreal/Tests, so its files are compiled one by one and never merged.

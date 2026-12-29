@@ -14,7 +14,7 @@ static double Real = 0; // seconds, as nobody in the room knows them
 
 struct Net_ { struct Letter { double At; PeerId From, To; std::vector<uint8_t> B; }; std::vector<Letter> Way; std::map<std::pair<PeerId, PeerId>, double> Order; double Slow = .045, Jitter = .03, Loss = .06; bool bCut[9]{};
 	void Send(PeerId From, PeerId To, std::span<const uint8_t> B, bool bSure) { if (bCut[From] || bCut[To]) return; double At = Real + Slow + Luck() * Jitter; if (bSure) { double& L = Order[{From, To}]; if (Luck() < Loss) At += .15; At = L = std::max(L + 1e-9, At); } else if (Luck() < Loss) return; Way.push_back({At, From, To, {B.begin(), B.end()}}); } };
-struct Wire_ : Line { Net_& N; PeerId Me; Wire_(Net_& Of, PeerId I) : N(Of), Me(I) {} void Send(PeerId To, std::span<const uint8_t> B, bool bSure) override { N.Send(Me, To, B, bSure); } };
+struct Wire_ : Carrier { Net_& N; PeerId Me; Wire_(Net_& Of, PeerId I) : N(Of), Me(I) {} void Send(PeerId To, std::span<const uint8_t> B, bool bSure) override { N.Send(Me, To, B, bSure); } };
 struct Player
 {
 	PeerId Id; Net_& N; const RideMap& Map; Wire_ L; double Off; CarPhysics Car; std::unique_ptr<Traffic> Road; Patrol Cops; Doors Door; std::unique_ptr<Party> P; std::unique_ptr<AutoDrive> Self; Input In; Party::Mine_ Me; int Freed = 0, Worlds_ = 0; std::vector<std::string> Tips; int Thefts = 0;

@@ -80,6 +80,7 @@ namespace Ride
 		}
 		return S;
 	}
+	std::string WornText(const Choices& C) { std::string Out; const std::string All = C.Text(), Id = CarCards()[size_t(C.Car)].Id + "."; for (size_t A = 0; A < All.size();) { const size_t E = std::min(All.find('\n', A), All.size() - 1); const std::string_view L(All.data() + A, E - A + 1); if (L.starts_with("car ") || L.starts_with(Id)) Out += L; A = E + 1; } return Out; }
 	void Choices::Read(const std::string& From)
 	{
 		const std::string F = "\n" + From; const auto Get = [&F](const std::string& Key, double Low, double High, double Or) { const size_t At = F.find("\n" + Key + " "); if (At == std::string::npos) return Or; const double V = std::atof(F.c_str() + At + Key.size() + 2); return V >= Low && V <= High ? V : Or; }; const auto Nr = [&](const std::string& Key, int High, int Or) { return int(std::lround(Get(Key, 0, High, Or))); };
