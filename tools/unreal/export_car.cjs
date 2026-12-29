@@ -13,7 +13,8 @@ async function bake(what) {
   const table = name => Function('return ' + source.match(new RegExp(`${name} = (\\{[^{}]*\\})`))[1])();
   const SECOND = table('SECOND'), WHERE = table('WHERE'), CALIPER = table('CALIPER');
   const cop = ['viper', 'charger', 'explorer'].includes(id) && await import('/src/police/policeCar.js'), own_ = cop && await cop.makePoliceCar(id); // not one of the player's cars, so the game makes one on the side
-  const model = own_ || window.ride.model, car = own_ ? Object.create(window.ride.car, { spec: { value: cop.spec(id) } }) : window.ride.car; if (own_) own_.lights.group.removeFromParent(); const spec = car.spec, root = model.group, data = model.model; if (spec.id !== id || !data) throw new Error('the game shows ' + spec.id);
+  const model = own_ || window.ride.model, car = own_ ? new window.ride.car.constructor(cop.spec(id), window.ride.car.world) : window.ride.car; // with its own wheelbase, or its wheels would stand where the player's are
+  if (own_) own_.lights.group.removeFromParent(); const spec = car.spec, root = model.group, data = model.model; if (spec.id !== id || !data) throw new Error('the game shows ' + spec.id);
   model.setPaint(spec.paints[0]); model.update(car, false, 1, .016); // sets the wheels where they belong
   root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
   const Vec = root.position.constructor, Group = root.constructor, Physical = model.glass.constructor, parts = new Map(data.parts.map(p => [p.geo, p])), meshes = [];
