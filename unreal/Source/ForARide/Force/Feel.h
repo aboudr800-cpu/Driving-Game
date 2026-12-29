@@ -23,7 +23,7 @@ namespace Ride
 	};
 	enum class BaseKind : uint8_t { Gears, Belt, Direct };
 	struct WheelBase { std::string Name; double Most; BaseKind Kind; };
-	WheelBase BaseOf(const std::string& DeviceName);          // what a wheel is, from the name it gives itself
+	WheelBase BaseOf(const std::string& DeviceName, const std::string& Id = ""); // what a wheel is, from the name it gives itself, or its maker's USB number (vvvv:pppp) where the name says nothing
 	WheelTaste TasteFor(const WheelBase& Base);               // sliders that suit it
 
 	// One step of the car, as the wheel feels it.

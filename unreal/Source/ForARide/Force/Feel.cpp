@@ -7,11 +7,11 @@ namespace Ride
 	static constexpr double Reach = .039, Degree = Pi / 180; // Reach: metres; side force times this is what the front tyres can twist the steering with at most
 	static double Rolled(double V) { return .15 / std::max(V, 13.0); } // seconds until a tyre has answered most of a turn of the wheel: it has to roll a little first. The driving model's own figure
 
-	WheelBase BaseOf(const std::string& DeviceName)
+	WheelBase BaseOf(const std::string& DeviceName, const std::string& Id)
 	{
 		std::string N = DeviceName; for (char& C : N) C = char(std::tolower(uint8_t(C))); const auto Has = [&](const char* W) { return N.find(W) != std::string::npos; };
 		// The older Simagic bases do not tell which they are; the middle one is assumed, and the slider says how strong it really is.
-		if (Has("simagic") || Has("alpha")) return Has("evo") ? Has("sport") ? WheelBase{"Simagic Alpha EVO Sport", 9, BaseKind::Direct} : Has("pro") ? WheelBase{"Simagic Alpha EVO Pro", 18, BaseKind::Direct} : WheelBase{"Simagic Alpha EVO", 12, BaseKind::Direct} : Has("ultimate") ? WheelBase{"Simagic Alpha Ultimate", 23, BaseKind::Direct} : Has("mini") ? WheelBase{"Simagic Alpha Mini", 10, BaseKind::Direct} : WheelBase{"Simagic Alpha", 15, BaseKind::Direct};
+		if (Has("simagic") || Has("alpha") || Id.rfind("3670:", 0) == 0 || Id.rfind("0483:0522", 0) == 0) return Has("evo") ? Has("sport") ? WheelBase{"Simagic Alpha EVO Sport", 9, BaseKind::Direct} : Has("pro") ? WheelBase{"Simagic Alpha EVO Pro", 18, BaseKind::Direct} : WheelBase{"Simagic Alpha EVO", 12, BaseKind::Direct} : Has("ultimate") ? WheelBase{"Simagic Alpha Ultimate", 23, BaseKind::Direct} : Has("mini") ? WheelBase{"Simagic Alpha Mini", 10, BaseKind::Direct} : WheelBase{"Simagic Alpha", 15, BaseKind::Direct};
 		if (Has("moza")) return {DeviceName, Has("r21") ? 21.0 : Has("r16") ? 16.0 : Has("r12") ? 12.0 : Has("r5") ? 5.5 : Has("r3") ? 3.9 : 9.0, BaseKind::Direct};
 		if (Has("simucube")) return {DeviceName, Has("ultimate") ? 32.0 : Has("sport") ? 17.0 : 25.0, BaseKind::Direct};
 		if (Has("csl dd") || Has("gt dd") || Has("dd pro")) return {DeviceName, 8, BaseKind::Direct};

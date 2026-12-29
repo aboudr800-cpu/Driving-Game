@@ -52,7 +52,7 @@ namespace Ride
 		Last = Parts; News = Now;
 		if (Now.bWheel && Now.Id != Mine) // another wheel than last time: sliders and buttons that suit it
 		{
-			Mine = Now.Id; bKnown = false; Taste = TasteFor(BaseOf(Now.Name)); for (const GamePart& P : Parts) if (P.Id == Mine) Controls = WheelControls::Usual(P); bChanged = true; if (!Controls.Ready() && Step < 0) Learn();
+			Mine = Now.Id; bKnown = false; Taste = TasteFor(BaseOf(Now.Name, Now.Id)); for (const GamePart& P : Parts) if (P.Id == Mine) Controls = WheelControls::Usual(P); bChanged = true; if (!Controls.Ready() && Step < 0) Learn();
 		}
 		if (Now.bWheel && Now.bSure && !Now.bChecking && Now.Id == Mine && (!bKnown || bKeptTurned != Now.bTurned || std::abs(KeptLag - Now.Lag) > .002)) { bKnown = true; bKeptTurned = Now.bTurned; KeptLag = Now.Lag; bChanged = true; }
 		if (Step >= 0) { if (Controls.Watch(Parts)) { bChanged = true; Skip(); } Hands = {}; Hands.bHere = Now.bWheel; return; } // while it is set up, pedals and buttons do nothing else
