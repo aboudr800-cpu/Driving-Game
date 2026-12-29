@@ -65,7 +65,7 @@ The player's rule (29 December 2026): **everything goes over to Unreal.** Looked
 
 Left out on purpose or still open: the Mustang's other engine sound (`voice`); snow that settles on cars; the race driver's suit and helmet; the video shows only while one leans over to the screen.
 
-Testers of the browser game said (29 December 2026): Easy and Medium police too easy, police on the hard shoulder, wind that sounds like hiss. Changed here and, for the browser game, in a commit that waits for the player's word (`src/police`, `src/audio.js`). `unreal/Reference/police` has the new version; one staged chase of 72 differs from it for a moment in how fast the second car may go.
+Testers of the browser game said (29 December 2026): Easy and Medium police too easy, police on the hard shoulder, wind that sounds like hiss. Changed here and, for the browser game, on `claude/brave-carson-oni6j4` since 193979a (`src/police`, `src/audio.js`). `unreal/Reference/police` has the new version; one staged chase of 72 differs from it for a moment in how fast the second car may go.
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 
