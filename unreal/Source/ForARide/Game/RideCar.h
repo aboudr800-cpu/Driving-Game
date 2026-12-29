@@ -12,6 +12,7 @@
 #include "Game/RideStorm.h"
 #include "Game/RideWheels.h"
 #include "UI/ChaseView.h"
+#include "People/AtWheel.h"
 #include "UI/Binds.h"
 #include "RideCar.generated.h"
 
@@ -51,11 +52,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride") float TyreSlide() const { return Physics ? float(Physics->SlideSound) : 0; }
 
 	// The same car as a friend's: spawned by Game/RideCrew with bGhost set, it does nothing by itself. Follow_ puts it where the friend's is in this picture, dresses it and makes it heard; nothing for a car that is not to be seen. LetGo before it goes away.
-	bool bGhost = false; void Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNew, double Between, float Seconds, const FVector& Ear, const FVector& Right, URideSound* Ears); void Hush(); void LetGo(); const Ride::CarSpec* Spec() const { return Physics ? &Physics->S : nullptr; } FRideEffectCar Effect(uint64 Id) const; // Effect: what smoke, marks and fire have to know of it
+	bool bGhost = false; void Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNew, double Between, float Seconds, const FVector& Ear, const FVector& Right, URideSound* Ears); void Hush(); void LetGo(); const Ride::CarSpec* Spec() const { return Physics ? &Physics->S : nullptr; } FRideEffectCar Effect(uint64 Id) const; void AtWheel(FRidePerson& Who, Ride::AtWheel& How, float Seconds, bool bEyes) const; // Effect: what smoke, marks and fire have to know of it. AtWheel: puts somebody on the driver's seat, hands on the wheel; bEyes: this picture is what they see
 
 private:
 	// Me: the player's own person, seen on the menu's page You.
-	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRidePerson Me; void Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand); FRideCrew Crew; Ride::CrewView Names; FRideInside Inside; FRideEffects Effects; Ride::KeyWatch Watch; Ride::CabinState TheirLamps; Ride::CabinGlow TheirGlow; FRideInside::FNow InsideNow(float Seconds, bool bBusy); void Jobs(bool bBusy); void Around(float Seconds, bool bBusy, double Between); bool BeamsWanted() const; void Beams(); void Pointer(APlayerController* P); int32 Pointing = -1; bool bWasBack = false; double Covered = 0, Town = 0; // Inside: everything at the seat, for friends' cars only what one sees of it. Jobs: the keys that are not for driving. Around: smoke, marks, fire and the sounds outside. Covered: how far in a tunnel, Town: how near a city, both 0 to 1
+	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRidePerson Me; Ride::AtWheel Holds; void Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand); FRideCrew Crew; Ride::CrewView Names; FRideInside Inside; FRideEffects Effects; Ride::KeyWatch Watch; Ride::CabinState TheirLamps; Ride::CabinGlow TheirGlow; FRideInside::FNow InsideNow(float Seconds, bool bBusy); void Jobs(bool bBusy); void Around(float Seconds, bool bBusy, double Between); bool BeamsWanted() const; void Beams(); void Pointer(APlayerController* P); int32 Pointing = -1; mutable int32 Tapped = 0; double BrakeNow = 0; bool bWasBack = false; double Covered = 0, Town = 0; // Inside: everything at the seat, for friends' cars only what one sees of it. Jobs: the keys that are not for driving. Around: smoke, marks, fire and the sounds outside. Covered: how far in a tunnel, Town: how near a city, both 0 to 1
 	 bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
 	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts; UPROPERTY() TObjectPtr<ARidePolice> Police; Ride::ChaseView Chased; void Home();
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);

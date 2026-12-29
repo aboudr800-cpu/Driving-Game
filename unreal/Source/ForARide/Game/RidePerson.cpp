@@ -46,5 +46,9 @@ void FRidePerson::Wear(const Ride::Self& As)
 const Ride::Body* FRidePerson::Rest() const { return Anim ? &Anim->Bones.Rest : nullptr; }
 void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T); }
 void FRidePerson::Show(bool bOn) { if (Actor && bOn != bShown) { bShown = bOn; Actor->SetActorHiddenInGame(!bOn); } }
-void FRidePerson::Drop() { if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
+void FRidePerson::Headless(bool bOn)
+{
+	if (!Actor || bOn == bNoHead) return; bNoHead = bOn; TArray<UPrimitiveComponent*> All; Actor->GetComponents(All); for (UPrimitiveComponent* C : All) { const FString N = C->GetName(); if (C != Skin && (N.Contains(TEXT("Face")) || N.Contains(TEXT("Hair")) || N.Contains(TEXT("Beard")) || N.Contains(TEXT("Mustache")) || N.Contains(TEXT("Eyebrows")) || N.Contains(TEXT("Eyelashes")) || N.Contains(TEXT("Fuzz")) || N.Contains(TEXT("Head")))) { C->SetCastHiddenShadow(bOn); C->SetVisibility(!bOn); } }
+}
+void FRidePerson::Drop() { bNoHead = false; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
 void FRidePerson::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Actor); C.AddReferencedObject(Skin); C.AddReferencedObject(Anim); }

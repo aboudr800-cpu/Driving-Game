@@ -13,9 +13,10 @@ class FRidePerson : public FGCObject
 public:
 	virtual ~FRidePerson() override { Drop(); }
 	bool Bring(UWorld* World, const Ride::Self& As, int32 Nr); // the right person for this look, or whoever there is: Nr only says who, as long as there are none of ours. False when there is nobody at all
-	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Drop(); const Ride::Body* Rest() const; explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }
+	// Headless: seen through their own eyes: no head and no hair in the way, but their shadow has them.
+	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Headless(bool bOn); double TallNow() const { return Tall; } void Drop(); const Ride::Body* Rest() const; explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRidePerson"); }
 
 private:
-	void Wear(const Ride::Self& As); TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Skin; TObjectPtr<URideAnim> Anim; FString Who; Ride::Self Worn; bool bOurs = false, bShown = true; double Tall = 1;
+	void Wear(const Ride::Self& As); TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Skin; TObjectPtr<URideAnim> Anim; FString Who; Ride::Self Worn; bool bOurs = false, bShown = true, bNoHead = false; double Tall = 1;
 };
