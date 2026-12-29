@@ -1,0 +1,21 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "People/Rig.h"
+#include "UI/Menu.h"
+#include "UObject/GCObject.h"
+#include "Foot/Habits.h"
+
+class AActor; class USceneComponent; class USkeletalMeshComponent; class URideAnim;
+
+// Somebody's body: a MetaHuman of the kind the menu's page You asks for, with their hair, beard, clothes and colours. tools/unreal/unreal_humans.py builds them and writes down in Data/people.txt which mesh, hair and material each choice stands for; what is not there is left as it is.
+class FRidePerson : public FGCObject
+{
+public:
+	virtual ~FRidePerson() override { Drop(); }
+	bool Bring(UWorld* World, const Ride::Self& As, int32 Nr); // the right person for this look, or whoever there is: Nr only says who, as long as there are none of ours. False when there is nobody at all
+	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Drop(); const Ride::Body* Rest() const; explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }
+	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRidePerson"); }
+
+private:
+	void Wear(const Ride::Self& As); TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Skin; TObjectPtr<URideAnim> Anim; FString Who; Ride::Self Worn; bool bOurs = false, bShown = true; double Tall = 1;
+};

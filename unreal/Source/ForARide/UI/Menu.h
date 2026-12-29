@@ -16,10 +16,14 @@ namespace Ride
 	{
 		std::array<int, 5> Of{}; int Kit = 0, Rims = 0, Setup = -1; double Ride = 0; std::array<RimEnd, 2> End; bool operator==(const Look&) const = default;
 	};
+	// The player as friends see them on foot and in their cars. Girl and guy each keep a look of their own, so that going back and forth loses nothing. What each number is called, and how many there are, is in PersonRows; which meshes and hair they stand for is in Game/RidePerson.
+	struct Character { std::array<int, 9> Of{}; bool operator==(const Character&) const = default; enum Part : uint8_t { Face, Hair, HairInk, Beard /* or make-up */, Clothes, Top, Bottom, Shoes, Tall }; }; // Tall: 0 to 8, 4 as made
+	struct Self { bool bGirl = false; std::array<Character, 2> Each; Self(); const Character& Is() const { return Each[bGirl]; } Character& Is() { return Each[bGirl]; } bool operator==(const Self&) const = default; };
+	struct PersonRow { const char* Name; std::vector<std::string> Says; std::vector<uint32_t> Inks; }; const std::vector<PersonRow>& PersonRows(bool bGirl); double TallOf(const Character& P); // one for each Part; Inks for those that are colours; TallOf: times as tall as made
 	struct Choices // kept between games as Text
 	{
 		int Place = 0, Car = 4; std::array<int, 4> Skies{0, 1, 1, 1}; int& Mood() { return Skies[size_t(Place) % 4]; } int Mood() const { return Skies[size_t(Place) % 4]; } // every map keeps its own weather: the forest is damp, the others lie in the evening sun until the player says otherwise
-		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70; bool bGaugeInside = true; int Police = 3, Talk = 1; bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
+		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1; bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
 		Choices() { Looks[4].Of[0] = 6; } // the GT2 RS begins in jet black, as in the target pictures
 		std::string Text() const; void Read(const std::string& From);
 	};
@@ -36,15 +40,15 @@ namespace Ride
 	CarSpec SpecOf(const Choices& C, int Car); // the figures it drives with, everything fitted
 
 	enum class Press : uint8_t { Up, Down, Left, Right, Accept, Back, NextPage, LastPage };
-	enum class Focus : uint8_t { Whole, Side, Wheel, Glass, Low }; // where the camera should look
+	enum class Focus : uint8_t { Whole, Side, Wheel, Glass, Low, Person, Head }; // where the camera should look
 	// The room one plays in, for the page Friends. Whoever connects the computers fills it in; Typed is what the player types: the code of somebody's room.
 	struct RoomView { struct Who { int Nr = 0; std::string Name, Far; uint32_t Paint = 0x888888; bool bHost = false, bTalks = false; }; bool bOpen = false, bHost = true, bInvites = false; std::string Code, Says, Mine = "You"; uint32_t Paint = 0x888888; std::vector<Who> Friends; };
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, Suspension, Crew, Settings, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, Suspension, You, Crew, Settings, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
-		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_
+		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit, Person }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_; Person: the player looks different now
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
 		void Draw(Sheet& S, const Choices& C, double Dt); Focus Where() const; Bench On() const { return Bench(Row); }
 		int Rows() const, Count(const Choices& C) const, Chosen(const Choices& C) const;
@@ -53,7 +57,7 @@ namespace Ride
 		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bTypes() const { return bOpen && At == Crew && !Lobby.bOpen && Row == 1; } void Type(char K); // bTypes: letters are part of a code now, not keys of the menu; 8 takes the last one back
 		int Dial = 0, Ends = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
-		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Tags, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); void Party_(Sheet& S, const Choices& C);
+		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Tags, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); Asks Mirror(int By, Choices& C); void Portrait(Sheet& S, const Choices& C); void Party_(Sheet& S, const Choices& C);
 		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; }; mutable Judged Seen; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
 		Asks Turned(int Which, int By, Choices& C); void Verdict(Sheet& S, const Choices& C, double Dt); void Title(Sheet& S, const Choices& C) const; void Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On);
 		struct Target { double X0, Y0, X1, Y1; int Page, Row, Card; }; std::vector<Target> Targets; double Eased = 0, Since = 9; int Was = -1; std::array<double, 5> Bars{}; double Tab = 0;

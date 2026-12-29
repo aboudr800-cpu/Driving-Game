@@ -9,6 +9,8 @@
 		{ "Name": "AllToolsets", "Enabled": true, "TargetAllowList": ["Editor"] },
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
 		{ "Name": "PCG", "Enabled": true },
+		{ "Name": "HairStrands", "Enabled": true },
+		{ "Name": "MetaHumanCharacter", "Enabled": true, "TargetAllowList": ["Editor"], "Optional": true },
 		{ "Name": "SteamShared", "Enabled": true, "PlatformAllowList": ["Win64"] }
 	]
 }

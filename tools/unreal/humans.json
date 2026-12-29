@@ -1,0 +1,15 @@
+{
+ "about": "Who is built by unreal_humans.py. from: the name of one of Epic's ready-made people, once somebody has looked at them (unreal_humans.py look); until then like: words to look for. The guys and girls have to be chosen by eye: six and six who look different from each other. hair, clothes, styles: words that may stand in the names of things to wear, the best first. body: centimetres. The player chose the clerk and the dealer on 29 December 2026.",
+ "people": {
+  "Clerk": {"wish": "A tired older man of about 50: short graying hair, stubble, bags under his eyes, a little heavy. Too many night shifts.", "from": "", "like": ["Bruce"], "hair": {"Hair": ["SideSwept", "Short", "Fade"], "Beard": ["Stubble"]}, "wears": "Shirt", "body": {"height": 176}},
+  "Dealer": {"wish": "Late twenties, short beard, dark hoodie, calm, always looking around.", "from": "", "like": ["Bo"], "hair": {"Hair": ["Buzz", "Fade", "Short"], "Beard": ["Short.*Beard", "Beard.*S_", "Beard"]}, "wears": "Hoodie", "body": {"height": 182}},
+  "Guy1": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 180}}, "Guy2": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 180}}, "Guy3": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 180}}, "Guy4": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 180}}, "Guy5": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 180}}, "Guy6": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 180}},
+  "Girl1": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 168}}, "Girl2": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 168}}, "Girl3": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 168}}, "Girl4": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 168}}, "Girl5": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 168}}, "Girl6": {"from": "", "wears": "T-shirt and jeans", "body": {"height": 168}}
+ },
+ "clothes": ["T-shirt and jeans", "Hoodie", "Jacket", "Shirt"],
+ "wear": {"T-shirt and jeans": {"Outfits": ["T.?shirt", "Casual", "Default"]}, "Hoodie": {"Outfits": ["Hood", "Sweat", "Casual"]}, "Jacket": {"Outfits": ["Jacket", "Coat", "Bomber"]}, "Shirt": {"Outfits": ["Polo", "Button", "Shirt"]}},
+ "styles": {
+  "Guy": {"hair": [["S_.*(Classic|Side|Fade)", "Short"], ["SidePart", "SideSwept", "Part"], ["Messy", "Tousled"], ["Curly", "Afro", "Coil"], ["Buzz"], ["L_.*", "Long"], ["Bun"], []], "beard": [[], ["Stubble"], ["Beard.*(S_|Short)", "Short.*Beard"], ["Beard.*(L_|Full|M_)", "Full"], ["Mustache"], ["Goatee"]]},
+  "Girl": {"hair": [["L_.*", "Long"], ["Pony"], ["Bob"], ["Bun"], ["Curly", "Afro", "Coil"], ["Braid", "Cornrow"], ["S_.*(Side|Pixie|Classic)", "Pixie", "Short"], ["Buzz"]]}
+ }
+}
