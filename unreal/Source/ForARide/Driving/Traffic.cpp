@@ -1,5 +1,5 @@
-#include <tuple>
 #include "Traffic.h"
+#include <tuple>
 
 namespace Ride
 {

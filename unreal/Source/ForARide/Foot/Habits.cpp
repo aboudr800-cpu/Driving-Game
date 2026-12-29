@@ -98,7 +98,7 @@ namespace Ride
 	namespace { struct Bytes { std::vector<uint8_t> B; void N(int V) { B.push_back(uint8_t(V)); } void F(double V) { const float X = float(V); uint8_t Q[4]; std::memcpy(Q, &X, 4); B.insert(B.end(), Q, Q + 4); } }; struct Back2 { std::span<const uint8_t> B; size_t At = 0; bool bGood = true; int N() { if (At >= B.size()) { bGood = false; return 0; } return B[At++]; } double F() { if (At + 4 > B.size()) { bGood = false; return 0; } float X; std::memcpy(&X, B.data() + At, 4); At += 4; if (!std::isfinite(X) || std::abs(X) > 1.1e9f) { bGood = false; return 0; } return double(X); } }; }
 	std::vector<uint8_t> Habits::Share(bool bUse) const
 	{
-		const Bottle* const O = Item == 1 && !Has.Beer_.empty() ? &Has.Beer_.front() : nullptr; Bytes P; P.N(int(Is)); P.N(Item); P.N(Style | Tries << 1); P.N(bLit | bDrinks << 1 | bFailed << 2 | bStub << 3 | bPutAway << 4 | bUse << 5 | (O && O->bOpen) << 6 | (Aside > .5) << 7); P.N(S.Brand); P.N(std::min(Has.Hundreds(), 255)); P.N(Threw);
+		const Bottle* const O = Item == 1 && !Has.Beer_.empty() ? &Has.Beer_.front() : nullptr; Bytes P; P.N(int(Is)); P.N(Item); P.N(Style | Tries << 1); P.N(int(bLit) | bDrinks << 1 | bFailed << 2 | bStub << 3 | bPutAway << 4 | bUse << 5 | (O && O->bOpen) << 6 | (Aside > .5) << 7); P.N(S.Brand); P.N(std::min(Has.Hundreds(), 255)); P.N(Threw);
 		for (const double V : {T, Time, Catch, Lit, Tilted, O ? O->Left : 0, S.Tobacco, S.Ash, Drag, Lungs, Blown, BlowFor, Gulp}) P.F(V); const bool bFresh = Threw && Flung.Age > 0 && Time - Flung.Age < 2; P.N(bFresh); if (bFresh) { P.N(Flung.Brand); for (const Vec& V : {Flung.At, Flung.Vel, Flung.Spin}) for (const double X : {V.X, V.Y, V.Z}) P.F(X); } return P.B;
 	}
 	bool Habits::Follow(std::span<const uint8_t> From)

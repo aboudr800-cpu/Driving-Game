@@ -25,7 +25,7 @@ namespace Ride
 		std::string Car; CabinLook* Look = nullptr; uint32_t Version = 0; std::function<void(Lit)> Changed; std::array<bool, 4> Lamps{}; // Lamps: dome, both map lights and hazard lights: only on for a while, off again in the next car
 		void Take(const std::string& Id, CabinLook& L) { if (Car != Id) Lamps = {}; Car = Id; Look = &L; Version++; }
 		bool Has(Lit K) const { return CabinHas(Car, K); } double Get(Lit K) const; bool On(Lit K) const { return Get(K) > 0; } bool Set(Lit K, double V); bool Next(Lit K); std::string Say(Lit K) const; // Next: what one press does. Say: how it reads, "On", "50%", "Violet"
-		uint8_t Pack() const { return uint8_t(Lamps[0] | Lamps[1] << 1 | Lamps[2] << 2 | Lamps[3] << 3); } static std::array<bool, 4> Open(uint8_t N) { return {(N & 1) > 0, (N & 2) > 0, (N & 4) > 0, (N & 8) > 0}; }
+		uint8_t Pack() const { return uint8_t(int(Lamps[0]) | Lamps[1] << 1 | Lamps[2] << 2 | Lamps[3] << 3); } static std::array<bool, 4> Open(uint8_t N) { return {(N & 1) > 0, (N & 2) > 0, (N & 4) > 0, (N & 8) > 0}; }
 	};
 	const char* LitName(Lit K);
 

@@ -41,7 +41,7 @@ class Mat:
                 lib.delete_all_material_expressions(self.m)
             else: raise RuntimeError(f'{name}: old parts will not go away')
         else: self.m = tools.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
-        for k, v in {**dict(used_with_nanite=True, used_with_voxels=props.get('used_with_nanite', True), used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}.items(): self.m.set_editor_property(k, v)
+        for k, v in sorted({**dict(used_with_nanite=True, used_with_voxels=props.get('used_with_nanite', True), used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}.items(), key=lambda p: p[0] != 'blend_mode'): self.m.set_editor_property(k, v)  # the blend first: a decal or a cloud that is still opaque does not compile
         self.ins = []
     def node(self, kind, **props):
         e = lib.create_material_expression(self.m, getattr(unreal, 'MaterialExpression' + kind), -1400, self.row * 130); self.row += 1

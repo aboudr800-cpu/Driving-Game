@@ -5,6 +5,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Game/RideUnits.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/RideSound.h"

@@ -24,7 +24,7 @@ namespace Ride
 	std::vector<uint8_t> CarNow::Pack() const
 	{
 		Packer P(Mail::Car); P.Exact(T); P.Whole(Trip, 1); P.Whole(Jump, 1); P.Whole(Doors, 1); for (const double V : {Pos.X, Pos.Y, Pos.Z}) P.Num(V, Metres, 4); Way(P, Rot); for (const double V : {Vel.X, Vel.Y, Vel.Z}) P.Num(V, Kmh, 2); for (const double V : {Ang.X, Ang.Y, Ang.Z}) P.Num(V, Turns, 2);
-		P.Num(Steer, .0001, 2); P.Whole(uint64_t(Clamp(Rpm, 0, 32000) * 2), 2); for (const double V : {Throttle, Pedal, Blip}) P.Part(V); P.Whole(uint64_t(std::clamp(Gear + 1, 0, 15)), 1); P.Whole(uint64_t(bBrake | bLights << 1 | bAir << 2 | bOff << 3 | bTalks << 4 | bHorn << 5), 1); for (const double V : Drop) P.Num(V, 1 / 500., 1); for (const double V : Omega) P.Num(V, 1 / 60., 2); for (const double V : Slide) P.Part(V); P.Part(Window); P.Whole(Lamps, 1); return P.B;
+		P.Num(Steer, .0001, 2); P.Whole(uint64_t(Clamp(Rpm, 0, 32000) * 2), 2); for (const double V : {Throttle, Pedal, Blip}) P.Part(V); P.Whole(uint64_t(std::clamp(Gear + 1, 0, 15)), 1); P.Whole(uint64_t(int(bBrake) | bLights << 1 | bAir << 2 | bOff << 3 | bTalks << 4 | bHorn << 5), 1); for (const double V : Drop) P.Num(V, 1 / 500., 1); for (const double V : Omega) P.Num(V, 1 / 60., 2); for (const double V : Slide) P.Part(V); P.Part(Window); P.Whole(Lamps, 1); return P.B;
 	}
 	std::optional<CarNow> CarNow::Read(std::span<const uint8_t> From)
 	{

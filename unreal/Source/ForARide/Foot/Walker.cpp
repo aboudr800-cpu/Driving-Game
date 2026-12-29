@@ -269,7 +269,7 @@ namespace Ride
 		else if (G < Next.Y - .45) { bAir = true; Top = Next.Y; Vel.Y = 0; } // over an edge
 		else { Next.Y = G; Vel.Y = 0; }
 		Pos = Next; if (!bAir) Rise += WasY - Pos.Y;
-		Rise = Clamp(Rise, -.4, .4) * std::exp(-Dt * 14); // the eyes come after a kerb softly
+		Rise = Clamp(Rise, -.6, .45) * std::exp(-Dt * 14); // the eyes come after a kerb softly, up to the .55 a step may be high
 
 		// Steps, by how far one really gets, so that feet never slide.
 		Speed = std::hypot(Vel.X, Vel.Z); if (!bAir && bUp && Speed > .15)
