@@ -9,7 +9,7 @@ namespace Ride
 	{
 		if (F.Big) { Dials(S, F, Dt); Note(S, F); return; }
 		if (F.Held && F.Held->Taken != WasTaken) { Bump = F.Held->Taken > WasTaken ? 1 : 0; WasTaken = F.Held->Taken; } Bump = std::max(0.0, Bump - Dt / .45);
-		if (F.Held && F.Held->Out()) { if (F.Held->Close() > .5) Finder(S, F); else Slab(S, F); }
+		if (F.Held && F.Held->Out()) { if (F.Held->Close() > .5) Finder(S, F); else if (!bSolid) Slab(S, F); }
 		Words(S, F, Dt); Note(S, F);
 	}
 
@@ -56,6 +56,14 @@ namespace Ride
 		if (bWide) { S.Band({X + 3.1 * U, Y + H / 2}, 0, 360, 0, .75 * U, Ink{.05, .055, .07, 1}); S.Text(Face::Strong, X + 5.4 * U, Y + 3.4 * U, 1.6 * U, F.Clock, White.Faded(.85), .5); if (P.bTimer) S.Text(Face::Strong, X + 5.4 * U, Y + H - 2.2 * U, 1.7 * U, "3s", Yellow, .5); if (P.Lit()) S.Text(Face::Strong, X + 5.4 * U, Y + H - 5 * U, 1.7 * U, "LIGHT", Yellow, .5); Buttons(S, P, Px + Pw + 3.2 * U, Y, H, U, true, Bump); }
 		else { S.Box(X + W / 2 - 4 * U, Y + 1.5 * U, 8 * U, 2.3 * U, Ink{0, 0, 0, 1}, 1.15 * U); S.Text(Face::Strong, X + 4.6 * U, Y + 3.4 * U, 1.7 * U, F.Clock, White.Faded(.9)); S.Box(X + W - 7.4 * U, Y + 2.1 * U, 2.9 * U, 1.35 * U, White.Faded(.85), .4 * U); S.Text(Face::Plain, X + W / 2, Y + 8 * U, 1.7 * U, F.Place, White.Faded(.8), .5); if (P.bTimer) S.Text(Face::Strong, X + 3 * U, Y + 8 * U, 1.7 * U, "3s", Yellow); if (P.Lit()) S.Text(Face::Strong, X + W - 3 * U, Y + 8 * U, 1.7 * U, "LIGHT", Yellow, 1); Buttons(S, P, X, Py + Ph + 3.3 * U, W, U, false, Bump); S.Box(X + W / 2 - 6 * U, Y + H - 1.6 * U, 12 * U, .5 * U, White.Faded(.8), .25 * U); }
 		S.Fade = 1;
+	}
+
+	void FootView::Face(Sheet& S, const FootState& F, double Bump_, bool bSideways)
+	{
+		const Phone& P = *F.Held; const double W = S.Wide, H = S.High, U = (bSideways ? H : W) / 36, Shape = LiveShape(bSideways ? 1 : 0); S.Fade = 1; S.Box(0, 0, W, H, Ink{0, 0, 0, 1}); if (P.Raise() < .2) return;
+		const double Pw = bSideways ? H * Shape : W, Ph = bSideways ? H : W / Shape, Px = bSideways ? 11 * U : 0, Py = bSideways ? 0 : 11.5 * U; if (F.bLive) S.Picture(LivePicture, Px, Py, Pw, Ph, Ink{1, 1, 1, 1}, P.Selfie() ? Spot2{1, 0} : Spot2{0, 0}, P.Selfie() ? Spot2{0, 1} : Spot2{1, 1}); Marks(S, P, F, Px, Py, Pw, Ph, U);
+		if (bSideways) { S.Box(1.4 * U, H / 2 - 5.6 * U, 3.3 * U, 11.2 * U, Ink{0, 0, 0, 1}, 1.65 * U); S.Text(Ride::Face::Strong, 7.6 * U, 3.6 * U, 1.9 * U, F.Clock, White.Faded(.9), .5); if (P.bTimer) S.Text(Ride::Face::Strong, 7.6 * U, H - 2.4 * U, 1.9 * U, "3s", Yellow, .5); if (P.Lit()) S.Text(Ride::Face::Strong, 7.6 * U, H - 5.4 * U, 1.6 * U, "LIGHT", Yellow, .5); Buttons(S, P, Px + Pw + 3.6 * U, 0, H, U * 1.12, true, Bump_); }
+		else { S.Box(W / 2 - 5.6 * U, 1.4 * U, 11.2 * U, 3.3 * U, Ink{0, 0, 0, 1}, 1.65 * U); S.Text(Ride::Face::Strong, 5.6 * U, 4 * U, 2 * U, F.Clock, White.Faded(.92), .5); S.Box(W - 7.8 * U, 2.35 * U, 3.3 * U, 1.6 * U, White.Faded(.9), .45 * U); S.Text(Ride::Face::Plain, W / 2, 8.8 * U, 1.9 * U, F.Place, White.Faded(.85), .5); if (P.bTimer) S.Text(Ride::Face::Strong, 3 * U, 8.8 * U, 1.9 * U, "3s", Yellow); if (P.Lit()) S.Text(Ride::Face::Strong, W - 3 * U, 8.8 * U, 1.6 * U, "LIGHT", Yellow, 1); Buttons(S, P, 0, Py + Ph + 3.9 * U, W, U * 1.12, false, Bump_); S.Box(W / 2 - 6.5 * U, H - 1.5 * U, 13 * U, .55 * U, White.Faded(.85), .27 * U); }
 	}
 
 	// Eyes close to the screen: the whole view is the picture, with black at its sides where it is narrower.

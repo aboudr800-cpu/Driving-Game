@@ -17,6 +17,8 @@ namespace Ride
 	{
 	public:
 		void Draw(Sheet& S, const FootState& F, double Dt);
+		static void Face(Sheet& S, const FootState& F, double Bump, bool bSideways); // what the phone's own screen shows, over the whole sheet; sideways the sheet is as wide as the phone is long. The game lays it on the 3D phone
+		double Bumped() const { return Bump; } bool bSolid = false; // bSolid: there is a phone of glass and metal in the hand, so none is drawn over the picture
 		static double LiveShape(double Across) { return Across > .5 ? 4 / 3. : .75; } // of the picture on the phone, width for height
 	private:
 		void Words(Sheet& S, const FootState& F, double Dt); void Slab(Sheet& S, const FootState& F); void Finder(Sheet& S, const FootState& F); void Dials(Sheet& S, const FootState& F, double Dt); void Note(Sheet& S, const FootState& F);

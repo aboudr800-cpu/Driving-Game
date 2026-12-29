@@ -5,7 +5,7 @@
 #include "UI/FootView.h"
 #include "UObject/GCObject.h"
 
-class AActor; class APlayerController; class ARideForest; class ARideTraffic; class UCameraComponent; class URideSound; class USceneCaptureComponent2D; class USpotLightComponent; class UTextureRenderTarget2D; struct FPostProcessSettings;
+class AActor; class APlayerController; class ARideForest; class ARideTraffic; class UCameraComponent; class URideSound; class USceneCaptureComponent2D; class URectLightComponent; class USpotLightComponent; class UMaterialInstanceDynamic; class UStaticMeshComponent; class UTextureRenderTarget2D; struct FPostProcessSettings;
 
 // Everything the player does outside the car: getting out, walking, the phone, and the big camera of the photo view. The rules are in Foot/ (plain C++); this hands them keys, the ground, a lens and ears. RideCar owns one.
 // On foot: W A S D and the mouse, Shift runs, Space climbs over a rail or jumps, C crouches, F at the door. T: the phone. With it: left mouse button takes the picture, right one brings it close, wheel zooms, Q turns it round, R sideways or upright, Z timer, X light, E looks.
@@ -23,11 +23,11 @@ public:
 	double FromCar(const Ride::CarPhysics& Car) const; // metres from the ears to the engine, 0 in the car
 	Ride::Vec Feet() const { return Who ? Who->Pos : Ride::Vec(); } Ride::Afoot Shared() const; // what friends have to know
 
-	virtual void AddReferencedObjects(FReferenceCollector& C) override { C.AddReferencedObject(Capture); C.AddReferencedObject(Seen); C.AddReferencedObject(Lamp); } virtual FString GetReferencerName() const override { return TEXT("FRideFoot"); }
+	virtual void AddReferencedObjects(FReferenceCollector& C) override { C.AddReferencedObject(Capture); C.AddReferencedObject(Seen); C.AddReferencedObject(Lamp); C.AddReferencedObject(Glass); C.AddReferencedObject(Face); C.AddReferencedObject(Shows); C.AddReferencedObject(Glow); } virtual FString GetReferencerName() const override { return TEXT("FRideFoot"); }
 
 private:
-	void Lens(UCameraComponent* Camera, const Ride::Shot& S, const FPostProcessSettings& Base, double Screen) const; void Take(const Ride::Shot& S, const FString& Car); void Plain(UCameraComponent* Camera); std::vector<Ride::CarShape> Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const;
+	void Lens(UCameraComponent* Camera, const Ride::Shot& S, const FPostProcessSettings& Base, double Screen) const; void Take(const Ride::Shot& S, const FString& Car); void Plain(UCameraComponent* Camera); void Held(const Ride::Gaze& G, bool bHide); void Screen_(); Ride::FootState Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const; std::vector<Ride::CarShape> Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const;
 	TUniquePtr<Ride::Walker> Who; Ride::Phone Phone; Ride::PhotoCamera Big; Ride::FootView View; Ride::WalkInput In; Ride::PhoneInput Hand; TSharedPtr<Ride::StepSound> Ears_;
-	const Ride::RideMap* Road = nullptr; TWeakObjectPtr<AActor> Mine; TWeakObjectPtr<ARideForest> Forest; TObjectPtr<USceneCaptureComponent2D> Capture; TObjectPtr<UTextureRenderTarget2D> Seen; TObjectPtr<USpotLightComponent> Lamp;
+	const Ride::RideMap* Road = nullptr; TWeakObjectPtr<AActor> Mine; TWeakObjectPtr<ARideForest> Forest; TObjectPtr<USceneCaptureComponent2D> Capture; TObjectPtr<UTextureRenderTarget2D> Seen; TObjectPtr<USpotLightComponent> Lamp; TObjectPtr<UStaticMeshComponent> Glass; TObjectPtr<UTextureRenderTarget2D> Face; TObjectPtr<UMaterialInstanceDynamic> Shows; TObjectPtr<URectLightComponent> Glow; Ride::Sheet Small; // the phone: its body, what its screen shows, the material that shows it, and the light it throws
 	FString Place, Saved; double SinceSaved = 9, Since = 0, Sharp = 5, Hold = 0; int32 Nr = 0; bool bPanel = true, bAsked = false, bRound = false, bTaken = false, bLensOn = false; Ride::CarShape Own; std::vector<Ride::CarShape> By;
 };
