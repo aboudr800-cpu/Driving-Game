@@ -127,6 +127,25 @@ float3 Steel(float4 Macro, float4 Wear, float Wet, OUT(float) Rough, OUT(float) 
 	float Dirt = saturate(Step3(0.45, 0.85, Macro.z) * 0.6 + Wear.w * 0.35); Metal = lerp(0.95, 0.35, Dirt); Rough = lerp(0.42, 0.72, Dirt) - 0.12 * Wet; return lerp(float3(0.46, 0.47, 0.48), float3(0.16, 0.145, 0.125), Dirt) * lerp(0.85, 1.05, Macro.w);
 }
 
+// ---- snow. Snow: 0 none, 1 all the ground is white; at 0 nothing is changed at all, to the last digit. Called last, while the normal still counts from the surface itself.
+// On anything that lies outside. Up: how level it is, 1 flat; High: how far this spot stands above the pores and hollows around it, which fill first, so that thin snow shows what is under it.
+float3 Lying(float3 Color, float Snow, float Up, float High, float4 Macro, INOUT(float3) Normal, INOUT(float) Rough, INOUT(float) Spec, INOUT(float) Shade)
+{
+	if (Snow <= 0.0) return Color;
+	float K = Step3(0.52, 0.80, Up + (Macro.x - 0.5) * 0.14) * Step3(0.0, 0.32, Snow * 1.50 - 0.42 * High - 0.55 * Macro.y) * 0.97; float3 White = lerp(float3(0.72, 0.76, 0.82), float3(0.84, 0.865, 0.89), Macro.w);
+	Normal = normalize(float3(Normal.x * (1.0 - 0.78 * K), Normal.y * (1.0 - 0.78 * K), max(Normal.z, 0.2))); Rough = lerp(Rough, 0.72, K); Spec = lerp(Spec, 0.30, K); Shade = lerp(Shade, 1.0, K * 0.8); return lerp(Color, White, K);
+}
+// On a road that is driven on: deep at its sides, packed between the wheels, and hardly more than grey slush where they run. U, Edge, Lane, Between and Lanes as for Asphalt().
+float3 Trodden(float3 Color, float Snow, float U, float Edge, float Lane, float Between, float Lanes, float High, float4 Macro, INOUT(float3) Normal, INOUT(float) Rough, INOUT(float) Spec, INOUT(float) Shade)
+{
+	if (Snow <= 0.0) return Color;
+	float In = abs(U) - Lane; if (Between > 0.0) { float Nr = clamp(floor(In / Between + 0.5), 0.0, Lanes - 1.0); In = In - Nr * Between; }
+	float Wander = (Macro.x - 0.5) * 0.30; float Track = saturate(Hump(abs(In + Wander), 0.78, 0.36) * 1.25); float Side = Step3(-0.9, -0.1, Edge + (Macro.z - 0.5) * 0.8); float Deep = lerp(lerp(0.62, 0.04, Track), 1.0, Side); // Side: where nobody drives
+	float K = Step3(0.0, 0.34, Snow * (0.35 + 1.15 * Deep) - 0.46 * High - 0.42 * Macro.y * (1.0 - 0.5 * Side)) * lerp(0.90, 0.97, Side); float Slush = Track * (1.0 - Side) * Step3(0.15, 0.7, Snow) * (1.0 - K);
+	float3 White = lerp(float3(0.60, 0.63, 0.67), float3(0.80, 0.83, 0.86), saturate(Side + Macro.w * 0.4)); float3 Grey_ = float3(0.17, 0.175, 0.185); Color = lerp(Color, Grey_, Slush * 0.40); Color = lerp(Color, White, K);
+	Normal = normalize(float3(Normal.x * (1.0 - 0.6 * K), Normal.y * (1.0 - 0.6 * K), max(Normal.z, 0.2))); Rough = lerp(lerp(Rough, 0.34, Slush * 0.6), lerp(0.55, 0.72, Side), K); Spec = lerp(Spec, 0.30, K); Shade = lerp(Shade, 1.0, K * 0.8); return Color;
+}
+
 // ---- cars
 // What the road throws up: thick on the sills and behind the wheels, thin on the roof. Low: metres above the ground. Noise: slow noise fixed to the car.
 float Grime(float Low, float Amount, float4 Noise) { return saturate(Amount * (Step3(0.75, 0.10, Low) * 1.1 + 0.10) * (0.45 + 1.1 * Noise.z) * (0.7 + 0.6 * Noise.x)); }

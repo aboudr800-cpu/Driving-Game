@@ -9,12 +9,17 @@ INFO = json.load(open(os.path.join(PICTURES, 'surfaces.json')))
 def mean(name): return 'float3(%s)' % ', '.join(f'{v:.5f}' for v in INFO[name]['mean'])
 pictures(PICTURES, TEXS, [f'T_{s}_{k}' for s in ('Asphalt', 'Needles', 'Straw', 'Moss', 'Soil', 'Rock', 'Concrete', 'Stone') for k in 'CM'] + ['T_Macro', 'T_RoadWear', 'T_White_C', 'T_Flat_M'])
 
+if 'Snow' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_editor_property('scalar_parameters')]:  # how much of the ground is white; Game/RideMood sets it
+    w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Snow'); w.set_editor_property('default_value', 0.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
+def snow(m): m.give('Snow', m.node('CollectionParameter', collection=MPC, parameter_name='Snow'))
+
 # ---- asphalt and paint
 def asphalt(name, paint=None, edge=None, dust=.1, lane=1.85, plain=False):
-    m = Mat(name); m.give('Uv', m.uv(1)); m.give('Beside', m.uv(1, pair=1)); m.picture('GrainC', 'T_Asphalt_C', m.uv(2)); m.picture('GrainM', 'T_Asphalt_M', m.uv(2)); m.picture('FarC', 'T_Asphalt_C', m.world('rg', 10.6)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.wet()
+    m = Mat(name); m.give('Uv', m.uv(1)); m.give('Beside', m.uv(1, pair=1)); m.picture('GrainC', 'T_Asphalt_C', m.uv(2)); m.picture('GrainM', 'T_Asphalt_M', m.uv(2)); m.picture('FarC', 'T_Asphalt_C', m.world('rg', 10.6)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.wet(); snow(m)
     m.number('Age', .35); m.number('Lane', lane); m.number('Between', 0); m.number('Lanes', 1); at = 'Beside.x' if edge is None else f'{edge:.2f}'
     code = f'Color = S.Asphalt({"100.0" if plain else "Uv.x"}, {at}, GrainC, GrainM, FarC, Wear, Macro, {mean("Asphalt")}, Lane, Between, Lanes, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
     if paint: code += f'\nColor = S.Paint(Color, float3({paint}), Beside.x, GrainC, Wear, Macro, {dust}, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
+    code += f'\nColor = S.Trodden(Color, Snow, {"100.0" if plain else "Uv.x"}, {at}, Lane, Between, Lanes, GrainC.w, Macro, Normal, Rough, Spec, Shade);'
     m.sums(code); return m.m
 road = [asphalt('M_Asphalt'), asphalt('M_White', '0.62, 0.60, 0.54', -.35, .5), asphalt('M_Yellow', '0.58, 0.30, 0.025', -3.)]; asphalt('M_Paving', plain=True)
 for of, numbers in dict(canyon=dict(Lane=2.35, Age=.5), highway=dict(Lane=3.2, Between=3.6, Lanes=3, Age=.25)).items():  # RideWorld takes MI_<skin>_<map> where there is one
@@ -22,19 +27,19 @@ for of, numbers in dict(canyon=dict(Lane=2.35, Age=.5), highway=dict(Lane=3.2, B
         instance(f'MI_{skin}_{of}', m, numbers=numbers)
 
 # ---- the ground. Its normals are the world's own, so that rock can be laid on from three sides
-m = Mat('M_Land', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); m.wet()
+m = Mat('M_Land', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); m.wet(); snow(m)
 for s, size in (('Needles', 64 / 42), ('Straw', 2.), ('Moss', 2.), ('Soil', 3.2)):
     at = m.uv(size); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
 [m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'CM']
 for side, at in (('A', m.world('gb', 4., True)), ('B', m.uv(4.)), ('D', m.world('rb', 4., True))): [m.picture(f'Rock{k}{side}', f'T_Rock_{k}', at) for k in 'CM']
 m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); float4 RockC = RockCA * Q.x + RockCB * Q.z + RockCD * Q.y; float4 RockM = RockMA * Q.x + RockMB * Q.z + RockMD * Q.y;
-Color = S.Land(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, NeedlesC, NeedlesM, StrawC, StrawM, MossC, MossM, SoilC, SoilM, RockC, RockM, {mean("Needles")}, {mean("Straw")}, {mean("Moss")}, {mean("Soil")}, {mean("Rock")}, Wet, Normal, Rough, Spec, Shade); float High = S.LumpsAt(BigC, SmallC); Color = S.Patches(Color, Macro, Near, High); Color = S.Clumps(Color, High, BigM, SmallM, Normal, Shade);
+Color = S.Land(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, NeedlesC, NeedlesM, StrawC, StrawM, MossC, MossM, SoilC, SoilM, RockC, RockM, {mean("Needles")}, {mean("Straw")}, {mean("Moss")}, {mean("Soil")}, {mean("Rock")}, Wet, Normal, Rough, Spec, Shade); float High = S.LumpsAt(BigC, SmallC); Color = S.Patches(Color, Macro, Near, High); Color = S.Clumps(Color, High, BigM, SmallM, Normal, Shade); Color = S.Lying(Color, Snow, G.z, High, Macro, Normal, Rough, Spec, Shade);
 float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
 
 # ---- the canyon's ground (canyon_surfaces.py makes its pictures)
 if 'Strata' in INFO:
     pictures(PICTURES, TEXS, [f'T_{s}_{k}' for s in ('Strata', 'Crag', 'Dirt', 'Gravel', 'Scrub', 'Masonry') for k in 'CM'])
-    m = Mat('MI_Land_canyon', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 97)); m.picture('Near', 'T_Macro', m.world('rg', 17.3)); m.wet(); each = lambda n: INFO[n]['size']
+    m = Mat('MI_Land_canyon', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 97)); m.picture('Near', 'T_Macro', m.world('rg', 17.3)); m.wet(); snow(m); each = lambda n: INFO[n]['size']
     for s in ('Dirt', 'Gravel', 'Scrub'): at = m.world('rg', each(s)); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
     for s, big in (('Strata', 11.), ('Crag', 9.)):
         for side, axes in (('A', 'gb'), ('D', 'rb')): at = m.world(axes, big, True); [m.picture(f'{s}{k}{side}', f'T_{s}_{k}', at) for k in 'CM']
@@ -42,16 +47,18 @@ if 'Strata' in INFO:
     [m.picture('Far' + side, 'T_Strata_C', m.world(axes, size, True)) for side, axes, size in (('A', 'gb', (131., 47.)), ('D', 'rb', (113., 41.)))]; m.give('Depth', m.node('PixelDepth'))
     mix = lambda s: ' '.join(f'float4 {s}{k} = {s}{k}A * Q.x + {s}{k}B * Q.z + {s}{k}D * Q.y;' for k in 'CM')
     m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); {mix('Strata')} {mix('Crag')} float Far = S.Step3(50.0, 330.0, Depth * 0.01); float4 Big = FarA * (Q.x + Q.z) + FarD * Q.y; S.Afar(Far, {mean('Strata')}, Big, {mean('Strata')}, StrataC, StrataM); S.Afar(Far, {mean('Crag')}, Big, {mean('Strata')}, CragC, CragM);
-Color = S.Desert(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, Near, DirtC, DirtM, GravelC, GravelM, ScrubC, ScrubM, StrataC, StrataM, CragC, CragM, {mean('Dirt')}, {mean('Gravel')}, {mean('Scrub')}, {mean('Strata')}, {mean('Crag')}, Wet, Normal, Rough, Spec, Shade);
+Color = S.Desert(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, Near, DirtC, DirtM, GravelC, GravelM, ScrubC, ScrubM, StrataC, StrataM, CragC, CragM, {mean('Dirt')}, {mean('Gravel')}, {mean('Scrub')}, {mean('Strata')}, {mean('Crag')}, Wet, Normal, Rough, Spec, Shade); Color = S.Lying(Color, Snow, G.z, 0.6 * Near.w, Macro, Normal, Rough, Spec, Shade);
 float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
 
 # ---- what stands along the road
-def built(name, scan, size, want, run, pores):
-    m = Mat(name); at = m.uv(size); [m.picture('Scan' + k, f'T_{scan}_{k}', at) for k in 'CM']; m.picture('Macro', 'T_Macro', m.world('rg', 13.)); m.wet(); m.sums(f'Color = S.Built(ScanC, ScanM, {mean(scan)}, float3({want}), Macro, {run}, {pores}, Wet, Normal, Rough, Spec, Shade);')
-built('M_Concrete', 'Concrete', 2., '0.26, 0.25, 0.23', 1., .8); built('M_Stone', 'Stone', 2., '0.17, 0.155, 0.135', .7, .7); built('M_Lining', 'Concrete', 2., '0.20, 0.195, 0.18', .8, .4)
+def built(name, scan, size, want, run, pores, outside=True):
+    m = Mat(name); at = m.uv(size); [m.picture('Scan' + k, f'T_{scan}_{k}', at) for k in 'CM']; m.picture('Macro', 'T_Macro', m.world('rg', 13.)); m.wet(); lies = ''
+    if outside: snow(m); m.give('Up', m.node('VertexNormalWS')); lies = ' Color = S.Lying(Color, Snow, Up.z, ScanC.w, Macro, Normal, Rough, Spec, Shade);'
+    m.sums(f'Color = S.Built(ScanC, ScanM, {mean(scan)}, float3({want}), Macro, {run}, {pores}, Wet, Normal, Rough, Spec, Shade);' + lies)
+built('M_Concrete', 'Concrete', 2., '0.26, 0.25, 0.23', 1., .8); built('M_Stone', 'Stone', 2., '0.17, 0.155, 0.135', .7, .7); built('M_Lining', 'Concrete', 2., '0.20, 0.195, 0.18', .8, .4, False)
 m = Mat('M_Steel'); m.picture('Macro', 'T_Macro', m.world('rg', 9.)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.wet(); m.sums('Color = S.Steel(Macro, Wear, Wet, Rough, Metal);')
 # The needles, twigs and pebbles of RideLitter, which bring their own colours; damp with everything else.
-m = Mat('M_Litter', two_sided=True); m.give('RedGreen', m.uv(1, pair=1)); m.give('Blue', m.uv(1, pair=2)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); [m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'C']; m.wet(); m.sums('Color = float3(RedGreen.x, RedGreen.y, Blue.x); Rough = 0.85; S.Soak(Wet, 0.45, 0.85, Color, Rough, Normal, Spec); Color = Color * 2.1; Rough = max(Rough, 0.7); Spec = Spec * 0.45; Color = S.Patches(Color, Macro, Near, S.LumpsAt(BigC, SmallC));')
+m = Mat('M_Litter', two_sided=True); m.give('RedGreen', m.uv(1, pair=1)); m.give('Blue', m.uv(1, pair=2)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); [m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'C']; m.wet(); snow(m); m.sums('Color = float3(RedGreen.x, RedGreen.y, Blue.x); Rough = 0.85; S.Soak(Wet, 0.45, 0.85, Color, Rough, Normal, Spec); Color = Color * 2.1; Rough = max(Rough, 0.7); Spec = Spec * 0.45; Color = S.Patches(Color, Macro, Near, S.LumpsAt(BigC, SmallC)); Color = S.Lying(Color, Snow, 1.0, 0.9, Macro, Normal, Rough, Spec, Shade);')
 # Lightning: nothing but light, seen through mist and clouds as real ones are (what the mist takes away is in Lit, from Game/RideStorm).
 m = Mat('M_Bolt', shading_model=unreal.MaterialShadingModel.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, used_with_nanite=False, used_with_instanced_static_meshes=True, use_translucency_vertex_fog=False); m.away(); m.number('Lit', 0); m.sums('float Core = saturate(1.0 - Away); Color = 0; Glow = lerp(float3(0.45, 0.55, 1.0), float3(1.0, 0.97, 1.0), Core) * (0.25 + Core * Core) * Lit * 9000.0;', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
 unreal.log('all materials made')

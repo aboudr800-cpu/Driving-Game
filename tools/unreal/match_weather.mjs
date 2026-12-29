@@ -1,0 +1,14 @@
+// The clock and the weather of the browser game (src/weather.js) and of C++ (World/Weather.cpp) with the same chances and the same wishes, step by step:  node tools/unreal/match_weather.mjs [folder of the browser game]
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const from = [process.argv[2], 'unreal/Import/ride-cars', '.', '/home/user/ride-cars'].find(d => d && fs.existsSync(path.join(d, 'src/weather.js'))), { Weather, WEATHERS, KINDS, clock } = await import(pathToFileURL(path.resolve(from, 'src/weather.js')).href);
+const src = 'unreal/Source/ForARide', at = fs.mkdtempSync(path.join(os.tmpdir(), 'weather-')), exe = path.join(at, 'weather'); execFileSync('g++', ['-std=c++20', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Wshadow', '-Wno-misleading-indentation', '-Werror', `-I${src}`, 'unreal/Tests/Weather.cpp', `${src}/World/Weather.cpp`, `${src}/Driving/RideMath.cpp`, '-o', exe], { stdio: 'inherit' }); execFileSync(exe, { stdio: 'inherit' });
+let s = 9; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, N = 60000, names = WEATHERS.map(w => w[0]), kinds = Object.keys(KINDS), js = []; let told = [], text = N + '\n', shown = new Set();
+const w = new Weather(() => { const r = rnd(); told.push(r); return r; });
+for (let k = 0; k < N; k++) {
+  const dt = [1 / 60, .1, .4][k % 3], wish = k % 1500 === 0; told = []; let line = `${dt} ${+wish} `; w.next = 1e9; // lightning is Sound/Storm.cpp's
+  if (wish) { const c = k % 3000 ? Math.floor(rnd() * names.length) : 0, once = rnd() < .3, hour = rnd() * 24, minutes = rnd() < .2 ? 0 : 6 + rnd() * 90; told = []; w.hour = hour; w.minutes = minutes; w.choose(names[c], once); line += `${c} ${+once} ${hour} ${minutes} `; } else line += '0 0 0 0 ';
+  w.step(dt); shown.add(w.kind); text += line + told.length + ' ' + told.join(' ') + '\n'; const n = w.now, u = w.sun; js.push([w.hour, n.cloud, n.gloom, n.fog, n.rain, n.snow, n.wind, w.wet, w.white, u.x, u.y, u.z, w.dark, w.lampsOn, w.beamsOn, w.slick, w.pace, kinds.indexOf(w.kind), clock(w.hour)]);
+}
+const cpp = spawnSync(exe, ['play'], { input: text, maxBuffer: 1 << 28 }).stdout.toString().trim().split('\n').map(l => l.split(' ')); let far = 0, odd = cpp.length === N ? 0 : 1; js.forEach((x, i) => { const y = cpp[i] ?? []; for (let k = 0; k < 17; k++) far = Math.max(far, Number.isFinite(+y[k]) ? Math.abs(x[k] - y[k]) : 1); if (x[17] !== +y[17] || x[18] !== y[18] + ' ' + y[19]) odd++; });
+fs.rmSync(at, { recursive: true }); const good = far < 1e-6 && !odd && shown.size === 6; console.log(`${N} moments of weather, all ${shown.size} kinds, furthest apart ${far.toExponential(1)}, ${odd} other kinds or clocks${good ? '' : '  DIFFERENT'}`); process.exit(good ? 0 : 1);
