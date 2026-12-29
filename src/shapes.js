@@ -12,6 +12,8 @@ export const SPOTS = {
   rx7: { front: [[.615, .484, -1.76]], rear: [[.61, .697, 2.1], [.7, .693, 2.07]], tips: [[.533, .21, 2.22]], single: true },
   nascar: { front: [[.68, .65, -2.0]], rear: [[.4, .87, 2.52], [.68, .86, 2.47]], tips: [[.975, .165, .635], [.975, .165, .865]], single: true, way: [1, .02, .25] }, // its pipes come out on the right, ahead of the rear wheel
   gtd: { front: [[.68, .66, -2.04], [.8, .67, -1.9]], rear: [[.52, .84, 2.32], [.7, .835, 2.22]], tips: [[.383, .29, 2.43]] },
+  charger: { front: [[.65, .69, -2.17]], rear: [[.53, .87, 2.5], [.76, .87, 2.38]], tips: [[.53, .23, 2.58]] },
+  viper: { front: [[.71, .59, -1.82]], rear: [[.62, .75, 2.12], [.78, .75, 2.02]], tips: [[.95, .213, .6]], way: [1, .02, .25] }, // its pipes come out of the sills, ahead of the rear wheels
   sedan: { front: [[.64, .67, -2.32]], rear: [[.67, .75, 2.4]] },
   hatch: { front: [[.6, .78, -2.08]], rear: [[.62, .94, 2.13]] },
   compact: { front: [[.5, .67, -1.57]], rear: [[.63, .81, 1.73]] },

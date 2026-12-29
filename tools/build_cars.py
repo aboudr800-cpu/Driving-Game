@@ -1,5 +1,5 @@
 """Turns the downloaded car models (see CREDITS.md) into the small files in src/models. Run inside Blender's Python:
-    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo|rx7|nascar model.glb out.bin
+    python -I tools/build_cars.py m4|svj|trackhawk|mclaren|gt2rs|nismo|rx7|nascar|gtd|viper|charger model.glb out.bin
 Output: gzip of [uint32 header length][JSON header][data]. Units are metres; the nose points to -Z, and the
 origin is on the ground halfway between the axles. Groups: body, steering, wing, kit, and the left side's
 wheelF, wheelR, caliperF and caliperR.
@@ -80,6 +80,17 @@ CONF = {
                      'SideMark': dict(color=[.6, .13, .01], metal=0, rough=.2), 'DRL': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.3, 1.35, 1.45]), 'Beam': dict(metal=.2, rough=.08, coat=1, glow=[1.6, 1.65, 1.8]), 'Shell': dict(metal=.4, rough=.25), 'Reverse': dict(metal=.4, rough=.15), 'Mirror': dict(color=[.8, .8, .8], metal=1, rough=0),
                      'Wiper': dict(color=[.012, .012, .013], metal=0, rough=.5), 'WiperA': dict(color=[.012, .012, .013], metal=0, rough=.5), 'WiperB': dict(color=[.012, .012, .013], metal=0, rough=.5), 'Material.031': dict(color=[.03, .03, .031], metal=0, rough=.75, grain=1), 'Material.022': dict(metal=0, rough=.62), 'Material.025': dict(metal=0, rough=.7), 'Material.011': dict(metal=0, rough=.85),
                      'Material.010': dict(metal=0, rough=.45), 'Material.005': dict(metal=0, rough=.9), 'Material.009': dict(metal=0, rough=.95), 'Material.002': dict(metal=0, rough=.58), 'Material.016': dict(metal=.4, rough=.4), 'Material.039': dict(metal=0, rough=.85), 'Material.012': dict(metal=0, rough=.6)}),
+    # The police cars. Their liveries are pictures, so they keep more of their size than the rest; the modules of the light bar are sorted by side: red on the left, blue on the right.
+    'viper': dict(wheelbase=2.51, size=200, edge=.12, ratio={}, drop=('-',), roles={'material_17': 'paint', 'winsows': 'glass', 'Tail': 'brake', 'material': 'rim'},
+                  fix={'rubber': dict(metal=0, rough=.6), 'chrome_S': dict(metal=.7, rough=.25), 'chassis': dict(metal=.2, rough=.6), 'internal': dict(metal=0, rough=.62, glow=[0, 0, 0]), 'copProp': dict(metal=0, rough=.55), 'carbon': dict(metal=0, rough=.35, coat=1), 'plate': dict(metal=0, rough=.4), 'badges': dict(metal=.6, rough=.3), 'material': dict(metal=.55, rough=.3),
+                       'Tire': dict(color=[.012, .012, .013], metal=0, rough=.88), 'Caliper': dict(metal=.2, rough=.4), 'disk': dict(metal=.8, rough=.3), 'glass_surr': dict(color=[.006, .006, .007], metal=0, rough=.15), 'mirror': dict(color=[.8, .8, .8], metal=1, rough=.03), 'Tail': dict(color=[.3, .004, .003], metal=0, rough=.25, glow=[0, 0, 0]), 'TailGlass': dict(color=[.16, .004, .004], alpha=.5, metal=0, rough=.04),
+                       'SideMark': dict(color=[.6, .13, .01], metal=0, rough=.2), 'Light': dict(metal=.4, rough=.25, glow=[.25, .26, .28]), 'DRL': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.3, 1.35, 1.45]), 'CopRed': dict(color=[.2, .01, .01], metal=0, rough=.2), 'CopBlue': dict(color=[.01, .02, .2], metal=0, rough=.2)}),
+    # A hundred materials, most of them one flat colour each: those that look alike become one.
+    'charger': dict(wheelbase=3.058, edge=.2, ratio={'bonnet.004': .12, 'PART_17': .2, 'PART_12': .5, 'PART_18': .5, 'chassis_': .35, 'steeringwheel': .35, 'WHEEL_PART': .5, 'wipers': .4, 'exhaust': .5, 'boot_SUB1': .5, 'bodyshell_SUB8': .4, 'bumper_f.010': .5, 'bumper_f.003': .5, 'glass_light': .5, 'light_rear_glass': .5, 'door_lf_SUB': .5, 'door_rf_SUB': .5, 'door_lr_SUB': .5, 'door_rr_SUB': .5, 'CALIPER': .4}, drop=('-',), roles={'CAR_PAINT': 'paint', 'glass': 'glass', 'Tail': 'brake', 'Rim': 'rim'},
+                    fix={'Plastic': dict(color=[.012, .012, .013], metal=0, rough=.5), 'Gloss': dict(color=[.006, .006, .007], metal=0, rough=.12, coat=1), 'Chrome': dict(color=[.42, .42, .43], metal=1, rough=.22), 'Cabin': dict(color=[.016, .016, .017], metal=0, rough=.75), 'Seat': dict(color=[.045, .045, .047], metal=0, rough=.7), 'Red': dict(color=[.25, .008, .008], metal=0, rough=.4),
+                         'Rim': dict(color=[.02, .02, .021], metal=.5, rough=.4), 'Cap': dict(color=[.3, .3, .31], metal=1, rough=.25), 'Tyre': dict(metal=0, rough=.9), 'Disc': dict(metal=.7, rough=.35), 'Calliper': dict(color=[.05, .05, .053], metal=.5, rough=.4), 'Mirror': dict(color=[.8, .8, .8], metal=1, rough=.03), 'emergrx': dict(metal=0, rough=.3), 'material_88': dict(metal=.3, rough=.25), 'Material.004': dict(metal=0, rough=.5),
+                         'Tail': dict(color=[.3, .004, .003], metal=0, rough=.25, glow=[0, 0, 0]), 'TailGlass': dict(color=[.16, .004, .004], alpha=.5, metal=0, rough=.04), 'SideMark': dict(color=[.6, .13, .01], metal=0, rough=.2), 'DRL': dict(color=[.8, .82, .85], metal=0, rough=.2, glow=[1.3, 1.35, 1.45]), 'Beam': dict(color=[.8, .82, .85], metal=.3, rough=.12, glow=[.6, .62, .66]), 'Reverse': dict(color=[.6, .6, .62], metal=.3, rough=.2),
+                         'CopRed': dict(color=[.2, .01, .01], metal=0, rough=.2), 'CopBlue': dict(color=[.01, .02, .2], metal=0, rough=.2)}),
 }[car]
 if car == 'rx7': CONF['skip'] = {346, 44, 136, 138, 250, 324, 28, 54, 72, 128, 328, 102, 314, 310, 152, 76, 58, 114, 120, 130, 268, 273, 298}
 WHEEL = ('bolts_', 'center_cap', 'interior_cap', 'rim.0', 'spokes', 'Circle', 'nipel', 'wheels_', 'tyre', 'a_tyre', 'hub_')
@@ -267,6 +278,42 @@ for name, mat, *t in raws:
         elif n in (192, 204): add('body', 'WiperB' if n == 192 else 'WiperA', t)
         elif m == 'material_0': add('body', 'Pipe' if 240 <= n <= 242 else 'Metal' if c[:, 1].mean() > .9 else 'Satin', t)
         else: add('body', {'Material.008': 'paint', 'Material.001': 'CarbonIn', 'Material.006': 'CarbonIn', 'Material.004': 'Black', 'Material.007': 'Black', 'Material.018': 'Badge' if n == 88 else 'Trim', 'Material.015': 'Gloss'}.get(m, m), t)
+    elif car == 'viper':
+        e = np.where(c[:, 1] < 0, 'F', 'R'); far = c[:, 1] > 0; lab = pieces(t[0])
+        if mat in ('Tire', 'material', 'disk', 'Caliper'):
+            for q in 'FR': add(('caliper' if mat == 'Caliper' else 'wheel') + q, mat, t, left & (e == q))
+        elif mat == 'internal':
+            k = np.zeros(len(c), bool)
+            for l in np.unique(lab): q = t[0][lab == l].reshape(-1, 3); k |= (lab == l) & bool((q.min(0) > [.35, .03, .85]).all() and (q.max(0) < [1.2, .45, 1.6]).all())
+            print('@ steering', k.sum()); add('steering', mat, t, k); add('body', mat, t, ~k)
+        elif mat == 'winsows': add('body', mat, t, np.bincount(lab)[lab] >= 58)  # each pane has a second one behind it
+        elif mat == 'glas_light': add('body', 'lens', t)
+        elif mat == 'red_glass': add('body', 'TailGlass', t)
+        elif mat == 'orange_glass': add('body', 'SideMark', t)
+        elif mat == 'material_14': add('body', 'Tail', t, far); add('body', 'DRL', t, ~far)
+        elif mat == 'Light': add('body', 'Tail', t, far); add('body', mat, t, ~far)
+        elif mat == 'copLight': add('body', 'CopRed', t, left); add('body', 'CopBlue', t, ~left)
+        else: add('body', mat, t)
+    elif car == 'charger':
+        e = 'F' if c[:, 1].mean() < 0 else 'R'; x = c[:, 0].mean(); w = {'Wheel_dinghyblack': 'Rim', 'Wheel_Chrome': 'Cap', 'dueleratnik.001': 'Tyre', 'Brake_Disc.002': 'Disc', 'Hub_Plastic': 'Calliper'}.get(mat)
+        if w:
+            if x > 0: add(('caliper' if w == 'Calliper' else 'wheel') + e, w, t)
+        elif mat.startswith(('stitch', 'dod_', 'key_hole', 'defrost', 'INTERNAL', 'Glass_int', 'srt_', 'tech-', 'black_30', 'black_80')) or mat == 'black' or name.startswith(('sunroof_glass_ext', 'bumper_r_plate_light')): pass  # not to be seen from outside
+        elif 'steeringwheel' in name: add('steering', 'Chrome' if 'Chrome' in mat else 'Cabin', t)
+        elif mat == 'EXT_Glass': add('body', 'glass', t)
+        elif mat in ('Glass', 'Glass.001'): add('body', 'lens', t)
+        elif mat in ('light1', 'tailred', 'tailred.003'): add('body', 'Tail', t)
+        elif mat in ('red_80_percent_alpha', 'EXT_Red'): add('body', 'TailGlass', t)
+        elif mat == 'indi': add('body', 'SideMark', t)
+        elif mat in ('light', 'Headlight_Reflector'): add('body', 'Beam', t)
+        elif mat == 'material': add('body', 'DRL' if e == 'F' else 'Reverse', t)
+        elif mat == 'vehiclelights128': add('body', 'CopRed', t, left); add('body', 'CopBlue', t, ~left)
+        elif mat == 'EXT_Redeye': add('body', 'Red', t)
+        elif mat in ('CAR_PAINT', 'Mirror', 'emergrx', 'material_88', 'EXT_grillepl1', 'Material.004'): add('body', mat, t)
+        elif mat in ('EXT_Black_Glass', 'CAR_PAINT2'): add('body', 'Gloss', t)
+        elif mat in ('INT_plastic_leather_wht_diff_secondary_paint', 'INT_leather_perforated_third_paint', 'INT_moket2_third_paint', 'INT_fabric_roof_nr'): add('body', 'Seat', t)
+        elif 'hrome' in mat or mat == 'CHROME': add('body', 'Chrome', t)
+        else: add('body', 'Cabin' if mat.startswith('INT_') else 'Plastic', t)
     else:
         n = next((o.name for o in bpy.context.scene.objects if o.type == 'MESH' and label(o) == name), '')
         if name.startswith(WHEEL): add(('caliper' if name.startswith('hub_') else 'wheel') + ('F' if c[:, 1].mean() < 0 else 'R'), mat, t)
@@ -342,6 +389,8 @@ if car == 'nismo':
     MATS.update({k: MATS[f'Meshes{v}1Mtl'] for k, v in dict(Tyre='wheel4', Rim='wheel4', Tail='underbody', Head='underbody').items()}); PICS['Badge'] = nismo.badges()
 if car == 'nascar': MATS.update({k: MATS['car_body_1'] for k in ('paint', 'Tail', 'Head', 'Grille', 'Trim', 'Banner', 'Wheel')}, Tyre=MATS['rubber_0'], Hub=MATS['orig_19_-_Default'], Pipe=MATS['Side_Pipes'], Strip=MATS[''], Edge=MATS['MainGlass'], EdgeS=MATS['GLASS_side_window'])
 if car == 'gtd': MATS.update({k: MATS[f'Material.{v}'] for k, v in dict(CarbonIn='006', Tyre='032', Hat='032', Cap='032', Disc='034', Beam='041', Shell='041', Reverse='041').items()})
+if car == 'viper': MATS['chassis']['alphaMode'] = 'OPAQUE'; MATS['internal'].pop('emissiveTexture')
+if car == 'charger': MATS.update(Tyre=MATS['dueleratnik.001'], Disc=MATS['Brake_Disc.002'])
 images, data, parts, mats, made = [], [], [], {}, {}
 def picture(i):
     im = gltf['images'][gltf['textures'][i]['source']]; v = gltf['bufferViews'][im['bufferView']]
@@ -355,11 +404,11 @@ def stencil(k):
         see = np.zeros((512, 1024)); big = Image.new('L', (1600, 400)); ImageDraw.Draw(big).text((40, 40), 'AIRBAG', 255, ImageFont.truetype(next(f for f in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf') if os.path.exists(f)), 240))
         x0, x1, y0, y1 = 166, 408, 386, 432; see[y0:y1, x0:x1] = np.array(big.crop(big.getbbox()).resize((x1 - x0, y1 - y0), Image.LANCZOS)) / 255
     return np.dstack([np.full((512, 1024, 3), 255.), see * 255]).round().astype(np.uint8)
-def image(a, alpha=False, quality=88):
+def image(a, alpha=False, quality=88, most=1024):
     if a.shape[0] == 4096 and car == 'nascar':  # the livery, once for everything that wears it
         if 'big' not in made: b = io.BytesIO(); Image.fromarray(a[..., :3]).resize((3072, 3072), Image.LANCZOS).save(b, 'WEBP', quality=86, method=6); images.append(b.getvalue()); made['big'] = len(images) - 1
         return made['big']
-    p = Image.fromarray(a if alpha else a[..., :3]); p.thumbnail((1024, 1024)); b = io.BytesIO(); p.save(b, 'WEBP', quality=quality, method=6); b = b.getvalue()
+    p = Image.fromarray(a if alpha else a[..., :3]); p.thumbnail((most, most)); b = io.BytesIO(); p.save(b, 'WEBP', quality=quality, method=6, lossless=max(p.size) <= 64); b = b.getvalue()
     if b not in images: images.append(b)
     return images.index(b)
 linear = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
@@ -372,7 +421,7 @@ def material(name):
     if x.get('KHR_materials_clearcoat', {}).get('clearcoatFactor', 0) > .5: r['coat'] = 1
     if x.get('KHR_materials_specular', {}).get('specularFactor', 1) < .2: r['dull'] = 1
     t = p.get('baseColorTexture'); n = m.get('normalTexture'); rep = lambda t: t.get('extensions', {}).get('KHR_texture_transform', {}).get('scale', [1, 1])
-    if t and (role not in ('cluster', 'screen', 'paint', 'glass', 'lens') or car == 'nascar' and role == 'paint'):
+    if t and (role not in ('cluster', 'screen', 'paint', 'glass', 'lens') or car in ('nascar', 'viper', 'charger') and role == 'paint'):
         a = picture(t['index'])
         if car == 'nascar' and name == 'Edge': a = a.copy(); a[400:556, 105:920, 3] = 0  # the black band under the sun strip hides half the road from the seat
         see = m.get('alphaMode', 'OPAQUE') != 'OPAQUE'; A = a[..., 3]
@@ -380,7 +429,7 @@ def material(name):
         cut = see and np.ptp(A) >= 20
         if not cut and a[..., :3].std((0, 1)).max() < 1.5: c[:3] = (np.array(c[:3]) * linear(a[..., :3].mean((0, 1)) / 255)).tolist()  # one flat colour
         else:
-            r['map'] = image(a, cut); r['repeat'] = rep(t)
+            r['map'] = image(a, cut, most={'viper': 2048, 'charger': 3072}.get(car, 1024) if role == 'paint' else 1024); r['repeat'] = rep(t)
             if cut: r['cut'] = 1
     if n and not n.get('texCoord'):
         a = picture(n['index'])

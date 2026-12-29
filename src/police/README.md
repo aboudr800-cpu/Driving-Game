@@ -13,7 +13,7 @@ Police cars that chase the player at three levels. Everything that thinks or dri
 | `chase.js` | The chase: what the police know, who does what, searching, calling for more, how it ends |
 | `menu.js`, `patrol.js`, `police.css` | The game's side: menu, cars on the screen, state at the top, the arrest. `patrol.js` is only fetched when a level is chosen |
 | `policeCar.js` | **The police cars' models, paint and light bar lenses: change them here** |
-| `lightbar.js` | The lights: a bar of 26 LED modules, flash patterns, grille and rear lamps, and their light on road, cars and tunnel walls |
+| `lightbar.js` | The lights: the modules of the Charger's and the Viper's own bars, or a bar of 26 LED modules for a car without one, flash patterns, grille and rear lamps, and their light on road, cars and tunnel walls |
 | `siren.js` | **The siren: change it here** |
 
 ## Fair play
@@ -26,7 +26,7 @@ Police cars that chase the player at three levels. Everything that thinks or dri
 
 ## The police car and the siren
 
-- Models (one for each car): GLB or FBX in metres with the four wheels as separate parts, and the red and blue lenses of the light bar as separate materials or parts with names of their own. Then the steps at the top of `policeCar.js`; whoever made it is credited in `CREDITS.md`.
+- The Charger and the Viper have models of their own (the Charger is heard with the Trackhawk's engine, the Viper with its own); the Crown Victoria is still drawn as the M4. For another: GLB or FBX in metres with the four wheels as separate parts, and the red and blue lenses of the light bar as separate materials or parts with names of their own. Then the steps at the top of `policeCar.js`; whoever made it is credited in `CREDITS.md`.
 - Siren: `wail.mp3` and `yelp.mp3` (or wav, ogg, m4a) in this folder; nothing else has to change. Mono, siren only, 5 to 20 seconds that loop without a seam.
 
 ## In a room with friends

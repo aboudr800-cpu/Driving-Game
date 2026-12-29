@@ -1,5 +1,9 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-29-patrol-cars', items: [
+    ['Real patrol cars', 'On Hard you are now chased by a real SRT Viper GTS, and on Medium by a Dodge Charger SRT Hellcat, both in police colors. Their own light bars and grille lamps flash red and blue.'],
+    ['Engines to match', 'The Viper has the sound of its own V10. The Charger has the supercharged V8 of the Trackhawk.'],
+  ] },
   { id: '2026-12-28-police', items: [
     ['Police chases', 'Pick Easy, Medium or Hard under Police on the Home page. A patrol car comes after you when you speed past it, or start a chase yourself there or with the 0 key while driving. A Crown Victoria on Easy, a Charger Hellcat on Medium, Vipers on Hard. Works on both maps.'],
     ['They really drive', 'Every police car has the same physics as yours and works its own wheel and pedals. They weave through traffic, brake for bends and turn round when you do. On Hard, three of them box you in.'],

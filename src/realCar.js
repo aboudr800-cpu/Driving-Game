@@ -96,7 +96,7 @@ function leather() {
 }
 
 // The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
-const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]], nascar: [[0, .45, .985, 1], [0, .46, .985, 1]], gtd: [[0, .357, 1.02, 1], [0, .36, 1.025, 1]] };
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]], nascar: [[0, .45, .985, 1], [0, .46, .985, 1]], gtd: [[0, .357, 1.02, 1], [0, .36, 1.025, 1]], viper: [[0, .33, .95, 1], [0, .376, .953, 1]], charger: [[0, .41, 1.034, 1], [0, .41, 1.034, 1]] };
 // A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
 function tucked(m, arch) {
   const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR; uniform vec2 lock;').replace('#include <project_vertex>', `#include <project_vertex>
@@ -388,7 +388,7 @@ export class RealCar {
   }
 
   setPaint(hex) { // the stitching and piping follow the paint, as if ordered to match
-    for (const p of this.paints) p.color.set(hex); if (this.wrap) { this.wrap.value = +(hex === this.first); this.lampPaint.value.set(hex === this.first ? 0xffffff : hex); }
+    for (const p of this.paints) p.color.set(hex); if (this.wrap) { this.wrap.value = +(hex === this.first); this.lampPaint?.value.set(hex === this.first ? 0xffffff : hex); }
     this.painted = hex; this.trimmed();
   }
   // Unless they have a colour of their own.

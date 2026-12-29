@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd|gtd1|trackhawk <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd|gtd1|trackhawk|viper <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -92,6 +92,14 @@ CARS = {
         refs=dict(on=[4600, 4950, 5300, 5650, 5950], off=[900, 1600, 2300, 2950, 3450, 3850, 4200, 4600]),
         low=[950, 1300, 1800, 2400, 3000, 3700], launch=True, blips=[(4.5, 4.8)],
         pops=[(20.5, 22.4, [4860, 4742, 4644, 4520]), (22.7, 25.0, [4410, 4244, 4106, 3840]), (25.4, 27.75, [4530, 4270, 4143, 3900]), (28.1, 30.9, [4480, 4244, 4069, 3790]), (31.8, 34.25, [4390, 3997, 3719, 3420]), (34.7, 36.75, [3440, 3201, 2970, 2739, 2500, 2274])], cracks=None),
+    # The Viper's V10, for the police. Its bangs come in uneven pairs, so the line at two and a half times the crank's speed, one for each pair, stands far above the firing tone.
+    'viper': dict(even=1.1, hold=.14, fire=5, idle=697,
+        on=[('run', 4.05, 5.35, [3171, 3637, 4425, 5073, 5751, 6380], 5), ('run', 6.15, 7.6, [4812, 5046, 5416, 5799, 6099, 6457], 5), ('run', 8.55, 11.65, [4797, 5162, 5416, 5678, 5908, 6146, 6399, 6117], 5), ('run', 12.5, 18.4, [5033, 5347, 5615, 5840, 6044, 6260, 6418, 6574], 5), ('run', 19.2, 23.05, [4914, 4914, 4988, 5033, 5079, 5125, 5187, 5125], 5), ('pull', 12.95, 15.2, [1668, 2175, 2736, 3398, 4280, 5191, 5970, 6457], 5), ('pull', 15.75, 17.35, [4754, 4841, 5197, 5557, 5883, 6235, 6515], 5), ('pull', 18.2, 21.15, [4826, 5114, 5356, 5617, 5873, 6083, 6290, 6515], 5), ('pull', 22.1, 28.15, [5094, 5331, 5610, 5813, 6029, 6220, 6412, 6574], 5), ('pull', 29.2, 44.1, [4870, 5103, 5281, 5442, 5540, 5658, 5751, 5813], 5)],
+        off=[('run', 23.95, 24.7, [4332, 4191, 4166, 4129], 5), ('run', 25.55, 27.25, [4545, 4500, 4442, 4398, 4328, 4289, 4242], 5), ('run', 27.95, 30.05, [4559, 4491, 4451, 4358, 4306, 4255, 4191, 4117], 5), ('run', 31.0, 33.85, [4712, 4573, 4411, 4268, 4129, 4031, 3912, 3808], 5), ('run', 34.7, 37.1, [4332, 4120, 3949, 3795, 3626, 3482, 3336, 3209], 5)],
+        still=[('pull', .3, 5.2, [697, 697], 10), ('pull', 5.2, 10.6, [697, 697], 10)],
+        refs=dict(on=[4900, 5250, 5600, 5950, 6300], off=[850, 1300, 2000, 2700, 3300, 3700, 4050, 4350, 4600]),
+        low=[850, 1200, 1700, 2300, 3000, 3700, 4300], launch=True, blips=[(4.1, 4.4)],
+        pops=[(23.1, 24.75, [5125, 4921, 4518, 4339, 4191, 4166, 4043]), (25.4, 27.3, [4614, 4534, 4458, 4411, 4368, 4319, 4266, 4179]), (27.8, 30.1, [4628, 4543, 4439, 4375, 4315, 4255, 4186, 4104]), (30.8, 33.9, [4783, 4602, 4537, 4299, 4143, 4031, 3912, 3762]), (34.55, 37.1, [4371, 4184, 3981, 3821, 3650, 3490, 3341, 3209])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):
@@ -112,7 +120,7 @@ def speed(x, lo, hi=None, line=FIRE):
     guide, lo, hi = (lo, min(lo) * .92, max(lo) * 1.08) if hi is None else (None, lo, hi)
     N = 4096; F = 32768; n = len(x) // HOP; pad = np.pad(x, (N // 2, N)); R = np.exp(np.arange(np.log(lo), np.log(hi), .0022)); J = len(R); j = np.arange(J); k = np.ones(301) / 301
     L = np.log(np.array([np.abs(np.fft.rfft(pad[i * HOP:i * HOP + N] * np.hanning(N), F)[:5200]) ** 2 for i in range(n)]) + 1e-10); L = np.clip(L - np.array([np.convolve(np.pad(s, 150, mode='edge'), k, 'valid') for s in L]), -2, 5)
-    at = lambda o: L[:, np.minimum(np.round(R * o / 60 * F / SR).astype(int), 5199)]; u = FIRE / 6; sc = (3 * at(6 * u) + 2 * at(12 * u) + 1.2 * at(3 * u) + at(18 * u) + .8 * at(24 * u) + .7 * at(9 * u)) / 8.7 - .1 * sum(at(o * u) for o in ({6: (4, 5, 7, 8, 10), 3: (5, 7, 10, 11, 13), 2: (4.5, 7.5, 10.5, 13.5, 16.5), 4: (3.25, 4.75, 6.75, 8.75, 10.25)}[FIRE]))
+    at = lambda o: L[:, np.minimum(np.round(R * o / 60 * F / SR).astype(int), 5199)]; u = FIRE / 6; sc = (3 * at(6 * u) + 2 * at(12 * u) + 1.2 * at(3 * u) + at(18 * u) + .8 * at(24 * u) + .7 * at(9 * u)) / 8.7 - .1 * sum(at(o * u) for o in ({6: (4, 5, 7, 8, 10), 3: (5, 7, 10, 11, 13), 2: (4.5, 7.5, 10.5, 13.5, 16.5), 4: (3.25, 4.75, 6.75, 8.75, 10.25), 5: (3.3, 4.5, 6.9, 8.1, 11.1)}[FIRE]))
     if line != FIRE: sc = sc + .6 * at(line)
     if guide: sc = sc - np.maximum(0, abs(np.log(R[None] / np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(guide)), guide)[:, None])) - .04) * 60
     D = sc[0].copy(); B = []; S = 14; q = np.arange(-S, S + 1)
@@ -125,7 +133,7 @@ class Stretch:
     """One stretch of recording with the crank's position known all through it, in engine cycles of two turns."""
     def __init__(self, n, a, b, lo, hi=None, cyl=CYL):
         if type(lo) is list and hi: cyl, hi = hi, None  # low down another line than the firing tone may be the clear one
-        self.cyl = cyl; self.name = f'{n} {a}'; x = self.x = X[n][int(a * SR):int(b * SR)]; q = np.arange(len(x)); r = speed(x, lo, hi, cyl // 2); r = np.convolve(np.pad(r, 4, mode='edge'), np.hanning(11)[1:-1] / np.hanning(11).sum(), 'valid')
+        self.cyl = cyl; self.name = f'{n} {a}'; x = self.x = X[n][int(a * SR):int(b * SR)]; q = np.arange(len(x)); r = speed(x, lo, hi, cyl / 2); r = np.convolve(np.pad(r, 4, mode='edge'), np.hanning(11)[1:-1] / np.hanning(11).sum(), 'valid')
         ph = np.cumsum(np.interp(q / HOP, np.arange(len(r)), r) / 120 / SR); y = sosfiltfilt(butter(2, [r.min() * cyl / 120 * (.8 if cyl == CYL else .9), r.max() * cyl / 120 * (1.25 if cyl == CYL else 1.1)], 'band', fs=SR, output='sos'), x); W = int(SR * max(C.get('hold', .06) if b - a > 2 else .06, 2.5 * 120 / r.mean() / 2)); w = np.hanning(W | 1); w /= w.sum()
         for _ in range(4): z = fftconvolve(y * np.exp(-2j * np.pi * cyl * ph), w, 'same'); d = np.unwrap(np.angle(z)) / (2 * np.pi * cyl); ph = ph + fftconvolve(np.pad(d, W // 2 * 2, mode='edge'), w, 'same')[W // 2 * 2:len(d) + W // 2 * 2]
         self.lock = float(np.median(np.abs(z)) / np.sqrt(fftconvolve(y ** 2, w, 'same').mean() / 2)); self.ph = np.maximum.accumulate(ph + q * 1e-10); self.fine = resample_poly(x, UP, 1); self.shift = 0

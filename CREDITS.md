@@ -18,6 +18,8 @@ They are for private, non-commercial use only.
 | Mazda RX-7 VeilSide Fortune | [1997 VeilSide Fortune Mazda RX-7 FD Tokyo Drift](https://sketchfab.com/3d-models/1997-veilside-fortune-mazda-rx-7-fd-tokyo-drift-25c8f83edab0404db891436c537d7087) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 2018 NASCAR Camaro | [Nascar Camaro 2018, www.vecarz.com](https://sketchfab.com/3d-models/nascar-camaro-2018-wwwvecarzcom-449ad2cd67d14a688ec02e924b3a9101) | vecarz | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 2025 Ford Mustang GTD | [2025 Ford Mustang GTD](https://sketchfab.com/3d-models/2025-ford-mustang-gtd-9e3ac32b67594e078da516e38205f979) | HYPR:IMPS 3D | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| SRT Viper GTS (police) | [2013 Dodge SRT Viper GTS - Patrol](https://sketchfab.com/3d-models/2013-dodge-srt-viper-gts-patrol-5038af7f107d48258156de1c70476269) | [Ddiaz Design](https://sketchfab.com/ddiaz-design) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): not for commercial use; the version made from it (`src/models/viper.bin`) is under the same licence |
+| Dodge Charger SRT Hellcat (police) | [Dodge Charger SRT Police](https://sketchfab.com/3d-models/dodge-charger-srt-police-c6d52512e32d42abb89466ced4d56c1d) | [temich](https://sketchfab.com/temich_) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): not for commercial use |
 | Racing driver, in every car (recolored black and white, thinned out and given a skeleton) | [Vazhan Zero, Racing Driver & Helmet](https://sketchfab.com/3d-models/vazhan-zero-racing-driver-helmet-caa71f9464474818b90c5a104f7feafa) | [Samuel Taiwo](https://sketchfab.com/samuel_taiwo) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Sounds
@@ -34,6 +36,7 @@ recording are estimated from the nearest one.
 | Nismo 400R, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Mazda RX-7, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | NASCAR Camaro, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
+| SRT Viper GTS (police), engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Mustang GTD, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, turbo and blow-off | [RB26 turbo flutter stututu](https://www.myinstants.com/en/instant/rb26-turbo-flutter-stututu-33089/), chosen by the player; cut up by `tools/build_flutter.py` and `tools/build_spool.py` | not stated | not stated |
 | Exhaust pops, Trackhawk (`trackhawk-*.wav`) | Cut from the same recording as its engine by `tools/build_turns.py` | the player's own upload | not checked |
