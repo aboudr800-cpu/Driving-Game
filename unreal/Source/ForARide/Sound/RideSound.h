@@ -3,6 +3,7 @@
 #include "Components/SynthComponent.h"
 #include "Foot/Steps.h"
 #include "Sound/CarMixer.h"
+#include "Sound/Siren.h"
 #include <atomic>
 #include "RideSound.generated.h"
 
@@ -15,11 +16,12 @@ class FORARIDE_API URideSound : public USynthComponent
 public:
 	URideSound(const FObjectInitializer& Init);
 	void Play(const Ride::CarSpec& Car); void Tell(double Dt, const Ride::EngineState& Car, const Ride::RoadNoise& Road) { if (Mixer) Mixer->Tell(Dt, Car, Road); }
+	TSharedPtr<Ride::Sirens> Sirens(); // of police cars around
 	TSharedPtr<Ride::StepSound> Steps(); void SetCarLoudness(float To) { Loud = To; } // Steps: feet, doors and the phone, played on top; the car's loudness for someone who walks away from it
 
 protected:
 	virtual bool Init(int32& SampleRate) override; virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 
 private:
-	TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
+	TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
 };

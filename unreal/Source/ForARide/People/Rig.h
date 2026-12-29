@@ -37,7 +37,7 @@ namespace Ride
 	private:
 		double Limb(Joint A, Joint J, Joint E, const Vec& To, const Vec& Pole, double Give);
 	};
-	Quat About(const Vec& Axis, double Angle); Quat Swing(const Vec& From, const Vec& To); Quat Slerp(const Quat& A, const Quat& B, double T); Quat Frame(const Vec& X, const Vec& Y); inline Quat Back(const Quat& Q) { return {-Q.X, -Q.Y, -Q.Z, Q.W}; } // Frame: the turn that lays the x axis on X and y as near Y as it can
+	Quat About(const Vec& Axis, double Angle); Quat SwingOver(const Vec& From, const Vec& To); Quat Slerp(const Quat& A, const Quat& B, double T); Quat Frame(const Vec& X, const Vec& Y); inline Quat Back(const Quat& Q) { return {-Q.X, -Q.Y, -Q.Z, Q.W}; } // Frame: the turn that lays the x axis on X and y as near Y as it can
 
 	// Whole bodies.
 	struct Gait { double Phase = 0, Speed = 0, Low = 0, Lean = 0; };                                                        // Phase counts steps, as Foot/Walker's does

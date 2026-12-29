@@ -28,7 +28,7 @@ def car(path):
     for i, m in enumerate(g['materials']):
         name = m.get('name') or f'plain{i}'; r = role.get(name, 'other'); p = m.get('pbrMetallicRoughness', {}); coat = m.get('extensions', {}).get('KHR_materials_clearcoat', {}); cut = m.get('alphaMode') == 'MASK'; clear = m.get('alphaMode') == 'BLEND' or r == 'glass'; c = p.get('baseColorFactor', [1, 1, 1, 1]); slot = re.sub(r'\W', '_', name)[:50]
         while slot in used: slot += '_'
-        used.add(slot); lamp = r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
+        used.add(slot); lamp = r if r in ('copred', 'copblue') else r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
         kind = 'Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Coat' if coat.get('clearcoatFactor', 0) > .3 or r in ('paint', 'second') else 'Part'
         mats.append(dict(slot=slot, role=r, kind=kind, lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
     if any(m['slot'] == 'kit_carbon' for m in mats):

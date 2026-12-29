@@ -20,11 +20,13 @@ plain = basis('M_CarPart', two_sided=True); plain.sums(LEVEL + NO_COAT)
 cut = basis('M_CarCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED); cut.sums(LEVEL + NO_COAT + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
 tyre = basis('M_CarTyre', two_sided=True); tyre.sums(LEVEL + 'Color = S.Tyre(Base, Noise, Wet, Rough);')
 lamp = basis('M_CarLamp', normals=False, two_sided=True)
-for n, k in (('Brake', 0), ('Lights', 1)): lamp.give(n, lamp.node('ScalarParameter', parameter_name=n, default_value=0, use_custom_primitive_data=True, primitive_data_index=k))
-for n in ('OnBrake', 'OnLights'): lamp.number(n, 0)
-lamp.colour('Shine', (1, 1, 1, 1)); lamp.sums('Color = Map.xyz * Colour * 0.6; Rough = 0.12; Glow = Map.xyz * Shine * (OnBrake * Brake + OnLights * Lights);', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
+for n, k in (('Brake', 0), ('Lights', 1), ('Red', 2), ('Blue', 3)): lamp.give(n, lamp.node('ScalarParameter', parameter_name=n, default_value=0, use_custom_primitive_data=True, primitive_data_index=k))
+for n in ('OnBrake', 'OnLights', 'OnRed', 'OnBlue'): lamp.number(n, 0)
+lamp.colour('Shine', (1, 1, 1, 1)); lamp.sums('Color = Map.xyz * Colour * 0.6; Rough = 0.12; Glow = Map.xyz * Shine * (OnBrake * Brake + OnLights * Lights + OnRed * Red + OnBlue * Blue);', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
 glass = basis('M_CarGlass', normals=False, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, used_with_nanite=False); glass.number('Tint', .4); glass.away()
 glass.sums('float Low = Place.z * 0.01; Color = Map.xyz * Colour * 0.4; Rough = 0.02; Spec = 0.5; See = S.Pane(Tint * Map.w, 1.0 - saturate(Away), Low, Dirt, Noise);', dict(See=F1), dict(See=P.MP_OPACITY, Shade=None))
+led = Mat('M_PoliceLed', two_sided=True, used_with_nanite=False); led.give('At', led.node('TextureCoordinate')); [led.give(n, led.node('PerInstanceCustomData', data_index=k, const_default_value=0)) for k, n in enumerate(('R0', 'G0', 'B0'))]  # one module of a police car's light bar: six lenses, dark chrome with a hint of glass while it is off
+led.sums('float2 Q = frac(At * float2(3.0, 2.0)) - 0.5; float D = length(Q * float2(1.0, 1.05)); float Dot = 1.0 - smoothstep(0.34, 0.44, D); Color = lerp(float3(0.012, 0.012, 0.014), float3(0.20, 0.21, 0.22), Dot * (0.4 + 0.6 * smoothstep(0.30, 0.0, D))); Metal = 0.5; Rough = 0.12; Glow = float3(R0, G0, B0) * (9000.0 + 70000.0 * Dot);', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
 MASTER = dict(Coat=coat, Part=plain, Cut=cut, Glass=glass, Lamp=lamp)
 
 # ---- one car
@@ -34,7 +36,7 @@ def car(cid):
         colour = PAINT.get(cid, m['colour']) if m['role'] == 'paint' and not m['map'] else m['colour']; rubber = m['role'] == 'tyre' and m['kind'] in ('Part', 'Coat'); numbers = dict(Metal0=m['metal'], Rough0=m['rough'], Dirt=.05 if m['role'] in ('interior', 'screen') else .22, Bumps=1. if m['normal'] else 0.); colours = dict(Colour=colour)
         if m['kind'] == 'Coat' and not rubber: numbers['Coat0'] = m['coat'] or 1.
         if m['kind'] == 'Glass': numbers['Tint'] = min(m['opacity'], .16) if m['role'] == 'glass' else m['opacity']; [numbers.pop(k) for k in ('Bumps',)]
-        if m['kind'] == 'Lamp': numbers.update(OnLights=dict(headlight=40000., taillight=1200., brakelight=900.)[m['lamp']], OnBrake=0. if m['lamp'] == 'headlight' else 9000.); numbers.pop('Bumps'); colours['Shine'] = (1., .94, .86) if m['lamp'] == 'headlight' else (1., .025, .012)
+        if m['kind'] == 'Lamp': numbers.update(OnLights=dict(headlight=40000., taillight=1200., brakelight=900.).get(m['lamp'], 0.), OnBrake=9000. if m['lamp'] in ('taillight', 'brakelight') else 0., OnRed=30000. if m['lamp'] == 'copred' else 0., OnBlue=30000. if m['lamp'] == 'copblue' else 0.); numbers.pop('Bumps'); colours['Shine'] = (1., .94, .86) if m['lamp'] == 'headlight' else (.018, .10, 1.) if m['lamp'] == 'copblue' else (1., .025, .012)
         maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal')) if m[j] and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
     for p in info['parts']:
         mesh = unreal.RideEditor.import_parts(os.path.join(src, f"SM_{cid}_{p['name']}.rmesh"), f"{into}/SM_{cid}_{p['name']}", False)

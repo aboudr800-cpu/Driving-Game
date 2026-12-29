@@ -33,6 +33,7 @@ namespace Ride
 		static const std::vector<TrafficKind>& All(); static const std::vector<TrafficShape>& Outlines(); static std::pair<double, double> Rig(); // rig: how far the cab and the trailer are ahead of the middle
 
 		double Step(double Dt, CarPhysics& Car, bool bTouch = true); // one step of the physics; how hard the player ran into someone, if it can
+		std::vector<const CarPhysics*> Company; // police, friends and whoever else drives a real car, other than Car: everybody gives way to them and brakes behind them as for the player. They have to stay where they are until the next step
 		std::vector<Vec> OnFeet; void Around(double X, double Z, double Far, std::vector<CarShape>& Out) const; // OnFeet: people who stand or walk about; drivers brake for them, wait and use the horn. Around: the cars close by, for whoever walks into them
 		void Leave(double X, double Z, double R); // nobody within R metres, for a car that is put down there
 		virtual OnRoadSpot Spot(double S, double Lat) const;

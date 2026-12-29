@@ -21,6 +21,7 @@ public:
 	void Show(double Between, double Seconds, const FVector& Eye); // Between: how far the picture is between the last two steps
 	void SetAmount(double A) { if (Drivers) Drivers->Amount = A; }
 	void Around(const Ride::Vec& At, double Far, std::vector<Ride::CarShape>& Out) const { if (Drivers) Drivers->Around(At.X, At.Z, Far, Out); } void SetOnFoot(const std::vector<Ride::Vec>& Who) { if (Drivers) Drivers->OnFeet = Who; } // people on the road, whom everybody brakes for
+	Ride::Traffic* People() { return Drivers.get(); } void SetCompany(const std::vector<const Ride::CarPhysics*>& Who) { if (Drivers) Drivers->Company = Who; } // for the police; and whom everybody else has to look out for
 	void SetPace(double P) { if (Drivers) Drivers->Pace = P; }
 
 private:

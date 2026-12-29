@@ -4,6 +4,7 @@
 // m4+apex: the M4 with its Apex body kit, as m4_apex.glb. all: every car, and every kit there is.
 // The models are those of the branch the dev server runs from.
 const { chromium } = require('playwright'), fs = require('node:fs'), path = require('node:path');
+const POLICE = ['viper', 'charger', 'explorer']; // the police's own cars: part of `all`, or `police` for these alone; their lights are the materials CopRed and CopBlue
 const ALL = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd'];
 
 async function bake(what) {
@@ -11,7 +12,8 @@ async function bake(what) {
   const { GLTFExporter } = await import('/@id/three/examples/jsm/exporters/GLTFExporter.js'), source = (await import('/src/realCar.js?raw')).default;
   const table = name => Function('return ' + source.match(new RegExp(`${name} = (\\{[^{}]*\\})`))[1])();
   const SECOND = table('SECOND'), WHERE = table('WHERE'), CALIPER = table('CALIPER');
-  const { model, car } = window.ride, spec = car.spec, root = model.group, data = model.model; if (spec.id !== id || !data) throw new Error('the game shows ' + spec.id);
+  const cop = ['viper', 'charger', 'explorer'].includes(id) && await import('/src/police/policeCar.js'), own_ = cop && await cop.makePoliceCar(id); // not one of the player's cars, so the game makes one on the side
+  const model = own_ || window.ride.model, car = own_ ? Object.create(window.ride.car, { spec: { value: cop.spec(id) } }) : window.ride.car; if (own_) own_.lights.group.removeFromParent(); const spec = car.spec, root = model.group, data = model.model; if (spec.id !== id || !data) throw new Error('the game shows ' + spec.id);
   model.setPaint(spec.paints[0]); model.update(car, false, 1, .016); // sets the wheels where they belong
   root.position.set(0, 0, 0); root.quaternion.identity(); root.updateMatrixWorld(true);
   const Vec = root.position.constructor, Group = root.constructor, Physical = model.glass.constructor, parts = new Map(data.parts.map(p => [p.geo, p])), meshes = [];
@@ -56,7 +58,7 @@ async function bake(what) {
   };
   const roleOf = (key, node, o) => {
     if (key.startsWith('kit_')) return key === 'kit_carbon' ? 'carbon' : key === 'kit_lamp' ? 'headlight' : 'other'; const d = data.mats[key], has = re => re.test(key);
-    if (d.role === 'paint') return 'paint'; if (SECOND[id]?.includes(key)) return 'second'; if (CALIPER[id] === key) return 'caliper'; if (d.role === 'rim') return 'rim';
+    if (key === 'CopRed') return 'copred'; if (key === 'CopBlue') return 'copblue'; if (d.role === 'paint') return 'paint'; if (SECOND[id]?.includes(key)) return 'second'; if (CALIPER[id] === key) return 'caliper'; if (d.role === 'rim') return 'rim';
     if (d.role === 'glass' || d.role === 'lens') return 'glass'; if (d.role === 'brake') return 'brakelight'; if (d.role === 'screen' || d.role === 'cluster') return 'screen'; if (d.role === 'mirror') return 'chrome';
     if (node.startsWith('wheel')) { let far = 0; radial(o, nodes[node].at, r => { far = Math.max(far, r); }); if (far > .97 * nodes[node].radius && !has(/disc|disk|nut|cap|(?<!svj)logo/i)) return 'tyre'; } // only the tyre reaches right out
     if (has(/licen[cs]e|number_?plate|^kenteken(?!licht)/i)) return 'plate'; if (has(/carbon/i)) return 'carbon'; if (has(/chrome/i) && !has(/non_ao/i) || has(/ext_chrome/i)) return 'chrome';
@@ -111,10 +113,10 @@ async function bake(what) {
   fs.mkdirSync(folder, { recursive: true });
   try {
     const KITS = which === 'all' ? await (async () => { const p = await b.newPage(); await p.goto(url); const l = await p.evaluate(async () => (await import('/src/kits/list.js')).KITS.map(k => k.car + '+' + k.id)); await p.close(); return l; })() : [];
-    for (const what of which === 'all' ? [...ALL, ...KITS] : which.split(',')) {
+    for (const what of which === 'all' ? [...ALL, ...KITS, ...POLICE] : which === 'police' ? POLICE : which.split(',')) {
       const [id] = what.split('+');
       const p = await b.newPage({ viewport: { width: 320, height: 200 } });
-      await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [id, stock]); // nothing needs to be drawn
+      await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [POLICE.includes(id) ? 'gt2rs' : id, stock]); // nothing needs to be drawn
       await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
       let clock; const got = await Promise.race([p.evaluate(bake, what), new Promise((_, no) => { clock = setTimeout(() => no(Error(what + ' takes more than ten minutes: something is stuck')), 600000); })]); clearTimeout(clock); const name = what.replace('+', '_'), file = path.join(folder, name + '.glb');
       fs.writeFileSync(file, Buffer.from(got.data, 'base64')); fs.writeFileSync(path.join(folder, name + '.json'), JSON.stringify(got.info, null, 1));

@@ -6,7 +6,7 @@
 
 namespace Ride
 {
-	struct HudState { double Rpm = 0, Redline = 7000, Speed = 0, Fuel = 1, X = 0, Z = 0, Yaw = 0, Time = 0; int Gear = 1; bool bManual = false, bInside = false, bPad = false; std::string Id; }; // Speed in m/s, Time seconds since the drive began
+	struct HudState { double Rpm = 0, Redline = 7000, Speed = 0, Fuel = 1, X = 0, Z = 0, Yaw = 0, Time = 0; int Gear = 1; bool bManual = false, bInside = false, bPad = false; std::string Id; std::vector<std::array<double, 2>> Police; }; // Speed in m/s, Time seconds since the drive began
 
 	class RoadMap // the roads as lines, and where they meet
 	{

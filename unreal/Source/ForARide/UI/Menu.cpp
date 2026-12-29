@@ -39,7 +39,7 @@ namespace Ride
 	static constexpr Named Finishes[] = {{"Gloss", 0}, {"Metallic", 0}, {"Pearl", 0}, {"Satin", 0}, {"Matte", 0}}; static constexpr Coat Coats[] = {{0, .35, 1}, {.62, .34, 1}, {.35, .24, 1}, {.35, .44, .22}, {.1, .66, 0}};
 	static constexpr Named Calipers[] = {{"As built", 0}, {"Black", 0x111214}, {"Red", 0xc0141a}, {"Yellow", 0xf0c000}, {"Blue", 0x1548b8}, {"Acid Green", 0x9fd40f}, {"Orange", 0xe75900}, {"White", 0xeceded}};
 	static constexpr Named Tints[] = {{"As built", 0}, {"Clear", 0}, {"Smoke", 0}, {"Dark", 0}, {"Limo", 0}}; static constexpr double TintOf[] = {-1, .18, .5, .72, .93}; static constexpr int Factory = 6;
-	static const char* const PageNames[] = {"Drive", "Cars", "Garage", "Settings", "Wheel"}; static const char* const GarageRows[] = {"Paint", "Finish", "Body", "Rims", "Rim finish", "Tires", "Stance", "Fit", "Calipers", "Glass"}; static const char* const DriveRows[] = {"Where", "Weather"}; static const char* const SettingRows[] = {"Speed in", "Map", "Gauge size", "Gauge from the seat", "Sound", "Width of view"};
+	static const char* const PageNames[] = {"Drive", "Cars", "Garage", "Settings", "Wheel"}; static const char* const GarageRows[] = {"Paint", "Finish", "Body", "Rims", "Rim finish", "Tires", "Stance", "Fit", "Calipers", "Glass"}; static const char* const DriveRows[] = {"Where", "Weather"}; static const char* const SettingRows[] = {"Speed in", "Map", "Gauge size", "Gauge from the seat", "Sound", "Width of view", "Police"};
 
 	static Named PaintOf(const Choices& C, int Car, int Nr) { const auto& Own = CarCards()[size_t(Car)].Paints; return Nr < int(Own.size()) ? Named{"Factory", Own[size_t(Nr)]} : Paints[size_t(Nr - Factory) % std::size(Paints)]; (void)C; }
 	static std::vector<int> KitsFor(int Car) { std::vector<int> L; for (size_t K = 0; K < Kits().size(); K++) if (Kits()[K].Car == CarCards()[size_t(Car)].Id) L.push_back(int(K)); return L; }
@@ -72,7 +72,7 @@ namespace Ride
 
 	std::string Choices::Text() const
 	{
-		char B[96]; std::string S; const auto Add = [&](const char* K, double V) { std::snprintf(B, sizeof B, "%s %.2f\n", K, V); S += B; }; Add("place", Place); for (size_t K = 0; K < 4; K++) Add(K ? ("mood" + std::to_string(K)).c_str() : "mood", Skies[K]); Add("car", Car); Add("km", int(Measure)); Add("map", int(Map)); Add("gauge", Gauge); Add("volume", Volume); Add("view", View); Add("inside", bGaugeInside);
+		char B[96]; std::string S; const auto Add = [&](const char* K, double V) { std::snprintf(B, sizeof B, "%s %.2f\n", K, V); S += B; }; Add("place", Place); for (size_t K = 0; K < 4; K++) Add(K ? ("mood" + std::to_string(K)).c_str() : "mood", Skies[K]); Add("car", Car); Add("km", int(Measure)); Add("map", int(Map)); Add("gauge", Gauge); Add("volume", Volume); Add("view", View); Add("inside", bGaugeInside); Add("police", Police);
 		for (size_t K = 0; K < Looks.size(); K++)
 		{
 			const Look& L = Looks[K]; const std::string Id = CarCards()[K].Id + "."; for (size_t E = 0; E < 5; E++) Add((Id + std::to_string(E)).c_str(), L.Of[E]);
@@ -83,7 +83,7 @@ namespace Ride
 	void Choices::Read(const std::string& From)
 	{
 		const std::string F = "\n" + From; const auto Get = [&F](const std::string& Key, double Low, double High, double Or) { const size_t At = F.find("\n" + Key + " "); if (At == std::string::npos) return Or; const double V = std::atof(F.c_str() + At + Key.size() + 2); return V >= Low && V <= High ? V : Or; }; const auto Nr = [&](const std::string& Key, int High, int Or) { return int(std::lround(Get(Key, 0, High, Or))); };
-		Place = Nr("place", 9, Place); for (size_t K = 0; K < 4; K++) Skies[K] = Nr(K ? ("mood" + std::to_string(K)).c_str() : "mood", 9, Skies[K]); Car = Nr("car", 8, Car); Measure = Units(Nr("km", 1, int(Measure))); Map = MapWhen(Nr("map", 2, int(Map))); Gauge = Get("gauge", .6, 1.6, Gauge); Volume = Get("volume", 0, 1, Volume); View = Get("view", 50, 100, View); bGaugeInside = Nr("inside", 1, bGaugeInside) > 0;
+		Place = Nr("place", 9, Place); for (size_t K = 0; K < 4; K++) Skies[K] = Nr(K ? ("mood" + std::to_string(K)).c_str() : "mood", 9, Skies[K]); Car = Nr("car", 8, Car); Measure = Units(Nr("km", 1, int(Measure))); Map = MapWhen(Nr("map", 2, int(Map))); Gauge = Get("gauge", .6, 1.6, Gauge); Volume = Get("volume", 0, 1, Volume); View = Get("view", 50, 100, View); bGaugeInside = Nr("inside", 1, bGaugeInside) > 0; Police = Nr("police", 3, Police);
 		for (size_t K = 0; K < Looks.size(); K++)
 		{
 			Look& L = Looks[K]; const std::string Id = CarCards()[K].Id + "."; for (size_t E = 0; E < 5; E++) L.Of[E] = Nr(Id + std::to_string(E), Counts[E] - 1, L.Of[E]);
@@ -147,7 +147,7 @@ namespace Ride
 	}
 	static void Turn(int Row, int By, Choices& C)
 	{
-		switch (Row) { case 0: C.Measure = C.Measure == Units::Miles ? Units::Kilometres : Units::Miles; break; case 1: C.Map = MapWhen((int(C.Map) + 3 + By) % 3); break; case 2: C.Gauge = Clamp(C.Gauge + By * .1, .6, 1.6); break; case 3: C.bGaugeInside = !C.bGaugeInside; break; case 4: C.Volume = Clamp(C.Volume + By * .1, 0, 1); break; default: C.View = Clamp(C.View + By * 5, 50, 100); }
+		switch (Row) { case 0: C.Measure = C.Measure == Units::Miles ? Units::Kilometres : Units::Miles; break; case 1: C.Map = MapWhen((int(C.Map) + 3 + By) % 3); break; case 2: C.Gauge = Clamp(C.Gauge + By * .1, .6, 1.6); break; case 3: C.bGaugeInside = !C.bGaugeInside; break; case 4: C.Volume = Clamp(C.Volume + By * .1, 0, 1); break; case 6: C.Police = (C.Police + 4 + By) % 4; break; default: C.View = Clamp(C.View + By * 5, 50, 100); }
 	}
 	Menu::Asks Menu::Take(Press P, Choices& C)
 	{
@@ -323,7 +323,7 @@ namespace Ride
 		{
 			const bool bOn = I == Row, bDoes = bDesk && I < 2; const double Y = (24 + (I - First) * 8.6) * U, Come = Ease((Since - (I - First) * .03) / .32), Px = X - (1 - Come) * 4 * U; std::string V; const char* Name = "";
 			if (bDesk) { Name = I == 0 ? "Set up pedals and buttons" : I == 1 ? "Check which way it pushes" : WheelRows()[size_t(I - 2)].Name; V = bDoes ? "Start" : RowText(*Wheel, size_t(I - 2)); }
-			else { Name = SettingRows[I]; switch (I) { case 0: V = C.Measure == Units::Miles ? "Miles" : "Kilometres"; break; case 1: V = C.Map == MapWhen::Auto ? "When roads meet" : C.Map == MapWhen::Always ? "Always" : "Never"; break; case 2: V = Whole(C.Gauge * 100) + "%"; break; case 3: V = C.bGaugeInside ? "On" : "Off"; break; case 4: V = Whole(C.Volume * 100) + "%"; break; default: V = Whole(C.View) + "°"; } }
+			else { Name = SettingRows[I]; switch (I) { case 0: V = C.Measure == Units::Miles ? "Miles" : "Kilometres"; break; case 1: V = C.Map == MapWhen::Auto ? "When roads meet" : C.Map == MapWhen::Always ? "Always" : "Never"; break; case 2: V = Whole(C.Gauge * 100) + "%"; break; case 3: V = C.bGaugeInside ? "On" : "Off"; break; case 4: V = Whole(C.Volume * 100) + "%"; break; case 6: V = C.Police == 0 ? "Off" : C.Police == 1 ? "Easy" : C.Police == 2 ? "Medium" : "Hard"; break; default: V = Whole(C.View) + "°"; } }
 			S.Fade *= Come; if (bOn) { S.Shade(Px, Y, W, 8.6 * U, White.Faded(.16), White.Faded(.03), White.Faded(.16), White.Faded(.03)); S.Box(Px, Y, .45 * U, 8.6 * U, Orange); } S.Box(Px, Y + 8.55 * U, W, .1 * U, White.Faded(.16)); S.Text(Face::Plain, Px + 2.6 * U, Y + 5.35 * U, 2.9 * U, Name, White.Faded(bOn ? 1 : .72)); const double Mid = Px + W - 14 * U; S.Text(Face::Strong, Mid, Y + 5.35 * U, 2.9 * U, V, White.Faded(bOn ? 1 : .85), .5);
 			const Ink A = White.Faded(bOn ? .95 : .3); const double L = Mid - 11.5 * U, R = Mid + 11.5 * U, My = Y + 4.35 * U; if (!bDoes) { S.Line({{L + .8 * U, My - 1.05 * U}, {L - .3 * U, My}, {L + .8 * U, My + 1.05 * U}}, .34 * U, A); S.Line({{R - .8 * U, My - 1.05 * U}, {R + .3 * U, My}, {R - .8 * U, My + 1.05 * U}}, .34 * U, A); } S.Fade /= std::max(Come, 1e-6);
 			Targets.push_back({Px, Y, Px + W, Y + 8.6 * U, At, I, 0}); if (!bDoes) { Targets.push_back({L - 2 * U, Y, Mid - 1 * U, Y + 8.6 * U, At, I, -1}); Targets.push_back({Mid + 1 * U, Y, R + 2 * U, Y + 8.6 * U, At, I, 1}); }

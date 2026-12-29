@@ -23,6 +23,7 @@ With a star: Claude, through Remote Control. In this order, from the project's f
    - Hands: 1 a beer, 2 a cigarette, 3 a joint, 4 the money fan, 4 again the whole arm, 4 again away. Hold the left mouse button to drink or draw; V throws it away; T the phone.
    - Look at: do bottles, cigarette and notes sit in the fingers and not beside them; does the beer stay level when the bottle tips; is the glass clear, green and brown; does smoke face the eye; do labels read the right way round.
    - Without the money: walk out with a bottle and see the clerk call it in.
+7. The police: ★ `unreal_cars.py viper charger explorer` (it also makes `M_PoliceLed`). Under Settings, Police chooses how hard they are. Look at: do the light bars flash on the glass and not beside it, do red and blue sweep over trees and mist without costing frames (their two lamps a car are in `World/RidePolice.cpp`), is the siren behind you when the car is, and does the picture go round the car when they catch you.
 
 ## What to check first, in this order
 

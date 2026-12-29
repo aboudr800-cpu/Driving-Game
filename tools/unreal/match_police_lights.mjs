@@ -1,0 +1,15 @@
+// The patterns of the police lights and the sweep of the siren: the browser game's against the C++ ones, moment by moment; and the siren once as sound.
+//   node tools/unreal/match_police_lights.mjs <folder of the browser game with the police>        (needs a C++ compiler)
+import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const src = f => fs.readFileSync(process.argv[2] + '/src/police/' + f, 'utf8'), bar = src('lightbar.js'), cut = (t, a, b) => t.slice(t.indexOf(a), t.indexOf(b)), pattern = Function('LONG', cut(bar, 'const blink', '// How bright') + cut(bar, 'export function pattern', '// ---- The parts').replace('export ', '').replace(/if \(calm[^\n]*\n/, '\n') + 'return pattern;')(3.6), pitch = Function(cut(src('siren.js'), 'const pitch', 'export class') + 'return pitch;')();
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ride-')), at = 'unreal/Source/ForARide'; fs.writeFileSync(dir + '/t.cpp', `#include "Police/Lights.h"
+#include "Sound/Siren.h"
+#include <cstdio>
+using namespace Ride;
+int main() {
+	for (int I = 0; I < 40000; I++) { const double T = I * .0037 + .0001, X = (I * 37 % 201) / 100. - 1; const int K = I % 10; const Flash F = FlashOf(T, X, K, I % 3 != 0); std::printf("%.17g %d %.17g %.17g\\n", F.Level, int(F.bWhite), SirenPitch(T, false), SirenPitch(T, true)); }
+	Sirens S(48000); std::vector<float> B(1600); double Peak = 0, Near = 0, Sum = 0; int Jumps = 0; float Last = 0; for (int I = 0; I < 60 * 12; I++) { const double Far = std::abs(I / 60. - 6) * 25 + 3; const SirenAt A[2] = {{7, true, Far < 45, Far, I < 360 ? -.5 : .5, 0}, {9, I > 200, false, 180, 0, 0}}; S.Set(A, 2, 1 / 60.); for (float& F : B) F = 0; S.Add(B.data(), 800); double E = 0; for (size_t K = 0; K < B.size(); K += 2) { E += double(B[K]) * B[K]; Peak = std::max(Peak, std::abs(double(B[K]))); if (std::abs(B[K] - Last) > .35) Jumps++; Last = B[K]; } if (I == 360) Near = E / 800; Sum += E / 800; }
+	std::fprintf(stderr, "siren: loudest %.2f, passing by %.3f rms, on average %.3f, clicks %d\\n", Peak, std::sqrt(Near), std::sqrt(Sum / 720), Jumps); return Peak < .9 && Peak > .1 && !Jumps ? 0 : 1; }`);
+execFileSync('g++', ['-std=c++20', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Wshadow', '-Wno-misleading-indentation', '-Werror', '-I' + at, dir + '/t.cpp', at + '/Police/Lights.cpp', at + '/Sound/Siren.cpp', '-o', dir + '/t'], { stdio: 'inherit' });
+const said = execFileSync(dir + '/t', { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e8 }).toString().trim().split('\n').map(l => l.split(' ').map(Number)); let worst = 0, other = 0; said.forEach(([l, w, a, b], I) => { const T = I * .0037 + .0001, X = (I * 37 % 201) / 100 - 1, o = pattern(T, X, I % 10, I % 3 !== 0, {}); if (o.white !== w) other++; worst = Math.max(worst, Math.abs(o.level - l), Math.abs(pitch(T, false) - a), Math.abs(pitch(T, true) - b)); });
+fs.rmSync(dir, { recursive: true }); console.log(`${said.length} moments, ${other} of another colour, furthest apart ${worst.toExponential(1)}`); process.exit(other || worst > 1e-6 ? 1 : 0);

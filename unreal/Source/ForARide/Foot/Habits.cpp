@@ -102,8 +102,8 @@ namespace Ride
 			const double H = Ground(D.At.X, D.At.Z) + R; if (D.At.Y > H) continue;
 			const double Hard = -D.Vel.Y + .35 * std::hypot(D.Vel.X, D.Vel.Z); D.At.Y = H; if (D.Kind == Dropped::Bottle_ && Hard > 5.2) { Heard.push_back(HabitSound::Smash); Lying.erase(Lying.begin() + std::ptrdiff_t(I--)); continue; } // glass on a road
 			if (D.Kind == Dropped::Bottle_ && Hard > .7) Heard.push_back(HabitSound::Glass); else if (D.Kind == Dropped::Cap && Hard > .8) Heard.push_back(HabitSound::Drop);
-			D.Vel = {D.Vel.X * .55, std::max(0., -D.Vel.Y * .30), D.Vel.Z * .55}; const Vec U = D.Turn.Turn({0, 1, 0}); D.Turn = (Slerp({}, Swing(U, Vec{U.X, 0, U.Z}.Length() > .05 ? Vec{U.X, 0, U.Z} : Vec{1, 0, 0}), .6) * D.Turn).Unit(); D.Spin = Vec{D.Vel.Z / R, 0, -D.Vel.X / R} * .5; // it comes to lie on its side, and rolls on a little
-			if (D.Vel.Length() < .12) { D.bLies = true; D.Vel = D.Spin = {}; D.Turn = (Swing(D.Turn.Turn({0, 1, 0}), Vec{U.X, 0, U.Z}.Length() > .05 ? Vec{U.X, 0, U.Z} : Vec{1, 0, 0}) * D.Turn).Unit(); }
+			D.Vel = {D.Vel.X * .55, std::max(0., -D.Vel.Y * .30), D.Vel.Z * .55}; const Vec U = D.Turn.Turn({0, 1, 0}); D.Turn = (Slerp({}, SwingOver(U, Vec{U.X, 0, U.Z}.Length() > .05 ? Vec{U.X, 0, U.Z} : Vec{1, 0, 0}), .6) * D.Turn).Unit(); D.Spin = Vec{D.Vel.Z / R, 0, -D.Vel.X / R} * .5; // it comes to lie on its side, and rolls on a little
+			if (D.Vel.Length() < .12) { D.bLies = true; D.Vel = D.Spin = {}; D.Turn = (SwingOver(D.Turn.Turn({0, 1, 0}), Vec{U.X, 0, U.Z}.Length() > .05 ? Vec{U.X, 0, U.Z} : Vec{1, 0, 0}) * D.Turn).Unit(); }
 		}
 	}
 

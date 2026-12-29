@@ -19,7 +19,7 @@ namespace Ride
 
 	static double Ease(double T) { T = Clamp(T, 0, 1); return T * T * (3 - 2 * T); }
 	Quat About(const Vec& Axis, double Angle) { const Vec A = Axis.Unit() * std::sin(Angle / 2); return {A.X, A.Y, A.Z, std::cos(Angle / 2)}; }
-	Quat Swing(const Vec& From, const Vec& To) { const Vec A = From.Unit(), C = To.Unit(), X = A.Cross(C); const double D = A.Dot(C); if (D < -.99999) return About(std::abs(A.X) < .9 ? A.Cross({1, 0, 0}) : A.Cross({0, 1, 0}), Pi); return Quat{X.X, X.Y, X.Z, 1 + D}.Unit(); }
+	Quat SwingOver(const Vec& From, const Vec& To) { const Vec A = From.Unit(), C = To.Unit(), X = A.Cross(C); const double D = A.Dot(C); if (D < -.99999) return About(std::abs(A.X) < .9 ? A.Cross({1, 0, 0}) : A.Cross({0, 1, 0}), Pi); return Quat{X.X, X.Y, X.Z, 1 + D}.Unit(); }
 	Quat Slerp(const Quat& A, const Quat& C, double T) { double D = A.X * C.X + A.Y * C.Y + A.Z * C.Z + A.W * C.W; const double S = D < 0 ? -1 : 1; D = std::min(1., D * S); const double W = std::acos(D), Q = std::sin(W), Ka = W < 1e-4 ? 1 - T : std::sin((1 - T) * W) / Q, Kb = (W < 1e-4 ? T : std::sin(T * W) / Q) * S; return Quat{A.X * Ka + C.X * Kb, A.Y * Ka + C.Y * Kb, A.Z * Ka + C.Z * Kb, A.W * Ka + C.W * Kb}.Unit(); }
 	Quat Frame(const Vec& X_, const Vec& Y_)
 	{
@@ -99,7 +99,7 @@ namespace Ride
 		{
 			const Joint J1 = On(Joint(int(T1L) + F * 3), W); const Vec A = B.At[N(J1)], E = B.At[N(J1) + 2], Along = (E - A).Unit(); Vec Axis; Quat Q;
 			if (F) { Axis = Along.Cross(R.Y); Q = About(R.Y, Sg * C.Spread[size_t(F)]); } // fingers bend into the palm
-			else { const Vec To = (R.X * .30 + R.Y * 1.0 + R.Z * .12).Unit(); Q = Slerp({}, Swing(Along, To), C.Oppose * .55); const Vec Now = Q.Turn(Along); Axis = Now.Cross(R.Y * (-.75 * C.Oppose) - R.Z * (1 - .45 * C.Oppose) + R.X * .35).Unit(); } // the thumb first stands out from the palm, then bends round towards the fingertips
+			else { const Vec To = (R.X * .30 + R.Y * 1.0 + R.Z * .12).Unit(); Q = Slerp({}, SwingOver(Along, To), C.Oppose * .55); const Vec Now = Q.Turn(Along); Axis = Now.Cross(R.Y * (-.75 * C.Oppose) - R.Z * (1 - .45 * C.Oppose) + R.X * .35).Unit(); } // the thumb first stands out from the palm, then bends round towards the fingertips
 			Quat T = H * Q; for (int K = 0; K < 3; K++) { T = (H * About(Axis, C.Bend[size_t(F)][size_t(K)]) * Back(H) * T).Unit(); S.Turn[N(J1) + size_t(K)] = T; }
 		}
 		Carry(On(HandL, W));

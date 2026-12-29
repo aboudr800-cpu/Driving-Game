@@ -6,9 +6,10 @@
 #include "Game/RideFoot.h"
 #include "Game/RideScreen.h"
 #include "Game/RideWheels.h"
+#include "UI/ChaseView.h"
 #include "RideCar.generated.h"
 
-class ARideLamps; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
+class ARideLamps; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
 // It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. F gets out and in again, see Game/RideFoot.h. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, P for the photo view, Esc or M for the menu, B for a test lap of a minute that drives itself and measures the frame rate.
@@ -44,7 +45,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride") float TyreSlide() const { return Physics ? float(Physics->SlideSound) : 0; }
 
 private:
-	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts;
+	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts; UPROPERTY() TObjectPtr<ARidePolice> Police; Ride::ChaseView Chased; void Home();
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
 	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; FRideFoot Foot; bool bWasPhoto = false; Ride::WheelRig Rig; std::array<int, 2> Crossed{}; void Desk(bool bBusy); // Rig: the steering wheel on the player's desk
 	 double Showing = 0; // Showing: how far the front wheels are turned out to be looked at

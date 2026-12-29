@@ -51,6 +51,7 @@ namespace Ride
 			}
 			Flush();
 		}
+		for (const auto& P : H.Police) { const double X = P[0] - H.X, Z = P[1] - H.Z; Spot2 At{(X * C - Z * Sn) * K, (X * Sn + Z * C) * K}; const double Far = std::hypot(At.X, At.Y); if (Far > In * .93) { if (Far > In * 4) continue; At.X *= In * .93 / Far; At.Y *= In * .93 / Far; } S.Band({Mid.X + At.X, Mid.Y + At.Y}, 0, 360, 0, Radius * .085, White); S.Band({Mid.X + At.X, Mid.Y + At.Y}, 0, 360, 0, Radius * .064, std::fmod(H.Time, .5) < .25 ? Ink{1, .23, .19, 1} : Ink{.23, .48, 1, 1}); } // a police car close by, at the rim when it is further off
 		const double A = Radius * .11; S.Line({{Mid.X, Mid.Y - A * 1.25}, {Mid.X + A, Mid.Y + A}, {Mid.X, Mid.Y + A * .5}, {Mid.X - A, Mid.Y + A}}, S.Pixel * 4, Dark, true); S.Fill({{Mid.X, Mid.Y - A * 1.25}, {Mid.X + A, Mid.Y + A}, {Mid.X, Mid.Y + A * .5}}, Orange); S.Fill({{Mid.X, Mid.Y - A * 1.25}, {Mid.X, Mid.Y + A * .5}, {Mid.X - A, Mid.Y + A}}, Orange);
 		const double N = Radius * .86; const Spot2 No{Mid.X + Sn * N, Mid.Y - C * N}; S.Text(Face::Strong, No.X, No.Y + Radius * .06, Radius * .17, "N", White.Faded(.9), .5);
 	}
@@ -58,7 +59,7 @@ namespace Ride
 	void Hud::Draw(Sheet& S, const HudState& H, const Choices& C, const RoadMap* Roads, double Dt)
 	{
 		const double Edge = S.High * .0185, K = std::min(S.Wide * .26, S.High * .462) / 1430 * C.Gauge; if (!H.bInside || C.bGaugeInside) Gauge(S, S.Wide - Edge, S.High - S.High * .013, K, H, C.Measure); // as large and where it is in the browser game
-		const bool bMap = Roads && (C.Map == MapWhen::Always || (C.Map == MapWhen::Auto && (H.Time < 10 || Roads->ToMeeting(H.X, H.Z) < 260))); MapShown = Clamp(MapShown + (bMap ? 1 : -1) * Dt / .5, 0, 1); if (Roads && MapShown > 0) { const double R = S.High * .105; S.Fade = MapShown; Roads->Draw(S, {Edge + R, S.High - Edge - R}, R, 260, H); S.Fade = 1; }
+		const bool bMap = Roads && (C.Map == MapWhen::Always || (C.Map == MapWhen::Auto && (H.Time < 10 || !H.Police.empty() || Roads->ToMeeting(H.X, H.Z) < 260))); MapShown = Clamp(MapShown + (bMap ? 1 : -1) * Dt / .5, 0, 1); if (Roads && MapShown > 0) { const double R = S.High * .105; S.Fade = MapShown; Roads->Draw(S, {Edge + R, S.High - Edge - R}, R, 260, H); S.Fade = 1; }
 		const double Help = Clamp(H.Time / .4, 0, 1) * Clamp((9 - H.Time) / 1.2, 0, 1); if (Help <= 0) return;
 		S.Fade = Help; const std::vector<std::pair<const char*, const char*>> Keys = H.bPad ? std::vector<std::pair<const char*, const char*>>{{"RT LT", "Drive"}, {"A", "Handbrake"}, {"Y", "View"}, {"Menu", "Menu"}} : std::vector<std::pair<const char*, const char*>>{{"W A S D", "Drive"}, {"Space", "Handbrake"}, {"C", "View"}, {"L", "Lights"}, {"P", "Photo"}, {"Esc", "Menu"}};
 		const double Size = S.High * .021, Gap = Size * 1.3; double W = -Gap; for (const auto& [A, B] : Keys) W += Sheet::Width(Face::Strong, Size, A) + Size * .9 + Sheet::Width(Face::Plain, Size, B) + Gap; double X = (S.Wide - W) / 2; const double Y = S.High * .115; // high up, where nothing else is
