@@ -72,7 +72,7 @@ namespace Ride
 
 	std::string Choices::Text() const
 	{
-		char B[96]; std::string S; const auto Add = [&](const char* K, double V) { std::snprintf(B, sizeof B, "%s %.2f\n", K, V); S += B; }; Add("place", Place); Add("mood", Mood); Add("car", Car); Add("km", int(Measure)); Add("map", int(Map)); Add("gauge", Gauge); Add("volume", Volume); Add("view", View); Add("inside", bGaugeInside);
+		char B[96]; std::string S; const auto Add = [&](const char* K, double V) { std::snprintf(B, sizeof B, "%s %.2f\n", K, V); S += B; }; Add("place", Place); for (size_t K = 0; K < 4; K++) Add(K ? ("mood" + std::to_string(K)).c_str() : "mood", Skies[K]); Add("car", Car); Add("km", int(Measure)); Add("map", int(Map)); Add("gauge", Gauge); Add("volume", Volume); Add("view", View); Add("inside", bGaugeInside);
 		for (size_t K = 0; K < Looks.size(); K++)
 		{
 			const Look& L = Looks[K]; const std::string Id = CarCards()[K].Id + "."; for (size_t E = 0; E < 5; E++) Add((Id + std::to_string(E)).c_str(), L.Of[E]);
@@ -83,7 +83,7 @@ namespace Ride
 	void Choices::Read(const std::string& From)
 	{
 		const std::string F = "\n" + From; const auto Get = [&F](const std::string& Key, double Low, double High, double Or) { const size_t At = F.find("\n" + Key + " "); if (At == std::string::npos) return Or; const double V = std::atof(F.c_str() + At + Key.size() + 2); return V >= Low && V <= High ? V : Or; }; const auto Nr = [&](const std::string& Key, int High, int Or) { return int(std::lround(Get(Key, 0, High, Or))); };
-		Place = Nr("place", 9, Place); Mood = Nr("mood", 9, Mood); Car = Nr("car", 8, Car); Measure = Units(Nr("km", 1, int(Measure))); Map = MapWhen(Nr("map", 2, int(Map))); Gauge = Get("gauge", .6, 1.6, Gauge); Volume = Get("volume", 0, 1, Volume); View = Get("view", 50, 100, View); bGaugeInside = Nr("inside", 1, bGaugeInside) > 0;
+		Place = Nr("place", 9, Place); for (size_t K = 0; K < 4; K++) Skies[K] = Nr(K ? ("mood" + std::to_string(K)).c_str() : "mood", 9, Skies[K]); Car = Nr("car", 8, Car); Measure = Units(Nr("km", 1, int(Measure))); Map = MapWhen(Nr("map", 2, int(Map))); Gauge = Get("gauge", .6, 1.6, Gauge); Volume = Get("volume", 0, 1, Volume); View = Get("view", 50, 100, View); bGaugeInside = Nr("inside", 1, bGaugeInside) > 0;
 		for (size_t K = 0; K < Looks.size(); K++)
 		{
 			Look& L = Looks[K]; const std::string Id = CarCards()[K].Id + "."; for (size_t E = 0; E < 5; E++) L.Of[E] = Nr(Id + std::to_string(E), Counts[E] - 1, L.Of[E]);
@@ -104,7 +104,7 @@ namespace Ride
 	}
 	int Menu::Chosen(const Choices& C) const
 	{
-		if (At == Drive) return Row ? C.Mood : C.Place;
+		if (At == Drive) return Row ? C.Mood() : C.Place;
 		if (At == Cars) return C.Car;
 		if (At != Garage) return 0;
 		const Look& L = C.Looks[size_t(C.Car)];
@@ -121,7 +121,7 @@ namespace Ride
 	{
 		if (Nr < 0 || Nr >= Count(C)) return Asks::Nothing;
 		if (Nr == Chosen(C) && !(At == Garage && On() == Bench::Stance && !Nr)) return Asks::Nothing;
-		if (At == Drive) { (Row ? C.Mood : C.Place) = Nr; return Row ? Asks::Mood : Asks::Place; }
+		if (At == Drive) { (Row ? C.Mood() : C.Place) = Nr; return Row ? Asks::Mood : Asks::Place; }
 		if (At == Cars) { C.Car = Nr; return Asks::Car; }
 		Look& L = C.Looks[size_t(C.Car)]; const auto Has = RimsOf(C, C.Car); const FitWith With = WithOf(C, C.Car);
 		switch (On())

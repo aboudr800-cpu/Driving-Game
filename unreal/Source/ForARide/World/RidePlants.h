@@ -5,7 +5,7 @@
 
 namespace Ride
 {
-	enum class Plant : uint8_t { Old, Tree, Young, Fern, Rock, Log, Stump, Needles, Twig, Pebbles, Count }; // Old: a tall trunk, bare for its lower third. Log: a fallen trunk. Needles, Twig and Pebbles: a patch, a fallen branch and a handful of stones
+	enum class Plant : uint8_t { Old, Tree, Young, Fern, Rock, Log, Stump, Grass, Shrub, Needles, Twig, Pebbles, Count }; // Old: a tall trunk, bare for its lower third. Log: a fallen trunk. Needles, Twig and Pebbles: a patch, a fallen branch and a handful of stones
 	constexpr size_t PlantKinds = size_t(Plant::Count);
 
 	// Size in metres: the height of trees and ferns, the width of rocks, stumps and patches, the length of twigs and logs. Turn is about the upright. Nx and Nz lean its upright along the ground's own (all but trees). Pick chooses a model and a shade, 0 to 1; for needles, its first part is the thick patches of RideLitter and the rest the loose ones.
@@ -13,7 +13,7 @@ namespace Ride
 	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; }; // each list in an order that thins evenly when only its beginning is drawn
 
 	enum class Country : uint8_t { Forest, Canyon, Highway };
-	struct Clearing { double X, Z, Radius; }; // kept free, for places that are built
+	struct Clearing { double X, Z, Radius; bool bTrees = false; }; // kept free, for places that are built
 
 	class RidePlants
 	{
@@ -24,7 +24,9 @@ namespace Ride
 
 		// How much is drawn. Reach: metres beyond which nothing of a kind is. Share: how much of a square's list, by its distance; Grow: how much larger the trees that are left are drawn to fill the gaps.
 		static double Reach(Plant P); static double Share(Plant P, double Distance); static double Grow(Plant P, double Distance);
-		static constexpr size_t MostTrees = 40000, MostSmall = 14000, MostLitter = 18000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
+		struct Character { double Open, Thick, Gully, Stony; }; // what a stretch of forest is like, each 0 to 1: a glade, young trees close together, a ferny hollow, boulders. All 0: old trees and needles
+		static Character Like(double X, double Z);
+		static constexpr size_t MostTrees = 40000, MostSmall = 22000, MostLitter = 18000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
 		struct Near { double Distance; std::array<uint32_t, PlantKinds> Count; };
 		static double Choose(std::vector<Near>& Cells); // turns what stands in each square into how many of each are drawn, never more than the limits; what it returns, times a distance, goes into Grow
 

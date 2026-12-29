@@ -13,7 +13,9 @@
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Sound/RideSound.h"
 
@@ -22,7 +24,7 @@ ARideCar::ARideCar()
 	PrimaryActorTick.bCanEverTick = true; AutoPossessPlayer = EAutoReceiveInput::Player0;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); const auto Part = [this](const FString& Name) { UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*Name); C->SetupAttachment(RootComponent); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); return C; };
 	Body = Part(TEXT("Body")); Glass = Part(TEXT("Glass")); Glass->SetCastShadow(false); SteeringWheel = Part(TEXT("SteeringWheel")); for (const TCHAR* Name : {TEXT("FrontLeft"), TEXT("FrontRight"), TEXT("RearLeft"), TEXT("RearRight")}) { WheelMeshes.Add(Part(Name)); Calipers.Add(Part(FString(Name) + TEXT("Caliper"))); }
-	for (const TCHAR* Name : {TEXT("LampLeft"), TEXT("LampRight")}) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(Name); L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(22000); L->SetAttenuationRadius(9000); L->SetInnerConeAngle(9); L->SetOuterConeAngle(33); L->SetUseTemperature(true); L->SetTemperature(5400); L->SetVolumetricScatteringIntensity(.6f); L->SetSourceRadius(4); Lamps.Add(L); }
+	for (const TCHAR* Name : {TEXT("LampLeft"), TEXT("LampRight")}) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(Name); L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(9000); L->SetAttenuationRadius(9000); L->SetInnerConeAngle(9); L->SetOuterConeAngle(33); L->SetUseTemperature(true); L->SetTemperature(5800); L->SetVolumetricScatteringIntensity(.6f); L->SetSourceRadius(4); Lamps.Add(L); }
 	Sound = CreateDefaultSubobject<URideSound>(TEXT("Sound")); Sound->SetupAttachment(RootComponent);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(RootComponent); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true); Camera->SetFieldOfView(70);
 }
@@ -61,7 +63,7 @@ void ARideCar::Wear()
 	if (!Rims.bOn) for (const TObjectPtr<UStaticMeshComponent>& C : Calipers) Parts.Add(C);
 	for (UStaticMeshComponent* C : Parts) if (UStaticMesh* M = C->GetStaticMesh()) for (int32 K = 0; K < M->GetStaticMaterials().Num(); K++)
 	{
-		UMaterialInterface* Built = M->GetMaterial(K); if (!Built) continue; const FString Name = Built->GetName(); const auto Is = [&Name](const TCHAR* Role) { return Name.Contains(FString(TEXT("_")) + Role + TEXT("__")); };
+		UMaterialInterface* Built = M->GetMaterial(K); if (!Built) continue; const FString Name = Built->GetName(); const auto Is = [&Name](const TCHAR* Job) { return Name.Contains(FString(TEXT("_")) + Job + TEXT("__")); };
 		const bool bPaint = Is(TEXT("paint")), bRim = D.bRim && Is(TEXT("rim")), bCaliper = D.bCaliper && Is(TEXT("caliper")), bGlass = D.Tint >= 0 && Is(TEXT("glass")); if (!bPaint && !bRim && !bCaliper && !bGlass) { C->SetMaterial(K, Built); continue; }
 		UTexture* Own = nullptr; Built->GetTextureParameterValue(FName(TEXT("Map")), Own); if (bPaint && Own && Own != Plain && Screen.Kept.Looks[size_t(Screen.Kept.Car)].Of[0] == 0) { C->SetMaterial(K, Built); continue; } // a race car's own livery is its first paint
 		UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Built, this); C->SetMaterial(K, I); if (bGlass) { I->SetScalarParameterValue(TEXT("Tint"), float(D.Tint)); continue; }
@@ -74,7 +76,7 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 {
 	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
 	else if (Asked == Asks::Wheels || Asked == Asks::Body) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (Asked == Asks::Body) { Dress(); Wear(); } Shoe(); } // it drives with what it wears from this moment on
-	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); }
+	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); }
 	else if (Asked == Asks::Setting) Sound->SetVolumeMultiplier(float(K.Volume));
 	else if (Asked == Asks::Go) { const FString To = UTF8_TO_TCHAR(Screen.Menu.Places[size_t(K.Place) % Screen.Menu.Places.size()].c_str()); if (!To.Equals(MapName, ESearchCase::IgnoreCase)) UGameplayStatics::OpenLevel(this, FName(*(FString(TEXT("/Game/Maps/")) + To))); } // only when the player drives off, not at every card
 }
@@ -103,10 +105,23 @@ Ride::Input ARideCar::Read(float Seconds)
 	return In;
 }
 
+// For checks without anyone at the keys: -RideDo="8 view 1;12 HighResShot 2560x1440;15 lap;85 quit", each with the second it is due. Besides these words, anything the console knows. While it runs, the same words, one to a line, are taken from Saved/Do.txt.
+void ARideCar::Obey(float Seconds)
+{
+	if (Alive == 0) { FString All; if (FParse::Value(FCommandLine::Get(), TEXT("RideDo="), All, false)) { bOrders = true; TArray<FString> Each; All.ParseIntoArray(Each, TEXT(";")); for (const FString& E : Each) { FString When, What; if (E.TrimStartAndEnd().Split(TEXT(" "), &When, &What)) Orders.Add({FCString::Atod(*When), What}); } } }
+	const bool bLook = bOrders && int(Alive * 4) != int((Alive + Seconds) * 4); Alive += FMath::Max(1e-6, double(Seconds)); if (const FString From = FPaths::ProjectSavedDir() / TEXT("Do.txt"); bLook && FPaths::FileExists(From)) { TArray<FString> Each; FFileHelper::LoadFileToStringArray(Each, *From); IFileManager::Get().Delete(*From); int32 At = 0; for (const FString& E : Each) if (!E.TrimStartAndEnd().IsEmpty()) Orders.Insert({0, E.TrimStartAndEnd()}, At++); }
+	while (Orders.Num() && Orders[0].Key <= Alive)
+	{
+		const FString Do = Orders[0].Value; Orders.RemoveAt(0); FString Word, More; if (!Do.Split(TEXT(" "), &Word, &More)) Word = Do;
+		if (Word == TEXT("lap")) { bLapAsked = true; if (More.IsNumeric()) StartPoint = FCString::Atoi(*More); } else if (Word == TEXT("mood")) { Screen.Kept.Mood() = FCString::Atoi(*More); Answer(Ride::Menu::Asks::Mood); } else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("park")) { TArray<FString> N; More.ParseIntoArrayWS(N); if (N.Num() == 3) { Physics->PutAt({FCString::Atod(*N[0]), FCString::Atod(*N[1]), FCString::Atod(*N[2])}); bFreshView = true; } } else if (Word == TEXT("eye")) { TArray<FString> N; More.ParseIntoArrayWS(N); Spot.Reset(); if (N.Num() == 6) for (const FString& V : N) Spot.Add(FCString::Atod(*V)); } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
+		else if (APlayerController* P = Cast<APlayerController>(GetController())) P->ConsoleCommand(Do);
+	}
+}
+
 // Key B: a minute along the road from where the car started, always the same, so that two runs can be compared. The result goes on screen, to the log and to Saved/Laps.txt.
 void ARideCar::Lap(float Seconds, Ride::Input& In)
 {
-	const APlayerController* P = Cast<APlayerController>(GetController()); if (P && P->WasInputKeyJustPressed(EKeys::B)) { const int32 At = FMath::Clamp(StartPoint, 0, int32(Road->Points().size()) - 1); Physics->PutAt(Road->OnRoad(At, 1)); Driver = MakeUnique<Ride::AutoDrive>(At, 1, 1); Frames.clear(); bFreshView = true; return; }
+	const APlayerController* P = Cast<APlayerController>(GetController()); if (P && (bLapAsked || P->WasInputKeyJustPressed(EKeys::B))) { bLapAsked = false; const int32 At = FMath::Clamp(StartPoint, 0, int32(Road->Points().size()) - 1); Physics->PutAt(Road->OnRoad(At, 1)); Driver = MakeUnique<Ride::AutoDrive>(At, 1, 1); Frames.clear(); bFreshView = true; return; }
 	if (!Driver) return;
 	const Ride::RoadLine* Line = nullptr; for (const Ride::RoadLine& L : Road->Lines()) if (Driver->At >= L.From && Driver->At < L.From + L.Count) Line = &L;
 	Frames.push_back(Seconds); float Time = 0; for (float F : Frames) Time += F; if (Line && Time < 63) { In = Driver->Next(*Physics, *Road, *Line); return; }
@@ -116,7 +131,7 @@ void ARideCar::Lap(float Seconds, Ride::Input& In)
 
 void ARideCar::Tick(float Seconds)
 {
-	Super::Tick(Seconds); if (!Physics) return;
+	Super::Tick(Seconds); if (!Physics) return; Obey(Seconds);
 	APlayerController* P = Cast<APlayerController>(GetController()); if (P) { Answer(Screen.Keys(*P)); P->bShowMouseCursor = Screen.Menu.bOpen; }
 	if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear();
 	const bool bBusy = Screen.Busy(); Showing += ((bBusy && !Screen.bPhoto && Screen.Menu.Where() == Ride::Focus::Wheel ? .42 : 0) - Showing) * (1 - FMath::Exp(-double(Seconds) * 5)); if (P && !bBusy)
@@ -171,6 +186,8 @@ void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand,
 
 void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
 {
+	RideMood::Lift(GetWorld(), Camera->GetComponentLocation());
+	if (Spot.Num() == 6) { const FVector From = Ride::ToUnreal({Spot[0], Spot[2], Spot[1]}), To = Ride::ToUnreal({Spot[3], Spot[5], Spot[4]}); Camera->SetFieldOfView(65); Camera->SetWorldLocationAndRotation(From, (To - From).Rotation()); return; } // for checks only
 	const Ride::CarPhysics& C = *Physics; if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); return; }
 	Camera->SetFieldOfView(float(Screen.Kept.View) + (View == Seat ? 8 : 0));
 	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(-C.S.Hood[2], C.S.Hood[0], C.S.Hood[1]) * 100); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game

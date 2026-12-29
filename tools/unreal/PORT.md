@@ -35,6 +35,8 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Test lap that drives itself and measures the frame rate (key B, `Driving/AutoDrive`) | The driver is checked on all roads here |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes), `World/RideForest` (puts the plants round the camera while driving) | Written, never compiled or run. Start here |
 | Police (`unreal/Reference/police`, with a Hard level that catches up and rams) | Better in the browser version: `police-hard.patch` fits on commit 329448f of `claude/brave-carson-oni6j4` (`git am`). Still to be written again in C++; its README names the order |
+| Running in Unreal 5.8.4 on the RTX 3080 | The forest is built whole and can be driven. At 1920x1080 (the owner's screen) a minute's lap makes 95 frames a second on average and 87 in the slowest hundredth, none late, both from point 20290 and from 600 past Timberline Gas (28 December 2026, every stop in place), resolution chosen by the engine to hold 13 ms. The road was scanned for white lines at seven places: none. Round Lake Pier, West Shore and Pass Summit the mist thins so that the view is seen (`Air` of `RideForest`). DLSS is not used yet; DLSS 5 does not run on this card |
+| The forest's stops: `fetch_props.py`, `stop_parts.py`, `more_parts.py`, `forest_stops.py`, then `unreal_stops.py` in the editor. `forest_stops.py` reads the map without stops (a copy kept as `unreal/Import/forest_plain.ride`) and writes `unreal/Data/forest.ride` | All nine stand, each with a photo spot (`photos` in `forest_stops.json`: where the car and the camera go). The orders `park x z yaw` and `eye x z h x z h` in `unreal/Saved/Do.txt` go there |
 | Cockpit, dash screens, mirrors, rain on glass, traffic, friends, town and stations | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
@@ -89,7 +91,7 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 ## 3. The new forest map
 
-`forest.ride` holds 35 miles of road with bridges, rails and lean. All nine cars have driven every road both ways in the C++ model without touching a barrier. Build what is seen from the same file, so that wheels and road always agree: the road from `Points()`, the land from `Land()`, finest near the road. `map_view.py` shows how the land, rock, trees and lake looked in Blender. Three gas stations and six meetup spots are marked in `spots.json` (from `forest_map.py`); none is built. Build The Lookout first.
+`forest.ride` holds 35 miles of road with bridges, rails and lean. All nine cars have driven every road both ways in the C++ model without touching a barrier. Build what is seen from the same file, so that wheels and road always agree: the road from `Points()`, the land from `Land()`, finest near the road. `map_view.py` shows how the land, rock, trees and lake looked in Blender. Three gas stations and six meetup spots are marked in `spots.json` (from `forest_map.py`); The Lookout is built.
 
 ## 4. The canyon and the highway
 
@@ -108,4 +110,7 @@ The game is for the player's close friends and is not sold (said on 28 December 
 
 ## Progress
 
-Nothing has been run in Unreal yet. Write the first frame rate here.
+Tuned at 1920x1080 on an RTX 3080 (the player's screen).
+
+- White lines across the road: Nanite's own rasterizer (`r.Nanite.ComputeRasterization`) now and then leaves out a whole row of pixels where thin pieces meet, and the sky shone through. The mesh itself is closed. `RideMesh.cpp` (`Bed`) lays a second, coarse layer 2 cm under the asphalt. Anything thin with only sky behind it needs the same.
+- `Pad` with round ends (`RideMap.h`): the road opens into a yard in a curve, and its paving starts at the road's own height, so it works on a slope too.

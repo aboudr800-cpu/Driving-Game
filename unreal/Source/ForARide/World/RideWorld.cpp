@@ -47,7 +47,7 @@ static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& 
 void ARideWorld::Bake()
 {
 	UWorld* World = GetWorld(); URideMapSubsystem* Maps = World ? World->GetSubsystem<URideMapSubsystem>() : nullptr; const Ride::RideMap* Map = Maps ? Maps->Open(MapName) : nullptr; if (!Map) return;
-	const FName Mine(TEXT("RideLand")); TArray<AActor*> Old; for (TActorIterator<AStaticMeshActor> I(World); I; ++I) if (I->Tags.Contains(Mine)) Old.Add(*I); for (AActor* A : Old) World->DestroyActor(A);
+	const FName Mine(TEXT("RideLand")); TArray<AActor*> Old; for (TActorIterator<AStaticMeshActor> I(World); I; ++I) if (I->Tags.Contains(Mine)) Old.Add(*I); TSet<UStaticMesh*> Kept; for (AActor* A : Old) if (bPatch) Kept.Add(CastChecked<AStaticMeshActor>(A)->GetStaticMeshComponent()->GetStaticMesh()); else World->DestroyActor(A);
 	const Ride::RideMesh Shapes(*Map); const Ride::RidePlants Plants(*Map, Shapes, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway); int From, To; Shapes.Range(From, To); const Ride::RoadPoint& Mid = Map->Points()[size_t(FMath::Clamp(AroundPoint, 0, int32(Map->Points().size()) - 1))]; constexpr int Few = 4;
 	FScopedSlowTask Task(float((To - From) / Few), FText::FromString(TEXT("Making the road and the land"))); Task.MakeDialog(true);
 	for (int J = From; J < To && !Task.ShouldCancel(); J += Few)
@@ -59,8 +59,10 @@ void ARideWorld::Bake()
 			for (int A = 0; A < Few; A += Step) for (int B = 0; B < Few; B += Step)
 			{
 				const double X = (I + A) * 64.0, Z = (J + B) * 64.0, Half = Step * 32.0; if (Reach > 0 && FMath::Max(FMath::Abs(X + Half - Mid.X), FMath::Abs(Z + Half - Mid.Z)) > Reach + Half) continue;
+				if (bTownOnly && !Map->Town().Any(X - 1, Z - 1, X + Step * 64 + 1, Z + Step * 64 + 1)) continue;
 				TArray<Ride::CellMesh> Cells; Cells.SetNum(Step * Step); ParallelFor(Step * Step, [&](int32 K) { Shapes.Build(I + A + K % Step, J + B + K / Step, Cells[K]); });
 				const Ride::Vec Origin{X, 0, Z}; UStaticMesh* Mesh = MakeMesh(FString::Printf(TEXT("/Game/World/%s/Land_%d_%d"), *MapName, I + A - From, J + B - From), Cells, Origin, Plants, MapName);
+				if (Kept.Contains(Mesh)) continue; // it stands there already
 				AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(Ride::ToUnreal(Origin), FRotator::ZeroRotator); Actor->Tags.Add(Mine); Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh); Actor->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); Actor->SetFolderPath(TEXT("Land"));
 			}
 		}

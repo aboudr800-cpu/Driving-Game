@@ -1,7 +1,9 @@
 // A whole map to drive on: the canyon, the forest or the highway. Reads the files tools/unreal writes (see ride_map.mjs for what is in them).
 // The road itself is worked out exactly, never from a mesh, so it is as smooth as the driving model expects. Several cars may ask at the same time.
 #pragma once
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -13,7 +15,19 @@ namespace Ride
 
 	struct RoadPoint { float X, Y, Z, Dx, Dz, Bank, Half, Left, Right; RoadKind Kind; uint8_t GuardLeft, GuardRight, bOpen; }; // open: the barrier in the middle has a gap from here to the next point
 	struct RoadLine { int From, Count; bool bLoop; float Gap; std::array<float, 4> Lanes; }; // lanes: from the centre line to the middle of each, the inner one first, 0 for none
-	struct Pad { double X, Z, Dx, Dz, Height, Along, Deep, Side; bool bRound; }; // a round one reaches Along to every side
+	// A round yard and the road that runs into it meet in a curve, as real ones do. Metres outside both together, from the metres outside each.
+	constexpr double Flare = 7; inline double Joined(double Yard, double Road) { const double H = Flare - (Yard > Road ? Yard - Road : Road - Yard), Least = Yard < Road ? Yard : Road; return H > 0 ? Least - H * H / (4 * Flare) : Least; }
+	struct Pad { double X, Z, Dx, Dz, Height, Along, Deep, Side; bool bRound; }; // a round one has round ends: Deep to every side of a line along the road
+	inline double YardLevel(double Yard, double Road, double Pad, double Flat) { return Mix(Flat, Pad, Smooth(0, Flare, Road) * Smooth(Flare, 0, Yard)); } // a yard's paving leaves a sloping road at the road's own height
+
+	// Where a town stands: squares of so many metres, 1 where its streets and houses are. Nothing wild grows there, but for a strip along the road.
+	struct TownGround { double X = 0, Z = 0, Cell = 46; int Wide = 0; std::vector<uint8_t> On; uint8_t Of(double Px, double Pz) const { const double I = std::floor((Px - X) / Cell), J = std::floor((Pz - Z) / Cell); if (!Wide || I < 0 || J < 0 || I >= Wide) return 0; const size_t K = size_t(J) * size_t(Wide) + size_t(I); return K < On.size() ? On[K] : uint8_t(0); }
+		bool At(double Px, double Pz) const { return Of(Px, Pz) != 0; }
+		// How high the paving stands over the land: 0 on a street, a kerb's height beside it. A square with 2 has a street down its middle, one with 4 a street across it.
+		double Kerb(double Px, double Pz) const { const uint8_t K = Of(Px, Pz); if (!K) return 0; const auto Off = [this](double P, double From) { const double U = (P - From) / Cell; return std::abs(U - std::floor(U) - .5) * Cell; }; double Out = 9; if (K & 2) Out = std::min(Out, Off(Px, X) - Street); if (K & 4) Out = std::min(Out, Off(Pz, Z) - Street); return .15 * std::clamp(Out / .12, 0.0, 1.0); }
+		bool Any(double X0, double Z0, double X1, double Z1) const { if (!Wide) return false; for (double A = X0; A <= X1 + Cell / 2; A += Cell / 2) for (double B = Z0; B <= Z1 + Cell / 2; B += Cell / 2) if (At(std::min(A, X1), std::min(B, Z1))) return true; return false; }
+		static constexpr double Street = 6; // half its width
+	};
 
 	class RideMap : public Ground
 	{
@@ -40,15 +54,17 @@ namespace Ride
 		const std::vector<RoadPoint>& Points() const { return Pts; }
 		const std::vector<RoadLine>& Lines() const { return Roads; }
 		const std::vector<Pad>& Pads() const { return Yards; }
+		double Yard(const Pad& P, double X, double Z) const; // metres outside its paving, negative inside
 		double Size() const { return Wide; }
+		const TownGround& Town() const { return Built; }
 		double Divide() const { return Middle; } // half the width of the barrier in the middle, 0 without one
 
 	private:
+		template <class F> void EachThing(double X, double Z, double Far, F&& Do) const;
 		void Fit(double X, double Z, int Nearest, RoadSpot& Out) const;
-		double Yard(const Pad& P, double X, double Z) const; // metres outside its paving, negative inside
 		const Pad* PadNear(double X, double Z) const;
 
-		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards;
+		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards; TownGround Built; std::unordered_map<int64_t, std::vector<int>> Walls; // which things stand in each square of 64 m
 		std::vector<uint16_t> Coarse, Fine; std::vector<float> TileLow; std::unordered_map<int64_t, int> Tiles; std::unordered_map<int64_t, std::vector<int>> Near;
 		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; int CoarseN = 0, Squares = 64, Home = 0;
 	};

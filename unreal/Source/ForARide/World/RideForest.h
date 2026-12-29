@@ -31,6 +31,9 @@ public:
 #endif
 
 	UPROPERTY(EditAnywhere, Category = "Ride") FString MapName = TEXT("forest");
+	UPROPERTY(EditAnywhere, Category = "Ride") TArray<FVector> Clearings; // x, z and radius in metres: nothing grows there
+	UPROPERTY(EditAnywhere, Category = "Ride") TArray<FVector> Views; // the same, but only trees keep away
+	UPROPERTY(EditAnywhere, Category = "Ride") TArray<FVector4> Air; // map x, map z, how far it reaches in metres, what is left of the mist there (0 to 1): places people stop at for the view
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Old;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Tree;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Young;
@@ -38,6 +41,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Rock;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Log;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Stump;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Grass;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Shrub;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Needles;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Twig;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Pebbles;

@@ -65,4 +65,23 @@ The five roads come to 35 miles. `forest_roads.py` writes them to `roads.npz` as
 
 Both get the same treatment afterwards: the forest corner's trees, ground, rock, road surface and light, with more models and small details to bring them to life. What is made for one map is used on all three.
 
+### How the canyon and the highway are built
+
+Run these in this repository, then the ones for Unreal in the editor (`py "<repository>/tools/unreal/<name>.py" ...`). Keep the map files as they were before a step (`unreal/Import/canyon_plain.ride`, `canyon_stops.ride`, `highway_plain.ride`): each step reads the one before it.
+
+```bash
+python tools/unreal/canyon_parts.py                                   # signs, pumps, diner and walls of the canyon's stops (more_parts.py: the forest's)
+python tools/unreal/canyon_stops.py unreal/Import/canyon_plain.ride unreal/Import/canyon_stops.ride unreal/Import/StopParts/canyon_stops.json
+python tools/unreal/make_sky.py                                       # the evening sky, worked out from how light goes through air
+node tools/unreal/export_city.mjs                                     # where the browser game has its towns
+python tools/unreal/city_parts.py src/scenery/kit.bin unreal/Import/City            # 45 houses, lamps, traffic lights, the rest area's shop, and their pictures
+python tools/unreal/traffic_parts.py src/scenery/traffic.bin unreal/Import/City     # the vehicles that stand parked
+python tools/unreal/city_layout.py unreal/Import/canyon_stops.ride unreal/Data/canyon.ride unreal/Import/City canyon      # streets, houses, parked cars; walls go into the map file
+python tools/unreal/road_layout.py unreal/Import/canyon_stops.ride unreal/Import/City canyon                              # tunnel lights; on the highway signs and lamps as well
+```
+
+In Unreal: `unreal_plants.py canyon`, `unreal_scene.py evening canyon 3144 gt2rs`, `unreal_stops.py unreal/Import/StopParts/canyon_stops.json`, `unreal_city.py canyon`, then `Bake` on the level's `Land` with `Reach` 0. With `Patch` and `TownOnly` it makes only the land under a town again.
+
+`unreal/Tests/Town.cpp` holds the drawn streets against what the wheels feel, and the walls against a car. `unreal/Config/Moods.json` is read afresh every time the weather changes, so light can be tuned while the game runs.
+
 Car models marked non-commercial in `CREDITS.md` have to be replaced before the game is sold.

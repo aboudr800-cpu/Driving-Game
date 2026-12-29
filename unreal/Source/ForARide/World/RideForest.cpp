@@ -23,16 +23,17 @@ struct ARideForest::FMaker
 {
 	struct FDone { FIntPoint At; bool bSmall; TSharedPtr<Ride::CellPlants> Plants; };
 	Ride::RideMesh Shapes; Ride::RidePlants Plants; TQueue<FDone, EQueueMode::Mpsc> Done; std::atomic<int32> Busy{0};
-	FMaker(const Ride::RideMap& Map, Ride::Country Land) : Shapes(Map), Plants(Map, Shapes, Land) {}
+	FMaker(const Ride::RideMap& Map, Ride::Country Land, std::vector<Ride::Clearing> Free) : Shapes(Map), Plants(Map, Shapes, Land, std::move(Free)) {}
 };
 
 ARideForest::ARideForest() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); }
-const FRideModels& ARideForest::Models(size_t Kind) const { const FRideModels* const All[] = {&Old, &Tree, &Young, &Fern, &Rock, &Log, &Stump, &Needles, &Twig, &Pebbles}; return *All[Kind]; }
+const FRideModels& ARideForest::Models(size_t Kind) const { const FRideModels* const All[] = {&Old, &Tree, &Young, &Fern, &Rock, &Log, &Stump, &Grass, &Shrub, &Needles, &Twig, &Pebbles}; return *All[Kind]; }
 
 void ARideForest::BeginPlay()
 {
 	Super::BeginPlay(); SetActorLocation(FVector::ZeroVector); URideMapSubsystem* Maps = GetWorld()->GetSubsystem<URideMapSubsystem>(); const Ride::RideMap* Map = Maps->Open(MapName); if (!Map) return;
-	Maker = MakeShared<FMaker>(*Map, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway);
+	std::vector<Ride::Clearing> Free; for (const FVector& C : Clearings) Free.push_back({C.X, C.Y, C.Z}); for (const FVector& C : Views) Free.push_back({C.X, C.Y, C.Z, true});
+	Maker = MakeShared<FMaker>(*Map, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway, std::move(Free));
 }
 
 void ARideForest::EndPlay(const EEndPlayReason::Type Reason)
@@ -77,7 +78,7 @@ void ARideForest::Tick(float Seconds)
 
 void ARideForest::Show(const FIntPoint& Block, size_t Kind, double Tight, const Ride::Vec& Eye)
 {
-	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(Kind).Meshes; if (!Meshes.Num()) return; const int32 B = BlockOf(Kind); const bool bLitter = Kind >= size_t(Ride::Plant::Needles), bTall = Kind <= size_t(Ride::Plant::Fern);
+	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(Kind).Meshes; if (!Meshes.Num()) return; const int32 B = BlockOf(Kind); const bool bLitter = Kind >= size_t(Ride::Plant::Needles), bTall = Kind <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low
 	TArray<TArray<FTransform>> Places; Places.SetNum(Meshes.Num());
 	for (int32 A = 0; A < B * B; A++)
 	{
