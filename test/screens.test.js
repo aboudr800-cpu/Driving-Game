@@ -1,6 +1,6 @@
 // The car's touchscreen: every page in every car's shape, from the seat and leaning in, and what its buttons do.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { fromRgb, layout, NEAR, nextSpot, SCREENS, toRgb } from '../src/screenPages.js'; import { ICONS } from '../src/screenDraw.js'; import { CabinState, COLORS, FITTED, MODES } from '../src/cabinState.js'; import { LOOK } from '../src/cars.js';
+import { fromRgb, layout, NEAR, nextSpot, SCREENS, toRgb } from '../src/screenPages.js'; import { ICONS, patches } from '../src/screenDraw.js'; import { CabinState, COLORS, FITTED, MODES } from '../src/cabinState.js'; import { LOOK } from '../src/cars.js';
 
 const songs = n => Array.from({ length: n }, (_, i) => ({ title: 'A song with a fairly long name ' + i, artist: 'Someone', on: i === 1 }));
 export function env(id, near, page, more = {}) {
@@ -55,4 +55,13 @@ test('the outline of an arm goes round all of its points', () => { const p = Arr
 test('the video is cut by one path for each thing in front of it', () => {
   const { d } = kit(), nodes = [], node = () => { const o = { style: {}, set: {}, append() {}, setAttribute(k, v) { o.set[k] = v; }, removeAttribute(k) { delete o.set[k]; } }; nodes.push(o); return o; }; document.createElementNS = node; document.body ??= { append() {} };
   d.behindWheel = () => ''; d.arms = () => []; assert.match(d.cut(null, null, 640, 360), /^inset/); d.behindWheel = () => 'M0 0L9 9L9 0Z'; d.arms = () => [[[1, 1], [5, 1], [5, 5]]]; assert.equal(d.cut(null, null, 640, 360), 'url("#tube-cut0")'); const at = i => nodes.filter(n => n.id).find(n => n.id === 'tube-cut' + i).set['clip-path']; assert.equal(at(0), 'url(#tube-cut1)'); assert.equal(at(1), 'url(#tube-cut2)'); assert.equal(at(2), undefined); const p = nodes.filter(n => n.set.d).map(n => n.set.d); assert.equal(p.length, 3); assert.match(p[0], /^M7\.7 1H632\.3/);
+});
+
+test('only the pieces that changed are painted, and the whole when more than that changed', () => {
+  const at = (time, more) => layout(env('m4', true, 'music', { m: { time, playing: false, ...more } })).items; assert.deepEqual(patches(at(72), at(72)), []); const few = patches(at(72), at(73)), all = SCREENS.m4[0] * SCREENS.m4[1] / NEAR ** 2; assert.ok(few.length && few.length < 5); assert.ok(few.reduce((n, r) => n + r.w * r.h, 0) < all * .1);
+  assert.equal(patches(at(72), at(72, { title: 'Another song' })), null); assert.equal(patches(at(72), layout(env('m4', true, 'home')).items), null); for (const id of Object.keys(SCREENS)) for (const near of [false, true]) { const f = v => layout(env(id, near, 'sound')).items; assert.deepEqual(patches(f(), f()), []); }
+});
+test('leaning in and changing pages paint one picture each, and a running song sends pieces', () => {
+  const { d, m, run } = kit('rx7'); let copied = 0; d.renderer = { copyTextureToTexture() { copied++; } }; run(30, 3); const whole = () => d.sent, a = whole(); d.lean(true); run(90, 3); assert.equal(whole() - a, 1); assert.equal(d.turn, null); d.page = 'music'; run(90, 3); assert.equal(whole() - a, 2);
+  m.playing = true; m.version++; run(30); const b = whole(), c = copied; for (let i = 0; i < 200; i++) { m.time += .016; run(); } assert.equal(whole(), b, 'nothing is sent whole while a song runs'); assert.ok(copied > c); d.lean(false); run(90, 3); assert.equal(whole() - b, 1); assert.equal(d.canvas, d.model.screenCanvas); assert.equal(d.canvas.width, Math.round(d.units[0] * 1.2));
 });

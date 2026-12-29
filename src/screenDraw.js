@@ -45,7 +45,25 @@ export function paintCover(c, name, n = 256) {
 }
 
 // Everything on one sheet. `state`: { colors, pressed: key of the button under a finger, ring: spot marked by a controller, now, art(name) → a picture, k: points to pixels }
-export function paint(c, sheet, state, from = 0, to = sheet.items.length) {
+const APART = new Set(['box', 'tile', 'row', 'cover', 'name', 'pane']), MOVES = { // what may change without the rest of the page: the piece of the sheet it stands on
+  slider: (i, o) => { const at = q => q.x + q.k * q.w, a = Math.min(at(i), at(o)), b = Math.max(at(i), at(o)), same = i.x === o.x && i.y === o.y && i.w === o.w && i.from === o.from, x = same ? a : Math.min(i.x, o.x), y = Math.min(i.y, o.y); return { x: x - 10, y: y - 10, w: (same ? b : Math.max(i.x + i.w, o.x + o.w)) - x + 20, h: Math.abs(i.y - o.y) + 20 }; },
+  text: (i, o) => { const w = q => Math.min(q.max ?? 1e9, q.s.length * q.px * .85) + 4, a = q => q.x - (q.align === 'right' ? w(q) - 2 : q.align === 'center' ? w(q) / 2 : 2), x = Math.min(a(i), a(o)), y = Math.min(i.y - i.px * .8, o.y - o.px * .8); return { x, y, w: Math.max(a(i) + w(i), a(o) + w(o)) - x, h: Math.max(i.y + i.px * .8, o.y + o.px * .8) - y }; },
+  clock: i => { const w = i.px * 5; return { x: i.x - (i.align === 'right' ? w - 2 : i.align === 'center' ? w / 2 : 2), y: i.y - i.px * .8, w, h: i.px * 1.6 }; },
+  beat: i => ({ x: i.x - 1, y: i.y - 9, w: 14, h: 18 }),
+};
+// The pieces in which a sheet differs from the one painted before, in points; null when the whole of it has to be painted.
+export function patches(was, now) {
+  if (was.length !== now.length) return null; const out = [];
+  for (let n = 0; n < now.length; n++) {
+    const a = was[n], b = now[n]; if (a.t !== b.t) return null; const keys = Object.keys(b); if (!(b.t === 'beat' && b.on) && keys.length === Object.keys(a).length && keys.every(k => a[k] === b[k])) continue;
+    if (!MOVES[b.t] || b.t === 'clock' && (a.x !== b.x || a.y !== b.y || a.px !== b.px) || b.t === 'beat' && (a.x !== b.x || a.y !== b.y)) return null; let r = MOVES[b.t](b, a);
+    for (let i = out.length; i--;) { const o = out[i]; if (r.x > o.x + o.w || o.x > r.x + r.w || r.y > o.y + o.h || o.y > r.y + r.h) continue; const x = Math.min(r.x, o.x), y = Math.min(r.y, o.y); r = { x, y, w: Math.max(r.x + r.w, o.x + o.w) - x, h: Math.max(r.y + r.h, o.y + o.h) - y }; out.splice(i, 1); i = out.length; }
+    out.push(r); if (out.length > 8) return null;
+  }
+  return out;
+}
+// `only`: the piece that is wanted; what stands well away from it is left out.
+export function paint(c, sheet, state, from = 0, to = sheet.items.length, only = null) {
   const C = state.colors, col = k => C[k] ?? k, font = (px, w = 500) => { c.font = `${w} ${px}px ${FONT}`; }, box = (x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.min(r, Math.max(0, w) / 2, Math.max(0, h) / 2)); }, wide = s => c.measureText(s).width;
   const cut = (s, max) => { if (!max || wide(s) <= max) return s; let a = 0, b = s.length; while (a < b) { const m = a + b + 1 >> 1; if (wide(s.slice(0, m).trimEnd() + '…') <= max) a = m; else b = m - 1; } return s.slice(0, a).trimEnd() + '…'; };
   // Digits stand in cells of one width, so that a running clock does not tremble.
@@ -53,7 +71,7 @@ export function paint(c, sheet, state, from = 0, to = sheet.items.length) {
   const lines = (s, max, most) => { const out = []; let row = ''; const words = s.split(' '); for (let i = 0; i < words.length; i++) { const next = row ? row + ' ' + words[i] : words[i]; if (row && wide(next) > max) { if (out.length === most - 1) { row += ' ' + words.slice(i).join(' '); break; } out.push(row); row = words[i]; } else row = next; } out.push(row); return out.map(l => cut(l, max)); };
   const picture = (p, x, y, w, h, r) => { const k = Math.min(p.width / w, p.height / h), a = w * k, b = h * k; c.save(); box(x, y, w, h, r); c.clip(); c.drawImage(p, (p.width - a) / 2, (p.height - b) / 2, a, b, x, y, w, h); c.restore(); };
   c.textBaseline = 'middle';
-  for (let n = from; n < to; n++) { const i = sheet.items[n]; switch (i.t) {
+  for (let n = from; n < to; n++) { const i = sheet.items[n]; if (only && APART.has(i.t) && (i.x > only.x + only.w + 20 || i.x + i.w < only.x - 20 || i.y > only.y + only.h + 20 || i.y + i.h < only.y - 20)) continue; switch (i.t) {
     case 'box': c.fillStyle = col(i.col); box(i.x, i.y, i.w, i.h, i.r); c.fill(); if (i.line) { c.strokeStyle = col(i.line); c.lineWidth = .6; box(i.x + .3, i.y + .3, i.w - .6, i.h - .6, i.r); c.stroke(); } break;
     case 'text': font(i.px, i.w); c.fillStyle = col(i.col); if (i.even) even(i.s, i.x, i.y + i.px * .04, i.align); else { c.textAlign = i.align ?? 'left'; c.fillText(cut(i.s, i.max), i.x, i.y + i.px * .04); } break;
     case 'icon': icon(c, i.kind, i.x, i.y, i.r, col(i.col)); break;
