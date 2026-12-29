@@ -7,7 +7,7 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 3. ★ `node tools/unreal/prepare.mjs` makes the maps, sounds, pictures, cars, trees and plants. About an hour, once.
 4. ★ Open `unreal/ForARide.uproject` and let it compile. This code has never been compiled in Unreal, so expect some errors the first time; they are fixed here one by one.
 5. ★ In the Output Log, set to Cmd: `py "<the folder>/tools/unreal/unreal_all.py"`. For the other cars and the body kits name them all behind it, such as `... unreal_all.py gt2rs m4 m4_apex mclaren mclaren_updraft mclaren_afterburner`. It makes the materials, the wheels, the GT2 RS, the pictures of the menu, a first forest of scanned pines, firs, ferns and mossy rocks, and a level at the bend that looks most like the target pictures. The trees have millions of triangles, so Unreal is busy for a while the first time.
-6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
+6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
 ## New since the forest first ran: phone, doors, gas stations
@@ -37,6 +37,24 @@ With a star: Claude, through Remote Control. In this order, from the project's f
    - People on foot look the way each friend has chosen on the page You.
 10. Newer still, no work of its own: ★ `node tools/unreal/prepare.mjs --again sounds` (police engines, thunder) and `unreal_materials.py` once more (`M_Bolt`). Choose the weather Rain and wait half a minute: does the bolt stand behind the trees and not before them, does the sky light up without the picture stumbling, does the thunder come later? With a friend on foot: is the bottle in their hand, and does it reach the mouth?
 11. Music: ★ `node tools/unreal/prepare.mjs music`, once. In the car K plays, J and ; change the song, - and = the loudness, O the driver's window (on a controller the cross, down: tap to play, hold for the next). Own MP3s go into Documents/For a Ride/Music. To check: does the window go down into the door without poking through it; and with a friend, headphones on, let them drive by with music and the window open: it has to come from their car, one ear after the other, not from inside one's own head.
+
+## Newest: everything from the browser game (29 December 2026)
+
+About a hundred new or changed C++ files that no Unreal has seen. Build first, before anything else, and mend error by error.
+
+1. ★ `git pull`, then `node tools/unreal/prepare.mjs --again cars sounds ambience effects music`. The cars again: buttons, screens, wipers, mirrors, paddles, lights and the garage's parts are pieces of their own now, and they come from another branch than before.
+2. ★ Build. New in `ForARide.Build.cs`: `ApplicationCore`, `WebBrowser`. Names most likely to need mending: `Game/RideInside`, `RideCabin`, `RidePaint`, `RideEffects`, `RideFall`, `RideTube`, `RideMood::Sky`, `RideCar`.
+3. ★ Output Log (Cmd): `unreal_materials.py`, `unreal_effects.py`, `unreal_weather.py`, `unreal_cars.py` with all cars and kits, `unreal_ui.py`, then `unreal_plants.py`, `unreal_stops.py`, `unreal_city.py` for snow on them. Or all at once: `unreal_all.py` with the names of the cars.
+4. Look at, in this order, one at a time:
+   - From the seat (C): are the eyes where a driver's are; do screen and dials show the right way up, sharp and not glaring by night; do the needles stand above the dial and move; does the mouse find the buttons, and V lean over to the screen; End looks up at the lamps.
+   - The person at the wheel: do the fingers close round the rim, do the feet reach the pedals, is there no head in the picture from the seat. Settings, Yourself at the wheel, takes them away.
+   - Wipers and rain: does the blade lie on the glass; do drops run up it at speed. Mirrors: do they show the road behind, and what do they cost (`stat gpu`)?
+   - Garage: each of the twelve finishes close up, stripes that go on across an open door, a carbon hood that ends at its gaps, wing and splitter that sit on the car, underglow.
+   - A burnout, a slide, lifting off at high revs: smoke that is lit and not flat, marks on the road and not over it (`M_TyreMark` is the riskiest), flames with their light.
+   - Page Drive, card Living; Settings, Time of day and Weather. One day in 12 minutes: does the light change without jumps, is it dark enough to need headlights but not black, what do clouds cost (`Thick` in `M_Heaps`)?
+   - Tab: the map; Enter goes there. YouTube: copy a link, then +, on the page Music of the car's screen. If it stays black or says 153, the page's address in `Game/RideTube.cpp` is what YouTube does not like.
+   - Headphones: a car that overtakes on the right has to go by the right ear; the canyon answers the exhaust; wind is a rush, not a hiss.
+5. The frame rate again with F9. What is new and costs most, first to be cut: mirrors, clouds, ray-traced smoke light, the number of lamps in the cabin.
 
 ## Giving the game to friends
 

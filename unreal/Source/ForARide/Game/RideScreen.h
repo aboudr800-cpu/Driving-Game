@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "UI/Hud.h"
 #include "UI/MapView.h"
+#include "UI/News.h"
 
 class APlayerController; class SRideOverlay;
 
@@ -15,7 +16,7 @@ public:
 	 void Close(UWorld* World); void Save() const;
 	Ride::Menu::Asks Keys(const APlayerController& P, const std::vector<Ride::Press>& Wheel = {}); // what the menu asks of the game this frame
 	TUniquePtr<Ride::MapView> Atlas; Ride::MapState Around; TFunction<void(const Ride::MapView::Aim&)> Travel; bool Maps() const { return Atlas && Atlas->bOpen; } // the whole map; what is on it; where the player wants to be put
-	void Draw(const Ride::HudState& Now, float Seconds); bool Busy() const { return Menu.bOpen || bPhoto; }
+	void Draw(const Ride::HudState& Now, float Seconds); bool Busy() const { return Menu.bOpen || bPhoto || Fresh.bOpen; } Ride::NewsView Fresh;
 
 private:
 	TUniquePtr<Ride::RoadMap> Roads; Ride::Hud Hud; TSharedPtr<Ride::Sheet> Sheet; TSharedPtr<SRideOverlay> Overlay; bool bPad = false;

@@ -31,7 +31,7 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Engine, backfire and turbo sound for nine cars, mixed in one block with simple tyre, road and wind noise (`Sound/CarSound`, `Sound/CarMixer`, `Sound/RideSound`) | Done and checked here: the engines against the browser game, the mix for pitch, loudness and cost. Never heard in Unreal. Rain, echo, knocks and voices are not ported |
 | The nine cars: meshes, paint, glass, lamps, headlights, brake lights, steering wheel (`car_parts.py`, `unreal_cars.py`, `RideCar`) | Taken apart and measured here; never seen in Unreal. Screens are black, and wipers, mirrors and the cockpit view are still to do |
 | Level, sky, light, mist, camera look, three moods (`unreal_scene.py`) | Written, every name checked against Unreal's own list; the numbers are first settings |
-| Test lap that drives itself and measures the frame rate (key B, `Driving/AutoDrive`) | The driver is checked on all roads here |
+| Test lap that drives itself and measures the frame rate (key F9, `Driving/AutoDrive`) | The driver is checked on all roads here |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes), `World/RideForest` (puts the plants round the camera while driving) | Written, never compiled or run. Start here |
 | Steering wheel and force feedback (`Force/`: plain C++; `Force/WheelLoop` talks to Windows' DirectInput; `RideCar::Desk`; menu page Wheel) | `Rim` and `WheelGuard` are the browser game's, held against it by `match_force.mjs`. New: a loop of 1000 forces a second, the tires' answer to the hands worked out ahead (no delay at any frame rate), road grain, judder, anti-lock pulse, blows, parked weight. 715 checks with a simulated wheel (`unreal/Tests/Force.cpp`). WheelLoop compiles for Windows but has never run, and no real wheel has been tried: do that first, with Strength at 3 N·m. Settings in `Saved/Wheel.txt`. dinput8 and dxguid are new in Build.cs |
 | On foot (`Foot/Walker`, `Foot/Doors`, `Foot/Camera`, `Foot/Steps`, `UI/FootView`: plain C++; `Game/RideFoot`: the Unreal side) | Out of the car by its real door and back in, walking, running, over rails, falling, the sound of steps on each ground, along in a friend's car (`FRideFoot::Friends` is empty until there is a network), a 3D phone with selfie side and live screen (`make_phone.py`, `unreal_phone.py`), and a big camera in the photo view. Checked here on all three maps with every car (`unreal/Tests/Foot.cpp`). The Unreal side has never been compiled. There is no person or hand to be seen yet: `Walker::Hand` and `Phone::Pose` say where a hand belongs |
@@ -48,20 +48,24 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Traffic (`Driving/Traffic`, `World/RideTraffic`, `unreal_traffic.py`), stations, meetups, the canyon's town and the highway's city | In Unreal; `match_traffic.mjs` holds the traffic against the browser game's. No sound of other cars yet |
 | Music (`Sound/Radio`, `UI/SongView`: plain C++; `RideCar::Tunes`, `Game/RideCrew`: the Unreal side; `Sound/minimp3.h` reads the files) | The browser game's twelve songs and the player's own MP3s (Documents/For a Ride/Music). K plays, J and ; change the song, - and = the loudness, O the driver's window; cross down on a controller. Friends hear it as it comes **out of that car**: one place in the world, bass through the metal, the rest through its windows, later and duller at the far ear, pitch bending as it goes by, some of it back from the road, and muffled by one's own closed car. Tested by `unreal/Tests/Radio.cpp` and `Tests/Party.cpp`; never compiled in Unreal, and never seen: the window going down into the door |
 
-## Still only in the browser game
+## Everything from the browser game
 
-The player's rule (29 December 2026): **everything goes over to Unreal.** Looked through file by file on that day (`claude/brave-carson-oni6j4` at d058db8; 930d770 after it is only the repair of friends' music, `src/stereo.js`, which Unreal has). Cross out what is done, and look again whenever the browser game has changed. In a good order:
+The player's rule (29 December 2026): **everything goes over to Unreal.** Looked through file by file on that day (`claude/brave-carson-oni6j4` at 930d770). All eight groups are written; **none of it has been compiled or seen in Unreal.** Look again whenever the browser game has changed.
 
-| What | Where it is |
-|---|---|
-| 1. The cabin: touchscreen with all its pages, every button, dome and map lights, ambient strips, stars, how they move with the music | `dash.js`, `screenPages.js`, `screenDraw.js`, `cabinButtons.*`, `cabinLights.*`, `cabinState.js`, `cabinMotion.js`, `beat.js` |
-| 2. Seen from the seat: the driver with hands and feet and the colours of their suit, shift paddles, dials, wipers and rain on the glass, mirrors that work | `driver.js`, `driverLook.js`, `paddles.*`, `wipers.js`, `cabin.js` |
-| 3. Parts and looks the Garage still lacks: engine stages, exhaust, wing, wide body, hood, roof, splitter, skirts, forged wheels; second paint, stripes, underglow, cabin colours, exhaust voice, crackle and flame sliders | `cars.js` (`PARTS`, `LOOK`), `garagePage.js`, `interiors/`, `outfit.js`. The driving model knows the parts already |
-| 4. Smoke, skid marks, flames, underglow on the road, hazard lights | `effects.js`, `flames.js`, `lights.js`, `hazards.js` |
-| 5. Sound: echoes of tunnels and rock, other cars going by, the city's air, wind and rain through an open window, what a cabin does to its own music | `echo.js`, `audio.js`, `ambience/`, `speakers.js` |
-| 6. The full map screen; the clock that runs through day and night; clear, cloudy, fog and snow, and weather that changes | `map.js`, `weather.js`, `clouds.js`, `scene.js` |
-| 7. Controls: every key and button can be changed, with the Forza layout; look back, look at the screen, back to the start, automatic or manual, next car, mute | `binds.js`, `input.js` |
-| 8. YouTube on the car's screen; the pop-up with what is new; talking only to cars nearby, and channels 1 to 5 on the radio | `music.js`, `changes.js`, `voice.js` |
+| What | Where it is now | Checked here by |
+|---|---|---|
+| 1. The cabin: touchscreen with all its pages, buttons, lamps, ambient strips, stars, music | `Cabin/`, `Sound/Jukebox`; Unreal: `Game/RideInside` (hand, keys, music, sounds), `Game/RideCabin` (what one sees), `Game/RidePaint`; pieces cut out by `export_car.cjs`, materials in `unreal_cars.py` | `match_cabin.mjs` (1500 pages the same), `Tests/Cabin, Screen, Dash, Inside` |
+| 2. From the seat: somebody at the wheel, paddles, real dials, wipers and rain on glass, mirrors, the driver's window | `People/AtWheel` (hands on the rim, feet on the pedals; the player's own person instead of the race driver and their suit), `Cabin/Dials` | `match_hands.mjs`, `Tests/AtWheel` |
+| 3. Garage: engine tunes, eight bolt-on parts, twelve finishes, second colour, stripes, underglow, cabin colour, exhaust pops; new: forty paints, a colour mixer | `UI/Menu` (`Bench`, `Extra`, `Dress`), `RideCar::Wear`, `Shaders/RidePaint.ush` | `Tests/Hud`, `check_materials.py` |
+| 4. Smoke, skid marks, fire, underglow, hazard lights, cones | `Effects/`, `Game/RideEffects`, `unreal_effects.py` | `match_effects.mjs`, `Tests/Effects` |
+| 5. Echo, cars going by, the city's air, open window, the cabin's speakers | `Sound/Echo, Passing, Air, CarSpeakers` | `match_ambient.mjs`, `Tests/Ambient` |
+| 6. Clock, sun, moon, stars, clouds, fog, rain, storm, snow, the full map | `World/Weather`, `RideMood::Sky`, `Game/RideFall`, `UI/MapView`, `unreal_weather.py`; the card Living on the page Drive | `match_weather.mjs`, `Tests/Weather, MapView` |
+| 7. Every key and button can be changed, Forza layout, look back, start, next car, mute | `UI/Binds`, the page Controls | `Tests/Binds` |
+| 8. YouTube on the car's screen, what is new, voice to cars nearby and five radio channels | `Game/RideTube` (Unreal's own browser), `UI/News` with `Config/News.txt`, `Sound/VoiceAir` | `Tests/Hud, Radio, Party` |
+
+Left out on purpose or still open: the Mustang's other engine sound (`voice`); snow that settles on cars; the race driver's suit and helmet; the video shows only while one leans over to the screen.
+
+Testers of the browser game said (29 December 2026): Easy and Medium police too easy, police on the hard shoulder, wind that sounds like hiss. Changed here and, for the browser game, in a commit that waits for the player's word (`src/police`, `src/audio.js`). `unreal/Reference/police` has the new version; one staged chase of 72 differs from it for a moment in how fast the second car may go.
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 

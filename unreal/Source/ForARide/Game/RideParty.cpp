@@ -23,9 +23,9 @@ void URideParty::Poll()
 {
 	if (!Line) Line = FRideLine::Best(); if (!Line->Asked) Line->Asked = [this](const FString& To) { Next = To; }; Line->Poll(Now()); // also without a room: an invitation may come
 	if (!Next.IsEmpty()) { const FString To = MoveTemp(Next); Next.Reset(); if (To.StartsWith(TEXT("!"))) Quit(To.Mid(1)); else Join(To); }
-	TArray<uint8> Said; if (Party && Line->Voice(Said)) { Party->Talk({Said.GetData(), size_t(Said.Num())}, Now()); Spoke = Now(); }
+	TArray<uint8> Said; if (Party && Line->Voice(Said)) { Party->Talk({Said.GetData(), size_t(Said.Num())}, Now(), How_); Spoke = Now(); }
 }
-void URideParty::Mike(bool bOn) { bMike = bOn && Party; if (Line) Line->Listen(bMike); }
+void URideParty::Mike(bool bOn, uint8 How) { bMike = bOn && Party; if (bOn) How_ = How; if (Line) Line->Listen(bMike); }
 
 static uint32_t PaintNr(const Ride::Choices& C) { const Ride::Ink P = Ride::Worn(C, C.Car).Paint; const auto B = [](float V) { return uint32_t(FMath::Clamp(FMath::RoundToInt32(V * 255), 0, 255)); }; return B(P.R) << 16 | B(P.G) << 8 | B(P.B); }
 void URideParty::Fill(Ride::RoomView& V, const Ride::Choices& C, const Ride::CarPhysics& Mine) const

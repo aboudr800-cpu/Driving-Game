@@ -1,0 +1,9 @@
+# 2026-12-29-first
+* For a Ride in Unreal Engine
+Three maps, nine cars, and everything from the browser game: friends, traffic, the police, music, and weather that changes by itself.
+* Your own garage
+Engine tunes, bolt-on parts, body kits, 45 rims, 12 paint finishes, stripes, underglow, and a mixer for any color you like.
+* Cabins that work
+Lean over to the touchscreen with V, press the real buttons with the mouse, wind the window down, and switch on the starlights.
+* Get out of the car
+Walk about, open the doors, take photographs, and ride along with friends.

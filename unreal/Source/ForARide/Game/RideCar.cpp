@@ -313,7 +313,7 @@ void ARideCar::Enter_()
 void ARideCar::Together(float Seconds)
 {
 	URideParty* R = Room_(); if (!R) return; R->Poll(); Ride::Party* All = R->Room(); const APlayerController* P = Cast<APlayerController>(GetController()); if (bPlays && !All) { Foot.SetFriends({}); Foot.Others_.clear(); Answer(Ride::Menu::Asks::Setting); } if (All && !bPlays) Enter_(); bPlays = All != nullptr; Screen.Menu.Lobby.bInvites = false; if (Screen.Menu.bOpen) R->Fill(Screen.Menu.Lobby, Screen.Kept, *Physics); else Screen.Menu.Lobby.bOpen = bPlays;
-	if (!All) return; All->Tell(TCHAR_TO_UTF8(*R->Name()), Ride::WornText(Screen.Kept)); const bool bN = Watch.Down(Ride::Job::Voice) || (P && Screen.Menu.bOpen && !Screen.Menu.bTypes() && P->IsInputKeyDown(EKeys::N)); R->Mike(Screen.Kept.Talk == 2 || (Screen.Kept.Talk == 1 && bN));
+	if (!All) return; All->Tell(TCHAR_TO_UTF8(*R->Name()), Ride::WornText(Screen.Kept)); const bool bN = Watch.Down(Ride::Job::Voice) || (P && Screen.Menu.bOpen && !Screen.Menu.bTypes() && P->IsInputKeyDown(EKeys::N)); const bool bOver = Screen.Kept.Talk == 2 || (Screen.Kept.Talk == 1 && bN), bClose = Screen.Kept.Nearby == 2 || (Screen.Kept.Nearby == 1 && Watch.Down(Ride::Job::NearVoice)); R->Mike(bOver || bClose, Ride::HowOf(bClose, bOver, Screen.Kept.Channel)); Crew.Channel = Screen.Kept.Channel; Crew.Window = Foot.OnFoot() ? 1 : Inside.Window();
 	const double Mine = double(Traffic) * (MapName.Equals(TEXT("forest"), ESearchCase::IgnoreCase) ? .5 : 1); if (All->Host()) { Ride::WorldNow W; W.Map = TCHAR_TO_UTF8(*MapName); W.Mood = Screen.Kept.Mood(); W.Police = Screen.Kept.Police; W.Amount = Mine; W.bBumps = Screen.Kept.bBumps; All->SetWorld(W); }
 	else if (R->bNews && !All->World().Map.empty())
 	{

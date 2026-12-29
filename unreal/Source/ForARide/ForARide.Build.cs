@@ -5,7 +5,7 @@ public class ForARide : ModuleRules
 	public ForARide(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "AudioMixer", "Slate", "SlateCore", "ApplicationCore", "Json", "MeshDescription", "StaticMeshDescription", "RenderCore", "RHI" });
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "AudioMixer", "Slate", "SlateCore", "ApplicationCore", "WebBrowser", "Json", "MeshDescription", "StaticMeshDescription", "RenderCore", "RHI" });
 		if (Target.bBuildEditor) PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "AssetRegistry" }); // for ARideWorld's Bake button
 		PrivateDependencyModuleNames.AddRange(new[] { "Sockets", "Networking" }); // friends on one network, Game/RideLine.cpp
 		// Friends anywhere, by way of Steam. Set bSteam to false if Unreal's Steamworks should be missing: everything else goes on working.

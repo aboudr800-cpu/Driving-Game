@@ -11,6 +11,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Sound/RideSound.h"
@@ -20,10 +21,11 @@ void FRideInside::Open(AActor* Owner, UStaticMeshComponent* InBody, UStaticMeshC
 {
 	Kept = &Mine; Ears = InEars; Body = InBody; Wheel = InWheel; Door[0] = DoorL; Door[1] = DoorR; Cabin.Open(Owner, InBody, Glass, InWheel, DoorL, DoorR); Dash.Music = &Box; Dash.Lights = &State; Dash.Window = &Pane; Dash.Tone = &Mine.Tone; Dash.Do = [this](const std::string& What) { if (Do) Do(What); };
 	Dash.Add = [this](const std::string& Tab) { if (Tab == "mine") { FPlatformProcess::ExploreFolder(*Own()); bFound = false; Dash.Tell("Put your MP3s in there"); return; } FString Text; FPlatformApplicationMisc::ClipboardPaste(Text); Dash.Tell(Box.AddLink(TCHAR_TO_UTF8(*Text)) ? "Added" : "Copy a YouTube link first"); }; // a link that has been copied is all it takes
-	Box.Luck = uint32(FMath::Rand()) | 1; Box.Volume = Mine.Music; { FString Old; FFileHelper::LoadFileToString(Old, *Links()); Box.Read(TCHAR_TO_UTF8(*Old)); } Box.Keep = [this] { if (Kept) Kept->Music = Box.Volume; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Box.Text().c_str())), *Links(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); };
-	Box.Out = [this](Ride::Jukebox::Tell_ What, const Ride::Track& T, double V) { using W = Ride::Jukebox::Tell_; if (!Ears.IsValid()) return; Ride::Radio& R = Ears->Music()->Mine; if (What == W::File) { R.bOn = true; LoadTape(UTF8_TO_TCHAR(T.File.c_str())); } else if (What == W::Video || What == W::Stop || What == W::Pause) R.bOn = false; else if (What == W::Resume) R.bOn = Box.Source != Ride::From::Tube; else if (What == W::Seek && Box.Source != Ride::From::Tube) R.Seek(V); };
+	Tube.Open(Owner->GetWorld()); Theirs.Open(Owner->GetWorld()); Box.Luck = uint32(FMath::Rand()) | 1; Box.Volume = Mine.Music; { FString Old; FFileHelper::LoadFileToString(Old, *Links()); Box.Read(TCHAR_TO_UTF8(*Old)); } Box.Keep = [this] { if (Kept) Kept->Music = Box.Volume; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Box.Text().c_str())), *Links(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); };
+	Box.Out = [this](Ride::Jukebox::Tell_ What, const Ride::Track& T, double V) { using W = Ride::Jukebox::Tell_; if (!Ears.IsValid()) return; Ride::Radio& R = Ears->Music()->Mine; if (What == W::File) { R.bOn = true; LoadTape(UTF8_TO_TCHAR(T.File.c_str())); } else if (What == W::Video || What == W::Stop || What == W::Pause) R.bOn = false; else if (What == W::Resume) R.bOn = Box.Source != Ride::From::Tube; else if (What == W::Seek && Box.Source != Ride::From::Tube) R.Seek(V);
+		const bool bTube = Box.Source == Ride::From::Tube; if (What == W::File) Tube.Stop(); else if (What == W::Video) Tube.Play(T.Id, T.Id.empty() ? T.List : std::string()); else if (What == W::Stop) Tube.Stop(); else if (bTube && (What == W::Pause || What == W::Resume)) Tube.Pause(What == W::Pause); else if (bTube && What == W::Seek) Tube.Seek(V); else if (What == W::NextVideo) Tube.Skip(1); else if (What == W::LastVideo) Tube.Skip(-1); };
 }
-void FRideInside::Close() { Cabin.Close(); Kept = nullptr; Box.Out = nullptr; Box.Keep = nullptr; Ears = nullptr; Body = Wheel = Door[0] = Door[1] = nullptr; }
+void FRideInside::Close() { Cabin.Close(); Tube.Close(); Theirs.Close(); Kept = nullptr; Box.Out = nullptr; Box.Keep = nullptr; Ears = nullptr; Body = Wheel = Door[0] = Door[1] = nullptr; }
 void FRideInside::Fit(const FString& Folder, const FString& CarId, const Ride::Doors& Doors)
 {
 	CarId_ = TCHAR_TO_UTF8(*CarId); if (Kept) State.Take(CarId_, Kept->Cabins[size_t(Kept->Car)]); Cabin.Fit(Folder, CarId, Doors, true); const Ride::CabinPlaces* const P = Cabin.Places(); Hand.Fit(P); Glow.Fit(P); Dash.Fit(CarId_, P && P->bRight); Look = 0; Bend = 0; Pane = Ride::PowerWindow(); Pads = Ride::PaddlePair(); Miles = 0; CoverOf.clear();
@@ -39,10 +41,28 @@ void FRideInside::Tunes(const FNow& N)
 {
 	if (!bFound) { Find(); if (!Box.Started() && Kept) Box.Index = Box.Radio.empty() ? 0 : Kept->Song % int(Box.Radio.size()); } const TSharedPtr<Ride::Radios> All = Ears->Music(); Ride::Radio& R = All->Mine; const bool bTube = Box.Source == Ride::From::Tube, bLoads = Loads.IsValid() && !Loads.IsReady(); R.Volume = Box.Volume;
 	if (!bTube) { if (!bLoads) { Box.Time = R.Seconds(); Box.Length = R.Length(); } if (Loads.IsValid() && !bLoads) { if (Box.bPlays && R.Ended()) { Loads = {}; if (R.Length() < .5) Box.Fail(); else Box.Ended(); } } if (Kept && Box.Source == Ride::From::Radio) Kept->Song = Box.Index; }
-	Ride::Tags Is; std::vector<uint8_t> Pic; const bool bNews = R.Take(Is, Pic); if (bNews && !bTube) { auto& L = Box.Of(Box.Source); if (size_t(Box.Index) < L.size() && !Is.Title.empty()) { L[size_t(Box.Index)].Title = Is.Title; if (!Is.Artist.empty()) L[size_t(Box.Index)].Artist = Is.Artist; Box.Touch(); } } const std::string Title = Box.Now().Title; if (bNews || Title != CoverOf) { CoverOf = Title; if (!Title.empty()) Cabin.Cover(Title, bNews && !Pic.empty() ? &Pic : nullptr); Dash.Cover = Title.empty() ? -1 : 1; }
+	Films(N); Ride::Tags Is; std::vector<uint8_t> Pic; const bool bNews = R.Take(Is, Pic); if (bNews && !bTube) { auto& L = Box.Of(Box.Source); if (size_t(Box.Index) < L.size() && !Is.Title.empty()) { L[size_t(Box.Index)].Title = Is.Title; if (!Is.Artist.empty()) L[size_t(Box.Index)].Artist = Is.Artist; Box.Touch(); } } const std::string Title = Box.Now().Title; if (bNews || Title != CoverOf) { CoverOf = Title; if (!Title.empty()) Cabin.Cover(Title, bNews && !Pic.empty() ? &Pic : nullptr); Dash.Cover = Title.empty() ? -1 : 1; }
 	// What others hear of it, and oneself beside the car.
 	const Ride::CarPhysics& C = *N.Car; const Ride::Vec To = Ride::FromUnreal(Ride::ToUnreal(C.Pos) - N.Camera->GetComponentLocation()), Right = Ride::FromUnreal(N.Camera->GetRightVector() * 100); Ride::StereoAt S; S.Right = To.Dot(Right); S.Ahead = To.X * Right.Z - To.Z * Right.X; S.Far = To.Length(); const double L = To.Dot(C.Fwd) / FMath::Max(1.0, S.Far); S.Side = FMath::Sqrt(FMath::Max(0.0, 1 - L * L)); S.Open = FMath::Max3(Pane.At, Ajar[0], Ajar[1]); R.Set(!N.bFoot, S, 1);
 	{ Ride::SpeakersNow Q; Q.Id = CarId_; Q.bInside = N.bSeat; Q.Open = Pane.At; Q.Strength = Kept->Tone.Speakers; Q.Speed = C.Vel.Length(); Q.Tone = {Kept->Tone.Sub, Kept->Tone.Bass, Kept->Tone.Mids, Kept->Tone.Treble, Kept->Tone.Balance, Kept->Tone.SpeedLoud}; R.Cabin.Set(Q); } Ride::Party* const Them = N.Room ? N.Room->Room() : nullptr; R.bSends = Them && Them->Near(); std::vector<uint8_t> B; while (R.Piece(B)) if (Them) Them->Play(R.Volume, B);
+}
+
+void FRideInside::Films(const FNow& N)
+{
+	Tube.Tick(double(N.Seconds)); Theirs.Tick(double(N.Seconds)); const bool bTube = Box.Source == Ride::From::Tube && Tube.On(); const FVector Eye = N.Camera->GetComponentLocation(); const bool bIn = !N.bFoot; const auto Beside = [](double Far, double Open) { const double K = FMath::Max(0.0, Far - 3); return FMath::Clamp(1 - K / 87, 0.0, 1.0) / FMath::Pow(1 + K / 8, 1.35) * (.8 + .2 * Open); }; // its player only has a volume: halved by every few metres, and gone at the end of its reach
+	if (bTube)
+	{
+		if (Tube.bBlocked) { Box.Blocked("YouTube did not answer. Check the internet connection, then try again."); return; } Box.Time = Tube.Time; Box.Length = Tube.Length; const double Shut = FMath::Max3(Pane.At, Ajar[0], Ajar[1]); Tube.Loud(bMute || !FApp::HasFocus() ? 0 : FMath::Min(1.0, Box.Volume) * (bIn ? 1 : Beside((Ride::ToUnreal(N.Car->Pos) - Eye).Size() / 100, Shut)));
+		TArray<FRideTube::FNews> All = MoveTemp(Tube.News); Tube.News.Reset(); for (const FRideTube::FNews& W : All) { if (W.Error) Box.Refused(W.Error); else { if (!W.Title.empty()) Box.Learn(W.Id, W.Title, W.Artist); if (!W.Songs.empty()) Box.Listed(W.Songs, W.At); if (W.bEnded && Box.bPlays) Box.Ended(); } }
+		// Its picture lies on the car's own screen while one leans over to it.
+		bool bSeen = false; FVector2D A = FVector2D::ZeroVector, B = A; const Ride::CabinPlaces* const P = Cabin.Places(); const auto& V = Dash.Sheet_().Video; int32 Wx = 0, Wy = 0; if (P && V && Look == 1 && Bend > .985 && N.bSeat && !N.bBusy && N.P && Body.IsValid()) { N.P->GetViewportSize(Wx, Wy); const Ride::ScreenShape& Sh = Dash.Shape(); const double K = Dash.Units(); const FTransform T = Body->GetComponentTransform(); const auto At = [&](double X, double Y, FVector2D& Out) { const double Sx = (Sh.PadX + X * K) / Sh.Wide, Sy = (Sh.PadY + Y * K) / Sh.High; return N.P->ProjectWorldLocationToScreen(T.TransformPosition(FRideCabin::On(P->Screen + P->Across * Sx + P->Up * (1 - Sy)) * 100), Out, true); }; bSeen = Wx > 0 && Wy > 0 && At(V->X, V->Y, A) && At(V->X + V->W, V->Y + V->H, B) && B.X > A.X && B.Y > A.Y; if (bSeen) { A.X /= Wx; A.Y /= Wy; B.X /= Wx; B.Y /= Wy; } }
+		Tube.Lay(A, B, bSeen);
+	}
+	Ride::Party* const Them = N.Room ? N.Room->Room() : nullptr; const bool bPlays = bTube && Box.bPlays; if (Them && (bPlays != bFilmWas || (bPlays && Tube.What() != FilmWas) || (bPlays && Time_ - FilmSaid > 3))) { FilmSaid = Time_; bFilmWas = bPlays; FilmWas = Tube.What(); Them->Film(bPlays ? Tube.What() : std::string(), Tube.Time, bPlays, Box.Volume); }
+	// The nearest friend whose car plays one: the same video, at the same place, as loud as it is from here.
+	const Ride::Friend* Best = nullptr; double Least = 90; if (Them) for (const auto& F : Them->All()) if (F->bFilm && F->Visible()) { const double Far = (Ride::ToUnreal(F->Car->Pos) - Eye).Size() / 100; if (Far < Least) { Least = Far; Best = F.get(); } }
+	if (!Best) { if (Theirs.On()) Theirs.Stop(); Watches = 0; return; } const double Goes = Best->FilmAt + N.Room->Now() - Best->FilmT; if (Watches != Best->Id || Theirs.What() != Best->Film) { Watches = Best->Id; Theirs.Play(Best->Film, "", Goes); Theirs.Seek(Goes); } else if (Theirs.bLive && FMath::Abs(Theirs.Time - Goes) > 4 && Theirs.Length > 0 && Goes < Theirs.Length) Theirs.Seek(Goes);
+	const double Open = FMath::Max3(Best->Last.Window, Best->Door.At(0), Best->Door.At(1)); Theirs.Loud(bMute || !FApp::HasFocus() ? 0 : Best->FilmLoud * (N.bFoot && Least < 1.6 ? 1 : Beside(Least, Open) * (N.bSeat ? .35 + .65 * Pane.At : 1))); Theirs.Lay(FVector2D::ZeroVector, FVector2D::ZeroVector, false); Theirs.News.Reset();
 }
 
 // ---- the hand

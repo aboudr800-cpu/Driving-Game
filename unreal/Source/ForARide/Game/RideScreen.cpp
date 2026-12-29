@@ -16,7 +16,7 @@ bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 	Menu.Places.clear(); for (const TCHAR* Name : {TEXT("Forest"), TEXT("Canyon"), TEXT("Highway")}) if (FPackageName::DoesPackageExist(FString(TEXT("/Game/Maps/")) + Name)) Menu.Places.push_back(TCHAR_TO_UTF8(Name)); // only places that have been built
 	if (Menu.Places.empty()) Menu.Places.push_back("Forest");
 	Menu.Moods = {"Damp", "Evening", "Rain", "Dusk", "Living"}; Atlas = MakeUnique<Ride::MapView>(Map, TCHAR_TO_UTF8(*World->GetMapName().ToLower().Replace(TEXT("uedpie_0_"), TEXT("")))); Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
-	return bOld;
+	{ FString File; if (!FFileHelper::LoadFileToString(File, *(FPaths::ProjectConfigDir() / TEXT("News.txt")))) FFileHelper::LoadFileToString(File, *(FPaths::ProjectDir() / TEXT("Data/News.txt"))); /* the packed game has it there */ const std::vector<Ride::Update> All = Ride::ReadNews(TCHAR_TO_UTF8(*File)); Fresh.Open(All, Kept.News, bOld); if (!All.empty() && Kept.News != All[0].Id) { Kept.News = All[0].Id; Save(); } } return bOld;
 }
 void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }
 
@@ -27,6 +27,7 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector
 	for (const FKey& K : {EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Escape, EKeys::Up}) if (Hit(K)) bPad = false;
 	if (Hit(EKeys::P) && !Menu.bOpen) { bPhoto = !bPhoto; return Asks::Nothing; }
 	if (bPhoto) { if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) bPhoto = false; return Asks::Nothing; }
+	if (Fresh.bOpen) { if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::Escape) || Hit(EKeys::LeftMouseButton) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_FaceButton_Bottom) || Hit(EKeys::Gamepad_FaceButton_Right)) Fresh.Page(1); else if (Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left)) Fresh.Page(-1); return Asks::Nothing; }
 	if (Maps() && !Menu.bOpen) // the map takes every key while it is open
 	{
 		using K_ = Ride::MapView::Key; using A_ = Ride::MapView::Asks; A_ Is = A_::Nothing; const auto Do = [&](K_ K) { const A_ A = Atlas->Take(K); if (A != A_::Nothing) Is = A; }; float X = 0, Y = 0; const bool bOver = P.GetMousePosition(X, Y); bool bShuts = Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right); for (const auto* L : {&Kept.Hands.Keys, &Kept.Hands.Pad}) for (const std::string& N : (*L)[size_t(Ride::Job::FullMap)]) bShuts = bShuts || Hit(FKey(UTF8_TO_TCHAR(N.c_str())));
@@ -63,5 +64,5 @@ void FRideScreen::Draw(const Ride::HudState& Now, float Seconds)
 	if (Over) Over(*Sheet, bPad);
 	if (bPhoto) { Sheet->Finish(); return; }
 	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1 && !bOnFoot && !(Atlas && Atlas->Shown > 0)) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
-	if (Atlas) { Around.bPad = bPad; Around.bMiles = Kept.Measure == Ride::Units::Miles; if (!Maps()) Atlas->Warm(2); if (Maps() || Atlas->Shown > 0) Atlas->Draw(*Sheet, Around, double(Seconds)); } Menu.Draw(*Sheet, Kept, double(Seconds)); Sheet->Finish();
+	if (Atlas) { Around.bPad = bPad; Around.bMiles = Kept.Measure == Ride::Units::Miles; if (!Maps()) Atlas->Warm(2); if (Maps() || Atlas->Shown > 0) Atlas->Draw(*Sheet, Around, double(Seconds)); } Menu.Draw(*Sheet, Kept, double(Seconds)); Fresh.Draw(*Sheet, bPad, double(Seconds)); Sheet->Finish();
 }

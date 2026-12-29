@@ -11,13 +11,13 @@
 #include "Sound/RideSound.h"
 
 // ---- a voice
-URideVoice::URideVoice(const FObjectInitializer& I) : Super(I) { NumChannels = 1; bAutoActivate = false; }
-bool URideVoice::Init(int32& SampleRate) { NumChannels = 1; Step = double(URideParty::VoiceRate) / FMath::Max(1, SampleRate); return true; }
+URideVoice::URideVoice(const FObjectInitializer& I) : Super(I) { NumChannels = 2; bAutoActivate = false; }
+bool URideVoice::Init(int32& SampleRate) { NumChannels = 2; Step = double(URideParty::VoiceRate) / FMath::Max(1, SampleRate); Way = MakeUnique<Ride::VoiceAir>(double(FMath::Max(1, SampleRate))); return true; }
 void URideVoice::Add(const TArray<int16>& Sound) { const FScopeLock L(&Door); if (At > 48000) { Kept.RemoveAt(0, At); At = 0; } if (Kept.Num() - At > URideParty::VoiceRate) { Kept.Reset(); At = 0; } for (const int16 S : Sound) Kept.Add(float(S) / 32768.f); } // never more than a second behind
 int32 URideVoice::OnGenerateAudio(float* Out, int32 N)
 {
 	const FScopeLock L(&Door); const int32 Left = Kept.Num() - At; if (!bRuns) bRuns = Left > URideParty::VoiceRate / 12; if (!bRuns) { FMemory::Memzero(Out, N * sizeof(float)); return N; } // a twelfth of a second in hand, so that a late piece leaves no gap
-	const float K = Loud; for (int32 I = 0; I < N; I++) { if (At + 1 >= Kept.Num()) { bRuns = false; for (; I < N; I++) Out[I] = 0; break; } Out[I] = FMath::Lerp(Kept[At], Kept[At + 1], float(Part)) * K; Part += Step; while (Part >= 1) { Part -= 1; At++; } } return N;
+	const int32 M = N / 2; Mono.SetNumZeroed(M, EAllowShrinking::No); for (int32 I = 0; I < M; I++) { if (At + 1 >= Kept.Num()) { bRuns = false; for (; I < M; I++) Mono[I] = 0; break; } Mono[I] = FMath::Lerp(Kept[At], Kept[At + 1], float(Part)); Part += Step; while (Part >= 1) { Part -= 1; At++; } } if (Way) Way->Run(Mono.GetData(), Out, M); return N;
 }
 
 // ---- everybody
@@ -61,7 +61,7 @@ void FRideCrew::Show(URideParty& P, double Between, float Seconds, const FVector
 		FMate* M = Mates.FindByPredicate([&F](const FMate& O) { return O.Id == F->Id; }); if (!M) { M = &Mates.AddDefaulted_GetRef(); M->Id = F->Id; }
 		if (F->Visible() && !M->Car) { M->Car = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn); if (M->Car) { M->Car->bGhost = true; M->Car->AutoPossessPlayer = EAutoReceiveInput::Disabled; M->Car->MapName = Map_; M->Car->FinishSpawning(FTransform::Identity); } }
 		if (M->Car) M->Car->Follow_(F->Visible() ? F->Car.get() : nullptr, *F, M->Dressed != F->Dressed, Between, Seconds, Eye, Right, Ears); if (F->Visible()) M->Dressed = F->Dressed; F->Door.Heard.clear(); Walk(*M, *F, P, Between, Seconds, Eye, Ears, Mine);
-		const double Far = F->Visible() ? (Ride::ToUnreal(F->bWalks && !F->Rides ? Ride::Vec{F->Feet.X, F->Feet.Y + 1.6, F->Feet.Z} : F->Car->Pos) - Eye).Size() / 100 : 1000; if (M->Voice) M->Voice->SetLoudness(float(FMath::Clamp(1.2 / (1 + Far / 12), .45, 1.0)));
+		if (M->Voice) { const FVector To = F->Visible() ? Ride::ToUnreal(F->bWalks && !F->Rides ? Ride::Vec{F->Feet.X, F->Feet.Y + 1.6, F->Feet.Z} : F->Car->Pos) - Eye : FVector(1e6); const bool bBeside = (Along && Along == F->Nr) || F->Rides == Room->Me(); Ride::VoiceAt V; V.bRadio = (F->How & Ride::ByRadio) && Ride::ChannelOf(F->How) == Channel; V.bNear = (F->How & Ride::ByAir) != 0; V.Far = bBeside ? .8 : To.Size() / 100; V.Right = bBeside ? 0 : FVector::DotProduct(To.GetSafeNormal(), Right); V.Open = bBeside ? 1 : (Window + (F->bWalks && !F->Rides ? 1 : FMath::Max(F->Last.Window, FMath::Max(F->Door.At(0), F->Door.At(1))))) / 2; M->Voice->Set(V); }
 		// Their music: out of their car, one place in the world, or all around whoever sits in it with them.
 		if (Air) { Ride::StereoAt S; const Ride::CarPhysics* C = F->Visible() ? F->Car.get() : nullptr; const bool bIn = C && Along == F->Nr; if (C && !bIn) { const Ride::Vec To = Ride::FromUnreal(FMath::Lerp(Ride::ToUnreal(C->PrevPos), Ride::ToUnreal(C->Pos), Between) - Eye), Way{-FMath::Sin(Eyes), 0, -FMath::Cos(Eyes)}; S.Right = To.X * FMath::Cos(Eyes) - To.Z * FMath::Sin(Eyes); S.Ahead = To.Dot(Way); S.Far = To.Length(); S.Open = FMath::Max(F->Last.Window, FMath::Max(F->Door.At(0), F->Door.At(1))); const double L = To.Dot(C->Fwd) / FMath::Max(1.0, S.Far); S.Side = FMath::Sqrt(FMath::Max(0.0, 1 - L * L)); S.Loud = F->Loud; S.Shut = Shut; } Air->Of(F->Id)->Put(S, bIn ? FMath::Pow(FMath::Clamp(F->Loud, 0.0, 1.5), 1.6) * .85 : 0); }
 	}

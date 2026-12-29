@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include "Sound/Radio.h"
+#include "Sound/VoiceAir.h"
 using namespace Ride;
 static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, double V = 0) { Checks++; if (!B) { Wrong++; std::printf("  WRONG %s: %g\n", What, V); } }
 static constexpr double Hz = 48000; using Ears = std::vector<float>;
@@ -32,5 +33,9 @@ int main(int C, char** V)
 		std::printf("a song: in the car %.3f, ears alike %.2f; beside it %.3f, alike %.2f; %d pieces in 20 s; %.1f ms of work a second\n", Rms(Whole, 0, 5, 9), Alike(Whole, 5, 9), Rms(Whole, 1, 15, 19), Alike(Whole, 15, 19), Pieces, Ms); Must(Rms(Whole, 0, 5, 9) > .02 && Rms(Whole, 1, 15, 19) > .01 && std::abs(Pieces - 1000) < 5, "plays", Pieces); Must(Ms < 40, "is quick", Ms);
 		if (C > 2) { Radio Q(Hz); Q.Load(B); std::vector<float> St(size_t(Hz * 50) * 2), M; Q.bOn = true; Q.Volume = 1; for (int K = 0; K < 3000; K++) { Q.Set(true, {}, 1.2); Q.Add(St.data() + K * 1600, 800); } for (size_t I = size_t(Hz * 40); I < St.size() / 2; I++) M.push_back((St[I * 2] + St[I * 2 + 1]) / 2); size_t At = 0; const Ears X = Pass([&](float* O2, int N) { for (int I = 0; I < N; I++) O2[I] = M[At++]; }, 1); std::ofstream W(V[2], std::ios::binary); const auto Put = [&W](uint32_t N, int By) { for (int I = 0; I < By; I++) W.put(char(N >> (8 * I))); }; const auto Bytes = uint32_t(X.size() * 2); W << "RIFF"; Put(36 + Bytes, 4); W << "WAVEfmt "; Put(16, 4); Put(1, 2); Put(2, 2); Put(48000, 4); Put(192000, 4); Put(4, 2); Put(16, 2); W << "data"; Put(Bytes, 4); double Pk = 0; for (float S : X) { Pk = std::max(Pk, std::abs(double(S))); Put(uint32_t(uint16_t(int16_t(std::clamp(double(S), -1., 1.) * 32767))), 2); } std::printf("written, peak %.2f, ears alike %.2f\n", Pk, Alike(X, 1, 3)); }
 	}
+	{ // a friend's voice: from the side they are on, duller and quieter with distance and shut windows, gone after fifty metres, and the same over the radio wherever they are
+		const auto Voice = [&](double F, const VoiceAt& To) { VoiceAir A(Hz); A.Set(To); std::vector<float> M(size_t(Hz), 0.f); double Q = 0; for (float& X : M) { X = float(.3 * std::sin(Q)); Q += 2 * Pi * F / Hz; } Ears O(M.size() * 2); A.Run(M.data(), O.data(), int(M.size())); return O; }; const auto Side = [](const Ears& O, int Z) { return Rms(O, Z, .5, .9); }; VoiceAt At; At.bNear = true; At.Far = 8; At.Right = 1;
+		const Ears R = Voice(400, At); Must(Side(R, 1) > Side(R, 0) * 4, "a voice on the right is on the right"); At.Right = 0; const double Open = Side(Voice(400, At), 0); At.Far = 25; const double Further = Side(Voice(400, At), 0); At.Far = 51; Must(Open > Further * 2 && Further > 1e-4 && Side(Voice(400, At), 0) < 1e-5, "it fades with distance"); At.Far = 8; const double Hi = Side(Voice(3000, At), 0); At.Open = 0; Must(Side(Voice(3000, At), 0) < Hi * .5 && Side(Voice(400, At), 0) < Open, "shut windows dull it");
+		At.bRadio = true; At.Far = 900; Must(Side(Voice(1000, At), 0) > .05 && Side(Voice(1000, At), 1) > .05 && Side(Voice(100, At), 0) < Side(Voice(1000, At), 0) * .3, "the radio reaches everywhere and is narrow"); At.bRadio = At.bNear = false; Must(Side(Voice(1000, At), 0) < 1e-6, "another channel is silent"); }
 	Must(SongFrom("we-drove-all-night.mp3").Title == "We Drove All Night" && SongFrom("Joth - Funked Up.mp3").Artist == "Joth", "names"); std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong ? 1 : 0;
 }
