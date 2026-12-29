@@ -51,6 +51,7 @@ function main(to) {
     const car = cars[id] = { loud, scale: SCALE[id], ...views, eq, backfires: last ? own.map((f, i) => { const clip = `${id}_pop_${f.match(/(\d+)\.wav$/)[1]}`; return { clip, bang: last[i], ...put(clip, wavOf(id, f)) }; }) : 'common' };
     if (sound.turbo) car.turbo = { gain: sound.turbo, spool: { clip: `${id}_spool`, ...put(`${id}_spool`, wavOf(id, `turbo/${id}-spool.wav`), true) }, flutter: { clip: `${id}_flutter`, ...put(`${id}_flutter`, wavOf(id, `turbo/${id}.wav`)) } };
   }
+  for (const f of fs.readdirSync('tools/unreal/thunder')) { fs.copyFileSync(path.join('tools/unreal/thunder', f), path.join(to, 'thunder_' + f)); count++; } // the browser game's own, src/ambience, as plain WAV
   fs.writeFileSync(path.join(to, 'sounds.json'), JSON.stringify({ common, cars }, null, 1));
 
   const str = v => JSON.stringify(v), list = (l, f) => `{${l.map(f).join(', ')}}`; let out = '// Written by tools/unreal/export_sounds.mjs. Do not edit by hand.\n';

@@ -60,7 +60,7 @@ namespace Ride
 			WorldNow W; W.Trip = uint16_t(R.Whole(2)); W.Map = R.Text(40); W.Mood = std::min(int(R.Whole(1)), 9); W.Police = std::min(int(R.Whole(1)), 3); W.Amount = Clamp(R.Num(.01, 2), 0, 3); W.bBumps = R.Whole(1) != 0; if (!R.Done() || W.Map.empty()) return;
 			const int By = int16_t(uint16_t(W.Trip - Is.Trip)); if (bTold && By < 0) return; if (bTold && W == Is) return; const bool bMap = W.Map != Is.Map || (bTold && By > 0); if (bMap) OldTrip = uint16_t(Is.Trip == W.Trip ? W.Trip - 1 : Is.Trip); bTold = true; Is = W; if (OnWorld) OnWorld(Is, bMap);
 		}
-		else if (Kind == Mail::Say) { const Said S = Said(R.Whole(1)); const int More = int(R.Whole(1)); if (!R.Done()) return; if (S == Said::Theft) { if (bHost && On.Police && F->bHere) On.Police->Begin(F->Nr); } else if (OnSay) OnSay(*F, S, More); }
+		else if (Kind == Mail::Say) { const Said S = Said(R.Whole(1)); const int More = int(R.Whole(1)); if (!R.Done()) return; if (S == Said::Theft) { if (bHost && On.Police && F->bHere) On.Police->Begin(F->Nr); } else if (OnSay && (S != Said::Strike || bBoss)) OnSay(*F, S, More); }
 		else if (Kind == Mail::Voice) { const double T = R.Exact(); if (R.bGood && T > F->Voiced - 5) { F->Voiced = Clock; if (OnVoice) OnVoice(*F, What.subspan(9)); } }
 		else if (Kind == Mail::Car)
 		{

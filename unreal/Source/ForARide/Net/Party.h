@@ -12,7 +12,7 @@ namespace Ride
 {
 	struct Carrier { virtual ~Carrier() = default; virtual void Send(PeerId To, std::span<const uint8_t> What, bool bSure) = 0; }; // bSure: it has to arrive, and in order; the rest is worthless when late and never sent again
 	struct WorldNow { std::string Map; int Mood = 0, Police = 3; double Amount = 1; bool bBumps = true; uint16_t Trip = 0; bool operator==(const WorldNow&) const = default; }; // what the host decides for everybody. Trip counts the maps they have been to together
-	enum class Said : uint8_t { Theft = 1, Wave }; // Theft: the clerk has called the police
+	enum class Said : uint8_t { Theft = 1, Wave, Strike }; // Theft: the clerk has called the police. Strike: lightning, by its number, only from the host
 
 	struct Friend
 	{

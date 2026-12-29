@@ -7,6 +7,7 @@
 #include "Game/RideFoot.h"
 #include "Game/RideRig.h"
 #include "Game/RideScreen.h"
+#include "Game/RideStorm.h"
 #include "Game/RideWheels.h"
 #include "UI/ChaseView.h"
 #include "RideCar.generated.h"
@@ -50,7 +51,7 @@ public:
 	bool bGhost = false; void Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNew, double Between, float Seconds, const FVector& Ear, const FVector& Right, URideSound* Ears); void Hush(); void LetGo(); const Ride::CarSpec* Spec() const { return Physics ? &Physics->S : nullptr; }
 
 private:
-	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideCrew Crew; Ride::CrewView Names; bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
+	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRideCrew Crew; Ride::CrewView Names; bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
 	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts; UPROPERTY() TObjectPtr<ARidePolice> Police; Ride::ChaseView Chased; void Home();
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
 	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; FRideFoot Foot; FRideRig Under; bool bWasPhoto = false; Ride::WheelRig Rig; std::array<int, 2> Crossed{}; void Desk(bool bBusy); // Rig: the steering wheel on the player's desk
