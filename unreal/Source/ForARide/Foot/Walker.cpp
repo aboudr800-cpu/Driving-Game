@@ -1,0 +1,206 @@
+#include "Foot/Walker.h"
+#include <cmath>
+#include <cstring>
+#include "World/RidePlants.h"
+
+namespace Ride
+{
+	static Vec Facing(double Yaw) { return {-std::sin(Yaw), 0, -std::cos(Yaw)}; }
+	static double Near(double A, double B) { return std::remainder(A - B, 2 * Pi); } // from B to A the short way round
+	static double YawOf(const Vec& F) { return std::atan2(-F.X, -F.Z); }
+	static double Ease(double T) { T = Clamp(T, 0, 1); return T * T * T * (T * (T * 6 - 15) + 10); }
+
+	CarShape ShapeOf(const CarPhysics& C) { CarShape S; S.Pos = C.Pos; S.Right = C.Right; S.Fwd = C.Fwd; S.Vel = C.Vel; S.Spin = C.Ang.Y; S.Low = -C.S.CgHeight - C.S.Drop; S.Top = C.S.Height - C.S.CgHeight; S.Hull = C.S.Hull(); return S; }
+
+	// How far a round person is inside an outline, and the way out. The outline may bend inwards a little.
+	struct Way { double Deep, Nx, Nz; };
+	static std::optional<Way> Inside(const std::vector<Pair>& H, double X, double Z, double R)
+	{
+		double Best = 1e18, Bx = 0, Bz = 0; bool bIn = false; for (size_t I = 0, J = H.size() - 1; I < H.size(); J = I++)
+		{
+			const double Ax = H[J][0], Az = H[J][1], Ex = H[I][0] - Ax, Ez = H[I][1] - Az, L = Ex * Ex + Ez * Ez, T = L > 0 ? Clamp(((X - Ax) * Ex + (Z - Az) * Ez) / L, 0, 1) : 0, Dx = X - Ax - Ex * T, Dz = Z - Az - Ez * T, D = Dx * Dx + Dz * Dz; if (D < Best) { Best = D; Bx = Dx; Bz = Dz; }
+			if ((H[I][1] > Z) != (H[J][1] > Z) && X < (H[J][0] - H[I][0]) * (Z - H[I][1]) / (H[J][1] - H[I][1]) + H[I][0]) bIn = !bIn;
+		}
+		const double D = std::sqrt(Best); if (!bIn && D >= R) return std::nullopt;
+		if (D < 1e-9) return Way{R, 1, 0};
+		return bIn ? Way{R + D, -Bx / D, -Bz / D} : Way{R - D, Bx / D, Bz / D};
+	}
+
+	// Guard rails, bridge railings, tunnel walls and the barrier in the middle of a highway, close by.
+	void Walker::Fences(double X, double Z, std::vector<Fence>& Out) const
+	{
+		Out.clear(); const RoadSpot Q = Map.Road(X, Z); if (Q.Index < 0 || !(std::abs(Q.Lat) < 60) || Q.Past > .5) return;
+		const RoadPoint& P = Map.Points()[size_t(Q.Index)]; const double Nx = -Q.Dz, Nz = Q.Dx; // to the right of the road's middle
+		for (const int S : {-1, 1}) if (const bool bWall = P.Kind != RoadKind::Ground; bWall || (S < 0 ? P.GuardLeft : P.GuardRight)) Out.push_back({Q.Lat * S - double(S < 0 ? P.Left : P.Right), Nx * S, Nz * S, .1, !bWall});
+		if (Map.Divide() > 0 && !P.bOpen) { const int S = Q.Lat < 0 ? 1 : -1; Out.push_back({Q.Lat * S, Nx * S, Nz * S, Map.Divide() - .05, true}); } // met from either side: beyond is always the other one
+	}
+
+	bool Walker::Free(const Vec& P, const std::vector<CarShape>& All, double Slack) const
+	{
+		const double R = Wide + Slack; for (const CarShape& C : All) { const Vec D = P - C.Pos; if (std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > C.Top || D.Y + Tall < C.Low) continue; if (Inside(C.Hull, D.Dot(C.Right), -D.Dot(C.Fwd), R)) return false; }
+		Walls.clear(); Map.Solids(P.X, P.Z, R, Walls); if (!Walls.empty()) return false;
+		Fences(P.X, P.Z, Rails); for (const Fence& F : Rails) if (std::abs(F.Off) < R + F.Thick) return false;
+		if (Things) { Rounds.clear(); Things(P.X, P.Z, R + 2, Rounds); for (const Round& T : Rounds) if (std::hypot(P.X - T.X, P.Z - T.Z) < R + T.R) return false; }
+		return true;
+	}
+
+	// Out of whatever stands in the way. True when something did; bFeel: and a moving car knocks one over.
+	bool Walker::Push(Vec& P, const std::vector<CarShape>& All, bool bFeel)
+	{
+		bool bMet = false; const auto Out = [&](double Deep, double Nx, double Nz, const Vec& Of) { Deep = std::min(Deep, .03 + std::hypot(Of.X, Of.Z) * StepTime); P.X += Nx * Deep; P.Z += Nz * Deep; bMet = true; const double Into = (Vel.X - Of.X) * Nx + (Vel.Z - Of.Z) * Nz; if (Into < 0) { Vel.X -= Nx * Into; Vel.Z -= Nz * Into; } };
+		for (const CarShape& C : All)
+		{
+			const Vec D = P - C.Pos; if (std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > C.Top || D.Y + Tall < C.Low) continue;
+			const auto W = Inside(C.Hull, D.Dot(C.Right), -D.Dot(C.Fwd), Wide); if (!W) continue;
+			const Vec N = C.Right * W->Nx - C.Fwd * W->Nz, At = C.Vel + Vec{C.Spin * D.Z, 0, -C.Spin * D.X}; const double L = std::hypot(N.X, N.Z), Hits = (At.X - Vel.X) * N.X / L + (At.Z - Vel.Z) * N.Z / L;
+			if (bFeel && Hits > 2.4 && State == Doing::Walking) { Out(W->Deep, N.X / L, N.Z / L, At); const double V = std::min(9.0, Hits); Vel = {N.X / L * V * .8 + At.X * .1, 1 + V * .22, N.Z / L * V * .8 + At.Z * .1}; bAir = true; Top = P.Y; State = Doing::Fallen; Since = 0; Fallen = 1.1 + V * .16; return true; } // nobody is hurt: one tumbles, and gets up
+			Out(W->Deep, N.X / L, N.Z / L, At);
+		}
+		Walls.clear(); Map.Solids(P.X, P.Z, Wide, Walls); for (const Solid& S : Walls)
+		{
+			const double Dx = P.X - S.X, Dz = P.Z - S.Z, U = Dx * S.Ux + Dz * S.Uz, V = Dz * S.Ux - Dx * S.Uz; const std::vector<Pair> Box = {{-S.A, -S.B}, {S.A, -S.B}, {S.A, S.B}, {-S.A, S.B}}; if (const auto W = Inside(Box, U, V, Wide)) Out(W->Deep, W->Nx * S.Ux - W->Nz * S.Uz, W->Nx * S.Uz + W->Nz * S.Ux, {});
+		}
+		Fences(P.X, P.Z, Rails); for (const Fence& F : Rails) if (const double R = Wide + F.Thick, O = std::abs(F.Off); O < R) { const double E = F.Off < 0 ? -1 : 1; Out(R - O, F.Nx * E, F.Nz * E, {}); }
+		if (Things) { Rounds.clear(); Things(P.X, P.Z, Wide + 2, Rounds); for (const Round& T : Rounds) { const double Dx = P.X - T.X, Dz = P.Z - T.Z, L = std::hypot(Dx, Dz); if (L < Wide + T.R && L > 1e-6) Out(Wide + T.R - L, Dx / L, Dz / L, {}); } }
+		return bMet;
+	}
+
+	void TrunksOf(const CellPlants& Of, double X, double Z, double Far, std::vector<Round>& Out)
+	{
+		const auto Take = [&](Plant P, auto Thick) { for (const Standing& T : Of.Of[size_t(P)]) { const double R = Thick(double(T.Size)); if (R > .03 && std::abs(double(T.X) - X) < Far + R && std::abs(double(T.Z) - Z) < Far + R) Out.push_back({double(T.X), double(T.Z), R}); } };
+		Take(Plant::Old, [](double S) { return S * .0125; }); Take(Plant::Tree, [](double S) { return S * .011; }); Take(Plant::Young, [](double S) { return S > 2.5 ? .04 : 0; }); Take(Plant::Rock, [](double S) { return S > .6 ? S * .38 : 0; }); Take(Plant::Stump, [](double S) { return S * .24; }); // what is lower than a knee is stepped over
+	}
+
+	// ---- The car's door
+	Vec Walker::Seat(const CarPhysics& C) const { const double Middle = C.S.Wheelbase * (C.S.FrontWeight - .5); return C.Pos + C.Right * C.S.Eye[0] + C.Up * (C.S.Eye[1] - C.S.CgHeight - C.S.Drop) - C.Fwd * (C.S.Eye[2] + Middle); }
+	Vec Walker::DoorAt(const CarPhysics& C, int Which) const { const Vec S = Seat(C); Vec P = C.Pos + C.Right * (Which * (C.S.Width / 2 + .5)) + C.Fwd * ((S - C.Pos).Dot(C.Fwd) + .12); P.Y = Height(P.X, P.Z); return P; }
+	bool Walker::CanLeave(const CarPhysics& C) const { return State == Doing::Sitting && C.Vel.Length() < .7 && C.Up.Y > .8 && C.GroundedWheels > 2; }
+	bool Walker::AtDoor(const CarPhysics& C) const
+	{
+		if (State != Doing::Walking || C.Vel.Length() > .7 || C.Up.Y < .8) return false;
+		const int Own = C.S.Eye[0] < 0 ? -1 : 1; for (const int S : {Own, -Own}) { const Vec D = DoorAt(C, S) - Pos; if (std::hypot(D.X, D.Z) < (S == Own ? 1.5 : .9) && std::abs(D.Y) < .9 && (Pos - C.Pos).Dot(C.Right) * S > 0) return true; }
+		return false;
+	}
+	std::optional<Walker::Spot> Walker::FindSpot(const CarPhysics& C, const std::vector<CarShape>& All) const
+	{
+		// The driver's own door; if a wall or another car stands there, over to the other side.
+		const int Own = C.S.Eye[0] < 0 ? -1 : 1; for (const int S : {Own, -Own}) for (const double Back : {0., .35, -.35}) { Vec P = DoorAt(C, S) - C.Fwd * Back; P.Y = Height(P.X, P.Z); if (std::abs(P.Y - (C.Pos.Y - C.S.CgHeight - C.S.Drop)) < .7 && Free(P, All, -.02)) return Spot{P, S}; }
+		return std::nullopt;
+	}
+	double Walker::Door() const { return State == Doing::GettingOut ? Ease(Since / .45) * (1 - Ease((Since - 1.45) / .4)) : State == Doing::GettingIn ? Ease(Since / .4) * (1 - Ease((Since - 1.25) / .4)) : 0; }
+
+	// Over a guard rail: a hand on it, one leg after the other. Only where it is low and the ground beyond is about as high.
+	bool Walker::Over(const Vec& Along)
+	{
+		Fences(Pos.X, Pos.Z, Rails); for (const Fence& F : Rails)
+		{
+			if (!F.bLow || std::abs(F.Off) > Wide + F.Thick + .35) continue;
+			const double E = F.Off < 0 ? 1 : -1; if ((Along.X * F.Nx + Along.Z * F.Nz) * E < .5) continue;
+			const double By = std::abs(F.Off) + F.Thick + Wide + .22; Vec P{Pos.X + F.Nx * E * By, 0, Pos.Z + F.Nz * E * By}; P.Y = Height(P.X, P.Z); if (std::abs(P.Y - Pos.Y) > 1.3) continue;
+			Walls.clear(); Map.Solids(P.X, P.Z, Wide, Walls); if (!Walls.empty()) continue;
+			bool bTree = false; if (Things) { Rounds.clear(); Things(P.X, P.Z, Wide + 2, Rounds); for (const Round& T : Rounds) bTree |= std::hypot(P.X - T.X, P.Z - T.Z) < Wide + T.R; }
+			if (bTree) continue;
+			State = Doing::Vaulting; Since = 0; From = Pos; To = P; Vel = {}; return true;
+		}
+		return false;
+	}
+
+	void Walker::Step(const WalkInput& In, const CarPhysics& Car, const std::vector<CarShape>& All, double Dt)
+	{
+		Since += Dt; Idle += Dt; const double WasY = Pos.Y; DipV += (-Dip * 190 - DipV * 20) * Dt; Dip += DipV * Dt; // knees: a spring that gives when the feet come down
+		if (State == Doing::Sitting)
+		{
+			Yaw = YawOf(Car.Fwd); Pitch = 0; Pos = Car.Pos; if (!In.bUse || !CanLeave(Car)) return;
+			const auto S = FindSpot(Car, All); if (!S) return;
+			State = Doing::GettingOut; Since = 0; Side = S->Side; To = S->At; From = Seat(Car); SeatYaw = YawOf(Car.Fwd); FromYaw = SeatYaw; Vel = {}; Speed = Low = Dip = DipV = 0; bAir = false; DoorHeard = true; return;
+		}
+		if (State != Doing::GettingIn && State != Doing::GettingOut) { Yaw -= In.TurnBy; Yaw = std::remainder(Yaw, 2 * Pi); Pitch = Clamp(Pitch + In.LookBy, -1.45, 1.45); }
+		if (State == Doing::GettingOut)
+		{
+			const double T = Since / 1.5; Pos = To; Pos.Y = Height(To.X, To.Z); Body = Yaw = SeatYaw + Side * -.9 * Ease(T * 1.2) * (1 - .55 * Ease(T * 1.6 - .6)); if (Since > 1.62 && Since - Dt <= 1.62) DoorHeard = false; if (Since >= 1.7) { State = Doing::Walking; Since = 0; Body = Yaw; Heard.push_back({Ground && !Map.Sample(Pos.X, Pos.Z).bPaved ? Ground(Pos.X, Pos.Z) : Sole::Asphalt, .5, false, false}); }
+			return;
+		}
+		if (State == Doing::GettingIn)
+		{
+			SeatYaw = YawOf(Car.Fwd); SeatEye = Seat(Car); const double T = Since / 1.4; Yaw = FromYaw + Near(SeatYaw, FromYaw) * Ease(T * 1.1); Pitch = FromPitch * (1 - Ease(T)); if (Since > 1.42 && Since - Dt <= 1.42) DoorHeard = false; if (Since >= 1.5) { State = Doing::Sitting; Vel = {}; Speed = 0; } return;
+		}
+		if (State == Doing::Vaulting)
+		{
+			const double T = Since / .8, E = Ease(T); Pos = From + (To - From) * E; Pos.Y = Mix(From.Y, To.Y, E) + .62 * std::sin(Pi * Clamp(T, 0, 1)); if (T >= 1) { State = Doing::Walking; Since = 0; Pos = To; DipV -= 1.1; Heard.push_back({Ground && !Map.Sample(Pos.X, Pos.Z).bPaved ? Ground(Pos.X, Pos.Z) : Sole::Asphalt, .9, bLeftNext, true}); } return;
+		}
+
+		const Vec Fwd = Facing(Yaw), Right{-Fwd.Z, 0, Fwd.X}; const Surface On = Map.Sample(Pos.X, Pos.Z);
+		if (State == Doing::Fallen && Since > Fallen && !bAir) { State = Doing::Walking; Since = 0; }
+		const bool bUp = State == Doing::Walking; Low += ((In.bCrouch && bUp ? 1 : 0) - Low) * (1 - std::exp(-Dt * 9));
+
+		// Doors first, then feet.
+		if (In.bUse && AtDoor(Car)) { Hip = Eyes(1).At; State = Doing::GettingIn; Since = 0; Side = (Pos - Car.Pos).Dot(Car.Right) < 0 ? -1 : 1; From = Pos; SeatEye = Seat(Car); FromYaw = Yaw; FromPitch = Pitch; Vel = {}; DoorHeard = true; return; }
+		double Ask = std::hypot(In.Along, In.Across); Vec Way = Fwd * In.Along + Right * In.Across; if (Ask > 1) { Way *= 1 / Ask; Ask = 1; } const Vec Unit = Ask > .01 ? Way * (1 / Ask) : Vec{};
+		if (bUp && In.bJump && !bAir) { if (Ask > .1 ? Over(Unit) : Over(Fwd)) return; if (Low < .4) { Vel.Y = 2.75; bAir = true; Top = Pos.Y; } }
+
+		// How steep it is that way: uphill one is slower, a little downhill one is quickest (W. Tobler's measure of hikers), and what is too steep to stand on one slides down.
+		const double E = .25, Gx = (Height(Pos.X + E, Pos.Z) - Height(Pos.X - E, Pos.Z)) / (2 * E), Gz = (Height(Pos.X, Pos.Z + E) - Height(Pos.X, Pos.Z - E)) / (2 * E), Steep = std::hypot(Gx, Gz), Climb = Clamp(Unit.X * Gx + Unit.Z * Gz, -1.2, 1.2);
+		const double Hill = std::min(1.0, std::exp(-3.5 * std::abs(Climb + .05)) / std::exp(-3.5 * .05)), Backward = In.Along < -.1 ? .7 : 1, Pace = (In.bRun && Low < .4 && In.Along > .1 ? 5.4 : In.bSlow ? 1.1 : 2.1) * Mix(1, .45, Low) * Backward * Mix(1, Hill, .85) * (On.bPaved ? 1 : .92);
+		const Vec Want = bUp ? Unit * (Pace * Ask) : Vec{}; if (!bAir)
+		{
+			const double Hold = (Ask > .01 ? 9 : 12) * (.55 + .45 * Clamp(Map.Slick(), 0, 1)) * (bUp ? 1 : .45), Dx = Want.X - Vel.X, Dz = Want.Z - Vel.Z, L = std::hypot(Dx, Dz), K = L > 0 ? std::min(1.0, Hold * Dt / L) : 0; Vel.X += Dx * K; Vel.Z += Dz * K; if (Steep > 1.05) { const double G = std::min(1.0, (Steep - 1.05) * 3) * 7 * Dt; Vel.X -= Gx / Steep * G; Vel.Z -= Gz / Steep * G; }
+		}
+		else { Vel.X += Want.X * Dt * .8; Vel.Z += Want.Z * Dt * .8; Vel.Y -= Gravity * Dt; }
+		Vec Next = Pos + Vel * Dt; if (Steep > 1.3 && !bAir) if (const double H = Height(Next.X, Next.Z); H - Pos.Y > 1.3 * std::hypot(Next.X - Pos.X, Next.Z - Pos.Z) && H > Pos.Y + .001) { Next.X = Pos.X; Next.Z = Pos.Z; Vel.X = Vel.Z = 0; } // a wall of rock
+		for (int I = 0; I < 3; I++) if (!Push(Next, All, I == 0)) break;
+		if (const double Dx = Next.X - Pos.X, Dz = Next.Z - Pos.Z, L = std::hypot(Dx, Dz), Most = .02 + std::max(Speed, std::hypot(Vel.X, Vel.Z)) * Dt; L > Most) { Next.X = Pos.X + Dx * Most / L; Next.Z = Pos.Z + Dz * Most / L; } // eased out of a tight place, never thrown
+		double G = Height(Next.X, Next.Z); if (G > std::max(Pos.Y, Next.Y) + .55) { Next.X = Pos.X; Next.Z = Pos.Z; Vel.X = Vel.Z = 0; G = Height(Next.X, Next.Z); } // higher than a knee: that is a wall, such as the hill over a tunnel's mouth
+		if (bAir) { Top = std::max(Top, Next.Y); if (Next.Y <= G) { const double Fell = Top - G; Next.Y = G; bAir = false; DipV -= std::min(3.4, .7 + std::sqrt(std::max(0.0, Fell)) * 1.5); Heard.push_back({!On.bPaved && Ground ? Ground(Next.X, Next.Z) : Sole::Asphalt, std::min(1.6, .8 + Fell * .5), bLeftNext, true}); Vel.Y = 0; if (Fell > 3 && State == Doing::Walking) { State = Doing::Fallen; Since = 0; Fallen = std::min(2.4, .5 + Fell * .25); } else { Vel.X *= .8; Vel.Z *= .8; } } }
+		else if (G < Next.Y - .45) { bAir = true; Top = Next.Y; Vel.Y = 0; } // over an edge
+		else { Next.Y = G; Vel.Y = 0; }
+		Pos = Next; if (!bAir) Rise += WasY - Pos.Y;
+		Rise = Clamp(Rise, -.4, .4) * std::exp(-Dt * 14); // the eyes come after a kerb softly
+
+		// Steps, by how far one really gets, so that feet never slide.
+		Speed = std::hypot(Vel.X, Vel.Z); if (!bAir && bUp && Speed > .15)
+		{
+			const double Before = Phase; Phase += Speed / std::min(1.75, .4 + .245 * Speed) * Dt; if (std::floor(Phase) != std::floor(Before)) { bLeftNext = !bLeftNext; Heard.push_back({On.bPaved ? Map.Road(Pos.X, Pos.Z).Index >= 0 && Map.Points()[size_t(Map.Road(Pos.X, Pos.Z).Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt : Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt, Clamp(.25 + Speed * .14, .2, 1) * Mix(1, .4, Low), bLeftNext, false}); }
+		}
+		else Phase += (std::round(Phase) - Phase) * (1 - std::exp(-Dt * 6)); // standing, both feet come down
+		Gait += ((bAir || !bUp ? 0 : Speed) - Gait) * (1 - std::exp(-Dt * 8)); // the head's swing comes and goes softly, also when a wall stops one dead
+		// Hips follow the way one goes, or the eyes once they have turned far enough.
+		const double Turned = Near(Yaw, Body), To_ = Speed > .3 && bUp ? Near(YawOf({Vel.X * (In.Along < -.1 ? -1 : 1), 0, Vel.Z * (In.Along < -.1 ? -1 : 1)}), Yaw) : 0, Goal = Speed > .3 ? Yaw + Clamp(To_, -.9, .9) * .8 : std::abs(Turned) > .9 ? Yaw : Body; Body += Near(Goal, Body) * (1 - std::exp(-Dt * (Speed > .3 ? 9 : 4))); Body = std::remainder(Body, 2 * Pi);
+		Bank += (Clamp(-In.TurnBy / Dt * Speed * .0016, -.035, .035) - Bank) * (1 - std::exp(-Dt * 6));
+	}
+
+	Gaze Walker::Eyes(double Sway) const
+	{
+		const double H = (Tall - Eye) * Mix(1, .6, Low), Quick = Clamp(Gait / 5.4, 0, 1), Going = Clamp(Gait / 1.2, 0, 1); const Vec Fwd = Facing(Yaw), Right{-Fwd.Z, 0, Fwd.X}; Gaze G{Pos, Yaw, Pitch, 0};
+		if (State == Doing::Sitting) return G;
+		const Vec Up{0, 1, 0}; if (State == Doing::GettingOut)
+		{
+			// Feet out, forward over the knees, up, and a last look at the roof line: the head goes down before it comes up, clear of the door's frame.
+			const double A = Ease(Since / .8), B = Ease((Since - .45) / 1.05); const Vec Stand = Pos + Up * H, Out = Stand - From; G.At = {From.X + Out.X * (.42 * A + .58 * B), From.Y + Out.Y * B - .10 * std::sin(Pi * Clamp(Since / .95, 0, 1)) * Sway, From.Z + Out.Z * (.42 * A + .58 * B)}; G.Pitch = -.16 * std::sin(Pi * Clamp(Since / 1.3, 0, 1)) * Sway; G.Roll = Side * .07 * std::sin(Pi * Clamp(Since / 1.2, 0, 1)) * Sway; return G;
+		}
+		if (State == Doing::GettingIn) { const double A = Ease(Since / 1.0), B = Ease((Since - .35) / 1.0); const Vec& Seat_ = SeatEye; G.At = {Hip.X + (Seat_.X - Hip.X) * (.45 * A + .55 * B), Hip.Y + (Seat_.Y - Hip.Y) * Ease(Since / .95) - .08 * std::sin(Pi * Clamp(Since / 1.2, 0, 1)) * Sway, Hip.Z + (Seat_.Z - Hip.Z) * (.45 * A + .55 * B)}; G.Roll = -Side * .06 * std::sin(Pi * Clamp(Since / 1.2, 0, 1)) * Sway; return G; }
+		// The head rises over the standing leg and sinks between two steps, leans a little over that leg, and breathes when standing.
+		const double Vert = Mix(.017, .036, Quick) * Going, Sideways = Mix(.012, .008, Quick) * Going, Breath = std::sin(Idle * 1.5) * .0035 * (1 - Going);
+		G.At = Pos + Up * (H + Rise + (-std::cos(Phase * 2 * Pi) * Vert + Breath) * Sway + Clamp(Dip, -.5, .1)) + Right * (std::sin(Phase * Pi) * Sideways * Sway) + Fwd * (Low * .12); G.Roll = (std::sin(Phase * Pi) * -.0045 * Going + Bank) * Sway; G.Pitch = Clamp(Pitch + (std::cos(Phase * 2 * Pi) * .0035 * Going + std::sin(Idle * .9) * .0012) * Sway, -1.5, 1.5);
+		if (State == Doing::Fallen) { const double Down = Ease(Since / .6) * (1 - Ease((Since - Fallen + .8) / .8)); G.At.Y -= (H + Clamp(Dip, -.5, .1)) * .78 * Down; G.Roll += .7 * Down; G.Pitch = Mix(G.Pitch, .25, Down); }
+		if (State == Doing::Vaulting) { const double S = std::sin(Pi * Clamp(Since / .8, 0, 1)); G.At.Y -= .28 * S; G.Pitch -= .22 * S * Sway; G.Roll += .08 * S * Sway; }
+		return G;
+	}
+
+	// ---- Over the network: 20 bytes.
+	static uint16_t Small(double X, double Low, double High) { return uint16_t(std::lround(Clamp((X - Low) / (High - Low), 0, 1) * 65535)); } static float Big(uint16_t N, double Low, double High) { return float(Low + N / 65535.0 * (High - Low)); }
+	AfootBytes Pack(const Afoot& A)
+	{
+		AfootBytes B{}; const auto Put16 = [&](size_t At, uint16_t N) { B[At] = uint8_t(N & 255); B[At + 1] = uint8_t(N >> 8); }; const auto Put24 = [&](size_t At, double X) { const uint32_t N = uint32_t(std::lround((Clamp(X, -40000, 40000) + 40000) * 200)); for (size_t I = 0; I < 3; I++) B[At + I] = uint8_t(N >> (8 * I)); }; // half a centimetre in 80 km
+		Put24(0, double(A.X)); Put24(3, double(A.Y)); Put24(6, double(A.Z)); Put16(9, Small(std::remainder(double(A.Yaw), 2 * Pi), -Pi, Pi)); Put16(11, Small(std::remainder(double(A.Body), 2 * Pi), -Pi, Pi)); B[13] = uint8_t(std::lround(Clamp(double(A.Pitch) / Pi + .5, 0, 1) * 255)); Put16(14, uint16_t(std::lround(std::fmod(double(A.Phase), 2) * 32768) & 65535)); B[16] = uint8_t(std::lround(Clamp(double(A.Speed), 0, 10) * 25.5)); B[17] = uint8_t(std::lround(Clamp(double(A.Low), 0, 1) * 255)); B[18] = uint8_t(uint8_t(A.What) | (A.Hand & 3) << 4); return B;
+	}
+	Afoot Unpack(const AfootBytes& B)
+	{
+		Afoot A; const auto Get16 = [&](size_t At) { return uint16_t(B[At] | B[At + 1] << 8); }; const auto Get24 = [&](size_t At) { return float((uint32_t(B[At]) | uint32_t(B[At + 1]) << 8 | uint32_t(B[At + 2]) << 16) / 200.0 - 40000); }; A.X = Get24(0); A.Y = Get24(3); A.Z = Get24(6); A.Yaw = Big(Get16(9), -Pi, Pi); A.Body = Big(Get16(11), -Pi, Pi); A.Pitch = float((B[13] / 255.0 - .5) * Pi); A.Phase = float(Get16(14) / 32768.0); A.Speed = float(B[16] / 25.5); A.Low = float(B[17] / 255.0); A.What = Doing(std::min<int>(B[18] & 15, int(Doing::GettingIn))); A.Hand = uint8_t(std::min(2, B[18] >> 4 & 3)); return A;
+	}
+	Afoot Between(const Afoot& A, const Afoot& B, double T)
+	{
+		if (std::abs(A.X - B.X) + std::abs(A.Z - B.Z) > 12) return B; // put somewhere else
+		Afoot O = T < .5 ? A : B; const auto L = [T](float X, float Y) { return float(Mix(double(X), double(Y), T)); }; const auto R = [T](float X, float Y) { return float(double(X) + Near(double(Y), double(X)) * T); }; O.X = L(A.X, B.X); O.Y = L(A.Y, B.Y); O.Z = L(A.Z, B.Z); O.Yaw = R(A.Yaw, B.Yaw); O.Body = R(A.Body, B.Body); O.Pitch = L(A.Pitch, B.Pitch); O.Speed = L(A.Speed, B.Speed); O.Low = L(A.Low, B.Low);
+		O.Phase = float(std::fmod(double(A.Phase) + std::fmod(double(B.Phase) - double(A.Phase) + 2, 2) * T, 2)); return O;
+	}
+}
