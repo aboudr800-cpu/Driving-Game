@@ -29,7 +29,7 @@ namespace Ride
 	// Paving, bridges, tunnels, cleared places and water: nothing stands there.
 	bool RidePlants::Barred(double X, double Z, double Wide) const
 	{
-		for (const Clearing& C : Free) if (std::hypot(X - C.X, Z - C.Z) < C.Radius + Wide) return true;
+		for (const Clearing& C : Free) if ((!C.bTrees || Wide > 2) && std::hypot(X - C.X, Z - C.Z) < C.Radius + Wide) return true;
 		if (Shapes.YardAt(X, Z) < .8 + Wide) return true;
 		for (int K = 0; K < 5; K++) // roads are only known within a few metres, so a wide thing asks around itself too
 		{

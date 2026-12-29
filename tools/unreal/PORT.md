@@ -34,6 +34,8 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Level, sky, light, mist, camera look, three moods (`unreal_scene.py`) | Written, every name checked against Unreal's own list; the numbers are first settings |
 | Test lap that drives itself and measures the frame rate (key B, `Driving/AutoDrive`) | The driver is checked on all roads here |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes), `World/RideForest` (puts the plants round the camera while driving) | Written, never compiled or run. Start here |
+| Running in Unreal 5.8.4 on the RTX 3080 | The forest is built whole and can be driven. At 1920x1080 (the owner's screen) a minute's lap from point 20290 makes 80 frames a second on average and 59 in the slowest hundredth, resolution chosen by the engine to hold 13 ms. DLSS is not used yet; DLSS 5 does not run on this card |
+| The forest's stops: `fetch_props.py`, `stop_parts.py`, `forest_stops.py`, then `unreal_stops.py` in the editor. `forest_stops.py` reads the map without stops (a copy kept as `unreal/Import/forest_plain.ride`) and writes `unreal/Data/forest.ride` | The Lookout stands. The other five meetup spots and the three gas stations are not built yet |
 | Cockpit, dash screens, mirrors, rain on glass, traffic, friends, town and stations | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
@@ -88,7 +90,7 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 ## 3. The new forest map
 
-`forest.ride` holds 35 miles of road with bridges, rails and lean. All nine cars have driven every road both ways in the C++ model without touching a barrier. Build what is seen from the same file, so that wheels and road always agree: the road from `Points()`, the land from `Land()`, finest near the road. `map_view.py` shows how the land, rock, trees and lake looked in Blender. Three gas stations and six meetup spots are marked in `spots.json` (from `forest_map.py`); none is built. Build The Lookout first.
+`forest.ride` holds 35 miles of road with bridges, rails and lean. All nine cars have driven every road both ways in the C++ model without touching a barrier. Build what is seen from the same file, so that wheels and road always agree: the road from `Points()`, the land from `Land()`, finest near the road. `map_view.py` shows how the land, rock, trees and lake looked in Blender. Three gas stations and six meetup spots are marked in `spots.json` (from `forest_map.py`); The Lookout is built.
 
 ## 4. The canyon and the highway
 

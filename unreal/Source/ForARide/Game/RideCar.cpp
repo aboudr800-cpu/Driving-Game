@@ -113,7 +113,7 @@ void ARideCar::Obey(float Seconds)
 	while (Orders.Num() && Orders[0].Key <= Alive)
 	{
 		const FString Do = Orders[0].Value; Orders.RemoveAt(0); FString Word, More; if (!Do.Split(TEXT(" "), &Word, &More)) Word = Do;
-		if (Word == TEXT("lap")) bLapAsked = true; else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
+		if (Word == TEXT("lap")) bLapAsked = true; else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("eye")) { TArray<FString> N; More.ParseIntoArrayWS(N); Spot.Reset(); if (N.Num() == 6) for (const FString& V : N) Spot.Add(FCString::Atod(*V)); } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
 		else if (APlayerController* P = Cast<APlayerController>(GetController())) P->ConsoleCommand(Do);
 	}
 }
@@ -186,6 +186,7 @@ void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand,
 
 void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
 {
+	if (Spot.Num() == 6) { const FVector From = Ride::ToUnreal({Spot[0], Spot[2], Spot[1]}), To = Ride::ToUnreal({Spot[3], Spot[5], Spot[4]}); Camera->SetFieldOfView(65); Camera->SetWorldLocationAndRotation(From, (To - From).Rotation()); return; } // for checks only
 	const Ride::CarPhysics& C = *Physics; if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); return; }
 	Camera->SetFieldOfView(float(Screen.Kept.View) + (View == Seat ? 8 : 0));
 	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(-C.S.Hood[2], C.S.Hood[0], C.S.Hood[1]) * 100); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game

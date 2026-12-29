@@ -33,7 +33,7 @@ class Mat:
         path = f'{MATS}/{name}'; self.name = name; self.row = 0
         if assets.does_asset_exist(path): self.m = unreal.load_asset(path); lib.delete_all_material_expressions(self.m)
         else: self.m = tools.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
-        for k, v in {**dict(used_with_nanite=True, used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}.items(): self.m.set_editor_property(k, v)
+        for k, v in {**dict(used_with_nanite=True, used_with_voxels=props.get('used_with_nanite', True), used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}.items(): self.m.set_editor_property(k, v)
         self.ins = []
     def node(self, kind, **props):
         e = lib.create_material_expression(self.m, getattr(unreal, 'MaterialExpression' + kind), -1400, self.row * 130); self.row += 1

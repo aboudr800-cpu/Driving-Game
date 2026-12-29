@@ -13,7 +13,7 @@ namespace Ride
 	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; }; // each list in an order that thins evenly when only its beginning is drawn
 
 	enum class Country : uint8_t { Forest, Canyon, Highway };
-	struct Clearing { double X, Z, Radius; }; // kept free, for places that are built
+	struct Clearing { double X, Z, Radius; bool bTrees = false; }; // kept free, for places that are built
 
 	class RidePlants
 	{

@@ -176,7 +176,7 @@ namespace Ride
 		}
 		void Piece(const V2& A, const V2& B, const V2& C, bool bPlain)
 		{
-			std::vector<V2> T{A, B, C}; if (bPlain) { Fan(Skin::Land, T); return; }
+			std::vector<V2> T{A, B, C}; if (bPlain) { Fan(Me.YardAt((A.X + B.X + C.X) / 3, (A.Z + B.Z + C.Z) / 3) < 0 ? Skin::Paving : Skin::Land, T); return; } // far from every edge: all land, or the middle of a yard
 			std::vector<V2> Gone, Kept, On, Off, Yard, Wild; Cut(T, [&](const V2& P) { return Me.Hole(P.X, P.Z); }, Gone, Kept); if (Kept.size() < 3) return;
 			Cut(Kept, [&](const V2& P) { const Beside Q = Me.At(P.X, P.Z, -1, Which::NoBridge); return Q.Kind == RoadKind::Ground && Q.Outside < 0; }, On, Off); // the strip that goes under the asphalt ends exactly at its edge
 			for (const auto& Q : {On, Off}) if (Q.size() > 2) { Cut(Q, [&](const V2& P) { return Me.YardAt(P.X, P.Z) < 0; }, Yard, Wild); if (Yard.size() > 2) Fan(Skin::Paving, Yard); if (Wild.size() > 2) Fan(Skin::Land, Wild); }

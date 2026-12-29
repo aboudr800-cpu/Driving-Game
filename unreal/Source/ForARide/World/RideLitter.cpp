@@ -92,14 +92,14 @@ namespace Ride
 
 	LitterMesh MakeNeedles(int Nr)
 	{
-		LitterMesh M; Dice D(uint64_t(Nr) + 100); const bool bThick = Nr < ThickPatches; const int Many = bThick ? 2600 : 260 + 110 * (Nr - ThickPatches); const double Ox = D.In(0, 90), Oz = D.In(0, 90);
+		LitterMesh M; Dice D(uint64_t(Nr) + 100); const bool bThick = Nr < ThickPatches; const int Many = bThick ? 3200 : 260 + 110 * (Nr - ThickPatches); const double Ox = D.In(0, 90), Oz = D.In(0, 90);
 		// How thickly it lies here: a ragged heap that thins out to its rim, so that no patch shows where it ends.
 		const auto Heap = [&](double X, double Z) { const double R = std::hypot(X, Z) + .16 * (Noise(X * 5 + Ox, Z * 5 + Oz) - .5); return Smooth(.5, bThick ? .2 : .05, R) * (bThick ? .55 + .45 * Smooth(.25, .5, Noise(X * 11 + Oz, Z * 11 + Ox)) : Smooth(.3, .6, Noise(X * 6 + Oz, Z * 6 + Ox)) + .15); };
 		const auto Place = [&](double& X, double& Z) { for (int K = 0; K < 400; K++) { X = D.In(-.45, .45); Z = D.In(-.45, .45); if (std::hypot(X, Z) < .45 && D.One() < Heap(X, Z)) return; } };
 		for (int K = 0; K < Many; K++)
 		{
 			double X = 0, Z = 0; Place(X, Z); const double Pile = bThick ? Heap(X, Z) * .024 * D.One() : .001 * D.One(), Turn = D.In(0, 2 * Pi), Kind = D.One(); const Color C = Fallen(D);
-			if (Kind < .62) Leaf(M, D, {X, Pile, Z}, Turn, D.In(.024, .062), D.In(.0035, .0085), D.In(.15, .9), D.In(.15, 1.05), D.Bell() * .8, D.Bell() * .3, D.Bell() * .9, 4, C); // curled bits, lying on their belly with both ends up
+			if (Kind < .34) Leaf(M, D, {X, Pile, Z}, Turn, D.In(.024, .062), D.In(.0035, .0085), D.In(.15, .9), D.In(.15, 1.05), D.Bell() * .8, D.Bell() * .3, D.Bell() * .9, 4, C); // curled bits, lying on their belly with both ends up
 			else { const double Long = D.In(.045, .095), Bow = D.Bell() * .5; for (int T = 0; T < 2; T++) Leaf(M, D, {X, Pile, Z}, Turn + T * D.In(.12, .5), Long * D.In(.85, 1), .0016, .8, D.In(0, .45), Bow, D.Bell() * .12, D.Bell(), 3, C); } // needles, in pairs as they fall
 		}
 		for (int K = 0; K < (bThick ? 5 : 1); K++) // flakes of bark

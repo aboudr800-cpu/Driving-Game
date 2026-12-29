@@ -23,7 +23,7 @@ struct ARideForest::FMaker
 {
 	struct FDone { FIntPoint At; bool bSmall; TSharedPtr<Ride::CellPlants> Plants; };
 	Ride::RideMesh Shapes; Ride::RidePlants Plants; TQueue<FDone, EQueueMode::Mpsc> Done; std::atomic<int32> Busy{0};
-	FMaker(const Ride::RideMap& Map, Ride::Country Land) : Shapes(Map), Plants(Map, Shapes, Land) {}
+	FMaker(const Ride::RideMap& Map, Ride::Country Land, std::vector<Ride::Clearing> Free) : Shapes(Map), Plants(Map, Shapes, Land, std::move(Free)) {}
 };
 
 ARideForest::ARideForest() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); }
@@ -32,7 +32,8 @@ const FRideModels& ARideForest::Models(size_t Kind) const { const FRideModels* c
 void ARideForest::BeginPlay()
 {
 	Super::BeginPlay(); SetActorLocation(FVector::ZeroVector); URideMapSubsystem* Maps = GetWorld()->GetSubsystem<URideMapSubsystem>(); const Ride::RideMap* Map = Maps->Open(MapName); if (!Map) return;
-	Maker = MakeShared<FMaker>(*Map, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway);
+	std::vector<Ride::Clearing> Free; for (const FVector& C : Clearings) Free.push_back({C.X, C.Y, C.Z}); for (const FVector& C : Views) Free.push_back({C.X, C.Y, C.Z, true});
+	Maker = MakeShared<FMaker>(*Map, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway, std::move(Free));
 }
 
 void ARideForest::EndPlay(const EEndPlayReason::Type Reason)

@@ -25,9 +25,10 @@ for of, numbers in dict(canyon=dict(Lane=2.35, Age=.5), highway=dict(Lane=3.2, B
 m = Mat('M_Land', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); m.wet()
 for s, size in (('Needles', 64 / 42), ('Straw', 2.), ('Moss', 2.), ('Soil', 3.2)):
     at = m.uv(size); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
+[m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'CM']
 for side, at in (('A', m.world('gb', 4., True)), ('B', m.uv(4.)), ('D', m.world('rb', 4., True))): [m.picture(f'Rock{k}{side}', f'T_Rock_{k}', at) for k in 'CM']
 m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); float4 RockC = RockCA * Q.x + RockCB * Q.z + RockCD * Q.y; float4 RockM = RockMA * Q.x + RockMB * Q.z + RockMD * Q.y;
-Color = S.Land(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, NeedlesC, NeedlesM, StrawC, StrawM, MossC, MossM, SoilC, SoilM, RockC, RockM, {mean("Needles")}, {mean("Straw")}, {mean("Moss")}, {mean("Soil")}, {mean("Rock")}, Wet, Normal, Rough, Spec, Shade); Color = S.Patches(Color, Macro, Near);
+Color = S.Land(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, NeedlesC, NeedlesM, StrawC, StrawM, MossC, MossM, SoilC, SoilM, RockC, RockM, {mean("Needles")}, {mean("Straw")}, {mean("Moss")}, {mean("Soil")}, {mean("Rock")}, Wet, Normal, Rough, Spec, Shade); float High = S.LumpsAt(BigC, SmallC); Color = S.Patches(Color, Macro, Near, High); Color = S.Clumps(Color, High, BigM, SmallM, Normal, Shade);
 float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
 
 # ---- what stands along the road
@@ -36,5 +37,5 @@ def built(name, scan, size, want, run, pores):
 built('M_Concrete', 'Concrete', 2., '0.26, 0.25, 0.23', 1., .8); built('M_Stone', 'Stone', 2., '0.17, 0.155, 0.135', .7, .7); built('M_Lining', 'Concrete', 2., '0.20, 0.195, 0.18', .8, .4)
 m = Mat('M_Steel'); m.picture('Macro', 'T_Macro', m.world('rg', 9.)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.wet(); m.sums('Color = S.Steel(Macro, Wear, Wet, Rough, Metal);')
 # The needles, twigs and pebbles of RideLitter, which bring their own colours; damp with everything else.
-m = Mat('M_Litter', two_sided=True); m.give('RedGreen', m.uv(1, pair=1)); m.give('Blue', m.uv(1, pair=2)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); m.wet(); m.sums('Color = float3(RedGreen.x, RedGreen.y, Blue.x); Rough = 0.85; S.Soak(Wet, 0.45, 0.85, Color, Rough, Normal, Spec); Color = Color * 1.5; Rough = max(Rough, 0.7); Spec = Spec * 0.45; Color = S.Patches(Color, Macro, Near);')
+m = Mat('M_Litter', two_sided=True); m.give('RedGreen', m.uv(1, pair=1)); m.give('Blue', m.uv(1, pair=2)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); [m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'C']; m.wet(); m.sums('Color = float3(RedGreen.x, RedGreen.y, Blue.x); Rough = 0.85; S.Soak(Wet, 0.45, 0.85, Color, Rough, Normal, Spec); Color = Color * 2.1; Rough = max(Rough, 0.7); Spec = Spec * 0.45; Color = S.Patches(Color, Macro, Near, S.LumpsAt(BigC, SmallC));')
 unreal.log('all materials made')
