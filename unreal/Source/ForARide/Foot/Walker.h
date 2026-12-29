@@ -11,7 +11,6 @@
 namespace Ride
 {
 	struct Round { double X = 0, Z = 0, R = 0; };                                                                            // a tree's trunk, a boulder, a post
-	struct CarShape { Vec Pos, Right, Fwd, Vel; double Spin = 0, Low = -.6, Top = .9; std::vector<Pair> Hull; };              // any car, seen from above: x to its right, z back, from Pos. Low and Top from Pos
 	CarShape ShapeOf(const CarPhysics& Car);
 
 	struct CellPlants; void TrunksOf(const CellPlants& Of, double X, double Z, double Far, std::vector<Round>& Out); // the trunks and boulders of one square of World/RidePlants

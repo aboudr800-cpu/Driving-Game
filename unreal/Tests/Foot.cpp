@@ -7,6 +7,7 @@
 #include <random>
 #include "Foot/Camera.h"
 #include "Foot/Steps.h"
+#include "Driving/Traffic.h"
 #include "World/RidePlants.h"
 using namespace Ride;
 static int Bad = 0, Checks = 0; static void Must(bool bOk, const char* What, double A = 0, double B = 0) { Checks++; if (!bOk && Bad++ < 14) std::printf("  WRONG %s: %.3f %.3f\n", What, A, B); }
@@ -71,6 +72,15 @@ int main(int Count, char** Names)
 	}
 	// Hit by a car: over one goes, and up again, never under the ground.
 	for (const double V : {3., 8., 20., 40.}) { CarPhysics Car(Cars()[0].Fitted({}), M); Car.PutAt(M.OnRoad(300, 1)); Input H; H.bHandbrake = true; for (int K = 0; K < 200; K++) Car.Step(H); Walker W(M); WalkInput Use; Use.bUse = true; W.Step(Use, Car, {ShapeOf(Car)}); for (int K = 0; K < 480; K++) W.Step({}, Car, {ShapeOf(Car)}); CarShape C = ShapeOf(Car); C.Vel = C.Right * (W.DoorSide() * V); C.Pos += C.Right * (-W.DoorSide() * std::min(6., V * .7)); bool bFell = false; for (int K = 0; K < 240 * 6; K++) { if (K < 240) C.Pos += C.Vel * StepTime; else C.Vel = {}; W.Step({}, Car, {C}); bFell |= W.Now() == Doing::Fallen; Must(W.Pos.Y > M.Sample(W.Pos.X, W.Pos.Z).Height - .02, "knocked under the ground"); } Falls += bFell; Must(bFell == (V > 2.5), "knocked over", V); Must(W.Now() == Doing::Walking, "gets up again", V); }
+	// Someone stands on the road, in the lane, now here and now there: drivers stop in front of them.
+	{
+		int Hit = 0, Stood = 0, Waited = 0; for (int N = 0; N < 5; N++)
+		{
+			CarPhysics Car(Cars()[1].Fitted({}), M); const int At = int(Rnd() % M.Points().size()); Car.PutAt(M.OnRoad(At, 1)); std::mt19937 Dice(unsigned(N) + 5); auto T = Traffic::For(M, [&Dice] { return double(Dice()) / 4294967296.0; }); Input H; H.bHandbrake = true; for (int K = 0; K < 240 * 6; K++) { Car.Step(H); T->Step(StepTime, Car); }
+			const Place P = M.OnRoad(M.StepAlong(At, 12), 1); Vec W{P.X, 0, P.Z}; W.Y = M.Sample(W.X, W.Z).Height; Car.PutAt({P.X, P.Z + 3000, 0}); Car.PutAt(M.OnRoad(M.StepAlong(At, 30), 2)); T->Leave(W.X, W.Z, 45); T->OnFeet = {W}; bool bHit = false, bWait = false; for (int K = 0; K < 240 * 60; K++) { Car.Step(H); T->Step(StepTime, Car); std::vector<CarShape> By; T->Around(W.X, W.Z, 9, By); for (const CarShape& C : By) { bWait |= C.Vel.Length() < .3; if (Within(C, W, .27)) bHit = true; } } Stood++; Hit += bHit; Waited += bWait;
+		}
+		std::printf("standing in the lane %d times for a minute: run over %d times, someone waited %d times\n", Stood, Hit, Waited); Must(Hit == 0, "drivers run over people", Hit);
+	}
 	// Over the network and back.
 	for (int N = 0; N < 2000; N++) { Afoot A{float(U(-9000, 9000)), float(U(-5, 900)), float(U(-9000, 9000)), float(U(-3, 3)), float(U(-1.4, 1.4)), float(U(-3, 3)), float(U(0, 8)), float(U(0, 2)), float(U(0, 1)), Doing(Rnd() % 6), uint8_t(Rnd() % 3)}; const Afoot B = Unpack(Pack(A)); Must(std::abs(A.X - B.X) < .004f && std::abs(A.Y - B.Y) < .004f && std::abs(A.Z - B.Z) < .004f && std::abs(std::remainder(double(A.Yaw - B.Yaw), 2 * Pi)) < 2e-4 && std::abs(A.Pitch - B.Pitch) < .01f && std::abs(A.Speed - B.Speed) < .03f && std::abs(std::remainder(double(A.Phase - B.Phase), 2)) < 1e-3 && A.What == B.What && A.Hand == B.Hand, "over the network", N); Must(Pack(B) == Pack(Unpack(Pack(B))), "twice over the network"); }
 	// Lenses, against what is printed on real ones.

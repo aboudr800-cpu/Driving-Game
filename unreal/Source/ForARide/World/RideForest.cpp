@@ -42,6 +42,11 @@ void ARideForest::EndPlay(const EEndPlayReason::Type Reason)
 	Maker.Reset(); Super::EndPlay(Reason);
 }
 
+void ARideForest::Trunks(double X, double Z, double Far, std::vector<Ride::Round>& Out) const
+{
+	for (int32 I = FMath::FloorToInt32((X - Far) / 64); I <= FMath::FloorToInt32((X + Far) / 64); I++) for (int32 J = FMath::FloorToInt32((Z - Far) / 64); J <= FMath::FloorToInt32((Z + Far) / 64); J++) if (const FSquare* S = Squares.Find(FIntPoint(I, J)); S && S->Plants) Ride::TrunksOf(*S->Plants, X, Z, Far, Out);
+}
+
 void ARideForest::Tick(float Seconds)
 {
 	Super::Tick(Seconds); const APlayerController* Player = GetWorld()->GetFirstPlayerController(); if (!Maker || !Player || !Player->PlayerCameraManager) return;

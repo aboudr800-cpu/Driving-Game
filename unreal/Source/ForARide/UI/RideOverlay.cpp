@@ -18,6 +18,8 @@ void SRideOverlay::Load(const std::vector<std::string>& Names)
 	}
 }
 
+void SRideOverlay::SetLive(UTexture* T) { if (LiveOf.Get() == T) return; LiveOf = T; Live.SetResourceObject(T); Live.ImageSize = FVector2f(960, 720); Live.DrawAs = T ? ESlateBrushDrawType::Image : ESlateBrushDrawType::NoDrawType; }
+
 int32 SRideOverlay::OnPaint(const FPaintArgs&, const FGeometry& Room, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
 {
 	const FVector2f Size = FVector2f(Room.GetLocalSize()) * Room.Scale; Dots = Size; if (!Sheet || Sheet->Index.empty() || Size.X < 1) return Layer;
@@ -26,11 +28,11 @@ int32 SRideOverlay::OnPaint(const FPaintArgs&, const FGeometry& Room, const FSla
 	uint32 From = 0; TArray<FSlateVertex> Points; TArray<SlateIndex> Corners; TArray<int32> Now; Now.Init(-1, int32(Sheet->Corners.size()));
 	for (const Ride::Sheet::Run& R : Sheet->Runs) // one piece for each stretch with the same picture, in order
 	{
-		const FPicture* Of = R.Picture >= 0 && R.Picture < Pictures.Num() ? Pictures[R.Picture].Get() : nullptr; const bool bPicture = R.Picture >= 0; Points.Reset(); Corners.Reset(); if (bPicture && !(Of && Of->Texture.IsValid())) { From = R.End; continue; }
+		const FPicture* Of = R.Picture >= 0 && R.Picture < Pictures.Num() ? Pictures[R.Picture].Get() : nullptr; const bool bPicture = R.Picture >= 0; Points.Reset(); Corners.Reset(); const bool bLive = R.Picture == Ride::LivePicture && LiveOf.IsValid(); if (bPicture && !bLive && !(Of && Of->Texture.IsValid())) { From = R.End; continue; }
 		for (uint32 I = From; I < R.End; I++) { const uint32 Old = Sheet->Index[I]; int32& At = Now[int32(Old)]; if (At < 0) { const Ride::Sheet::Corner& C = Sheet->Corners[Old]; At = Points.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(To, FVector2f(C.X, C.Y) * K, bPicture ? FVector2f(C.U, C.V) : Middle, FColor(As[C.R], As[C.G], As[C.B], C.A))); } Corners.Add(SlateIndex(At)); }
 		for (uint32 I = From; I < R.End; I++) Now[int32(Sheet->Index[I])] = -1;
 		From = R.End;
-		if (Corners.Num()) FSlateDrawElement::MakeCustomVerts(Out, Layer++, bPicture ? Renderer->GetResourceHandle(Of->Brush) : White, Points, Corners, nullptr, 0, 0);
+		if (Corners.Num()) FSlateDrawElement::MakeCustomVerts(Out, Layer++, bPicture ? Renderer->GetResourceHandle(bLive ? Live : Of->Brush) : White, Points, Corners, nullptr, 0, 0);
 	}
 	return Layer;
 }

@@ -1,0 +1,33 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Foot/Camera.h"
+#include "Foot/Steps.h"
+#include "UI/FootView.h"
+#include "UObject/GCObject.h"
+
+class AActor; class APlayerController; class ARideForest; class ARideTraffic; class UCameraComponent; class URideSound; class USceneCaptureComponent2D; class USpotLightComponent; class UTextureRenderTarget2D; struct FPostProcessSettings;
+
+// Everything the player does outside the car: getting out, walking, the phone, and the big camera of the photo view. The rules are in Foot/ (plain C++); this hands them keys, the ground, a lens and ears. RideCar owns one.
+// On foot: W A S D and the mouse, Shift runs, Space climbs over a rail or jumps, C crouches, F at the door. T: the phone. With it: left mouse button takes the picture, right one brings it close, wheel zooms, Q turns it round, R sideways or upright, Z timer, X light, E looks.
+class FRideFoot : public FGCObject
+{
+public:
+	void Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears); void Close();
+	bool OnFoot() const { return Who && Who->OnFoot(); } bool CanLeave(const Ride::CarPhysics& Car) const { return Who && Who->CanLeave(Car); }
+	void Read(const APlayerController& P, float Seconds, bool bMenu); // keys, once a picture
+	void Step(const Ride::CarPhysics& Car, const ARideTraffic* Others); // with every step of the driving model
+	bool Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, float Seconds); // true when the view is from here and not from the car
+	void Photo(const APlayerController& P, UCameraComponent* Camera, const Ride::CarPhysics& Car, const ARideTraffic* Others, float Seconds, bool bFirst); // the big camera, while everything else stands still
+	void Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, bool bPad, float Seconds); UTextureRenderTarget2D* Live() const { return Seen; }
+	void Back() { if (Who) Who->Sit(); Phone = Ride::Phone(); } // straight into the seat, for a car that is put somewhere else
+	double FromCar(const Ride::CarPhysics& Car) const; // metres from the ears to the engine, 0 in the car
+	Ride::Vec Feet() const { return Who ? Who->Pos : Ride::Vec(); } Ride::Afoot Shared() const; // what friends have to know
+
+	virtual void AddReferencedObjects(FReferenceCollector& C) override { C.AddReferencedObject(Capture); C.AddReferencedObject(Seen); C.AddReferencedObject(Lamp); } virtual FString GetReferencerName() const override { return TEXT("FRideFoot"); }
+
+private:
+	void Lens(UCameraComponent* Camera, const Ride::Shot& S, const FPostProcessSettings& Base, double Screen) const; void Take(const Ride::Shot& S, const FString& Car); void Plain(UCameraComponent* Camera); std::vector<Ride::CarShape> Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const;
+	TUniquePtr<Ride::Walker> Who; Ride::Phone Phone; Ride::PhotoCamera Big; Ride::FootView View; Ride::WalkInput In; Ride::PhoneInput Hand; TSharedPtr<Ride::StepSound> Ears_;
+	const Ride::RideMap* Road = nullptr; TWeakObjectPtr<AActor> Mine; TWeakObjectPtr<ARideForest> Forest; TObjectPtr<USceneCaptureComponent2D> Capture; TObjectPtr<UTextureRenderTarget2D> Seen; TObjectPtr<USpotLightComponent> Lamp;
+	FString Place, Saved; double SinceSaved = 9, Since = 0, Sharp = 5, Hold = 0; int32 Nr = 0; bool bPanel = true, bAsked = false, bRound = false, bTaken = false, bLensOn = false; Ride::CarShape Own; std::vector<Ride::CarShape> By;
+};

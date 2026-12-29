@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Foot/Walker.h"
 #include "World/RidePlants.h"
 #include "RideForest.generated.h"
 
@@ -29,6 +30,8 @@ public:
 	// Makes the needle patches, twigs and pebbles of RideLitter into Nanite meshes in /Game/World/Litter, with their material, and fills in Needles, Twig and Pebbles below. Once is enough.
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Ride") void MakeLitter();
 #endif
+
+	void Trunks(double X, double Z, double Far, std::vector<Ride::Round>& Out) const; // the trees and boulders close by, for whoever is on foot
 
 	UPROPERTY(EditAnywhere, Category = "Ride") FString MapName = TEXT("forest");
 	UPROPERTY(EditAnywhere, Category = "Ride") TArray<FVector> Clearings; // x, z and radius in metres: nothing grows there

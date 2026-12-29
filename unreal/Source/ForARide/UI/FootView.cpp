@@ -1,0 +1,89 @@
+#include "UI/FootView.h"
+#include <cmath>
+
+namespace Ride
+{
+	static const Ink White{1, 1, 1, 1}, Dark{.02, .024, .03, 1}, Orange{1, .38, .16, 1}, Yellow{1, .82, .2, 1}; static double Soft(double T) { T = Clamp(T, 0, 1); return T * T * (3 - 2 * T); }
+
+	void FootView::Draw(Sheet& S, const FootState& F, double Dt)
+	{
+		if (F.Big) { Dials(S, F, Dt); Note(S, F); return; }
+		if (F.Held && F.Held->Taken != WasTaken) { Bump = F.Held->Taken > WasTaken ? 1 : 0; WasTaken = F.Held->Taken; } Bump = std::max(0.0, Bump - Dt / .45);
+		if (F.Held && F.Held->Out()) { if (F.Held->Close() > .5) Finder(S, F); else Slab(S, F); }
+		Words(S, F, Dt); Note(S, F);
+	}
+
+	// A few words low in the middle: the key, and what it does.
+	void FootView::Words(Sheet& S, const FootState& F, double Dt)
+	{
+		const double U = S.High / 100; Shown = Clamp(Shown + (F.Prompt.empty() ? -1 : 1) * Dt / .18, 0, 1); if (!F.Prompt.empty()) { Last = F.Prompt; LastKey = F.Key; } if (Shown <= 0 || Last.empty()) return;
+		const double E = Soft(Shown), Size = 2.5 * U, Kw = Sheet::Width(Face::Strong, Size, LastKey) + 1.7 * U, W = Kw + 1.2 * U + Sheet::Width(Face::Plain, Size, Last) + 2 * U, X = S.Wide / 2 - W / 2, Y = S.High - (17 + 1.5 * (E - 1)) * U; S.Fade = E;
+		S.Box(X, Y, W, 5 * U, Dark.Faded(.62), .8 * U); S.Box(X + .7 * U, Y + .75 * U, Kw, 3.5 * U, White.Faded(.95), .5 * U); S.Text(Face::Strong, X + .7 * U + Kw / 2, Y + 3.4 * U, Size, LastKey, Dark, .5); S.Text(Face::Plain, X + Kw + 1.9 * U, Y + 3.4 * U, Size, Last, White); S.Fade = 1;
+	}
+
+	// The lens buttons, the ring to press and the little picture of the last one, laid along the phone's lower end. Shared by the phone in the hand and the one before the eyes.
+	static void Buttons(Sheet& S, const Phone& P, double X, double Y, double Long, double U, bool bDown, double Bump)
+	{
+		// Along: the way the buttons lie, X to the right when upright, down when the phone is held sideways.
+		const auto At = [&](double Along, double Off) { return bDown ? Spot2{X + Off, Y + Along} : Spot2{X + Along, Y + Off}; }; static const char* const N[] = {".5", "1x", "2", "5"};
+		if (!P.Selfie()) for (int I = 0; I < 4; I++) { const Spot2 C = At(Long / 2 + (I - 1.5) * 4.6 * U, 0); const bool bOn = I == P.Lens(); S.Band(C, 0, 360, 0, (bOn ? 2 : 1.6) * U, Dark.Faded(.55)); S.Text(Face::Strong, C.X, C.Y + .62 * U, (bOn ? 1.75 : 1.45) * U, N[I], bOn ? Yellow : White, .5); }
+		else { const Spot2 C = At(Long / 2, 0); S.Text(Face::Strong, C.X, C.Y + .6 * U, 1.6 * U, "SELFIE", Yellow, .5); }
+		const Spot2 R = At(Long / 2, 6.6 * U); const double Press = P.Flash() > 0 ? .84 : 1; S.Band(R, 0, 360, 3 * U, 3.35 * U, White); S.Band(R, 0, 360, 0, 2.7 * U * Press, P.Countdown() > 0 ? Orange : White);
+		const Spot2 L = At(bDown ? Long * .86 : Long * .14, 6.6 * U); const double Big = (1.9 + .5 * Bump) * U; S.Box(L.X - Big, L.Y - Big, 2 * Big, 2 * Big, P.Taken ? White.Faded(.9) : White.Faded(.18), .5 * U); if (P.Taken) S.Text(Face::Strong, L.X, L.Y + .75 * U, 2 * U, std::to_string(P.Taken), Dark, .5);
+		const Spot2 Q = At(bDown ? Long * .14 : Long * .86, 6.6 * U); S.Band(Q, 0, 360, 0, 1.9 * U, White.Faded(.18)); S.Line({{Q.X - .9 * U, Q.Y - .35 * U}, {Q.X + .7 * U, Q.Y - .35 * U}, {Q.X + .2 * U, Q.Y - .9 * U}}, .22 * U, White); S.Line({{Q.X + .9 * U, Q.Y + .35 * U}, {Q.X - .7 * U, Q.Y + .35 * U}, {Q.X - .2 * U, Q.Y + .9 * U}}, .22 * U, White); // turns it round
+	}
+
+	// Corners round what it is sharp on, thirds, and the countdown, over a picture.
+	static void Marks(Sheet& S, const Phone& P, const FootState& F, double X, double Y, double W, double H, double U)
+	{
+		for (int I = 1; I < 3; I++) { S.Box(X + W * I / 3, Y, std::max(1.0, .08 * U), H, White.Faded(.22)); S.Box(X, Y + H * I / 3, W, std::max(1.0, .08 * U), White.Faded(.22)); }
+		if (P.Look > 0) { const std::string N = Looks()[size_t(P.Look)].Name; const double Tw = Sheet::Width(Face::Strong, 1.5 * U, N) + 1.6 * U; S.Box(X + W / 2 - Tw / 2, Y + 1 * U, Tw, 2.5 * U, Dark.Faded(.5), 1.2 * U); S.Text(Face::Strong, X + W / 2, Y + 2.75 * U, 1.5 * U, N, White, .5); }
+		if (P.Countdown() > 0) { const double T = P.Countdown() - std::floor(P.Countdown()); S.Text(Face::Strong, X + W / 2, Y + H / 2 + 3.6 * U, (9 + 3 * T) * U, std::to_string(int(std::ceil(P.Countdown()))), White.Faded(.55 + .45 * T), .5); }
+		else if (!P.Selfie()) { const double R = 3.2 * U, L = 1 * U, Cx = X + W / 2, Cy = Y + H / 2; for (const int A : {-1, 1}) for (const int B : {-1, 1}) S.Line({{Cx + A * R, Cy + B * (R - L)}, {Cx + A * R, Cy + B * R}, {Cx + A * (R - L), Cy + B * R}}, .16 * U, Yellow.Faded(.85)); }
+		if (P.Flash() > .35) S.Box(X, Y, W, H, Ink{0, 0, 0, 1});
+		(void)F;
+	}
+
+	// The phone in the hand: it comes up from below, turns upright or sideways, and shows what its camera sees.
+	void FootView::Slab(Sheet& S, const FootState& F)
+	{
+		const Phone& P = *F.Held; const double U = S.High / 100, E = Soft(P.Raise()), A = P.Across(), Fade = Clamp(1 - P.Close() * 2.2, 0, 1); const bool bWide = A > .5; const double Squeeze = 1 - .06 * std::sin(Pi * A), Long = 74 * U * Squeeze, Short = 36 * U * Squeeze; if (Fade <= 0) return;
+		const double W = bWide ? Long : Short, H = bWide ? Short : Long, X = bWide ? S.Wide / 2 - W / 2 + 12 * U : S.Wide * .60, Y = S.High - (H + 4 * U) * E + (1 - E) * 6 * U + std::sin(Pi * A) * 2 * U; S.Fade = Clamp(E * 3, 0, 1) * Fade; const double R = 4.4 * U;
+		S.Box(X - 1.6 * U, Y - .6 * U, W + 3.2 * U, H + 3.6 * U, Ink{0, 0, 0, .22}, R + 1.6 * U); S.Box(X - .75 * U, Y - .75 * U, W + 1.5 * U, H + 1.5 * U, Ink{.36, .37, .39, 1}, R + .7 * U); S.Box(X - .55 * U, Y - .55 * U, W + 1.1 * U, H + 1.1 * U, Ink{.10, .105, .115, 1}, R + .5 * U); S.Box(X, Y, W, H, Ink{.012, .012, .014, 1}, R); // shadow, a metal edge, the frame, black glass
+		const double Shape = LiveShape(A), Pw = bWide ? (H - 1.6 * U) * Shape : W, Ph = bWide ? H - 1.6 * U : W / Shape, Px = bWide ? X + 10 * U : X, Py = bWide ? Y + .8 * U : Y + 11 * U; const Ink Lit{1, 1, 1, Clamp((P.Raise() - .3) * 3, 0, 1)};
+		if (F.bLive) S.Picture(LivePicture, Px, Py, Pw, Ph, Lit, P.Selfie() ? Spot2{1, 0} : Spot2{0, 0}, P.Selfie() ? Spot2{0, 1} : Spot2{1, 1}); else S.Box(Px, Py, Pw, Ph, Ink{.16, .17, .19, Lit.A}); // a selfie shows as in a mirror
+		Marks(S, P, F, Px, Py, Pw, Ph, U);
+		if (bWide) { S.Band({X + 3.1 * U, Y + H / 2}, 0, 360, 0, .75 * U, Ink{.05, .055, .07, 1}); S.Text(Face::Strong, X + 5.4 * U, Y + 3.4 * U, 1.6 * U, F.Clock, White.Faded(.85), .5); if (P.bTimer) S.Text(Face::Strong, X + 5.4 * U, Y + H - 2.2 * U, 1.7 * U, "3s", Yellow, .5); if (P.Lit()) S.Text(Face::Strong, X + 5.4 * U, Y + H - 5 * U, 1.7 * U, "LIGHT", Yellow, .5); Buttons(S, P, Px + Pw + 3.2 * U, Y, H, U, true, Bump); }
+		else { S.Box(X + W / 2 - 4 * U, Y + 1.5 * U, 8 * U, 2.3 * U, Ink{0, 0, 0, 1}, 1.15 * U); S.Text(Face::Strong, X + 4.6 * U, Y + 3.4 * U, 1.7 * U, F.Clock, White.Faded(.9)); S.Box(X + W - 7.4 * U, Y + 2.1 * U, 2.9 * U, 1.35 * U, White.Faded(.85), .4 * U); S.Text(Face::Plain, X + W / 2, Y + 8 * U, 1.7 * U, F.Place, White.Faded(.8), .5); if (P.bTimer) S.Text(Face::Strong, X + 3 * U, Y + 8 * U, 1.7 * U, "3s", Yellow); if (P.Lit()) S.Text(Face::Strong, X + W - 3 * U, Y + 8 * U, 1.7 * U, "LIGHT", Yellow, 1); Buttons(S, P, X, Py + Ph + 3.3 * U, W, U, false, Bump); S.Box(X + W / 2 - 6 * U, Y + H - 1.6 * U, 12 * U, .5 * U, White.Faded(.8), .25 * U); }
+		S.Fade = 1;
+	}
+
+	// Eyes close to the screen: the whole view is the picture, with black at its sides where it is narrower.
+	void FootView::Finder(Sheet& S, const FootState& F)
+	{
+		const Phone& P = *F.Held; const double U = S.High / 100, Shape = LiveShape(P.Across()), W = std::min(S.Wide, S.High * Shape), X = (S.Wide - W) / 2, On = Clamp(P.Close() * 2 - 1, 0, 1); S.Fade = On; if (X > .5) { S.Box(0, 0, X, S.High, Ink{0, 0, 0, 1}); S.Box(X + W, 0, X, S.High, Ink{0, 0, 0, 1}); }
+		Marks(S, P, F, X, 0, W, S.High, U * 1.3); const double Bx = std::min(S.Wide - 13 * U, X + W + 3 * U); Buttons(S, P, Bx, S.High * .5 - 20 * U, 40 * U, U * 1.15, true, Bump); S.Text(Face::Strong, std::max(4 * U, X - 8 * U), 7 * U, 2.4 * U, F.Clock, White.Faded(.85), .5); if (P.bTimer) S.Text(Face::Strong, std::max(4 * U, X - 8 * U), 12 * U, 2.2 * U, "3s", Yellow, .5); S.Fade = 1;
+	}
+
+	void FootView::Dials(Sheet& S, const FootState& F, double Dt)
+	{
+		const PhotoCamera& C = *F.Big; const double U = S.High / 100, Shape = Shapes()[size_t(C.Now.Shape)].Wide; if (Shape > 0) // what will not be in the picture is dark
+		{
+			const double Ws = S.Wide / S.High; if (Shape < Ws) { const double W = S.High * Shape, X = (S.Wide - W) / 2; S.Box(0, 0, X, S.High, Ink{0, 0, 0, .86}); S.Box(X + W, 0, X, S.High, Ink{0, 0, 0, .86}); } else { const double H = S.Wide / Shape, Y = (S.High - H) / 2; if (Y > .5) { S.Box(0, 0, S.Wide, Y, Ink{0, 0, 0, .86}); S.Box(0, Y + H, S.Wide, Y, Ink{0, 0, 0, .86}); } }
+		}
+		if (!F.bPanel) return;
+		const double Pw = Shape > 0 ? std::min(S.Wide, S.High * Shape) : S.Wide, Ph = Shape > 0 ? std::min(S.High, S.Wide / Shape) : S.High, Px = (S.Wide - Pw) / 2, Py = (S.High - Ph) / 2; if (C.bLines) for (int I = 1; I < 3; I++) { S.Box(Px + Pw * I / 3, Py, std::max(1.0, .08 * U), Ph, White.Faded(.2)); S.Box(Px, Py + Ph * I / 3, Pw, std::max(1.0, .08 * U), White.Faded(.2)); }
+		const double R = 2.6 * U; for (const int A : {-1, 1}) for (const int B : {-1, 1}) S.Line({{S.Wide / 2 + A * R, S.High / 2 + B * (R - .8 * U)}, {S.Wide / 2 + A * R, S.High / 2 + B * R}, {S.Wide / 2 + A * (R - .8 * U), S.High / 2 + B * R}}, .14 * U, C.bAuto ? Yellow.Faded(.8) : White.Faded(.6));
+		// The dials down the right side, as on the back of a camera: the one that is on stands out.
+		const int Many = int(Dial::Count); const double Row = 5.6 * U, Wide_ = 40 * U, X = S.Wide - Wide_ - 5 * U, Y = S.High / 2 - Many * Row / 2; Slid += (double(C.On) - Slid) * (1 - std::exp(-Dt * 16)); const Ink None = Dark.Faded(0), Side = Dark.Faded(.72); S.Shade(X - 14 * U, 0, 14 * U, S.High, None, Side, None, Side); S.Shade(X, 0, S.Wide - X, S.High, Side, Side, Side, Side);
+		S.Shade(X, Y + Slid * Row, Wide_, Row, White.Faded(.16), White.Faded(.03), White.Faded(.16), White.Faded(.03)); S.Box(X, Y + Slid * Row, .4 * U, Row, Orange);
+		for (int I = 0; I < Many; I++) { const bool bOn = I == int(C.On); const double Ty = Y + I * Row + 3.6 * U; S.Text(Face::Plain, X + 2 * U, Ty, 2.15 * U, C.NameOn(Dial(I)), White.Faded(bOn ? 1 : .62)); const std::string V = C.Value(Dial(I)); const double Size = 2.15 * U * std::min(1.0, 24 * U / std::max(1.0, Sheet::Width(Face::Strong, 2.15 * U, V))); S.Text(Face::Strong, X + Wide_ - .8 * U, Ty, Size, V, White.Faded(bOn ? 1 : .8), 1); }
+		const double Hy = S.High - 3.4 * U; double Kx = 5 * U; for (const auto& [K, What] : {std::pair{"WASD", "Move"}, {"Q E", "Down, up"}, {"Arrows", "Dials"}, {"Wheel", "Zoom"}, {"O", "Round the car"}, {"H", "Hide this"}, {"Enter", "Take the picture"}, {"P", "Done"}}) { const double Wa = Sheet::Width(Face::Strong, 1.6 * U, K) + 1.1 * U; S.Box(Kx, Hy - 1.75 * U, Wa, 2.35 * U, White.Faded(.2), .35 * U); S.Text(Face::Strong, Kx + .55 * U, Hy, 1.6 * U, K, White.Faded(.95)); Kx += Wa + .8 * U; Kx += S.Text(Face::Plain, Kx, Hy, 1.75 * U, What, White.Faded(.75)) + 2.2 * U; }
+	}
+
+	void FootView::Note(Sheet& S, const FootState& F)
+	{
+		if (F.Saved.empty() || F.SinceSaved > 3.6) return;
+		const double U = S.High / 100, E = Soft(F.SinceSaved / .3) * (1 - Soft((F.SinceSaved - 3) / .6)), Size = 1.9 * U, W = Sheet::Width(Face::Plain, Size, F.Saved) + 13 * U, X = 5 * U - (1 - E) * 4 * U, Y = 6 * U; S.Fade = E; S.Box(X, Y, W, 5 * U, Dark.Faded(.7), .7 * U); S.Box(X, Y, .45 * U, 5 * U, Orange); S.Text(Face::Strong, X + 1.8 * U, Y + 3.2 * U, Size, "Saved", White); S.Text(Face::Plain, X + 8 * U, Y + 3.2 * U, Size, F.Saved, White.Faded(.85)); S.Fade = 1;
+	}
+}

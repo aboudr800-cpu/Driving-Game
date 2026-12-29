@@ -16,7 +16,7 @@ namespace Ride
 	{
 		static const std::vector<PhotoLook> L = {{"As it is", 1, 1, 0, 0, 0, 0, 0, 0}, {"Vivid", 1.18, 1.08, .04, 0, 0, 0, .1, 0}, {"Film", .92, .97, .08, .02, .03, .05, .22, .28}, {"Golden", 1.04, 1, .22, .02, .02, .02, .15, .08}, {"Cold morning", .84, 1.04, -.2, 0, .02, .02, .2, .05}, {"Midnight", .72, 1.14, -.12, -.03, -.02, 0, .38, .15}, {"Faded", .78, .88, .05, .03, .06, .1, .12, .2}, {"Black and white", 0, 1.12, 0, 0, 0, 0, .22, .25}}; return L;
 	}
-	const std::vector<PhotoShape>& Shapes() { static const std::vector<PhotoShape> S = {{"Whole screen", 0}, {"16:9", 16 / 9.}, {"3:2", 1.5}, {"4:3", 4 / 3.}, {"Square", 1}, {"4:5 upright", .8}, {"9:16 upright", 9 / 16.}, {"Cinema", 2.39}}; return S; }
+	const std::vector<PhotoShape>& Shapes() { static const std::vector<PhotoShape> S = {{"Whole screen", 0}, {"16:9", 16 / 9.}, {"3:2", 1.5}, {"4:3", 4 / 3.}, {"Square", 1}, {"4:5 upright", .8}, {"9:16 upright", 9 / 16.}, {"Cinema", 2.39}, {"3:4 upright", .75}}; return S; }
 	std::string PictureName(const std::string& When, const std::string& Car, const std::string& Place, int Nr) { std::string N = "For a Ride " + When + " " + Car + (Place.empty() ? "" : " " + Place) + (Nr > 1 ? " " + std::to_string(Nr) : ""), O; for (const char C : N) O += uint8_t(C) < 32 || std::string("<>:\"/\\|?*").find(C) != std::string::npos ? '-' : C; while (!O.empty() && (O.back() == '.' || O.back() == ' ')) O.pop_back(); return O; }
 
 	double Ahead(const RideMap& Map, const Vec& From, const Vec& Dir, const std::vector<CarShape>& Cars, const std::vector<Vec>& Faces, double Far)
@@ -53,6 +53,9 @@ namespace Ride
 		if (In.Zoom) Nr = std::clamp(Nr + In.Zoom, 0, int(Lenses().size()) - 1);
 		if (In.Look) Look = (Look + In.Look + int(Looks().size())) % int(Looks().size());
 		if (In.bTimer) bTimer = !bTimer;
+		if (In.bAcross) bSide = !bSide;
+		if (In.bLight) bLight = !bLight;
+		Tilted = Clamp(Tilted + (bSide ? 1 : -1) * Dt / .28, 0, 1);
 		Mm += ((bSelfie ? 23 : Lenses()[size_t(Nr)]) - Mm) * (1 - std::exp(-Dt * 11)); const double Want = bSelfie ? .62 : Clamp(Sharp, .12, 80); Focus = 1 / (1 / Focus + (1 / Want - 1 / Focus) * (1 - std::exp(-Dt * 7))); // lenses move evenly in one over the distance
 		Shake.Update(Dt, (.5 + Who.Speed * .9) * (Mm > 100 ? .55 : 1)); // the long lens steadies itself more
 		if (Left > 0) { const double Before = Left; Left -= Dt; if (Left > 0) { if (std::ceil(Left) != std::ceil(Before)) bTickHeard = true; return false; } Left = 0; }
@@ -63,11 +66,11 @@ namespace Ride
 	PhonePose Phone::Pose() const
 	{
 		const double Up_ = Eased(Raised), S = Eased(Turned), Swing = std::sin(Pi * S); PhonePose P; const Vec Rest{.26, -.62, .24}, Hold{Mix(.05, 0, Near), Mix(-.045, 0, Near), Mix(.36, .17, Near)}, Self{.13, .06, .60}; const Vec H = Hold + (Self - Hold) * S; P.At = Rest + (H - Rest) * Up_; P.At.X += .07 * Swing; P.At.Y -= .05 * Swing;
-		const double Tip = Mix(-1.2, Mix(-.1, .16, S), Up_) * (1 - Near); P.Right = {1, 0, 0}; P.Up = {0, std::cos(Tip), std::sin(Tip)}; P.Out = {0, std::sin(Tip), -std::cos(Tip)}; const double Roll = Mix(.5, 0, Up_) + .3 * Swing; const Vec R = P.Right, U = P.Up; P.Right = R * std::cos(Roll) + U * std::sin(Roll); P.Up = U * std::cos(Roll) - R * std::sin(Roll); P.Lit = Clamp((Raised - .25) * 3, 0, 1); return P;
+		const double Tip = Mix(-1.2, Mix(-.1, .16, S), Up_) * (1 - Near); P.Right = {1, 0, 0}; P.Up = {0, std::cos(Tip), std::sin(Tip)}; P.Out = {0, std::sin(Tip), -std::cos(Tip)}; const double Roll = Mix(.5, 0, Up_) + .3 * Swing + Eased(Tilted) * Up_ * Pi / 2; const Vec R = P.Right, U = P.Up; P.Right = R * std::cos(Roll) + U * std::sin(Roll); P.Up = U * std::cos(Roll) - R * std::sin(Roll); P.Lit = Clamp((Raised - .25) * 3, 0, 1); return P;
 	}
 	Shot Phone::Picture(const Walker& Who) const
 	{
-		const Gaze G = Who.Eyes(.35); const Vec Fwd = WayOf(G.Yaw, G.Pitch), Right{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, Up = Right.Cross(Fwd); const PhonePose P = Pose(); Shot S; S.At = G.At + Right * P.At.X + Up * P.At.Y + Fwd * P.At.Z; S.Mm = Mm; S.Crop = bSelfie ? 6 : Nr == 1 ? 3.6 : 5.5; S.F = bSelfie ? 1.9 : Nr == 1 ? 1.8 : Nr == 3 ? 2.8 : 2.2; S.Focus = Focus; S.Look = Look; S.Shape = 0; S.bMirror = bSelfie;
+		const Gaze G = Who.Eyes(.35); const Vec Fwd = WayOf(G.Yaw, G.Pitch), Right{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, Up = Right.Cross(Fwd); const PhonePose P = Pose(); Shot S; S.At = G.At + Right * P.At.X + Up * P.At.Y + Fwd * P.At.Z; S.Mm = Mm; S.Crop = bSelfie ? 6 : Nr == 1 ? 3.6 : 5.5; S.F = bSelfie ? 1.9 : Nr == 1 ? 1.8 : Nr == 3 ? 2.8 : 2.2; S.Focus = Focus; S.Look = Look; S.Shape = Tilted > .5 ? 3 : 8; S.bMirror = bSelfie;
 		if (Turned > .5) { const Vec Face = G.At + Fwd * .09 - Up * .03 - Right * .10, D = Face - S.At; S.Yaw = std::atan2(-D.X, -D.Z); S.Pitch = std::atan2(D.Y, std::hypot(D.X, D.Z)); } // beside the face, so that there is room for what stands behind
 		else { S.Yaw = G.Yaw; S.Pitch = G.Pitch; }
 		S.Yaw += Shake.X; S.Pitch += Shake.Y; S.Roll = G.Roll * .5 + Shake.X * .4; return S;

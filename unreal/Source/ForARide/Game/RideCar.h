@@ -3,6 +3,7 @@
 #include "GameFramework/Pawn.h"
 #include "Driving/AutoDrive.h"
 #include "Force/WheelRig.h"
+#include "Game/RideFoot.h"
 #include "Game/RideScreen.h"
 #include "Game/RideWheels.h"
 #include "RideCar.generated.h"
@@ -10,7 +11,7 @@
 class ARideLamps; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
-// It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, P for the photo view, Esc or M for the menu, B for a test lap of a minute that drives itself and measures the frame rate.
+// It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. F gets out and in again, see Game/RideFoot.h. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, P for the photo view, Esc or M for the menu, B for a test lap of a minute that drives itself and measures the frame rate.
 UCLASS()
 class FORARIDE_API ARideCar : public APawn
 {
@@ -44,7 +45,7 @@ public:
 private:
 	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts;
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
-	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; Ride::WheelRig Rig; std::array<int, 2> Crossed{}; void Desk(bool bBusy); // Rig: the steering wheel on the player's desk
+	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; FRideFoot Foot; bool bWasPhoto = false; Ride::WheelRig Rig; std::array<int, 2> Crossed{}; void Desk(bool bBusy); // Rig: the steering wheel on the player's desk
 	 double Showing = 0; // Showing: how far the front wheels are turned out to be looked at
 	void Enter(int32 Car); void Wear(); void Shoe(); void Answer(Ride::Menu::Asks Asked); void Stage(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Show(float Seconds); void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);
 	TUniquePtr<Ride::CarPhysics> Physics; const Ride::RideMap* Road = nullptr; TUniquePtr<Ride::AutoDrive> Driver; std::vector<float> Frames; TArray<TPair<double, FString>> Orders; TArray<double> Spot; double Alive = 0; bool bLapAsked = false, bOrders = false; void Obey(float Seconds); double Left = 0, Steer = 0; FVector Eye = FVector::ZeroVector, SteeringAt = FVector::ZeroVector, SteeringAxis = FVector::BackwardVector; bool bFreshView = true;

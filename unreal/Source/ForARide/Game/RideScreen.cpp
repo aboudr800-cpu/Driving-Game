@@ -43,7 +43,8 @@ void FRideScreen::Draw(const Ride::HudState& Now, float Seconds)
 {
 	if (!Overlay) return;
 	Sheet->Clear(FMath::Max(1.f, Overlay->Dots.X), FMath::Max(1.f, Overlay->Dots.Y), 1);
-	if (bPhoto) return;
-	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
+	if (Over) Over(*Sheet, bPad);
+	if (bPhoto) { Sheet->Finish(); return; }
+	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1 && !bOnFoot) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
 	Menu.Draw(*Sheet, Kept, double(Seconds)); Sheet->Finish();
 }

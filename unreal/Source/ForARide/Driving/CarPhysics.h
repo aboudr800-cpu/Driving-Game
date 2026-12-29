@@ -67,4 +67,6 @@ namespace Ride
 		double Lazy = 0, Keen = 0, Bias = .6, Travel = .2, Dive = .02, Chosen = 0, Demand = 0, LastGas = 0, Sport = 0, PedalMoving = 0, Clutch = 0, DonutTo = 0, Revs = .3, Air = 1, Neutral = 0, Held = 0, Asked = 0, Owned = 0, Floored = 0, Aloft = 0, Landing = 0, Righting = 0, Tipped = 0, Flare = 0;
 		bool bPushed = false, bRose = false; std::optional<double> Room;
 	};
+
+	struct CarShape { Vec Pos, Right, Fwd, Vel; double Spin = 0, Low = -.6, Top = .9; std::vector<Pair> Hull; }; // any car, seen from above: x to its right, z back, from Pos. Low and Top from Pos
 }

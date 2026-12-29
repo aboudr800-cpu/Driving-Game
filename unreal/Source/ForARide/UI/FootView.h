@@ -1,0 +1,25 @@
+// What lies over the picture for someone who is out of the car: a few words at a door, the phone with its live screen, and the dials of the big camera. Plain C++, drawn on a Sheet; looked at by unreal/Tests/Hud.cpp.
+#pragma once
+#include "Foot/Camera.h"
+#include "UI/Sheet.h"
+
+namespace Ride
+{
+	constexpr int LivePicture = 100000; // the number of what the phone's camera sees right now, for Sheet::Picture
+	struct FootState
+	{
+		std::string Key, Prompt;                                             // "F", "Get in"; empty for nothing
+		const Phone* Held = nullptr; bool bLive = false; std::string Clock, Place; double Sharp = 0; // bLive: there is a live picture to show
+		const PhotoCamera* Big = nullptr; bool bPanel = true, bPad = false;
+		std::string Saved; double SinceSaved = 9;                             // the name of the last picture, and for how long it has been there
+	};
+	class FootView
+	{
+	public:
+		void Draw(Sheet& S, const FootState& F, double Dt);
+		static double LiveShape(double Across) { return Across > .5 ? 4 / 3. : .75; } // of the picture on the phone, width for height
+	private:
+		void Words(Sheet& S, const FootState& F, double Dt); void Slab(Sheet& S, const FootState& F); void Finder(Sheet& S, const FootState& F); void Dials(Sheet& S, const FootState& F, double Dt); void Note(Sheet& S, const FootState& F);
+		double Shown = 0, Slid = 0, Bump = 0; std::string Last, LastKey; int WasTaken = 0;
+	};
+}

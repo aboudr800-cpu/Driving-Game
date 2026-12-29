@@ -1,0 +1,130 @@
+#include "Game/RideFoot.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Components/SpotLightComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Game/RideUnits.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "HighResScreenshot.h"
+#include "Misc/Paths.h"
+#include "Sound/RideSound.h"
+#include "UnrealClient.h"
+#include "World/RideForest.h"
+#include "World/RideTraffic.h"
+
+static const FPostProcessSettings& LookOf(UWorld* World) { static const FPostProcessSettings None; for (TActorIterator<APostProcessVolume> V(World); V; ++V) if (V->bUnbound) return V->Settings; return None; } // how the weather of the moment is photographed
+static FString Str(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
+
+void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
+{
+	Mine = Owner; Road = &Map; Who = MakeUnique<Ride::Walker>(Map); Ears_ = Ears ? Ears->Steps() : nullptr; for (TActorIterator<ARideForest> F(Owner->GetWorld()); F; ++F) Forest = *F;
+	Who->Things = [this](double X, double Z, double Far, std::vector<Ride::Round>& Out) { if (const ARideForest* F = Forest.Get()) F->Trunks(X, Z, Far, Out); }; const bool bForest = Forest.IsValid(); const bool bDry = !Owner->GetWorld()->GetMapName().Contains(TEXT("Forest")); Who->Ground = [bForest, bDry](double, double) { return bDry ? Ride::Sole::Gravel : bForest ? Ride::Sole::Needles : Ride::Sole::Dirt; };
+	Place = Owner->GetWorld()->GetMapName(); Place.RemoveFromStart(Owner->GetWorld()->StreamingLevelsPrefix);
+	Lamp = NewObject<USpotLightComponent>(Owner); Lamp->SetupAttachment(Owner->GetRootComponent()); Lamp->SetUsingAbsoluteLocation(true); Lamp->SetUsingAbsoluteRotation(true); Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(140); Lamp->SetOuterConeAngle(48); Lamp->SetInnerConeAngle(12); Lamp->SetAttenuationRadius(2200); Lamp->SetSourceRadius(.4f); Lamp->SetUseTemperature(true); Lamp->SetTemperature(5600); Lamp->SetVisibility(false); Lamp->RegisterComponent();
+}
+void FRideFoot::Close() { Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; }
+
+double FRideFoot::FromCar(const Ride::CarPhysics& Car) const { return OnFoot() ? (Who->Eyes(0).At - Car.Pos).Length() : 0; }
+Ride::Afoot FRideFoot::Shared() const { Ride::Afoot A; if (!Who) return A; A.X = float(Who->Pos.X); A.Y = float(Who->Pos.Y); A.Z = float(Who->Pos.Z); A.Yaw = float(Who->Yaw); A.Pitch = float(Who->Pitch); A.Body = float(Who->Body); A.Speed = float(Who->Speed); A.Phase = float(FMath::Fmod(Who->Phase, 2.0)); A.Low = float(Who->Low); A.What = Who->Now(); A.Hand = Phone.Hand(); return A; }
+
+std::vector<Ride::CarShape> FRideFoot::Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const
+{
+	std::vector<Ride::CarShape> All = {Ride::ShapeOf(Car)}; const Ride::Vec& At = Who->OnFoot() ? Who->Pos : Car.Pos; if (Others) Others->Around(At, Far, All); return All;
+}
+
+void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
+{
+	In = {}; Hand = {}; if (!Who || bMenu) return; const auto Down = [&P](const FKey& K) { return P.IsInputKeyDown(K); }; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
+	In.bUse = Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left); if (!Who->OnFoot()) return;
+	const auto Stick = [&P](const FKey& K) { const double V = double(P.GetInputAnalogKeyState(K)); return FMath::Abs(V) < .14 ? 0.0 : FMath::Sign(V) * (FMath::Abs(V) - .14) / .86; };
+	In.Along = FMath::Clamp(Stick(EKeys::Gamepad_LeftY) + (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0), -1.0, 1.0); In.Across = FMath::Clamp(Stick(EKeys::Gamepad_LeftX) + (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0), -1.0, 1.0);
+	float Dx = 0, Dy = 0; P.GetInputMouseDelta(Dx, Dy); const double Fine = Phone.Close() > .5 && !Phone.Selfie() ? FMath::Min(1.0, 24 / Ride::Phone::Lenses()[size_t(Phone.Lens())]) : 1; const double Rx = Stick(EKeys::Gamepad_RightX), Ry = Stick(EKeys::Gamepad_RightY); // with a long lens before the eyes, the hands go slowly
+	In.TurnBy = (double(Dx) * .035 + Rx * FMath::Abs(Rx) * 3.2 * double(Seconds)) * Fine; In.LookBy = (double(Dy) * .035 + Ry * FMath::Abs(Ry) * 2.4 * double(Seconds)) * Fine; In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bSlow = Down(EKeys::LeftControl) || Phone.Close() > .3; In.bCrouch = Down(EKeys::C) || Down(EKeys::Gamepad_RightThumbstick); In.bJump = Hit(EKeys::SpaceBar) || Hit(EKeys::Gamepad_FaceButton_Bottom);
+	Hand.bShow = Hit(EKeys::T) || Hit(EKeys::Gamepad_DPad_Up); if (!Phone.Up()) return;
+	Hand.bClose = Down(EKeys::RightMouseButton) || double(P.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)) > .4; if (Hit(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_RightTrigger)) bAsked = true; Hand.bFlip = Hit(EKeys::Q) || Hit(EKeys::Gamepad_LeftShoulder); Hand.bAcross = Hit(EKeys::R) || Hit(EKeys::Gamepad_RightShoulder); Hand.bTimer = Hit(EKeys::Z) || Hit(EKeys::Gamepad_DPad_Left); Hand.bLight = Hit(EKeys::X) || Hit(EKeys::Gamepad_DPad_Down); Hand.Look = Hit(EKeys::E) || Hit(EKeys::Gamepad_DPad_Right) ? 1 : 0; Hand.Zoom = Hit(EKeys::MouseScrollUp) ? 1 : Hit(EKeys::MouseScrollDown) ? -1 : 0;
+}
+
+void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
+{
+	if (!Who) return; if (!Who->OnFoot() && !In.bUse) return;
+	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); Who->Step(In, Car, By); In.bUse = In.bJump = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
+	// The picture is taken with the phone before the eyes, so the hand brings it up for a moment by itself.
+	if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }
+	Hand.bShoot = bAsked && (Phone.bTimer || Phone.Close() > .985); if (Hand.bShoot) bAsked = false;
+	if (Phone.Step(Hand, *Who, Sharp, Ride::StepTime)) bTaken = true;
+	const bool bClose = Hand.bClose; Hand = {}; Hand.bClose = bClose; if (!Phone.Up()) bAsked = false; if (bWas && !Who->OnFoot()) { Phone = Ride::Phone(); bAsked = false; }
+	if (Ears_)
+	{
+		const double Wet = FMath::Clamp((1 - Road->Slick()) * 3, 0.0, 1.0); for (const Ride::Footfall& F : Who->Heard) Ears_->Tell(F, Wet); if (Who->DoorHeard) Ears_->Tell(*Who->DoorHeard ? Ride::Little::DoorOpens : Ride::Little::DoorShuts); if (Phone.bShutterHeard) Ears_->Tell(Ride::Little::Shutter); if (Phone.bTickHeard) Ears_->Tell(Ride::Little::Tick);
+	}
+	Who->Heard.clear(); Who->DoorHeard.reset(); Phone.bShutterHeard = Phone.bTickHeard = false;
+}
+
+// A lens in numbers becomes Unreal's: field of view, aperture, focus, and the colours of the chosen look on top of those of the weather.
+void FRideFoot::Lens(UCameraComponent* Camera, const Ride::Shot& S, const FPostProcessSettings& Base, double Screen) const
+{
+	const double Shape = Ride::Shapes()[size_t(S.Shape)].Wide, T = FMath::Tan(FMath::DegreesToRadians(Ride::FieldOfView(S.Mm, S.Focus) / 2)), Across = Shape <= 0 ? T : Shape < 1 ? T * Screen : T * FMath::Max(1.0, Screen / Shape); // on a picture that stands upright the long side of the film does too
+	const FVector Fwd = Ride::WayToUnreal(Ride::WayOf(S.Yaw, S.Pitch)), At = Ride::ToUnreal(S.At); FRotator R = Fwd.Rotation(); R.Roll = FMath::RadiansToDegrees(S.Roll); Camera->SetWorldLocationAndRotation(At, R); Camera->SetFieldOfView(float(FMath::RadiansToDegrees(2 * FMath::Atan(Across))));
+	FPostProcessSettings& P = Camera->PostProcessSettings; const Ride::PhotoLook& L = Ride::Looks()[size_t(S.Look)]; Camera->PostProcessBlendWeight = 1;
+	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldFocalDistance = P.bOverride_DepthOfFieldBladeCount = true; P.DepthOfFieldFstop = float(S.F); P.DepthOfFieldSensorWidth = float(36 / S.Crop * FMath::Max(1.0, Across / T)); P.DepthOfFieldFocalDistance = float(S.Focus * 100); P.DepthOfFieldBladeCount = 9;
+	P.bOverride_AutoExposureBias = true; P.AutoExposureBias = Base.AutoExposureBias + float(S.Ev); P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = Base.VignetteIntensity * .5f + float(L.Vignette); P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = Base.FilmGrainIntensity + float(L.Grain);
+	P.bOverride_ColorSaturation = P.bOverride_ColorContrast = P.bOverride_ColorGain = P.bOverride_ColorOffset = P.bOverride_ColorGainShadows = true; P.ColorSaturation = Base.ColorSaturation; P.ColorSaturation.W *= L.Saturation; P.ColorContrast = Base.ColorContrast; P.ColorContrast.W *= L.Contrast; P.ColorGain = FVector4(1 + .32 * L.Warm, 1 + .04 * L.Warm + L.Tint, 1 - .36 * L.Warm, 1); P.ColorOffset = FVector4(L.Fade * .06, L.Fade * .06, L.Fade * .07, 0); P.ColorGainShadows = Base.ColorGainShadows; P.ColorGainShadows.W *= 1 + L.Lift * 3;
+}
+void FRideFoot::Plain(UCameraComponent* Camera) { if (bLensOn) { Camera->PostProcessSettings = FPostProcessSettings(); Camera->PostProcessBlendWeight = 0; bLensOn = false; } }
+
+// At four thousand dots across, cut to the shape that was chosen, into Pictures\For a Ride.
+void FRideFoot::Take(const Ride::Shot& S, const FString& Car)
+{
+	UGameViewportClient* V = Mine.IsValid() ? Mine->GetWorld()->GetGameViewport() : nullptr; if (!V || !V->Viewport) return; const FIntPoint Dots = V->Viewport->GetSizeXY(); if (Dots.X < 16 || Dots.Y < 16) return;
+	const FString Folder = FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::UserDir()) / TEXT("../Pictures/For a Ride")); IFileManager::Get().MakeDirectory(*Folder, true); const std::string When = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%Y-%m-%d %H.%M.%S"))); FString Name; for (int32 K = 1; K < 100; K++) { Name = Str(Ride::PictureName(When, TCHAR_TO_UTF8(*Car), TCHAR_TO_UTF8(*Place), K)) + TEXT(".png"); if (!FPaths::FileExists(Folder / Name)) break; }
+	const double Shape = Ride::Shapes()[size_t(S.Shape)].Wide, Screen = double(Dots.X) / Dots.Y; const int32 W = 3840, H = FMath::RoundToInt32(W / Screen); int32 Cw = W, Ch = H; if (Shape > 0) { if (Shape < Screen) Cw = FMath::RoundToInt32(H * Shape); else Ch = FMath::RoundToInt32(W / Shape); }
+	FHighResScreenshotConfig& C = GetHighResScreenshotConfig(); C.SetHDRCapture(false); C.bMaskEnabled = false; C.SetFilename(Folder / Name); C.CaptureRegion = Cw == W && Ch == H ? FIntRect(0, 0, 0, 0) : FIntRect((W - Cw) / 2, (H - Ch) / 2, (W + Cw) / 2, (H + Ch) / 2); C.SetResolution(uint32(W), uint32(H), 1.f); if (V->Viewport->TakeHighResScreenShot()) { Saved = Name; SinceSaved = 0; }
+}
+
+bool FRideFoot::Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, float Seconds)
+{
+	SinceSaved += double(Seconds); Since += double(Seconds); if (!OnFoot()) { Plain(Camera); if (Lamp) Lamp->SetVisibility(false); return false; }
+	const Ride::Gaze G = Who->Eyes(); const bool bUp = Phone.Up(); const Ride::Shot Now = Phone.Picture(*Who); const FPostProcessSettings& Base = LookOf(Camera->GetWorld()); double Screen = 16 / 9.0; if (const UGameViewportClient* V = Camera->GetWorld()->GetGameViewport(); V && V->Viewport) { const FIntPoint D = V->Viewport->GetSizeXY(); if (D.Y > 0) Screen = double(D.X) / D.Y; }
+	if (bUp) Sharp = Ride::Ahead(*Road, Now.At, Ride::WayOf(Now.Yaw, Now.Pitch), By, {});
+	if (Phone.Close() > .5) { Lens(Camera, Now, Base, Screen); bLensOn = true; } // the view goes over into the screen in the middle of the movement
+	else { Plain(Camera); FRotator R = Ride::WayToUnreal(Ride::WayOf(G.Yaw, G.Pitch)).Rotation(); R.Roll = FMath::RadiansToDegrees(G.Roll); Camera->SetWorldLocationAndRotation(Ride::ToUnreal(G.At), R); Camera->SetFieldOfView(float(82 - 26 * Phone.Close())); }
+	if (bTaken) { bTaken = false; Take(Now, Str(Car.S.Name)); }
+	if (Lamp) { Lamp->SetVisibility(Phone.Lit()); if (Phone.Lit()) Lamp->SetWorldLocationAndRotation(Ride::ToUnreal(Now.At), Ride::WayToUnreal(Ride::WayOf(Now.Yaw, Now.Pitch)).Rotation()); }
+	// The live picture on the phone, thirty times a second and only while it can be seen.
+	if (bUp && Phone.Close() < .5)
+	{
+		if (!Capture && Mine.IsValid())
+		{
+			Seen = NewObject<UTextureRenderTarget2D>(); Seen->ClearColor = FLinearColor::Black; Seen->InitCustomFormat(960, 720, PF_B8G8R8A8, false); Capture = NewObject<USceneCaptureComponent2D>(Mine.Get()); Capture->SetupAttachment(Mine->GetRootComponent()); Capture->SetUsingAbsoluteLocation(true); Capture->SetUsingAbsoluteRotation(true); Capture->bCaptureEveryFrame = Capture->bCaptureOnMovement = false; Capture->bAlwaysPersistRenderingState = true; Capture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR; Capture->TextureTarget = Seen; Capture->RegisterComponent();
+		}
+		if (Capture && Since > 1 / 30.0)
+		{
+			Since = 0; const double Shape = Ride::FootView::LiveShape(Phone.Across()); const int32 W = Shape > 1 ? 960 : 720, H = Shape > 1 ? 720 : 960; if (Seen->SizeX != W) Seen->ResizeTarget(uint32(W), uint32(H)); const double T = FMath::Tan(FMath::DegreesToRadians(Ride::FieldOfView(Now.Mm, Now.Focus) / 2)) * (Shape < 1 ? Shape : 1);
+			Capture->SetWorldLocationAndRotation(Ride::ToUnreal(Now.At), Ride::WayToUnreal(Ride::WayOf(Now.Yaw, Now.Pitch)).Rotation()); Capture->FOVAngle = float(FMath::RadiansToDegrees(2 * FMath::Atan(T))); Capture->PostProcessSettings = Base; Capture->PostProcessBlendWeight = 1; Capture->CaptureScene();
+		}
+	}
+	return true;
+}
+
+void FRideFoot::Photo(const APlayerController& P, UCameraComponent* Camera, const Ride::CarPhysics& Car, const ARideTraffic* Others, float Seconds, bool bFirst)
+{
+	SinceSaved += double(Seconds); if (!Who) return; const std::vector<Ride::CarShape> All = Cars(Car, Others, 60); if (bFirst) { const Ride::Vec Eye = Ride::FromUnreal(Camera->GetComponentLocation()), F = Ride::FromUnreal(Camera->GetForwardVector() * 100); Big.Open(Eye, FMath::Atan2(-F.X, -F.Z), FMath::Asin(FMath::Clamp(F.Y, -1.0, 1.0)), double(Camera->FieldOfView), Car.Pos + Ride::Vec{0, .1, 0}); bPanel = true; bRound = false; }
+	const auto Down = [&P](const FKey& K) { return P.IsInputKeyDown(K) ? 1.0 : 0.0; }; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); }; const auto Stick = [&P](const FKey& K) { const double V = double(P.GetInputAnalogKeyState(K)); return FMath::Abs(V) < .14 ? 0.0 : V; }; Ride::CameraInput C; float Dx = 0, Dy = 0; P.GetInputMouseDelta(Dx, Dy);
+	C.Along = Down(EKeys::W) - Down(EKeys::S) + Stick(EKeys::Gamepad_LeftY); C.Across = Down(EKeys::D) - Down(EKeys::A) + Stick(EKeys::Gamepad_LeftX); C.Rise = Down(EKeys::E) - Down(EKeys::Q) + Stick(EKeys::Gamepad_RightTriggerAxis) - Stick(EKeys::Gamepad_LeftTriggerAxis); C.TurnBy = double(Dx) * .03 + Stick(EKeys::Gamepad_RightX) * 1.6 * double(Seconds); C.LookBy = double(Dy) * .03 + Stick(EKeys::Gamepad_RightY) * 1.2 * double(Seconds); C.Zoom = Hit(EKeys::MouseScrollUp) ? 5 : Hit(EKeys::MouseScrollDown) ? -5 : 0; C.bFast = Down(EKeys::LeftShift) > 0; if (Hit(EKeys::O) || Hit(EKeys::Gamepad_LeftThumbstick)) bRound = !bRound; C.bRound = bRound;
+	const int32 Row = (Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down) ? 1 : 0) - (Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up) ? 1 : 0), Many = int32(Ride::Dial::Count); Big.On = Ride::Dial((int32(Big.On) + Row + Many) % Many); if (Hit(EKeys::Right) || Hit(EKeys::Gamepad_DPad_Right)) Big.Turn(1); if (Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left)) Big.Turn(-1); if (Hit(EKeys::H) || Hit(EKeys::Gamepad_FaceButton_Top)) bPanel = !bPanel;
+	std::vector<Ride::Vec> Faces; Big.Step(C, *Road, All, Faces, FMath::Min(double(Seconds), .05)); double Screen = 16 / 9.0; if (const UGameViewportClient* V = Camera->GetWorld()->GetGameViewport(); V && V->Viewport) { const FIntPoint D = V->Viewport->GetSizeXY(); if (D.Y > 0) Screen = double(D.X) / D.Y; }
+	const Ride::Shot S = Big.Picture(); Lens(Camera, S, LookOf(Camera->GetWorld()), Screen); bLensOn = true; if (Hit(EKeys::Enter) || Hit(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_FaceButton_Bottom)) { if (Ears_) Ears_->Tell(Ride::Little::Shutter); Take(S, Str(Car.S.Name)); }
+}
+
+void FRideFoot::Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, bool bPad, float Seconds)
+{
+	if (!Who) return; Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (!bPhoto && !Phone.Out()) { if (Who->OnFoot() ? Who->AtDoor(Car) : false) F.Prompt = "Get in"; }
+	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; View.Draw(S, F, double(Seconds));
+}

@@ -20,6 +20,7 @@ public:
 	void Clear(const Ride::Vec& At) { if (Drivers) Drivers->Leave(At.X, At.Z, 22); }
 	void Show(double Between, double Seconds, const FVector& Eye); // Between: how far the picture is between the last two steps
 	void SetAmount(double A) { if (Drivers) Drivers->Amount = A; }
+	void Around(const Ride::Vec& At, double Far, std::vector<Ride::CarShape>& Out) const { if (Drivers) Drivers->Around(At.X, At.Z, Far, Out); } void SetOnFoot(const std::vector<Ride::Vec>& Who) { if (Drivers) Drivers->OnFeet = Who; } // people on the road, whom everybody brakes for
 	void SetPace(double P) { if (Drivers) Drivers->Pace = P; }
 
 private:

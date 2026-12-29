@@ -114,7 +114,8 @@ namespace Ride
 		{
 			Wait += ThinkTime; if (Wait < -ThinkTime) Wait = 0; for (auto& N : Near) N.clear(); for (const auto& C : List) Near[C->Side > 0 ? 1 : 0].push_back(C.get());
 			Leaving.clear(); Leaving.reserve(List.size()); if (bCareful) for (const auto& C : List) if (C->Bend && C->Bend->Gone < C->Bend->Long * .75) { Seen O = *C; O.S = Norm(C->Bend->FromS + C->Bend->Gone * C->Bend->FromSide); O.Side = C->Bend->FromSide; O.Lat = Mid(O.S, 0); O.Width = 3; Leaving.push_back(O); Near[O.Side > 0 ? 1 : 0].push_back(&Leaving.back()); }
-			Seats.clear(); Crossers.clear(); if (const auto P = Seat(Car, At, Lat)) Seats.push_back(*P); for (const Seen& P : Seats) if (std::abs(P.At) < Rail) Near[P.Side > 0 ? 1 : 0].push_back(&P); // everyone can see the player
+			Seats.clear(); Crossers.clear(); if (const auto P = Seat(Car, At, Lat)) Seats.push_back(*P); for (const Vec& W : OnFeet) if (const RoadSpot R = World.Road(W.X, W.Z); R.Index >= 0 && std::abs(R.Lat) < double(World.Points()[size_t(R.Index)].Half) + .4 && !(R.Past > 1)) { Seen P; P.bPlayer = true; P.Side = R.Lat < 0 ? -1 : 1; P.S = Along(R); P.At = R.Lat; P.Lat = std::abs(R.Lat); P.Length = 1; P.Width = 1.5; Seats.push_back(P); }
+			for (const Seen& P : Seats) if (std::abs(P.At) < Rail) Near[P.Side > 0 ? 1 : 0].push_back(&P); // everyone can see the player
 			Crossers.reserve(Seats.size()); for (const Seen& P : Seats) if (Crossing(P)) { Seen O = P; O.Side = -P.Side; O.Lat = -P.Lat; O.V = 0; Crossers.push_back(O); Near[P.Side > 0 ? 0 : 1].push_back(&Crossers.back()); } // someone crossing over is seen from both sides
 			for (const auto& C : List) if (!C->Off) Think(*C); Populate();
 		}
@@ -176,6 +177,10 @@ namespace Ride
 		if (!Kinds[size_t(C.Kind)].bRig) return {{C.X, C.Z, C.Yaw, C.Width / 2, C.Length / 2, HullOf(size_t(C.Kind))}}; std::vector<Body> Out;
 		for (const auto& [Ahead_, Half, Shape] : {std::tuple{CabAhead, 3.6, size_t(C.Kind)}, std::tuple{TrailerAhead, 6.6, Shapes.size() - 1}}) { const OnRoadSpot P = Spot(C.S + Ahead_ * C.Side, C.Lat * C.Side); Out.push_back({P.X, P.Z, std::atan2(-P.Dx * C.Side, -P.Dz * C.Side) - C.Slip, C.Width / 2, Half, HullOf(Shape)}); }
 		return Out;
+	}
+	void Traffic::Around(double X, double Z, double Far_, std::vector<CarShape>& Out) const
+	{
+		for (const auto& C : List) { if (std::abs(C->X - X) + std::abs(C->Z - Z) > Far_ + C->Length) continue; for (const Body& B : Bodies(*C)) { CarShape S; S.Fwd = {-std::sin(B.Yaw), 0, -std::cos(B.Yaw)}; S.Right = {std::cos(B.Yaw), 0, -std::sin(B.Yaw)}; S.Pos = {B.X, C->Y, B.Z}; S.Vel = C->Off ? Vec{C->Off->Vx, 0, C->Off->Vz} : S.Fwd * C->V; S.Low = -.3; S.Top = Kinds[size_t(C->Kind)].Height; S.Hull = B.Hull; Out.push_back(std::move(S)); } }
 	}
 	// H points from the player to the other vehicle.
 	void Traffic::Bump(CarPhysics& Car, Driver& C, const Touch& H)
