@@ -71,7 +71,7 @@ export class Voice {
         if (!l.voice.src) this.wire(l); const far = carry(o.d, (mine + o.window) / 2), over = o.radio && o.channel === this.channel && !l.hush; if (over !== !!l.on) this.click(over); l.on = over; const loud = o.near && !over && !l.hush ? far.loud : 0;
         set(l.voice.radio.gain, over ? .55 : 0, .015); set(l.voice.near.g.gain, loud * 1.5); set(l.voice.near.f.frequency, far.top); set(l.voice.near.pan.pan, pan); busy = Math.max(busy, over ? 1 : loud);
       }
-      this.tune(l, o, pan, inside, set, mine);
+      this.tune(l, o, right, set);
     }
     this.watch(friends, right, inside, mine);
     this.duck += ((busy > .1 ? .45 : 1) - this.duck) * .08; // our own music makes way for whoever is speaking
@@ -79,7 +79,7 @@ export class Voice {
 
   // Their music. Songs that come with the car are played here from the same file, in step; their own files come over the line.
   told(id, m) { const l = this.lines.get(id); if (!l) { this.later(id, () => this.told(id, m)); return; } l.song = m && typeof m === 'object' ? { source: String(m.source), index: m.index | 0, at: Number(m.at) || 0, on: !!m.on, volume: clamp(Number(m.volume) || 0, 0, 1.5), video: ID.test(m.video) ? m.video : null, when: performance.now() } : null; }
-  tune(l, o, pan, inside, set, mine) {
+  tune(l, o, right, set) {
     const heard = spill(o.d, o.window);
     const s = l.song, near = o.d < MUSIC && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 8.5 * this.music : 0, there = place(o.x, o.z, right), side = o.fwd ? Math.sqrt(Math.max(0, 1 - ((o.x * o.fwd.x + o.z * o.fwd.z) / Math.max(1, o.d)) ** 2)) : .7, put = p => p.set(there, o.d, o.window ?? 0, side, amount);
     if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = new CarStereo(this.sound.ctx, this.sound.outer, this.sound.echo); l.live.src.connect(l.live.at.in); l.live.nodes = [l.live.at]; } if (s?.source === 'mine') put(l.live.at); else set(l.live.at.g.gain, 0); }
