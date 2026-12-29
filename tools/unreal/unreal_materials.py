@@ -39,8 +39,9 @@ if 'Strata' in INFO:
     for s, big in (('Strata', 11.), ('Crag', 9.)):
         for side, axes in (('A', 'gb'), ('D', 'rb')): at = m.world(axes, big, True); [m.picture(f'{s}{k}{side}', f'T_{s}_{k}', at) for k in 'CM']
         at = m.world('rg', big); [m.picture(f'{s}{k}B', f'T_Crag_{k}', at) for k in 'CM']
+    [m.picture('Far' + side, 'T_Strata_C', m.world(axes, size, True)) for side, axes, size in (('A', 'gb', (131., 47.)), ('D', 'rb', (113., 41.)))]; m.give('Depth', m.node('PixelDepth'))
     mix = lambda s: ' '.join(f'float4 {s}{k} = {s}{k}A * Q.x + {s}{k}B * Q.z + {s}{k}D * Q.y;' for k in 'CM')
-    m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); {mix('Strata')} {mix('Crag')}
+    m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); {mix('Strata')} {mix('Crag')} float Far = S.Step3(50.0, 330.0, Depth * 0.01); float4 Big = FarA * (Q.x + Q.z) + FarD * Q.y; S.Afar(Far, {mean('Strata')}, Big, {mean('Strata')}, StrataC, StrataM); S.Afar(Far, {mean('Crag')}, Big, {mean('Strata')}, CragC, CragM);
 Color = S.Desert(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, Near, DirtC, DirtM, GravelC, GravelM, ScrubC, ScrubM, StrataC, StrataM, CragC, CragM, {mean('Dirt')}, {mean('Gravel')}, {mean('Scrub')}, {mean('Strata')}, {mean('Crag')}, Wet, Normal, Rough, Spec, Shade);
 float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
 

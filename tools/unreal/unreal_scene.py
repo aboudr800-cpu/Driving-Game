@@ -21,7 +21,8 @@ def put(o, **props):
 # ---- the sky: a photograph of a real one, on a great ball and as the light it gives
 def sky(name):
     path = f'{TEXS}/{name}'
-    if not assets.does_asset_exist(path):
+    file, kept = os.path.join(PICTURES, name + '.hdr'), os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), path.replace('/Game/', '') + '.uasset')
+    if not assets.does_asset_exist(path) or os.path.exists(file) and os.path.exists(kept) and os.path.getmtime(file) > os.path.getmtime(kept):
         t = unreal.AssetImportTask(); put(t, filename=os.path.join(PICTURES, name + '.hdr'), destination_path=TEXS, destination_name=name, automated=True, replace_existing=True, save=True); tools.import_asset_tasks([t])
     return unreal.load_asset(path)
 photo = sky(M['sky']); m = Mat('M_Sky', two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, used_with_nanite=False); m.give('Way', m.node('CameraVectorWS')); m.number('Level', 1); m.number('Turn', 0); m.give('Tint', m.node('VectorParameter', parameter_name='Tint', default_value=unreal.LinearColor(1, 1, 1, 1)), 'RGB')

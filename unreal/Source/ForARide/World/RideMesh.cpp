@@ -94,6 +94,7 @@ namespace Ride
 		const Pad* P = nullptr; const double Yard = YardAt(X, Z, &P); const Beside Q = At(X, Z, -1, Which::NoBridge), Up = At(X, Z, -1, Which::Bridges); double H = Natural(X, Z, std::min(Q.Outside, Up.Outside)); const double Flat = !P ? 0 : P->bRound && Q.Kind == RoadKind::Ground && Q.Outside < 2 * Flare ? YardLevel(Rim(*P, X, Z), Q.Outside, P->Height, Q.Flat) : P->Height;
 		double On; if (const Mouth* M = MouthAt(X, Z, On); M && On > -.1) H = std::min(H, M->Y + .05); // the hill does not stand in a tunnel's opening
 		 if (Up.Outside < 1) H = std::min(H, Up.Flat - .6 - 1.2 * Smooth(1, 0, Up.Outside));
+		if (Q.Outside > 8 && Map.Town().At(X, Z)) H -= .4 * Smooth(8, 10, Q.Outside);
 		if (Yard <= 0) H = Q.Kind == RoadKind::Ground && Q.Outside < .3 ? Mix(Q.Flat, Flat, Smooth(0, .3, Q.Outside)) : Flat; else if (Yard < .6) H = Mix(Flat, H, Smooth(0, .6, Yard));
 		if (Q.Kind == RoadKind::Ground && Q.Outside < Verge) { const double Low = Q.Flat - Under * (Yard <= 0 ? Smooth(0, -.3, Q.Outside) : Smooth(.5, 0, Q.Outside)); return Q.Outside <= 0 ? Low : Yard <= 0 ? H : Mix(Low, H, Smooth(0, Verge, Q.Outside)); }
 		return H;

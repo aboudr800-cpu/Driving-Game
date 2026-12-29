@@ -2,7 +2,10 @@
 
 #if WITH_EDITOR
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Editor.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpression.h"
@@ -17,6 +20,19 @@ void URideEditor::Keep(UObject* Asset)
 {
 	UPackage* Package = Asset->GetOutermost(); Package->MarkPackageDirty(); FSavePackageArgs Args; Args.TopLevelFlags = RF_Public | RF_Standalone;
 	UPackage::SavePackage(Package, Asset, *FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension()), Args);
+}
+
+AActor* URideEditor::PutMany(const FString& Label, const TArray<UStaticMesh*>& Meshes, const TArray<int32>& Which, const TArray<FTransform>& Places)
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr; if (!World || Which.Num() != Places.Num()) return nullptr;
+	TArray<AActor*> Old; for (TActorIterator<AActor> A(World); A; ++A) if (A->GetActorLabel() == Label) Old.Add(*A); for (AActor* A : Old) World->EditorDestroyActor(A, true);
+	AActor* Out = World->SpawnActor<AActor>(); Out->SetActorLabel(Label); USceneComponent* Root = NewObject<USceneComponent>(Out, TEXT("Root")); Root->SetMobility(EComponentMobility::Static); Out->SetRootComponent(Root); Out->AddInstanceComponent(Root); Root->RegisterComponent();
+	for (int32 M = 0; M < Meshes.Num(); M++)
+	{
+		TArray<FTransform> Mine; for (int32 K = 0; K < Which.Num(); K++) if (Which[K] == M) Mine.Add(Places[K]); if (!Mine.Num() || !Meshes[M]) continue;
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Out, *FString::Printf(TEXT("Many_%d_%s"), M, *Meshes[M]->GetName())); C->SetMobility(EComponentMobility::Static); C->SetStaticMesh(Meshes[M]); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->InstancingRandomSeed = 17 + M; C->SetupAttachment(Root); Out->AddInstanceComponent(C); C->RegisterComponent(); C->AddInstances(Mine, false, true);
+	}
+	Out->MarkPackageDirty(); return Out;
 }
 
 UStaticMesh* URideEditor::Save(const FString& Path, const FRideShape& Shape, int32 NaniteBits, bool bKeepArea)

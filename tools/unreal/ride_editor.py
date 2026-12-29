@@ -26,12 +26,19 @@ def instance(name, parent, folder=MATS, numbers={}, colours={}, maps={}):
 if assets.does_asset_exist(f'{MATS}/MPC_Ride'): MPC = unreal.load_asset(f'{MATS}/MPC_Ride')
 else:
     MPC = tools.create_asset('MPC_Ride', MATS, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew()); w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Wet'); w.set_editor_property('default_value', .42); MPC.set_editor_property('scalar_parameters', [w]); assets.save_loaded_asset(MPC)
+if 'Lamps' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_editor_property('scalar_parameters')]:  # how much brighter signs and tubes are than on a dull day
+    w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Lamps'); w.set_editor_property('default_value', 1.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
 
 class Mat:
     """One material: a few pictures, one block of sums, and what comes out of it."""
     def __init__(self, name, world_normal=False, **props):
         path = f'{MATS}/{name}'; self.name = name; self.row = 0
-        if assets.does_asset_exist(path): self.m = unreal.load_asset(path); lib.delete_all_material_expressions(self.m)
+        if assets.does_asset_exist(path): 
+            self.m = unreal.load_asset(path)
+            for _ in range(40):  # one call leaves some behind, and water may have only one set of its own
+                if not lib.get_num_material_expressions(self.m): break
+                lib.delete_all_material_expressions(self.m)
+            else: raise RuntimeError(f'{name}: old parts will not go away')
         else: self.m = tools.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
         for k, v in {**dict(used_with_nanite=True, used_with_voxels=props.get('used_with_nanite', True), used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}.items(): self.m.set_editor_property(k, v)
         self.ins = []
@@ -43,9 +50,10 @@ class Mat:
         if not lib.connect_material_expressions(a, out, b, into): raise RuntimeError(f'{self.name}: cannot connect {a.get_name()}.{out} to {b.get_name()}.{into}')
     def uv(self, across, along=None, pair=0): return self.node('TextureCoordinate', coordinate_index=pair, u_tiling=1 / across, v_tiling=1 / (along or across))
     def world(self, axes, metres, flip=False):
-        """The place in the world, two of its axes, as a picture's place. flip: the second one upside down, for walls."""
+        """The place in the world, two of its axes, as a picture's place; metres: how much it covers, or a pair, across and along. flip: the second one upside down, for walls."""
+        wide, high = metres if isinstance(metres, tuple) else (metres, metres)
         if not hasattr(self, 'pos'): self.pos = self.node('WorldPosition')
-        k = self.node('ComponentMask', **{c: c in axes for c in 'rgba'}); self.link(self.pos, k); s = self.node('Constant2Vector', r=.01 / metres, g=(-.01 if flip else .01) / metres); m = self.node('Multiply'); self.link(k, m, 'A'); self.link(s, m, 'B'); return m
+        k = self.node('ComponentMask', **{c: c in axes for c in 'rgba'}); self.link(self.pos, k); s = self.node('Constant2Vector', r=.01 / wide, g=(-.01 if flip else .01) / high); m = self.node('Multiply'); self.link(k, m, 'A'); self.link(s, m, 'B'); return m
     def give(self, name, e, out=''): self.ins.append((name, e, out))
     def picture(self, name, tex, at):
         color = tex.endswith('_C'); e = self.node('TextureSample', texture=T[tex], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if color else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR, sampler_source=unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS); self.link(at, e); self.give(name, e, 'RGBA')

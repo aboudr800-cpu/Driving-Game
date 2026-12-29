@@ -29,6 +29,7 @@ namespace Ride
 	// Paving, bridges, tunnels, cleared places and water: nothing stands there.
 	bool RidePlants::Barred(double X, double Z, double Wide) const
 	{
+		if (Map.Town().At(X, Z)) if (const RoadSpot Q = Map.Road(X, Z); Q.Index < 0 || std::abs(Q.Lat) - double(Map.Points()[size_t(Q.Index)].Half) > 6.6 - Wide * .5) return true;
 		for (const Clearing& C : Free) if ((!C.bTrees || Wide > 2) && std::hypot(X - C.X, Z - C.Z) < C.Radius + Wide) return true;
 		if (Shapes.YardAt(X, Z) < .8 + Wide) return true;
 		for (int K = 0; K < 5; K++) // roads are only known within a few metres, so a wide thing asks around itself too
@@ -71,6 +72,7 @@ namespace Ride
 			case Plant::Grass: Chance = (.10 + .55 * Smooth(.35, .7, Noise(X / 6 + 40, Z / 6))) * (.35 + .65 * Smooth(.2, .6, B)); break;
 			case Plant::Shrub: S.Want = .5 + 1.2 * Size * Size; S.Room = S.Want * .6; Chance = Bush * (.10 + .55 * Spot_); break;
 			case Plant::Log: case Plant::Stump: Chance *= .5; break;
+			case Plant::Needles: case Plant::Twig: Chance *= Smooth(.65, .95, W); break;
 			case Plant::Pebbles: Chance = std::max(Chance, .30 * Smooth(5, 1, D)); break;
 			default: break;
 			}

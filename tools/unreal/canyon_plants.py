@@ -3,7 +3,7 @@
 import gzip, io, json, os, struct, sys, numpy as np
 from PIL import Image
 SRC, OUT = sys.argv[1:3]; os.makedirs(OUT, exist_ok=True)
-KINDS = dict(Shrub=('shrub0', 'shrub1', 'shrub2', 'shrub3', 'shrub4', 'shrub5'), Fern=('shrub4', 'shrub2'), Grass=('tuft0', 'tuft1', 'tuft2'), Rock=('stone0', 'stone1', 'stone2', 'crag0', 'crag1'), Log=('snag',))
+KINDS = dict(Shrub=('shrub0', 'shrub4', 'shrub1', 'shrub5', 'shrub4b'), Fern=('shrub4', 'shrub2', 'shrub3'), Grass=('tuft0', 'tuft1', 'tuft2'), Rock=('stone0', 'stone1', 'stone2'), Log=('snag',))
 # The dry colours of a desert: (share of red, green, blue) for what came from greener places
 TINT = dict(shrub_02=(1.06, .98, .80), shrub_03=(1.12, 1.0, .82), wild_rooibos_bush=(1.05, .98, .84), searsia_lucida=(.98, .96, .82), grass_medium_01=(1.55, 1.18, .74), namaqualand_boulder_02=(1.05, .92, .80), namaqualand_boulder_03=(1.05, .92, .80), namaqualand_boulder_06=(1.05, .92, .80), crag0=(1.04, .94, .84), crag1=(1.04, .94, .84))
 def unpack(path):
@@ -22,7 +22,7 @@ for file in ('kit', 'crags'):
     d, blob = unpack(f'{SRC}/{file}.bin')
     for kind, groups in KINDS.items():
         for g in groups:
-            p = next((q for q in d['parts'] if q['group'] == g), None)
+            p = next((q for q in d['parts'] if q['group'] == g.rstrip('b')), None)
             if not p: continue
             n, at = p['verts'], lambda key, t, w: np.frombuffer(blob, t, n * w, p[key]).reshape(n, w); P = turn(at('pos', '<u2', 4)[:, :3] / 65535. * p['size'] + p['lo']); N = turn(at('nor', 'i1', 4)[:, :3] / 127.); U = at('uv', '<f4', 2); I = np.frombuffer(blob, '<u4' if p['wide'] else '<u2', p['tris'] * 3, p['idx']).reshape(-1, 3).astype('<i4'); surface(d, blob, p['mat'])
             N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); P -= [*((P.min(0) + P.max(0)) / 2)[:2], P[:, 2].min()]; F = -np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])  # the turned axes and a mirror: how plant_parts.py does it

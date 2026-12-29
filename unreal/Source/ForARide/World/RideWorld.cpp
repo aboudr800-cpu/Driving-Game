@@ -59,6 +59,7 @@ void ARideWorld::Bake()
 			for (int A = 0; A < Few; A += Step) for (int B = 0; B < Few; B += Step)
 			{
 				const double X = (I + A) * 64.0, Z = (J + B) * 64.0, Half = Step * 32.0; if (Reach > 0 && FMath::Max(FMath::Abs(X + Half - Mid.X), FMath::Abs(Z + Half - Mid.Z)) > Reach + Half) continue;
+				if (bTownOnly && !Map->Town().Any(X - 1, Z - 1, X + Step * 64 + 1, Z + Step * 64 + 1)) continue;
 				TArray<Ride::CellMesh> Cells; Cells.SetNum(Step * Step); ParallelFor(Step * Step, [&](int32 K) { Shapes.Build(I + A + K % Step, J + B + K / Step, Cells[K]); });
 				const Ride::Vec Origin{X, 0, Z}; UStaticMesh* Mesh = MakeMesh(FString::Printf(TEXT("/Game/World/%s/Land_%d_%d"), *MapName, I + A - From, J + B - From), Cells, Origin, Plants, MapName);
 				if (Kept.Contains(Mesh)) continue; // it stands there already

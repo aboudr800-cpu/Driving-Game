@@ -72,12 +72,21 @@ float3 Land(float Woods, float Up, float Edge, float Height, float4 Macro, float
 	 Normal = normalize(Normal); return Color * 1.45;
 }
 
+// Beds of stone one on another, none as thick as the next: 0 to 1.
+float Bed(float X) { float I = floor(X); float T = X - I; T = saturate((T - 0.5) * 2.2 + 0.5); return lerp(frac(sin(I * 127.1) * 43758.547), frac(sin((I + 1.0) * 127.1) * 43758.547), T * T * (3.0 - 2.0 * T)); }
+// Far off, a scan laid side by side shows as a pattern: there its colour comes from the same scan laid out large, with little of the small one left.
+void Afar(float Far, float3 Mean, float4 Big, float3 BigMean, INOUT(float4) C, INOUT(float4) M)
+{
+	float3 Small = lerp(float3(1, 1, 1), float3(C.x / Mean.x, C.y / Mean.y, C.z / Mean.z), 0.16); float3 Large = lerp(float3(1, 1, 1), float3(Big.x / BigMean.x, Big.y / BigMean.y, Big.z / BigMean.z), 0.22); float3 There = Mean * Small * Large;
+	C = float4(lerp(float3(C.x, C.y, C.z), There, Far), lerp(C.w, Big.w, Far)); M = float4(lerp(M.x, 0.5, Far * 0.75), lerp(M.y, 0.5, Far * 0.75), M.z, lerp(M.w, 1.0, Far * 0.6));
+}
+
 // The canyon: layered sandstone where it is steep, broken stone at the foot of it, dirt and dry scrub where it is level. Up: 1 flat. Height in metres above the sea. Rock is Strata in some places and Crag in others.
 float3 Desert(float Woods, float Up, float Edge, float Height, float4 Macro, float4 Near, float4 DirtC, float4 DirtM, float4 GravelC, float4 GravelM, float4 ScrubC, float4 ScrubM, float4 StrataC, float4 StrataM, float4 CragC, float4 CragM, float3 MeanD, float3 MeanG, float3 MeanB, float3 MeanS, float3 MeanC, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
 {
 	float Red = Step3(0.36, 0.56, Macro.x * 0.7 + Macro.w * 0.3); float4 RockC = lerp(CragC, StrataC, Red); float4 RockM = lerp(CragM, StrataM, Red);
-	float Lay = Height * 0.42 + Macro.y * 2.2; float Bands = sin(Lay * 1.9) * 0.5 + sin(Lay * 0.71 + 1.3) * 0.7 + sin(Lay * 4.7 + 0.6) * 0.25; // beds of paler and darker stone, level over the whole land
-	float3 Stone = lerp(Tone(CragC, MeanC, float3(0.235, 0.165, 0.112)), Tone(StrataC, MeanS, float3(0.300, 0.142, 0.072)), Red); Stone = Stone * lerp(float3(0.74, 0.66, 0.62), float3(1.26, 1.22, 1.18), saturate(Bands * 0.42 + 0.5)); Stone = Stone * lerp(1.0, float3(0.52, 0.47, 0.46), Step3(0.60, 0.84, Near.y * 0.6 + Macro.z * 0.4) * 0.7); // desert varnish runs down in dark streaks
+	float Lay = Height * 0.42 + Macro.y * 2.2; float Bands = (Bed(Lay * 0.083 + 5.1) - 0.5) * 1.6 + (Bed(Lay * 0.31) - 0.5) * 1.7 + (Bed(Lay * 0.93 + 7.3) - 0.5) * 0.9 + (Bed(Lay * 2.7 + 3.1) - 0.5) * 0.45; float Pale = Step3(0.62, 0.86, Bed(Lay * 0.17 + 31.0)); float Iron = Step3(0.66, 0.90, Bed(Lay * 0.23 + 57.0)); // cream and rust red beds among the others // beds of paler and darker stone, level over the whole land
+	float3 Stone = lerp(Tone(CragC, MeanC, float3(0.235, 0.165, 0.112)), Tone(StrataC, MeanS, float3(0.300, 0.142, 0.072)), Red); Stone = Stone * lerp(float3(0.74, 0.66, 0.62), float3(1.26, 1.22, 1.18), saturate(Bands * 0.42 + 0.5)); Stone = Stone * lerp(float3(1, 1, 1), float3(1.22, 1.34, 1.46), Pale * 0.75) * lerp(float3(1, 1, 1), float3(1.04, 0.72, 0.60), Iron * 0.75); Stone = Stone * lerp(1.0, float3(0.52, 0.47, 0.46), Step3(0.60, 0.84, Near.y * 0.6 + Macro.z * 0.4) * 0.7); // desert varnish runs down in dark streaks
 	float Steep = Step3(0.86, 0.66, Up + (Macro.x - 0.5) * 0.14 + (0.5 - RockC.w) * 0.16); float Broken = Step3(0.97, 0.86, Up + (Near.x - 0.5) * 0.12) * (1.0 - Steep); float Rim = Step3(1.5, 0.1, Edge + (Near.z - 0.5) * 1.2); float Dry = Step3(0.40, 0.66, Macro.y * 0.45 + Near.w * 0.35 + Woods * 0.35) * (1.0 - Rim * 0.7);
 	float A = Steep * 1.3; float B = saturate(Broken + Rim * 0.8 + Step3(0.62, 0.8, Near.x) * 0.55) * (1.0 - Steep); float C = Dry * (1.0 - saturate(B)) * (1.0 - Steep); float D = saturate(1.0 - Steep - B - C);
 	float Ha = A + RockC.w * 0.45 * Step3(0.0, 0.1, A); float Hb = B + GravelC.w * 0.45 * Step3(0.0, 0.1, B); float Hc = C + ScrubC.w * 0.45 * Step3(0.0, 0.1, C); float Hd = D + DirtC.w * 0.45 * Step3(0.0, 0.1, D); float Top = max(max(Ha, Hb), max(Hc, Hd)) - 0.2; A = max(0.0, Ha - Top); B = max(0.0, Hb - Top); C = max(0.0, Hc - Top); D = max(0.0, Hd - Top); float Sum = A + B + C + D; A = A / Sum; B = B / Sum; C = C / Sum; D = D / Sum;

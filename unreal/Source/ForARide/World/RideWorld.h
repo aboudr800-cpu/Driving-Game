@@ -15,6 +15,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ride") int32 AroundPoint = 0; // a road point, as in RideCar's StartPoint
 	UPROPERTY(EditAnywhere, Category = "Ride", meta = (ClampMin = 0)) double Reach = 400; // metres
 	UPROPERTY(EditAnywhere, Category = "Ride") bool bPatch = false; // only make the squares within Reach again and keep all others
+	UPROPERTY(EditAnywhere, Category = "Ride") bool bTownOnly = false; // of those, only the squares a town stands on
 
 #if WITH_EDITOR
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Ride") void Bake();

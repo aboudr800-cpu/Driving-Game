@@ -26,6 +26,8 @@ public:
 
 	// A .rmesh of car_parts.py or plant_parts.py. bPlant: as Nanite, and its leaves keep their area far off.
 	UFUNCTION(BlueprintCallable, Category = "Ride") static UStaticMesh* ImportParts(const FString& File, const FString& Path, bool bPlant, bool bBuilt = false); // built: a building or a thing, which Nanite draws as it is
+	// Puts many copies of a few models into the level as one actor: place K gets model Which[K]. An actor of the same name goes first.
+	UFUNCTION(BlueprintCallable, Category = "Ride") static AActor* PutMany(const FString& Label, const TArray<UStaticMesh*>& Meshes, const TArray<int32>& Which, const TArray<FTransform>& Places);
 	// Joins two outputs of a block of sums to a material's clear coat, which scripts cannot reach.
 	UFUNCTION(BlueprintCallable, Category = "Ride") static void Varnish(UMaterial* Material, UMaterialExpression* From, const FString& Coat, const FString& Rough);
 #endif
