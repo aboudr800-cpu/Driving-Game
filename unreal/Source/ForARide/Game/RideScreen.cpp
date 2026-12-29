@@ -20,7 +20,7 @@ bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 }
 void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }
 
-Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P)
+Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector<Ride::Press>& Wheel)
 {
 	using Ride::Press; using Asks = Ride::Menu::Asks; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
 	for (const FKey& K : {EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_RightTrigger, EKeys::Gamepad_Special_Right, EKeys::Gamepad_FaceButton_Top}) if (Hit(K)) bPad = true;
@@ -34,6 +34,7 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P)
 	else if (Hit(EKeys::W) || Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up)) Do(Press::Up); else if (Hit(EKeys::S) || Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down)) Do(Press::Down);
 	else if (Hit(EKeys::A) || Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left) || Hit(EKeys::MouseScrollUp)) Do(Press::Left); else if (Hit(EKeys::D) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_DPad_Right) || Hit(EKeys::MouseScrollDown)) Do(Press::Right);
 	else if (float X = 0, Y = 0; Hit(EKeys::LeftMouseButton) && P.GetMousePosition(X, Y)) Said = Menu.Point(X, Y, true, Kept);
+	for (const Press K : Wheel) if (Menu.bOpen) Do(K); // the buttons on the steering wheel
 	if (Said != Asks::Nothing) Save();
 	return Said;
 }

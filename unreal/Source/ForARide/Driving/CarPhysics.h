@@ -45,6 +45,7 @@ namespace Ride
 		void ShiftTo(int NewGear, bool bForced = false);
 
 		double Speed() const { return Vel.Dot(Fwd); }
+		double Slickness() const { return World->Slick(); } // 1 dry, less in the wet
 		double TurningInertia() const { return Inertia.Y; } // about the upright axis, for what runs into it
 		double Ratio(int G) const { return G < 0 ? -S.Reverse * S.Final : S.Gears[size_t(G - 1)] * S.Final; }
 		double WheelRpm(int G) const;
@@ -52,7 +53,7 @@ namespace Ride
 		CarSpec S; Tune Set; bool bManual = false, bAssists = true;
 		Vec Pos, PrevPos, Vel, Ang, Right, Up, Fwd; Quat Rot, PrevRot; WheelState Wheels[4];
 		int Gear = 1, GroundedWheels = 4, Taps = 0, TapWay = 1; double EngineRpm = 0, Throttle = 0, Pedal = 0, Steer = 0, Facing = 0, WasFacing = 0, Beta = 0, Tail = 0, Drifting = 0, Donut = 0, Burnout = 0, Ring = 0;
-		double ShiftLeft = 0, SinceShift = 1, Blip = 0, Limiter = 0, TractionCut = 1, SlideSound = 0, Column = 0, Hit = 0, HitAt = 0; bool bAntiLock = false, bTouching = false;
+		double ShiftLeft = 0, SinceShift = 1, Blip = 0, Limiter = 0, TractionCut = 1, SlideSound = 0, Column = 0, ColumnFirm = 0, FrontLoad = 0, Hit = 0, HitAt = 0; bool bAntiLock = false, bTouching = false; // Column: what the front tyres twist the steering with, newton metres about their steering axes, positive to the right. ColumnFirm: how much harder they pull back for each radian the front wheels turn. FrontLoad: newtons on them
 
 	private:
 		void Apply(const Vec& F, const Vec& At) { Force += F; Torque += (At - Pos).Cross(F); }

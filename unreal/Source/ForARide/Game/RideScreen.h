@@ -11,7 +11,7 @@ public:
 	Ride::Choices Kept; Ride::Menu Menu; bool bPhoto = false;
 	bool Open(UWorld* World, const Ride::RideMap& Map); // true when the player has chosen before
 	 void Close(UWorld* World); void Save() const;
-	Ride::Menu::Asks Keys(const APlayerController& P); // what the menu asks of the game this frame
+	Ride::Menu::Asks Keys(const APlayerController& P, const std::vector<Ride::Press>& Wheel = {}); // what the menu asks of the game this frame
 	void Draw(const Ride::HudState& Now, float Seconds); bool Busy() const { return Menu.bOpen || bPhoto; }
 
 private:

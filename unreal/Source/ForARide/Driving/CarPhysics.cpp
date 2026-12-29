@@ -252,7 +252,7 @@ namespace Ride
 		// Tyres.
 		const double BrakeTotal = S.Brake * S.Mass * Gravity * S.WheelRadius * 1.15, ToFront = S.FrontDrive * (1 - .9 * Drift) * (1 - Burn); // all-wheel-drive cars send power rearwards in a drift
 		const double RearHeavy = std::max(0.0, .45 - S.FrontWeight) * 2.5; // with the engine in the back, little rests on the front wheels that hold a burnout
-		SlideSound = 0; double Twist = 0; bAntiLock = false; // newton metres about the front wheels' steering axes, pulling to the left when positive
+		SlideSound = 0; double Twist = 0, Firmness = 0; bAntiLock = false; // newton metres about the front wheels' steering axes, pulling to the left when positive
 		for (WheelState& W : Wheels) W.Omega0 = W.Omega; // so both sides of an axle see the same moment
 		for (int I = 0; I < 4; I++)
 		{
@@ -280,6 +280,11 @@ namespace Ride
 				const double Tl = T.Long * (Sl > 0 ? 1 + (T.Pull - 1) * (W.bPaved ? std::max(0.0, 1 - Rainy) : 0) * Clamp(1.5 - std::abs(B), 0, 1) : 1); Fx = Total * Ux * Mix(1, 1.14, Realism * (1 - Past)) * Tl; const double Fy = Total * Uy * T.Lat * Mix(T.Inner, T.Outer, Clamp(.5 + B * Inward * 1.5, 0, 1)); // forwards and sideways a tyre holds differently, and leaning helps the outside one
 				W.Side = Fy; W.Skid = B;
 				if (W.bFront) Twist += Fy * (Trail * (.3 + .7 * std::min(1.8, Full)) * T.Trail * std::max(0.0, 1 - std::sqrt(B * B + A * A * .5) / (1.15 * T.Late)) + Caster) + Sign(W.X) * (Fx * Beside + (S.Scrub != 0 ? S.Scrub * W.Load * W.Jolt * .12 : 0)) + (Groove != 0 ? Groove * W.Load * .9 : 0); // what the driver feels: the tyres twist the steering back towards the way they are going
+				if (W.bFront && Real) // the same a hair further round: how stiffly the tyre pulls back, for the force loop of a real steering wheel (Force/)
+				{
+					const double B1 = B + .02, Rho1 = std::hypot(A, B1), Fy1 = Hold * Sense * W.Load * TyreCurve(Rho1, T.Slide, T.Sharp) / Rho1 * B1 * T.Lat * Mix(T.Inner, T.Outer, Clamp(.5 + B1 * Inward * 1.5, 0, 1));
+					const auto Arm = [&](double X) { return Trail * (.3 + .7 * std::min(1.8, Full)) * T.Trail * std::max(0.0, 1 - std::sqrt(X * X + A * A * .5) / (1.15 * T.Late)) + Caster; }; Firmness += (Fy1 * Arm(B1) - Fy * Arm(B)) / .02 / PS;
+				}
 				Hardness = Rho > 1e-6 ? N * Tl / PL / Ref * R : 0; W.SlipLong = std::abs(Sl); W.Slip = Rho;
 				W.Slide = Rho > 1.25 ? std::min(1.0, (Rho - 1.25) * .5) * std::min(1.0, std::hypot(Vs, W.Omega * R - Vl) / 4) : 0;
 				// Side force acts part-way up to the centre of mass: visible body roll, but hard to flip.
@@ -291,7 +296,7 @@ namespace Ride
 			const double Eff = Spinning + Dt * Hardness * R; W.Omega += Dt * (Pushed - Fx * R) / Eff; const double D = Dt * Stop / Eff;
 			W.Omega = std::abs(W.Omega) <= D ? 0 : W.Omega - Sign(W.Omega) * D; W.Spin += W.Omega * Dt; SlideSound = std::max(SlideSound, W.bPaved ? W.Slide : W.Slide * .2);
 		}
-		Column = -Twist;
+		Column = -Twist; ColumnFirm = Firmness; FrontLoad = Wheels[0].Load * Wheels[0].bFront + Wheels[1].Load * Wheels[1].bFront;
 
 		// Air drag and downforce.
 		Force += Vel * (-.6 * S.DragArea * V - S.Mass * .012 * Gravity / std::max(V, 1.0) * (Grounded / 4.0));

@@ -2,6 +2,7 @@
 // Left and right pick a card and it shows on the car at once; up and down change the row; the shoulder buttons change the page.
 #pragma once
 #include "Sheet.h"
+#include "Force/WheelRig.h"
 #include "Wheels/Handling.h"
 #include "Wheels/WheelShape.h"
 #include <optional>
@@ -37,12 +38,13 @@ namespace Ride
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, Settings, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, Settings, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
-		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting }; // what the game has to do about it
+		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
 		void Draw(Sheet& S, const Choices& C, double Dt); Focus Where() const; Bench On() const { return Bench(Row); }
 		int Rows() const, Count(const Choices& C) const, Chosen(const Choices& C) const;
+		WheelTaste* Wheel = nullptr; bool bWheel = false; std::string WheelSays, WheelAsks; // the page of the steering wheel: its sliders, whether there is one, how it is, and what setting up asks for right now
 		int Dial = 0, Ends = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
 		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; }; mutable Judged Seen; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};

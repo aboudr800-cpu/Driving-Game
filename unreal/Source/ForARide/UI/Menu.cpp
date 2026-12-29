@@ -39,7 +39,7 @@ namespace Ride
 	static constexpr Named Finishes[] = {{"Gloss", 0}, {"Metallic", 0}, {"Pearl", 0}, {"Satin", 0}, {"Matte", 0}}; static constexpr Coat Coats[] = {{0, .35, 1}, {.62, .34, 1}, {.35, .24, 1}, {.35, .44, .22}, {.1, .66, 0}};
 	static constexpr Named Calipers[] = {{"As built", 0}, {"Black", 0x111214}, {"Red", 0xc0141a}, {"Yellow", 0xf0c000}, {"Blue", 0x1548b8}, {"Acid Green", 0x9fd40f}, {"Orange", 0xe75900}, {"White", 0xeceded}};
 	static constexpr Named Tints[] = {{"As built", 0}, {"Clear", 0}, {"Smoke", 0}, {"Dark", 0}, {"Limo", 0}}; static constexpr double TintOf[] = {-1, .18, .5, .72, .93}; static constexpr int Factory = 6;
-	static const char* const PageNames[] = {"Drive", "Cars", "Garage", "Settings"}; static const char* const GarageRows[] = {"Paint", "Finish", "Body", "Rims", "Rim finish", "Tires", "Stance", "Fit", "Calipers", "Glass"}; static const char* const DriveRows[] = {"Where", "Weather"}; static const char* const SettingRows[] = {"Speed in", "Map", "Gauge size", "Gauge from the seat", "Sound", "Width of view"};
+	static const char* const PageNames[] = {"Drive", "Cars", "Garage", "Settings", "Wheel"}; static const char* const GarageRows[] = {"Paint", "Finish", "Body", "Rims", "Rim finish", "Tires", "Stance", "Fit", "Calipers", "Glass"}; static const char* const DriveRows[] = {"Where", "Weather"}; static const char* const SettingRows[] = {"Speed in", "Map", "Gauge size", "Gauge from the seat", "Sound", "Width of view"};
 
 	static Named PaintOf(const Choices& C, int Car, int Nr) { const auto& Own = CarCards()[size_t(Car)].Paints; return Nr < int(Own.size()) ? Named{"Factory", Own[size_t(Nr)]} : Paints[size_t(Nr - Factory) % std::size(Paints)]; (void)C; }
 	static std::vector<int> KitsFor(int Car) { std::vector<int> L; for (size_t K = 0; K < Kits().size(); K++) if (Kits()[K].Car == CarCards()[size_t(Car)].Id) L.push_back(int(K)); return L; }
@@ -94,7 +94,7 @@ namespace Ride
 	}
 
 	// ---- getting about
-	int Menu::Rows() const { return At == Drive ? 2 : At == Cars ? 1 : At == Garage ? int(Bench::Many) : int(std::size(SettingRows)); }
+	int Menu::Rows() const { return At == Drive ? 2 : At == Cars ? 1 : At == Garage ? int(Bench::Many) : At == Desk ? (Wheel ? 2 + int(WheelRows().size()) : 1) : int(std::size(SettingRows)); }
 	int Menu::Count(const Choices& C) const
 	{
 		if (At == Drive) return int((Row ? Moods : Places).size());
@@ -152,6 +152,8 @@ namespace Ride
 	Menu::Asks Menu::Take(Press P, Choices& C)
 	{
 		if (bHold && At == Garage && On() == Bench::Fit) switch (P) { case Press::Left: return Turned(Dial, -1, C); case Press::Right: return Turned(Dial, 1, C); case Press::Up: Ends = (Ends + 2) % 3; return Asks::Nothing; case Press::Down: Ends = (Ends + 1) % 3; return Asks::Nothing; case Press::Accept: case Press::Back: bHold = false; return Asks::Nothing; default: bHold = false; }
+		if (At == Desk && !WheelAsks.empty() && (P == Press::Accept || P == Press::Right || P == Press::Down)) return Asks::Skip;
+		if (At == Desk && (P == Press::Accept || P == Press::Left || P == Press::Right)) { if (!Wheel || Row < 2) return P != Press::Accept || !Wheel ? Asks::Nothing : Row ? Asks::Check : Asks::Learn; TurnRow(*Wheel, size_t(Row - 2), P == Press::Left ? -1 : 1); return Asks::Force; }
 		switch (P)
 		{
 		case Press::Up: Row = (Row + Rows() - 1) % Rows(); return Asks::Nothing; case Press::Down: Row = (Row + 1) % Rows(); return Asks::Nothing; case Press::NextPage: Go(At + 1); return Asks::Nothing; case Press::LastPage: Go(At - 1); return Asks::Nothing; case Press::Back: bOpen = false; return Asks::Go;
@@ -166,7 +168,8 @@ namespace Ride
 			const Target T = Targets[K]; if (X < T.X0 || X > T.X1 || Y < T.Y0 || Y > T.Y1) continue;
 			if (T.Page != At) { Go(T.Page); return Asks::Nothing; }
 			if (T.Card == -2) { bOpen = false; return Asks::Go; }
-			Row = T.Row; if (At == Settings) { if (T.Card) Turn(Row, T.Card, C); return T.Card ? Asks::Setting : Asks::Nothing; }
+			Row = T.Row; if (At == Desk) return T.Card || Row < 2 ? Take(Row < 2 ? Press::Accept : T.Card < 0 ? Press::Left : Press::Right, C) : Asks::Nothing;
+			if (At == Settings) { if (T.Card) Turn(Row, T.Card, C); return T.Card ? Asks::Setting : Asks::Nothing; }
 			if (T.Card >= 2000) { Ends = T.Card - 2000; return Asks::Nothing; }
 			if (T.Card >= 1000) return Turned((T.Card - 1000) / 2, T.Card % 2 ? 1 : -1, C);
 			return T.Card >= 0 ? Set(T.Card, C) : Asks::Nothing;
@@ -312,21 +315,27 @@ namespace Ride
 
 	void Menu::Options(Sheet& S, const Choices& C)
 	{
-		const double U = S.High / 100, X = 6 * U, W = 74 * U; const Ink None = Dark.Faded(0), Low = Dark.Faded(.82); S.Shade(0, 0, 86 * U, S.High, Low, Low, Low, Low); S.Shade(86 * U, 0, 34 * U, S.High, Low, None, Low, None);
-		for (int I = 0; I < Rows(); I++)
+		const double U = S.High / 100, X = 6 * U, W = 74 * U; const Ink None = Dark.Faded(0), Low = Dark.Faded(.82); S.Shade(0, 0, 86 * U, S.High, Low, Low, Low, Low); S.Shade(86 * U, 0, 34 * U, S.High, Low, None, Low, None); const bool bDesk = At == Desk; const auto Fits = [&](const std::string& T, double Size, double Room) { return Size * std::min(1.0, Room / std::max(1.0, Sheet::Width(Face::Plain, Size, T))); };
+		if (bDesk) { S.Box(X, 17.4 * U, .9 * U, .9 * U, bWheel ? Ink{.35, .85, .45, 1} : Orange, .45 * U); S.Text(Face::Plain, X + 2 * U, 18.5 * U, Fits(WheelSays, 2 * U, W - 2 * U), WheelSays, White.Faded(.85)); }
+		if (bDesk && !WheelAsks.empty()) { S.Text(Face::Strong, X, 44 * U, 4.4 * U * std::min(1.0, 72 * U / std::max(1.0, Sheet::Width(Face::Strong, 4.4 * U, WheelAsks))), WheelAsks, White); S.Text(Face::Plain, X, 50 * U, 2.2 * U, "Not on your wheel? Press Enter to go on without it.", White.Faded(.7)); return; }
+		// Seven rows fit; a longer list moves along under the one that is chosen.
+		const int Many = Rows(), Fit = 7, First = std::max(0, std::min(Row - 3, Many - Fit)); for (int I = First; I < std::min(Many, First + Fit); I++)
 		{
-			const bool bOn = I == Row; const double Y = (24 + I * 8.6) * U, Come = Ease((Since - I * .03) / .32), Px = X - (1 - Come) * 4 * U; std::string V; switch (I) { case 0: V = C.Measure == Units::Miles ? "Miles" : "Kilometres"; break; case 1: V = C.Map == MapWhen::Auto ? "When roads meet" : C.Map == MapWhen::Always ? "Always" : "Never"; break; case 2: V = Whole(C.Gauge * 100) + "%"; break; case 3: V = C.bGaugeInside ? "On" : "Off"; break; case 4: V = Whole(C.Volume * 100) + "%"; break; default: V = Whole(C.View) + "°"; }
-			S.Fade *= Come; if (bOn) { S.Shade(Px, Y, W, 8.6 * U, White.Faded(.16), White.Faded(.03), White.Faded(.16), White.Faded(.03)); S.Box(Px, Y, .45 * U, 8.6 * U, Orange); } S.Box(Px, Y + 8.55 * U, W, .1 * U, White.Faded(.16)); S.Text(Face::Plain, Px + 2.6 * U, Y + 5.35 * U, 2.9 * U, SettingRows[I], White.Faded(bOn ? 1 : .72)); const double Mid = Px + W - 14 * U; S.Text(Face::Strong, Mid, Y + 5.35 * U, 2.9 * U, V, White.Faded(bOn ? 1 : .85), .5);
-			const Ink A = White.Faded(bOn ? .95 : .3); const double L = Mid - 11.5 * U, R = Mid + 11.5 * U, My = Y + 4.35 * U; S.Line({{L + .8 * U, My - 1.05 * U}, {L - .3 * U, My}, {L + .8 * U, My + 1.05 * U}}, .34 * U, A); S.Line({{R - .8 * U, My - 1.05 * U}, {R + .3 * U, My}, {R - .8 * U, My + 1.05 * U}}, .34 * U, A); S.Fade /= std::max(Come, 1e-6);
-			Targets.push_back({Px, Y, Px + W, Y + 8.6 * U, At, I, 0}); Targets.push_back({L - 2 * U, Y, Mid - 1 * U, Y + 8.6 * U, At, I, -1}); Targets.push_back({Mid + 1 * U, Y, R + 2 * U, Y + 8.6 * U, At, I, 1});
+			const bool bOn = I == Row, bDoes = bDesk && I < 2; const double Y = (24 + (I - First) * 8.6) * U, Come = Ease((Since - (I - First) * .03) / .32), Px = X - (1 - Come) * 4 * U; std::string V; const char* Name = "";
+			if (bDesk) { Name = I == 0 ? "Set up pedals and buttons" : I == 1 ? "Check which way it pushes" : WheelRows()[size_t(I - 2)].Name; V = bDoes ? "Start" : RowText(*Wheel, size_t(I - 2)); }
+			else { Name = SettingRows[I]; switch (I) { case 0: V = C.Measure == Units::Miles ? "Miles" : "Kilometres"; break; case 1: V = C.Map == MapWhen::Auto ? "When roads meet" : C.Map == MapWhen::Always ? "Always" : "Never"; break; case 2: V = Whole(C.Gauge * 100) + "%"; break; case 3: V = C.bGaugeInside ? "On" : "Off"; break; case 4: V = Whole(C.Volume * 100) + "%"; break; default: V = Whole(C.View) + "°"; } }
+			S.Fade *= Come; if (bOn) { S.Shade(Px, Y, W, 8.6 * U, White.Faded(.16), White.Faded(.03), White.Faded(.16), White.Faded(.03)); S.Box(Px, Y, .45 * U, 8.6 * U, Orange); } S.Box(Px, Y + 8.55 * U, W, .1 * U, White.Faded(.16)); S.Text(Face::Plain, Px + 2.6 * U, Y + 5.35 * U, 2.9 * U, Name, White.Faded(bOn ? 1 : .72)); const double Mid = Px + W - 14 * U; S.Text(Face::Strong, Mid, Y + 5.35 * U, 2.9 * U, V, White.Faded(bOn ? 1 : .85), .5);
+			const Ink A = White.Faded(bOn ? .95 : .3); const double L = Mid - 11.5 * U, R = Mid + 11.5 * U, My = Y + 4.35 * U; if (!bDoes) { S.Line({{L + .8 * U, My - 1.05 * U}, {L - .3 * U, My}, {L + .8 * U, My + 1.05 * U}}, .34 * U, A); S.Line({{R - .8 * U, My - 1.05 * U}, {R + .3 * U, My}, {R - .8 * U, My + 1.05 * U}}, .34 * U, A); } S.Fade /= std::max(Come, 1e-6);
+			Targets.push_back({Px, Y, Px + W, Y + 8.6 * U, At, I, 0}); if (!bDoes) { Targets.push_back({L - 2 * U, Y, Mid - 1 * U, Y + 8.6 * U, At, I, -1}); Targets.push_back({Mid + 1 * U, Y, R + 2 * U, Y + 8.6 * U, At, I, 1}); }
 		}
+		if (bDesk) { const std::string Help = Row == 0 ? "Asks for one pedal and button after the other. Do this first, and again after changing your rig" : Row == 1 ? "A few faint pulses while you drive off. Only needed if the wheel ever pulls away from the middle" : WheelRows()[size_t(Row - 2)].Help; S.Text(Face::Plain, X, 88.6 * U, Fits(Help, 2.1 * U, W + 8 * U), Help, White.Faded(.75)); if (Many > Fit) { const double H = 60.2 * U; S.Box(X + W + 1.2 * U, 24 * U, .3 * U, H, White.Faded(.14)); S.Box(X + W + 1.2 * U, 24 * U + H * First / Many, .3 * U, H * Fit / Many, White.Faded(.6)); } }
 	}
 
 	void Menu::Draw(Sheet& S, const Choices& C, double Dt)
 	{
 		Shown = Clamp(Shown + (bOpen ? 1 : -1) * Dt / .28, 0, 1); Targets.clear(); if (Shown <= 0) { Was = -1; return; }
-		const double U = S.High / 100, Side = 6 * U, In = Ease(Shown); const int Now = At * 16 + (At == Settings ? 0 : Row), N = Count(C), Pick = Chosen(C); if (Now != Was) { Since = Was < 0 ? -.05 : 0; Eased = Pick; Was = Now; if (At != Cars) Bars = {}; } Since += Dt; Eased += (Pick - Eased) * (1 - std::exp(-Dt * 12)); Tab += (At - Tab) * (1 - std::exp(-Dt * 14));
-		S.Fade = In; const Ink None = Dark.Faded(0), Top = Dark.Faded(.72), Low = Dark.Faded(.90); S.Shade(0, 0, S.Wide, 20 * U, Top, Top, None, None); if (At != Settings) { const Ink Half = Dark.Faded(.55); S.Shade(0, 56 * U, S.Wide, 18 * U, None, None, Half, Half); S.Shade(0, 74 * U, S.Wide, 26 * U, Half, Half, Low, Low); } if (At == Settings) Options(S, C); // the picture darkens softly where words lie on it
+		const double U = S.High / 100, Side = 6 * U, In = Ease(Shown); const int Now = At * 16 + (At == Settings || At == Desk ? 0 : Row), N = Count(C), Pick = Chosen(C); if (Now != Was) { Since = Was < 0 ? -.05 : 0; Eased = Pick; Was = Now; if (At != Cars) Bars = {}; } Since += Dt; Eased += (Pick - Eased) * (1 - std::exp(-Dt * 12)); Tab += (At - Tab) * (1 - std::exp(-Dt * 14));
+		S.Fade = In; const Ink None = Dark.Faded(0), Top = Dark.Faded(.72), Low = Dark.Faded(.90); S.Shade(0, 0, S.Wide, 20 * U, Top, Top, None, None); if (At != Settings && At != Desk) { const Ink Half = Dark.Faded(.55); S.Shade(0, 56 * U, S.Wide, 18 * U, None, None, Half, Half); S.Shade(0, 74 * U, S.Wide, 26 * U, Half, Half, Low, Low); } if (At == Settings || At == Desk) Options(S, C); // the picture darkens softly where words lie on it
 		if (At == Cars) Facts(S, C, Dt);
 
 		// The pages, along the top: words alone, and a line that slides to the one that is open.
@@ -340,8 +349,8 @@ namespace Ride
 
 		// A few words of help at the foot, quiet.
 		const double Hy = S.High - 3.4 * U; const auto Keys = [&](double Kx, std::initializer_list<std::pair<const char*, const char*>> L, bool bRight) { if (bRight) for (const auto& [A, B] : L) Kx -= Sheet::Width(Face::Strong, 1.6 * U, A) + Sheet::Width(Face::Plain, 1.75 * U, B) + 4.4 * U; for (const auto& [A, B] : L) { const double Wa = Sheet::Width(Face::Strong, 1.6 * U, A) + 1.1 * U; S.Box(Kx, Hy - 1.75 * U, Wa, 2.35 * U, White.Faded(.16), .35 * U); S.Text(Face::Strong, Kx + .55 * U, Hy, 1.6 * U, A, White.Faded(.95)); Kx += Wa + .8 * U; Kx += S.Text(Face::Plain, Kx, Hy, 1.75 * U, B, White.Faded(.7)) + 2.5 * U; } };
-		if (At == Settings) Keys(Side, {{"A D", "Change"}, {"W S", "Next"}}, false); else if (At == Garage && On() == Bench::Fit) { if (bHold) Keys(Side, {{"A D", "Turn it"}, {"W S", "Front, rear or both"}, {"Enter", "Done"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Turn it"}, {"W S", "Next part"}}, false); } else if (At == Garage) Keys(Side, {{"A D", "Try it on"}, {"W S", "Next part"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Drive"}}, false);
-		Keys(S.Wide - Side + 2.5 * U, {{"Q E", "Pages"}, {"Esc", "Back to the road"}}, true); if (At == Settings) { S.Fade = 1; return; }
+		if (At == Desk && !WheelAsks.empty()) Keys(Side, {{"Enter", "Skip this one"}, {"Esc", "Stop"}}, false); else if (At == Desk && Row < 2) Keys(Side, {{"Enter", "Start"}, {"W S", "Next"}}, false); else if (At == Settings || At == Desk) Keys(Side, {{"A D", "Change"}, {"W S", "Next"}}, false); else if (At == Garage && On() == Bench::Fit) { if (bHold) Keys(Side, {{"A D", "Turn it"}, {"W S", "Front, rear or both"}, {"Enter", "Done"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Turn it"}, {"W S", "Next part"}}, false); } else if (At == Garage) Keys(Side, {{"A D", "Try it on"}, {"W S", "Next part"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Drive"}}, false);
+		Keys(S.Wide - Side + 2.5 * U, {{"Q E", "Pages"}, {"Esc", "Back to the road"}}, true); if (At == Settings || At == Desk) { S.Fade = 1; return; }
 
 		// The rows, and the cards of the one that is chosen.
 		const Spot2 Z = CardSize(); const double Foot = S.High - 8.6 * U, Names = Foot - (Z.Y + (At == Garage && Balls(On()) ? 1.2 : 4.4)) * U; X = Side;

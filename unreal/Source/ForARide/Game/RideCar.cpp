@@ -13,6 +13,7 @@
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -35,12 +36,13 @@ void ARideCar::BeginPlay()
 {
 	Super::BeginPlay(); Road = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (!Road) return;
 	const auto& All = Ride::CarCards(); int32 Mine = 4; for (size_t K = 0; K < All.size(); K++) if (All[K].Id == TCHAR_TO_UTF8(*CarId)) Mine = int32(K);
+	{ FString Old; FFileHelper::LoadFileToString(Old, *(FPaths::ProjectSavedDir() / TEXT("Wheel.txt"))); Rig.Open(TCHAR_TO_UTF8(*Old)); } // the steering wheel as it was set up last time
 	if (!Screen.Open(GetWorld(), *Road)) Screen.Kept.Car = Mine; // the car set in the editor, until the player chooses one
 	for (size_t K = 0; K < Screen.Menu.Places.size(); K++) if (FString(UTF8_TO_TCHAR(Screen.Menu.Places[K].c_str())).Equals(MapName, ESearchCase::IgnoreCase)) Screen.Kept.Place = int(K);
 	Posts = GetWorld()->SpawnActor<ARideLamps>(); Posts->Open(); Others = GetWorld()->SpawnActor<ARideTraffic>(); Others->Open(*Road, double(Traffic) * (MapName.Equals(TEXT("forest"), ESearchCase::IgnoreCase) ? .5 : 1)); // the forest's roads are for driving fast
 	Enter(Screen.Kept.Car); Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting);
 }
-void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { Screen.Close(GetWorld()); Super::EndPlay(Reason); }
+void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { Rig.Close(); Screen.Close(GetWorld()); Super::EndPlay(Reason); }
 
 // Another car, where the last one stood, or at the start.
 void ARideCar::Enter(int32 Car)
@@ -80,6 +82,10 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
 	else if (Asked == Asks::Wheels || Asked == Asks::Body) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (Asked == Asks::Body) { Dress(); Wear(); } Shoe(); } // it drives with what it wears from this moment on
 	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); if (Others) Others->SetPace(Grip < .8 ? .86 : 1); }
+	else if (Asked == Asks::Force) Rig.bChanged = true;
+	else if (Asked == Asks::Learn) Rig.Learn();
+	else if (Asked == Asks::Skip) { Rig.Skip(); Rig.bChanged = true; }
+	else if (Asked == Asks::Check) Rig.Check();
 	else if (Asked == Asks::Setting) Sound->SetVolumeMultiplier(float(K.Volume));
 	else if (Asked == Asks::Go) { const FString To = UTF8_TO_TCHAR(Screen.Menu.Places[size_t(K.Place) % Screen.Menu.Places.size()].c_str()); if (!To.Equals(MapName, ESearchCase::IgnoreCase)) UGameplayStatics::OpenLevel(this, FName(*(FString(TEXT("/Game/Maps/")) + To))); } // only when the player drives off, not at every card
 }
@@ -105,7 +111,21 @@ Ride::Input ARideCar::Read(float Seconds)
 	In.bHandbrake = Down(EKeys::SpaceBar) || Down(EKeys::Gamepad_FaceButton_Bottom); if (P->WasInputKeyJustPressed(EKeys::R) || P->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) { Physics->Reset(); bFreshView = true; if (Others) Others->Clear(Physics->Pos); }
 	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)) Physics->ShiftBy(1);
 	if (P->WasInputKeyJustPressed(EKeys::Q) || P->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder)) Physics->ShiftBy(-1);
+	// A steering wheel, if that was used last. It stands where the hands put it; the pedals of the desk count, and the keys still do.
+	const bool bOther = FMath::Abs(Stick) > Free || Keys != 0; if (Rig.Hands.bHere && Rig.bDrives && !bOther) { const Ride::Input Desk_ = Rig.Hands.Drive; const bool bHand = In.bHandbrake; const double Gas = In.Throttle, Stop = In.Brake; In = Desk_; In.Throttle = FMath::Max(In.Throttle, Gas); In.Brake = FMath::Max(In.Brake, Stop); In.bHandbrake |= bHand; if (bHand) In.Pull.reset(); Steer = In.Steer; }
 	return In;
+}
+
+static FString WheelKept() { return FPaths::ProjectSavedDir() / TEXT("Wheel.txt"); }
+// The steering wheel on the desk, once a picture: what its buttons say, and what the menu's page about it shows.
+void ARideCar::Desk(bool bBusy)
+{
+	const APlayerController* P = Cast<APlayerController>(GetController()); if (!P) return;
+	const auto Down = [P](const FKey& K) { return P->IsInputKeyDown(K); }; Rig.Tick(bBusy, FMath::Abs(P->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)) > .15 || (!bBusy && (Down(EKeys::A) || Down(EKeys::D) || Down(EKeys::Left) || Down(EKeys::Right))));
+	if (Rig.bChanged) { Rig.bChanged = false; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Rig.Text().c_str())), *WheelKept()); }
+	Ride::Menu& M = Screen.Menu; M.Wheel = &Rig.Taste; M.bWheel = Rig.News.bWheel; M.WheelSays = Rig.Status(); M.WheelAsks = Rig.Prompt(); if (Rig.Learning() && (!M.bOpen || M.At != Ride::Menu::Desk)) { if (M.bOpen || Rig.Controls.Ready()) Rig.EndLearning(); else { M.bOpen = true; while (M.At != Ride::Menu::Desk) M.Take(Ride::Press::NextPage, Screen.Kept); } } // a new wheel opens its page by itself, once
+	if (bBusy) return;
+	for (const Ride::Knob K : Rig.Hands.Pressed) switch (K) { case Ride::Knob::Up: Physics->ShiftBy(1); break; case Ride::Knob::Down: Physics->ShiftBy(-1); break; case Ride::Knob::Camera: View = (View + 1) % Views; bFreshView = true; break; case Ride::Knob::Lights: bLights = !bLights; break; case Ride::Knob::Menu: M.bOpen = true; break; case Ride::Knob::Reset: Physics->Reset(); Rig.Calm(); bFreshView = true; if (Others) Others->Clear(Physics->Pos); break; default: break; }
 }
 
 // For checks without anyone at the keys: -RideDo="8 view 1;12 HighResShot 2560x1440;15 lap;85 quit", each with the second it is due. Besides these words, anything the console knows. While it runs, the same words, one to a line, are taken from Saved/Do.txt.
@@ -135,16 +155,19 @@ void ARideCar::Lap(float Seconds, Ride::Input& In)
 void ARideCar::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Physics) return; Obey(Seconds);
-	APlayerController* P = Cast<APlayerController>(GetController()); if (P) { Answer(Screen.Keys(*P)); P->bShowMouseCursor = Screen.Menu.bOpen; }
+	APlayerController* P = Cast<APlayerController>(GetController()); std::vector<Ride::Press> Wheel; if (Screen.Menu.bOpen && !Rig.Learning()) { using Ride::Press; for (const Ride::Knob K : Rig.Hands.Pressed) { if (K == Ride::Knob::Accept) Wheel.push_back(Press::Accept); else if (K == Ride::Knob::Cancel || K == Ride::Knob::Menu) Wheel.push_back(Press::Back); else if (K == Ride::Knob::Up) Wheel.push_back(Press::NextPage); else if (K == Ride::Knob::Down) Wheel.push_back(Press::LastPage); } const auto Now = Rig.Hands.Cross; if (Now != Crossed) { if (Now[0]) Wheel.push_back(Now[0] > 0 ? Press::Right : Press::Left); else if (Now[1]) Wheel.push_back(Now[1] > 0 ? Press::Down : Press::Up); } Crossed = Now; }
+	if (P) { Answer(Screen.Keys(*P, Wheel)); P->bShowMouseCursor = Screen.Menu.bOpen; }
 	if (Posts) Posts->Show(Seconds, Camera->GetComponentLocation(), Camera->GetForwardVector(), RideMood::Posts()); if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear();
 	const bool bBusy = Screen.Busy(); Showing += ((bBusy && !Screen.bPhoto && Screen.Menu.Where() == Ride::Focus::Wheel ? .42 : 0) - Showing) * (1 - FMath::Exp(-double(Seconds) * 5)); if (P && !bBusy)
 	{
 		if (P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
 		if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { View = (View + 1) % Views; bFreshView = true; }
 	}
-	if (bBusy) { Idle += double(Seconds); Draw(1, Seconds); if (Others) Others->Show(1, Seconds, Camera->GetComponentLocation()); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open
+	Desk(bBusy);
+	if (bBusy) { Rig.Send(*Physics, false); Idle += double(Seconds); Draw(1, Seconds); if (Others) Others->Show(1, Seconds, Camera->GetComponentLocation()); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open
 	if (Idle > 0) { Idle = 0; bFreshView = true; }
-	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); if (Others) Others->Step(*Physics, !Driver); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds); if (Others) Others->Show(Left / Ride::StepTime, Seconds, Camera->GetComponentLocation()); // on a timed lap nobody is in the way
+	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Hit = 0; Physics->Step(In); if (Others) Others->Step(*Physics, !Driver); Rig.Felt(*Physics); Left -= Ride::StepTime; } Rig.Send(*Physics, !Driver && FApp::HasFocus()); // nothing pushes the wheel in menus, on a lap that drives itself, or behind another window
+	Draw(Left / Ride::StepTime, Seconds); if (Others) Others->Show(Left / Ride::StepTime, Seconds, Camera->GetComponentLocation()); // on a timed lap nobody is in the way
 	Body->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); Body->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
 	const Ride::CarPhysics& C = *Physics; Sound->Tell(FMath::Min(double(Seconds), .1), {C.EngineRpm, C.Throttle, C.Pedal, C.Blip, C.ShiftLeft, C.Vel.Length(), View == Seat, 0, 1}, {C.SlideSound, C.Vel.Length(), 0, C.GroundedWheels == 0});
 	Fuel -= double(Seconds) / 1320 * (.05 + .95 * FMath::Clamp(C.Throttle, 0.0, 1.0) * FMath::Min(1.0, C.EngineRpm / C.S.Redline)); if (Fuel <= 0) Fuel = 1; // as in the browser game: a tank is 22 minutes of full power, and nobody is left stranded
