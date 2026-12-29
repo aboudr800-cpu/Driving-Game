@@ -68,5 +68,5 @@ namespace Ride
 		bool bPushed = false, bRose = false; std::optional<double> Room;
 	};
 
-	struct CarShape { Vec Pos, Right, Fwd, Vel; double Spin = 0, Low = -.6, Top = .9; std::vector<Pair> Hull; }; // any car, seen from above: x to its right, z back, from Pos. Low and Top from Pos
+	struct CarShape { Vec Pos, Right, Fwd, Vel; double Spin = 0, Low = -.6, Top = .9; std::vector<Pair> Hull; std::vector<std::array<Pair, 2>> Leaves{}; }; // any car, seen from above: x to its right, z back, from Pos. Low and Top from Pos. Leaves: its doors that stand open
 }

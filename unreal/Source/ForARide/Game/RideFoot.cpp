@@ -47,17 +47,19 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 void FRideFoot::Close() { Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
 
 double FRideFoot::FromCar(const Ride::CarPhysics& Car) const { return OnFoot() ? (Who->Eyes(0).At - Car.Pos).Length() : 0; }
-Ride::Afoot FRideFoot::Shared() const { Ride::Afoot A; if (!Who) return A; A.X = float(Who->Pos.X); A.Y = float(Who->Pos.Y); A.Z = float(Who->Pos.Z); A.Yaw = float(Who->Yaw); A.Pitch = float(Who->Pitch); A.Body = float(Who->Body); A.Speed = float(Who->Speed); A.Phase = float(FMath::Fmod(Who->Phase, 2.0)); A.Low = float(Who->Low); A.What = Who->Now(); A.Hand = Phone.Hand(); return A; }
+Ride::Afoot FRideFoot::Shared() const { Ride::Afoot A; if (!Who) return A; A.X = float(Who->Pos.X); A.Y = float(Who->Pos.Y); A.Z = float(Who->Pos.Z); A.Yaw = float(Who->Yaw); A.Pitch = float(Who->Pitch); A.Body = float(Who->Body); A.Speed = float(Who->Speed); A.Phase = float(FMath::Fmod(Who->Phase, 2.0)); A.Low = float(Who->Low); A.What = Who->Now(); A.Hand = Phone.Hand(); A.Ride = uint8(Who->SeatNr() && Who->InCar() >= 0 ? 1 + Who->InCar() : 0); return A; }
 
+std::vector<Ride::NearCar> FRideFoot::Near(const Ride::CarPhysics& Car) const { std::vector<Ride::NearCar> All = {Ride::NearOf(Car, const_cast<Ride::Doors*>(&Doors))}; All.insert(All.end(), Friends.begin(), Friends.end()); return All; }
 std::vector<Ride::CarShape> FRideFoot::Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const
 {
-	std::vector<Ride::CarShape> All = {Ride::ShapeOf(Car)}; const Ride::Vec& At = Who->OnFoot() ? Who->Pos : Car.Pos; if (Others) Others->Around(At, Far, All); return All;
+	std::vector<Ride::CarShape> All; for (const Ride::NearCar& N : Near(Car)) All.push_back(Ride::ShapeOf(N)); const Ride::Vec& At = Who->OnFoot() ? Who->Pos : Car.Pos; if (Others) Others->Around(At, Far, All); return All;
 }
 
 void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
 {
 	In = {}; Hand = {}; if (!Who || bMenu) return; const auto Down = [&P](const FKey& K) { return P.IsInputKeyDown(K); }; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
-	In.bUse = Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left); if (!Who->OnFoot()) return;
+	In.bUse = Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left); if (!Who->OnFoot()) { Knocks = (Hit(EKeys::LeftBracket) || Hit(EKeys::G) ? 1 : 0) | (Hit(EKeys::RightBracket) ? 2 : 0); return; }
+	In.bDoor = Hit(EKeys::G) || (!Phone.Up() && Hit(EKeys::Gamepad_DPad_Right));
 	const auto Stick = [&P](const FKey& K) { const double V = double(P.GetInputAnalogKeyState(K)); return FMath::Abs(V) < .14 ? 0.0 : FMath::Sign(V) * (FMath::Abs(V) - .14) / .86; };
 	In.Along = FMath::Clamp(Stick(EKeys::Gamepad_LeftY) + (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0), -1.0, 1.0); In.Across = FMath::Clamp(Stick(EKeys::Gamepad_LeftX) + (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0), -1.0, 1.0);
 	float Dx = 0, Dy = 0; P.GetInputMouseDelta(Dx, Dy); const double Fine = Phone.Close() > .5 && !Phone.Selfie() ? FMath::Min(1.0, 24 / Ride::Phone::Lenses()[size_t(Phone.Lens())]) : 1; const double Rx = Stick(EKeys::Gamepad_RightX), Ry = Stick(EKeys::Gamepad_RightY); // with a long lens before the eyes, the hands go slowly
@@ -68,8 +70,12 @@ void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
 
 void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
 {
-	if (!Who) return; if (!Who->OnFoot() && !In.bUse) return;
-	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); Who->Step(In, Car, By); In.bUse = In.bJump = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
+	if (!Who) return;
+	// The doors of the own car, by hand or from the seat: [ the driver's, ] the other one.
+	const double Fast = Car.Vel.Length(); for (int32 K = 0; K < 2; K++) if (Knocks & (1 << K)) { const int Side = (Car.S.Eye[0] < 0 ? 0 : 1) ^ K; if (Doors.Wanted(Side)) Doors.Shut(Side); else if (Fast < Ride::Doors::Slow) Doors.Open(Side, true); }
+	Knocks = 0; Doors.Step(Ride::StepTime, Fast); if (Ears_) for (const auto& [What, Side] : Doors.Heard) { static constexpr Ride::Little Is[] = {Ride::Little::Handle, Ride::Little::DoorOpens, Ride::Little::DoorSwings, Ride::Little::DoorStops, Ride::Little::DoorShuts, Ride::Little::HandleBack}; Ears_->Tell(Is[size_t(What)]); }
+	Doors.Heard.clear(); if (!Who->OnFoot() && !In.bUse) return;
+	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); Who->Step(In, Near(Car), By); In.bUse = In.bJump = In.bDoor = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
 	// The picture is taken with the phone before the eyes, so the hand brings it up for a moment by itself.
 	if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }
 	Hand.bShoot = bAsked && (Phone.bTimer || Phone.Close() > .985); if (Hand.bShoot) bAsked = false;
@@ -77,9 +83,9 @@ void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
 	const bool bClose = Hand.bClose; Hand = {}; Hand.bClose = bClose; if (!Phone.Up()) bAsked = false; if (bWas && !Who->OnFoot()) { Phone = Ride::Phone(); bAsked = false; }
 	if (Ears_)
 	{
-		const double Wet = FMath::Clamp((1 - Road->Slick()) * 3, 0.0, 1.0); for (const Ride::Footfall& F : Who->Heard) Ears_->Tell(F, Wet); if (Who->DoorHeard) Ears_->Tell(*Who->DoorHeard ? Ride::Little::DoorOpens : Ride::Little::DoorShuts); if (Phone.bShutterHeard) Ears_->Tell(Ride::Little::Shutter); if (Phone.bTickHeard) Ears_->Tell(Ride::Little::Tick);
+		const double Wet = FMath::Clamp((1 - Road->Slick()) * 3, 0.0, 1.0); for (const Ride::Footfall& F : Who->Heard) Ears_->Tell(F, Wet); if (Phone.bShutterHeard) Ears_->Tell(Ride::Little::Shutter); if (Phone.bTickHeard) Ears_->Tell(Ride::Little::Tick);
 	}
-	Who->Heard.clear(); Who->DoorHeard.reset(); Phone.bShutterHeard = Phone.bTickHeard = false;
+	Who->Heard.clear(); Phone.bShutterHeard = Phone.bTickHeard = false;
 }
 
 // A lens in numbers becomes Unreal's: field of view, aperture, focus, and the colours of the chosen look on top of those of the weather.
@@ -169,6 +175,6 @@ void FRideFoot::Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, b
 
 Ride::FootState FRideFoot::Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const
 {
-	Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (Car && !bPhoto && !Phone.Out() && Who->OnFoot() && Who->AtDoor(*Car)) F.Prompt = "Get in";
+	Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (Car && !bPhoto && !Phone.Out() && Who->OnFoot()) switch (Who->Offers(Near(*Car))) { case Ride::Walker::Offer::GetIn: F.Prompt = "Get in"; break; case Ride::Walker::Offer::RideAlong: F.Prompt = "Ride along"; break; case Ride::Walker::Offer::GetOut: F.Prompt = "Get out"; break; default: break; }
 	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; return F;
 }

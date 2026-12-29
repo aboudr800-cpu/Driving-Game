@@ -8,7 +8,7 @@
 
 namespace Ride
 {
-	enum class Little : uint8_t { DoorOpens, DoorShuts, Shutter, Tick, PhoneOut };
+	enum class Little : uint8_t { DoorOpens, DoorShuts, Shutter, Tick, PhoneOut, Handle, HandleBack, DoorSwings, DoorStops };
 	class StepSound
 	{
 	public:

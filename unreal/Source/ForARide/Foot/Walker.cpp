@@ -10,6 +10,20 @@ namespace Ride
 	static double YawOf(const Vec& F) { return std::atan2(-F.X, -F.Z); }
 	static double Ease(double T) { T = Clamp(T, 0, 1); return T * T * T * (T * (T * 6 - 15) + 10); }
 
+	// A car's own measure, as in the list of doors: x right, y up from the ground, z back from the middle between the axles.
+	static double Middle(const NearCar& C) { return C.S->Wheelbase * (C.S->FrontWeight - .5); } static double Floor(const NearCar& C) { return C.S->CgHeight + C.S->Drop; }
+	static Vec ToCar(const NearCar& C, const Vec& P) { const Vec D = P - C.Pos; return {D.Dot(C.Right), D.Dot(C.Up) + Floor(C), -D.Dot(C.Fwd) - Middle(C)}; }
+	static Vec OfCar(const NearCar& C, const Vec& L) { return C.Pos + C.Right * L.X + C.Up * (L.Y - Floor(C)) - C.Fwd * (L.Z + Middle(C)); }
+	static const DoorLeaf* LeafOf(const NearCar& C, int Which) { return C.D && C.D->Of ? &C.D->Of->Leaf[Which < 0 ? 0 : 1] : nullptr; }
+	static std::array<Vec, 2> LeafAt(const DoorLeaf& L, double At) { return {Carried(L, At, {L.Hinge.X, .6, L.Hinge.Z}), Carried(L, At, {L.Hinge.X, .6, L.Rear})}; } // from its hinges to its back edge
+	static double OffLine(double X, double Z, const Vec& A, const Vec& B, double* Nx = nullptr, double* Nz = nullptr) { const double Ex = B.X - A.X, Ez = B.Z - A.Z, L = Ex * Ex + Ez * Ez, T = L > 0 ? Clamp(((X - A.X) * Ex + (Z - A.Z) * Ez) / L, 0, 1) : 0, Dx = X - A.X - Ex * T, Dz = Z - A.Z - Ez * T, D = std::hypot(Dx, Dz); if (Nx) { *Nx = D > 1e-9 ? Dx / D : 1; *Nz = D > 1e-9 ? Dz / D : 0; } return D; }
+	NearCar NearOf(const CarPhysics& C, Doors* D, int Id) { NearCar N; N.Pos = C.Pos; N.Right = C.Right; N.Up = C.Up; N.Fwd = C.Fwd; N.Vel = C.Vel; N.Spin = C.Ang.Y; N.S = &C.S; N.D = D; N.Id = Id; N.bStands = C.Vel.Length() < .7 && C.Up.Y > .8 && C.GroundedWheels > 2; return N; }
+	CarShape ShapeOf(const NearCar& C)
+	{
+		CarShape S; S.Pos = C.Pos; S.Right = C.Right; S.Fwd = C.Fwd; S.Vel = C.Vel; S.Spin = C.Spin; S.Low = -Floor(C); S.Top = C.S->Height - C.S->CgHeight; S.Hull = C.S->Hull();
+		for (const int W : {-1, 1}) if (const DoorLeaf* L = LeafOf(C, W); L && !L->Lifts() && C.D->At(W > 0) > .03 && C.D->Wanted(W > 0)) { const auto [A, B] = LeafAt(*L, C.D->At(W > 0)); S.Leaves.push_back({Pair{A.X, A.Z + Middle(C)}, Pair{B.X, B.Z + Middle(C)}}); } // one that falls shut waits for whoever stands there
+		return S;
+	}
 	CarShape ShapeOf(const CarPhysics& C) { CarShape S; S.Pos = C.Pos; S.Right = C.Right; S.Fwd = C.Fwd; S.Vel = C.Vel; S.Spin = C.Ang.Y; S.Low = -C.S.CgHeight - C.S.Drop; S.Top = C.S.Height - C.S.CgHeight; S.Hull = C.S.Hull(); return S; }
 
 	// How far a round person is inside an outline, and the way out. The outline may bend inwards a little.
@@ -37,7 +51,7 @@ namespace Ride
 
 	bool Walker::Free(const Vec& P, const std::vector<CarShape>& All, double Slack) const
 	{
-		const double R = Wide + Slack; for (const CarShape& C : All) { const Vec D = P - C.Pos; if (std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > C.Top || D.Y + Tall < C.Low) continue; if (Inside(C.Hull, D.Dot(C.Right), -D.Dot(C.Fwd), R)) return false; }
+		const double R = Wide + Slack; for (const CarShape& C : All) { const Vec D = P - C.Pos; if (std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > C.Top || D.Y + Tall < C.Low) continue; const double X = D.Dot(C.Right), Z = -D.Dot(C.Fwd); if (Inside(C.Hull, X, Z, R)) return false; for (const auto& L : C.Leaves) if (OffLine(X, Z, {L[0][0], 0, L[0][1]}, {L[1][0], 0, L[1][1]}) < R + .05) return false; }
 		Walls.clear(); Map.Solids(P.X, P.Z, R, Walls); if (!Walls.empty()) return false;
 		Fences(P.X, P.Z, Rails); for (const Fence& F : Rails) if (std::abs(F.Off) < R + F.Thick) return false;
 		if (Things) { Rounds.clear(); Things(P.X, P.Z, R + 2, Rounds); for (const Round& T : Rounds) if (std::hypot(P.X - T.X, P.Z - T.Z) < R + T.R) return false; }
@@ -51,7 +65,8 @@ namespace Ride
 		for (const CarShape& C : All)
 		{
 			const Vec D = P - C.Pos; if (std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > C.Top || D.Y + Tall < C.Low) continue;
-			const auto W = Inside(C.Hull, D.Dot(C.Right), -D.Dot(C.Fwd), Wide); if (!W) continue;
+			const double Lx = D.Dot(C.Right), Lz = -D.Dot(C.Fwd), Lr = std::hypot(C.Right.X, C.Right.Z); for (const auto& L : C.Leaves) if (double Nx, Nz; OffLine(Lx, Lz, {L[0][0], 0, L[0][1]}, {L[1][0], 0, L[1][1]}, &Nx, &Nz) < Wide + .05) { const Vec N = C.Right * Nx - C.Fwd * Nz; Out(Wide + .05 - OffLine(Lx, Lz, {L[0][0], 0, L[0][1]}, {L[1][0], 0, L[1][1]}), N.X / Lr, N.Z / Lr, C.Vel); }
+			const auto W = Inside(C.Hull, Lx, Lz, Wide); if (!W) continue;
 			const Vec N = C.Right * W->Nx - C.Fwd * W->Nz, At = C.Vel + Vec{C.Spin * D.Z, 0, -C.Spin * D.X}; const double L = std::hypot(N.X, N.Z), Hits = (At.X - Vel.X) * N.X / L + (At.Z - Vel.Z) * N.Z / L;
 			if (bFeel && Hits > 2.4 && State == Doing::Walking) { Out(W->Deep, N.X / L, N.Z / L, At); const double V = std::min(9.0, Hits); Vel = {N.X / L * V * .8 + At.X * .1, 1 + V * .22, N.Z / L * V * .8 + At.Z * .1}; bAir = true; Top = P.Y; State = Doing::Fallen; Since = 0; Fallen = 1.1 + V * .16; return true; } // nobody is hurt: one tumbles, and gets up
 			Out(W->Deep, N.X / L, N.Z / L, At);
@@ -72,22 +87,88 @@ namespace Ride
 	}
 
 	// ---- The car's door
-	Vec Walker::Seat(const CarPhysics& C) const { const double Middle = C.S.Wheelbase * (C.S.FrontWeight - .5); return C.Pos + C.Right * C.S.Eye[0] + C.Up * (C.S.Eye[1] - C.S.CgHeight - C.S.Drop) - C.Fwd * (C.S.Eye[2] + Middle); }
-	Vec Walker::DoorAt(const CarPhysics& C, int Which) const { const Vec S = Seat(C); Vec P = C.Pos + C.Right * (Which * (C.S.Width / 2 + .5)) + C.Fwd * ((S - C.Pos).Dot(C.Fwd) + .12); P.Y = Height(P.X, P.Z); return P; }
-	bool Walker::CanLeave(const CarPhysics& C) const { return State == Doing::Sitting && C.Vel.Length() < .7 && C.Up.Y > .8 && C.GroundedWheels > 2; }
-	bool Walker::AtDoor(const CarPhysics& C) const
+	static Vec SeatOf(const NearCar& C, int Seat) { return {C.S->Eye[0] * (Seat ? -1 : 1), C.S->Eye[1], C.S->Eye[2]}; } static int SideOf(const NearCar& C, int Seat) { return (C.S->Eye[0] < 0 ? -1 : 1) * (Seat ? -1 : 1); }
+	Vec Walker::DoorAt(const NearCar& C, int Which) const { Vec P = OfCar(C, {Which * (C.S->Width / 2 + .5), 0, C.S->Eye[2] - .12}); P.Y = Height(P.X, P.Z); return P; }
+	// How far a door can swing before it touches something, 0 to 1.
+	double Walker::Room(const NearCar& C, int Which, const std::vector<CarShape>& All) const
 	{
-		if (State != Doing::Walking || C.Vel.Length() > .7 || C.Up.Y < .8) return false;
-		const int Own = C.S.Eye[0] < 0 ? -1 : 1; for (const int S : {Own, -Own}) { const Vec D = DoorAt(C, S) - Pos; if (std::hypot(D.X, D.Z) < (S == Own ? 1.5 : .9) && std::abs(D.Y) < .9 && (Pos - C.Pos).Dot(C.Right) * S > 0) return true; }
-		return false;
+		const DoorLeaf* L = LeafOf(C, Which); if (!L) return 1;
+		if (C.D->Wanted(Which > 0)) return C.D->Room(Which > 0);
+		double Good = 0; for (int K = 2; K <= 20; K++)
+		{
+			const auto [A, B] = LeafAt(*L, K / 20.); for (const double T : {.55, 1.}) // its middle and its back edge
+			{
+				const Vec P = OfCar(C, A + (B - A) * T); const double R = .05; Walls.clear(); Map.Solids(P.X, P.Z, R, Walls); if (!Walls.empty()) return Good;
+				Fences(P.X, P.Z, Rails); for (const Fence& F : Rails) if (F.Off > -(R + F.Thick) && F.Off < 1.2) return Good;
+				if (Things) { Rounds.clear(); Things(P.X, P.Z, R + 1, Rounds); for (const Round& Q : Rounds) if (std::hypot(P.X - Q.X, P.Z - Q.Z) < R + Q.R) return Good; }
+				for (const CarShape& O : All) { const Vec D = P - O.Pos; if ((O.Pos - C.Pos).Length() < .05 || std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > O.Top || D.Y < O.Low) continue; if (Inside(O.Hull, D.Dot(O.Right), -D.Dot(O.Fwd), R)) return Good; }
+				if (Height(P.X, P.Z) > P.Y - .25) return Good; // a bank beside the road
+			}
+			Good = K / 20.;
+		}
+		return Good;
 	}
-	std::optional<Walker::Spot> Walker::FindSpot(const CarPhysics& C, const std::vector<CarShape>& All) const
+	std::optional<Walker::Door_> Walker::DoorBy(const std::vector<NearCar>& Cars) const
 	{
-		// The driver's own door; if a wall or another car stands there, over to the other side.
-		const int Own = C.S.Eye[0] < 0 ? -1 : 1; for (const int S : {Own, -Own}) for (const double Back : {0., .35, -.35}) { Vec P = DoorAt(C, S) - C.Fwd * Back; P.Y = Height(P.X, P.Z); if (std::abs(P.Y - (C.Pos.Y - C.S.CgHeight - C.S.Drop)) < .7 && Free(P, All, -.02)) return Spot{P, S}; }
+		std::optional<Door_> Best; double Least = 9; for (size_t K = 0; K < Cars.size(); K++)
+		{
+			const NearCar& C = Cars[K]; if (!C.bStands) continue;
+			const int Own = SideOf(C, K ? 1 : 0); if (K && (C.Seats() < 2 || C.bTaken)) continue; // beside a friend, if there is a seat and nobody in it
+			for (const int S : {Own, -Own}) { if (K && S != Own) continue; const Vec P = DoorAt(C, S), D = P - Pos; const double L = std::hypot(D.X, D.Z) + (S == Own ? 0 : .6); if (L < 1.5 && L < Least && std::abs(D.Y) < .9 && (Pos - C.Pos).Dot(C.Right) * S > 0) { Least = L; Best = Door_{&C, S, K ? 1 : 0}; } }
+		}
+		return Best;
+	}
+	std::optional<Walker::Spot> Walker::FindSpot(const NearCar& C, int Which, const std::vector<CarShape>& All) const
+	{
+		// One's own door; if a wall or another car stands there, over to the other side. Clear of the open door as well.
+		const int Own = SideOf(C, Which); for (const int S : {Own, -Own})
+		{
+			const double Wide_ = Room(C, S, All); if (Wide_ < .45) continue;
+			const DoorLeaf* L = LeafOf(C, S); for (const double Back : {0., .2, .4, -.3})
+			{
+				Vec P = DoorAt(C, S) - C.Fwd * Back; P.Y = Height(P.X, P.Z); if (std::abs(P.Y - (C.Pos.Y - Floor(C))) > .7 || !Free(P, All, -.02)) continue;
+				if (L && !L->Lifts()) { const auto [A, B] = LeafAt(*L, Wide_); const Vec Q = ToCar(C, P); if (OffLine(Q.X, Q.Z, A, B) < Wide + .05) continue; }
+				return Spot{P, S, Wide_};
+			}
+		}
 		return std::nullopt;
 	}
-	double Walker::Door() const { return State == Doing::GettingOut ? Ease(Since / .45) * (1 - Ease((Since - 1.45) / .4)) : State == Doing::GettingIn ? Ease(Since / .4) * (1 - Ease((Since - 1.25) / .4)) : 0; }
+	Walker::Offer Walker::Offers(const std::vector<NearCar>& Cars) const
+	{
+		if (State == Doing::Walking) { const auto D = DoorBy(Cars); return !D ? Offer::None : D->Seat ? Offer::RideAlong : Offer::GetIn; }
+		if (Riding()) for (const NearCar& C : Cars) if (C.Id == Where && C.bStands) return Offer::GetOut;
+		return Offer::None;
+	}
+	double Walker::Hand() const { return State == Doing::GettingOut ? Ease(Since / .2) * (1 - Ease((Go - .15) / .3)) : State == Doing::GettingIn ? Ease((Since - Reach + .2) / .2) * (1 - Ease(Go / .3)) : 0; }
+	double Walker::InSeat(bool bView) const
+	{
+		if (Seat) return 0;
+		return State == Doing::Sitting ? 1 : State == Doing::GettingOut ? 1 - (bView ? Ease(Since / .35) : Ease((Go - .1) / 1.3)) : State == Doing::GettingIn ? bView ? Ease((Go - 1.37) / .35) : Ease((Go - .3) / 1.42) : 0;
+	}
+	bool Walker::Drop(const std::vector<CarShape>& All)
+	{
+		const Vec Mid = State == Doing::Walking ? Pos : Last; State = Doing::Walking; Seat = 0; Where = -1; Since = 0; Vel = {}; Speed = Gait = Low = Dip = DipV = 0; bAir = false; Body = Yaw; Pos = Mid; Pos.Y = Height(Mid.X, Mid.Z);
+		for (int K = 0; K < 200; K++) { const double A = K * 2.4, R = .28 * std::sqrt(double(K)); Vec P{Mid.X + R * std::cos(A), 0, Mid.Z + R * std::sin(A)}; P.Y = Height(P.X, P.Z); if (std::abs(P.Y - Mid.Y) < 2.5 && Free(P, All, 0)) { Pos = P; return true; } }
+		return false;
+	}
+	// The door one came through is given a push once one is clear of it.
+	void Walker::Leave(const std::vector<NearCar>& Cars)
+	{
+		if (Behind < 0) return;
+		for (const NearCar& C : Cars) if (C.Id == Behind)
+		{
+			const DoorLeaf* L = LeafOf(C, BehindSide); if (!L || !C.D->Wanted(BehindSide > 0)) break;
+			const Vec P = ToCar(C, Pos); const double Far = std::hypot(P.X - L->Hinge.X, P.Z - L->Hinge.Z), Out_ = std::abs(P.X) - C.S->Width / 2; if (L->Lifts() ? Out_ < .8 && std::abs(P.Z - C.S->Eye[2]) < .9 : Far < L->Rear - L->Hinge.Z + Wide + .06 && P.Z > L->Hinge.Z - Wide) return; // still in its way
+			C.D->Shut(BehindSide > 0); break;
+		}
+		Behind = -1;
+	}
+	// Beside the driver: the head is free to look about, and leans against what the car does.
+	void Walker::Sitting(const WalkInput& In, const NearCar& C, double Dt)
+	{
+		Head = Clamp(Head - In.TurnBy, -2.3, 2.3); Nod = Clamp(Nod + In.LookBy, -1.2, 1.2); const Vec A = (C.Vel - WasVel) * (1 / Dt); WasVel = C.Vel; const double L = A.Length(); if (L < 200) { const Vec To_{Clamp(A.Dot(C.Right) * -.0045, -.05, .05), Clamp(A.Dot(C.Up) * -.0012, -.02, .02), Clamp(A.Dot(C.Fwd) * .0045, -.05, .05)}; const double K = 1 - std::exp(-Dt * 5); Pull += (To_ - Pull) * K; }
+		CarRight = C.Right; CarUp = C.Up; CarFwd = C.Fwd; SeatEye = OfCar(C, SeatOf(C, Seat)); Last = Pos = C.Pos; const Vec D = CarFwd * std::cos(Head) - CarRight * std::sin(Head); Yaw = YawOf(D); Body = YawOf(CarFwd); Pitch = Nod;
+	}
 
 	// Over a guard rail: a hand on it, one leg after the other. Only where it is low and the ground beyond is about as high.
 	bool Walker::Over(const Vec& Along)
@@ -105,25 +186,44 @@ namespace Ride
 		return false;
 	}
 
-	void Walker::Step(const WalkInput& In, const CarPhysics& Car, const std::vector<CarShape>& All, double Dt)
+	void Walker::Step(const WalkInput& In, const std::vector<NearCar>& Cars, const std::vector<CarShape>& All, double Dt)
 	{
 		Since += Dt; Idle += Dt; const double WasY = Pos.Y; DipV += (-Dip * 190 - DipV * 20) * Dt; Dip += DipV * Dt; // knees: a spring that gives when the feet come down
-		if (State == Doing::Sitting)
+		if (Cars.empty()) return;
+		if (State == Doing::Sitting || State == Doing::GettingOut || State == Doing::GettingIn)
 		{
-			Yaw = YawOf(Car.Fwd); Pitch = 0; Pos = Car.Pos; if (!In.bUse || !CanLeave(Car)) return;
-			const auto S = FindSpot(Car, All); if (!S) return;
-			State = Doing::GettingOut; Since = 0; Side = S->Side; To = S->At; From = Seat(Car); SeatYaw = YawOf(Car.Fwd); FromYaw = SeatYaw; Vel = {}; Speed = Low = Dip = DipV = 0; bAir = false; DoorHeard = true; return;
+			const NearCar* C = nullptr; if (Seat == 0) { C = &Cars[0]; Where = C->Id; } else for (const NearCar& N : Cars) if (N.Id == Where) C = &N;
+			if (!C) { if (State == Doing::GettingIn && Go < .2) { State = Doing::Walking; Since = 0; } else Drop(All); return; } // its owner has left the game
+			const double Fast = C->Vel.Length(); if (State != Doing::GettingIn) Last = C->Pos; SeatEye = OfCar(*C, SeatOf(*C, Seat)); SeatYaw = YawOf(C->Fwd); CarRight = C->Right; CarUp = C->Up; CarFwd = C->Fwd;
+			const bool bDoor = C->D && C->D->Of; const auto OpenBy = [&](bool bInside) { if (bDoor) C->D->Open(Side > 0, bInside, Open); }; const auto IsOpen = [&] { return !bDoor || C->D->Share(Side > 0) > .5; };
+			if (State == Doing::Sitting)
+			{
+				if (Seat) Sitting(In, *C, Dt); else { Yaw = SeatYaw; Pitch = 0; Pos = C->Pos; }
+				if (!In.bUse || !C->bStands) return;
+				const auto S = FindSpot(*C, Seat, All); if (!S) return;
+				State = Doing::GettingOut; Since = 0; Go = -1; Side = S->Side; Open = S->Room; StandAt = ToCar(*C, S->At); To = S->At; FromYaw = Seat ? Head : 0; FromPitch = Seat ? Nod : 0; Vel = {}; Speed = Low = Dip = DipV = Gait = 0; Head = Nod = 0; Pull = {}; bAir = false; return;
+			}
+			if (State == Doing::GettingOut)
+			{
+				// The hand to the handle, and as soon as the door has swung out of the way, the feet after it.
+				if (Go < 0) { if (Since > .22) OpenBy(true); if (Fast > Doors::Away) { State = Doing::Sitting; return; } if (Since > .3 && IsOpen()) Go = 0; else if (Since > 2.5) { State = Doing::Sitting; return; } }
+				if (Go >= 0) { const double Was = Go; Go += Dt; for (const double T : {.55, 1.12}) if (Was < T && Go >= T) { bLeftNext = !bLeftNext; Heard.push_back({Ground && !Map.Sample(To.X, To.Z).bPaved ? Ground(To.X, To.Z) : Sole::Asphalt, T < 1 ? .35 : .5, bLeftNext, false}); } }
+				if (Go < .5) To = OfCar(*C, StandAt); // from then on the feet stand on the road
+				To.Y = Height(To.X, To.Z); Pos = To; const double T = std::max(0., Go), Look = Ease(Since / .3) * (1 - Ease(T / .5)); Body = Yaw = SeatYaw + FromYaw * (1 - Ease(Since / .4)) - Side * (.5 * Look + 1.05 * Ease(T / .8) * (1 - .5 * Ease((T - .7) / .7))); Pitch = FromPitch * (1 - Ease(Since / .4)) - .24 * Look;
+				if (Go >= 1.4) { State = Doing::Walking; Since = 0; Behind = bDoor ? C->Id : -1; BehindSide = Side; Seat = 0; Where = -1; } return;
+			}
+			// In: the hand to the handle, a step back as it swings, down and in, and the door after one.
+			const Vec Stand = OfCar(*C, StandAt), Ready = OfCar(*C, ReadyAt); if (Go < 0)
+			{
+				if (Since > Reach) OpenBy(false);
+				if (Fast > Doors::Away || Since > Reach + 3) { State = Doing::Walking; Since = 0; Seat = 0; Where = -1; if (bDoor) { Behind = C->Id; BehindSide = Side; } return; } // they drove off
+				const double T = Ease(Since / (Reach + .35)); Pos = From + (Ready - From) * T; Pos.Y = Height(Pos.X, Pos.Z); const Vec D = OfCar(*C, HandAt) - (Pos + Vec{0, Tall - Eye, 0}); const double L = Ease(Since / std::max(.25, Reach)); Yaw = FromYaw + Near(YawOf(D), FromYaw) * L * .8; Pitch = FromPitch + (Clamp(std::atan2(D.Y, std::hypot(D.X, D.Z)), -.9, .3) * .6 - FromPitch) * L; Body = Yaw;
+				if (Since > Reach + .35 && IsOpen()) { Go = 0; From = Pos; FromYaw = Yaw; FromPitch = Pitch; } return;
+			}
+			Go += Dt; Stand_ = Stand; const double T = Go / 1.7; Pos = From + (Stand - From) * Ease(T * 1.8); Pos.Y = Height(Pos.X, Pos.Z); Yaw = FromYaw + Near(SeatYaw, FromYaw) * Ease(T * 1.1); Body = Yaw; Pitch = FromPitch * (1 - Ease(T)); if (Go >= 1.35 && bDoor) C->D->Shut(Side > 0); // pulled shut by whoever sits down
+			if (Go >= 1.72) { State = Doing::Sitting; Vel = {}; Speed = Gait = 0; Head = Nod = 0; Pull = {}; WasVel = C->Vel; } return;
 		}
-		if (State != Doing::GettingIn && State != Doing::GettingOut) { Yaw -= In.TurnBy; Yaw = std::remainder(Yaw, 2 * Pi); Pitch = Clamp(Pitch + In.LookBy, -1.45, 1.45); }
-		if (State == Doing::GettingOut)
-		{
-			const double T = Since / 1.5; Pos = To; Pos.Y = Height(To.X, To.Z); Body = Yaw = SeatYaw + Side * -.9 * Ease(T * 1.2) * (1 - .55 * Ease(T * 1.6 - .6)); if (Since > 1.62 && Since - Dt <= 1.62) DoorHeard = false; if (Since >= 1.7) { State = Doing::Walking; Since = 0; Body = Yaw; Heard.push_back({Ground && !Map.Sample(Pos.X, Pos.Z).bPaved ? Ground(Pos.X, Pos.Z) : Sole::Asphalt, .5, false, false}); }
-			return;
-		}
-		if (State == Doing::GettingIn)
-		{
-			SeatYaw = YawOf(Car.Fwd); SeatEye = Seat(Car); const double T = Since / 1.4; Yaw = FromYaw + Near(SeatYaw, FromYaw) * Ease(T * 1.1); Pitch = FromPitch * (1 - Ease(T)); if (Since > 1.42 && Since - Dt <= 1.42) DoorHeard = false; if (Since >= 1.5) { State = Doing::Sitting; Vel = {}; Speed = 0; } return;
-		}
+		Yaw -= In.TurnBy; Yaw = std::remainder(Yaw, 2 * Pi); Pitch = Clamp(Pitch + In.LookBy, -1.45, 1.45);
 		if (State == Doing::Vaulting)
 		{
 			const double T = Since / .8, E = Ease(T); Pos = From + (To - From) * E; Pos.Y = Mix(From.Y, To.Y, E) + .62 * std::sin(Pi * Clamp(T, 0, 1)); if (T >= 1) { State = Doing::Walking; Since = 0; Pos = To; DipV -= 1.1; Heard.push_back({Ground && !Map.Sample(Pos.X, Pos.Z).bPaved ? Ground(Pos.X, Pos.Z) : Sole::Asphalt, .9, bLeftNext, true}); } return;
@@ -134,7 +234,16 @@ namespace Ride
 		const bool bUp = State == Doing::Walking; Low += ((In.bCrouch && bUp ? 1 : 0) - Low) * (1 - std::exp(-Dt * 9));
 
 		// Doors first, then feet.
-		if (In.bUse && AtDoor(Car)) { Hip = Eyes(1).At; State = Doing::GettingIn; Since = 0; Side = (Pos - Car.Pos).Dot(Car.Right) < 0 ? -1 : 1; From = Pos; SeatEye = Seat(Car); FromYaw = Yaw; FromPitch = Pitch; Vel = {}; DoorHeard = true; return; }
+		Leave(Cars); if (In.bUse && bUp && !bAir) if (const auto D = DoorBy(Cars))
+		{
+			const NearCar& C = *D->Car; const DoorLeaf* L = LeafOf(C, D->Side); const bool bOpen = L && C.D->Share(D->Side > 0) > .5; const double Swing = Room(C, D->Side, All); if (Swing >= .45)
+			{
+				const Gaze Was = Eyes(1); State = Doing::GettingIn; Since = 0; Go = -1; Side = D->Side; Seat = D->Seat; Where = C.Id; Open = Swing; Behind = -1; From = Pos; Last = Pos; Vel = {}; Speed = 0; FromYaw = Yaw; FromPitch = Pitch; SeatEye = OfCar(C, SeatOf(C, Seat)); SeatYaw = YawOf(C.Fwd); StandAt = ToCar(C, DoorAt(C, Side)); HandAt = L ? L->Hand : Vec{Side * C.S->Width / 2, 1, C.S->Eye[2]};
+				Vec Go_ = StandAt; if (L && !bOpen) { if (L->Lifts()) Go_.X += Side * .3; else Go_ = {Side * (C.S->Width / 2 + .42), 0, L->Rear + .3}; } // where the door swings past one
+				Vec P = OfCar(C, Go_); P.Y = Height(P.X, P.Z); ReadyAt = ToCar(C, Free(P, All, -.04) ? P : Pos); Reach = bOpen ? 0 : std::max(.2, .8 * (OfCar(C, ReadyAt) - Pos).Length() - .3); Slip = {}; Slip = Was.At - Eyes(1).At; SlipRoll = Was.Roll; return; // at a walking pace
+			}
+		}
+		if (In.bDoor && bUp) { const NearCar* Of = nullptr; int Which = 0; double Least = 1.35; for (const NearCar& C : Cars) for (const int S : {-1, 1}) if (const DoorLeaf* L = LeafOf(C, S)) { const Vec D = OfCar(C, Carried(*L, C.D->At(S > 0), L->Hand)) - Pos; if (const double Far = std::hypot(D.X, D.Z); Far < Least) { Least = Far; Of = &C; Which = S; } } if (Of && Of->bStands) { if (Of->D->Wanted(Which > 0)) { Behind = Of->Id; BehindSide = Which; } else if (const double Swing = Room(*Of, Which, All); Swing > .2) { Of->D->Open(Which > 0, false, Swing); if (Behind == Of->Id) Behind = -1; } } }
 		double Ask = std::hypot(In.Along, In.Across); Vec Way = Fwd * In.Along + Right * In.Across; if (Ask > 1) { Way *= 1 / Ask; Ask = 1; } const Vec Unit = Ask > .01 ? Way * (1 / Ask) : Vec{};
 		if (bUp && In.bJump && !bAir) { if (Ask > .1 ? Over(Unit) : Over(Fwd)) return; if (Low < .4) { Vel.Y = 2.75; bAir = true; Top = Pos.Y; } }
 
@@ -171,13 +280,23 @@ namespace Ride
 	Gaze Walker::Eyes(double Sway) const
 	{
 		const double H = (Tall - Eye) * Mix(1, .6, Low), Quick = Clamp(Gait / 5.4, 0, 1), Going = Clamp(Gait / 1.2, 0, 1); const Vec Fwd = Facing(Yaw), Right{-Fwd.Z, 0, Fwd.X}; Gaze G{Pos, Yaw, Pitch, 0};
-		if (State == Doing::Sitting) return G;
+		if (State == Doing::Sitting)
+		{
+			if (!Seat) return G;
+			const Vec Ahead = CarFwd * std::cos(Head) - CarRight * std::sin(Head), Beside = CarRight * std::cos(Head) + CarFwd * std::sin(Head), D = Ahead * std::cos(Nod) + CarUp * std::sin(Nod); G.At = SeatEye + (CarRight * Pull.X + CarUp * Pull.Y + CarFwd * Pull.Z) * Sway - CarRight * (std::sin(Clamp(Head, -1.57, 1.57)) * .05) + CarFwd * (.06 * std::abs(std::sin(Head * .5))); // turning the head moves the eyes round the neck
+			G.Yaw = YawOf(D); G.Pitch = std::asin(Clamp(D.Y, -1, 1)); G.Roll = -std::asin(Clamp(Beside.Y, -1, 1)); return G;
+		}
 		const Vec Up{0, 1, 0}; if (State == Doing::GettingOut)
 		{
 			// Feet out, forward over the knees, up, and a last look at the roof line: the head goes down before it comes up, clear of the door's frame.
-			const double A = Ease(Since / .8), B = Ease((Since - .45) / 1.05); const Vec Stand = Pos + Up * H, Out = Stand - From; G.At = {From.X + Out.X * (.42 * A + .58 * B), From.Y + Out.Y * B - .10 * std::sin(Pi * Clamp(Since / .95, 0, 1)) * Sway, From.Z + Out.Z * (.42 * A + .58 * B)}; G.Pitch = -.16 * std::sin(Pi * Clamp(Since / 1.3, 0, 1)) * Sway; G.Roll = Side * .07 * std::sin(Pi * Clamp(Since / 1.2, 0, 1)) * Sway; return G;
+			const double T = std::max(0., Go), A = Ease(T / .8), B = Ease((T - .25) / 1.05), Lean = Ease(Since / .3) * (1 - Ease(T / .5)); const Vec Stand = Pos + Up * H, Out = Stand - SeatEye; G.At = {SeatEye.X + Out.X * (.42 * A + .58 * B), SeatEye.Y + Out.Y * B - .10 * std::sin(Pi * Clamp(T / .95, 0, 1)) * Sway, SeatEye.Z + Out.Z * (.42 * A + .58 * B)}; G.At += CarRight * (Side * .05 * Lean); G.Pitch = Pitch - .16 * std::sin(Pi * Clamp(T / 1.3, 0, 1)) * Sway; G.Roll = Side * (.05 * Lean + .07 * std::sin(Pi * Clamp(T / 1.2, 0, 1)) * Sway); return G;
 		}
-		if (State == Doing::GettingIn) { const double A = Ease(Since / 1.0), B = Ease((Since - .35) / 1.0); const Vec& Seat_ = SeatEye; G.At = {Hip.X + (Seat_.X - Hip.X) * (.45 * A + .55 * B), Hip.Y + (Seat_.Y - Hip.Y) * Ease(Since / .95) - .08 * std::sin(Pi * Clamp(Since / 1.2, 0, 1)) * Sway, Hip.Z + (Seat_.Z - Hip.Z) * (.45 * A + .55 * B)}; G.Roll = -Side * .06 * std::sin(Pi * Clamp(Since / 1.2, 0, 1)) * Sway; return G; }
+		if (State == Doing::GettingIn)
+		{
+			if (Go < 0) { const double K = 1 - Ease(Since / .3); G.At = Pos + Up * (H - .06 * Ease(Since / std::max(.2, Reach))) + Slip * K; G.Roll = SlipRoll * K; return G; } // out of the last step without a jerk
+			// Round the back edge of the door to the doorway, down below the roof line, and across into the seat: one bow through all three.
+			const double T = Go / 1.7, K = Ease(T * 1.05), D = Ease(T * 1.18); const Vec Head_ = Pos + Up * (H - .06), Way_ = Stand_ + Up * (H - .55); const double A = (1 - K) * (1 - K), B = 2 * K * (1 - K), E = K * K; G.At = {From.X * A + Way_.X * B + SeatEye.X * E, Mix(Head_.Y, SeatEye.Y, D) - .05 * std::sin(Pi * Clamp(T, 0, 1)) * Sway, From.Z * A + Way_.Z * B + SeatEye.Z * E}; G.Roll = -Side * .06 * std::sin(Pi * Clamp(T * 1.1, 0, 1)) * Sway; return G;
+		}
 		// The head rises over the standing leg and sinks between two steps, leans a little over that leg, and breathes when standing.
 		const double Vert = Mix(.017, .036, Quick) * Going, Sideways = Mix(.012, .008, Quick) * Going, Breath = std::sin(Idle * 1.5) * .0035 * (1 - Going);
 		G.At = Pos + Up * (H + Rise + (-std::cos(Phase * 2 * Pi) * Vert + Breath) * Sway + Clamp(Dip, -.5, .1)) + Right * (std::sin(Phase * Pi) * Sideways * Sway) + Fwd * (Low * .12); G.Roll = (std::sin(Phase * Pi) * -.0045 * Going + Bank) * Sway; G.Pitch = Clamp(Pitch + (std::cos(Phase * 2 * Pi) * .0035 * Going + std::sin(Idle * .9) * .0012) * Sway, -1.5, 1.5);
@@ -191,11 +310,11 @@ namespace Ride
 	AfootBytes Pack(const Afoot& A)
 	{
 		AfootBytes B{}; const auto Put16 = [&](size_t At, uint16_t N) { B[At] = uint8_t(N & 255); B[At + 1] = uint8_t(N >> 8); }; const auto Put24 = [&](size_t At, double X) { const uint32_t N = uint32_t(std::lround((Clamp(X, -40000, 40000) + 40000) * 200)); for (size_t I = 0; I < 3; I++) B[At + I] = uint8_t(N >> (8 * I)); }; // half a centimetre in 80 km
-		Put24(0, double(A.X)); Put24(3, double(A.Y)); Put24(6, double(A.Z)); Put16(9, Small(std::remainder(double(A.Yaw), 2 * Pi), -Pi, Pi)); Put16(11, Small(std::remainder(double(A.Body), 2 * Pi), -Pi, Pi)); B[13] = uint8_t(std::lround(Clamp(double(A.Pitch) / Pi + .5, 0, 1) * 255)); Put16(14, uint16_t(std::lround(std::fmod(double(A.Phase), 2) * 32768) & 65535)); B[16] = uint8_t(std::lround(Clamp(double(A.Speed), 0, 10) * 25.5)); B[17] = uint8_t(std::lround(Clamp(double(A.Low), 0, 1) * 255)); B[18] = uint8_t(uint8_t(A.What) | (A.Hand & 3) << 4); return B;
+		Put24(0, double(A.X)); Put24(3, double(A.Y)); Put24(6, double(A.Z)); Put16(9, Small(std::remainder(double(A.Yaw), 2 * Pi), -Pi, Pi)); Put16(11, Small(std::remainder(double(A.Body), 2 * Pi), -Pi, Pi)); B[13] = uint8_t(std::lround(Clamp(double(A.Pitch) / Pi + .5, 0, 1) * 255)); Put16(14, uint16_t(std::lround(std::fmod(double(A.Phase), 2) * 32768) & 65535)); B[16] = uint8_t(std::lround(Clamp(double(A.Speed), 0, 10) * 25.5)); B[17] = uint8_t(std::lround(Clamp(double(A.Low), 0, 1) * 255)); B[18] = uint8_t(uint8_t(A.What) | (A.Hand & 3) << 4); B[19] = A.Ride; return B;
 	}
 	Afoot Unpack(const AfootBytes& B)
 	{
-		Afoot A; const auto Get16 = [&](size_t At) { return uint16_t(B[At] | B[At + 1] << 8); }; const auto Get24 = [&](size_t At) { return float((uint32_t(B[At]) | uint32_t(B[At + 1]) << 8 | uint32_t(B[At + 2]) << 16) / 200.0 - 40000); }; A.X = Get24(0); A.Y = Get24(3); A.Z = Get24(6); A.Yaw = Big(Get16(9), -Pi, Pi); A.Body = Big(Get16(11), -Pi, Pi); A.Pitch = float((B[13] / 255.0 - .5) * Pi); A.Phase = float(Get16(14) / 32768.0); A.Speed = float(B[16] / 25.5); A.Low = float(B[17] / 255.0); A.What = Doing(std::min<int>(B[18] & 15, int(Doing::GettingIn))); A.Hand = uint8_t(std::min(2, B[18] >> 4 & 3)); return A;
+		Afoot A; const auto Get16 = [&](size_t At) { return uint16_t(B[At] | B[At + 1] << 8); }; const auto Get24 = [&](size_t At) { return float((uint32_t(B[At]) | uint32_t(B[At + 1]) << 8 | uint32_t(B[At + 2]) << 16) / 200.0 - 40000); }; A.X = Get24(0); A.Y = Get24(3); A.Z = Get24(6); A.Yaw = Big(Get16(9), -Pi, Pi); A.Body = Big(Get16(11), -Pi, Pi); A.Pitch = float((B[13] / 255.0 - .5) * Pi); A.Phase = float(Get16(14) / 32768.0); A.Speed = float(B[16] / 25.5); A.Low = float(B[17] / 255.0); A.What = Doing(std::min<int>(B[18] & 15, int(Doing::GettingIn))); A.Hand = uint8_t(std::min(2, B[18] >> 4 & 3)); A.Ride = B[19]; return A;
 	}
 	Afoot Between(const Afoot& A, const Afoot& B, double T)
 	{

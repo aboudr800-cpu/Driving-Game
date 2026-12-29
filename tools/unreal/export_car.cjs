@@ -1,5 +1,5 @@
 // Saves cars as the game draws them, without upgrades, as <id>.glb and <id>.json: nodes body, steering_wheel and, for FL, FR, RL, RR,
-// wheel_* (origin at the hub) and caliper_*. Metres, y up, -z forward, ground at y = 0, the middle between the axles at the origin.
+// wheel_* (origin at the hub) and caliper_*; and doorL, doorR, strapL, strapR (origin at the hinge or the pin), cut out of the body as the game cuts them when one is opened. Metres, y up, -z forward, ground at y = 0, the middle between the axles at the origin.
 //   npm run dev, then: node tools/unreal/export_car.cjs <all | id,id,...> [folder] [address]
 // m4+apex: the M4 with its Apex body kit, as m4_apex.glb. all: every car, and every kit there is.
 // The models are those of the branch the dev server runs from.
@@ -18,18 +18,21 @@ async function bake(what) {
   // A body kit takes the place of some of the car's own triangles, and brings parts of its own.
   try { (await import('/src/interior.js')).undress(model); } catch {} // the cabin as the model has it, not in one of the game's colors: those are shaders of its own
   const seen = new Set(); root.traverse(o => { if (o.visible) seen.add(o); }); // what the kit hides stays out; what the game itself hides, such as the cabin seen from far off, does not
-  if (kit) { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); new K.BodyKit(model, kit, true); root.updateMatrixWorld(true); }
+  if (kit) { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); const own = new K.BodyKit(model, kit, true); model.outfit = { ...(model.outfit ?? {}), busy: null, now: null, kit: own }; root.updateMatrixWorld(true); }
+  // The doors, cut free but still shut. Whatever else is drawn on them in the game, such as strips of light, is no part of the model and stays away.
+  const D = model.doors; if (D) { D.asked = null; if (!await D.ready()) throw new Error('no doors'); D.place(true); root.updateMatrixWorld(true); }
   const keyOf = new Map(Object.entries(model.mats).map(([k, m]) => [m, k])), extra = new Map();
-  root.traverse(o => { if (!o.isMesh || seen.has(o) && !o.visible) return; let of = o.geometry; for (let up; (up = of.userData.cut?.of) && up !== of; ) of = up; const from = of.userData.from, whole = from ? data.parts[from.part] : of !== o.geometry && parts.get(of); if (whole) parts.set(o.geometry, whole); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
+  root.traverse(o => { if (!o.isMesh || seen.has(o) && !o.visible) return; let of = o.geometry; for (let up; (up = of.userData.cut?.of) && up !== of; ) of = up; const from = of.userData.from, whole = from ? data.parts[from.part] : of !== o.geometry && parts.get(of); if (whole) parts.set(o.geometry, whole); if (o.name === 'door made') parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: keyOf.get(o.material) }); const name = o.name.match(/^kit (.*)/)?.[1]; if (name && name !== 'contact') { const own = keyOf.get(o.material); if (!own) extra.set('kit_' + name, o.material); parts.set(o.geometry, { geo: o.geometry, group: 'body', mat: own ?? 'kit_' + name }); } if (parts.has(o.geometry)) meshes.push(o); });
   const where = WHERE[id] && Function('x', 'y', 'z', 'const abs = Math.abs; return ' + WHERE[id].replace(/vAt\./g, ''));
 
   // The nodes and their origins.
   const corner = model.wheels.map(g => { const at = g.userData.spin.getWorldPosition(new Vec()); return { g, at, name: (at.z < 0 ? 'F' : 'R') + (at.x < 0 ? 'L' : 'R') }; });
   const nodes = { body: { at: new Vec(), list: [] }, steering_wheel: { at: model.steering.getWorldPosition(new Vec()), list: [] } };
+  const hung = new Map(Object.entries(D?.groups ?? {}).filter(([k]) => k !== 'body').map(([k, g]) => [g, k.startsWith('strap') ? k : 'door' + k])); for (const [g, k] of hung) nodes[k] = { at: g.getWorldPosition(new Vec()), list: [] };
   for (const c of corner) { nodes['wheel_' + c.name] = { at: c.at, list: [], radius: 0 }; nodes['caliper_' + c.name] = { at: c.at, list: [] }; }
   for (const o of meshes) {
-    const p = parts.get(o.geometry); let name = 'body', up = o; while (up && up !== model.steering && !model.wheels.includes(up)) up = up.parent;
-    if (up === model.steering) name = 'steering_wheel'; else if (up) name = (p.group.startsWith('caliper') ? 'caliper_' : 'wheel_') + corner.find(c => c.g === up).name;
+    const p = parts.get(o.geometry); let name = 'body', up = o; while (up && up !== model.steering && !model.wheels.includes(up) && !hung.has(up)) up = up.parent;
+    if (up === model.steering) name = 'steering_wheel'; else if (hung.has(up)) name = hung.get(up); else if (up) name = (p.group.startsWith('caliper') ? 'caliper_' : 'wheel_') + corner.find(c => c.g === up).name;
     nodes[name].list.push({ o, p });
   }
   const radial = (o, at, f) => { const a = o.geometry.attributes.position, v = new Vec(); for (let i = 0; i < a.count; i++) f(Math.hypot(v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).y - at.y, v.z - at.z)); };

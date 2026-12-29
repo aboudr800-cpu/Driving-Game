@@ -30,7 +30,11 @@ namespace Ride
 	{
 		const std::lock_guard<std::mutex> G(Door); switch (W)
 		{
-		case Little::DoorOpens: Put(0, .006, .0005, 1900, 2, .5, -.2); Put(.022, .010, .0005, 1150, 2.5, .55, -.2); Put(.026, .050, .002, 210, 1.2, .35, -.2); Put(.10, .16, .06, 620, .6, .05, -.25); break;
+		case Little::Handle: Put(0, .010, .002, 900, 1, .06, -.2); Put(.05, .09, .04, 2600, .8, .025, -.2); break; // fingers on metal, and its spring
+		case Little::DoorOpens: Put(0, .006, .0005, 1900, 2, .5, -.2); Put(.022, .010, .0005, 1150, 2.5, .55, -.2); Put(.026, .050, .002, 210, 1.2, .35, -.2); break; // the lock lets go: two teeth, and the panel answers
+		case Little::DoorSwings: Put(0, .07, .012, 340, .7, .10, -.2); Put(.02, .55, .22, 520, .5, .035, -.25); break; // the seals come off, and air follows it
+		case Little::DoorStops: Put(0, .035, .003, 120, 1, .30, -.2); Put(.004, .02, .001, 640, 2, .07, -.2); break;
+		case Little::HandleBack: Put(0, .005, .0004, 2100, 2, .20, -.2); Put(.008, .012, .0006, 780, 2, .15, -.2); break;
 		case Little::DoorShuts: Put(0, .055, .002, 78, .8, 1.5, -.2); Put(.001, .030, .001, 165, 1, .8, -.2); Put(.003, .012, .0005, 720, 1.4, .6, -.2); Put(.012, .007, .0005, 2300, 2, .28, -.2); Put(.006, .12, .01, 260, .7, .16, -.2); break; // heavy, with the latch right behind it
 		case Little::Shutter: Put(0, .003, .0003, 3200, 1.6, .42, 0); Put(.055, .004, .0003, 2300, 1.6, .36, 0); Put(.057, .012, .001, 900, 1.2, .12, 0); break;
 		case Little::Tick: Put(0, .018, .001, 1760, 1, .10, 0, true); break;

@@ -27,6 +27,7 @@ ARideCar::ARideCar()
 	PrimaryActorTick.bCanEverTick = true; AutoPossessPlayer = EAutoReceiveInput::Player0;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); const auto Part = [this](const FString& Name) { UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*Name); C->SetupAttachment(RootComponent); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); return C; };
 	Body = Part(TEXT("Body")); Glass = Part(TEXT("Glass")); Glass->SetCastShadow(false); SteeringWheel = Part(TEXT("SteeringWheel")); for (const TCHAR* Name : {TEXT("FrontLeft"), TEXT("FrontRight"), TEXT("RearLeft"), TEXT("RearRight")}) { WheelMeshes.Add(Part(Name)); Calipers.Add(Part(FString(Name) + TEXT("Caliper"))); }
+	for (const TCHAR* Which : {TEXT("Left"), TEXT("Right")}) for (int32 K = 0; K < 5; K++) { static const TCHAR* const Names[] = {TEXT("Door"), TEXT("DoorGlass"), TEXT("Grip"), TEXT("Lever"), TEXT("Strap")}; UStaticMeshComponent* C = Part(FString(Names[K]) + Which); if (K && K < 4) C->SetupAttachment(DoorMeshes.Last(K - 1)); if (K == 1) C->SetCastShadow(false); DoorMeshes.Add(C); } // glass and handles hang on their door
 	for (const TCHAR* Name : {TEXT("LampLeft"), TEXT("LampRight")}) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(Name); L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(9000); L->SetAttenuationRadius(9000); L->SetInnerConeAngle(9); L->SetOuterConeAngle(33); L->SetUseTemperature(true); L->SetTemperature(5800); L->SetVolumetricScatteringIntensity(.6f); L->SetSourceRadius(4); Lamps.Add(L); }
 	Sound = CreateDefaultSubobject<URideSound>(TEXT("Sound")); Sound->SetupAttachment(RootComponent);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(RootComponent); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true); Camera->SetFieldOfView(70);
@@ -65,7 +66,7 @@ void ARideCar::Wear()
 {
 	const Ride::Dress D = Ride::Worn(Screen.Kept, Screen.Kept.Car); const auto Linear = [](const Ride::Ink& C) { return FLinearColor::FromSRGBColor(FColor(uint8(C.R * 255), uint8(C.G * 255), uint8(C.B * 255))); }; UTexture* const Plain = LoadObject<UTexture>(nullptr, TEXT("/Game/World/Textures/T_White_C.T_White_C"));
 	if (Rims.bOn) Rims.Paint(D.bCaliper ? Linear(D.Caliper) : FLinearColor(.323f, .003f, .008f)); // red, as the maker has them
-	TArray<UStaticMeshComponent*> Parts = {Body, Glass}; if (!Rims.bOn) for (const TObjectPtr<UStaticMeshComponent>& W : WheelMeshes) Parts.Add(W);
+	TArray<UStaticMeshComponent*> Parts = {Body, Glass}; for (const TObjectPtr<UStaticMeshComponent>& C : DoorMeshes) Parts.Add(C); if (!Rims.bOn) for (const TObjectPtr<UStaticMeshComponent>& W : WheelMeshes) Parts.Add(W);
 	if (!Rims.bOn) for (const TObjectPtr<UStaticMeshComponent>& C : Calipers) Parts.Add(C);
 	for (UStaticMeshComponent* C : Parts) if (UStaticMesh* M = C->GetStaticMesh()) for (int32 K = 0; K < M->GetStaticMaterials().Num(); K++)
 	{
@@ -96,9 +97,22 @@ void ARideCar::Dress()
 	const int32 Kit = Ride::WithOf(Screen.Kept, Screen.Kept.Car).Kit; const FString From = Kit < 0 ? CarId : CarId + TEXT("_") + UTF8_TO_TCHAR(Ride::Kits()[size_t(Kit)].Id.c_str()); // a car with a body kit is a set of meshes of its own
 	const auto Wear = [this, &From](UStaticMeshComponent* C, const TCHAR* Part) { const FString Name = FString::Printf(TEXT("SM_%s_%s"), *From, Part); if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s/%s.%s"), *From, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) C->SetStaticMesh(M); };
 	Wear(Body, TEXT("body")); Wear(Glass, TEXT("glass")); Wear(SteeringWheel, TEXT("steering_wheel")); const TCHAR* const Corner[] = {TEXT("FL"), TEXT("FR"), TEXT("RL"), TEXT("RR")}; if (!Rims.bOn) for (int32 I = 0; I < 4; I++) { Wear(WheelMeshes[I], *(FString(TEXT("wheel_")) + Corner[I])); Wear(Calipers[I], *(FString(TEXT("caliper_")) + Corner[I])); }
+	static const TCHAR* const OnDoor[] = {TEXT("doorL"), TEXT("doorL_glass"), TEXT("gripL"), TEXT("leverL"), TEXT("strapL"), TEXT("doorR"), TEXT("doorR_glass"), TEXT("gripR"), TEXT("leverR"), TEXT("strapR")}; for (int32 K = 0; K < 10; K++) { DoorMeshes[K]->SetStaticMesh(nullptr); DoorMeshes[K]->EmptyOverrideMaterials(); Wear(DoorMeshes[K], OnDoor[K]); } Foot.SetCar(CarId);
 	const UStaticMesh* M = Body->GetStaticMesh(); if (!M) { UE_LOG(LogTemp, Warning, TEXT("No meshes for %s: run tools/unreal/unreal_cars.py"), *CarId); return; }
 	const auto Place = [M](const TCHAR* Name, FVector& Into) { if (const UStaticMeshSocket* S = M->FindSocket(Name)) Into = S->RelativeLocation; }; Place(TEXT("Steering"), SteeringAt); SteeringAt.Z += Physics->S.Column * 100; Place(TEXT("SteeringAxis"), SteeringAxis); SteeringAxis.Normalize();
 	for (int32 I = 0; I < 2; I++) { FVector At(190, I ? 65 : -65, 65); Place(I ? TEXT("LampR") : TEXT("LampL"), At); Lamps[I]->SetRelativeLocationAndRotation(At + FVector(12, 0, 0), FRotator(-2.2, I ? 1.5 : -1.5, 0)); } // just in front of the glass, a little down and apart
+}
+
+// The doors where they are: hung at their line of hinges, the handles turned as far as somebody pulls them. The car's own measure is x right, y up, z back; Unreal's is the mirror image of it, so everything turns the other way round.
+void ARideCar::Hang(const FVector& Stand)
+{
+	const Ride::CarDoors* D = Foot.Doors.Of; if (!D) return; const auto On = [](const Ride::Vec& V) { return FVector(-V.Z, V.X, V.Y); }; const auto Turn = [&On](const Ride::Vec& Axis, double Angle) { return FQuat(On(Axis).GetSafeNormal(), -Angle); };
+	for (int32 S = 0; S < 2; S++)
+	{
+		const Ride::DoorLeaf& L = D->Leaf[size_t(S)]; const double At = Foot.Doors.At(S); DoorMeshes[S * 5]->SetRelativeLocationAndRotation(Stand + On(L.Hinge + L.Slide * At) * 100, Turn(L.Axis, FMath::DegreesToRadians(L.Open * At)));
+		for (int32 K = 0; K < 2; K++) if (const Ride::Grip& G = K ? L.In : L.Out; G.bHas) DoorMeshes[S * 5 + 2 + K]->SetRelativeLocationAndRotation(On(G.At - L.Hinge) * 100, Turn(G.Axis, FMath::DegreesToRadians(G.Turn * Foot.Doors.Pulled(S, K == 1))));
+		if (L.bStrap) DoorMeshes[S * 5 + 4]->SetRelativeLocationAndRotation(Stand + On(L.Pin) * 100, Turn(L.StrapAxis, Ride::StrapAngle(L, At)));
+	}
 }
 
 // Keys and an Xbox controller, read directly so that nothing has to be set up in the editor for the first drive. Steering by keys builds up and lets go over a moment.
@@ -169,10 +183,10 @@ void ARideCar::Tick(float Seconds)
 	if (Idle > 0) { Idle = 0; bFreshView = true; }
 	// Out of the car the keys belong to the feet, and the car stands with its handbrake on.
 	if (P) Foot.Read(*P, Seconds, Screen.Menu.bOpen); const bool bFoot = Foot.OnFoot(); Screen.bOnFoot = bFoot; Ride::Input In; if (bFoot) { In.bHandbrake = true; Steer = 0; } else { In = Read(Seconds); Lap(Seconds, In); }
-	if (Others) Others->SetOnFoot(bFoot ? std::vector<Ride::Vec>{Foot.Feet()} : std::vector<Ride::Vec>()); const double Away = Foot.FromCar(*Physics); Sound->SetCarLoudness(Away > 0 ? float(FMath::Clamp(1.25 / (.55 + Away / 3.2), .02, 1.0)) : 1.f); // an idling engine a few steps away
+	if (Others) Others->SetOnFoot(Foot.Walks() ? std::vector<Ride::Vec>{Foot.Feet()} : std::vector<Ride::Vec>()); const double Away = Foot.FromCar(*Physics); Sound->SetCarLoudness(Away > 0 ? float(FMath::Clamp(1.25 / (.55 + Away / 3.2), .02, 1.0)) : 1.f); // an idling engine a few steps away
 	 Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Hit = 0; Physics->Step(In); if (Others) Others->Step(*Physics, !Driver); Foot.Step(*Physics, Others); Rig.Felt(*Physics); Left -= Ride::StepTime; } Rig.Send(*Physics, !Driver && !bFoot && FApp::HasFocus()); // nothing pushes the wheel in menus, on a lap that drives itself, or behind another window
 	Draw(Left / Ride::StepTime, Seconds); if (Others) Others->Show(Left / Ride::StepTime, Seconds, Camera->GetComponentLocation()); // on a timed lap nobody is in the way
-	Body->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); Body->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
+	for (UStaticMeshComponent* L : {Body.Get(), DoorMeshes[0].Get(), DoorMeshes[5].Get()}) { L->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); L->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); } for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
 	const Ride::CarPhysics& C = *Physics; Sound->Tell(FMath::Min(double(Seconds), .1), {C.EngineRpm, C.Throttle, C.Pedal, C.Blip, C.ShiftLeft, C.Vel.Length(), View == Seat && !Foot.OnFoot(), 0, 1}, {C.SlideSound, C.Vel.Length(), 0, C.GroundedWheels == 0});
 	Fuel -= double(Seconds) / 1320 * (.05 + .95 * FMath::Clamp(C.Throttle, 0.0, 1.0) * FMath::Min(1.0, C.EngineRpm / C.S.Redline)); if (Fuel <= 0) Fuel = 1; // as in the browser game: a tank is 22 minutes of full power, and nobody is left stranded
 	Since += double(Seconds); Show(Seconds);
@@ -182,7 +196,7 @@ void ARideCar::Draw(double Between, float Seconds)
 {
 	const Ride::CarPhysics& C = *Physics; const FVector At = FMath::Lerp(Ride::ToUnreal(C.PrevPos), Ride::ToUnreal(C.Pos), Between); const FQuat Turn = FQuat::Slerp(Ride::TurnToUnreal(C.PrevRot), Ride::TurnToUnreal(C.Rot), Between); SetActorLocationAndRotation(At, Turn);
 	// The body's mesh stands on the ground, in the middle between its axles; the driving model counts from the centre of mass.
-	const FVector Stand = FVector(-C.S.Wheelbase * (C.S.FrontWeight - .5), 0, -C.S.CgHeight - C.S.Drop) * 100; Body->SetRelativeLocation(Stand); Glass->SetRelativeLocation(Stand); SteeringWheel->SetRelativeLocationAndRotation(Stand + SteeringAt, FQuat(SteeringAxis, FMath::Lerp(C.WasFacing, C.Facing, Between) * 13));
+	const FVector Stand = FVector(-C.S.Wheelbase * (C.S.FrontWeight - .5), 0, -C.S.CgHeight - C.S.Drop) * 100; Body->SetRelativeLocation(Stand); Glass->SetRelativeLocation(Stand); SteeringWheel->SetRelativeLocationAndRotation(Stand + SteeringAt, FQuat(SteeringAxis, FMath::Lerp(C.WasFacing, C.Facing, Between) * 13)); Hang(Stand);
 	for (int32 I = 0; I < 4; I++)
 	{
 		const Ride::WheelState& W = C.Wheels[I]; const double Drop = FMath::Lerp(W.PrevDrop, W.Drop, Between); FQuat Way(FVector::UpVector, W.bFront ? FMath::Lerp(C.WasFacing, C.Facing, Between) + Showing : 0); FVector Hub(-W.Z, W.X, W.Radius - C.S.CgHeight + Drop); const FQuat Rolled(FVector::RightVector, W.Spin); if (!Rims.bOn) { WheelMeshes[I]->SetRelativeLocationAndRotation(Hub * 100, Way * Rolled); Calipers[I]->SetRelativeLocationAndRotation(Hub * 100, Way); continue; }
@@ -219,7 +233,20 @@ void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, 
 	if (Spot.Num() == 6) { const FVector From = Ride::ToUnreal({Spot[0], Spot[2], Spot[1]}), To = Ride::ToUnreal({Spot[3], Spot[5], Spot[4]}); Camera->SetFieldOfView(65); Camera->SetWorldLocationAndRotation(From, (To - From).Rotation()); return; } // for checks only
 	const Ride::CarPhysics& C = *Physics; if (Screen.bPhoto) { if (const APlayerController* P = Cast<APlayerController>(GetController())) Foot.Photo(*P, Camera, C, Others, Seconds, !bWasPhoto); bWasPhoto = true; return; }
 	bWasPhoto = false; if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); return; }
-	if (Foot.Look(Camera, C, Seconds)) { bFreshView = true; return; }
+	// On the way out or in, the picture glides from the car's camera to the eyes and back; from behind the car one first sees the door open.
+	if (Foot.Look(Camera, C, Seconds))
+	{
+		const double Mine = Foot.InSeat(View == Seat); if (Mine <= 0) { bFreshView = true; return; }
+		const FVector E = Camera->GetComponentLocation(); const FQuat R = Camera->GetComponentQuat(); const float Wide = Camera->FieldOfView; Follow(At, Turn, Stand, Seconds);
+		const FVector Bow = View == Seat ? FVector::ZeroVector : Turn.GetRightVector() * (Foot.DoorSide() * 90 * FMath::Sin(UE_DOUBLE_PI * Mine)); Camera->SetFieldOfView(FMath::Lerp(Wide, Camera->FieldOfView, float(Mine))); Camera->SetWorldLocationAndRotation(FMath::Lerp(E, Camera->GetComponentLocation(), Mine) + Bow, FQuat::Slerp(R, Camera->GetComponentQuat(), Mine)); return; // beside the car, not through it
+	}
+	Follow(At, Turn, Stand, Seconds);
+}
+
+// The car's own cameras: behind it, over the hood, at the wheel.
+void ARideCar::Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
+{
+	const Ride::CarPhysics& C = *Physics;
 	Camera->SetFieldOfView(float(Screen.Kept.View) + (View == Seat ? 8 : 0));
 	if (View != Behind) { const FVector Eyes = Stand + (View == Seat ? SteeringAt + FVector(-42, 0, 25) : FVector(-C.S.Hood[2], C.S.Hood[0], C.S.Hood[1]) * 100); Camera->SetWorldLocationAndRotation(At + Turn.RotateVector(Eyes), Turn * FQuat(FRotator(View == Seat ? -5 : -3, 0, 0))); return; } // as far above and behind the wheel as in the browser game
 	// Behind the car, a little late, so that it moves within the picture; further back at speed.

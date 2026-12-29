@@ -1,0 +1,11 @@
+{
+ "about": "The door handles that move, on the left door of each car, in the car's own metres (x right, y up, z back, ground at 0, the middle between the axles at 0). box: whatever pieces of the door lie wholly inside belong to the handle. It turns by `turn` degrees about `axis` through `at`. out: outside, in: inside. The right door is the mirror image. hand: where the fingers go, for cars whose handle is no piece of its own. rear: the back edge of the door.",
+ "gt2rs": { "rear": 0.58, "out": { "box": [[-0.900, 0.690, 0.260], [-0.857, 0.744, 0.514]], "at": [-0.866, 0.717, 0.268], "axis": [0, -1, 0], "turn": 13 }, "in": { "box": [[-0.701, 0.708, -0.285], [-0.661, 0.741, -0.132]], "at": [-0.690, 0.725, -0.278], "axis": [0, 1, 0], "turn": 26 } },
+ "m4": { "rear": 0.64, "out": { "box": [[-0.938, 0.781, 0.290], [-0.878, 0.838, 0.516]], "at": [-0.890, 0.810, 0.300], "axis": [0, -1, 0], "turn": 14 }, "in": { "box": [[-0.719, 0.820, -0.396], [-0.691, 0.884, -0.266]], "at": [-0.712, 0.852, -0.388], "axis": [0, 1, 0], "turn": 26 } },
+ "trackhawk": { "rear": 0.35, "out": { "box": [[-0.958, 1.058, -0.055], [-0.908, 1.112, 0.206]], "at": [-0.918, 1.085, -0.042], "axis": [0, -1, 0], "turn": 13 }, "in": { "box": [[-0.770, 1.087, -0.479], [-0.738, 1.141, -0.357]], "at": [-0.764, 1.114, -0.472], "axis": [0, 1, 0], "turn": 26 } },
+ "nismo": { "rear": 0.58, "out": { "box": [[-0.838, 0.751, 0.278], [-0.811, 0.836, 0.498]], "at": [-0.822, 0.793, 0.335], "axis": [0, -1, 0], "turn": 24 }, "in": { "box": [[-0.687, 0.776, -0.365], [-0.673, 0.800, -0.284]], "at": [-0.683, 0.788, -0.360], "axis": [0, 1, 0], "turn": 28 } },
+ "rx7": { "rear": 0.80, "out": { "box": [[-0.732, 0.765, 0.643], [-0.691, 0.801, 0.788]], "at": [-0.700, 0.797, 0.715], "axis": [0, 0, -1], "turn": 30 } },
+ "svj": { "rear": 0.34, "out": { "hand": [-0.965, 0.560, 0.300] }, "in": { "box": [[-0.749, 0.461, -0.468], [-0.712, 0.593, -0.373]], "at": [-0.738, 0.525, -0.418], "axis": [0, 1, 0], "turn": 24 } },
+ "mclaren": { "rear": 0.28, "out": { "hand": [-0.955, 0.700, 0.120] }, "in": { "box": [[-0.719, 0.533, -0.584], [-0.689, 0.581, -0.452]], "at": [-0.712, 0.556, -0.576], "axis": [0, 1, 0], "turn": 26 } },
+ "gtd": { "rear": 0.77, "out": { "hand": [-0.940, 0.830, 0.560] } }
+}

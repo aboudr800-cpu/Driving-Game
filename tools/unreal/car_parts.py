@@ -1,4 +1,4 @@
-"""Takes each car from export_car.cjs apart into what Unreal needs: a mesh for the body, its glass, the steering wheel, and each wheel and caliper about its own hub; its pictures; and a list of its materials and lamps.
+"""Takes each car from export_car.cjs apart into what Unreal needs: a mesh for the body, its glass, the steering wheel, the doors with their glass, handles (grip outside, lever inside) and straps, and each wheel and caliper about its own hub; its pictures; and a list of its materials and lamps.
     python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts [ids]        (needs numpy and pillow)
 A .rmesh is: 'RMSH', points, sections (i32); for each section its name (64 bytes) and corners (i32); then for each point place, slope and picture place (8 f32, metres, x forward, y right, z up); then all corners (i32)."""
 import glob, io, json, os, re, struct, sys, numpy as np
@@ -40,22 +40,38 @@ def car(path):
         V, I = np.concatenate(V).astype('<f4'), np.concatenate(I).astype('<i4')
         with open(f'{out}/SM_{cid}_{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(S))); [f.write(s.encode().ljust(64, b'\0') + struct.pack('<i', c)) for s, c in S]; f.write(V.tobytes() + I.tobytes())
         return dict(name=name, triangles=len(I) // 3, slots=[s for s, _ in S])
-    parts, lamps = [], {}
+    parts, lamps, doors = [], {}, {n['name']: n for n in g['nodes'] if n['name'].startswith('door')}; grips = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'door_handles.json'))).get(cid.split('_')[0], {})
+    def split(name, m, P, N, U, T, bins):  # the handles out of a door: every piece that lies wholly in the handle's box, as a mesh about its own pivot
+        node = doors[name]; o = np.array(node['matrix'][12:15] if 'matrix' in node else node.get('translation', [0, 0, 0])); side = -1 if name[-1] == 'R' else 1
+        for k in ('out', 'in'):
+            box = grips.get(k, {}).get('box')
+            if not box or not len(T): continue
+            G = np.stack([(P[:, 1] + o[0]) * side, P[:, 2] + o[1], -P[:, 0] + o[2]], 1); lo, hi = np.array(box); off = ((G < lo) | (G > hi)).any(1); same = np.unique((P * 2e4).round().astype('i8'), axis=0, return_inverse=True)[1].reshape(-1); bad = np.zeros(same.max() + 1, bool); np.logical_or.at(bad, same, off); e = same[T]
+            while True:  # whatever hangs together with something outside is no handle
+                t = bad[e].any(1); n = bad.sum(); bad[e[t].ravel()] = True
+                if bad.sum() == n: break
+            mine = ~bad[e].any(1)
+            if mine.any(): keep, back = np.unique(T[mine], return_inverse=True); at = np.array(grips[k]['at']) * [side, 1, 1] - o; bins.setdefault(f"{'grip' if k == 'out' else 'lever'}{name[-1]}", []).append((m, (P[keep] - turn(at[None])[0].astype('f4'), N[keep], U[keep], back.reshape(-1, 3)))); T = T[~mine]
+        if len(T): keep, back = np.unique(T, return_inverse=True); P, N, U, T = P[keep], N[keep], U[keep], back.reshape(-1, 3)
+        return P, N, U, T
     for node in g['nodes']:
         if 'mesh' not in node: continue
-        name = node['name']; solid, glass = [], []
+        name = node['name']; solid, glass, bins = [], [], {}
         for pr in g['meshes'][node['mesh']]['primitives']:
             a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
             area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
             if not len(T): continue
             if mats[m]['slot'] == 'kit_carbon': U = U / .0084 # metres to repeats of the weave
-            (glass if mats[m]['kind'] == 'Glass' and name == 'body' else solid).append((m, (P, N, U, T)))
+            if name in doors: P, N, U, T = split(name, m, P, N, U, T, bins)
+            if not len(T): continue
+            (glass if mats[m]['kind'] == 'Glass' and (name == 'body' or name in doors) else solid).append((m, (P, N, U, T)))
             if name == 'body' and mats[m]['lamp'] == 'headlight':
                 mid = P[T].mean(1)
                 for side, k in (('L', mid[:, 1] < -.3), ('R', mid[:, 1] > .3)):
                     if k.any(): s = lamps.setdefault(side, [0, np.zeros(3)]); s[0] += area[k].sum(); s[1] += (mid[k] * area[k, None]).sum(0)
         if solid: parts.append(write(name, solid))
-        if glass: parts.append(write('glass', glass))
+        if glass: parts.append(write('glass' if name == 'body' else name + '_glass', glass))
+        for k, v in bins.items(): parts.append(write(k, v))
     if len(lamps) == 2 and abs(lamps['L'][1][0] / lamps['L'][0] - lamps['R'][1][0] / lamps['R'][0]) > .2: a = max(lamps.values(), key=lambda s: s[1][0] / s[0]); m = a[1] / a[0]; lamps = {s: [1, np.array([m[0], abs(m[1]) * z, m[2]])] for s, z in (('L', -1), ('R', 1))}  # only one side is really a lamp
     front = lambda s: [round(float(v), 4) for v in lamps[s][1] / lamps[s][0]] if s in lamps else [1.9, -.65 if s == 'L' else .65, .65]; at, ax = (turn(np.array([info['steering'][k]], 'f'))[0] for k in ('at', 'axis'))
     json.dump(dict(id=cid, name=info['name'], materials=mats, parts=parts, lamps=dict(L=front('L'), R=front('R')), steering=dict(at=at.round(4).tolist(), axis=ax.round(5).tolist())), open(f'{out}/parts.json', 'w'), indent=1)
@@ -64,5 +80,5 @@ def car(path):
     for p in parts:
         b = open(f"{out}/SM_{cid}_{p['name']}.rmesh", 'rb').read(); nv, ns = struct.unpack('<2i', b[4:12]); V = np.frombuffer(b, '<f4', nv * 8, 12 + ns * 68).reshape(-1, 8); I = np.frombuffer(b, '<i4', p['triangles'] * 3, 12 + ns * 68 + nv * 32).reshape(-1, 3); assert I.max() < nv and len(b) == 12 + ns * 68 + nv * 32 + I.size * 4
         N = -np.cross(V[I[:, 1], :3] - V[I[:, 0], :3], V[I[:, 2], :3] - V[I[:, 0], :3]); wrong += int(((N * V[I[:, 0], 3:6]).sum(1) < 0).sum()); total += len(I); big[p['name']] = float(np.hypot(V[:, 0], V[:, 2]).max())  # mirrored, so the corners go round the other way, as Unreal wants
-    off = max(abs(big['wheel_' + k] - w['radius']) for k, w in info['wheels'].items()); print(f"{cid}: {total // 1000}k triangles in {len(parts)} parts, {lost} empty ones dropped, {100 * wrong / total:.1f}% face against their normal, wheels off by {off * 1000:.1f} mm, {len(pics)} pictures, lamps {front('L')} {front('R')}, kinds", {k: sum(m['kind'] == k for m in mats) for k in ('Coat', 'Part', 'Cut', 'Glass', 'Lamp')}); return off < .002 and wrong < total * .08
+    off = max(abs(big['wheel_' + k] - w['radius']) for k, w in info['wheels'].items()); held = [p['name'] for p in parts if p['name'][:4] in ('grip', 'leve')]; print(f"{cid}: {held or 'no moving handles'}, {total // 1000}k triangles in {len(parts)} parts, {lost} empty ones dropped, {100 * wrong / total:.1f}% face against their normal, wheels off by {off * 1000:.1f} mm, {len(pics)} pictures, lamps {front('L')} {front('R')}, kinds", {k: sum(m['kind'] == k for m in mats) for k in ('Coat', 'Part', 'Cut', 'Glass', 'Lamp')}); return off < .002 and wrong < total * .08 and len(held) == 2 * sum('box' in grips.get(k, {}) for k in ('out', 'in'))
 sys.exit(0 if all([car(p) for p in sorted(glob.glob(SRC + '/*.glb')) if not sys.argv[3:] or os.path.basename(p)[:-4] in sys.argv[3:]]) else 1)

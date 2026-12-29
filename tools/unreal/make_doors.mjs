@@ -1,0 +1,7 @@
+// The browser game's list of doors (unreal/Reference/doors.json, his src/doors/list.json) and the handles (door_handles.json) as numbers for C++: node tools/unreal/make_doors.mjs
+import { readFileSync, writeFileSync } from 'node:fs';
+const here = f => new URL(f, import.meta.url), D = JSON.parse(readFileSync(here('../../unreal/Reference/doors.json'))), H = JSON.parse(readFileSync(here('door_handles.json'))), n = x => { const s = String(+x.toFixed(6)); return s.replace(/^(-?)0\./, '$1.'); }, v = a => `{${(a ?? [0, 0, 0]).map(n).join(', ')}}`;
+const flip = (a, r) => a && (r ? [-a[0], a[1], a[2]] : a), turn = (a, r) => a && (r ? [a[0], -a[1], -a[2]] : a), grip = (g, r) => g?.at ? `{true, ${v(flip(g.at, r))}, ${v(turn(g.axis, r))}, ${n(g.turn)}}` : '{}';
+const mid = g => g.hand ?? [g.box[0][0], (g.box[0][1] + g.box[1][1]) / 2, g.box[0][2] + (g.box[1][2] - g.box[0][2]) * .72];
+let out = '// Made by tools/unreal/make_doors.mjs. Do not edit.\n'; for (const id in D) { const h = H[id]; if (!h) throw new Error('no handles for ' + id); out += `{"${id}", ${n(D[id].time ?? 1)}, {{\n`; for (const s of ['L', 'R']) { const d = D[id][s], r = s === 'R', p = d.strap; out += `\t{${v(d.hinge)}, ${v(d.axis)}, ${n(d.open)}, ${v(d.slide)}, ${n(h.rear)}, ${v(flip(mid(h.out), r))}, ${v(d.handle.at)}, ${grip(h.out, r)}, ${grip(h.in, r)}, ${p ? `true, ${v(p.pin)}, ${v(p.axis)}, ${v(p.hole)}` : 'false, {}, {}, {}'}},\n`; } out += '}}},\n'; }
+writeFileSync(here('../../unreal/Source/ForARide/Foot/DoorList.inc'), out);
