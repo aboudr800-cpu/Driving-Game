@@ -30,5 +30,5 @@ protected:
 	virtual bool Init(int32& SampleRate) override; virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 
 private:
-	Ride::ExhaustTaste Taste; TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; TSharedPtr<Ride::StormSound> Sky; TSharedPtr<Ride::Radios> Songs; TSharedPtr<Ride::AirSound> Around; TSharedPtr<Ride::PassingSound> Others; TSharedPtr<Ride::EchoSound> Rocks; bool Wav(const std::string& Name, Ride::Recording& Into) const; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
+	FCriticalSection Changing; Ride::ExhaustTaste Taste; TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; TSharedPtr<Ride::StormSound> Sky; TSharedPtr<Ride::Radios> Songs; TSharedPtr<Ride::AirSound> Around; TSharedPtr<Ride::PassingSound> Others; TSharedPtr<Ride::EchoSound> Rocks; bool Wav(const std::string& Name, Ride::Recording& Into) const; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
 };

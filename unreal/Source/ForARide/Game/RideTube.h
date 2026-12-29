@@ -15,5 +15,5 @@ public:
 	void Tick(double Seconds); TArray<FNews> News; bool On() const { return !Now.empty(); } const std::string& What() const { return Now; } double Time = 0, Length = 0; bool bLive = false, bBlocked = false; // News: emptied by whoever reads it; bBlocked: YouTube has not answered
 
 private:
-	void Title(const FText& Says); void Do(const FString& Script); TWeakObjectPtr<UWorld> In; TSharedPtr<SConstraintCanvas> Canvas; TSharedPtr<SWebBrowser> Page; FVector2D A = FVector2D::ZeroVector, B = FVector2D(.002, .002); std::string Now, Told; double Waits = 0, Said = -9, Clock = 0, Vol = .6; int32 State = -1; bool bPaused = false;
+	void Title(const FText& Says); void Do(const FString& Script); TWeakObjectPtr<UWorld> In; TSharedPtr<SConstraintCanvas> Canvas; TSharedPtr<SWebBrowser> Page; FVector2D A = FVector2D::ZeroVector, B = FVector2D(.002, .002); std::string Now, Told; std::vector<std::string> Whole; double Waits = 0, Said = -9, Clock = 0, Vol = .6; int32 State = -1; bool bPaused = false;
 };

@@ -35,7 +35,7 @@ class FRideCrew : public FGCObject
 {
 public:
 	void Open(AActor* Owner, const FString& Map); void Close(); void Show(URideParty& P, double Between, float Seconds, const FVector& Eye, const FVector& Right, URideSound* Ears, const FTransform& Mine); double Shut = 0, Window = 1; int32 Along = 0, Channel = 0; // Window: how open the player's own car is, 1 on foot; Channel: that of their radio. Shut: how much the player's own closed car keeps out of what is heard; Along: in whose car they sit. Mine: the player's own car as it is drawn, for whoever sits in it
-	void Quiet(); void Cars(TArray<FRideEffectCar>& Out) const; void Tags(URideParty& P, const APlayerController& C, const Ride::CarPhysics& Mine, Ride::CrewState& Out) const;
+	void Cars(TArray<FRideEffectCar>& Out) const; void Tags(URideParty& P, const APlayerController& C, const Ride::CarPhysics& Mine, Ride::CrewState& Out) const;
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideCrew"); }
 
 private:

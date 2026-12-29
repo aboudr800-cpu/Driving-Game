@@ -24,7 +24,6 @@ int32 URideVoice::OnGenerateAudio(float* Out, int32 N)
 void FRideCrew::Open(AActor* Owner, const FString& Map) { Of = Owner; Map_ = Map; }
 void FRideCrew::Drop(FMate& M) { if (M.Car) { M.Car->LetGo(); M.Car->Destroy(); } M.Person.Reset(); if (M.Voice) M.Voice->DestroyComponent(); if (M.Hands) M.Hands->Close(); if (M.Phone) M.Phone->DestroyComponent(); M = FMate(); }
 void FRideCrew::Close() { for (FMate& M : Mates) Drop(M); Mates.Reset(); Of = nullptr; }
-void FRideCrew::Quiet() { for (FMate& M : Mates) if (M.Car) M.Car->Hush(); }
 void FRideCrew::Cars(TArray<FRideEffectCar>& Out) const { for (const FMate& M : Mates) if (M.Car && M.Car->Spec() && !M.Car->IsHidden()) Out.Add(M.Car->Effect(1000 + M.Id)); }
 void FRideCrew::AddReferencedObjects(FReferenceCollector& C) { for (FMate& M : Mates) { C.AddReferencedObject(M.Car); C.AddReferencedObject(M.Voice); C.AddReferencedObject(M.Phone); } }
 

@@ -68,7 +68,7 @@ namespace Ride
 			const int By = int16_t(uint16_t(W.Trip - Is.Trip)); if (bTold && By < 0) return; if (Sky && OnSky) OnSky(What.subspan(What.size() - Sky)); if (bTold && W == Is) return; const bool bMap = W.Map != Is.Map || (bTold && By > 0); if (bMap) OldTrip = uint16_t(Is.Trip == W.Trip ? W.Trip - 1 : Is.Trip); bTold = true; Is = W; if (OnWorld) OnWorld(Is, bMap);
 		}
 		else if (Kind == Mail::Say) { const Said S = Said(R.Whole(1)); const int More = int(R.Whole(1)); if (!R.Done()) return; if (S == Said::Theft) { if (bHost && On.Police && F->bHere) On.Police->Begin(F->Nr); } else if (OnSay && (S != Said::Strike || bBoss)) OnSay(*F, S, More); }
-		else if (Kind == Mail::Voice) { const double T = R.Exact(); const uint8_t How = uint8_t(R.Whole(1)); if (R.bGood && T > F->Voiced - 5) { F->Voiced = Clock; F->How = How; if (OnVoice) OnVoice(*F, What.subspan(10)); } }
+		else if (Kind == Mail::Voice) { const double T = R.Exact(); const uint8_t How = uint8_t(R.Whole(1)); if (R.bGood && T > F->SaidT - 5) { F->SaidT = std::max(F->SaidT, T); F->How = How; if (OnVoice) OnVoice(*F, What.subspan(10)); } }
 		else if (Kind == Mail::Film) { const std::string Id = R.Text(16); const double At = R.Num(.1, 3); const bool bOn = R.Whole(1) != 0; const double Loud = R.Part() * 1.5; if (!R.Done()) return; for (const char C : Id) if (!std::isalnum(static_cast<unsigned char>(C)) && C != '-' && C != '_') return; F->Film = Id; F->FilmAt = At; F->FilmT = Clock; F->bFilm = bOn && Id.size() == 11; F->FilmLoud = Loud; }
 		else if (Kind == Mail::Music) { const double L = R.Part() * 1.5; if (R.bGood && What.size() < 400) { F->Loud = L; if (OnMusic) OnMusic(*F, What.subspan(2)); } }
 		else if (Kind == Mail::Car)

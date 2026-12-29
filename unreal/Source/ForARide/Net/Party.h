@@ -20,7 +20,7 @@ namespace Ride
 		std::unique_ptr<CarPhysics> Car; Puppet Pull; Doors Door; CarNow Last; bool bHere = false, bApart = false; uint32_t Dressed = 0; // bHere: on the same map, and heard of. Dressed goes up whenever they changed something about their car
 		Afoot Feet, FeetWas; double FeetT = 0, FeetWasT = 0; bool bWalks = false; PeerId Rides = 0; Afoot Shown(double Now) const; // bWalks: not at their own wheel. Rides: in whose car they are
 		uint8_t DoorKnown = 0; double DoorHold = 0; std::vector<uint8_t> Hands; uint32_t HandsNr = 0; double Loud = 0; /* their music, 0 to 1.5 */ // Hands: what they hold and do with it, for Habits::Follow; its number goes up with every message
-		 Vec Pushed, Moved; double Spun = 0, Hit = 0, Voiced = -1e18, CopsT = -1e18; // Pushed to Hit: what the host's police did to them since they were last told; CopsT: when the last news of the police was sent
+		 Vec Pushed, Moved; double Spun = 0, Hit = 0, SaidT = -1e18, CopsT = -1e18; // Pushed to Hit: what the host's police did to them since they were last told; CopsT: when the last news of the police was sent, SaidT: the last piece of voice, both by their clock
 		bool Visible() const { return bKnown && bHere && Car && Pull.Quiet < 6; }
 	};
 
