@@ -3,6 +3,8 @@
 #include "Components/SynthComponent.h"
 #include "Foot/Steps.h"
 #include "Sound/CarMixer.h"
+#include "Sound/Echo.h"
+#include "Sound/Passing.h"
 #include "Sound/Radio.h"
 #include "Sound/Siren.h"
 #include "Sound/Storm.h"
@@ -21,11 +23,12 @@ public:
 	TSharedPtr<Ride::Sirens> Sirens(); // of police cars around
 	TSharedPtr<Ride::StormSound> Storm(); // rain and thunder
 	TSharedPtr<Ride::Radios> Music(); // the player's own songs, and what comes out of friends' cars
+	TSharedPtr<Ride::AirSound> Air(); TSharedPtr<Ride::PassingSound> Passing(); TSharedPtr<Ride::EchoSound> Echo(); // the air round the car, others that go by, and what tunnels and rocks give back of one's own
 	TSharedPtr<Ride::StepSound> Steps(); void SetCarLoudness(float To) { Loud = To; } // Steps: feet, doors and the phone, played on top; the car's loudness for someone who walks away from it
 
 protected:
 	virtual bool Init(int32& SampleRate) override; virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 
 private:
-	TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; TSharedPtr<Ride::StormSound> Sky; TSharedPtr<Ride::Radios> Songs; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
+	TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; TSharedPtr<Ride::StormSound> Sky; TSharedPtr<Ride::Radios> Songs; TSharedPtr<Ride::AirSound> Around; TSharedPtr<Ride::PassingSound> Others; TSharedPtr<Ride::EchoSound> Rocks; bool Wav(const std::string& Name, Ride::Recording& Into) const; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
 };

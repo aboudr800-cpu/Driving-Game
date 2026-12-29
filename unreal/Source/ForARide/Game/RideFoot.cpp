@@ -65,7 +65,7 @@ std::vector<Ride::CarShape> FRideFoot::Cars(const Ride::CarPhysics& Car, const A
 void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
 {
 	In = {}; Hand = {}; if (!Who || bMenu) return; const auto Down = [&P](const FKey& K) { return P.IsInputKeyDown(K); }; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
-	Store.Read(P, Phone.Up(), Who->HandsFree()); In.bUse = Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left); if (!Who->OnFoot()) { Knocks = (Hit(EKeys::LeftBracket) || Hit(EKeys::G) ? 1 : 0) | (Hit(EKeys::RightBracket) ? 2 : 0); return; }
+	Store.Read(P, Phone.Up(), Who->HandsFree()); In.bUse = Who->OnFoot() ? Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left) : bLeave; if (!Who->OnFoot()) { Knocks = (Hit(EKeys::LeftBracket) || Hit(EKeys::G) ? 1 : 0) | (Hit(EKeys::RightBracket) ? 2 : 0); return; }
 	In.bDoor = Hit(EKeys::G) || (!Phone.Up() && Hit(EKeys::Gamepad_DPad_Right));
 	const auto Stick = [&P](const FKey& K) { const double V = double(P.GetInputAnalogKeyState(K)); return FMath::Abs(V) < .14 ? 0.0 : FMath::Sign(V) * (FMath::Abs(V) - .14) / .86; };
 	In.Along = FMath::Clamp(Stick(EKeys::Gamepad_LeftY) + (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0), -1.0, 1.0); In.Across = FMath::Clamp(Stick(EKeys::Gamepad_LeftX) + (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0), -1.0, 1.0);

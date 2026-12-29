@@ -9,7 +9,7 @@ class APlayerController; class SRideOverlay;
 class FRideScreen
 {
 public:
-	Ride::Choices Kept; Ride::Menu Menu; bool bPhoto = false, bOnFoot = false; TFunction<void(Ride::Sheet&, bool)> Over; void SetLive(UTexture* T) { if (Overlay) Overlay->SetLive(T); } // Over: what else is drawn, for someone out of the car; told whether a pad is used
+	Ride::Choices Kept; Ride::Menu Menu; bool bPhoto = false, bOnFoot = false, bLeans = false; TFunction<void(Ride::Sheet&, bool)> Over; void SetLive(UTexture* T) { if (Overlay) Overlay->SetLive(T); } // bLeans: the player looks closely at the car's screen, where Escape means back. Over: what else is drawn, for someone out of the car; told whether a pad is used
 	bool Open(UWorld* World, const Ride::RideMap& Map); // true when the player has chosen before
 	 void Close(UWorld* World); void Save() const;
 	Ride::Menu::Asks Keys(const APlayerController& P, const std::vector<Ride::Press>& Wheel = {}); // what the menu asks of the game this frame

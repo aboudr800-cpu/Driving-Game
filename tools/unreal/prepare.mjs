@@ -5,7 +5,7 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')); const said = process.argv.slice(2), again = said.includes('--again'), named = said.filter(s => !s.startsWith('-')), CARS = 'claude/eager-thompson-csekv4', PORT = 5199;
+process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')); const said = process.argv.slice(2), again = said.includes('--again'), named = said.filter(s => !s.startsWith('-')), CARS = 'claude/brave-carson-oni6j4', PORT = 5199;
 process.env.PYTHONUTF8 = '1'; // Windows would read text in its own old alphabet
 const run = (cmd, cwd) => { console.log('  > ' + cmd); execSync(cmd, { stdio: 'inherit', cwd }); }, works = cmd => { try { execSync(cmd, { stdio: 'ignore' }); return true; } catch { return false; } }, there = (...files) => files.every(f => fs.existsSync(f));
 const python = ['python3', 'python', 'py -3'].find(p => works(`${p} -c "import sys; sys.exit(sys.version_info < (3, 10))"`)); if (!python) { console.error('Python 3.10 or newer is missing: get it from python.org and tick "Add to PATH".'); process.exit(1); } if (!works('git --version')) { console.error('git is missing: get it from git-scm.com.'); process.exit(1); }
@@ -15,6 +15,8 @@ if (!there('node_modules/three')) run('npm install');
 if (!works(`${python} -c "import numpy, scipy, numba, PIL"`)) run(`${python} -m pip install numpy scipy numba pillow`);
 await part('maps', ['forest', 'canyon', 'highway'].map(m => `unreal/Data/${m}.ride`), () => { run('node tools/unreal/export_map.mjs unreal/Data'); fs.mkdirSync('work', { recursive: true }); run(`${python} tools/forest_land.py work`); run(`${python} tools/forest_roads.py work`); run(`${python} tools/forest_ride.py work unreal/Data`); });
 await part('sounds', ['unreal/Import/Sounds/sounds.json'], () => { const old = ['cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', '0e67212b2bab46c9e781a56dcc72e26acd9deeb8', '10159678192f719ffdd2c8f4403814adbd3c296a', '329448f9b719c479cdc23cf804e29d8631a66b7f']; if (!old.every(c => works(`git cat-file -e ${c}`))) run(`git fetch origin ${CARS} claude/brave-carson-oni6j4`); run('node tools/unreal/export_sounds.mjs'); });
+await part('ambience', ['unreal/Import/Sounds/ambience_city.wav'], () => run('node tools/unreal/make_ambience.mjs')); // the city far off, tires, diesels, horns and the car's own window, for what is round the car
+await part('effects', ['unreal/Import/Effects/T_TyreSmoke.png'], () => run(`${python} tools/unreal/make_smoke.py unreal/Import/Effects`));
 await part('music', ['unreal/Import/Music'], async () => { const to = 'unreal/Import/Music'; fs.mkdirSync(to, { recursive: true }); for (const [, file, title, artist] of fs.readFileSync('src/music.js', 'utf8').split('const KEY')[0].matchAll(/\['([\w-]+)', '([^']+)', '([^']+)'\]/g)) fs.copyFileSync(`public/music/${file}.mp3`, `${to}/${artist} - ${title}.mp3`); }); // the browser game's songs, named as the car shows them
 await part('surfaces', ['unreal/Import/Surfaces/surfaces.json'], () => run(`${python} tools/unreal/make_surfaces.py unreal/Import/Surfaces`));
 await part('cars', [...all, 'm4_apex', 'mclaren_updraft', 'mclaren_afterburner', 'viper', 'charger', 'explorer'].map(c => `unreal/Import/CarParts/${c}/parts.json`), async () => {

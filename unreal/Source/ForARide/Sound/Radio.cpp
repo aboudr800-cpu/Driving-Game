@@ -80,7 +80,7 @@ namespace Ride
 
 	// ---- one's own
 	struct Radio::Reader { std::vector<uint8_t> B; size_t At = 0; mp3dec_t D; int Rate = 44100; };
-	Radio::Radio(double Rate) : R(std::make_unique<Reader>()), Hz(Rate), Street(Rate) { mp3dec_init(&R->D); Deep.LowPass(150, Rate); } Radio::~Radio() = default;
+	Radio::Radio(double Rate) : Cabin(Rate), R(std::make_unique<Reader>()), Hz(Rate), Street(Rate) { mp3dec_init(&R->D); Deep.LowPass(150, Rate); } Radio::~Radio() = default;
 	Song SongFrom(const std::string& File)
 	{
 		std::string N = File.substr(0, File.rfind('.')); Song S; S.File = File; if (const size_t D = N.find(" - "); D != std::string::npos) { S.Artist = N.substr(0, D); S.Title = N.substr(D + 3); return S; } bool bNew = true; for (char& C : N) { if (C == '-' || C == '_') C = ' '; if (bNew && C >= 'a' && C <= 'z') C = char(C - 32); bNew = C == ' '; } S.Title = N; return S;
@@ -103,13 +103,14 @@ namespace Ride
 	void Radio::Set(bool bInside, const StereoAt& Out, double Slider_) { const std::lock_guard<std::mutex> L(Door); InGoal = bInside ? 1 : 0; Slide = Slider_; StereoAt O = Out; O.Loud = bOn ? Volume.load() : 0; Street.Set(O); }
 	void Radio::Add(float* Out, int Frames)
 	{
-		const std::lock_guard<std::mutex> L(Door); if (R->B.empty() || (!bOn && Vol < 1e-4)) return; Mono.assign(size_t(Frames), 0.f); const double Go_ = R->Rate / Hz, K = 1 - std::exp(-1 / (.03 * Hz)), Kin = 1 - std::exp(-1 / (.25 * Hz)), Want = bOn ? std::pow(Clamp(Volume, 0, 1.5), 1.6) * .85 * Slide : 0, LowK = 1 - std::exp(-2 * Pi * 9000 / Hz);
+		const std::lock_guard<std::mutex> L(Door); if (R->B.empty() || (!bOn && Vol < 1e-4)) return; Mono.assign(size_t(Frames), 0.f); Inner.assign(size_t(Frames) * 2, 0.f); const double Go_ = R->Rate / Hz, K = 1 - std::exp(-1 / (.03 * Hz)), Kin = 1 - std::exp(-1 / (.25 * Hz)), Want = bOn ? std::pow(Clamp(Volume, 0, 1.5), 1.6) * .85 * Slide : 0, LowK = 1 - std::exp(-2 * Pi * 9000 / Hz);
 		for (int I = 0; I < Frames; I++)
 		{
 			while (size_t(At) + 1 >= Pcm.size() / 2) if (!Decode()) { bEnded = true; goto Done; } const auto P = size_t(At); const double F = At - double(P), Lf = Mix(double(Pcm[P * 2]), double(Pcm[P * 2 + 2 < Pcm.size() ? P * 2 + 2 : P * 2]), F), Rt = Mix(double(Pcm[P * 2 + 1]), double(Pcm[P * 2 + 3 < Pcm.size() ? P * 2 + 3 : P * 2 + 1]), F); At += Go_; Vol += (Want - Vol) * K; In += (InGoal - In) * Kin;
-			Out[I * 2] += float(Lf * Vol * In); Out[I * 2 + 1] += float(Rt * Vol * In); const double M = (Lf + Rt) * .5; { const double D = std::abs(Deep.Next(M)); LowNow += (D - LowNow) * (D > LowNow ? .01 : .0004); } Mono[size_t(I)] = float(M * (1 - In)); if (bSends && bOn) { SendLow += (M - SendLow) * LowK; Send += SongPiece::Rate / Hz; if (Send >= 1) { Send -= 1; Small.push_back(float(SendLow)); } }
+			Inner[size_t(I) * 2] = float(Lf * Vol); Inner[size_t(I) * 2 + 1] = float(Rt * Vol); const double M = (Lf + Rt) * .5; { const double D = std::abs(Deep.Next(M)); LowNow += (D - LowNow) * (D > LowNow ? .01 : .0004); } Mono[size_t(I)] = float(M * (1 - In)); if (bSends && bOn) { SendLow += (M - SendLow) * LowK; Send += SongPiece::Rate / Hz; if (Send >= 1) { Send -= 1; Small.push_back(float(SendLow)); } }
 		}
 	Done:
+		if (In > .001) { Cabin.Run(Inner.data(), Frames); for (int I = 0; I < Frames * 2; I++) Out[I] += float(double(Inner[size_t(I)]) * In); }
 		Low = bOn ? Clamp(LowNow * 3.2, 0, 1) : 0; if (!bEnded) Played = Played + Frames / Hz; if (!Small.empty()) { Sends.Take(Small.data(), int(Small.size())); Small.clear(); } if (In < .999 && Street.Heard()) Street.Add(Mono.data(), Frames, Out);
 	}
 
