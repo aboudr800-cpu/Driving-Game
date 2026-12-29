@@ -35,8 +35,8 @@ float3 Asphalt(float U, float Edge, float4 GrainC, float4 GrainM, float4 FarC, f
 	Color = lerp(Color, float3(0.012, 0.011, 0.010), Crack * 0.85); Color = lerp(Color, float3(0.016, 0.016, 0.017), Tar * 0.9);
 
 	High = saturate(lerp(0.5, GrainC.w, 0.75) + (Wear.z - 0.5) * 0.55 * lerp(0.6, 1.2, Age) - Track * 0.10 + (Macro.w - 0.5) * 0.45 + Dust * 0.10); // where the water stands: pores, ruts and slow dips. A crack drains, so it stays dark
-	Rough = lerp(0.90, 0.80, GrainM.z) - 0.20 * Track - 0.16 * Oil + 0.05 * Dust; Rough = lerp(Rough, 0.42, Tar); Shade = lerp(1.0, GrainM.w, 0.8) * (1.0 - 0.7 * Crack);
-	Normal = Slant(GrainM, 0.95 * (1.0 - 0.45 * Track) * (1.0 - 0.7 * Tar)); Soak(Wet, 1.0 - 0.6 * Tar, saturate(High + Crack * 3.0), Color, Rough, Normal, Spec); Rough = lerp(Rough, 0.95, saturate(Crack * 1.5)); Spec = Spec * (1.0 - 0.85 * saturate(Crack * 1.5)); Color = Color * 0.62; Rough = clamp(Rough, 0.05, 1.0); Normal = normalize(Normal); return Color;
+	Rough = lerp(0.90, 0.80, GrainM.z) - 0.20 * Track - 0.16 * Oil + 0.05 * Dust; Rough = lerp(Rough, 0.80, Tar); Shade = lerp(1.0, GrainM.w, 0.8) * (1.0 - 0.7 * Crack);
+	Normal = Slant(GrainM, 0.95 * (1.0 - 0.45 * Track) * (1.0 - 0.7 * Tar)); Soak(Wet * (1.0 - 0.8 * Tar), 1.0 - 0.6 * Tar, saturate(High + Crack * 3.0 + Tar), Color, Rough, Normal, Spec); Rough = lerp(Rough, 0.95, saturate(Crack * 1.5)); Spec = Spec * (1.0 - 0.85 * saturate(Crack * 1.5)) * (1.0 - 0.6 * Tar); Color = Color * 0.62; Rough = clamp(Rough, 0.05, 1.0); Normal = normalize(Normal); return Color;
 }
 
 // A painted line lying on the asphalt that Asphalt() gave. Across: -1 to 1 from one side of the line to the other. Its thick paint is chipped off the highest stones first and frayed at its sides.

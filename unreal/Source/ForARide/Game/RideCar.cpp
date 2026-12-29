@@ -18,6 +18,8 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Sound/RideSound.h"
+#include "World/RideLamps.h"
+#include "World/RideTraffic.h"
 
 ARideCar::ARideCar()
 {
@@ -35,6 +37,7 @@ void ARideCar::BeginPlay()
 	const auto& All = Ride::CarCards(); int32 Mine = 4; for (size_t K = 0; K < All.size(); K++) if (All[K].Id == TCHAR_TO_UTF8(*CarId)) Mine = int32(K);
 	if (!Screen.Open(GetWorld(), *Road)) Screen.Kept.Car = Mine; // the car set in the editor, until the player chooses one
 	for (size_t K = 0; K < Screen.Menu.Places.size(); K++) if (FString(UTF8_TO_TCHAR(Screen.Menu.Places[K].c_str())).Equals(MapName, ESearchCase::IgnoreCase)) Screen.Kept.Place = int(K);
+	Posts = GetWorld()->SpawnActor<ARideLamps>(); Posts->Open(); Others = GetWorld()->SpawnActor<ARideTraffic>(); Others->Open(*Road, double(Traffic) * (MapName.Equals(TEXT("forest"), ESearchCase::IgnoreCase) ? .5 : 1)); // the forest's roads are for driving fast
 	Enter(Screen.Kept.Car); Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting);
 }
 void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { Screen.Close(GetWorld()); Super::EndPlay(Reason); }
@@ -76,7 +79,7 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 {
 	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
 	else if (Asked == Asks::Wheels || Asked == Asks::Body) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (Asked == Asks::Body) { Dress(); Wear(); } Shoe(); } // it drives with what it wears from this moment on
-	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); }
+	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); if (Others) Others->SetPace(Grip < .8 ? .86 : 1); }
 	else if (Asked == Asks::Setting) Sound->SetVolumeMultiplier(float(K.Volume));
 	else if (Asked == Asks::Go) { const FString To = UTF8_TO_TCHAR(Screen.Menu.Places[size_t(K.Place) % Screen.Menu.Places.size()].c_str()); if (!To.Equals(MapName, ESearchCase::IgnoreCase)) UGameplayStatics::OpenLevel(this, FName(*(FString(TEXT("/Game/Maps/")) + To))); } // only when the player drives off, not at every card
 }
@@ -99,7 +102,7 @@ Ride::Input ARideCar::Read(float Seconds)
 	const double Keys = (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0), Asked = FMath::Abs(Stick) > Free ? FMath::Sign(Stick) * FMath::Pow((FMath::Abs(Stick) - Free) / (1 - Free), 1.4) : Keys;
 	Steer = FMath::Abs(Stick) > Free ? Asked : FMath::FInterpConstantTo(Steer, Asked, double(Seconds), Asked == 0 ? 5.0 : 3.2); In.Steer = Steer;
 	In.Throttle = FMath::Max(double(P->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)), Down(EKeys::W) || Down(EKeys::Up) ? 1.0 : 0.0); In.Brake = FMath::Max(double(P->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)), Down(EKeys::S) || Down(EKeys::Down) ? 1.0 : 0.0);
-	In.bHandbrake = Down(EKeys::SpaceBar) || Down(EKeys::Gamepad_FaceButton_Bottom); if (P->WasInputKeyJustPressed(EKeys::R) || P->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) { Physics->Reset(); bFreshView = true; }
+	In.bHandbrake = Down(EKeys::SpaceBar) || Down(EKeys::Gamepad_FaceButton_Bottom); if (P->WasInputKeyJustPressed(EKeys::R) || P->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) { Physics->Reset(); bFreshView = true; if (Others) Others->Clear(Physics->Pos); }
 	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)) Physics->ShiftBy(1);
 	if (P->WasInputKeyJustPressed(EKeys::Q) || P->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder)) Physics->ShiftBy(-1);
 	return In;
@@ -113,7 +116,7 @@ void ARideCar::Obey(float Seconds)
 	while (Orders.Num() && Orders[0].Key <= Alive)
 	{
 		const FString Do = Orders[0].Value; Orders.RemoveAt(0); FString Word, More; if (!Do.Split(TEXT(" "), &Word, &More)) Word = Do;
-		if (Word == TEXT("lap")) { bLapAsked = true; if (More.IsNumeric()) StartPoint = FCString::Atoi(*More); } else if (Word == TEXT("mood")) { Screen.Kept.Mood() = FCString::Atoi(*More); Answer(Ride::Menu::Asks::Mood); } else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("park")) { TArray<FString> N; More.ParseIntoArrayWS(N); if (N.Num() == 3) { Physics->PutAt({FCString::Atod(*N[0]), FCString::Atod(*N[1]), FCString::Atod(*N[2])}); bFreshView = true; } } else if (Word == TEXT("eye")) { TArray<FString> N; More.ParseIntoArrayWS(N); Spot.Reset(); if (N.Num() == 6) for (const FString& V : N) Spot.Add(FCString::Atod(*V)); } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
+		if (Word == TEXT("traffic")) { if (Others) Others->SetAmount(FCString::Atod(*More)); } else if (Word == TEXT("lap")) { bLapAsked = true; if (More.IsNumeric()) StartPoint = FCString::Atoi(*More); } else if (Word == TEXT("mood")) { Screen.Kept.Mood() = FCString::Atoi(*More); Answer(Ride::Menu::Asks::Mood); } else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("park")) { TArray<FString> N; More.ParseIntoArrayWS(N); if (N.Num() == 3) { Physics->PutAt({FCString::Atod(*N[0]), FCString::Atod(*N[1]), FCString::Atod(*N[2])}); bFreshView = true; } } else if (Word == TEXT("eye")) { TArray<FString> N; More.ParseIntoArrayWS(N); Spot.Reset(); if (N.Num() == 6) for (const FString& V : N) Spot.Add(FCString::Atod(*V)); } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
 		else if (APlayerController* P = Cast<APlayerController>(GetController())) P->ConsoleCommand(Do);
 	}
 }
@@ -133,15 +136,15 @@ void ARideCar::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Physics) return; Obey(Seconds);
 	APlayerController* P = Cast<APlayerController>(GetController()); if (P) { Answer(Screen.Keys(*P)); P->bShowMouseCursor = Screen.Menu.bOpen; }
-	if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear();
+	if (Posts) Posts->Show(Seconds, Camera->GetComponentLocation(), Camera->GetForwardVector(), RideMood::Posts()); if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear();
 	const bool bBusy = Screen.Busy(); Showing += ((bBusy && !Screen.bPhoto && Screen.Menu.Where() == Ride::Focus::Wheel ? .42 : 0) - Showing) * (1 - FMath::Exp(-double(Seconds) * 5)); if (P && !bBusy)
 	{
 		if (P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
 		if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { View = (View + 1) % Views; bFreshView = true; }
 	}
-	if (bBusy) { Idle += double(Seconds); Draw(1, Seconds); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open
+	if (bBusy) { Idle += double(Seconds); Draw(1, Seconds); if (Others) Others->Show(1, Seconds, Camera->GetComponentLocation()); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open
 	if (Idle > 0) { Idle = 0; bFreshView = true; }
-	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds);
+	Ride::Input In = Read(Seconds); Lap(Seconds, In); Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Step(In); if (Others) Others->Step(*Physics, !Driver); Left -= Ride::StepTime; } Draw(Left / Ride::StepTime, Seconds); if (Others) Others->Show(Left / Ride::StepTime, Seconds, Camera->GetComponentLocation()); // on a timed lap nobody is in the way
 	Body->SetCustomPrimitiveDataFloat(0, In.Brake > .03 || In.bHandbrake ? 1.f : 0.f); Body->SetCustomPrimitiveDataFloat(1, bLights ? 1.f : 0.f); for (USpotLightComponent* L : Lamps) L->SetVisibility(bLights); // M_CarLamp reads both
 	const Ride::CarPhysics& C = *Physics; Sound->Tell(FMath::Min(double(Seconds), .1), {C.EngineRpm, C.Throttle, C.Pedal, C.Blip, C.ShiftLeft, C.Vel.Length(), View == Seat, 0, 1}, {C.SlideSound, C.Vel.Length(), 0, C.GroundedWheels == 0});
 	Fuel -= double(Seconds) / 1320 * (.05 + .95 * FMath::Clamp(C.Throttle, 0.0, 1.0) * FMath::Min(1.0, C.EngineRpm / C.S.Redline)); if (Fuel <= 0) Fuel = 1; // as in the browser game: a tank is 22 minutes of full power, and nobody is left stranded

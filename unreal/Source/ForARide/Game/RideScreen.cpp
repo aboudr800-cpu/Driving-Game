@@ -15,7 +15,7 @@ bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 	FString Old; const bool bOld = FFileHelper::LoadFileToString(Old, *KeptAt()); if (bOld) Kept.Read(TCHAR_TO_UTF8(*Old));
 	Menu.Places.clear(); for (const TCHAR* Name : {TEXT("Forest"), TEXT("Canyon"), TEXT("Highway")}) if (FPackageName::DoesPackageExist(FString(TEXT("/Game/Maps/")) + Name)) Menu.Places.push_back(TCHAR_TO_UTF8(Name)); // only places that have been built
 	if (Menu.Places.empty()) Menu.Places.push_back("Forest");
-	Menu.Moods = {"Damp", "Evening", "Rain"}; Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
+	Menu.Moods = {"Damp", "Evening", "Rain", "Dusk"}; Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
 	return bOld;
 }
 void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }

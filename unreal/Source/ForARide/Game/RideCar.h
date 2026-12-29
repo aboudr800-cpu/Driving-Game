@@ -6,7 +6,7 @@
 #include "Game/RideWheels.h"
 #include "RideCar.generated.h"
 
-class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
+class ARideLamps; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
 // It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. Keys: W A S D or the arrows, space for the handbrake, C for the view (behind, on the hood, from the seat), L for the lights, P for the photo view, Esc or M for the menu, B for a test lap of a minute that drives itself and measures the frame rate.
@@ -33,6 +33,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TObjectPtr<URideSound> Sound;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ride") bool bLights = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ride") float Traffic = 1; // how many other people are on the road: 0 none, 1 as usual
 
 	UFUNCTION(BlueprintPure, Category = "Ride") float SpeedMph() const { return Physics ? float(Physics->Speed() * 2.23694) : 0; }
 	UFUNCTION(BlueprintPure, Category = "Ride") float EngineRpm() const { return Physics ? float(Physics->EngineRpm) : 0; }
@@ -40,6 +41,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride") float TyreSlide() const { return Physics ? float(Physics->SlideSound) : 0; }
 
 private:
+	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts;
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
 	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; double Showing = 0; // Showing: how far the front wheels are turned out to be looked at
 	void Enter(int32 Car); void Wear(); void Shoe(); void Answer(Ride::Menu::Asks Asked); void Stage(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Show(float Seconds); void Dress(); void Lap(float Seconds, Ride::Input& In); Ride::Input Read(float Seconds); void Draw(double Between, float Seconds);

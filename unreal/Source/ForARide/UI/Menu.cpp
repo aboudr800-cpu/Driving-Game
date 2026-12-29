@@ -21,7 +21,7 @@ namespace Ride
 
 	const std::vector<std::string>& PictureNames()
 	{
-		static const std::vector<std::string> All = [] { std::vector<std::string> N; for (const CarCard& C : CarCards()) N.push_back("Card_" + C.Id); for (const char* P : {"Forest", "Canyon", "Highway", "Damp", "Evening", "Rain"}) N.push_back(std::string("Scene_") + P); for (const char* K : {"Orb_", "Shine_"}) for (int I = 0; I < 5; I++) N.push_back(K + std::to_string(I));
+		static const std::vector<std::string> All = [] { std::vector<std::string> N; for (const CarCard& C : CarCards()) N.push_back("Card_" + C.Id); for (const char* P : {"Forest", "Canyon", "Highway", "Damp", "Evening", "Rain", "Dusk"}) N.push_back(std::string("Scene_") + P); for (const char* K : {"Orb_", "Shine_"}) for (int I = 0; I < 5; I++) N.push_back(K + std::to_string(I));
 			for (const CarCard& C : CarCards()) N.push_back("Own_" + C.Id);
 			for (const RimStyle& R : RimStyles()) N.push_back("Rim_" + R.Id);
 			for (const RimFinish& F : RimFinishes()) N.push_back("Fin_" + F.Id);

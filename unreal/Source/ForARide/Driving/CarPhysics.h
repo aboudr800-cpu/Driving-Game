@@ -45,6 +45,7 @@ namespace Ride
 		void ShiftTo(int NewGear, bool bForced = false);
 
 		double Speed() const { return Vel.Dot(Fwd); }
+		double TurningInertia() const { return Inertia.Y; } // about the upright axis, for what runs into it
 		double Ratio(int G) const { return G < 0 ? -S.Reverse * S.Final : S.Gears[size_t(G - 1)] * S.Final; }
 		double WheelRpm(int G) const;
 

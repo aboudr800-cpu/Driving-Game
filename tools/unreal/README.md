@@ -72,15 +72,19 @@ Run these in this repository, then the ones for Unreal in the editor (`py "<repo
 ```bash
 python tools/unreal/canyon_parts.py                                   # signs, pumps, diner and walls of the canyon's stops (more_parts.py: the forest's)
 python tools/unreal/canyon_stops.py unreal/Import/canyon_plain.ride unreal/Import/canyon_stops.ride unreal/Import/StopParts/canyon_stops.json
-python tools/unreal/make_sky.py                                       # the evening sky, worked out from how light goes through air
+python tools/unreal/make_sky.py                                       # the evening sky, worked out from how light goes through air; with a picture's name and `dusk` behind it, the sky just after sunset
 node tools/unreal/export_city.mjs                                     # where the browser game has its towns
 python tools/unreal/city_parts.py src/scenery/kit.bin unreal/Import/City            # 45 houses, lamps, traffic lights, the rest area's shop, and their pictures
-python tools/unreal/traffic_parts.py src/scenery/traffic.bin unreal/Import/City     # the vehicles that stand parked
+python tools/unreal/traffic_parts.py src/scenery/traffic.bin unreal/Import/City     # the vehicles that stand parked, and those that drive
 python tools/unreal/city_layout.py unreal/Import/canyon_stops.ride unreal/Data/canyon.ride unreal/Import/City canyon      # streets, houses, parked cars; walls go into the map file
 python tools/unreal/road_layout.py unreal/Import/canyon_stops.ride unreal/Import/City canyon                              # tunnel lights; on the highway signs and lamps as well
 ```
 
-In Unreal: `unreal_plants.py canyon`, `unreal_scene.py evening canyon 3144 gt2rs`, `unreal_stops.py unreal/Import/StopParts/canyon_stops.json`, `unreal_city.py canyon`, then `Bake` on the level's `Land` with `Reach` 0. With `Patch` and `TownOnly` it makes only the land under a town again.
+The highway goes the same way from `highway_plain.ride`; its rest area comes out of `city_layout.py`. In Unreal: `unreal_plants.py canyon`, `unreal_scene.py evening canyon 3144 gt2rs`, `unreal_stops.py unreal/Import/StopParts/canyon_stops.json`, `unreal_city.py canyon`, then `Bake` on the level's `Land` with `Reach` 0. With `Patch` and `TownOnly` it makes only the land under a town again.
+
+### Traffic
+
+`Driving/Traffic` is the browser game's `src/traffic.js` and `src/backroad.js`: how other people drive, change lanes, turn off and react to being hit. `node tools/unreal/match_traffic.mjs <folder with the plain map files>` plays the same traffic in both and compares everybody's place; `unreal/Tests/Drivers.cpp` alone drives ten minutes round a map and looks for people in one another or off the road. `node tools/unreal/export_traffic.mjs` writes sizes, colours, outlines and lamps to `Driving/Traffic.inc`. `World/RideTraffic` draws it, with the meshes and materials of `unreal_traffic.py`; the player's car brings it along, on every map. `World/RideLamps` does the light under street and highway lamps: forty lights that go from post to post with the player (`posts` in `Moods.json` says how bright, 0 by day).
 
 `unreal/Tests/Town.cpp` holds the drawn streets against what the wheels feel, and the walls against a car. `unreal/Config/Moods.json` is read afresh every time the weather changes, so light can be tuned while the game runs.
 
