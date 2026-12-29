@@ -127,6 +127,13 @@ GIANTS = [(-10.6, 26.8, 'SM_fir_tree_01_a'), (-1.2, 28.6, 'SM_fir_tree_01_b'), (
 def write(air):
     """The list for unreal_stops.py and the map with the changed land. air: [name of a stop, how much of the mist is left there]."""
     json.dump(dict(things=things, clear=[[float(q) for q in v] for v in clear], views=[[float(q) for q in v] for v in views], points=points, lamps=lamps, photos=photos, air=[[*photos[n]['park'][:2], 170., left] for n, left in air]), open(LIST, 'w'), indent=0)
+    # the shops one can go into, for Shop/Shop.cpp: beside the map, with whatever stands on their pavement
+    wide = dict(Barrel=.32, Tank=.45, WoodBarrels=.62, Crate=.45, Bin=.30, Planter=.42, Seat=.55, Hydrant=.22, LampPost=.12, Table=.9)
+    with open(os.path.splitext(TO)[0] + '.shops', 'w') as w:
+        for t in things:
+            if not t[0].startswith('Shop'): continue
+            w.write(f"shop {t[0][4:]} {t[1]} {t[2]} {t[3]} {t[4]} {7.25 if t[0] == 'ShopShoulder' else 11}\n"); near = [q for q in things if np.hypot(q[1] - t[1], q[3] - t[3]) < 24]
+            [w.write(f"round {q[1]} {q[3]} {wide[q[0]]}\n") for q in near if q[0] in wide]; [w.write(f"bin {q[1]} {q[2]} {q[3]}\n") for q in near if q[0] == 'Bin']
     low = np.floor(C.min()); stepC = max(.002, (C.max() - low + 1) / 65535); base = np.where(done, T.reshape(Tn, -1).min(1) - .01, head['l']).astype('<f4'); head['l'] = base; H[7], H[8] = len(solids), len(pads); G = (*F[:1], low, stepC, *F[3:])
     with open(TO, 'wb') as w: [w.write(v) for v in (struct.pack('<16i', *H), struct.pack('<8f', *G), roads, P.tobytes(), np.array(solids, '<f4').tobytes(), np.array(pads, '<f4').tobytes(), np.round((C - low) / stepC).astype('<u2').tobytes(), head.tobytes(), np.clip(np.round((T - base[:, None, None]) * 100), 0, 65535).astype('<u2').tobytes())]
     print(len(pads), 'pads,', len(solids), 'solid things,', len(things), 'things,', int(done.sum()), 'tiles changed')

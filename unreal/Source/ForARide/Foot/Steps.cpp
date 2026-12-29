@@ -14,10 +14,11 @@ namespace Ride
 	{
 		const std::lock_guard<std::mutex> G(Door); const double L = F.Loud * (.88 + .24 * Luck()), P = F.bLanding ? 0 : F.bLeft ? -.18 : .18, Roll = F.bLanding ? .012 : Mix(.095, .05, Clamp(F.Loud, 0, 1)); // from heel to toe
 		const auto Grains = [&](int Many, double Over, double Low, double High, double Gain, double Lasts) { for (int I = 0; I < Many; I++) { const double At = Luck() * Luck() * Over; Put(At, Lasts * (.5 + Luck()), .0006, Low * std::pow(High / Low, Luck()), 1.2 + 2 * Luck(), Gain * (.35 + .65 * Luck()) * (1 - .6 * At / Over), P + (Luck() - .5) * .3); } };
-		const bool bHard = F.On == Sole::Asphalt || F.On == Sole::Concrete || F.On == Sole::Metal; Put(0, .030, .003, bHard ? 105 + 20 * Luck() : 70 + 15 * Luck(), .9, L * (bHard ? .55 : .8), P * .4); // the weight coming down
+		const bool bHard = F.On == Sole::Asphalt || F.On == Sole::Concrete || F.On == Sole::Metal || F.On == Sole::Tile; Put(0, .030, .003, bHard ? 105 + 20 * Luck() : 70 + 15 * Luck(), .9, L * (bHard ? .55 : .8), P * .4); // the weight coming down
 		if (bHard)
 		{
-			const double Bright = F.On == Sole::Concrete ? 1.25 : F.On == Sole::Metal ? 1.5 : 1; Put(.001, .006, .0004, (1500 + 500 * Luck()) * Bright, 1.4, L * .75, P); Put(.002, .014, .001, (620 + 120 * Luck()) * Bright, 1.6, L * .5, P); Put(Roll, .008, .001, (2100 + 700 * Luck()) * Bright, 1.2, L * .32, P); Put(Roll + .006, .030, .010, 3900 + 900 * Luck(), .8, L * .10, P); Grains(5, .06, 2500, 6500, L * .10, .002); // heel, sole, toe, the scuff, and grit under it
+			const double Bright = F.On == Sole::Concrete ? 1.25 : F.On == Sole::Metal ? 1.5 : F.On == Sole::Tile ? 1.4 : 1; if (F.On == Sole::Tile) { Put(.002, .09, .001, 240 + 20 * Luck(), .8, L * .10, P, true); if (Luck() < .10 + .3 * Wet) Put(Roll, .09, .02, 1900 + 500 * Luck(), 14, L * .12, P); } // a hard floor in a room, and now and then a squeak
+			Put(.001, .006, .0004, (1500 + 500 * Luck()) * Bright, 1.4, L * .75, P); Put(.002, .014, .001, (620 + 120 * Luck()) * Bright, 1.6, L * .5, P); Put(Roll, .008, .001, (2100 + 700 * Luck()) * Bright, 1.2, L * .32, P); Put(Roll + .006, .030, .010, 3900 + 900 * Luck(), .8, L * .10, P); Grains(5, .06, 2500, 6500, L * .10, .002); // heel, sole, toe, the scuff, and grit under it
 			if (F.On == Sole::Metal) { Put(0, .16, .001, 410 + 30 * Luck(), 1, L * .10, P, true); Put(0, .11, .001, 970 + 60 * Luck(), 1, L * .05, P, true); }
 			if (Wet > .05) { Put(.004, .035, .004, 1250, .7, L * .45 * Wet, P); Grains(int(16 * Wet), .16, 1800, 7000, L * .16 * Wet, .003); } // water pressed aside, and drops
 		}
@@ -34,6 +35,37 @@ namespace Ride
 		case Little::DoorOpens: Put(0, .006, .0005, 1900, 2, .5, -.2); Put(.022, .010, .0005, 1150, 2.5, .55, -.2); Put(.026, .050, .002, 210, 1.2, .35, -.2); break; // the lock lets go: two teeth, and the panel answers
 		case Little::DoorSwings: Put(0, .07, .012, 340, .7, .10, -.2); Put(.02, .55, .22, 520, .5, .035, -.25); break; // the seals come off, and air follows it
 		case Little::DoorStops: Put(0, .035, .003, 120, 1, .30, -.2); Put(.004, .02, .001, 640, 2, .07, -.2); break;
+		// ---- a drink and a smoke
+		case Little::Cap: Put(0, .10, .03, 3300, 2, .05); Put(.10, .006, .0004, 2600, 2, .5); Put(.104, .03, .001, 5200, 1.2, .22); break;
+		case Little::Hiss: Put(0, .16, .004, 6200, .7, .30); Put(.02, .5, .05, 7600, .8, .06); for (int I = 0; I < 14; I++) Put(.1 + .9 * Luck(), .012, .001, 2200 + 2600 * Luck(), 9, .02); break;
+		case Little::Gulp: Put(0, .035, .010, 310, 5, .5, 0, true); Put(.05, .045, .012, 205, 5, .55, 0, true); Put(.07, .07, .02, 520, 2.2, .20); break;
+		case Little::Ahh: Put(0, .30, .06, 1050, 1.2, .13); Put(.02, .26, .07, 2400, 1.6, .05); break;
+		case Little::Glass: Put(0, .16, .0005, 2350, 1, .16, 0, true); Put(0, .11, .0005, 3870, 1, .10, 0, true); Put(0, .08, .0005, 6100, 1, .06, 0, true); Put(0, .006, .0004, 1700, 1.4, .4); break;
+		case Little::Smash: Put(0, .02, .0005, 1900, .8, .9); Put(.002, .09, .002, 4200, .6, .6); for (int I = 0; I < 34; I++) { const double T = Luck() * Luck() * .7; Put(T, .04 + .05 * Luck(), .0005, 2600 + 6200 * Luck(), 1, .11 * (1 - T), Luck() - .5, true); } break;
+		case Little::Lid: Put(0, .004, .0003, 2400, 2, .5); Put(.012, .05, .0004, 3150, 1, .22, 0, true); Put(.013, .035, .0004, 5250, 1, .10, 0, true); break; // that click everybody knows
+		case Little::LidShut: Put(0, .006, .0004, 1500, 1.6, .55); Put(.001, .03, .0004, 2250, 1, .20, 0, true); break;
+		case Little::Spark: for (int I = 0; I < 9; I++) Put(I * .006, .004, .0004, 4200 + 1800 * Luck(), 1.4, .16); Put(.02, .03, .004, 6900, .8, .14); break;
+		case Little::Flame: Put(0, .12, .02, 420, .7, .22); Put(.05, .5, .15, 260, .7, .05); break;
+		case Little::Draw: Put(0, .55, .16, 1500, .8, .06); for (int I = 0; I < 26; I++) Put(.08 + .8 * Luck(), .003, .0003, 3500 + 4200 * Luck(), 2, .05); break; // air, and paper that crackles
+		case Little::Blow: Put(0, .50, .10, 1250, .7, .10); Put(.05, .45, .12, 3100, .8, .04); break;
+		case Little::Cough: for (int I = 0; I < 3; I++) { const double T = I * .27 + .03 * Luck(); Put(T, .05, .004, 620, 1.4, .55); Put(T + .004, .07, .008, 1350, 1.5, .28); Put(T, .06, .004, 170, 3, .35, 0, true); } break;
+		case Little::Paper: for (int I = 0; I < 18; I++) Put(.30 * Luck(), .008, .001, 2600 + 4000 * Luck(), 1.4, .07); break;
+		case Little::Tap: Put(0, .007, .0006, 900, 1.6, .16); break;
+		case Little::Drop: Put(0, .03, .0004, 4600, 1, .10, 0, true); Put(.09, .025, .0004, 4900, 1, .05, 0, true); Put(.15, .02, .0004, 5100, 1, .03, 0, true); break;
+		case Little::Stub: for (int I = 0; I < 3; I++) Put(I * .09, .05, .015, 1500 + 500 * Luck(), .8, .22); break;
+		case Little::Burp: for (int I = 0; I < 15; I++) Put(I * .024 + .006 * Luck(), .022, .003, 135 - I * 2.5, 3, .30 * (1 - I / 22.), 0, true); break;
+		// ---- the shop
+		case Little::Slide: Put(0, .5, .10, 330, .7, .10); Put(.05, .5, .12, 1700, .7, .035); Put(.62, .03, .003, 150, 1, .22); break;
+		case Little::Chime: Put(0, .55, .002, 1318.5, 1, .11, 0, true); Put(0, .30, .002, 2637, 1, .03, 0, true); Put(.34, .75, .002, 1046.5, 1, .12, 0, true); Put(.34, .4, .002, 2093, 1, .03, 0, true); break;
+		case Little::Suction: Put(0, .035, .004, 480, .9, .35); Put(.02, .22, .05, 2400, .6, .06); break;
+		case Little::Clunk: Put(0, .045, .002, 120, .9, .6); Put(.002, .02, .001, 520, 1.2, .3); for (int I = 0; I < 5; I++) Put(.01 + .05 * Luck(), .05, .0005, 2300 + 1500 * Luck(), 1, .025, 0, true); break; // and the bottles behind it answer
+		case Little::BottleOut: Put(0, .05, .0005, 2500, 1, .07, 0, true); Put(.05, .06, .0005, 3300, 1, .05, 0, true); Put(0, .03, .004, 900, 1, .10); break;
+		case Little::Beep: Put(0, .085, .002, 2093, 1, .10, 0, true); Put(0, .06, .002, 4186, 1, .02, 0, true); break;
+		case Little::Drawer: Put(0, .02, .001, 760, 1.2, .35); Put(.02, .14, .02, 420, .8, .20); Put(.17, .03, .002, 260, 1, .35); Put(.02, .18, .001, 2900, 1, .05, 0, true); break;
+		case Little::Keys: Put(0, .005, .0004, 2100, 2, .16); Put(.03, .05, .001, 1760, 1, .05, 0, true); break;
+		case Little::Bills: for (int I = 0; I < 5; I++) { Put(I * .10, .035, .008, 3600, .7, .10); Put(I * .10 + .02, .01, .001, 1400, 1.4, .07); } break;
+		case Little::Coins: for (int I = 0; I < 7; I++) Put(.04 * I + .03 * Luck(), .06, .0004, 4100 + 3200 * Luck(), 1, .07, 0, true); break;
+		case Little::Rustle: for (int I = 0; I < 24; I++) Put(.45 * Luck(), .010, .001, 3000 + 5000 * Luck(), 1.2, .05); break;
 		case Little::HandleBack: Put(0, .005, .0004, 2100, 2, .20, -.2); Put(.008, .012, .0006, 780, 2, .15, -.2); break;
 		case Little::DoorShuts: Put(0, .055, .002, 78, .8, 1.5, -.2); Put(.001, .030, .001, 165, 1, .8, -.2); Put(.003, .012, .0005, 720, 1.4, .6, -.2); Put(.012, .007, .0005, 2300, 2, .28, -.2); Put(.006, .12, .01, 260, .7, .16, -.2); break; // heavy, with the latch right behind it
 		case Little::Shutter: Put(0, .003, .0003, 3200, 1.6, .42, 0); Put(.055, .004, .0003, 2300, 1.6, .36, 0); Put(.057, .012, .001, 900, 1.2, .12, 0); break;

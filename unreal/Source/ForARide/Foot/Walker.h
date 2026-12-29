@@ -18,7 +18,7 @@ namespace Ride
 
 	struct CellPlants; void TrunksOf(const CellPlants& Of, double X, double Z, double Far, std::vector<Round>& Out); // the trunks and boulders of one square of World/RidePlants
 
-	enum class Sole : uint8_t { Asphalt, Concrete, Needles, Dirt, Gravel, Metal };                                           // what is underfoot
+	enum class Sole : uint8_t { Asphalt, Concrete, Needles, Dirt, Gravel, Metal, Tile };                                           // what is underfoot
 	struct Footfall { Sole On = Sole::Asphalt; double Loud = 1; bool bLeft = false, bLanding = false; };                      // for the ears
 	enum class Doing : uint8_t { Sitting, GettingOut, Walking, Vaulting, Fallen, GettingIn };
 
@@ -30,6 +30,7 @@ namespace Ride
 	public:
 		Walker(const RideMap& World) : Map(World) {}
 		std::function<void(double X, double Z, double Far, std::vector<Round>& Out)> Things; std::function<Sole(double X, double Z)> Ground; // trees and stones close by, and what soft ground is made of; both may be missing
+		std::function<void(double X, double Z, double Far, std::vector<Solid>& Out)> Rooms; std::function<bool(double X, double Z, double& Height)> Floors; // for buildings one can go into: Rooms puts their walls in place of the block that keeps cars out, Floors tells the height of a floor (Shop/Shop.h)
 
 		// One step. Cars: those with doors, the player's own first. All: the shapes of every car that can be walked into, those among them. The caller moves the doors on (Doors::Step), as many times as there are steps.
 		void Step(const WalkInput& In, const std::vector<NearCar>& Cars, const std::vector<CarShape>& All, double Dt = StepTime);
@@ -49,7 +50,7 @@ namespace Ride
 	private:
 		struct Spot { Vec At; int Side; double Room; }; std::optional<Spot> FindSpot(const NearCar& Car, int Which, const std::vector<CarShape>& All) const; Vec DoorAt(const NearCar& Car, int Which) const; double Room(const NearCar& Car, int Which, const std::vector<CarShape>& All) const;
 		struct Door_ { const NearCar* Car; int Side, Seat; }; std::optional<Door_> DoorBy(const std::vector<NearCar>& Cars) const; void Leave(const std::vector<NearCar>& Cars); void Sitting(const WalkInput& In, const NearCar& Car, double Dt);
-		bool Free(const Vec& P, const std::vector<CarShape>& All, double Slack) const; bool Push(Vec& P, const std::vector<CarShape>& All, bool bFeel); double Height(double X, double Z) const { return Map.Sample(X, Z).Height; } bool Over(const Vec& Way);
+		bool Free(const Vec& P, const std::vector<CarShape>& All, double Slack) const; bool Push(Vec& P, const std::vector<CarShape>& All, bool bFeel); double Height(double X, double Z) const { double H; return Floors && Floors(X, Z, H) ? H : Map.Sample(X, Z).Height; } void Blocks(double X, double Z, double Far) const { Walls.clear(); Map.Solids(X, Z, Far, Walls); if (Rooms) Rooms(X, Z, Far, Walls); } Sole Beneath() const; bool Over(const Vec& Way);
 		struct Fence { double Off, Nx, Nz, Thick; bool bLow; }; void Fences(double X, double Z, std::vector<Fence>& Out) const; // Off: metres beyond it, below 0 on the road's side; N points away from the road
 		const RideMap& Map; Doing State = Doing::Sitting; double Since = 0, Dip = 0, DipV = 0, Fallen = 0, Idle = 0, Gait = 0, Top = 0, Bank = 0, Rise = 0; int Side = -1; bool bLeftNext = false; Vec From, To;
 		// At a door. In the car's own measure where it says so, so that everything goes along if the car rolls. Go: since the body began to move through the doorway, below 0 while the hand is still at the handle.

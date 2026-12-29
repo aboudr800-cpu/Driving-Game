@@ -1,0 +1,71 @@
+// A beer and a smoke, as one sees them through one's own eyes: a bottle that is opened, lifted and emptied, with the liquid in it level whichever way it is held; a cigarette out of its pack, a lighter that does not always catch, ash that grows and
+// falls, smoke from the tip and from the mouth; what it does to the head; and what is left lying about. Plain C++, no Unreal; tested by unreal/Tests/Habits.cpp.
+// Places are the eyes' own, metres: x right, y up, z back (so what one looks at is at -z). A thing's frame: Up along it, Out its front.
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+#include "Foot/Walker.h"
+#include "People/Rig.h"
+
+namespace Ride
+{
+	struct Beer { const char *Name, *Kind; double Strong, Price; }; const std::array<Beer, 4>& Beers();                     // Strong: alcohol by volume
+	struct Bottle { int Brand = 0; double Left = 1; bool bOpen = false, bPaid = true; };
+	// What somebody carries.
+	struct Pockets
+	{
+		double Cash = 60, Bank = 2400; std::vector<Bottle> Beer_; int Cigarettes = 0, Joints = 0, Owed = 0; bool bLighter = true; // Owed: things taken off the shelves and not paid for yet
+		static constexpr int Room = 6; std::string Text() const; void Read(const std::string& From);
+	};
+
+	struct Frame3 { Vec At, Right{1, 0, 0}, Up{0, 1, 0}, Out{0, 0, 1}; Vec Of(const Vec& L) const { return At + Right * L.X + Up * L.Y + Out * L.Z; } }; Frame3 Between(const Frame3& A, const Frame3& B, double T);
+	struct HandGoal { bool bOn = false; Vec Wrist; HandFrame F; Vec Pole; Curl Fingers; };                                  // in the eyes' own measure, as everything here
+	HandGoal HandOn(const Frame3& Thing, Holds What, bool bRight);                                                         // where the hand is that holds this thing there
+	double ArmsOf(Poser& P, const HandGoal& Left, const HandGoal& Right, double Pitch);                                     // the player's own arms to both hands; P stands in the body's measure, whose eyes are EyesOf. Pitch: of the view. Returns how much too short they are
+	Vec EyesOf(const Body& B); Frame3 ToBody(const Body& B, double Pitch);                                                  // and how the eyes' measure lies in the body's
+
+	// Beer in a bottle: 355 ml, 228 mm. The level is a plane, square to what is up, so far along it from the middle of the bottom.
+	namespace Glass { constexpr double Tall = .228, Lip = .0105; double Inside(double Height); double Plane(double Left, double Tilt); double Pours(double Left); } // Inside: radius at this height. Tilt: radians from upright. Pours: how far to tilt until it reaches the lips
+
+	struct Puff { Vec At, Vel; double Age = 0, Life = 1, Size = .01, Grow = .05, Thick = 1, Turn = 0; };                     // of smoke, in the world
+	class Smoke
+	{
+	public:
+		static constexpr size_t Most = 220; std::vector<Puff> Puffs;
+		void Add(const Vec& At, const Vec& Vel, double Life, double Size, double Grow, double Thick); void Step(double Dt, const Vec& Wind); static double Shows(const Puff& P); // 0 to 1
+	private:
+		uint32_t Seed = 5; double Rnd() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; } double Time = 0;
+	};
+
+	struct Dropped { enum Kinds : uint8_t { Bottle_, Butt, Roach, Cap } Kind = Bottle_; int Brand = 0; Vec At, Vel, Spin; Quat Turn; double Age = 0; bool bLies = false, bGlows = false; }; // lies about in the world, the last thirty of them
+
+	enum class HabitSound : uint8_t { Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Count };
+	struct HabitInput { bool bBeer = false, bSmoke = false, bJoint = false, bUse = false, bThrow = false, bAside = false; }; // the first three and bThrow: just pressed; bUse: held down; bAside: the hands are needed for something else, such as the phone
+
+	class Habits
+	{
+	public:
+		Pockets Has; Smoke Air; std::vector<Dropped> Lying; std::vector<HabitSound> Heard;
+		// One step. Eyes: where they are and look in the world. Moving: how fast the body goes. Ground: the height there. Wind: m/s.
+		void Step(const HabitInput& In, const Gaze& Eyes, const Vec& Moving, const std::function<double(double X, double Z)>& Ground, const Vec& Wind, double Dt = StepTime);
+		enum class Doing_ : uint8_t { Nothing, Takes, Uncaps, Holds, Lifts, Drinks, Lowers, Packs, Lights, Smokes, Draws, Drops }; Doing_ Now() const { return Is; } bool Busy() const { return Is != Doing_::Nothing; } bool Free() const { return Is == Doing_::Nothing; }
+		bool bBeer() const { return Item == 1; } bool bSmoke() const { return Item >= 2; }
+
+		// Everything there is to draw.
+		struct Seen
+		{
+			HandGoal Left, Right; double Pitch = 0;                                                                         // Pitch: how far the head goes back, radians
+			bool bBottle = false, bCap = false, bCigarette = false, bPack = false, bLighter = false, bJoint = false; Frame3 Bottle, Cap, Cigarette, Pack, Lighter; int Brand = 0;
+			double Level = 1, Tilt = 0, Foam = 0;                                                                            // of the beer: Tilt in the world, from upright; Foam 0 to 1
+			double Tobacco = .06, Ash = 0, Ember = 0, Lid = 0, Wheel = 0, Flame = 0, Pulled = 0;                              // metres of tobacco left and of ash on it; the lighter's lid 0 to 1, its wheel in radians, its flame 0 to 1; how far a cigarette stands out of the pack, metres
+		} S;
+		// What it does. Drunk and High from 0 to 1.
+		double Drunk = 0, High = 0; struct Daze { double Sway = 0, Roll = 0, Pitch = 0, Yaw = 0, Wide = 0, Soft = 0, Colour = 1, Warm = 0, Echo = 0, Late = 0; }; Daze Head() const; // Sway: metres the eyes wander; Wide: degrees the view breathes; Soft: how much its edges blur; Colour: how strong colours are; Echo: how much the picture drags after itself; Late: seconds the hands on a wheel come too late
+		int Sips = 0, Drags = 0, Empties = 0;
+		uint8_t InHand() const { return Item; } double Raised() const { return Up_; }                                        // for friends: 0 nothing, 1 a beer, 2 a cigarette, 3 a joint; and how near the mouth it is
+	private:
+		Doing_ Is = Doing_::Nothing; int Item = 0; double T = 0, Up_ = 0, Was = 0, Aside = 0, Hold = 0, Gulp = 0, Drag = 0, Lungs = 0, BlowFor = 0, Blown = 0, ToSmoke = 0, Lit = 0, Time = 0, Catch = 0, Tilted = .1, Burps = 0, Belly = 0; bool bLit = false, bDrinks = false, bFailed = false, bStub = false; int Tries = 0; uint32_t Seed = 9;
+		double Rnd() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; } void To(Doing_ N) { Is = N; T = 0; } Frame3 World(const Gaze& G, const Frame3& F) const; void Leave(Dropped::Kinds K, const Gaze& G, const Frame3& F, const Vec& Vel, const Vec& Spin); void Fall(double Dt, const std::function<double(double, double)>& Ground); void Pose(double Dt, double Pitch);
+	};
+}

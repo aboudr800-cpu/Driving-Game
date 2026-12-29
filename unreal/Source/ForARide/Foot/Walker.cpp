@@ -52,7 +52,7 @@ namespace Ride
 	bool Walker::Free(const Vec& P, const std::vector<CarShape>& All, double Slack) const
 	{
 		const double R = Wide + Slack; for (const CarShape& C : All) { const Vec D = P - C.Pos; if (std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > C.Top || D.Y + Tall < C.Low) continue; const double X = D.Dot(C.Right), Z = -D.Dot(C.Fwd); if (Inside(C.Hull, X, Z, R)) return false; for (const auto& L : C.Leaves) if (OffLine(X, Z, {L[0][0], 0, L[0][1]}, {L[1][0], 0, L[1][1]}) < R + .05) return false; }
-		Walls.clear(); Map.Solids(P.X, P.Z, R, Walls); if (!Walls.empty()) return false;
+		Blocks(P.X, P.Z, R); if (!Walls.empty()) return false;
 		Fences(P.X, P.Z, Rails); for (const Fence& F : Rails) if (std::abs(F.Off) < R + F.Thick) return false;
 		if (Things) { Rounds.clear(); Things(P.X, P.Z, R + 2, Rounds); for (const Round& T : Rounds) if (std::hypot(P.X - T.X, P.Z - T.Z) < R + T.R) return false; }
 		return true;
@@ -71,7 +71,7 @@ namespace Ride
 			if (bFeel && Hits > 2.4 && State == Doing::Walking) { Out(W->Deep, N.X / L, N.Z / L, At); const double V = std::min(9.0, Hits); Vel = {N.X / L * V * .8 + At.X * .1, 1 + V * .22, N.Z / L * V * .8 + At.Z * .1}; bAir = true; Top = P.Y; State = Doing::Fallen; Since = 0; Fallen = 1.1 + V * .16; return true; } // nobody is hurt: one tumbles, and gets up
 			Out(W->Deep, N.X / L, N.Z / L, At);
 		}
-		Walls.clear(); Map.Solids(P.X, P.Z, Wide, Walls); for (const Solid& S : Walls)
+		Blocks(P.X, P.Z, Wide); for (const Solid& S : Walls)
 		{
 			const double Dx = P.X - S.X, Dz = P.Z - S.Z, U = Dx * S.Ux + Dz * S.Uz, V = Dz * S.Ux - Dx * S.Uz; const std::vector<Pair> Box = {{-S.A, -S.B}, {S.A, -S.B}, {S.A, S.B}, {-S.A, S.B}}; if (const auto W = Inside(Box, U, V, Wide)) Out(W->Deep, W->Nx * S.Ux - W->Nz * S.Uz, W->Nx * S.Uz + W->Nz * S.Ux, {});
 		}
@@ -98,7 +98,7 @@ namespace Ride
 		{
 			const auto [A, B] = LeafAt(*L, K / 20.); for (const double T : {.55, 1.}) // its middle and its back edge
 			{
-				const Vec P = OfCar(C, A + (B - A) * T); const double R = .05; Walls.clear(); Map.Solids(P.X, P.Z, R, Walls); if (!Walls.empty()) return Good;
+				const Vec P = OfCar(C, A + (B - A) * T); const double R = .05; Blocks(P.X, P.Z, R); if (!Walls.empty()) return Good;
 				Fences(P.X, P.Z, Rails); for (const Fence& F : Rails) if (F.Off > -(R + F.Thick) && F.Off < 1.2) return Good;
 				if (Things) { Rounds.clear(); Things(P.X, P.Z, R + 1, Rounds); for (const Round& Q : Rounds) if (std::hypot(P.X - Q.X, P.Z - Q.Z) < R + Q.R) return Good; }
 				for (const CarShape& O : All) { const Vec D = P - O.Pos; if ((O.Pos - C.Pos).Length() < .05 || std::abs(D.X) + std::abs(D.Z) > 14 || D.Y > O.Top || D.Y < O.Low) continue; if (Inside(O.Hull, D.Dot(O.Right), -D.Dot(O.Fwd), R)) return Good; }
@@ -170,6 +170,12 @@ namespace Ride
 		CarRight = C.Right; CarUp = C.Up; CarFwd = C.Fwd; SeatEye = OfCar(C, SeatOf(C, Seat)); Last = Pos = C.Pos; const Vec D = CarFwd * std::cos(Head) - CarRight * std::sin(Head); Yaw = YawOf(D); Body = YawOf(CarFwd); Pitch = Nod;
 	}
 
+	Sole Walker::Beneath() const
+	{
+		double H; if (Floors && Floors(Pos.X, Pos.Z, H)) return H > Map.Sample(Pos.X, Pos.Z).Height + .155 ? Sole::Tile : Sole::Concrete;
+		if (!Map.Sample(Pos.X, Pos.Z).bPaved) return Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt;
+		const RoadSpot Q = Map.Road(Pos.X, Pos.Z); return Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt;
+	}
 	// Over a guard rail: a hand on it, one leg after the other. Only where it is low and the ground beyond is about as high.
 	bool Walker::Over(const Vec& Along)
 	{
@@ -178,7 +184,7 @@ namespace Ride
 			if (!F.bLow || std::abs(F.Off) > Wide + F.Thick + .35) continue;
 			const double E = F.Off < 0 ? 1 : -1; if ((Along.X * F.Nx + Along.Z * F.Nz) * E < .5) continue;
 			const double By = std::abs(F.Off) + F.Thick + Wide + .22; Vec P{Pos.X + F.Nx * E * By, 0, Pos.Z + F.Nz * E * By}; P.Y = Height(P.X, P.Z); if (std::abs(P.Y - Pos.Y) > 1.3) continue;
-			Walls.clear(); Map.Solids(P.X, P.Z, Wide, Walls); if (!Walls.empty()) continue;
+			Blocks(P.X, P.Z, Wide); if (!Walls.empty()) continue;
 			bool bTree = false; if (Things) { Rounds.clear(); Things(P.X, P.Z, Wide + 2, Rounds); for (const Round& T : Rounds) bTree |= std::hypot(P.X - T.X, P.Z - T.Z) < Wide + T.R; }
 			if (bTree) continue;
 			State = Doing::Vaulting; Since = 0; From = Pos; To = P; Vel = {}; return true;
@@ -226,7 +232,7 @@ namespace Ride
 		Yaw -= In.TurnBy; Yaw = std::remainder(Yaw, 2 * Pi); Pitch = Clamp(Pitch + In.LookBy, -1.45, 1.45);
 		if (State == Doing::Vaulting)
 		{
-			const double T = Since / .8, E = Ease(T); Pos = From + (To - From) * E; Pos.Y = Mix(From.Y, To.Y, E) + .62 * std::sin(Pi * Clamp(T, 0, 1)); if (T >= 1) { State = Doing::Walking; Since = 0; Pos = To; DipV -= 1.1; Heard.push_back({Ground && !Map.Sample(Pos.X, Pos.Z).bPaved ? Ground(Pos.X, Pos.Z) : Sole::Asphalt, .9, bLeftNext, true}); } return;
+			const double T = Since / .8, E = Ease(T); Pos = From + (To - From) * E; Pos.Y = Mix(From.Y, To.Y, E) + .62 * std::sin(Pi * Clamp(T, 0, 1)); if (T >= 1) { State = Doing::Walking; Since = 0; Pos = To; DipV -= 1.1; Heard.push_back({Beneath(), .9, bLeftNext, true}); } return;
 		}
 
 		const Vec Fwd = Facing(Yaw), Right{-Fwd.Z, 0, Fwd.X}; const Surface On = Map.Sample(Pos.X, Pos.Z);
@@ -259,7 +265,7 @@ namespace Ride
 		for (int I = 0; I < 3; I++) if (!Push(Next, All, I == 0)) break;
 		if (const double Dx = Next.X - Pos.X, Dz = Next.Z - Pos.Z, L = std::hypot(Dx, Dz), Most = .02 + std::max(Speed, std::hypot(Vel.X, Vel.Z)) * Dt; L > Most) { Next.X = Pos.X + Dx * Most / L; Next.Z = Pos.Z + Dz * Most / L; } // eased out of a tight place, never thrown
 		double G = Height(Next.X, Next.Z); if (G > std::max(Pos.Y, Next.Y) + .55) { Next.X = Pos.X; Next.Z = Pos.Z; Vel.X = Vel.Z = 0; G = Height(Next.X, Next.Z); } // higher than a knee: that is a wall, such as the hill over a tunnel's mouth
-		if (bAir) { Top = std::max(Top, Next.Y); if (Next.Y <= G) { const double Fell = Top - G; Next.Y = G; bAir = false; DipV -= std::min(3.4, .7 + std::sqrt(std::max(0.0, Fell)) * 1.5); Heard.push_back({!On.bPaved && Ground ? Ground(Next.X, Next.Z) : Sole::Asphalt, std::min(1.6, .8 + Fell * .5), bLeftNext, true}); Vel.Y = 0; if (Fell > 3 && State == Doing::Walking) { State = Doing::Fallen; Since = 0; Fallen = std::min(2.4, .5 + Fell * .25); } else { Vel.X *= .8; Vel.Z *= .8; } } }
+		if (bAir) { Top = std::max(Top, Next.Y); if (Next.Y <= G) { const double Fell = Top - G; Next.Y = G; bAir = false; DipV -= std::min(3.4, .7 + std::sqrt(std::max(0.0, Fell)) * 1.5); Heard.push_back({Beneath(), std::min(1.6, .8 + Fell * .5), bLeftNext, true}); Vel.Y = 0; if (Fell > 3 && State == Doing::Walking) { State = Doing::Fallen; Since = 0; Fallen = std::min(2.4, .5 + Fell * .25); } else { Vel.X *= .8; Vel.Z *= .8; } } }
 		else if (G < Next.Y - .45) { bAir = true; Top = Next.Y; Vel.Y = 0; } // over an edge
 		else { Next.Y = G; Vel.Y = 0; }
 		Pos = Next; if (!bAir) Rise += WasY - Pos.Y;
@@ -268,7 +274,7 @@ namespace Ride
 		// Steps, by how far one really gets, so that feet never slide.
 		Speed = std::hypot(Vel.X, Vel.Z); if (!bAir && bUp && Speed > .15)
 		{
-			const double Before = Phase; Phase += Speed / std::min(1.75, .4 + .245 * Speed) * Dt; if (std::floor(Phase) != std::floor(Before)) { bLeftNext = !bLeftNext; Heard.push_back({On.bPaved ? Map.Road(Pos.X, Pos.Z).Index >= 0 && Map.Points()[size_t(Map.Road(Pos.X, Pos.Z).Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt : Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt, Clamp(.25 + Speed * .14, .2, 1) * Mix(1, .4, Low), bLeftNext, false}); }
+			const double Before = Phase; Phase += Speed / std::min(1.75, .4 + .245 * Speed) * Dt; if (std::floor(Phase) != std::floor(Before)) { bLeftNext = !bLeftNext; Heard.push_back({Beneath(), Clamp(.25 + Speed * .14, .2, 1) * Mix(1, .4, Low), bLeftNext, false}); }
 		}
 		else Phase += (std::round(Phase) - Phase) * (1 - std::exp(-Dt * 6)); // standing, both feet come down
 		Gait += ((bAir || !bUp ? 0 : Speed) - Gait) * (1 - std::exp(-Dt * 8)); // the head's swing comes and goes softly, also when a wall stops one dead
