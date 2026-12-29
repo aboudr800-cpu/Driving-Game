@@ -53,7 +53,7 @@ void Ground(float Woods, float Up, float Edge, float High, float4 Macro, float H
 {
 	float Steep = Step3(0.72, 0.50, Up + (Macro.x - 0.5) * 0.16); float Shore = Step3(1.6, 0.5, High + (Macro.z - 0.5) * 1.2); float W = Step3(0.15, 0.6, Woods + (Macro.y - 0.5) * 0.35);
 	float Rim = Step3(0.55, 0.05, Edge + (Macro.z - 0.5) * 0.5); // gravel pressed against the asphalt
-	float M = saturate((1.0 - W) * 0.95 + Step3(0.62, 0.80, Macro.w) * 0.75 * Step3(2.0, 5.0, Edge)); float S = saturate(Rim * 0.75 + Step3(0.90, 0.78, Up) * 0.5 + Shore);
+	float M = saturate((1.0 - W) * 0.95 + Step3(0.60, 0.78, Macro.w) * 0.85 * Step3(1.0, 3.5, Edge)); float S = saturate(Rim * 0.75 + Step3(0.90, 0.78, Up) * 0.5 + Shore + Step3(0.66, 0.86, Macro.x) * 0.8);
 	Rock = Steep * 1.4; Soil = S * (1.0 - Steep); Moss = M * (1.0 - S) * (1.0 - Steep); float Rest = max(0.0, 1.0 - S) * (1.0 - M) * (1.0 - Steep); Straw = Rest * Step3(0.40, 0.66, Macro.y); Needles = Rest - Straw;
 	// The higher parts of each show through first, so they mix as real things do and never like fog.
 	float A = Needles + HNeedles * 0.45 * Step3(0.0, 0.1, Needles); float B = Straw + HStraw * 0.45 * Step3(0.0, 0.1, Straw); float C = Moss + HMoss * 0.45 * Step3(0.0, 0.1, Moss); float D = Soil + HSoil * 0.45 * Step3(0.0, 0.1, Soil); float E = Rock + HRock * 0.45 * Step3(0.0, 0.1, Rock);
@@ -70,6 +70,14 @@ float3 Land(float Woods, float Up, float Edge, float Height, float4 Macro, float
 	float High = NeedlesC.w * A + StrawC.w * B + MossC.w * C + SoilC.w * D + RockC.w * E; Soak(Wet, 1.0 - 0.35 * E, saturate(High * 0.6 + 0.42 + 0.1 * E), Color, Rough, Normal, Spec); // leaves and soil let the water through: hardly any stands on them
 	Rough = clamp(lerp(Rough, 1.0, 0.6), 0.05, 1.0); Spec = Spec * 0.3; // a forest floor swallows light between its needles and crumbs, and is never a mirror for the sky
 	 Normal = normalize(Normal); return Color;
+}
+
+// A forest floor is never one brown. Macro: noise some metres wide, Near: the same, a step or two wide. Shared by the ground and the needles lying on it, so that both change together.
+float3 Patches(float3 C, float4 Macro, float4 Near)
+{
+	float Old = Step3(0.52, 0.80, Macro.y * 0.55 + Near.z * 0.45); float Fresh = Step3(0.52, 0.78, Macro.z * 0.45 + Near.w * 0.55) * (1.0 - Old); float Mossy = Step3(0.60, 0.82, Macro.w * 0.6 + Near.y * 0.4); float Damp = Step3(0.50, 0.76, Near.x * 0.65 + Macro.x * 0.35);
+	float G = Grey(C); C = lerp(C, float3(G * 1.30, G * 1.22, G * 1.06), Old * 0.75); C = lerp(C, float3(C.x * 1.50, C.y * 1.02, C.z * 0.72), Fresh * 0.75); G = Grey(C); C = lerp(C, float3(G * 0.80, G * 1.06, G * 0.42), Mossy * 0.60);
+	return C * lerp(1.0, 0.42, Damp) * lerp(0.80, 1.22, Near.z);
 }
 
 // Built things: concrete, stone, tunnel lining. C and M as before, brought to the colour Want. Run: streaks where water runs down them, 0 to 1.

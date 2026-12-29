@@ -113,7 +113,7 @@ void ARideCar::Obey(float Seconds)
 	while (Orders.Num() && Orders[0].Key <= Alive)
 	{
 		const FString Do = Orders[0].Value; Orders.RemoveAt(0); FString Word, More; if (!Do.Split(TEXT(" "), &Word, &More)) Word = Do;
-		if (Word == TEXT("lap")) bLapAsked = true; else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
+		if (Word == TEXT("lap")) bLapAsked = true; else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) bLights = !bLights; else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
 		else if (APlayerController* P = Cast<APlayerController>(GetController())) P->ConsoleCommand(Do);
 	}
 }

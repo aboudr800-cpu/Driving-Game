@@ -4,7 +4,7 @@
 namespace Ride
 {
 	// Each kind has a grid of its own, whose squares fit a cell of 64 m exactly, and at most one stands in each square. So a cell never has to know what its neighbours hold.
-	static constexpr std::array<int, PlantKinds> Across = {10, 16, 20, 40, 20, 12, 12, 114, 50, 80};
+	static constexpr std::array<int, PlantKinds> Across = {10, 16, 20, 40, 20, 12, 12, 64, 24, 114, 50, 80};
 	static double Luck(Plant P, int64_t I, int64_t J, int Nr) { uint64_t H = uint64_t(I) * 0x9E3779B97F4A7C15ull ^ uint64_t(J) * 0xC2B2AE3D27D4EB4Full ^ (uint64_t(P) * 16 + uint64_t(Nr) + 1) * 0x165667B19E3779F9ull; H ^= H >> 30; H *= 0xBF58476D1CE4E5B9ull; H ^= H >> 27; H *= 0x94D049BB133111EBull; H ^= H >> 31; return double(H >> 11) / 9007199254740992.0; }
 	static bool IsTree(Plant P) { return P == Plant::Old || P == Plant::Tree; }
 
@@ -15,6 +15,12 @@ namespace Ride
 		// The canyon's cover() without its streams, which are not in the map file. The highway has no rules of its own yet and borrows them.
 		const double A = Noise(X / 420 + 50, Z / 420) * .6 + Noise(X / 110, Z / 110 + 30) * .4, Shade = Clamp(Gz / (Steep + .15), -1, 1), Plain = Land == Country::Canyon ? Smooth(130, 100, H) * Smooth(-2300, -2420, X * .447 + Z * .894) : 0;
 		return Smooth(1.25, .8, Steep) * Smooth(.42, .78, A * .62 + Shade * .22 + .075 + Smooth(80, 520, H) * .2 + .06) * (1 - Plain * .9) * (Land == Country::Canyon ? Smooth(1.5, 3, H) : 1);
+	}
+
+	// So that no two bends look alike, the forest changes its character every hundred or two hundred metres.
+	RidePlants::Character RidePlants::Like(double X, double Z)
+	{
+		return {Smooth(.62, .78, Noise(X / 140 + 31, Z / 140 + 5)), Smooth(.56, .74, Noise(X / 105 + 60, Z / 105 + 17)), Smooth(.54, .72, Noise(X / 90 + 12, Z / 90 + 44)), Smooth(.58, .76, Noise(X / 120 + 80, Z / 120 + 23))};
 	}
 
 	// Metres outside the asphalt of the closest road on the ground.
@@ -36,18 +42,20 @@ namespace Ride
 	{
 		const double G = RideMesh::Cell / Across[size_t(P)]; const double Free_ = P == Plant::Needles ? .5 : .92; // the carpet is laid more evenly
 		Spot S{(double(I) + .5 + Free_ * (Luck(P, I, J, 0) - .5)) * G, (double(J) + .5 + Free_ * (Luck(P, I, J, 1) - .5)) * G, Luck(P, I, J, 2), 0, 0, false}; const double X = S.X, Z = S.Z, D = Clear(X, Z), Size = Luck(P, I, J, 3);
-		const bool bLitter = P >= Plant::Needles; if (D < (P == Plant::Needles ? -.3 : bLitter ? .03 : 1.2) || (bLitter && D > 14)) return S;
-		const double W = Woods(X, Z), Edge = Smooth(18, 7, D); // the forest is at its thickest where the road opens it to the light
+		const bool bLitter = P >= Plant::Needles; if (D < (P == Plant::Needles ? -.3 : bLitter ? .03 : 1.2) || (bLitter && D > 14) || (P == Plant::Grass && D > 32)) return S;
+		const Character C = Like(X, Z); const double W = Woods(X, Z), Edge = Smooth(18, 7, D); // the forest is at its thickest where the road opens it to the light
 		double Chance = 0; switch (P)
 		{
-		case Plant::Old: S.Want = 27 + 15 * Size; S.Room = 4.4; if (D < 3 + 1.5 * Luck(P, I, J, 4)) return S; Chance = W * (.5 + .45 * Edge); break;
-		case Plant::Tree: S.Want = 11 + 15 * Size; S.Room = 2.7; if (D < 1.6 + S.Want * .15) return S; Chance = W * (.62 + .3 * Edge); break;
-		case Plant::Young: S.Want = 1 + 4.5 * Size * Size; S.Room = .6 + S.Want * .22; if (D < 1.8 + S.Want * .28) return S; Chance = W * (.14 + .46 * Edge) + (1 - W) * .05 * Edge; break;
-		case Plant::Fern: S.Want = .35 + .75 * Size; S.Room = .5; Chance = W * Smooth(.5, .68, Noise(X / 7, Z / 7)) * (.16 + .5 * Edge * Smooth(1.2, 3.5, D)); break;
-		case Plant::Rock: { const double Big = std::pow(Size, 5); S.Want = .15 + .3 * Luck(P, I, J, 5) + 1.7 * Big; S.Room = S.Want * .6; if (D < 1.3 + S.Want) return S; const double Sl = std::hypot(Map.Land(X + 2, Z) - Map.Land(X - 2, Z), Map.Land(X, Z + 2) - Map.Land(X, Z - 2)) / 4; Chance = .025 + .10 * Smooth(.35, .8, Sl) + .05 * Smooth(9, 3, D) + (Land == Country::Forest ? 0 : .04); break; }
-		case Plant::Log: S.Want = 2.8 + 2 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.13 + .17 * Edge); break;
-		case Plant::Stump: S.Want = 1.1 + .8 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.04 + .06 * Edge); break;
-		case Plant::Needles: { const double Drift = Noise(X / 1.7, Z / 1.7) * .6 + Noise(X / 5.3 + 9, Z / 5.3) * .4; S.Want = 1 + .35 * Size; if (D < S.Want * .5 - .78) return S; Chance = W * std::max(Smooth(9, 5.5, D) * Clamp(Drift * 3 + (D > .1 ? .3 : -.35), 0, 1), .16 * Smooth(14, 11, D)); break; } // a carpet, thin only here and there, over the edge of the asphalt as far as the white line, now and then onto it
+		case Plant::Old: S.Want = 27 + 15 * Size; S.Room = 4.4; if (D < 3 + 1.5 * Luck(P, I, J, 4)) return S; Chance = W * (.5 + .45 * Edge) * (1 - .88 * C.Open) * (1 - .55 * C.Thick); break;
+		case Plant::Tree: S.Want = 11 + 15 * Size; S.Room = 2.7; if (D < 1.6 + S.Want * .15) return S; Chance = W * (.62 + .3 * Edge) * (1 - .82 * C.Open) * (1 - .3 * C.Gully); break;
+		case Plant::Young: S.Want = 1 + 4.5 * Size * Size; S.Room = .6 + S.Want * .22; if (D < 1.8 + S.Want * .28) return S; Chance = W * (.14 + .46 * Edge) * (.45 + 1.5 * C.Thick + .35 * C.Open) + (1 - W) * .05 * Edge; break;
+		case Plant::Fern: S.Want = .35 + .75 * Size; S.Room = .5; Chance = W * Smooth(.5 - .22 * C.Gully, .68 - .22 * C.Gully, Noise(X / 7, Z / 7)) * (.16 + .5 * Edge * Smooth(1.2, 3.5, D)) * (.45 + 1.3 * C.Gully); break;
+		case Plant::Rock: { const double Big = std::pow(Size, 5 - 2.5 * C.Stony); S.Want = .15 + .3 * Luck(P, I, J, 5) + (1.7 + 1.5 * C.Stony) * Big; S.Room = S.Want * .6; if (D < 1.3 + S.Want) return S; const double Sl = std::hypot(Map.Land(X + 2, Z) - Map.Land(X - 2, Z), Map.Land(X, Z + 2) - Map.Land(X, Z - 2)) / 4; Chance = .025 + .10 * Smooth(.35, .8, Sl) + .05 * Smooth(9, 3, D) + .16 * C.Stony + (Land == Country::Forest ? 0 : .04); break; }
+		case Plant::Log: S.Want = 2.8 + 2 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.13 + .17 * Edge) * (.8 + 1.2 * C.Open); break;
+		case Plant::Stump: S.Want = 1.1 + .8 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.04 + .06 * Edge) * (1 + 3 * C.Open); break;
+		case Plant::Grass: S.Want = .45 + .6 * Size; S.Room = .3; Chance = std::max({.62 * C.Open * Smooth(.25, .6, Noise(X / 5 + 40, Z / 5)), (.18 + .3 * C.Gully) * Smooth(.56, .8, Noise(X / 8 + 70, Z / 8 + 9)) * Smooth(12, 4, D), (1 - W) * .4 * Smooth(.4, .7, Noise(X / 6 + 40, Z / 6))}); break;
+		case Plant::Shrub: S.Want = .6 + 1.3 * Size * Size; S.Room = S.Want * .6; if (D < 1.4 + S.Want * .5) return S; Chance = (.03 + .16 * C.Gully + .22 * C.Open + .06 * C.Thick) * (.35 + .65 * Edge) * Smooth(.35, .65, Noise(X / 13 + 5, Z / 13 + 60)) * 1.6; break;
+		case Plant::Needles: { const double Drift = Noise(X / 1.7, Z / 1.7) * .6 + Noise(X / 5.3 + 9, Z / 5.3) * .4; S.Want = 1 + .35 * Size; if (D < S.Want * .5 - .78) return S; Chance = W * (1 - .6 * C.Open) * std::max(Smooth(9, 5.5, D) * Clamp(Drift * 3 + (D > .1 ? -.15 : -.35), 0, 1), .16 * Smooth(14, 11, D)); break; } // a carpet, thin only here and there, over the edge of the asphalt as far as the white line, now and then onto it
 		case Plant::Twig: S.Want = .18 + .5 * Size + 1.1 * std::pow(Size, 6) * Smooth(2, 5, D); if (D < S.Want * .5 + .05) return S; Chance = W * (.10 + .22 * Noise(X / 2.6 + 3, Z / 2.6)) * Smooth(13, 6, D); break;
 		case Plant::Pebbles: S.Want = .18 + .25 * Size; if (D < S.Want * .5) return S; Chance = (.42 - .22 * W) * Smooth(1.8, .5, D) * Clamp(Noise(X / 2.2, Z / 2.2 + 20) * 2.6 - .6, 0, 1) + .012; break;
 		default: break;
@@ -91,7 +99,7 @@ namespace Ride
 		for (size_t K = 0; K < PlantKinds; K++)
 		{
 			auto& List = Out.Of[K]; List.clear(); const Plant P = Plant(K); if (!bSmall && !IsTree(P)) continue; const int N = Across[K]; std::vector<std::pair<double, Standing>> Found;
-			if (P >= Plant::Needles && Shapes.ToRoad((I + .5) * 64, (J + .5) * 64, 100) > 62) continue; // litter lies along the road only; elsewhere the ground's material shows it
+			if ((P >= Plant::Needles || P == Plant::Grass) && Shapes.ToRoad((I + .5) * 64, (J + .5) * 64, 100) > 62) continue; // litter lies along the road only; elsewhere the ground's material shows it
 			for (int B = 0; B < N; B++) for (int A = 0; A < N; A++)
 			{
 				const int64_t U = int64_t(I) * N + A, V = int64_t(J) * N + B; const Spot S = Try(P, U, V); if (!S.bOn || Taken(P, U, V, S)) continue;
@@ -100,14 +108,14 @@ namespace Ride
 				const double Slope = std::hypot(Hx, Hz), Most = IsTree(P) ? 1.05 : P == Plant::Young ? .95 : P == Plant::Rock ? 1.1 : P == Plant::Fern ? .9 : P == Plant::Log || P == Plant::Stump ? .55 : .8; if (Slope > Most || (IsTree(P) && High - Low > E * 2.6)) continue; // too steep, or on a ledge
 				if (P >= Plant::Needles && (Bend > .1 || High - Low > E * 2.2 + .04)) continue; // across a step it would hang in the air
 				if (P == Plant::Log && Bend > .3) continue; // a trunk lies on its whole length
-				const double Lean = IsTree(P) ? 0 : P == Plant::Young ? .15 : P == Plant::Fern ? .5 : 1, L = std::sqrt(1 + Lean * Lean * Slope * Slope), Down = IsTree(P) ? H - Low + .12 : P == Plant::Young ? H - Low + .04 : P == Plant::Fern ? .03 : P == Plant::Rock ? .12 + S.Want * .22 : P == Plant::Log ? .05 + Bend * .5 : P == Plant::Stump ? .06 + S.Want * .06 : P == Plant::Pebbles ? .01 : P == Plant::Twig ? -.012 * Woods(S.X, S.Z) : 0; // twigs lie on the needles
+				const double Lean = IsTree(P) ? 0 : P == Plant::Young ? .15 : P == Plant::Fern || P == Plant::Grass ? .5 : P == Plant::Shrub ? .25 : 1, L = std::sqrt(1 + Lean * Lean * Slope * Slope), Down = IsTree(P) ? H - Low + .12 : P == Plant::Young ? H - Low + .04 : P == Plant::Fern ? .03 : P == Plant::Rock ? .12 + S.Want * .22 : P == Plant::Log ? .05 + Bend * .5 : P == Plant::Stump ? .06 + S.Want * .06 : P == Plant::Grass ? .02 : P == Plant::Shrub ? .05 : P == Plant::Pebbles ? .01 : P == Plant::Twig ? -.012 * Woods(S.X, S.Z) : 0; // twigs lie on the needles
 				Found.push_back({Luck(P, U, V, 6), {float(S.X), float(H - Down), float(S.Z), float(Luck(P, U, V, 7) * 2 * Pi), float(S.Want), float(-Hx * Lean / L), float(-Hz * Lean / L), float(P == Plant::Needles ? NeedlePick(S.X, S.Z, S.Want, Luck(P, U, V, 8)) : Luck(P, U, V, 8))}});
 			}
 			std::sort(Found.begin(), Found.end(), [](const auto& A, const auto& B) { return A.first < B.first; }); List.reserve(Found.size()); for (const auto& F : Found) List.push_back(F.second);
 		}
 	}
 
-	double RidePlants::Reach(Plant P) { return std::array{3000., 3000., 320., 100., 220., 200., 150., 75., 45., 30.}[size_t(P)]; }
+	double RidePlants::Reach(Plant P) { return std::array{3000., 3000., 320., 100., 220., 200., 150., 90., 190., 75., 45., 30.}[size_t(P)]; }
 	double RidePlants::Share(Plant P, double D)
 	{
 		const double Far = Reach(P); if (D >= Far) return 0;
