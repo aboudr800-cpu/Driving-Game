@@ -53,6 +53,7 @@ class Cls:
                 if b.c=='MaterialExpressionCustom' and into not in [i.p['input_name'] for i in b.p['inputs']]: bad.append('input '+into)
                 if b.c=='MaterialExpressionCustom': b.p.setdefault('kinds',{})[into]=(a_,out);
                 return True
+            if n in ('project_content_dir','convert_relative_path_to_full'): return '/tmp/'
             if n=='recompile_material': return None
             if n=='connect_material_property':
                 return a[1]!='return' or True
