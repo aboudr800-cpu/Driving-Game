@@ -8,7 +8,7 @@ bool URideSound::Init(int32& SampleRate) { NumChannels = 2; Rate = SampleRate; r
 void URideSound::Play(const Ride::CarSpec& Car)
 {
 	const FString Folder = FPaths::ProjectDir() / TEXT("Import/Sounds"); const auto Load = [&Folder](const std::string& Name, Ride::Recording& Into) { TArray64<uint8> B; return FFileHelper::LoadFileToArray(B, *(Folder / FString(UTF8_TO_TCHAR(Name.c_str())) + TEXT(".wav"))) && Into.Read(B.GetData(), size_t(B.Num())); };
-	Stop(); Initialize(); Mixer = MakeShared<Ride::CarMixer>(Car, Load, double(Rate)); if (Mixer->Missing) UE_LOG(LogTemp, Warning, TEXT("%d recordings are missing in %s"), Mixer->Missing, *Folder); Start();
+	Stop(); Initialize(); Mixer = MakeShared<Ride::CarMixer>(Car, Load, double(Rate)); Mixer->SetTaste(Taste); if (Mixer->Missing) UE_LOG(LogTemp, Warning, TEXT("%d recordings are missing in %s"), Mixer->Missing, *Folder); Start();
 }
 
 TSharedPtr<Ride::Sirens> URideSound::Sirens() { if (!Cops) Cops = MakeShared<Ride::Sirens>(double(Rate)); return Cops; }

@@ -24,7 +24,7 @@ namespace Ride
 	{
 	public:
 		CarMixer(const CarSpec& Spec, const std::function<bool(const std::string&, Recording&)>& Load, double Rate); // Load finds a recording by its name
-		void Tell(double Dt, const EngineState& Car, const RoadNoise& Road); // from the game, once a frame
+		void SetTaste(const ExhaustTaste& T) { const std::lock_guard<std::mutex> L(Door); Sound.Taste = T; } void Tell(double Dt, const EngineState& Car, const RoadNoise& Road); // from the game, once a frame
 		void Fill(float* Out, int Frames);                                   // from the sound card's thread: left and right in turn
 		int Missing = 0;
 

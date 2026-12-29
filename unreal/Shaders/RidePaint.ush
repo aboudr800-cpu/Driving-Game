@@ -1,0 +1,59 @@
+// The garage's paint finishes, stripes and bare carbon, spot by spot on the car: the browser game's src/finish.js and the stripes and panels of its src/realCar.js. Put into M_CarPaint by tools/unreal/unreal_cars.py. All in the car model's own measure: x right, y up, z back, metres.
+// Kind: 1 gloss, 2 metallic, 3 pearlescent, 4 satin, 5 matte, 6 chrome, 7 carbon fiber, 8 forged carbon, 9 brushed metal, 10 candy, 11 color-shift, 12 metal flake; 0 leaves everything as built.
+float Hash(float2 P) { float3 Q = frac(float3(P.x, P.y, P.x) * 0.1031); Q += dot(Q, Q.yzx + 33.33); return frac((Q.x + Q.y) * Q.z); }
+float Soft(float2 P) { float2 I = floor(P); float2 F = frac(P); F = F * F * (3.0 - 2.0 * F); return lerp(lerp(Hash(I), Hash(I + float2(1, 0)), F.x), lerp(Hash(I + float2(0, 1)), Hash(I + 1.0), F.x), F.y); }
+// Paint flakes: irregular facets, each lying at a tilt of its own. The tilt in xy, a number of its own in z, and how close its edge is in w.
+float4 Facet(float2 P)
+{
+	float2 I = floor(P); float2 F = P - I; float2 Own = 0; float A = 9; float B = 9;
+	for (int Y = -1; Y < 2; Y++) for (int X = -1; X < 2; X++) { float2 G = float2(X, Y); float2 C = I + G; float2 O = float2(Hash(C), Hash(C + 41.7)); float D = length(G + O - F); if (D < A) { B = A; A = D; Own = C; } else if (D < B) B = D; }
+	return float4(Hash(Own + 7.1) - 0.5, Hash(Own + 19.3) - 0.5, Hash(Own + 3.7), B - A);
+}
+float3 Turn(float3 C, float A) { float3 K = 0.57735; return max(C * cos(A) + cross(K, C) * sin(A) + K * dot(K, C) * (1.0 - cos(A)), 0.0); }
+// At, Face, View: the spot, the way its surface faces and the way to the eye. Edge: 0 seen straight on, 1 at a glancing angle. Lean: how far the surface under the lacquer leans, along the two ways the pattern is laid.
+void Finish(int Kind, float3 At, float3 Face, float3 View, float Edge, inout float3 C, inout float Metal, inout float Rough, inout float Coat, inout float Haze, inout float2 Lean)
+{
+	if (Kind == 0) return; float3 A = abs(Face); float2 P = A.y > max(A.x, A.z) ? At.xz : A.x > A.z ? At.zy : At.xy; float Px = max(max(length(ddx(P)), length(ddy(P))), 1e-6); float Luma = dot(C, float3(0.2126, 0.7152, 0.0722));
+	Coat = 1.0; Haze = 0.015; Metal = 0.0; Rough = 0.35;
+	if (Kind == 2) { Metal = 0.72; Rough = 0.32; float Near = smoothstep(1.4, 0.4, Px / 0.0007); if (Near > 0.0) { float4 F = Facet(P / 0.0007); float Glint = pow(saturate(1.0 - 2.2 * length(F.xy + View.xz * 0.35)), 4.0); C *= lerp(1.0, 0.70 + 0.60 * F.z + Glint * 1.4, Near); } }
+	else if (Kind == 3) { Metal = 0.4; Rough = 0.26; float3 Sheen = 0.5 + 0.5 * cos(6.2832 * (Edge * 1.15 + float3(0.0, 0.33, 0.62))); C = lerp(C, lerp((float3)(Luma * 0.4 + 0.6), Sheen, 0.55), 0.10 + 0.45 * Edge * Edge); }
+	else if (Kind == 4) { Metal = 0.35; Rough = 0.44; Coat = 0.22; Haze = 0.45; }
+	else if (Kind == 5) { Metal = 0.08; Rough = 0.70; Coat = 0.0; }
+	else if (Kind == 6) { Metal = 1.0; Rough = 0.05; C = lerp(C, (float3)0.92, 0.12); }
+	else if (Kind == 7) // light colours stay as light as they were picked, dark ones look like bare weave: threads that go over two and under two, each a bundle of fine fibres that rounds off at its sides and dives at its ends
+	{
+		float2 Q = P / 0.0042; float2 I = floor(Q); float2 F = frac(Q) - 0.5; float Step = I.x + I.y; Step -= 4.0 * floor(Step / 4.0); float Fine = Px / 0.0042; float Near = smoothstep(0.95, 0.3, Fine); float Far = smoothstep(2.6, 0.9, Fine); bool bOver = Step < 2.0;
+		float Side = bOver ? F.x : F.y; float Along = ((bOver ? Step + F.y : Step - 2.0 + F.x) + 0.5) * 0.5 - 0.5; float Round = sqrt(max(0.0, 1.0 - 3.6 * Side * Side)); float Dive = smoothstep(0.5, 0.36, abs(Along)); float Gap = smoothstep(0.5, 0.4, abs(Side)) * Dive; float Hair = Soft(float2(Side * 26.0 + I.x * 7.0 + I.y * 13.0, Along * 3.0));
+		float Strand = lerp(1.0, 0.72 + 0.56 * Hair, smoothstep(0.09, 0.02, Fine)); float Tone = lerp(0.9, (bOver ? 1.12 : 0.8) * lerp(1.0, (0.45 + 0.55 * Gap) * (0.7 + 0.3 * Round) * Strand, Near), Far); float Light = smoothstep(0.03, 0.5, Luma); Tone = lerp(Tone, 0.62 + 0.42 * Tone, Light);
+		C = ((float3)0.02 * (1.0 - Light) + C * lerp(0.3, 1.08, Light)) * Tone; Metal = lerp(0.5, 0.08, Light); Rough = 0.36; float2 L = float2(Side * 0.62, Along * 0.3); Lean = (bOver ? L : L.yx) * Near + (bOver ? float2(0.0, 0.07) : float2(0.07, 0.0)) * (Far - Near);
+	}
+	else if (Kind == 8) // chopped flakes pressed together, every one lying its own way
+	{
+		float Best = 9.0; float Tone = 0.0; for (int K = 0; K < 2; K++) { float2 Q = P / (K == 0 ? 0.034 : 0.021) + K * 7.3; float2 I = floor(Q); for (int Y = -1; Y < 2; Y++) for (int X = -1; X < 2; X++) { float2 G = I + float2(X, Y); float H = Hash(G + K * 31.0); float T = H * 6.2832; float2 D = Q - G - float2(H, Hash(G + 5.0)); D = float2(D.x * cos(T) + D.y * sin(T), D.y * cos(T) - D.x * sin(T)) * float2(0.65, 1.5); float L = max(abs(D.x), abs(D.y)) + H * 0.3; if (L < Best) { Best = L; Tone = Hash(G + 17.0); } } }
+		float Light = smoothstep(0.03, 0.5, Luma); C = ((float3)0.014 * (1.0 - Light) + C * lerp(0.6, 1.05, Light)) * lerp(0.18 + 1.1 * Tone * Tone, 0.55 + 0.5 * Tone, Light); Metal = lerp(0.4, 0.08, Light); Rough = 0.3;
+	}
+	else if (Kind == 9) { Metal = 1.0; Rough = 0.36; Coat = 0.15; Haze = 0.3; float S = Soft(P.yx * float2(1400.0, 9.0)) * 0.6 + Soft(P.yx * float2(420.0, 4.0)) * 0.4; S = lerp(S, 0.5, smoothstep(0.0008, 0.004, Px)); C = lerp(C, (float3)0.75, 0.1) * (0.7 + 0.6 * S); Rough += 0.16 * (S - 0.5); }
+	else if (Kind == 10) { Metal = 0.92; Rough = 0.24; float3 Deep = C * C / max(Luma, 0.02); C = lerp(lerp(C, Deep, 0.45) * 1.25, Deep * 0.35, Edge * Edge); }
+	else if (Kind == 11) { Metal = 0.82; Rough = 0.26; float S = max(max(C.r, C.g), C.b); float3 Rich = lerp(float3(S * 0.25, S * 0.1, S), C, smoothstep(0.0, 0.12, S - min(min(C.r, C.g), C.b))); C = Turn(max(Rich, (float3)0.02), Edge * 3.4); }
+	else if (Kind == 12)
+	{
+		Metal = 0.8; Rough = 0.28; float Near = smoothstep(1.3, 0.35, Px / 0.0017); float Glint = 0.16; if (Near > 0.0) { float4 F = Facet(P / 0.0017); float4 G = Facet(P / 0.000935 + 9.4); float3 Look = normalize(float3(dot(View, float3(1.0, 0.3, 0.2)), dot(View, float3(0.2, 1.0, 0.3)), 1.2)); float Catch = pow(max(0.0, 1.0 - 1.7 * length(F.xy * 1.5 + Look.xy * 0.5 - 0.12)), 3.0) * smoothstep(0.0, 0.06 + Px / 0.0017, F.w) * 2.2 + pow(max(0.0, 1.0 - 1.9 * length(G.xy * 1.5 - Look.yx * 0.5 + 0.1)), 3.0) * smoothstep(0.0, 0.06 + 2.0 * Px / 0.0017, G.w) * 1.1; Glint = lerp(0.16, Catch, Near); C *= lerp(1.0, 0.7 + 0.6 * F.z, Near); }
+		C = C * 0.8 + (C * 1.6 + 0.5) * Glint;
+	}
+	C = min(C, 1.0);
+}
+// Whether a spot is on the hood or roof whose outline is these points: how far along the car, and how far out from the middle, two to a row. Points past the end repeat the last one.
+float Within(float3 At, float3 Face, float4 E0, float4 E1, float4 E2, float4 E3, float4 E4, float4 E5, float4 E6, float Low)
+{
+	float Z = At.z; if (Z < E0.x || At.y < Low || Face.y < 0.2) return 0.0; float2 P[14] = {E0.xy, E0.zw, E1.xy, E1.zw, E2.xy, E2.zw, E3.xy, E3.zw, E4.xy, E4.zw, E5.xy, E5.zw, E6.xy, E6.zw}; float W = -1.0;
+	for (int K = 0; K < 13; K++) if (Z >= P[K].x && Z < P[K + 1].x) W = lerp(P[K].y, P[K + 1].y, (Z - P[K].x) / max(P[K + 1].x - P[K].x, 1e-5));
+	return abs(At.x) < W ? 1.0 : 0.0;
+}
+float Band(float V, float A, float B, float W) { return smoothstep(A - W, A + W, V) * smoothstep(B + W, B - W, V); }
+// How much of a stripe is on this spot. Kind: 1 two racing stripes, 2 a wide one with a thin line at each side, 3 along the lower sides.
+float Striped(int Kind, float3 At, float3 Face)
+{
+	if (Kind == 0) return 0.0; float X = abs(At.x); float Y = At.y; float E = fwidth(X) + 1e-4; float F = fwidth(Y) + 1e-4;
+	if (Kind == 1) return Band(X, 0.07, 0.29, E); if (Kind == 2) return max(smoothstep(0.2 + E, 0.2 - E, X), Band(X, 0.235, 0.26, E));
+	return max(Band(Y, 0.3, 0.4, F), Band(Y, 0.425, 0.44, F)) * step(0.55, X) * smoothstep(0.3, 0.4, abs(Face.x));
+}

@@ -19,7 +19,7 @@ class FORARIDE_API URideSound : public USynthComponent
 
 public:
 	URideSound(const FObjectInitializer& Init);
-	void Play(const Ride::CarSpec& Car); void Tell(double Dt, const Ride::EngineState& Car, const Ride::RoadNoise& Road) { if (Mixer) Mixer->Tell(Dt, Car, Road); }
+	void Play(const Ride::CarSpec& Car); void SetTaste(double Long, double Hard) { Taste.Long = Long; Taste.Hard = Hard; if (Mixer) Mixer->SetTaste(Taste); } /* the player's exhaust: how long it pops, and how hard */ void Tell(double Dt, const Ride::EngineState& Car, const Ride::RoadNoise& Road) { if (Mixer) Mixer->Tell(Dt, Car, Road); }
 	TSharedPtr<Ride::Sirens> Sirens(); // of police cars around
 	TSharedPtr<Ride::StormSound> Storm(); // rain and thunder
 	TSharedPtr<Ride::Radios> Music(); // the player's own songs, and what comes out of friends' cars
@@ -30,5 +30,5 @@ protected:
 	virtual bool Init(int32& SampleRate) override; virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 
 private:
-	TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; TSharedPtr<Ride::StormSound> Sky; TSharedPtr<Ride::Radios> Songs; TSharedPtr<Ride::AirSound> Around; TSharedPtr<Ride::PassingSound> Others; TSharedPtr<Ride::EchoSound> Rocks; bool Wav(const std::string& Name, Ride::Recording& Into) const; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
+	Ride::ExhaustTaste Taste; TSharedPtr<Ride::CarMixer> Mixer; TSharedPtr<Ride::StepSound> Foot; TSharedPtr<Ride::Sirens> Cops; TSharedPtr<Ride::StormSound> Sky; TSharedPtr<Ride::Radios> Songs; TSharedPtr<Ride::AirSound> Around; TSharedPtr<Ride::PassingSound> Others; TSharedPtr<Ride::EchoSound> Rocks; bool Wav(const std::string& Name, Ride::Recording& Into) const; std::atomic<float> Loud{1.f}; float Heard = 1; int32 Rate = 48000;
 };

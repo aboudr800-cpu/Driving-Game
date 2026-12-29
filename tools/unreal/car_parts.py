@@ -6,7 +6,7 @@ from PIL import Image
 SRC, OUT = sys.argv[1:3]; TYPES = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; SIZES = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
 turn = lambda v: np.stack([-v[:, 2], v[:, 0], v[:, 1]], 1)  # the game's x right, y up, z back to Unreal's x forward, y right, z up
 def car(path):
-    cid = os.path.basename(path)[:-4]; raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); data = raw[28 + n:]; info = json.load(open(path[:-4] + '.json')); out = f'{OUT}/{cid}'; os.makedirs(out, exist_ok=True); role = {m['name']: m['role'] for m in info['materials']}
+    cid = os.path.basename(path)[:-4]; raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); data = raw[28 + n:]; info = json.load(open(path[:-4] + '.json')); out = f'{OUT}/{cid}'; os.makedirs(out, exist_ok=True); role = {m['name']: m['role'] for m in info['materials']}; accents = {m['name']: m['accent'] for m in info['materials'] if m.get('accent')}
     def view(i): v = g['bufferViews'][i]; o = v.get('byteOffset', 0); return data[o:o + v['byteLength']], v.get('byteStride')
     def read(i):
         a = g['accessors'][i]; b, stride = view(a['bufferView']); k = SIZES[a['type']]; t = np.dtype(TYPES[a['componentType']]); assert not stride or stride == k * t.itemsize; return np.frombuffer(b, t, a['count'] * k, a.get('byteOffset', 0)).reshape(-1, k)
@@ -29,8 +29,8 @@ def car(path):
         name = m.get('name') or f'plain{i}'; r = role.get(name, 'other'); p = m.get('pbrMetallicRoughness', {}); coat = m.get('extensions', {}).get('KHR_materials_clearcoat', {}); cut = m.get('alphaMode') == 'MASK'; clear = m.get('alphaMode') == 'BLEND' or r == 'glass'; c = p.get('baseColorFactor', [1, 1, 1, 1]); slot = re.sub(r'\W', '_', name)[:50]
         while slot in used: slot += '_'
         used.add(slot); lamp = r if r in ('copred', 'copblue') else r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
-        kind = dict(led='Led', stars='Stars', symbol='Symbol', mirror='Mirror', shift='Shift', screen='Screen', cluster='Dials' if cid.split('_')[0] in ('gt2rs', 'nismo', 'rx7') else 'Screen').get(r) or ('Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Coat' if coat.get('clearcoatFactor', 0) > .3 or r in ('paint', 'second') else 'Part')
-        mats.append(dict(slot=slot, role=r, kind=kind, lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
+        kind = dict(led='Led', stars='Stars', symbol='Symbol', mirror='Mirror', shift='Shift', screen='Screen', cluster='Dials' if cid.split('_')[0] in ('gt2rs', 'nismo', 'rx7') else 'Screen').get(r) or ('Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Paint' if r in ('paint', 'second') else ('AccentCut' if cut else 'Accent') if r == 'accent' else 'Coat' if coat.get('clearcoatFactor', 0) > .3 else 'Part')
+        mats.append(dict(slot=slot, role=r, kind=kind, accent=accents.get(name), lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
     if any(m['slot'] == 'kit_carbon' for m in mats):
         w = weave(); m = next(m for m in mats if m['slot'] == 'kit_carbon'); m.update(map=w[0], normal=w[1], colour=[1., 1., 1.], metal=.15, rough=.4, coat=1., kind='Coat')
     worn = {}

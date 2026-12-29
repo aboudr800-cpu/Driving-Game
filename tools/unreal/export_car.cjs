@@ -13,7 +13,7 @@ async function bake(what) {
   const [id, kit] = what.split('+');
   const { GLTFExporter } = await import('/@id/three/examples/jsm/exporters/GLTFExporter.js'), source = (await import('/src/realCar.js?raw')).default;
   const table = name => Function('return ' + source.match(new RegExp(`${name} = (\\{[^{}]*\\})`))[1])();
-  const SECOND = table('SECOND'), WHERE = table('WHERE'), CALIPER = table('CALIPER');
+  const SECOND = table('SECOND'), WHERE = table('WHERE'), CALIPER = table('CALIPER'), at0 = source.indexOf('const YELLOW'), { ACCENT, KINDS } = Function(source.slice(at0, source.indexOf('\n};', at0) + 3) + '; return { ACCENT, KINDS: [YELLOW, STITCH, SEATS, VIVID] }')();
   const cop = ['viper', 'charger', 'explorer'].includes(id) && await import('/src/police/policeCar.js'), own_ = cop && await cop.makePoliceCar(id); // not one of the player's cars, so the game makes one on the side
   const model = own_ || window.ride.model, car = own_ ? new window.ride.car.constructor(cop.spec(id), window.ride.car.world) : window.ride.car; // with its own wheelbase, or its wheels would stand where the player's are
   if (own_) own_.lights.group.removeFromParent(); const spec = car.spec, root = model.group, data = model.model; if (spec.id !== id || !data) throw new Error('the game shows ' + spec.id);
@@ -65,6 +65,15 @@ async function bake(what) {
   const L = own_ ? null : model.leds; const Geo = data.parts[0].geo.constructor, Att = data.parts[0].geo.attributes.position.constructor, ghost = (geo, mat) => { const o = new meshes[0].constructor(geo, null); o.matrixWorld.makeTranslation(shellAt.x, shellAt.y, shellAt.z); return { o, p: { geo, group: 'body', mat }, on: 'made' }; };
   if (L?.strips?.geometry.index?.count) { const g = L.strips.geometry, on = g.attributes.strip, ends = g.attributes.ends, uv = new Float32Array(on.count * 2); for (let i = 0; i < on.count; i++) uv[i * 2] = Math.min(1, ends.getX(i) / .02); nodes.strips = { at: origin.clone(), list: [] }; for (let s = 0; s < 7; s++) { const ix = []; for (let i = 0; i < g.index.count; i += 3) if (Math.round(on.getX(g.index.array[i])) === s) ix.push(g.index.array[i], g.index.array[i + 1], g.index.array[i + 2]); if (!ix.length) continue; const q = new Geo(); q.setAttribute('position', g.attributes.position); q.setAttribute('normal', g.attributes.normal); q.setAttribute('uv', new Att(uv, 2)); q.setIndex(ix); extra.set('led' + s, new Physical()); nodes.strips.list.push(ghost(q, 'led' + s)); } }
   if (L?.stars?.geometry.attributes.position?.count) { const P = L.stars.geometry.attributes.position, S = L.stars.geometry.attributes.size, pos = [], nor = [], uv = [], ix = []; for (let i = 0; i < P.count; i++) { const h = Math.floor(((Math.sin(P.getX(i) * 127.1 + P.getZ(i) * 311.7) * 43758.5453) % 1 + 1) % 1 * 63.99), z = Math.round(S.getX(i) * 20), r = .00425 * z / 20; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(P.getX(i) + (a * 2 - 1) * r, P.getY(i), P.getZ(i) + (b * 2 - 1) * r); nor.push(0, -1, 0); uv.push(a * .98 + .01 + 2 * z, b * .98 + .01 + 2 * h); } const k = i * 4; ix.push(k, k + 1, k + 2, k, k + 2, k + 3); } const q = new Geo(); q.setAttribute('position', new Att(new Float32Array(pos), 3)); q.setAttribute('normal', new Att(new Float32Array(nor), 3)); q.setAttribute('uv', new Att(new Float32Array(uv), 2)); q.setIndex(ix); extra.set('stars', new Physical()); nodes.stars = { at: origin.clone(), list: [ghost(q, 'stars')] }; }
+  // Parts that can be bolted on, each a node of its own that hangs on the body: mod_wing, mod_wide, mod_splitter, mod_skirts, mod_roof. The boxes are those of the constructor in realCar.js.
+  if (!own_ && !kit) {
+    const T = await import('/@id/three'), G = {}, put = (n, geo, mat) => { nodes['mod_' + n] ??= { at: origin.clone(), list: [] }; nodes['mod_' + n].list.push(ghost(geo, mat)); }, cloth = geo => { if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]); const p = geo.attributes.position, q = geo.attributes.normal, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const [a, b, c] = [q.getX(i), q.getY(i), q.getZ(i)].map(Math.abs); uv.set(b > a && b > c ? [p.getX(i), p.getZ(i)] : a > c ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)], i * 2); } geo.setAttribute('uv', new Att(uv, 2)); return geo; };
+    extra.set('kit_carbon', new Physical({ color: 0x15161a, roughness: .35, clearcoat: 1 })); for (const [n, group] of [['wing', 'wing'], ['wide', 'kit']]) for (const p of data.parts) if (p.group === group) put(n, p.geo, p.mat);
+    const BOX = { svj: [[1.36, .014, .1, 0, 1.105, 2.2, .3], [.012, .06, .07, -.5, 1.075, 2.18, 0], [.012, .06, .07, .5, 1.075, 2.18, 0]], trackhawk: [[1.24, .016, .2, 0, 1.7, 2.05, .1], [.014, .09, .13, -.45, 1.665, 2.02, 0], [.014, .09, .13, .45, 1.665, 2.02, 0]], mclaren: [[1.36, .012, .07, 0, .945, 2.13, .5]], gt2rs: [[1.5, .035, .008, 0, 1.325, 2.262, -.25]], rx7: [[1.44, .045, .008, 0, 1.068, 2.165, -.2]], gtd: [[1.56, .04, .008, 0, 1.305, 2.418, -.2]] };
+    for (const [w, h, d, x, y, z, lean] of BOX[id] ?? []) put('wing', cloth(new T.BoxGeometry(w, h, d)).rotateX(lean).translate(x, y, z), 'kit_carbon');
+    for (const [n, f] of [['splitter', 'splitter'], ['skirts', 'skirts']]) { const g = new T.Group(); model[f](g, null, { ...spec, drop: 0 }); for (const o of g.children) { o.updateMatrix(); const q = o.geometry.clone().applyMatrix4(o.matrix); put(n, cloth(q), 'kit_carbon'); } }
+    if (id === 'm4') { const q = data.parts.find(p => p.group === 'body' && data.mats[p.mat].role === 'glass').geo, a = q.attributes.position, t = q.index.array, keep = []; for (let i = 0; i < t.length; i += 3) { const v = [t[i], t[i + 1], t[i + 2]], z = v.reduce((s, k) => s + a.getZ(k), 0) / 3, x = Math.max(...v.map(k => Math.abs(a.getX(k)))), y = Math.min(...v.map(k => a.getY(k))); if (z > -.17 && z < 1.235 && x < .56 && y > 1.24) keep.push(...v); } const g = new Geo(); for (const k of ['position', 'normal']) g.setAttribute(k, a === q.attributes[k] ? a.clone() : q.attributes[k].clone()); g.setIndex(keep); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + .002); put('roof', cloth(g), 'kit_carbon'); }
+  }
   const made = new Map(), materials = [];
   const material = (key, role) => {
     const tag = key + '/' + role; if (made.has(tag)) return made.get(tag);
@@ -74,13 +83,13 @@ async function bake(what) {
     if (!flat) { for (const f of ['map', 'normalMap', 'emissiveMap']) m[f] = s[f]; if (s.normalMap) m.normalScale.copy(s.normalScale); if (s.emissive) m.emissive.copy(s.emissive); if (role === 'brakelight') m.emissive.set(0); m.alphaTest = s.alphaTest; m.transparent = s.transparent; m.opacity = s.opacity; }
     if (d.role === 'paint' && s.map) m.color.set(0xffffff); // the first paint is a livery, which replaces the colour
     m.side = s.side; made.set(tag, m);
-    materials.push({ name: m.name, role, colour: '#' + m.color.getHexString(), metalness: +m.metalness.toFixed(3), roughness: +m.roughness.toFixed(3), clearCoat: m.clearcoat, opacity: m.opacity, textured: !!m.map });
+    materials.push({ name: m.name, role, colour: '#' + m.color.getHexString(), metalness: +m.metalness.toFixed(3), roughness: +m.roughness.toFixed(3), clearCoat: m.clearcoat, opacity: m.opacity, textured: !!m.map, ...(role === 'accent' && { accent: [ACCENT[id][key][0], KINDS.indexOf(ACCENT[id][key][1]) + 1] }) });
     return m;
   };
   const roleOf = (key, node, o) => {
     if (/^led\d$/.test(key)) return 'led'; if (key === 'stars') return 'stars'; if (key === 'cabin_fittings') return 'interior'; if (o === shiftMesh) return 'shift'; if (/^mirror[012]$/.test(node)) return 'mirror'; if (node === 'window') return 'glass'; if (data.mats[key]?.role === 'cluster') return 'cluster';
     if (key.startsWith('kit_')) return key === 'kit_carbon' ? 'carbon' : key === 'kit_lamp' ? 'headlight' : 'other'; const d = data.mats[key], has = re => re.test(key);
-    if (key === 'CopRed') return 'copred'; if (key === 'CopBlue') return 'copblue'; if (d.role === 'paint') return 'paint'; if (SECOND[id]?.includes(key)) return 'second'; if (CALIPER[id] === key) return 'caliper'; if (d.role === 'rim') return 'rim';
+    if (key === 'CopRed') return 'copred'; if (key === 'CopBlue') return 'copblue'; if (d.role === 'paint') return 'paint'; if (SECOND[id]?.includes(key)) return 'second'; if (CALIPER[id] === key) return 'caliper'; if (ACCENT[id]?.[key]) return 'accent'; if (d.role === 'trim') return 'trim'; if (d.role === 'rim') return 'rim';
     if (d.role === 'glass' || d.role === 'lens') return 'glass'; if (d.role === 'brake') return 'brakelight'; if (d.role === 'screen' || d.role === 'cluster') return 'screen'; if (d.role === 'mirror') return 'chrome';
     if (node.startsWith('wheel')) { let far = 0; radial(o, nodes[node].at, r => { far = Math.max(far, r); }); if (far > .97 * nodes[node].radius && !has(/disc|disk|nut|cap|(?<!svj)logo/i)) return 'tyre'; } // only the tyre reaches right out
     if (has(/licen[cs]e|number_?plate|^kenteken(?!licht)/i)) return 'plate'; if (has(/carbon/i)) return 'carbon'; if (has(/chrome/i) && !has(/non_ao/i) || has(/ext_chrome/i)) return 'chrome';
@@ -113,7 +122,8 @@ async function bake(what) {
         }
       }
     }
-    const first = node.list[0].o.geometry, Geometry = first.constructor, Attribute = data.parts[0].geo.attributes.position.constructor, geo = new Geometry(), all = { position: [], normal: [], uv: [] }, index = [], mats = [];
+    if (!by.size) { console.log('nothing in ' + name); continue; }
+    const Geometry = data.parts[0].geo.constructor, Attribute = data.parts[0].geo.attributes.position.constructor, geo = new Geometry(), all = { position: [], normal: [], uv: [] }, index = [], mats = [];
     for (const [m, s] of by) {
       const from = all.position.length / 3; geo.addGroup(index.length, s.index.length, mats.push(m) - 1);
       for (const k in all) for (const x of s[k]) all[k].push(x); for (const i of s.index) index.push(from + i);
@@ -143,7 +153,7 @@ async function bake(what) {
     const KITS = which === 'all' ? await (async () => { const p = await b.newPage(); await p.goto(url); const l = await p.evaluate(async () => (await import('/src/kits/list.js')).KITS.map(k => k.car + '+' + k.id)); await p.close(); return l; })() : [];
     for (const what of which === 'all' ? [...ALL, ...KITS, ...POLICE] : which === 'police' ? POLICE : which.split(',')) {
       const [id] = what.split('+');
-      const p = await b.newPage({ viewport: { width: 320, height: 200 } });
+      const p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('console', m => m.text().startsWith('nothing in') && console.log(what, m.text()));
       await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [POLICE.includes(id) ? 'gt2rs' : id, stock]); // nothing needs to be drawn
       await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
       let clock; const got = await Promise.race([p.evaluate(bake, what), new Promise((_, no) => { clock = setTimeout(() => no(Error(what + ' takes more than ten minutes: something is stuck')), 600000); })]); clearTimeout(clock); const name = what.replace('+', '_'), file = path.join(folder, name + '.glb');

@@ -1,0 +1,6 @@
+// Writes unreal/Source/ForARide/UI/Panels.inc: where each car's hood and roof are, for bare carbon on them, and where the model's own middle lies in its meshes. From the browser game's src/realCar.js and the cars export_car.cjs wrote.
+//   node tools/unreal/make_panels.mjs <folder of the browser game> <folder with the exported cars>
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const [, , from, cars] = process.argv, src = fs.readFileSync(path.join(from, 'src/realCar.js'), 'utf8'), at = src.indexOf('const PANELS = ') + 15, PANELS = Function('return ' + src.slice(at, src.indexOf('\n};', at) + 2))(), n = x => String(+(+x).toFixed(4));
+const rows = Object.entries(PANELS).map(([id, p]) => { const s = JSON.parse(fs.readFileSync(path.join(cars, id + '.json'))).cabin.shell, one = q => q ? `{{${q[0].map(e => `{{${e.map(n).join(', ')}}}`).join(', ')}}, ${n(q[1])}}` : '{}'; return `\t{"${id}", {{${s.map(n).join(', ')}}, ${one(p.hood)}, ${one(p.roof)}}},`; });
+fs.writeFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../unreal/Source/ForARide/UI/Panels.inc'), '// Written by tools/unreal/make_panels.mjs. Do not edit.\n' + rows.join('\n') + '\n'); console.log(rows.length, 'cars');
