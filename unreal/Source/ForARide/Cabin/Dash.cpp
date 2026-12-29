@@ -4,7 +4,6 @@
 
 namespace Ride
 {
-	double& SoundSet::Of(const std::string& Id) { return Id == "bass" ? Bass : Id == "mids" ? Mids : Id == "treble" ? Treble : Id == "sub" ? Sub : Id == "balance" ? Balance : Id == "speakers" ? Speakers : SpeedLoud; }
 	static double Rnd(double V) { return std::floor(V + .5); }
 	void Dash::Fit(const std::string& Id, bool bDriverRight) { Is = &ScreenOf(Id); bRight = !bDriverRight; Car.Miles = Car.Top = 0; Hover.clear(); Ring.clear(); Pressed.clear(); bGrip = bPull = false; Scroll = Goal = 0; bNew = true; } // the row of symbols stands on the side away from the driver
 	void Dash::Lean(bool bNear) { if (bNear == bLean) return; bLean = bNear; Ring.clear(); Hover.clear(); Scroll = Goal = 0; TurnAt = At; TurnWay = 0; bNew = true; }
@@ -32,7 +31,7 @@ namespace Ride
 	bool Dash::Back() { Touched = At; bNew = true; if (Picker) Picker.reset(); else if (Page_ == "music" && Music && Music->Open >= 0 && Music->Tab == From::Tube && (bListing || !TubeOn())) Run({"close"}); else if (Page_ != "home") { SetPage("home"); Ring = "to-home"; } else return false; return true; }
 
 	static From FromOf(const std::string& N) { return N == "mine" ? From::Mine : N == "youtube" ? From::Tube : From::Radio; }
-	void Dash::Run(const Act& A, double V)
+	void Dash::Run(const Deed& A, double V)
 	{
 		bNew = true; const std::string& W = A.What; if (W == "page") { if (A.On == "music" && Page_ != "music" && Music) Music->Tab = Music->Source; SetPage(A.On); } else if (W == "wake") SetPage("home"); else if (W == "half") HalfNow = int(V); else if (W == "do") { if (Do) Do(A.On); } else if (W == "add") { if (Add) Add(A.On); }
 		else if (W == "window") { if (Window) Window->Set(Window->At > .02 ? 0 : 1); } else if (W == "windowTo") { if (Window) Window->Set(V); }

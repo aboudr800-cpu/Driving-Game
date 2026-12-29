@@ -5,7 +5,7 @@
 
 namespace Ride
 {
-	struct CabinKey { const char* Do; Vec At, N; double Wide; int How; Vec Pivot, Axis; bool bMoves, bSign; int With, Door; }; // How: 0 it stays, 1 pressed in, 2 a knob, 3 flipped, 4 slid. bMoves, bSign: it has a mesh of its own (btn), and a symbol that lights up (sym). With: it moves together with that one. Door: 0 none, 1 left, 2 right
+	struct CabinKey { const char* Do; Vec At, N; double Wide; int How; Vec Pivot, Axis; bool bMoves, bSign; int With, Door; bool bRides; }; // How: 0 it stays, 1 pressed in, 2 a knob, 3 flipped, 4 slid. bMoves, bSign: it has a mesh of its own (btn), and a symbol that lights up (sym). With: it moves together with that one. Door: 0 none, 1 left, 2 right. bRides: the symbol moves along with it
 	struct LedLine { Vec A, Mid, B; double Strength; }; struct CabinLamp { Vec At, To; double Edge, Glass, Power; }; struct WiperArm { double X = 0, S = 0, Angle = 0, Sweep = 0, Miss = 0, R0 = 0, R1 = 0, Low = 0; }; struct MirrorAt { Vec At, Size; int Door; }; struct PaddleAt { Vec Hinge, Up; double Turn; }; // the paddles' hinges are counted from the middle of the wheel
 	struct CabinPlaces
 	{

@@ -1,0 +1,4 @@
+// The recordings of the city, of tyres on a road and of a lorry's diesel, where Sound/Air.cpp and Sound/Passing.cpp look for them.   node tools/unreal/make_ambience.mjs [unreal/Import/Sounds]
+// They are the browser game's own, src/ambience, as plain 16-bit WAV with one channel (tools/unreal/ambience). Run it after export_sounds.mjs, which empties that folder.
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const from = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ambience'), to = process.argv[2] ?? 'unreal/Import/Sounds'; fs.mkdirSync(to, { recursive: true }); for (const f of fs.readdirSync(from)) fs.copyFileSync(path.join(from, f), path.join(to, 'ambience_' + f)); console.log(fs.readdirSync(from).length, 'recordings in', to);

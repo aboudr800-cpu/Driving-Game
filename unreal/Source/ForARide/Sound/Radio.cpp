@@ -90,7 +90,8 @@ namespace Ride
 		auto N = std::make_unique<Reader>(); mp3dec_init(&N->D); N->B = std::move(Mp3); if (N->B.size() > 10 && !std::memcmp(N->B.data(), "ID3", 3)) N->At = 10 + (size_t(N->B[6] & 127) << 21 | size_t(N->B[7] & 127) << 14 | size_t(N->B[8] & 127) << 7 | size_t(N->B[9] & 127)); // past the cover
 		// Where each piece of it begins, so that one can jump about in it, and how long it is.
 		std::vector<uint32_t> F; double Many = 0; int Each = 1152, Rate = 0; { size_t P = N->At; while (P + 4 < N->B.size() && F.size() < 200000) { mp3dec_frame_info_t I; const int K = mp3dec_decode_frame(&N->D, N->B.data() + P, int(std::min<size_t>(N->B.size() - P, 1 << 16)), nullptr, &I); if (I.frame_bytes <= 0) break; if (K > 0) { F.push_back(uint32_t(P)); Many += K; Each = K; Rate = I.hz; } P += size_t(I.frame_bytes); } mp3dec_init(&N->D); }
-		const std::lock_guard<std::mutex> L(Door); R = std::move(N); Frames_ = std::move(F); PerFrame = Each; Long = Rate ? Many / Rate : 0; Pcm.clear(); At = 0; bEnded = false; Played = 0; return Decode();
+		const Tags Says = ReadTags(N->B); std::vector<uint8_t> Pic(N->B.begin() + ptrdiff_t(Says.PicAt), N->B.begin() + ptrdiff_t(Says.PicAt + Says.PicSize));
+		const std::lock_guard<std::mutex> L(Door); Is = Says; Art = std::move(Pic); bTagged = true; R = std::move(N); Frames_ = std::move(F); PerFrame = Each; Long = Rate ? Many / Rate : 0; Pcm.clear(); At = 0; bEnded = false; Played = 0; return Decode();
 	}
 	void Radio::Seek(double To) { const std::lock_guard<std::mutex> L(Door); if (Frames_.empty()) return; const auto K = size_t(Clamp(To * R->Rate / PerFrame, 0, double(Frames_.size() - 1))); R->At = Frames_[K]; mp3dec_init(&R->D); Pcm.clear(); At = 0; bEnded = false; Played = double(K) * PerFrame / R->Rate; Decode(); }
 	bool Radio::Decode()

@@ -1,0 +1,100 @@
+#include "Game/RideCabin.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
+#include "Game/RidePaint.h"
+#include "GameFramework/Actor.h"
+#include "ImageUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+void FRideCabin::Open(AActor* Owner, UStaticMeshComponent* InBody, UStaticMeshComponent* InGlass, UStaticMeshComponent* InWheel, UStaticMeshComponent* DoorL, UStaticMeshComponent* DoorR) { Of = Owner; Body = InBody; Glass = InGlass; Wheel = InWheel; Door[0] = DoorL; Door[1] = DoorR; }
+void FRideCabin::Strip() { for (UStaticMeshComponent* C : Made) if (C) C->DestroyComponent(); for (UPointLightComponent* L : Lamps) if (L) L->DestroyComponent(); Made.Reset(); Lamps.Reset(); Buttons.Reset(); Signs.Reset(); Strips = StarsC = Pane = nullptr; Paddle[0] = Paddle[1] = Arm[0] = Arm[1] = nullptr; for (int32 K = 0; K < 3; K++) { Mirror[K] = nullptr; MirrorM[K] = nullptr; } for (auto& M : LedM) M = nullptr; StarM = ScreenM = DialM = ShiftM = nullptr; if (bRains && Glass) Glass->SetOverlayMaterial(nullptr); bRains = bAimed = bPainted = false; Dials_ = Ride::Dials(); }
+void FRideCabin::Close() { Strip(); Body = Glass = Wheel = Door[0] = Door[1] = nullptr; ScreenT = DialT = FaceT = LitT = CoverT = nullptr; CoverOwn = nullptr; RainM = nullptr; Of = nullptr; At = nullptr; }
+void FRideCabin::AddReferencedObjects(FReferenceCollector& C)
+{
+	C.AddReferencedObject(Body); C.AddReferencedObject(Glass); C.AddReferencedObject(Wheel); C.AddReferencedObject(Strips); C.AddReferencedObject(StarsC); C.AddReferencedObject(Pane); C.AddReferencedObject(StarM); C.AddReferencedObject(ScreenM); C.AddReferencedObject(DialM); C.AddReferencedObject(ShiftM); C.AddReferencedObject(RainM); C.AddReferencedObject(ScreenT); C.AddReferencedObject(DialT); C.AddReferencedObject(FaceT); C.AddReferencedObject(LitT); C.AddReferencedObject(CoverT); C.AddReferencedObject(CoverOwn);
+	for (int32 K = 0; K < 2; K++) { C.AddReferencedObject(Door[K]); C.AddReferencedObject(Paddle[K]); C.AddReferencedObject(Arm[K]); } for (int32 K = 0; K < 3; K++) { C.AddReferencedObject(Mirror[K]); C.AddReferencedObject(MirrorM[K]); } for (auto& M : LedM) C.AddReferencedObject(M); for (auto& M : Made) C.AddReferencedObject(M); for (auto& L : Lamps) C.AddReferencedObject(L); for (FPiece& P : Buttons) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); } for (FPiece& P : Signs) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); }
+}
+
+UStaticMeshComponent* FRideCabin::Make(const FString& Name, USceneComponent* To, const FVector& Where, bool bShadow)
+{
+	const FString Full = FString::Printf(TEXT("SM_%s_%s"), *From, *Name); UStaticMesh* const M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s/%s.%s"), *From, *Full, *Full), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!M || !To || !Of.IsValid()) return nullptr;
+	UStaticMeshComponent* const C = NewObject<UStaticMeshComponent>(Of.Get()); C->SetupAttachment(To); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetRelativeLocation(Where); C->RegisterComponent(); Made.Add(C); return C;
+}
+// The one of a mesh's materials that has this job, as something whose numbers can be changed. unreal_cars.py puts the job into its name.
+UMaterialInstanceDynamic* FRideCabin::Slot(UStaticMeshComponent* C, const TCHAR* Role)
+{
+	const UStaticMesh* const M = C ? C->GetStaticMesh().Get() : nullptr; if (!M) return nullptr; for (int32 K = 0; K < M->GetStaticMaterials().Num(); K++) if (UMaterialInterface* const Built = M->GetMaterial(K); Built && Built->GetName().Contains(FString(TEXT("_")) + Role)) { UMaterialInstanceDynamic* const I = UMaterialInstanceDynamic::Create(Built, Of.Get()); C->SetMaterial(K, I); return I; } return nullptr;
+}
+
+void FRideCabin::Fit(const FString& Folder, const FString& CarId, const Ride::Doors& Doors, bool bWhole)
+{
+	Strip(); From = Folder; Car = TCHAR_TO_UTF8(*CarId); At = Ride::PlacesOf(Car); bWholeOne = bWhole; if (!At || !Body || !Of.IsValid()) return; const auto Hinge = [&Doors](int32 D) { return Doors.Of && D ? On(Doors.Of->Leaf[size_t(D - 1)].Hinge) * 100 : FVector::ZeroVector; }; const auto To = [this](int32 D) -> USceneComponent* { return D ? Door[D - 1].Get() : Body.Get(); };
+	// The lines of light, for everybody; the rest of the cabin only for whoever sits in it.
+	Strips = Make(TEXT("strips"), Body, FVector::ZeroVector, false); for (int32 K = 0; K < 7; K++) LedM[K] = Slot(Strips, *FString::Printf(TEXT("led__led%d"), K));
+	const int32 DriverSide = At->bRight ? 2 : 1; Pane = Make(TEXT("window"), To(Doors.Of ? DriverSide : 0), FVector::ZeroVector, false); for (int32 K = 0; K < 2; K++) { Arm[K] = Make(FString::Printf(TEXT("wiper%d"), K), Body, FVector::ZeroVector, false); if (!Arm[K]) continue; Arm[K]->SetBoundsScale(3); const Ride::WiperArm& W = At->Wipers[size_t(K)]; const UStaticMesh* const M = Arm[K]->GetStaticMesh(); for (int32 S = 0; S < M->GetStaticMaterials().Num(); S++) if (UMaterialInterface* const Built = M->GetMaterial(S)) { UMaterialInstanceDynamic* const I = UMaterialInstanceDynamic::Create(Built, Of.Get()); Arm[K]->SetMaterial(S, I); const auto& Q = At->Curve; I->SetVectorParameterValue(TEXT("Up"), FLinearColor(float(At->GlassUp[0]), float(At->GlassUp[1]), 0, 0)); I->SetVectorParameterValue(TEXT("Pivot"), FLinearColor(float(W.X), float(W.S), float(W.Low), 0)); I->SetVectorParameterValue(TEXT("CurveA"), FLinearColor(float(Q[0]), float(Q[1]), float(Q[2]), float(Q[3]))); I->SetVectorParameterValue(TEXT("CurveB"), FLinearColor(float(Q[4]), float(Q[5]), 0, 0)); } }
+	for (int32 K = 0; K < 3; K++) if (const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; M.Size.Length() > 0) { Mirror[K] = Make(FString::Printf(TEXT("mirror%d"), K), To(M.Door), FVector::ZeroVector, false); MirrorM[K] = Slot(Mirror[K], TEXT("mirror__")); } for (int32 K = 0; K < 2; K++) Paddle[K] = Make(FString::Printf(TEXT("paddle%d"), K), Wheel, On(At->Paddles[size_t(K)].Hinge) * 100, true); if (const UStaticMesh* const W = Wheel ? Wheel->GetStaticMesh().Get() : nullptr) ShiftM = Slot(Wheel, TEXT("shift__")); ScreenM = Slot(Body, TEXT("screen__")); DialM = Slot(Body, TEXT("cluster__"));
+	for (size_t I = 0; I < At->Keys.size(); I++) // the buttons' own pieces belong to every car of this kind, or it would have holes; their lights only to one's own
+	{
+		const Ride::CabinKey& B = At->Keys[I]; USceneComponent* Base = To(B.Door); const FVector Rest = On(B.Pivot) * 100 - Hinge(B.Door); if (B.bMoves) if (UStaticMeshComponent* const C = Make(FString::Printf(TEXT("btn%d"), int32(I)), Base, Rest, false)) { FPiece P; P.C = C; P.Key = int32(I); P.Rest = Rest; Buttons.Add(P); if (B.bRides) Base = C; }
+		if (B.bSign && bWhole) if (UStaticMeshComponent* const C = Make(FString::Printf(TEXT("sym%d"), int32(I)), Base, B.bRides ? FVector::ZeroVector : -Hinge(B.Door), false)) { FPiece P; P.C = C; P.Key = int32(I); P.M = Slot(C, TEXT("symbol__")); C->SetVisibility(false); Signs.Add(P); }
+	}
+	if (!bWhole) return; StarsC = Make(TEXT("stars"), Body, FVector::ZeroVector, false); StarM = Slot(StarsC, TEXT("stars__")); if (StarsC) StarsC->SetVisibility(false);
+	// What the strips and lamps throw on the cabin: long thin lights without shadows that reach no further than the seats, and three lamps in the roof.
+	const auto Light = [this](UPointLightComponent* L, const Ride::Vec& Where, double Reach) { L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetRelativeLocation(On(Where) * 100); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0); L->SetAttenuationRadius(float(Reach)); L->SetCastShadows(false); L->SetVisibility(false); L->SetAffectTranslucentLighting(false); Lamps.Add(L); };
+	for (const Ride::LedLine& Q : At->Leds) { UPointLightComponent* const L = NewObject<UPointLightComponent>(Of.Get()); Light(L, (Q.A + Q.B) * .5, 85); const FVector Way = On(Q.B - Q.A) * 100; L->SetSourceLength(float(FMath::Max(1.0, Way.Size()))); L->SetSourceRadius(.4f); if (!Way.IsNearlyZero()) L->SetRelativeRotation(FRotationMatrix::MakeFromZ(Way.GetSafeNormal()).ToQuat()); L->SetSpecularScale(.35f); L->RegisterComponent(); }
+	for (int32 K = 0; K < 3; K++) { const Ride::CabinLamp& Q = At->Lamps[size_t(K)]; UPointLightComponent* L; if (K && Q.Edge > .2) { USpotLightComponent* const S = NewObject<USpotLightComponent>(Of.Get()); S->SetOuterConeAngle(float(FMath::RadiansToDegrees(FMath::Acos(Q.Edge)))); S->SetInnerConeAngle(float(FMath::RadiansToDegrees(FMath::Acos(Q.Edge)) * .45)); L = S; } else L = NewObject<UPointLightComponent>(Of.Get()); Light(L, Q.At + Q.To.Unit() * .02, 190); L->SetRelativeRotation(On(Q.To).Rotation()); L->SetSourceRadius(1.5f); L->SetUseTemperature(false); L->SetLightColor(Car == "nascar" ? FLinearColor(1, .05f, .02f) : FLinearColor(1, .745f, .479f)); L->RegisterComponent(); }
+}
+
+void FRideCabin::Lights(const FNow& N)
+{
+	const double Dim = 1 - .84 * N.Dark, Eye = .22 + .78 * Dim, Day = FMath::SmoothStep(.5, 1.0, Dim); if (!N.Glow) { if (Strips) Strips->SetVisibility(false); return; } const Ride::CabinGlow& G = *N.Glow; double Any = 0;
+	for (int32 K = 0; K < 7; K++) { const Ride::CabinGlow::Strip& Q = G.Strips[size_t(K)]; const FLinearColor C(float(Q.Tint[0]), float(Q.Tint[1]), float(Q.Tint[2])); Any = FMath::Max(Any, Q.Tube); if (LedM[K]) LedM[K]->SetVectorParameterValue(TEXT("Tint"), C * float(Q.Tube * Eye * N.White)); if (Lamps.Num() < 10) continue; UPointLightComponent* const L = Lamps[K]; const double How = Q.Throw * At->Leds[size_t(K)].Strength * Eye * (1 - .8 * Day); const bool bOn = N.bNear && How > 1e-4; L->SetVisibility(bOn); if (bOn) { const float Top = FMath::Max3(C.R, C.G, C.B); L->SetLightColor(C * (1 / FMath::Max(Top, .001f)), false); L->SetIntensity(float(How * Top * N.White)); } } // white in the picture is the measure: the same light looks many times brighter at night, when the eye opens up
+	if (Strips) Strips->SetVisibility(N.bNear && Any > .002); if (Lamps.Num() < 10) return; for (int32 K = 0; K < 3; K++) { const double How = G.Lamps[size_t(K)] * At->Lamps[size_t(K)].Power * Eye * (1 - .5 * Day); UPointLightComponent* const L = Lamps[7 + K]; L->SetVisibility(How > .001); if (How > .001) L->SetIntensity(float(How * N.White)); }
+	if (StarsC) { const bool bOn = G.StarsUp > 0 && N.bSeat; StarsC->SetVisibility(bOn); if (bOn && StarM) { StarM->SetScalarParameterValue(TEXT("Bright"), float(5 * G.Stars * Eye * N.White)); StarM->SetScalarParameterValue(TEXT("Up"), float(G.StarsUp)); StarM->SetScalarParameterValue(TEXT("Twinkle"), G.bTwinkle ? 1.f : 0.f); } }
+	if (N.Hand) for (const FPiece& P : Signs) { const std::array<double, 3>& S = N.Hand->Keys[size_t(P.Key)].Shine; const double Top = FMath::Max3(S[0], S[1], S[2]); P.C->SetVisibility(N.bSeat && Top > .004); if (P.M && Top > .004) P.M->SetVectorParameterValue(TEXT("Shine"), FLinearColor(float(S[0]), float(S[1]), float(S[2])) * float((.3 + .7 * Dim) * N.White)); }
+}
+
+// Rain on the glass in front of the driver's eyes, and what the wipers do to it.
+void FRideCabin::Wet(const FNow& N)
+{
+	if (!N.Wipe) return; const Ride::Wipers& W = *N.Wipe; for (int32 K = 0; K < 2; K++) if (Arm[K]) Arm[K]->SetCustomPrimitiveDataFloat(0, float(At->Wipers[size_t(K)].Sweep * W.Reach()));
+	const bool bOn = N.bSeat && W.Water > .01; if (bOn != bRains) { if (bOn && !RainM) if (UMaterialInterface* const M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Materials/M_RainGlass.M_RainGlass"), nullptr, LOAD_NoWarn | LOAD_Quiet)) RainM = UMaterialInstanceDynamic::Create(M, Of.Get()); bRains = bOn; UMaterialInterface* const Skin = bOn ? RainM.Get() : nullptr; if (Glass) Glass->SetOverlayMaterial(Skin); if (Pane) Pane->SetOverlayMaterial(Skin); if (RainM) for (int32 K = 0; K < 2; K++) { const Ride::WiperArm& A = At->Wipers[size_t(K)]; RainM->SetVectorParameterValue(K ? TEXT("WipeB") : TEXT("WipeA"), FLinearColor(float(A.X), float(A.S), float(A.Angle), float(A.Sweep))); RainM->SetVectorParameterValue(K ? TEXT("BladeB") : TEXT("BladeA"), FLinearColor(float(A.Miss), float(A.R0), float(A.R1), 0)); } if (RainM) RainM->SetVectorParameterValue(TEXT("Up"), FLinearColor(float(At->GlassUp[0]), float(At->GlassUp[1]), 0, float(At->GlassEnds[1]))); }
+	if (!bOn || !RainM) return; Fast = FMath::FInterpConstantTo(Fast, N.Speed > 13 ? 1.f : 0.f, N.Seconds, 1.5f); Run = FMath::Fmod(Run + N.Seconds * (Fast > .5f ? FMath::Min(1.1f, float(N.Speed - 8) * .025f) : -.05f) * (W.Water > .02 ? 1.f : 0.f), 1000.f); // the drops' clock is counted from this sweep, so that its small steps are not lost in large numbers
+	const double Zero = FMath::FloorToDouble(W.Drops / 970) * 970; const auto T = [Zero](double V) { return V < -1e5 ? -1e6f : float(V - Zero); }; RainM->SetVectorParameterValue(TEXT("Now"), FLinearColor(float(W.At / W.Length), W.bMoves ? 1.f : 0.f, 0, 0)); RainM->SetVectorParameterValue(TEXT("Clock"), FLinearColor(T(W.Began), T(W.Last), T(W.Ended), float(W.Drops - Zero))); RainM->SetVectorParameterValue(TEXT("Is"), FLinearColor(float(W.Water), float(W.Snow), Run, Fast));
+}
+
+void FRideCabin::Cover(const std::string& Title, const std::vector<uint8>* File)
+{
+	if (File && File->size() > 100) { TArray64<uint8> B; B.Append(File->data(), int64(File->size())); CoverOwn = FImageUtils::ImportBufferAsTexture2D(B); bOwnCover = CoverOwn != nullptr; if (bOwnCover) { CoverOf = Title; return; } } else bOwnCover = false;
+	if (Title == CoverOf && CoverT && !bOwnCover) return; CoverOf = Title; if (!CoverT) { CoverT = NewObject<UTextureRenderTarget2D>(); CoverT->ClearColor = FLinearColor::Black; CoverT->InitCustomFormat(320, 320, PF_B8G8R8A8, false); } Sheet.Clear(320, 320, 1); Ride::PaintCover(Sheet, Title, 0, 0, 320, 320); Sheet.Finish(); RidePaint(Of.Get(), CoverT, Sheet, [](int32) -> UTexture* { return nullptr; });
+}
+
+// The touchscreen and the dials: painted only when something on them has changed, and as fine as they are seen.
+void FRideCabin::Pictures(const FNow& N)
+{
+	static const FName NeedleA[7] = {TEXT("A0"), TEXT("A1"), TEXT("A2"), TEXT("A3"), TEXT("A4"), TEXT("A5"), TEXT("A6")}, NeedleB[7] = {TEXT("B0"), TEXT("B1"), TEXT("B2"), TEXT("B3"), TEXT("B4"), TEXT("B5"), TEXT("B6")};
+	const float Bright = float(N.White * (.62 + .23 * FMath::Clamp((.6 - .84 * N.Dark) / .5, 0.0, 1.0))); const auto Look = [this](TObjectPtr<UTextureRenderTarget2D>& T, UMaterialInstanceDynamic* M, double W, double H) { const int32 Wide = FMath::Clamp(FMath::RoundToInt32(W), 64, 3072), High = FMath::Clamp(FMath::RoundToInt32(H), 32, 3072); if (!T) { T = NewObject<UTextureRenderTarget2D>(); T->ClearColor = FLinearColor::Black; T->InitCustomFormat(uint32(Wide), uint32(High), PF_B8G8R8A8, false); } else if (T->SizeX != Wide || T->SizeY != High) T->ResizeTarget(uint32(Wide), uint32(High)); if (M) M->SetTextureParameterValue(TEXT("Picture"), T); };
+	if (N.Dash && ScreenM) { ScreenM->SetScalarParameterValue(TEXT("Bright"), Bright); if (N.Dash->Step(N.Time, TCHAR_TO_UTF8(*N.Clock), TCHAR_TO_UTF8(*N.Half), N.Dark > .55)) { const Ride::ScreenShape& Sh = N.Dash->Shape(); const double Scale = N.Dash->Leaning() ? 1.5 : 1.6 / Sh.Seat * FMath::Max(1.0, N.Mouse); Look(ScreenT, ScreenM, Sh.Wide * Scale, Sh.High * Scale); N.Dash->Paint(Sheet, double(ScreenT->SizeX) / Sh.Wide); UTexture* const Pic = bOwnCover ? static_cast<UTexture*>(CoverOwn.Get()) : CoverT.Get(); RidePaint(Of.Get(), ScreenT, Sheet, [Pic](int32) { return Pic; }); } } // Mouse: how many dots the window has for each of a 1080p screen
+	if (N.Dials && DialM)
+	{
+		const bool bPrinted = Ride::Dials::Printed(Car); const Ride::Spot2 Sz = Ride::DialSize(Car); const auto Paint = [&](TObjectPtr<UTextureRenderTarget2D>& T, const TCHAR* As, Ride::Dials::Layer Which, double Fine) { const int32 W = FMath::RoundToInt32(Sz.X * Fine), H = FMath::RoundToInt32(Sz.Y * Fine); if (!T) { T = NewObject<UTextureRenderTarget2D>(); T->ClearColor = FLinearColor::Black; T->InitCustomFormat(uint32(W), uint32(H), PF_B8G8R8A8, false); } else if (T->SizeX != W || T->SizeY != H) T->ResizeTarget(uint32(W), uint32(H)); DialM->SetTextureParameterValue(As, T); Dials_.Paint(Sheet, Car, Fine, Which); RidePaint(Of.Get(), T, Sheet, [](int32) -> UTexture* { return nullptr; }); };
+		DialM->SetScalarParameterValue(TEXT("Bright"), Bright * .85f); const bool bNew = Dials_.Step(Car, *N.Dials, double(N.Seconds)); if (!bPainted && bPrinted) { Paint(FaceT, TEXT("Face"), Ride::Dials::Face_, 1.5); Paint(LitT, TEXT("Lit"), Ride::Dials::Lit_, 1.5); DialM->SetVectorParameterValue(TEXT("Size"), FLinearColor(float(Sz.X), float(Sz.Y), 0, 0)); } if (bNew || !bPainted) Paint(DialT, bPrinted ? TEXT("Live") : TEXT("Picture"), Ride::Dials::Live_, 1); bPainted = true; // the face is painted once
+		if (bPrinted) { DialM->SetScalarParameterValue(TEXT("Night"), float(N.White * .5 * FMath::SmoothStep(.12, .6, N.Dark))); for (int32 K = 0; K < 7; K++) { const Ride::Pointer& Q = Dials_.Needles[size_t(K)]; if (Q.Tip <= 0) continue; DialM->SetVectorParameterValue(NeedleA[K], FLinearColor(float(Q.X), float(Q.Y), float(Q.Tail), float(Q.Tip))); DialM->SetVectorParameterValue(NeedleB[K], FLinearColor(float(Q.Angle), float(Q.Wide), float(Q.Hub), 0)); if (!K) DialM->SetVectorParameterValue(TEXT("Paint"), FLinearColor::FromSRGBColor(FColor(uint8(Q.Color >> 16), uint8(Q.Color >> 8), uint8(Q.Color)))); } } if (ShiftM) { bool bFlash = false; const int32 Lit = Ride::ShiftLit(N.Dials->Rpm, N.Dials->Redline, bFlash); ShiftM->SetScalarParameterValue(TEXT("Lit"), bFlash ? FMath::Fmod(N.Time, .12) < .07 ? 10.f : 0.f : float(Lit)); } }
+}
+
+void FRideCabin::Show(const FNow& N)
+{
+	if (!At || !Of.IsValid()) return; Lights(N); Wet(N); if (Pane) { Pane->SetRelativeLocation(On({At->Window[0], At->Window[1], 0}) * (100 * N.Window)); Pane->SetVisibility(N.Window < .985); }
+	if (N.Hand) for (const FPiece& P : Buttons) { const Ride::CabinHand::Pose Q = N.Hand->PoseOf(P.Key); P.C->SetRelativeLocationAndRotation(P.Rest + On(Q.Shift) * 100, Q.Angle == 0 ? FQuat::Identity : FQuat(On(At->Keys[size_t(P.Key)].Axis).GetSafeNormal(), -Q.Angle)); }
+	if (N.Pads) for (int32 K = 0; K < 2; K++) if (Paddle[K]) Paddle[K]->SetRelativeRotation(FQuat(On(At->Paddles[size_t(K)].Up).GetSafeNormal(), -At->Paddles[size_t(K)].Turn * N.Pads->Pull[size_t(K)]));
+	if (N.bSeat != bAimed) // the mirrors are set for whoever sits there; from outside they simply look back
+	{
+		bAimed = N.bSeat; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) { const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Mid = On(M.At) * 100 - (M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector); Ride::MirrorSet S{{0, 0, 1}, 0}; if (bAimed) S = Ride::SetMirror(*At, K, At->Eye); const FVector Way = On(S.N); MirrorM[K]->SetVectorParameterValue(TEXT("N"), FLinearColor(float(Way.X), float(Way.Y), float(Way.Z), 0)); MirrorM[K]->SetVectorParameterValue(TEXT("Mid"), FLinearColor(float(Mid.X), float(Mid.Y), float(Mid.Z), 0)); MirrorM[K]->SetScalarParameterValue(TEXT("Bend"), float(S.Bend)); }
+	}
+	if (bWholeOne) Pictures(N);
+}

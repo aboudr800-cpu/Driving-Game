@@ -8,9 +8,9 @@
 namespace Ride
 {
 	struct ScreenShape { const char* Car; double Wide, High, PadX, PadY, Seat; }; const ScreenShape& ScreenOf(const std::string& Car); constexpr double ScreenNear = 1.9; // drawing units, how much of them the frame covers at each side, and how many make one pixel from the seat; and in a point when leaning in
-	struct Act { std::string What, On = {}; double Value = 0; bool operator==(const Act&) const = default; }; // for example {"page", "music"}, {"set", "Color", 0xff3a28}, {"go", "", 1}
+	struct Deed { std::string What, On = {}; double Value = 0; bool operator==(const Deed&) const = default; }; // for example {"page", "music"}, {"set", "Color", 0xff3a28}, {"go", "", 1}
 	struct Slide { double X = 0, W = 0, Min = 0, Max = 1, Step = 0, V = 0, By = 0; };
-	struct Tap { std::string Key; double X, Y, W, H; Act Does; bool bSlides = false, bRow = false; Slide S; };
+	struct Tap { std::string Key; double X, Y, W, H; Deed Does; bool bSlides = false, bRow = false; Slide S; };
 	struct Piece_
 	{
 		enum Kind : uint8_t { Box, Text, Icon, In, Out, Tile, Row, Slider, Switch, Clock, Cover, Name, Words, Beat, Dot, Pane, Clip, End, Bar, Say } T = Box;

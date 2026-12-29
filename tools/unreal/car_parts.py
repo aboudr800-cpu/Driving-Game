@@ -29,10 +29,14 @@ def car(path):
         name = m.get('name') or f'plain{i}'; r = role.get(name, 'other'); p = m.get('pbrMetallicRoughness', {}); coat = m.get('extensions', {}).get('KHR_materials_clearcoat', {}); cut = m.get('alphaMode') == 'MASK'; clear = m.get('alphaMode') == 'BLEND' or r == 'glass'; c = p.get('baseColorFactor', [1, 1, 1, 1]); slot = re.sub(r'\W', '_', name)[:50]
         while slot in used: slot += '_'
         used.add(slot); lamp = r if r in ('copred', 'copblue') else r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
-        kind = 'Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Coat' if coat.get('clearcoatFactor', 0) > .3 or r in ('paint', 'second') else 'Part'
+        kind = dict(led='Led', stars='Stars', symbol='Symbol', mirror='Mirror', shift='Shift', screen='Screen', cluster='Dials' if cid.split('_')[0] in ('gt2rs', 'nismo', 'rx7') else 'Screen').get(r) or ('Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Coat' if coat.get('clearcoatFactor', 0) > .3 or r in ('paint', 'second') else 'Part')
         mats.append(dict(slot=slot, role=r, kind=kind, lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
     if any(m['slot'] == 'kit_carbon' for m in mats):
         w = weave(); m = next(m for m in mats if m['slot'] == 'kit_carbon'); m.update(map=w[0], normal=w[1], colour=[1., 1., 1.], metal=.15, rough=.4, coat=1., kind='Coat')
+    worn = {}
+    def wiped(m):  # the same material for what turns with a wiper, which moves in the graphics card
+        if m not in worn: worn[m] = len(mats); mats.append({**mats[m], 'slot': mats[m]['slot'][:44] + '_wiper', 'kind': 'Wiper'})
+        return worn[m]
     # ---- meshes
     def write(name, sections):
         V, I, S = [], [], []; base = 0
@@ -61,6 +65,7 @@ def car(path):
             a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
             area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
             if not len(T): continue
+            if name.startswith('wiper'): m = wiped(m)
             if mats[m]['slot'] == 'kit_carbon': U = U / .0084 # metres to repeats of the weave
             if name in doors: P, N, U, T = split(name, m, P, N, U, T, bins)
             if not len(T): continue

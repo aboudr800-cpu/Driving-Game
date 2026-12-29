@@ -2,6 +2,9 @@
 // Left and right pick a card and it shows on the car at once; up and down change the row; the shoulder buttons change the page.
 #pragma once
 #include "Sheet.h"
+#include "UI/Binds.h"
+#include "Cabin/CabinState.h"
+#include "Sound/Jukebox.h"
 #include "Force/WheelRig.h"
 #include "Wheels/Chassis.h"
 #include "Wheels/Handling.h"
@@ -23,8 +26,8 @@ namespace Ride
 	struct Choices // kept between games as Text
 	{
 		int Place = 0, Car = 4; std::array<int, 4> Skies{0, 1, 1, 1}; int& Mood() { return Skies[size_t(Place) % 4]; } int Mood() const { return Skies[size_t(Place) % 4]; } // every map keeps its own weather: the forest is damp, the others lie in the evening sun until the player says otherwise
-		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70, Music = .6; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1, Song = 0; bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
-		Choices() { Looks[4].Of[0] = 6; } // the GT2 RS begins in jet black, as in the target pictures
+		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70, Music = .6; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1, Song = 0; std::array<CabinLook, 9> Cabins; SoundSet Tone; Binds Hands; int Headlights = 0, Wiping = 0; bool bManual = false, bDriver = true; double Smoke = 1, Echo = 1; /* Cabins: the lights inside each car; Hands: which key does what; Headlights: 0 by themselves, 1 on, 2 off; Wiping: as Ride::WiperMode; bDriver: one sees oneself at the wheel */ bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
+		Choices(); // the GT2 RS begins in jet black, as in the target pictures
 		std::string Text() const; void Read(const std::string& From);
 	};
 	std::string WornText(const Choices& C); // only the chosen car and what it wears: that is what friends have to know, and Read takes it
@@ -46,15 +49,16 @@ namespace Ride
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, Suspension, You, Crew, Settings, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, Suspension, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
-		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit, Person }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_; Person: the player looks different now
+		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit, Person, Control }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_; Person: the player looks different now; Control: a key has another job
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
 		void Draw(Sheet& S, const Choices& C, double Dt); Focus Where() const; Bench On() const { return Bench(Row); }
 		int Rows() const, Count(const Choices& C) const, Chosen(const Choices& C) const;
 		WheelTaste* Wheel = nullptr; bool bWheel = false; std::string WheelSays, WheelAsks; // the page of the steering wheel: its sliders, whether there is one, how it is, and what setting up asks for right now
 		const std::vector<std::array<float, 3>>* Trace = nullptr; std::string Doing; // the page of the suspension: what the shaker does to the car just now (Wheels/Chassis.h)
 		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bTypes() const { return bOpen && At == Crew && !Lobby.bOpen && Row == 1; } void Type(char K); // bTypes: letters are part of a code now, not keys of the menu; 8 takes the last one back
+		int Column = 0; bool bListens = false; bool Caught(const std::string& Key, Choices& C); // the page of the keys: key or controller button, and whether the next one pressed becomes the new one. Caught: this one was
 		int Dial = 0, Ends = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
 		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Tags, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); Asks Mirror(int By, Choices& C); void Portrait(Sheet& S, const Choices& C); void Party_(Sheet& S, const Choices& C);

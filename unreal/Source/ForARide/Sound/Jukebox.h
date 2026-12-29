@@ -13,6 +13,7 @@ namespace Ride
 {
 	struct Track { std::string Title, Artist, File, Id, List; std::vector<std::string> Songs; bool bListed = false; }; // File: an MP3. Id: a video. List: a playlist, whose Songs are known once YouTube has told them (bListed)
 	struct Tags { std::string Title, Artist; size_t PicAt = 0, PicSize = 0; }; Tags ReadTags(std::span<const uint8_t> Mp3); bool ReadLink(const std::string& Text, std::string& Id, std::string& List); // any usual YouTube address, or a bare video id
+	struct SoundSet { double Bass = 0, Mids = 0, Treble = 0, Sub = 0, Balance = 0, Speakers = 1, SpeedLoud = 0; double& Of(const std::string& Id); bool operator==(const SoundSet&) const = default; }; // how the car's stereo is set; kept with the other choices
 	enum class From : uint8_t { Radio, Mine, Tube }; extern const std::array<const char*, 3> FromNames; constexpr double Loudest = 1.5;
 	class Jukebox
 	{

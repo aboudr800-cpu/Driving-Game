@@ -17,7 +17,7 @@ namespace Ride
 	namespace
 	{
 		constexpr int Mid = 1, End_ = 2;
-		struct TileOf { std::string Key, Icon, Name; bool bOn; Act Does; std::string Sub; };
+		struct TileOf { std::string Key, Icon, Name; bool bOn; Deed Does; std::string Sub; };
 		struct Maker
 		{
 			const ScreenNow& E; ScreenSheet Out; bool bLean; double Big, Title, Body, Small, Gap; explicit Maker(const ScreenNow& N) : E(N), bLean(N.bLean), Big(bLean ? 20 : 18), Title(bLean ? 17 : 16), Body(bLean ? 14 : 13), Small(bLean ? 12.5 : 11), Gap(bLean ? 9 : 6) { Out.Body = Body; }
@@ -25,10 +25,10 @@ namespace Ride
 			void Box(double X, double Y, double W, double H, const char* Col = "card", double R = 9, const char* Line = nullptr) { Piece_& P = Add(Piece_::Box, X, Y, W, H); P.Col = Col; P.R = R; P.Line = Line ? Line : P.Col == "card" ? "line" : ""; }
 			void Text(const std::string& S, double X, double Y, double Px, const char* Col = "ink", int Heavy = 500, int Align = 0, double Max = 0, bool bEven = false) { Piece_& P = Add(Piece_::Text, X, Y); P.S = S; P.Px = Px; P.Col = Col; P.Heavy = Heavy; P.Align = Align; P.Max = Max; P.bEven = bEven; }
 			void Icon(const std::string& Kind, double X, double Y, double R, const char* Col = "ink") { Piece_& P = Add(Piece_::Icon, X, Y); P.S = Kind; P.R = R; P.Col = Col; }
-			bool Press(const std::string& Key, double X, double Y, double W, double H, const Act& Does, const Slide* S = nullptr, bool bRow = false) { Tap T{Key, X, Y, W, H, Does, S != nullptr, bRow, S ? *S : Slide{}}; Out.Taps.push_back(T); return E.Hover == Key; }
-			template <class F> void Button(const std::string& Key, double X, double Y, double W, double H, const Act& Does, F&& Draw, bool bRow = false) { const bool bHot = Press(Key, X, Y, W, H, Does, nullptr, bRow); Add(Piece_::In, X, Y, W, H).Key = Key; Draw(bHot); Add(Piece_::Out, 0, 0); } // it gives a little while it is pressed: what is drawn inside belongs together
-			void Round(const std::string& Key, const std::string& Kind, double X, double Y, double R, const Act& Does, const char* Col = "ink", const char* Back = nullptr) { Button(Key, X - R, Y - R, R * 2, R * 2, Does, [&](bool bHot) { if (Back || bHot) Box(X - R, Y - R, R * 2, R * 2, Back ? bHot ? "goBright" : Back : "field", R); Icon(Kind, X, Y, R * .5, Col); }); }
-			void Pill(const std::string& Key, double X, double Y, double W, double H, const std::string& Name, bool bOn, const Act& Does, double Px) { Button(Key, X, Y, W, H, Does, [&](bool bHot) { Box(X, Y, W, H, bOn ? "go" : bHot ? "over" : "field", H / 2); Text(Name, X + W / 2, Y + H / 2, Px, bOn ? "onGo" : "ink", 600, Mid, W - 6); }); }
+			bool Press(const std::string& Key, double X, double Y, double W, double H, const Deed& Does, const Slide* S = nullptr, bool bRow = false) { Tap T{Key, X, Y, W, H, Does, S != nullptr, bRow, S ? *S : Slide{}}; Out.Taps.push_back(T); return E.Hover == Key; }
+			template <class F> void Button(const std::string& Key, double X, double Y, double W, double H, const Deed& Does, F&& Draw, bool bRow = false) { const bool bHot = Press(Key, X, Y, W, H, Does, nullptr, bRow); Add(Piece_::In, X, Y, W, H).Key = Key; Draw(bHot); Add(Piece_::Out, 0, 0); } // it gives a little while it is pressed: what is drawn inside belongs together
+			void Round(const std::string& Key, const std::string& Kind, double X, double Y, double R, const Deed& Does, const char* Col = "ink", const char* Back = nullptr) { Button(Key, X - R, Y - R, R * 2, R * 2, Does, [&](bool bHot) { if (Back || bHot) Box(X - R, Y - R, R * 2, R * 2, Back ? bHot ? "goBright" : Back : "field", R); Icon(Kind, X, Y, R * .5, Col); }); }
+			void Pill(const std::string& Key, double X, double Y, double W, double H, const std::string& Name, bool bOn, const Deed& Does, double Px) { Button(Key, X, Y, W, H, Does, [&](bool bHot) { Box(X, Y, W, H, bOn ? "go" : bHot ? "over" : "field", H / 2); Text(Name, X + W / 2, Y + H / 2, Px, bOn ? "onGo" : "ink", 600, Mid, W - 6); }); }
 			void Tile(const std::string& Key, double X, double Y, double W, double H, const TileOf& T, bool bSub)
 			{
 				Button(Key, X, Y, W, H, T.Does, [&](bool bHot) { Piece_& P = Add(Piece_::Tile, X, Y, W, H); P.bOn = T.bOn; P.bHot = bHot; const double Px = std::min(Body, std::max(11.2, H * .28 + 1)), R = std::min(W, H) * (bSub ? .17 : .2); const char* const Col = T.bOn ? "ink" : "dim";
@@ -37,13 +37,13 @@ namespace Ride
 			}
 			// Tiles in rows and columns. Where the last row is not full its tiles are wider, so that no hole is left.
 			template <class F> void Grid(const std::vector<TileOf>& L, double X, double Y, double W, double H, int Cols, F&& Put, double Most = 1e9) { if (L.empty()) return; const int Many = int(L.size()), Rows = (Many + Cols - 1) / Cols; const double Ch = std::min(Most, (H - (Rows - 1) * Gap) / Rows); for (int Q = 0; Q < Many; Q++) { const int Row = Q / Cols, N = std::min(Cols, Many - Row * Cols); const double Cw = (W - (N - 1) * Gap) / N; Put(L[size_t(Q)], X + (Q - Row * Cols) * (Cw + Gap), Y + Row * (Ch + Gap), Cw, Ch); } }
-			void Slider(const std::string& Key, double X, double Y, double W, double H, const std::string& Name, const std::string& Says, double V, double Min, double Max, double Step, const Act& To, const char* Hues = "", bool bPlain = true)
+			void Slider(const std::string& Key, double X, double Y, double W, double H, const std::string& Name, const std::string& Says, double V, double Min, double Max, double Step, const Deed& To, const char* Hues = "", bool bPlain = true)
 			{
 				const double K = Clamp((V - Min) / (Max - Min), 0, 1), By = !Name.empty() ? Y + H * .74 : Y + H / 2, Ty = Y + H * .3; const Slide S{X, W, Min, Max, Step, V, 0}; const bool bHot = Press(Key, X - 6, Y, W + 12, H, To, &S);
 				if (!Name.empty()) { Text(Name, X, Ty, Body, "ink", 600, 0, W * .68); Text(Says, X + W, Ty, Body, bPlain ? "dim" : "go", 600, End_); }
 				Piece_& P = Add(Piece_::Slider, X, By, W); P.K = K; P.From = Min < 0 && !*Hues ? -Min / (Max - Min) : 0; P.bHot = bHot; P.S = Hues; P.bThin = H < 34;
 			}
-			void Toggle(const std::string& Key, double X, double Y, bool bOn, const Act& Does) { Button(Key, X, Y, 38, 21, Does, [&](bool) { Add(Piece_::Switch, X, Y).bOn = bOn; }); }
+			void Toggle(const std::string& Key, double X, double Y, bool bOn, const Deed& Does) { Button(Key, X, Y, 38, 21, Does, [&](bool) { Add(Piece_::Switch, X, Y).bOn = bOn; }); }
 			void ClockAt(double X, double Y, double Px, int Align = 0) { Piece_& P = Add(Piece_::Clock, X, Y); P.Px = Px; P.S = E.Clock; P.Sub = E.Half; P.Align = Align; }
 			void Cover(double X, double Y, double W, double H, double R = 7, bool bDim = false, const std::string& Seed = "") { Piece_& P = Add(Piece_::Cover, X, Y, W, H); P.R = R; P.bDim = bDim; P.S = Seed; }
 			void Name(const std::string& T, const std::string& Sub, double X, double Y, double W, double H, double Px, double Sm, int Align = 0, int Lines = 0, const char* Col = "ink") { Piece_& P = Add(Piece_::Name, X, Y, W, H); P.S = T; P.Sub = Sub; P.Px = Px; P.Small = Sm; P.Align = Align; P.Lines = Lines; P.Col = Col; }
@@ -52,7 +52,7 @@ namespace Ride
 			// What is playing: cover, title, how far along, and the buttons. Low ones keep only the title and the way to stop it.
 			void Playing(double X, double Y, double W, double H, bool bFull = false)
 			{
-				const auto& M = E.M; const double P = bLean ? 11 : 7, Btn = bLean ? 23 : 20, Room = !bLean && W < 150 ? 17 : Btn; const Act Open = bFull ? Act{"view", "video"} : Act{"page", "music"}; const char* const Now = M.bPlays ? "pause" : "play"; Box(X, Y, W, H);
+				const auto& M = E.M; const double P = bLean ? 11 : 7, Btn = bLean ? 23 : 20, Room = !bLean && W < 150 ? 17 : Btn; const Deed Open = bFull ? Deed{"view", "video"} : Deed{"page", "music"}; const char* const Now = M.bPlays ? "pause" : "play"; Box(X, Y, W, H);
 				if (H < 92)
 				{
 					const double C = H - 2 * P, R = std::min(Btn, H / 2 - 3), Right = X + W - P - R; const bool bTwo = W > 230; if (!bFull || M.bTube) Press("now", X, Y, W, H, Open); Cover(X + P, Y + P, C, C); Name(M.Title, M.Artist, X + P * 2 + C, Y + 2, Right - (bTwo ? R * 2 + 6 : 0) - R - (X + P * 2 + C) - 5, H - 4, Title, Small);
@@ -65,7 +65,7 @@ namespace Ride
 			}
 			void Progress(double X, double Y, double W) { const auto& M = E.M; const double K = M.Length > 0 ? Clamp(M.Time / M.Length, 0, 1) : 0; const Slide S{X, W, 0, 1, 0, K, .03}; Press("seek", X - 4, Y - 9, W + 8, 18, {"seek"}, &S); Piece_& P = Add(Piece_::Slider, X, Y, W); P.K = K; P.bThin = true; P.bHot = E.Hover == "seek"; }
 
-			static Act LightAct(Lit K) { return {"light", LitName(K), double(int(K))}; } static Act SetAct(Lit K, double V = 0) { return {"set", LitName(K), V}; }
+			static Deed LightAct(Lit K) { return {"light", LitName(K), double(int(K))}; } static Deed SetAct(Lit K, double V = 0) { return {"set", LitName(K), V}; }
 			void Home(double X, double Y, double W, double H, bool bTall)
 			{
 				const CabinState& L = *E.Lights; std::vector<TileOf> All; const auto Lamp = [&](Lit K, const char* Key, const char* Icon_, const char* N) { if (L.Has(K)) All.push_back({Key, Icon_, N, L.On(K), LightAct(K), ""}); }; Lamp(Lit::Ambient, "ambient", "bulb", "Ambient"); Lamp(Lit::Stars, "stars", "star", "Stars"); Lamp(Lit::Dome, "dome", "dome", "Dome"); if (!L.Has(Lit::Dome)) Lamp(Lit::MapL, "mapL", "mapL", "Lamp");
@@ -87,7 +87,7 @@ namespace Ride
 				for (int I = int(std::floor(At / Rh)); I < Many && I * Rh - At < Lh; I++)
 				{
 					const ScreenSong* const L = I < Extra ? nullptr : &M.List[size_t(I - Extra)]; const double Ry = Ly + I * Rh - At, A = std::max(Ry, Ly), B = std::min(Ry + Rh - 4, Ly + Lh); if (B - A < 4) continue;
-					Button(L ? "row" + std::to_string(I - Extra) : "add", Lx, A, Lw, B - A, L ? Act{"row", "", double(I - Extra)} : Act{"add", M.Tab}, [&](bool bHot)
+					Button(L ? "row" + std::to_string(I - Extra) : "add", Lx, A, Lw, B - A, L ? Deed{"row", "", double(I - Extra)} : Deed{"add", M.Tab}, [&](bool bHot)
 					{
 						if (!L) { Box(Lx, Ry, Lw, Rh - 4, bHot ? "over" : "field", 8); Icon("plus", Lx + Rh * .42, Ry + Rh / 2 - 2, 6, "go"); Text(M.Tab == "mine" ? "Add your own songs" : "Add a YouTube link", Lx + Rh * .8, Ry + Rh / 2 - 2, Body, "ink", 600, 0, Lw - Rh - 6); return; }
 						{ Piece_& P = Add(Piece_::Row, Lx, Ry, Lw, Rh - 4); P.bOn = L->bOn; P.bHot = bHot; } const bool bPic = M.Tab == "youtube" && (bLean || Lw > 190); const double Wp = bPic ? (Rh - 12) * 16 / 9 : 0, Tx = Lx + (bPic ? Wp + 13 : 10), Tail = L->bOn || L->bGroup ? 26 : 8; if (bPic) Cover(Lx + 5, Ry + 4, Wp, Rh - 12, 4, false, L->Title);
@@ -119,7 +119,7 @@ namespace Ride
 				{
 					Box(Tx, Ty, Tw, Th); const double P = bLean ? 12 : 6; const int Mc = (Tw - 2 * P - 15) / 4 < 38 ? 2 : 4; const int Mode = int(L.Get(Lit::Mode)); const double Mh = Mc == 2 ? 23 : Clamp(Th * .32, 24, bLean ? 36 : 30), Note = bLean && Mode == 3 && E.M.Source == "youtube" ? 20 : 0, All4 = Mc == 2 ? Mh * 2 + 4 : Mh, Dh = Th - All4 - 3 * P - Note; const auto Led = uint32_t(L.Get(Lit::Color)); const int N = int(LedColors.size()) + 1; const bool bTwo = Dh > 36 && ((Tw < 290 && Dh > 46) || Tw / N < 22); const int Cols = bTwo ? (N + 1) / 2 : N, Rows = bTwo ? 2 : 1; const double Cw = (Tw - 2 * P) / Cols, Ch = Dh / Rows, R = std::min({Cw * .36, Ch * .38, bLean ? 19. : 15.});
 					if (E.Picker) { const bool bSide = Dh < 38; const double Bh = bSide ? Dh : Dh / 2, All = Tw - 2 * P - 60, Bw = bSide ? All / 2 - 12 : All; Slider("hue", Tx + P + 8, Ty + P, Bw, Bh, "", "", E.Picker->Hue, 0, 1, .005, {"hue"}, "hue"); Slider("sat", Tx + P + 8 + (bSide ? Bw + 24 : 0), Ty + P + (bSide ? 0 : Bh), Bw, Bh, "", "", E.Picker->Sat, 0, 1, .02, {"sat"}, "sat"); Round("picked", "check", Tx + Tw - P - 22, Ty + P + Dh / 2, std::min(18., Dh / 2), {"picker"}, "onGo", "go"); }
-					else for (int I = 0; I < N; I++) { const double Cx = Tx + P + Cw * (I % Cols + .5), Cy = Ty + P + Ch * (I / Cols + .5); const bool bOwn = I == N - 1, bOn = bOwn ? std::none_of(LedColors.begin(), LedColors.end(), [Led](const NamedColor& C) { return C.Rgb == Led; }) : LedColors[size_t(I)].Rgb == Led; Button("c" + std::to_string(I), Cx - Cw / 2, Cy - Ch / 2, Cw, Ch, bOwn ? Act{"picker"} : SetAct(Lit::Color, LedColors[size_t(I)].Rgb), [&](bool bHot) { Piece_& D = Add(Piece_::Dot, Cx, Cy); D.R = bHot ? R * 1.08 : R; D.Rgb = bOwn ? -1 : int64_t(LedColors[size_t(I)].Rgb); D.Mine = bOwn && bOn ? int64_t(Led) : -1; D.bOn = bOn; }); }
+					else for (int I = 0; I < N; I++) { const double Cx = Tx + P + Cw * (I % Cols + .5), Cy = Ty + P + Ch * (I / Cols + .5); const bool bOwn = I == N - 1, bOn = bOwn ? std::none_of(LedColors.begin(), LedColors.end(), [Led](const NamedColor& C) { return C.Rgb == Led; }) : LedColors[size_t(I)].Rgb == Led; Button("c" + std::to_string(I), Cx - Cw / 2, Cy - Ch / 2, Cw, Ch, bOwn ? Deed{"picker"} : SetAct(Lit::Color, LedColors[size_t(I)].Rgb), [&](bool bHot) { Piece_& D = Add(Piece_::Dot, Cx, Cy); D.R = bHot ? R * 1.08 : R; D.Rgb = bOwn ? -1 : int64_t(LedColors[size_t(I)].Rgb); D.Mine = bOwn && bOn ? int64_t(Led) : -1; D.bOn = bOn; }); }
 					const double My = Ty + Th - P - All4 - Note, Mw = (Tw - 2 * P - (Mc - 1) * 5) / Mc; for (int I = 0; I < 4; I++) Pill("m-" + std::to_string(I), Tx + P + I % Mc * (Mw + 5), My + (I / Mc) * (Mh + 4), Mw, Mh, LedModes[size_t(I)], Mode == I, SetAct(Lit::Mode, I), Tw < 215 ? 12 : Body); if (Note > 0) Text("YouTube cannot be heard by the lights, so they keep their own beat.", Tx + Tw / 2, Ty + Th - P - 5, Small, "dim", 500, Mid, Tw - 20);
 				};
 				if (!L.Has(Lit::Ambient)) { const double Q = Head("Lights", X, Y, W, H); Tiles(X, Y + Q, W, std::min(H - Q, 150.), std::min(3, Count)); return; }
@@ -141,7 +141,7 @@ namespace Ride
 				for (int I = 0; I < (W < 230 && !bTall ? 4 : 6); I++) { const TonePreset& T = TonePresets[size_t(I)]; bool bOn = true; for (size_t J = 0; J < 4; J++) bOn &= Of(ToneNames[J]).V == T.Of[J]; Pill("p" + std::to_string(I), X + I % Cols * (Pw + 5), Y + (I / Cols) * (Ph + 5), Pw, Ph, T.Name, bOn, {"preset", "", double(I)}, W < 260 && Cols > 3 ? 12 : Body); } const double Top = (bTall && W < 300 ? 2 : 1) * (Ph + 5) + Gap - 5; Y += Top; H -= Top;
 				if (bLean && E.M.Source == "youtube") { Text("YouTube only follows Volume. The rest is for the radio and your own songs.", X + W / 2, Y + H - 7, Small, "dim", 500, Mid, W); H -= 20; }
 				using Side = std::vector<const char*>; const std::vector<Side> Sides = bLean ? std::vector<Side>{{"volume", "balance", "speakers", "speedLoud"}, {"bass", "mids", "treble", "sub"}} : bTall ? std::vector<Side>{{"volume", "bass", "mids", "treble", "sub"}} : std::vector<Side>{{"volume", "mids"}, {"bass", "treble"}}; const int C = bTall ? 1 : 2, R = bTall ? int(Sides.size()) : 1; const double Cw = (W - (C - 1) * Gap) / C, Ch = std::min((H - (R - 1) * Gap) / R, double(Sides[0].size()) * 84), P = bLean ? 16 : 10;
-				for (size_t I = 0; I < Sides.size(); I++) { const double Cx = X + (bTall ? 0 : double(I) * (Cw + Gap)), Cy = Y + (bTall ? double(I) * (Ch + Gap) : 0), Rh = (Ch - 8) / double(Sides[I].size()); Box(Cx, Cy, Cw, Ch); for (size_t J = 0; J < Sides[I].size(); J++) { const std::string Id = Sides[I][J]; const Knob_ K = Of(Sides[I][J]); Slider("k-" + Id, Cx + P, Cy + 4 + double(J) * Rh, Cw - 2 * P, Rh, KnobName(Id), KnobSays(Id, K.V), K.V, K.Min, K.Max, K.Step, Id == "volume" ? Act{"volumeTo"} : Act{"knob", Id}, "", Id == "volume" || K.V == K.Base); } }
+				for (size_t I = 0; I < Sides.size(); I++) { const double Cx = X + (bTall ? 0 : double(I) * (Cw + Gap)), Cy = Y + (bTall ? double(I) * (Ch + Gap) : 0), Rh = (Ch - 8) / double(Sides[I].size()); Box(Cx, Cy, Cw, Ch); for (size_t J = 0; J < Sides[I].size(); J++) { const std::string Id = Sides[I][J]; const Knob_ K = Of(Sides[I][J]); Slider("k-" + Id, Cx + P, Cy + 4 + double(J) * Rh, Cw - 2 * P, Rh, KnobName(Id), KnobSays(Id, K.V), K.V, K.Min, K.Max, K.Step, Id == "volume" ? Deed{"volumeTo"} : Deed{"knob", Id}, "", Id == "volume" || K.V == K.Base); } }
 			}
 
 			// The driver's window, the wipers and lamps, and a few figures.

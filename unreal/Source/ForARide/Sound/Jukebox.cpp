@@ -7,6 +7,7 @@
 namespace Ride
 {
 	const std::array<const char*, 3> FromNames = {"radio", "mine", "youtube"};
+	double& SoundSet::Of(const std::string& Id) { return Id == "bass" ? Bass : Id == "mids" ? Mids : Id == "treble" ? Treble : Id == "sub" ? Sub : Id == "balance" ? Balance : Id == "speakers" ? Speakers : SpeedLoud; }
 	static void Letter(std::string& S, uint32_t U) { if (U < 0x80) S += char(U); else if (U < 0x800) { S += char(0xC0 | U >> 6); S += char(0x80 | (U & 63)); } else if (U < 0x10000) { S += char(0xE0 | U >> 12); S += char(0x80 | (U >> 6 & 63)); S += char(0x80 | (U & 63)); } else { S += char(0xF0 | U >> 18); S += char(0x80 | (U >> 12 & 63)); S += char(0x80 | (U >> 6 & 63)); S += char(0x80 | (U & 63)); } }
 	// Title, artist and cover from the tag at the start of an MP3.
 	Tags ReadTags(std::span<const uint8_t> B)
