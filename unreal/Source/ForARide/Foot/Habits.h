@@ -16,7 +16,7 @@ namespace Ride
 	struct Pockets
 	{
 		double Cash = 60, Bank = 12000; int Hundreds() const { return int(Cash / 100); } std::vector<Bottle> Beer_; int Cigarettes = 0, Joints = 0, Owed = 0; bool bLighter = true; // Owed: things taken off the shelves and not paid for yet
-		static constexpr int Room = 6, Pile = 130 /* the most notes one arm carries */; std::string Text() const; void Read(const std::string& From);
+		static constexpr int Room = 6, Pile = 150 /* the most notes one arm carries */; std::string Text() const; void Read(const std::string& From);
 	};
 
 	struct Frame3 { Vec At, Right{1, 0, 0}, Up{0, 1, 0}, Out{0, 0, 1}; Vec Of(const Vec& L) const { return At + Right * L.X + Up * L.Y + Out * L.Z; } }; Frame3 Between(const Frame3& A, const Frame3& B, double T);
@@ -43,7 +43,7 @@ namespace Ride
 	enum class HabitSound : uint8_t { Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Fan, Count };
 	struct HabitInput { bool bBeer = false, bSmoke = false, bJoint = false, bUse = false, bThrow = false, bAside = false, bMoney = false; }; // the first three, bMoney and bThrow: just pressed; bUse: held down; bAside: the hands are needed for something else, such as the phone
 
-	struct Note { Frame3 F; uint8_t Bend = 0; int Worth = 100; };                                                           // one banknote: its middle, its front; Bend: which of three ways it is creased
+	struct Note { Frame3 F; uint8_t Bend = 0; bool bBack = false; int Worth = 100; };                                                           // one banknote: its middle, its front; Bend: which of three ways it is creased, or, from 3 on, how it hangs over an arm; bBack: its back is what shows
 	class Habits
 	{
 	public:
