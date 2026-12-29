@@ -6,7 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include "Driving/AutoDrive.h"
-#include "Net/Party.h"
+#include "Net/Mesh.h"
 using namespace Ride;
 static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, double V = 0) { Checks++; if (!B) { Wrong++; std::printf("  WRONG %s: %g\n", What, V); } }
 static uint32_t Seed = 7; static double Luck() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; }
@@ -31,8 +31,17 @@ struct Player
 		if (P) P->Send(Now(), Me);
 	}
 };
+// Three computers over plain UDP that loses a fifth of everything: the third one only knows the address of the second.
+static void Meshes()
+{
+	struct Bag { double At; Address From, To; std::vector<uint8_t> B; }; std::vector<Bag> Way; double T = 0; std::map<Address, Mesh*> At; std::vector<std::unique_ptr<Mesh>> M; std::vector<std::vector<std::vector<int>>> In(3, std::vector<std::vector<int>>(4)); int Met = 0, Lost = 0, Quick = 0;
+	for (int I = 0; I < 3; I++) { const Address Mine = 1000 + Address(I); M.push_back(std::make_unique<Mesh>(PeerId(I + 1), "ABC234", [&, Mine](Address To, std::span<const uint8_t> B) { if (Luck() > .2) Way.push_back({T + .02 + Luck() * .06, Mine, To, {B.begin(), B.end()}}); })); At[Mine] = M.back().get(); M.back()->Met = [&](PeerId) { Met++; }; M.back()->Lost = [&](PeerId) { Lost++; }; M.back()->Heard = [&, I](PeerId From, std::span<const uint8_t> B) { if (B.size() == 2) In[size_t(I)][From].push_back(B[0] | B[1] << 8); else Quick++; }; }
+	M[1]->Try(1000); M[2]->Try(1001); int Sent = 0; const auto Go = [&](double S, bool bSay) { for (const double End = T + S; T < End; T += .016) { auto Now = std::move(Way); Way.clear(); for (auto& B : Now) if (B.At <= T) { if (const auto X = At.find(B.To); X != At.end()) X->second->Caught(B.From, B.B); } else Way.push_back(std::move(B)); for (auto& [A, X] : At) X->Step(T); if (bSay && Sent < 300) { const uint8_t B[] = {uint8_t(Sent & 255), uint8_t(Sent >> 8)}; for (int I = 0; I < 3; I++) for (int O = 0; O < 3; O++) if (O != I) { M[size_t(I)]->Send(PeerId(O + 1), B, true); const uint8_t Q[] = {1, 2, 3}; M[size_t(I)]->Send(PeerId(O + 1), Q, false); } Sent++; } } };
+	Go(6, false); Must(Met == 6, "everybody has met everybody", Met); Go(12, true); bool bAll = true; for (int I = 0; I < 3; I++) for (int O = 0; O < 3; O++) if (O != I) { const auto& L = In[size_t(I)][size_t(O + 1)]; bAll &= L.size() == 300; for (size_t K = 0; K < L.size(); K++) bAll &= L[K] == int(K); } Must(bAll, "everything, once and in order"); Must(Quick > 1200, "the quick ones", Quick); M[0]->Goodbye(); At.erase(1000); Go(1, false); Must(Lost == 2, "goodbye", Lost);
+}
 int main(int C, char** V)
 {
+	Meshes();
 	std::ifstream F(V[1], std::ios::binary); std::vector<char> B((std::istreambuf_iterator<char>(F)), {}); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(B.data()), B.size())) return 2; const double Long = C > 2 ? std::atof(V[2]) : 1;
 	Net_ N; std::vector<std::unique_ptr<Player>> All; const char* const Kinds[] = {"gt2rs", "m4", "trackhawk", "nismo"}; const char* Use[4]; for (int I = 0; I < 4; I++) { Use[I] = FindCar(Kinds[I]) ? Kinds[I] : "gt2rs"; All.push_back(std::make_unique<Player>(I + 1, N, Map, Use[I], 400 + (3 - I) * 5)); } bool bDrives[4] = {true, true, true, true};
 	const auto Run = [&](double Seconds, auto Each) { for (const double End = Real + Seconds * Long; Real < End;) { Real += 1 / 60.; std::vector<Net_::Letter> Now; for (size_t K = 0; K < N.Way.size();) if (N.Way[K].At <= Real) { Now.push_back(std::move(N.Way[K])); N.Way[K] = std::move(N.Way.back()); N.Way.pop_back(); } else K++; std::sort(Now.begin(), Now.end(), [](const auto& A, const auto& Z) { return A.At < Z.At; });
@@ -55,7 +64,7 @@ int main(int C, char** V)
 	{ Player& G = *All[2]; double Most = 0; int Hits = 0; for (int K = 0; K < 6 && !Hits; K++) { const Driver* D = nullptr; for (const auto& X : G.Road->List) if (!X->Off && Traffic::All()[size_t(X->Kind)].bHeavy == false && X->V > 5) { D = X.get(); break; } if (!D) { Run(1, [] {}); continue; } const int Id = D->Id; const Vec Fwd{-std::sin(D->Yaw), 0, -std::cos(D->Yaw)}; G.Car.PutAt({D->X - Fwd.X * 9, D->Z - Fwd.Z * 9, D->Yaw}); G.Car.Vel = Fwd * (D->V + 16); bDrives[2] = false; Run(1.2 / Long, [&] { for (const auto& X : All[0]->Road->List) if (X->Id == Id && X->Off) { Hits++; Most = std::max(Most, std::hypot(X->Off->Vx, X->Off->Vz)); } }); } Must(Hits > 0, "the host's car did not feel it"); }
 
 	// The police: after player 2, who stops and is arrested; the host only watches.
-	for (bool& b : bDrives) b = false; bDrives[0] = false; bDrives[1] = true; All[0]->Cops.H->bNotice = false; Must(All[3]->Cops.Led() && !All[0]->Cops.Led(), "whose police it is"); All[1]->P->Say(Said::Theft); std::vector<double> Cops; int Units = 0; bool bSeen = false, bHeld = false; double Dark = 0; bool bStop = false; const double Begin = Real; const int Free1 = All[0]->Freed, Free3 = All[2]->Freed, Free2 = All[1]->Freed; std::map<std::string, int> Heads;
+	for (bool& b : bDrives) b = false; Run(5 / Long, [] {}); for (const auto& P : All) P->Cops.H->Clear(); bDrives[1] = true; All[0]->Cops.H->bNotice = false; Must(All[3]->Cops.Led() && !All[0]->Cops.Led(), "whose police it is"); All[1]->P->Say(Said::Theft); std::vector<double> Cops; int Units = 0; bool bSeen = false, bHeld = false; double Dark = 0; bool bStop = false; const double Begin = Real; const int Free1 = All[0]->Freed, Free3 = All[2]->Freed, Free2 = All[1]->Freed; std::map<std::string, int> Heads;
 	Run(60 / Long, [&] { const auto& H = *All[0]->Cops.H; for (const auto& P : All) if (P->Id != 1) for (const auto& U : H.Units) { const auto X = std::find_if(P->Cops.H->Units.begin(), P->Cops.H->Units.end(), [&](const auto& Q) { return Q->Id == U->Id; }); if (X != P->Cops.H->Units.end()) { Cops.push_back(((*X)->Car.Pos - U->Car.Pos).Length()); Units++; } } Heads[All[1]->Cops.Says().Head]++; bSeen |= All[1]->Cops.Says().Head == "Police chase"; bHeld |= All[1]->Cops.Held(); Dark = std::max(Dark, All[1]->Cops.Dark); if (!bStop && Real - Begin > 12) { bStop = true; bDrives[1] = false; } });
 	std::printf("police: %d pictures compared, half within %.2f m, 95 of 100 within %.2f m\n", Units, At(Cops, .5), At(Cops, .95)); Must(Units > 500 && At(Cops, .5) < .5 && At(Cops, .95) < 4, "the same police", At(Cops, .95)); Must(bSeen, "player 2 knows of the chase"); Must(bHeld && All[1]->Freed == Free2 + 1 && Dark >= 1, "arrested and let go", All[1]->Freed); Must(All[0]->Freed == Free1 && All[2]->Freed == Free3, "nobody else was", (All[0]->Freed - Free1) * 10 + All[2]->Freed - Free3); for (const auto& [H, K] : Heads) std::printf("  \"%s\" %d", H.c_str(), K); std::printf("  before: %d %d %d\n", Free1, Free2, Free3);
 

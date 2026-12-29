@@ -105,7 +105,7 @@ namespace Ride
 		if (Clock - Beat > .5)
 		{
 			Beat = Clock; bool bWoke = false; for (const auto& F : Crew) { const bool bSlept = F->bAsleep; F->bAsleep = Clock - F->Seen > 3.5; bWoke |= bSlept != F->bAsleep; F->Best *= 1.005; Packer P(Mail::Ping); P.Exact(Clock); P.Whole(Rank, 4); Post(F->Id, P.B, false); if (!F->bKnown) Hello(F->Id); } if (bWoke) Elect();
-			for (size_t K = Crew.size(); K-- > 0;) if (Clock - Crew[K]->Seen > 25) Gone(*Crew[K]); // no goodbye, and nothing for so long
+			for (size_t K = Crew.size(); K-- > 0;) if (Clock - Crew[K]->Seen > 120) Gone(*Crew[K]); // no goodbye, and nothing for longer than any map takes to load
 		}
 		if (bHost && Clock - WorldAt > 3) for (const auto& F : Crew) Worlds(F->Id);
 		if (!On.Car) return; const CarPhysics& C = *On.Car; if (bWas && std::hypot(C.Pos.X - Was.X, C.Pos.Z - Was.Z) > 10 + C.Vel.Length() * .5) { Jump++; for (const auto& F : Crew) F->bApart = false; } Was = C.Pos; bWas = true; if (Crew.empty()) return;
