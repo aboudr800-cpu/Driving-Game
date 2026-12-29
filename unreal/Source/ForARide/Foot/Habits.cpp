@@ -8,7 +8,7 @@
 namespace Ride
 {
 	static double Ease(double T) { T = Clamp(T, 0, 1); return T * T * T * (T * (T * 6 - 15) + 10); }
-	const std::array<Beer, 4>& Beers() { static const std::array<Beer, 4> B = {{{"Timberline", "Mountain Lager", .045, 2.49}, {"Black Bear", "Oatmeal Stout", .062, 3.29}, {"Pass Summit", "West Coast IPA", .068, 3.49}, {"Old Sawmill", "Amber Ale", .053, 2.99}}}; return B; }
+	const std::array<Beer, 3>& Beers() { static const std::array<Beer, 3> B = {{{"Corona", "Extra", .046, 2.79}, {"Heineken", "Lager", .050, 2.99}, {"Bud", "Light", .042, 1.99}}}; return B; }
 
 	std::string Pockets::Text() const { char L[200]; std::snprintf(L, sizeof L, "cash %.2f bank %.2f cigarettes %d joints %d lighter %d beers", Cash, Bank, Cigarettes, Joints, int(bLighter)); std::string S = L; for (const Bottle& B : Beer_) { std::snprintf(L, sizeof L, " %d:%.3f:%d", B.Brand, B.Left, int(B.bOpen)); S += L; } return S; }
 	void Pockets::Read(const std::string& From) { double C, K; int N, J, L; if (std::sscanf(From.c_str(), "cash %lf bank %lf cigarettes %d joints %d lighter %d", &C, &K, &N, &J, &L) != 5 || !std::isfinite(C + K)) return; Cash = Clamp(C, 0, 1e6); Bank = Clamp(K, 0, 1e7); Cigarettes = std::clamp(N, 0, 400); Joints = std::clamp(J, 0, 50); bLighter = L != 0; Beer_.clear(); size_t At = From.find("beers"); if (At == std::string::npos) return; const char* P = From.c_str() + At + 5; int B, O, Used; double Q; while (int(Beer_.size()) < Room && std::sscanf(P, " %d:%lf:%d%n", &B, &Q, &O, &Used) == 3) { Beer_.push_back({std::clamp(B, 0, 3), Clamp(Q, 0, 1), O != 0, true}); P += Used; } }

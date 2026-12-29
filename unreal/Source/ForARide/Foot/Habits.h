@@ -10,7 +10,7 @@
 
 namespace Ride
 {
-	struct Beer { const char *Name, *Kind; double Strong, Price; }; const std::array<Beer, 4>& Beers();                     // Strong: alcohol by volume
+	struct Beer { const char *Name, *Kind; double Strong, Price; }; const std::array<Beer, 3>& Beers();                     // Strong: alcohol by volume
 	struct Bottle { int Brand = 0; double Left = 1; bool bOpen = false, bPaid = true; };
 	// What somebody carries.
 	struct Pockets

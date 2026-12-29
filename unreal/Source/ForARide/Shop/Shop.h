@@ -31,7 +31,7 @@ namespace Ride
 		void Step(const std::vector<Vec>& People, const Gaze& Eyes, Pockets& Has, bool bUse, int Pick, bool bPolice, bool bHandsFull, double Dt = StepTime);
 		enum class Aims : uint8_t { None, Cooler, Beer, Counter, Bank, Dealer, Bin }; Aims At = Aims::None; std::string Prompt; std::vector<Choice> Choices; int Chosen = 0;     // what F would do, and what there is to choose from
 		double Slid = 0; std::array<double, 16> Cool{}; std::array<std::array<uint8_t, size_t(Across)>, size_t(BeerDoors * Shelves)> Stock{};                                    // how far the doors stand open, 0 to 1; how many bottles stand one behind the other
-		int BrandAt(int Door) const { return Door < 2 ? 0 : Door < 3 ? 3 : Door < 5 ? 2 : 1; } Vec BottleAt(int Door, int Shelf, int Col, int Row) const;                          // in the shop's measure, the middle of its bottom
+		int BrandAt(int Door) const { return Door / 2; } Vec BottleAt(int Door, int Shelf, int Col, int Row) const;                          // in the shop's measure, the middle of its bottom
 		Folk Clerk, Dealer; std::vector<ShopHeard> Heard; std::vector<Line> Said; int Took = -1, TookShelf = 0, TookCol = 0; double SinceTook = 9; bool bStolen = false;            // Took: the brand just taken, for the hand that goes there; bStolen: the clerk calls the police now
 		Vec AimAt; uint32_t Pack() const; void Unpack(uint32_t N);                                                          // for friends: which doors stand open
 	private:

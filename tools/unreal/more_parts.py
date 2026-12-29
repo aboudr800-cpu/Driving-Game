@@ -100,10 +100,10 @@ def hung(k, name, at, out, w=3.6):  # a routed name board with its frame, on a w
 INS = ('inwhite', 'indark', 'goods', 'lit', 'tiles', 'inwall', 'cool', 'blue', 'CashRegister_01')  # what is inside
 def shop(k, half, walls, cover, name):
     """The shop with its ridge along the road: the insides, windows and stone are the browser game's, its walls, porch and roof are new. half: 11 for the whole of it, 7.25 for the small one."""
-    X, B, top, ridge, slope = -4.75, 4.75, 3.95, 6.35, .505; whole = half > 10; drop = {'plaster', 'pink', 'cyan', 'dark', 'sheet', 'security_camera_01'}
+    X, B, top, ridge, slope = -4.75, 4.75, 3.95, 6.35, .505; whole = half > 10; drop = {'plaster', 'pink', 'cyan', 'dark', 'sheet', 'security_camera_01', 'goods'}  # goods: real ones stand there, fill_shops.py
     def keep(m, C):
         # What moves is built apart (SlideLeaf, CoolerDoor), the beer stands there bottle for bottle, and the small shop has a counter of its own size.
-        x, y, z = C.T; slides = (m in ('alu', 'pane')) & (np.abs(y) < .665) & (x > -4.83) & (x < -4.71) & (z < 2.62); cools = ((m in ('alu', 'pane')) & (x > 2.6)) | ((m == 'goods') & (x > 2.7) & (y > -4.6) & (y < .97)); long = (not whole) & (m in ('inwhite', 'indark')) & (x < -2) & (y < -4.7) & (z < 1.14)
+        x, y, z = C.T; slides = (m in ('alu', 'pane')) & (np.abs(y) < .665) & (x > -4.83) & (x < -4.71) & (z < 2.62); cools = ((m in ('alu', 'pane')) & (x > 2.6)); long = (not whole) & (m in ('inwhite', 'indark')) & (x < -2) & (y < -4.7) & (z < 1.14)
         ok = np.abs(C[:, 1]) < half - (0 if m in ('stone', 'slab', 'alu', 'pane') else .3) if whole or m not in INS else np.ones(len(C), bool); ok &= ~(slides | cools | long); ok &= C[:, 2] < (3.1 if m in ('alu', 'black', 'slab', 'glow', 'stone') else 3.45); return ok & (m not in drop) & ~((m in ('alu', 'black', 'glow')) & (C[:, 0] < X - .3) & (C[:, 2] > 2.6)) & ~((m == 'slab') & (C[:, 0] < X - .5) & (C[:, 2] < .3))
     station(k, 'shop', keep, None if whole else half - .29, INS); k.box('Stone', (X - 1.15, 0, .02), (1.35, half + .7, .15), None, .02); k.boards('Deck', (X - 2.45, -half - .65, .165), (0, 2 * half + 1.3, 0), (2.45, 0, 0), .145, .03)
     if not whole: [k.box('G_inwall', (-.9, s * (half - .24), 1.75), (3.75, .03, 1.65), None, .001) for s in (-1, 1)]; e = half - .29; k.box('G_indark', (-2.6, -(e + 4.9) / 2, .62), (.35, (e - 4.9) / 2, .46), None, .003); k.box('G_inwhite', (-2.6, -(e + 4.8) / 2, 1.10), (.41, (e - 4.8) / 2, .02), None, .004)
