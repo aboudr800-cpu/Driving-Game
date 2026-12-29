@@ -61,10 +61,10 @@ export class Roads {
   }
 
   // The best line along a strip: the one that bends least, using the width there is. Each point is moved until the line bends there as much as halfway
-  // between its neighbours, first with points far apart and then closer and closer (after R. Coulom's way of finding racing lines).
+  // between its neighbours, first with points far apart and then closer and closer (after R. Coulom's way of finding racing lines). On the highway it keeps to the lanes and leaves the shoulders alone.
   best({ from, n, loop, side }) {
     const w = this.world, P = w.pts, D = w.dir, strip = this.highway ? side < 0 ? 1 : 0 : w.of[from], lat = new Float32Array(n), id = k => loop ? from + ((k % n) + n) % n : from + clamp(k, 0, n - 1);
-    const keep = this.highway ? 2.2 : 1.6, a = i => this.left(strip, i) + keep, b = i => this.right(strip, i) - keep; for (let k = 0; k < n; k++) { const i = id(k); lat[k] = this.highway ? (strip ? -1 : 1) * LANES[1] : 0; }
+    const keep = 1.6, hw = this.highway, a = i => hw ? strip ? -11.2 : 2.4 : this.left(strip, i) + keep, b = i => hw ? strip ? -2.4 : 11.2 : this.right(strip, i) - keep; for (let k = 0; k < n; k++) { const i = id(k); lat[k] = this.highway ? (strip ? -1 : 1) * LANES[1] : 0; }
     const x = k => { const i = id(k); return P[i].x - D[i].z * lat[i - from]; }, z = k => { const i = id(k); return P[i].z + D[i].x * lat[i - from]; };
     const bend = (ax, az, bx, bz, cx, cz) => { const ux = bx - ax, uz = bz - az, vx = cx - bx, vz = cz - bz, wx = cx - ax, wz = cz - az, m = Math.sqrt((ux * ux + uz * uz) * (vx * vx + vz * vz) * (wx * wx + wz * wz)); return m > 1e-9 ? 2 * (ux * vz - uz * vx) / m : 0; };
     for (const g of [32, 16, 8, 4, 2]) for (let pass = 0; pass < 14 + 30 / Math.sqrt(g) | 0; pass++) {

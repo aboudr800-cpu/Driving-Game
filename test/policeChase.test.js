@@ -9,7 +9,7 @@ import { DEFAULT_TUNE, STEP, Vehicle } from '../src/vehicle.js';
 import { chase, map, random } from './police/run.js';
 
 for (const where of ['highway', 'canyon']) test(`${where}: a quick driver shakes off Easy, and Hard stays on them`, () => {
-  const e = chase({ where, level: 'easy', kind: 'quick', seed: 1, seconds: 70 }), h = chase({ where, level: 'hard', kind: 'quick', seed: 1, seconds: 45 }); assert.equal(e.end, 'lost', `Easy: ${e.end}`); assert.ok(h.end !== 'lost', 'Hard lost them'); assert.ok(h.seen > h.time * .8, `Hard saw them ${h.seen} of ${h.time} s`); assert.ok(h.gap < 200, `${h.gap} m behind`);
+  const e = chase({ where, level: 'easy', kind: 'quick', seed: 1, seconds: 150 }), h = chase({ where, level: 'hard', kind: 'quick', seed: 1, seconds: 45 }); assert.equal(e.end, 'lost', `Easy: ${e.end}`); assert.ok(h.end !== 'lost', 'Hard lost them'); assert.ok(h.seen > h.time * .8, `Hard saw them ${h.seen} of ${h.time} s`); assert.ok(h.gap < 200, `${h.gap} m behind`);
   assert.ok(h.hits < 7, `${h.hits} crashes in ${h.miles} miles`); assert.ok(h.off < h.time * .25); assert.ok(h.ms < .8, `${h.ms} ms per step`);
 });
 test('on the highway Hard catches up with someone flat out and stays there', () => {

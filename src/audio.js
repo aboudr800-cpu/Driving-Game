@@ -124,7 +124,7 @@ export class Sound {
       s.connect(f).connect(g).connect(this.cabin); s.start(0, Math.random() * 2); return { f, g };
     };
     this.buffet = noise('lowpass', 78, 2.5); this.buffet.g.disconnect(); this.buffet.g.connect(this.direct); this.motor = noise('bandpass', 420, 3); this.motor.g.disconnect(); this.motor.g.connect(this.direct);
-    this.wind = noise('bandpass', 500, .4); this.road = noise('lowpass', 170, .5);
+    this.wind = noise('lowpass', 200, .5); { const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 300; soft.Q.value = .5; this.wind.g.disconnect(); this.wind.g.connect(soft).connect(this.cabin); this.wind.soft = soft; } // wind is a deep rush that swells and sinks, with hardly any hiss in it: twice through the filter this.road = noise('lowpass', 170, .5);
     this.skid = noise('bandpass', 950, 7); this.skid2 = noise('bandpass', 1500, 9); this.dirt = noise('bandpass', 300, .6);
     this.intake = noise('bandpass', 700, 1.2);
     const osc = c.createOscillator(); osc.type = 'triangle'; const og = c.createGain(); og.gain.value = 0;
@@ -155,7 +155,8 @@ export class Sound {
     set(this.intake.g.gain, views ? 0 : .04 * load * r); set(this.intake.f.frequency, 350 + 1500 * r);
     set(this.whine.osc.frequency, 900 + rpm * .8);
     set(this.whine.g.gain, views ? 0 : spec.sound.whistle * load * r * r * .03, .08);
-    set(this.wind.g.gain, Math.min(.5, (v / 90) ** 2 * .5) * (inside ? .8 + 1.4 * open : 1) * (spec.sound.wind ?? 1)); set(this.wind.f.frequency, 350 + v * 9);
+    { const gust = 1 + .22 * Math.sin(t * .83) * Math.sin(t * .37 + 1) + .14 * Math.sin(t * 2.3 + 2 * Math.sin(t * .6)), top = (inside ? 150 + v * 4.4 + open * (180 + v * 5) : 190 + v * 7) * (.9 + .2 * gust); // gusts, and the faster and the more open, the brighter
+      set(this.wind.g.gain, Math.min(.62, (v / 90) ** 2 * .9) * (inside ? .55 + 1.3 * open : 1) * (spec.sound.wind ?? 1) * gust, .12); set(this.wind.f.frequency, top, .12); set(this.wind.soft.frequency, top * 1.5, .12); }
     set(this.road.g.gain, car.grounded ? Math.min(.35, v * .006) * (1 + covered * .9) : 0);
     const slide = car.slideSound, off = car.wheels.some(x => x.grounded && !x.paved);
     set(this.skid.g.gain, slide * .5, .05); set(this.skid2.g.gain, slide * slide * .28, .05);
