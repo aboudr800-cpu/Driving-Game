@@ -10,7 +10,7 @@ namespace Ride
 {
 	struct Ink { double R = 1, G = 1, B = 1, A = 1; Ink Faded(double By) const { return {R, G, B, A * By}; } }; // as on a screen, 0 to 1
 	struct Spot2 { double X = 0, Y = 0; };
-	enum class Face : uint8_t { Dash, Plain, Strong };                                                      // Michroma, Barlow Condensed upright and slanted
+	enum class Face : uint8_t { Dash, Plain, Strong, Medium };                                                      // Michroma, Barlow Condensed upright, slanted, and upright a little lighter
 
 	class Sheet
 	{
@@ -28,7 +28,7 @@ namespace Ride
 		double Text(Face F, double X, double Y, double Size, const std::string& S, const Ink& C, double Align = 0, double Stretch = 1, double Heavy = 0, double Lean = 0, double Apart = 0); // Y is the foot of the letters, Align 0 left, .5 middle, 1 right, Apart more room between them, in parts of their size; gives back the width
 		void Shade(double X, double Y, double W, double H, const Ink& A, const Ink& B, const Ink& C, const Ink& D);  // one colour at each corner, running into one another: top left, top right, bottom left, bottom right
 		void Picture(int Nr, double X, double Y, double W, double H, const Ink& C, Spot2 From = {0, 0}, Spot2 To = {1, 1}); // From and To: which part of it
-		static double Width(Face F, double Size, const std::string& S, double Stretch = 1, double Apart = 0); void Finish(); // Finish: once, when all is drawn
+		static double Width(Face F, double Size, const std::string& S, double Stretch = 1, double Apart = 0); void Clip(size_t From, double X, double Y, double W, double H); /* From: how long Index was when what is to be cut began; not for pictures */ void Finish(); // Finish: once, when all is drawn
 
 	private:
 		void Shape(int Nr, double X, double Y, double Size, const Ink& C, double Stretch, double Heavy, double Sk);

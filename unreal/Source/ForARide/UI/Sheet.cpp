@@ -4,10 +4,10 @@ namespace Ride
 {
 	struct Glyph { int Point, Corner, Ring, Points, Corners, Rings, Advance; };
 #include "Glyphs.inc"
-	static constexpr int Letters = 99;
-	static const Glyph& Find(Face F, const std::string& S, size_t& At) // reads one letter; the four beyond plain ASCII are two or three bytes long
+	static constexpr int Letters = 164;
+	static const Glyph& Find(Face F, const std::string& S, size_t& At) // reads one letter: plain ASCII, five more signs and the letters of western Europe
 	{
-		const uint8_t C = uint8_t(S[At++]); int Nr = 0; if (C >= 32 && C < 127) Nr = C - 32; else if (C >= 0xC0) { uint32_t U = C & (C >= 0xE0 ? 15 : 31); while (At < S.size() && (uint8_t(S[At]) & 0xC0) == 0x80) U = U << 6 | (uint8_t(S[At++]) & 63); Nr = U == 0xB7 ? 95 : U == 0x2013 ? 96 : U == 0xB0 ? 97 : U == 0x2019 ? 98 : 31; }
+		const uint8_t C = uint8_t(S[At++]); int Nr = 0; if (C >= 32 && C < 127) Nr = C - 32; else if (C >= 0xC0) { uint32_t U = C & (C >= 0xE0 ? 15 : 31); while (At < S.size() && (uint8_t(S[At]) & 0xC0) == 0x80) U = U << 6 | (uint8_t(S[At++]) & 63); Nr = U == 0xB7 ? 95 : U == 0x2013 ? 96 : U == 0xB0 ? 97 : U == 0x2019 || U == 0x2018 ? 98 : U == 0x2026 ? 99 : U >= 0xC0 && U <= 0xFF ? 100 + int(U - 0xC0) : 31; }
 		return Glyphs[int(F) * Letters + Nr];
 	}
 
@@ -85,6 +85,17 @@ namespace Ride
 			return;
 		}
 		const uint32_t K = Put(X, Y, A); Put(X + W, Y, B); Put(X + W, Y + H, D); Put(X, Y + H, C); Index.insert(Index.end(), {K, K + 1, K + 2, K, K + 2, K + 3});
+	}
+	// Whatever was drawn from corner `From` on, kept inside an upright rectangle: each triangle is cut at its four sides, colours and all.
+	void Sheet::Clip(size_t From, double X, double Y, double W, double H)
+	{
+		struct Point { double V[8]; }; const std::vector<uint32_t> Old(Index.begin() + ptrdiff_t(From), Index.end()); Index.resize(From); const double Edge[4] = {X, X + W, Y, Y + H};
+		for (size_t K = 0; K + 2 < Old.size(); K += 3)
+		{
+			std::vector<Point> P; int Out = 0; for (int E = 0; E < 3; E++) { const Corner& C = Corners[Old[K + size_t(E)]]; P.push_back({{double(C.X), double(C.Y), double(C.R), double(C.G), double(C.B), double(C.A), double(C.U), double(C.V)}}); Out += double(C.X) < X || double(C.X) > X + W || double(C.Y) < Y || double(C.Y) > Y + H; } if (!Out) { Index.insert(Index.end(), {Old[K], Old[K + 1], Old[K + 2]}); continue; }
+			for (int S = 0; S < 4 && !P.empty(); S++) { std::vector<Point> Q; const int Ax = S / 2; const double Sign = S % 2 ? -1 : 1; for (size_t E = 0; E < P.size(); E++) { const Point &A = P[E], &B = P[(E + 1) % P.size()]; const double Da = (A.V[Ax] - Edge[S]) * Sign, Db = (B.V[Ax] - Edge[S]) * Sign; if (Da >= 0) Q.push_back(A); if ((Da >= 0) != (Db >= 0)) { Point C; const double T = Da / (Da - Db); for (int N = 0; N < 8; N++) C.V[N] = Mix(A.V[N], B.V[N], T); Q.push_back(C); } } P = std::move(Q); }
+			const auto First = uint32_t(Corners.size()); for (const Point& C : P) { const auto B = [&C](int N) { return uint8_t(std::lround(C.V[N])); }; Corners.push_back({float(C.V[0]), float(C.V[1]), B(2), B(3), B(4), B(5), float(C.V[6]), float(C.V[7])}); } for (uint32_t E = 2; E < P.size(); E++) Index.insert(Index.end(), {First, First + E - 1, First + E});
+		}
 	}
 	void Sheet::Finish() { if (Runs.empty() ? !Index.empty() : Runs.back().End < Index.size()) Runs.push_back({-1, uint32_t(Index.size())}); }
 	void Sheet::Picture(int Nr, double X, double Y, double W, double H, const Ink& C, Spot2 From, Spot2 To)

@@ -80,7 +80,7 @@ namespace Ride
 
 	// ---- one's own
 	struct Radio::Reader { std::vector<uint8_t> B; size_t At = 0; mp3dec_t D; int Rate = 44100; };
-	Radio::Radio(double Rate) : R(std::make_unique<Reader>()), Hz(Rate), Street(Rate) { mp3dec_init(&R->D); } Radio::~Radio() = default;
+	Radio::Radio(double Rate) : R(std::make_unique<Reader>()), Hz(Rate), Street(Rate) { mp3dec_init(&R->D); Deep.LowPass(150, Rate); } Radio::~Radio() = default;
 	Song SongFrom(const std::string& File)
 	{
 		std::string N = File.substr(0, File.rfind('.')); Song S; S.File = File; if (const size_t D = N.find(" - "); D != std::string::npos) { S.Artist = N.substr(0, D); S.Title = N.substr(D + 3); return S; } bool bNew = true; for (char& C : N) { if (C == '-' || C == '_') C = ' '; if (bNew && C >= 'a' && C <= 'z') C = char(C - 32); bNew = C == ' '; } S.Title = N; return S;
@@ -88,8 +88,11 @@ namespace Ride
 	bool Radio::Load(std::vector<uint8_t> Mp3)
 	{
 		auto N = std::make_unique<Reader>(); mp3dec_init(&N->D); N->B = std::move(Mp3); if (N->B.size() > 10 && !std::memcmp(N->B.data(), "ID3", 3)) N->At = 10 + (size_t(N->B[6] & 127) << 21 | size_t(N->B[7] & 127) << 14 | size_t(N->B[8] & 127) << 7 | size_t(N->B[9] & 127)); // past the cover
-		const std::lock_guard<std::mutex> L(Door); R = std::move(N); Pcm.clear(); At = 0; bEnded = false; Played = 0; return Decode();
+		// Where each piece of it begins, so that one can jump about in it, and how long it is.
+		std::vector<uint32_t> F; double Many = 0; int Each = 1152, Rate = 0; { size_t P = N->At; while (P + 4 < N->B.size() && F.size() < 200000) { mp3dec_frame_info_t I; const int K = mp3dec_decode_frame(&N->D, N->B.data() + P, int(std::min<size_t>(N->B.size() - P, 1 << 16)), nullptr, &I); if (I.frame_bytes <= 0) break; if (K > 0) { F.push_back(uint32_t(P)); Many += K; Each = K; Rate = I.hz; } P += size_t(I.frame_bytes); } mp3dec_init(&N->D); }
+		const std::lock_guard<std::mutex> L(Door); R = std::move(N); Frames_ = std::move(F); PerFrame = Each; Long = Rate ? Many / Rate : 0; Pcm.clear(); At = 0; bEnded = false; Played = 0; return Decode();
 	}
+	void Radio::Seek(double To) { const std::lock_guard<std::mutex> L(Door); if (Frames_.empty()) return; const auto K = size_t(Clamp(To * R->Rate / PerFrame, 0, double(Frames_.size() - 1))); R->At = Frames_[K]; mp3dec_init(&R->D); Pcm.clear(); At = 0; bEnded = false; Played = double(K) * PerFrame / R->Rate; Decode(); }
 	bool Radio::Decode()
 	{
 		if (Pcm.size() > 60000) { const size_t Gone = size_t(At) * 2; Pcm.erase(Pcm.begin(), Pcm.begin() + ptrdiff_t(std::min(Gone, Pcm.size()))); At -= double(Gone / 2); }
@@ -103,10 +106,10 @@ namespace Ride
 		for (int I = 0; I < Frames; I++)
 		{
 			while (size_t(At) + 1 >= Pcm.size() / 2) if (!Decode()) { bEnded = true; goto Done; } const auto P = size_t(At); const double F = At - double(P), Lf = Mix(double(Pcm[P * 2]), double(Pcm[P * 2 + 2 < Pcm.size() ? P * 2 + 2 : P * 2]), F), Rt = Mix(double(Pcm[P * 2 + 1]), double(Pcm[P * 2 + 3 < Pcm.size() ? P * 2 + 3 : P * 2 + 1]), F); At += Go_; Vol += (Want - Vol) * K; In += (InGoal - In) * Kin;
-			Out[I * 2] += float(Lf * Vol * In); Out[I * 2 + 1] += float(Rt * Vol * In); const double M = (Lf + Rt) * .5; Mono[size_t(I)] = float(M * (1 - In)); if (bSends && bOn) { SendLow += (M - SendLow) * LowK; Send += SongPiece::Rate / Hz; if (Send >= 1) { Send -= 1; Small.push_back(float(SendLow)); } }
+			Out[I * 2] += float(Lf * Vol * In); Out[I * 2 + 1] += float(Rt * Vol * In); const double M = (Lf + Rt) * .5; { const double D = std::abs(Deep.Next(M)); LowNow += (D - LowNow) * (D > LowNow ? .01 : .0004); } Mono[size_t(I)] = float(M * (1 - In)); if (bSends && bOn) { SendLow += (M - SendLow) * LowK; Send += SongPiece::Rate / Hz; if (Send >= 1) { Send -= 1; Small.push_back(float(SendLow)); } }
 		}
 	Done:
-		Played = Played + Frames / Hz; if (!Small.empty()) { Sends.Take(Small.data(), int(Small.size())); Small.clear(); } if (In < .999 && Street.Heard()) Street.Add(Mono.data(), Frames, Out);
+		Low = bOn ? Clamp(LowNow * 3.2, 0, 1) : 0; if (!bEnded) Played = Played + Frames / Hz; if (!Small.empty()) { Sends.Take(Small.data(), int(Small.size())); Small.clear(); } if (In < .999 && Street.Heard()) Street.Add(Mono.data(), Frames, Out);
 	}
 
 	std::shared_ptr<Radios::Other> Radios::Of(uint64_t Who) { const std::lock_guard<std::mutex> L(Door); for (const auto& [Id, O] : All) if (Id == Who) return O; All.push_back({Who, std::make_shared<Other>(Hz)}); return All.back().second; }

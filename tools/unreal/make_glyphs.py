@@ -3,7 +3,7 @@
 import sys, numpy as np, mapbox_earcut as earcut
 from fontTools.ttLib import TTFont
 from fontTools.pens.recordingPen import DecomposingRecordingPen
-FACES = [('michroma', 'Dash'), ('barlow-600', 'Plain'), ('barlow-700i', 'Strong')]; TEXT = [chr(c) for c in range(32, 127)] + ['·', '–', '°', '’']; pts, tris, rings, glyphs = [], [], [], []
+FACES = [('michroma', 'Dash'), ('barlow-600', 'Plain'), ('barlow-700i', 'Strong'), ('barlow-500', 'Medium')]; TEXT = [chr(c) for c in range(32, 127)] + ['·', '–', '°', '’', '…'] + [chr(c) for c in range(0xC0, 0x100)]; pts, tris, rings, glyphs = [], [], [], []
 def curve(a, ctrl, e, em):  # quadratic or cubic, in as many pieces as it takes to be right to a thousandth of the letters' size
     q = [np.array(k, 'f8') / em * 1000 for k in (a, *ctrl, e)]; bend = max(np.linalg.norm(q[k] - 2 * q[k + 1] + q[k + 2]) for k in range(len(q) - 2)); n = max(1, int(np.ceil(np.sqrt(bend * (1 if len(ctrl) == 1 else 3) / 4)))); t = np.linspace(0, 1, n + 1)[1:, None]; a, e = np.array(a, 'f8'), np.array(e, 'f8'); c = [np.array(k, 'f8') for k in ctrl]
     return (1 - t) ** 2 * a + 2 * t * (1 - t) * c[0] + t * t * e if len(c) == 1 else (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * c[0] + 3 * t * t * (1 - t) * c[1] + t ** 3 * e
