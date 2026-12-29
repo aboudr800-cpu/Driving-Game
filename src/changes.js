@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-29-friends-music', items: [
+    ['Friends\u2019 music comes from their car', 'Music from a friend\u2019s car now sounds like it comes out of that car and not out of your headphones: from the side they are on, bass through the metal, the rest through their windows, and its pitch drops as they go by. Works for the radio and your own songs; YouTube only gets louder and quieter.'],
+  ] },
   { id: '2026-12-29-dash-speed', items: [
     ['Smoother when looking at the dash screen', 'Leaning over to the car\u2019s screen no longer slows the game down. The screen looks as sharp as before, but only the parts that change are drawn again, and changing pages and playing YouTube on it cost much less.'],
   ] },

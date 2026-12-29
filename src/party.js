@@ -158,7 +158,7 @@ export class Party {
   // Everything heard from friends: engines, voices, music.
   hear(dt, camera, inside, covered, held) {
     if (!this.room) return; const { car, sound, music, set } = this.game, v = this.voice, e = camera.matrixWorld.elements, right = { x: e[0], z: e[2] }, near = new Map(), cars = [];
-    for (const f of this.crew.values()) { const c = f.car, x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z, d = c.heard ? c.pos.distanceTo(car.pos) : 1e9; f.away = d; near.set(f.id, { x: c.pos.x - car.pos.x, z: c.pos.z - car.pos.z, d, near: c.near, radio: c.radio, channel: c.channel, window: c.window }); if (c.heard) cars.push({ id: f.id, car: c, x, z, d: c.pos.distanceTo(camera.position) }); }
+    for (const f of this.crew.values()) { const c = f.car, x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z, d = c.heard ? c.pos.distanceTo(car.pos) : 1e9; f.away = d; near.set(f.id, { x: c.pos.x - car.pos.x, z: c.pos.z - car.pos.z, d, near: c.near, radio: c.radio, channel: c.channel, window: c.window, fwd: c.fwd }); if (c.heard) cars.push({ id: f.id, car: c, x, z, d: c.pos.distanceTo(camera.position) }); }
     Object.assign(v, { near: set.near, radio: set.radio, channel: +set.channel, volume: set.voices, music: set.theirMusic }); v.mine(held, dt); sound.friends(cars, right, dt, covered, set.crewCars); v.update(near, right, inside, car.window); if (Math.abs((music.duck ?? 1) - v.duck) > .01) { music.duck = v.duck; music.level(); }
   }
 

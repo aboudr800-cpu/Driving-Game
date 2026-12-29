@@ -1,6 +1,7 @@
 // Talking to friends: out loud to cars close by, or over the headset radio to everyone on the same channel.
 // Also what is heard of the music in their cars.
 import { ID, RADIO, Tube } from './music.js';
+import { CarStereo, place } from './stereo.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const REACH = 50; // metres a voice carries
@@ -79,15 +80,15 @@ export class Voice {
   // Their music. Songs that come with the car are played here from the same file, in step; their own files come over the line.
   told(id, m) { const l = this.lines.get(id); if (!l) { this.later(id, () => this.told(id, m)); return; } l.song = m && typeof m === 'object' ? { source: String(m.source), index: m.index | 0, at: Number(m.at) || 0, on: !!m.on, volume: clamp(Number(m.volume) || 0, 0, 1.5), video: ID.test(m.video) ? m.video : null, when: performance.now() } : null; }
   tune(l, o, pan, inside, set, mine) {
-    const heard = spill(o.d, inside ? (mine + o.window) / 2 : o.window);
-    const s = l.song, near = o.d < MUSIC && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 7 * this.music * (inside ? .8 : 1.1) : 0, place = p => { set(p.g.gain, amount); set(p.f.frequency, heard.top * (.6 + .8 * (s?.volume ?? 0))); set(p.pan.pan, pan); };
-    if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = this.spot(this.sound.master); l.live.src.connect(l.live.at.f); l.live.nodes = [l.live.at.pan]; } if (s?.source === 'mine') place(l.live.at); else set(l.live.at.g.gain, 0); }
+    const heard = spill(o.d, o.window);
+    const s = l.song, near = o.d < MUSIC && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 8.5 * this.music : 0, there = place(o.x, o.z, right), side = o.fwd ? Math.sqrt(Math.max(0, 1 - ((o.x * o.fwd.x + o.z * o.fwd.z) / Math.max(1, o.d)) ** 2)) : .7, put = p => p.set(there, o.d, o.window ?? 0, side, amount);
+    if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = new CarStereo(this.sound.ctx, this.sound.outer, this.sound.echo); l.live.src.connect(l.live.at.in); l.live.nodes = [l.live.at]; } if (s?.source === 'mine') put(l.live.at); else set(l.live.at.g.gain, 0); }
     const want = s?.on && s.source === 'radio' && o.d < 170 ? RADIO[s.index]?.file : null; if (l.play && l.play.file !== want) this.quiet(l); if (!want) return;
     if (!l.play) {
-      const p = l.play = { file: want, el: new Audio(), at: this.spot(this.sound.master) }; p.src = this.sound.ctx.createMediaElementSource(p.el); p.src.connect(p.at.f);
+      const p = l.play = { file: want, el: new Audio(), at: new CarStereo(this.sound.ctx, this.sound.outer, this.sound.echo) }; p.src = this.sound.ctx.createMediaElementSource(p.el); p.src.connect(p.at.in);
       fetch(`music/${want}.mp3`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { if (l.play !== p) return; p.url = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); p.el.src = p.url; p.ready = true; }).catch(() => {});
     }
-    const p = l.play; if (!p.ready) return; const at = s.at + (performance.now() - s.when) / 1000; if (p.el.paused) { if (!(at > (p.el.duration || 1e9))) { p.el.currentTime = at; p.el.play().catch(() => {}); } } else if (Math.abs(p.el.currentTime - at) > .35 && at < (p.el.duration || 1e9)) p.el.currentTime = at; place(p.at);
+    const p = l.play; if (!p.ready) return; const at = s.at + (performance.now() - s.when) / 1000; if (p.el.paused) { if (!(at > (p.el.duration || 1e9))) { p.el.currentTime = at; p.el.play().catch(() => {}); } } else if (Math.abs(p.el.currentTime - at) > .35 && at < (p.el.duration || 1e9)) p.el.currentTime = at; put(p.at);
   }
   // A friend's YouTube video cannot be sent along, so the same video plays here in step, out of sight, as loud as it would
   // sound from their car. It is loaded, silent, well before it can be heard, so it fades in rather than starting up close. Only the closest one: two videos at once would be a lot to load.
@@ -102,7 +103,7 @@ export class Voice {
     const want = beside(o.d, inside ? (mine + o.window) / 2 : o.window) * facing(o.x, o.z, right) * clamp(.35 + s.volume, 0, 1.25) * clamp(this.music, 0, 1.5), dt = Math.min(.1, (now - (this.tubeWas ?? now)) / 1000); this.tubeWas = now; this.tubeAt += (want - this.tubeAt) * (1 - Math.exp(-dt * 5)); t.volume(this.gone ? 0 : clamp(this.tubeAt));
   }
   hushTube() { if (!this.guestOf && !this.tube?.frame) return; this.guestOf = null; this.tube?.stop(); }
-  quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.pan.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }
+  quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }
   // Sends my own files along while they play.
   share(music) {
     const on = !!this.room && music.playing && music.source === 'mine' && !!music.out; if (on === !!this.songs) return; const room = this.room?.room;
