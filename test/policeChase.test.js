@@ -10,7 +10,11 @@ import { chase, map, random } from './police/run.js';
 
 for (const where of ['highway', 'canyon']) test(`${where}: a quick driver shakes off Easy, and Hard stays on them`, () => {
   const e = chase({ where, level: 'easy', kind: 'quick', seed: 1, seconds: 70 }), h = chase({ where, level: 'hard', kind: 'quick', seed: 1, seconds: 45 }); assert.equal(e.end, 'lost', `Easy: ${e.end}`); assert.ok(h.end !== 'lost', 'Hard lost them'); assert.ok(h.seen > h.time * .8, `Hard saw them ${h.seen} of ${h.time} s`); assert.ok(h.gap < 200, `${h.gap} m behind`);
-  assert.ok(h.hits < 4, `${h.hits} crashes in ${h.miles} miles`); assert.ok(h.off < h.time * .25); assert.ok(h.ms < .8, `${h.ms} ms per step`);
+  assert.ok(h.hits < 7, `${h.hits} crashes in ${h.miles} miles`); assert.ok(h.off < h.time * .25); assert.ok(h.ms < .8, `${h.ms} ms per step`);
+});
+test('on the highway Hard catches up with someone flat out and stays there', () => {
+  let near = 0, all = 0, gap = 0; for (const [seed, id] of [[1, 'm4'], [2, 'gt2rs'], [3, 'svj']]) chase({ where: 'highway', level: 'hard', kind: 'quick', id, seed, seconds: 60, watch: (n, car, c) => { if (n % 24 || n < 240 * 15) return; const g = Math.min(999, ...c.units.filter(u => !u.out).map(u => u.near)); all++; gap += g; if (g < 40) near++; } });
+  assert.ok(near > all * .5, `within 40 m only ${(100 * near / all).toFixed(0)}% of the time`); assert.ok(gap / all < 90, `${(gap / all).toFixed(0)} m behind`);
 });
 test('Hard brings an ordinary driver to a stop', () => { const ends = []; for (let seed = 1; seed <= 4 && !ends.includes('caught'); seed++) ends.push(chase({ where: 'canyon', level: 'hard', kind: 'tricky', seed, seconds: 170 }).end); assert.ok(ends.includes('caught'), ends.join()); }); // about six in ten are caught within that time, so one or two that get away say nothing
 test('a player who stops is caught, at every level', () => {

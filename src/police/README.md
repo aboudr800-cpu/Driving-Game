@@ -19,7 +19,7 @@ Police cars that chase the player at three levels. Everything that thinks or dri
 ## Fair play
 
 - A police car is a `Vehicle` with the same physics as the player's, moved by the same four inputs. Nothing else ever moves it once it is on the road (a test watches this).
-- Each keeps its own weight, drive, gears and manners. On Medium and Hard its power for its weight and the hold of its tyres follow the player's car, or a player with 2,000 hp could never be caught and one with 400 never get away: a Viper on Hard is as good as the player's car, a Charger pulls up to 8 per cent harder and holds 6 per cent less. The Crown Victoria on Easy stays as it left the factory: 250 hp and 129 mph.
+- Each keeps its own weight, drive, gears and manners. On Medium and Hard its power for its weight and the hold of its tyres follow the player's car, or a player with 2,000 hp could never be caught and one with 400 never get away: a Viper on Hard pulls 30 per cent harder than the player's car and holds 5 per cent more, a Charger pulls harder still and holds less. A Hard car that has fallen behind gets up to 80 per cent more power until it is back (`lift`, `lag`): without it nobody ever got near a fast player on the highway. Only Hard rams (`ram`). The Crown Victoria on Easy stays as it left the factory: 250 hp and 129 mph.
 - What one sees all know, by radio, but late by the level's reaction time. Out of sight they really do not know where the player is.
 - A car that joins appears out of sight at the speed of the road, and how many may join is limited. One that crashes hard is out for good.
 - They do know about traffic round the next bend within the distance they plan for.

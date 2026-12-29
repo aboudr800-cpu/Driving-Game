@@ -118,7 +118,7 @@ export class Driver {
       else { if (close < skill.margin + .4) cost += (1 - close / (skill.margin + .4)) * (.12 + .012 * Math.abs(va - o.vs)); const most = o.vs + this.nerve(close); if (o.vs > -1 && !o.soft && vb > most) vb = Math.max(most, Math.min(vb, va - 1.2 * stop * L / Math.max(va, 5))); } } // the closer it is to another car, the less faster than that one it dares to be
     l.vb = vb; l.tb = tb; l.cost = cost;
   }
-  nerve(close) { return 6 + (7 + 13 * this.skill.grip) * Math.min(close, 6); }
+  nerve(close) { return (6 + (7 + 13 * this.skill.grip) * Math.min(close, 6)) * (this.skill.dare ?? 1); }
   index(s) { const { s: S, n } = this.route; let a = 0, b = n - 1; while (b - a > 1) { const m = a + b >> 1; if (S[m] > s) b = m; else a = m; } return a; }
   sharp(a, b) { const R = this.route; let i = this.index(a), k = 0; for (; i < R.n && R.s[i] <= b; i++) if (Math.abs(R.k[i]) > Math.abs(k)) k = R.k[i]; return k; }
 
