@@ -23,7 +23,7 @@ namespace Ride
 	struct Choices // kept between games as Text
 	{
 		int Place = 0, Car = 4; std::array<int, 4> Skies{0, 1, 1, 1}; int& Mood() { return Skies[size_t(Place) % 4]; } int Mood() const { return Skies[size_t(Place) % 4]; } // every map keeps its own weather: the forest is damp, the others lie in the evening sun until the player says otherwise
-		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1; bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
+		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70, Music = .6; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1, Song = 0; bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
 		Choices() { Looks[4].Of[0] = 6; } // the GT2 RS begins in jet black, as in the target pictures
 		std::string Text() const; void Read(const std::string& From);
 	};

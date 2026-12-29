@@ -1,4 +1,5 @@
 #include "Game/RideCar.h"
+#include "Async/Async.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -12,6 +13,7 @@
 #include "Game/RideParty.h"
 #include "Game/RideUnits.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
@@ -44,7 +46,7 @@ void ARideCar::BeginPlay()
 	for (size_t K = 0; K < Screen.Menu.Places.size(); K++) if (FString(UTF8_TO_TCHAR(Screen.Menu.Places[K].c_str())).Equals(MapName, ESearchCase::IgnoreCase)) Screen.Kept.Place = int(K);
 	Posts = GetWorld()->SpawnActor<ARideLamps>(); Posts->Open(); Others = GetWorld()->SpawnActor<ARideTraffic>(); Others->Open(*Road, double(Traffic) * (MapName.Equals(TEXT("forest"), ESearchCase::IgnoreCase) ? .5 : 1)); // the forest's roads are for driving fast
 	Foot.Open(this, *Road, Sound); Screen.Over = [this](Ride::Sheet& S, bool bPad) { if (Police && !Screen.bPhoto && !Screen.Menu.bOpen) Chased.Draw(S, Police->Says(), double(GetWorld()->GetDeltaSeconds())); if (Physics) Foot.Draw(S, *Physics, Screen.bPhoto, bPad, GetWorld()->GetDeltaSeconds());
-		if (URideParty* R = Room_(); R && Physics && !Screen.Menu.bOpen) if (const APlayerController* C = Cast<APlayerController>(GetController())) { Ride::CrewState N; Crew.Tags(*R, *C, *Physics, N); N.bTags = Screen.Kept.bTags; N.bMiles = Screen.Kept.Measure == Ride::Units::Miles; N.bTalking = R->Speaks(); N.bQuiet = Screen.bPhoto; N.Tip = TCHAR_TO_UTF8(*R->TakeTip()); Names.Draw(S, N, double(GetWorld()->GetDeltaSeconds())); } };
+		if (URideParty* R = Room_(); R && Physics && !Screen.Menu.bOpen) if (const APlayerController* C = Cast<APlayerController>(GetController())) { Ride::CrewState N; Crew.Tags(*R, *C, *Physics, N); N.bTags = Screen.Kept.bTags; N.bMiles = Screen.Kept.Measure == Ride::Units::Miles; N.bTalking = R->Speaks(); N.bQuiet = Screen.bPhoto; N.Tip = TCHAR_TO_UTF8(*R->TakeTip()); Names.Draw(S, N, double(GetWorld()->GetDeltaSeconds())); } if (!Screen.bPhoto && !Screen.Menu.bOpen) Playing.Draw(S, double(GetWorld()->GetDeltaSeconds())); };
 	Enter(Screen.Kept.Car); if (Physics) { Police = GetWorld()->SpawnActor<ARidePolice>(); Police->Open(*Road, Others, *Physics, Screen.Kept.Police); } Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting); Storm.Open(this, Sound); Storm.Struck = [this](int32 Nr) { if (URideParty* R = Room_(); R && R->Room()) R->Room()->Say(Ride::Said::Strike, Nr); }; Enter_();
 }
 void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { if (bGhost) { LetGo(); Super::EndPlay(Reason); return; } if (URideParty* R = Room_(); R && R->Room()) { R->Room()->Leave(); R->Room()->OnSay = nullptr; } Storm.Close(); Crew.Close(); Me.Drop(); Under.Close(); Rig.Close(); Foot.Close(); Screen.Over = nullptr; Screen.Close(GetWorld()); Super::EndPlay(Reason); }
@@ -123,6 +125,7 @@ void ARideCar::Hang(const FVector& Stand)
 	for (int32 S = 0; S < 2; S++)
 	{
 		const Ride::DoorLeaf& L = D->Leaf[size_t(S)]; const double At = Foot.Doors.At(S); DoorMeshes[S * 5]->SetRelativeLocationAndRotation(Stand + On(L.Hinge + L.Slide * At) * 100, Turn(L.Axis, FMath::DegreesToRadians(L.Open * At)));
+		if (!S) DoorMeshes[1]->SetRelativeLocation(FVector(0, -5, -43) * Pane); // the window goes down into the door, and outwards with its curve
 		for (int32 K = 0; K < 2; K++) if (const Ride::Grip& G = K ? L.In : L.Out; G.bHas) DoorMeshes[S * 5 + 2 + K]->SetRelativeLocationAndRotation(On(G.At - L.Hinge) * 100, Turn(G.Axis, FMath::DegreesToRadians(G.Turn * Foot.Doors.Pulled(S, K == 1))));
 		if (L.bStrap) DoorMeshes[S * 5 + 4]->SetRelativeLocationAndRotation(Stand + On(L.Pin) * 100, Turn(L.StrapAxis, Ride::StrapAngle(L, At)));
 	}
@@ -191,7 +194,7 @@ void ARideCar::Tick(float Seconds)
 		if (P->WasInputKeyJustPressed(EKeys::L)) bLights = !bLights;
 		if (P->WasInputKeyJustPressed(EKeys::C) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) { View = (View + 1) % Views; bFreshView = true; }
 	}
-	Desk(bBusy);
+	Desk(bBusy); Tunes(P, Seconds, bBusy);
 	if (bBusy && !All) { if (Police) Police->Quiet(Sound); Crew.Quiet(); Rig.Send(*Physics, false); Idle += double(Seconds); Draw(1, Seconds); if (Others) Others->Show(1, Seconds, Camera->GetComponentLocation()); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open; with friends in the room the road goes on, and it brakes to a stop
 	if (bBusy) Idle += double(Seconds); else if (Idle > 0) { Idle = 0; bFreshView = true; }
 	// Out of the car the keys belong to the feet, and the car stands with its handbrake on.
@@ -304,12 +307,36 @@ void ARideCar::Together(float Seconds)
 	if (R->bFresh && R->Now() - R->Since > 2.5) { R->bFresh = false; for (const auto& F : All->All()) if (F->Visible() && Physics->Vel.Length() < 1 && !Foot.OnFoot() && (F->Car->Pos - Physics->Pos).Length() < 5 && F->Rank < 1000000 && F->Id < All->Me()) { Physics->PutAt(All->Slot({Physics->Pos.X, Physics->Pos.Z, FMath::Atan2(-Physics->Fwd.X, -Physics->Fwd.Z)})); bFreshView = true; break; } } // two who start in the same place do not stay inside each other: the one with the higher number moves
 	Foot.Others_.clear(); for (const auto& F : All->All()) if (F->Visible() && F->bWalks && !F->Rides) Foot.Others_.push_back({F->Feet.X, F->Feet.Y, F->Feet.Z});
 }
+// The player's music: the songs that come with the game and whatever MP3s lie in Documents/For a Ride/Music. K plays and stops, ; is the next one, J the last one, - and = make it quieter and louder; on a controller the cross, down: tap to play, hold for the next. O is the driver's window: the wider it is open, the more of it the others hear.
+void ARideCar::Tape(int32 By)
+{
+	const TSharedPtr<Ride::Radios> All = Sound->Music(); Ride::Radio& R = All->Mine; if (R.Songs.empty()) return; Screen.Kept.Song = R.Step(By); const Ride::Song& S = R.Songs[size_t(R.Now)]; Playing.Song(S.Title, S.Artist, R.bOn); if (!R.bOn) return;
+	const FString File = UTF8_TO_TCHAR(S.File.c_str()); Loads = Async(EAsyncExecution::ThreadPool, [All, File]() { TArray64<uint8> B; return FFileHelper::LoadFileToArray(B, *File) && All->Mine.Load({B.GetData(), B.GetData() + B.Num()}); }); // off the game's own thread: a song is several MB
+}
+void ARideCar::Tunes(APlayerController* P, float Seconds, bool bBusy)
+{
+	const TSharedPtr<Ride::Radios> All = Sound->Music(); Ride::Radio& R = All->Mine;
+	if (!bFound)
+	{
+		bFound = true; const FString Own = FString(FPlatformProcess::UserDir()) / TEXT("For a Ride/Music"); IFileManager::Get().MakeDirectory(*Own, true); for (const FString& Dir : {Own, FPaths::ProjectDir() / TEXT("Import/Music")}) { TArray<FString> In; IFileManager::Get().FindFiles(In, *(Dir / TEXT("*.mp3")), true, false); In.Sort(); for (const FString& N : In) { Ride::Song S = Ride::SongFrom(TCHAR_TO_UTF8(*N)); S.File = TCHAR_TO_UTF8(*(Dir / N)); R.Songs.push_back(S); } } R.Now = R.Songs.empty() ? 0 : Screen.Kept.Song % int(R.Songs.size()); R.Volume = Screen.Kept.Music;
+	}
+	const bool bLoads = Loads.IsValid() && !Loads.IsReady(); if (P && !bBusy)
+	{
+		const auto Hit = [P](const FKey& K) { return P->WasInputKeyJustPressed(K); }; int32 Do = Hit(EKeys::K) ? 1 : Hit(EKeys::Semicolon) ? 2 : Hit(EKeys::J) ? 3 : 0; if (Foot.OnFoot() || Foot.PhoneUp()) PadHeld = -1; else if (Hit(EKeys::Gamepad_DPad_Down)) PadHeld = 0; else if (PadHeld >= 0) { PadHeld += double(Seconds); if (PadHeld > .45) { PadHeld = -1; Do = 2; } else if (!P->IsInputKeyDown(EKeys::Gamepad_DPad_Down)) { PadHeld = -1; Do = 1; } }
+		if (const double By = (P->IsInputKeyDown(EKeys::Equals) ? .5 : 0) - (P->IsInputKeyDown(EKeys::Hyphen) ? .5 : 0); By != 0) { R.Volume = FMath::Clamp(R.Volume + By * double(Seconds), 0.0, 1.5); Screen.Kept.Music = R.Volume; if (!R.Songs.empty()) Playing.Song(R.Songs[size_t(R.Now)].Title, R.Songs[size_t(R.Now)].Artist, R.bOn); Playing.Loud(R.Volume); }
+		if (Do && R.Songs.empty()) Playing.Song("No music yet", "Put MP3s into Documents / For a Ride / Music", false); else if (Do == 1) { R.bOn = !R.bOn; Bad = 0; if (R.bOn && !Loads.IsValid()) Tape(0); else Playing.Song(R.Songs[size_t(R.Now)].Title, R.Songs[size_t(R.Now)].Artist, R.bOn); } else if (Do && !bLoads) { R.bOn = true; Bad = 0; Tape(Do == 2 ? 1 : -1); }
+		if (Hit(EKeys::O) && !Foot.OnFoot()) PaneTo = PaneTo > .5 ? 0 : 1;
+	}
+	if (R.bOn && !bLoads && Loads.IsValid() && R.Ended()) { Bad = R.Seconds() < 1 ? Bad + 1 : 0; if (Bad > int32(R.Songs.size())) R.bOn = false; else Tape(1); } // over: the next one; files that cannot be read are passed over
+	Pane = FMath::FInterpConstantTo(Pane, PaneTo, double(Seconds), 1 / 2.8); if (!Physics) return; const Ride::Vec To = Ride::FromUnreal(GetActorLocation() - Camera->GetComponentLocation()), Right = Ride::FromUnreal(Camera->GetRightVector() * 100); Ride::StereoAt S; S.Right = To.Dot(Right); S.Ahead = To.X * Right.Z - To.Z * Right.X; S.Far = To.Length(); const double L = To.Dot(Physics->Fwd) / FMath::Max(1.0, S.Far); S.Side = FMath::Sqrt(FMath::Max(0.0, 1 - L * L)); S.Open = FMath::Max(Pane, FMath::Max(Foot.Doors.At(0), Foot.Doors.At(1))); R.Set(!Foot.OnFoot(), S, 1);
+	URideParty* Room = Room_(); Ride::Party* Them = Room ? Room->Room() : nullptr; R.bSends = Them && Them->Near(); std::vector<uint8_t> B; while (R.Piece(B)) if (Them) Them->Play(R.Volume, B);
+}
 // After everything has moved: tells the others, and shows them.
 void ARideCar::Share(float Seconds, const Ride::Input& In, double Between)
 {
 	URideParty* R = Room_(); if (!R) return; Ride::Party* All = R->Room(); Shift = FVector::ZeroVector; if (All)
 	{
-		Ride::Party::Mine_ News; News.bBrake = In.Brake > .03 || In.bHandbrake; News.bLights = bLights; News.bTalks = R->Speaks(); News.bWalks = Foot.OnFoot(); News.Feet = Foot.Shared(); News.InCar = Foot.Rides(); News.Hands = Foot.Store.Habits.Share(Foot.Store.Uses()); All->Send(R->Now(), News); if (const Ride::Friend* F = News.InCar ? All->Nr(News.InCar) : nullptr; F && F->Car) Shift = FMath::Lerp(Ride::ToUnreal(F->Car->PrevPos), Ride::ToUnreal(F->Car->Pos), Between) - Ride::ToUnreal(F->Car->Pos);
+		Ride::Party::Mine_ News; News.bBrake = In.Brake > .03 || In.bHandbrake; News.bLights = bLights; News.bTalks = R->Speaks(); News.bWalks = Foot.OnFoot(); News.Feet = Foot.Shared(); News.InCar = Foot.Rides(); News.Window = Pane; Crew.Along = News.InCar; Crew.Shut = !News.bWalks && View == Seat ? .85 * (1 - Pane) : News.InCar ? .85 : 0; News.Hands = Foot.Store.Habits.Share(Foot.Store.Uses()); All->Send(R->Now(), News); if (const Ride::Friend* F = News.InCar ? All->Nr(News.InCar) : nullptr; F && F->Car) Shift = FMath::Lerp(Ride::ToUnreal(F->Car->PrevPos), Ride::ToUnreal(F->Car->Pos), Between) - Ride::ToUnreal(F->Car->Pos);
 	}
 	const FQuat Turn = FQuat::Slerp(Ride::TurnToUnreal(Physics->PrevRot), Ride::TurnToUnreal(Physics->Rot), Between); Crew.Show(*R, Between, Seconds, Camera->GetComponentLocation(), Camera->GetRightVector(), Sound, FTransform(Turn, FMath::Lerp(Ride::ToUnreal(Physics->PrevPos), Ride::ToUnreal(Physics->Pos), Between)));
 }
@@ -320,7 +347,7 @@ void ARideCar::Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNe
 {
 	(void)Physics.Release(); Physics.Reset(Theirs); SetActorHiddenInGame(!Theirs); if (!Theirs) { Hush(); for (USpotLightComponent* L : Lamps) L->SetVisibility(false); return; }
 	const Ride::CarPhysics& C = *Theirs; if (bNew) { const FString Was = CarId; const int32 Kit = Screen.Kept.Looks[size_t(Screen.Kept.Car)].Kit; Screen.Kept = Ride::Choices(); Screen.Kept.Read(F.Wears); CarId = UTF8_TO_TCHAR(C.S.Id.c_str()); if (Was != CarId || !Body->GetStaticMesh() || Kit != Screen.Kept.Looks[size_t(Screen.Kept.Car)].Kit) { Rims.Take(); Dress(); Hush(); } Wear(); Shoe(); }
-	if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear(); Foot.Doors = F.Door; Draw(Between, Seconds); const FVector To = GetActorLocation() - Ear; const double Far = To.Size() / 100; SetActorHiddenInGame(Far > 1600); const bool bLamps = F.Last.bLights && Far < 170; for (USpotLightComponent* L : Lamps) L->SetVisibility(bLamps);
+	if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear(); Foot.Doors = F.Door; Pane = F.Last.Window; Draw(Between, Seconds); const FVector To = GetActorLocation() - Ear; const double Far = To.Size() / 100; SetActorHiddenInGame(Far > 1600); const bool bLamps = F.Last.bLights && Far < 170; for (USpotLightComponent* L : Lamps) L->SetVisibility(bLamps);
 	for (UStaticMeshComponent* L : {Body.Get(), DoorMeshes[0].Get(), DoorMeshes[5].Get()}) { L->SetCustomPrimitiveDataFloat(0, F.Last.bBrake ? 1.f : 0.f); L->SetCustomPrimitiveDataFloat(1, F.Last.bLights ? 1.f : 0.f); }
 	if (Ears && Far < 14) if (const TSharedPtr<Ride::StepSound> S = Ears->Steps()) for (const auto& [What, Side] : F.Door.Heard) { static constexpr Ride::Little Is[] = {Ride::Little::Handle, Ride::Little::DoorOpens, Ride::Little::DoorSwings, Ride::Little::DoorStops, Ride::Little::DoorShuts, Ride::Little::HandleBack}; S->Tell(Is[size_t(What)]); }
 	// Their engine: near enough to be heard, and quieter with every metre.

@@ -14,9 +14,10 @@ void URideParty::Begin(const FString& Code, bool bMine)
 	if (!Line->Open(Code, bMine)) { Note = TEXT("The network would not open. Is a firewall in the way?"); return; }
 	Party = MakeUnique<Ride::Party>(Line->Me(), Line->Out(), Now(), bMine); bFresh = !bMine; Since = Now(); Party->SpecFor = [](const std::string& Wears) { Ride::Choices C; C.Read(Wears); return Ride::SpecOf(C, C.Car); }; Party->Tip = [this](const std::string& T) { Tip = UTF8_TO_TCHAR(T.c_str()); };
 	Party->OnWorld = [this](const Ride::WorldNow&, bool bOther) { bNews = true; bMap |= bOther; }; Party->OnVoice = [this](Ride::Friend& F, std::span<const uint8_t> B) { FSaid S; S.Who = F.Id; Line->Unpack(B, S.Sound, VoiceRate); if (S.Sound.Num()) { Talked.Add(F.Id, Now()); Voices.Add(MoveTemp(S)); } };
+	Party->OnMusic = [this](Ride::Friend& F, std::span<const uint8_t> B) { if (Tunes.Num() < 400) { FTune T; T.Who = F.Id; T.Piece.Append(B.data(), int32(B.size())); Tunes.Add(MoveTemp(T)); } };
 	Line->Met = [this](Ride::PeerId P) { if (Party) Party->Met(P); }; Line->Lost = [this](Ride::PeerId P) { if (Party) Party->Lost(P); }; Line->Heard = [this](Ride::PeerId P, std::span<const uint8_t> B) { if (Party) Party->Heard(P, B, Now()); }; Note.Reset();
 }
-void URideParty::Quit(const FString& Why) { Party.Reset(); if (Line) { Line->Met = nullptr; Line->Lost = nullptr; Line->Heard = nullptr; Line->Leave(); } Note = Why; bNews = bMap = bFresh = bMike = false; Voices.Reset(); Talked.Reset(); }
+void URideParty::Quit(const FString& Why) { Party.Reset(); if (Line) { Line->Met = nullptr; Line->Lost = nullptr; Line->Heard = nullptr; Line->Leave(); } Note = Why; bNews = bMap = bFresh = bMike = false; Voices.Reset(); Tunes.Reset(); Talked.Reset(); }
 
 void URideParty::Poll()
 {

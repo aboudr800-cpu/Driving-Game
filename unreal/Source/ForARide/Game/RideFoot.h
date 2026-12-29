@@ -24,7 +24,7 @@ public:
 	Ride::Doors Doors; std::vector<Ride::NearCar> Friends; // the own car's doors, for RideCar to draw; and the cars of friends, once there are any (whoever draws them fills this every picture)
 	void Back() { if (Who) Who->Sit(); Phone = Ride::Phone(); } // straight into the seat, for a car that is put somewhere else
 	double FromCar(const Ride::CarPhysics& Car) const; // metres from the ears to the engine, 0 in the car
-	void SetFriends(std::vector<Ride::NearCar> Now); int Rides() const { return Who && Who->OnFoot() && Who->InCar() > 0 && size_t(Who->InCar()) <= Friends.size() ? Friends[size_t(Who->InCar()) - 1].Id : 0; } // friends' cars before every step, in an order that does not change while they are there; and whose car the player is in, or 0
+	void SetFriends(std::vector<Ride::NearCar> Now); bool PhoneUp() const { return Phone.Up(); } int Rides() const { return Who && Who->OnFoot() && Who->InCar() > 0 && size_t(Who->InCar()) <= Friends.size() ? Friends[size_t(Who->InCar()) - 1].Id : 0; } // friends' cars before every step, in an order that does not change while they are there; and whose car the player is in, or 0
 	Ride::Vec Feet() const { return Who ? Who->Pos : Ride::Vec(); } Ride::Afoot Shared() const; // what friends have to know
 
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideFoot"); }

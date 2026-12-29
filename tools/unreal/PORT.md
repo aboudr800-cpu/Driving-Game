@@ -22,7 +22,6 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Rims, tires, stance and fit (`Wheels/WheelFit`, `Wheels/WheelShape`: plain C++; `Game/RideWheels`, `unreal_wheels.py`: the Unreal side) | All 45 rims, 24 finishes and 5 tires of the browser game, in any size, with its rules of what fits. `match_wheels.mjs` and `match_shapes.mjs` hold rules and shapes against the browser game: the same. The meshes are built while the game runs, so every slider shows on the car. Not compiled in Unreal yet. The size is not yet written on the tire's wall |
 | What tires, stance, ride height and kits do to the driving (`Wheels/Handling`, `Driving/CarPhysics`) | Done and checked: `match_driving.mjs` now drives with random rims, tires, heights and kits, and all drives end in the same place |
 | Body kits: Apex (M4), Updraft and Afterburner (765LT) | `export_car.cjs m4+apex` saves a car with its kit on; it becomes a car of its own, `/Game/Cars/m4_apex`. The denser version (`build.py --fine` on the other branch, needs Blender) can replace it later |
-| Not brought over yet from `tools/FOR_UNREAL.md`: cabin colors, cabin lights and buttons, the touchscreen, wheel forces | |
 | Forest, canyon and highway as maps to drive on (`RideMap`) | Done and checked outside Unreal. The canyon's town, station buildings and the forest's stops are not in it yet |
 | Road and land shapes of all three maps (`World/RideMesh`, plain C++): asphalt, lines, land, bridges, rails, tunnels, one square of 64 m at a time | Done and checked outside Unreal: 9 thousand triangles a square, about 24 million for the whole forest |
 | Where every trunk, tree, sapling, fern, rock, needle patch, twig and handful of pebbles stands (`World/RidePlants`, plain C++), and how many are drawn | Done and checked outside Unreal. At most 40 thousand trees, 14 thousand small plants and rocks and 18 thousand pieces of litter at once, a first guess for the RTX 3080 that has to be measured. The canyon has no streams or rock faces yet; the highway borrows the canyon's rules |
@@ -47,7 +46,22 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | The forest's stops: `fetch_props.py`, `stop_parts.py`, `more_parts.py`, `forest_stops.py`, then `unreal_stops.py` in the editor. `forest_stops.py` reads the map without stops (a copy kept as `unreal/Import/forest_plain.ride`) and writes `unreal/Data/forest.ride` | All nine stand, each with a photo spot (`photos` in `forest_stops.json`: where the car and the camera go). The orders `park x z yaw` and `eye x z h x z h` in `unreal/Saved/Do.txt` go there |
 | Inside the gas stations (`Shop/`, `Foot/Habits`, `People/Rig`: plain C++; `Game/RideStore`, `Game/RideBody`: the Unreal side; things: `goods.py`, `fetch_people.py`, `make_people.py`, `make_brands.py`, `make_notes.py`, `make_store.py`, `fill_shops.py`, `unreal_store.py`) | Sliding doors, coolers that open, beer to take, pay for (or not) and drink, cigarettes, joints, a cash machine, money to show off. The rules are walked through in all three shops by `unreal/Tests/Shop.cpp` (690,000 checks). The Unreal side was only checked against stand-in headers. About 9,700 scanned products stand in a big shop, put there when one is near. The two men are MetaHumans and have to be made once (HOME.md). Who made what: [STORE_CREDITS.md](STORE_CREDITS.md) |
 | Traffic (`Driving/Traffic`, `World/RideTraffic`, `unreal_traffic.py`), stations, meetups, the canyon's town and the highway's city | In Unreal; `match_traffic.mjs` holds the traffic against the browser game's. No sound of other cars yet |
-| Cockpit, dash screens, mirrors, rain on glass, friends | Not started in Unreal |
+| Music (`Sound/Radio`, `UI/SongView`: plain C++; `RideCar::Tunes`, `Game/RideCrew`: the Unreal side; `Sound/minimp3.h` reads the files) | The browser game's twelve songs and the player's own MP3s (Documents/For a Ride/Music). K plays, J and ; change the song, - and = the loudness, O the driver's window; cross down on a controller. Friends hear it as it comes **out of that car**: one place in the world, bass through the metal, the rest through its windows, later and duller at the far ear, pitch bending as it goes by, some of it back from the road, and muffled by one's own closed car. Tested by `unreal/Tests/Radio.cpp` and `Tests/Party.cpp`; never compiled in Unreal, and never seen: the window going down into the door |
+
+## Still only in the browser game
+
+The player's rule (29 December 2026): **everything goes over to Unreal.** Looked through file by file on that day (`claude/brave-carson-oni6j4` at d058db8). Cross out what is done, and look again whenever the browser game has changed. In a good order:
+
+| What | Where it is |
+|---|---|
+| 1. The cabin: touchscreen with all its pages, every button, dome and map lights, ambient strips, stars, how they move with the music | `dash.js`, `screenPages.js`, `screenDraw.js`, `cabinButtons.*`, `cabinLights.*`, `cabinState.js`, `cabinMotion.js`, `beat.js` |
+| 2. Seen from the seat: the driver with hands and feet and the colours of their suit, shift paddles, dials, wipers and rain on the glass, mirrors that work | `driver.js`, `driverLook.js`, `paddles.*`, `wipers.js`, `cabin.js` |
+| 3. Parts and looks the Garage still lacks: engine stages, exhaust, wing, wide body, hood, roof, splitter, skirts, forged wheels; second paint, stripes, underglow, cabin colours, exhaust voice, crackle and flame sliders | `cars.js` (`PARTS`, `LOOK`), `garagePage.js`, `interiors/`, `outfit.js`. The driving model knows the parts already |
+| 4. Smoke, skid marks, flames, underglow on the road, hazard lights | `effects.js`, `flames.js`, `lights.js`, `hazards.js` |
+| 5. Sound: echoes of tunnels and rock, other cars going by, the city's air, wind and rain through an open window, what a cabin does to its own music | `echo.js`, `audio.js`, `ambience/`, `speakers.js` |
+| 6. The full map screen; the clock that runs through day and night; clear, cloudy, fog and snow, and weather that changes | `map.js`, `weather.js`, `clouds.js`, `scene.js` |
+| 7. Controls: every key and button can be changed, with the Forza layout; look back, look at the screen, back to the start, automatic or manual, next car, mute | `binds.js`, `input.js` |
+| 8. YouTube on the car's screen; the pop-up with what is new; talking only to cars nearby, and channels 1 to 5 on the radio | `music.js`, `changes.js`, `voice.js` |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
 
@@ -112,7 +126,7 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 ## 5. Traffic, weather and friends
 
 - Traffic: `traffic.js`, `trafficModel.js`. Weather, time of day and clouds: `weather.js`, `scene.js`, `clouds.js`.
-- Radio and music from friends' cars: `voice.js`, `music.js`. Rooms and voices are there, see Playing together above. **The player's rule (29 December 2026): this is a multiplayer game at its core.** Everything new has to work with several players: the host decides about traffic and police, each computer works out its own wheel's forces. YouTube in the dash needs its own answer; own songs are simple.
+- Rooms, voices and music are there, see Playing together and Music above. **The player's rule (29 December 2026): this is a multiplayer game at its core.** Everything new has to work with several players: the host decides about traffic and police, each computer works out its own wheel's forces. YouTube in the dash needs its own answer.
 
 ## Who it is for
 

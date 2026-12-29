@@ -53,15 +53,18 @@ void FRideCrew::Walk(FMate& M, const Ride::Friend& F, URideParty& P, double Betw
 
 void FRideCrew::Show(URideParty& P, double Between, float Seconds, const FVector& Eye, const FVector& Right, URideSound* Ears, const FTransform& Mine)
 {
-	Time += double(Seconds); Ride::Party* Room = P.Room(); UWorld* World = Of.IsValid() ? Of->GetWorld() : nullptr; for (int32 K = Mates.Num(); K-- > 0;) if (!Room || !Room->Find(Mates[K].Id)) { Drop(Mates[K]); Mates.RemoveAt(K); } if (!Room || !World) { P.Voices.Reset(); return; }
+	Time += double(Seconds); Ride::Party* Room = P.Room(); UWorld* World = Of.IsValid() ? Of->GetWorld() : nullptr; for (int32 K = Mates.Num(); K-- > 0;) if (!Room || !Room->Find(Mates[K].Id)) { if (Ears) Ears->Music()->Forget(Mates[K].Id); Drop(Mates[K]); Mates.RemoveAt(K); } if (!Room || !World) { P.Voices.Reset(); P.Tunes.Reset(); return; }
+	const TSharedPtr<Ride::Radios> Air = Ears ? Ears->Music() : nullptr; const double Eyes = FMath::Atan2(-Ride::FromUnreal(Right * 100).Z, Ride::FromUnreal(Right * 100).X); // which way the listener looks
 	for (const auto& F : Room->All())
 	{
 		FMate* M = Mates.FindByPredicate([&F](const FMate& O) { return O.Id == F->Id; }); if (!M) { M = &Mates.AddDefaulted_GetRef(); M->Id = F->Id; }
 		if (F->Visible() && !M->Car) { M->Car = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn); if (M->Car) { M->Car->bGhost = true; M->Car->AutoPossessPlayer = EAutoReceiveInput::Disabled; M->Car->MapName = Map_; M->Car->FinishSpawning(FTransform::Identity); } }
 		if (M->Car) M->Car->Follow_(F->Visible() ? F->Car.get() : nullptr, *F, M->Dressed != F->Dressed, Between, Seconds, Eye, Right, Ears); if (F->Visible()) M->Dressed = F->Dressed; F->Door.Heard.clear(); Walk(*M, *F, P, Between, Seconds, Eye, Ears, Mine);
 		const double Far = F->Visible() ? (Ride::ToUnreal(F->bWalks && !F->Rides ? Ride::Vec{F->Feet.X, F->Feet.Y + 1.6, F->Feet.Z} : F->Car->Pos) - Eye).Size() / 100 : 1000; if (M->Voice) M->Voice->SetLoudness(float(FMath::Clamp(1.2 / (1 + Far / 12), .45, 1.0)));
+		// Their music: out of their car, one place in the world, or all around whoever sits in it with them.
+		if (Air) { Ride::StereoAt S; const Ride::CarPhysics* C = F->Visible() ? F->Car.get() : nullptr; const bool bIn = C && Along == F->Nr; if (C && !bIn) { const Ride::Vec To = Ride::FromUnreal(FMath::Lerp(Ride::ToUnreal(C->PrevPos), Ride::ToUnreal(C->Pos), Between) - Eye), Way{-FMath::Sin(Eyes), 0, -FMath::Cos(Eyes)}; S.Right = To.X * FMath::Cos(Eyes) - To.Z * FMath::Sin(Eyes); S.Ahead = To.Dot(Way); S.Far = To.Length(); S.Open = FMath::Max(F->Last.Window, FMath::Max(F->Door.At(0), F->Door.At(1))); const double L = To.Dot(C->Fwd) / FMath::Max(1.0, S.Far); S.Side = FMath::Sqrt(FMath::Max(0.0, 1 - L * L)); S.Loud = F->Loud; S.Shut = Shut; } Air->Of(F->Id)->Put(S, bIn ? FMath::Pow(FMath::Clamp(F->Loud, 0.0, 1.5), 1.6) * .85 : 0); }
 	}
-	for (const URideParty::FSaid& S : P.Voices) if (FMate* M = Mates.FindByPredicate([&S](const FMate& O) { return O.Id == S.Who; })) { if (!M->Voice) { M->Voice = NewObject<URideVoice>(Of.Get()); M->Voice->SetupAttachment(Of->GetRootComponent()); M->Voice->RegisterComponent(); M->Voice->Initialize(); M->Voice->Start(); } M->Voice->Add(S.Sound); } P.Voices.Reset();
+	for (const URideParty::FSaid& S : P.Voices) if (FMate* M = Mates.FindByPredicate([&S](const FMate& O) { return O.Id == S.Who; })) { if (!M->Voice) { M->Voice = NewObject<URideVoice>(Of.Get()); M->Voice->SetupAttachment(Of->GetRootComponent()); M->Voice->RegisterComponent(); M->Voice->Initialize(); M->Voice->Start(); } M->Voice->Add(S.Sound); } P.Voices.Reset(); for (const URideParty::FTune& T : P.Tunes) if (Air) Air->Of(T.Who)->Line.Hear({T.Piece.GetData(), size_t(T.Piece.Num())}); P.Tunes.Reset();
 }
 
 // Where on the screen each name belongs.

@@ -16,7 +16,7 @@ public:
 	void Host(); void Join(const FString& Code); void Quit(const FString& Why = FString()); void Invite() { if (Line) Line->Invite(); }
 	void Poll(); // once a picture, before anything moves
 	double Now() const; Ride::Party* Room() { return Party.Get(); } void Fill(Ride::RoomView& V, const Ride::Choices& C, const Ride::CarPhysics& Mine) const; FString TakeTip() { const FString T = Tip; Tip.Reset(); return T; }
-	FString Name() const { return Line ? Line->Name() : FString(TEXT("Driver")); } void Mike(bool bOn); bool Speaks() const { return bMike; } struct FSaid { Ride::PeerId Who; TArray<int16> Sound; }; TArray<FSaid> Voices; static constexpr int32 VoiceRate = 24000; // one's own microphone; and what friends have said since this was last emptied
+	FString Name() const { return Line ? Line->Name() : FString(TEXT("Driver")); } void Mike(bool bOn); bool Speaks() const { return bMike; } struct FSaid { Ride::PeerId Who; TArray<int16> Sound; }; TArray<FSaid> Voices; struct FTune { Ride::PeerId Who; TArray<uint8> Piece; }; TArray<FTune> Tunes; /* the same for the music in their cars */ static constexpr int32 VoiceRate = 24000; // one's own microphone; and what friends have said since this was last emptied
 	bool bNews = false, bMap = false, bFresh = false; double Since = 0; // bNews, bMap: the host has changed something, or gone to another map; bFresh: one has only just come, since when
 
 private:

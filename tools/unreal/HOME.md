@@ -36,6 +36,7 @@ With a star: Claude, through Remote Control. In this order, from the project's f
    - Voice: hold N. Settings for it are on the page Friends.
    - People on foot look the way each friend has chosen on the page You.
 10. Newer still, no work of its own: ★ `node tools/unreal/prepare.mjs --again sounds` (police engines, thunder) and `unreal_materials.py` once more (`M_Bolt`). Choose the weather Rain and wait half a minute: does the bolt stand behind the trees and not before them, does the sky light up without the picture stumbling, does the thunder come later? With a friend on foot: is the bottle in their hand, and does it reach the mouth?
+11. Music: ★ `node tools/unreal/prepare.mjs music`, once. In the car K plays, J and ; change the song, - and = the loudness, O the driver's window (on a controller the cross, down: tap to play, hold for the next). Own MP3s go into Documents/For a Ride/Music. To check: does the window go down into the door without poking through it; and with a friend, headphones on, let them drive by with music and the window open: it has to come from their car, one ear after the other, not from inside one's own head.
 
 ## Giving the game to friends
 

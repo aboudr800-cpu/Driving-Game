@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "GameFramework/Pawn.h"
 #include "Driving/AutoDrive.h"
 #include "Force/WheelRig.h"
@@ -10,6 +11,7 @@
 #include "Game/RideStorm.h"
 #include "Game/RideWheels.h"
 #include "UI/ChaseView.h"
+#include "UI/SongView.h"
 #include "RideCar.generated.h"
 
 class ARideLamps; class URideParty; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
@@ -52,7 +54,8 @@ public:
 
 private:
 	// Me: the player's own person, seen on the menu's page You.
-	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRidePerson Me; void Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand); FRideCrew Crew; Ride::CrewView Names; bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
+	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRidePerson Me; void Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand); FRideCrew Crew; Ride::CrewView Names; Ride::SongView Playing; void Tunes(APlayerController* P, float Seconds, bool bBusy); void Tape(int32 By); TFuture<bool> Loads; bool bFound = false; int32 Bad = 0; double PadHeld = -1, Pane = 0, PaneTo = 0; // Tunes: the player's music; Pane: how far the driver's window is down, 0 to 1
+	 bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
 	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts; UPROPERTY() TObjectPtr<ARidePolice> Police; Ride::ChaseView Chased; void Home();
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
 	struct FShot { double Az = -35, High = 95, Far = 820; FVector Aim = FVector(0, 0, 42); }; FShot Shot; double Idle = 0, Fuel = 1, Since = 0; FRideScreen Screen; FRideWheels Rims; FRideFoot Foot; FRideRig Under; bool bWasPhoto = false; Ride::WheelRig Rig; std::array<int, 2> Crossed{}; void Desk(bool bBusy); // Rig: the steering wheel on the player's desk

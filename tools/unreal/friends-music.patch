@@ -1,0 +1,107 @@
+diff --git a/src/party.js b/src/party.js
+index 034f604..5dc0128 100644
+--- a/src/party.js
++++ b/src/party.js
+@@ -158,7 +158,7 @@ export class Party {
+   // Everything heard from friends: engines, voices, music.
+   hear(dt, camera, inside, covered, held) {
+     if (!this.room) return; const { car, sound, music, set } = this.game, v = this.voice, e = camera.matrixWorld.elements, right = { x: e[0], z: e[2] }, near = new Map(), cars = [];
+-    for (const f of this.crew.values()) { const c = f.car, x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z, d = c.heard ? c.pos.distanceTo(car.pos) : 1e9; f.away = d; near.set(f.id, { x: c.pos.x - car.pos.x, z: c.pos.z - car.pos.z, d, near: c.near, radio: c.radio, channel: c.channel, window: c.window }); if (c.heard) cars.push({ id: f.id, car: c, x, z, d: c.pos.distanceTo(camera.position) }); }
++    for (const f of this.crew.values()) { const c = f.car, x = c.pos.x - camera.position.x, z = c.pos.z - camera.position.z, d = c.heard ? c.pos.distanceTo(car.pos) : 1e9; f.away = d; near.set(f.id, { x: c.pos.x - car.pos.x, z: c.pos.z - car.pos.z, d, near: c.near, radio: c.radio, channel: c.channel, window: c.window, fwd: c.fwd }); if (c.heard) cars.push({ id: f.id, car: c, x, z, d: c.pos.distanceTo(camera.position) }); }
+     Object.assign(v, { near: set.near, radio: set.radio, channel: +set.channel, volume: set.voices, music: set.theirMusic }); v.mine(held, dt); sound.friends(cars, right, dt, covered, set.crewCars); v.update(near, right, inside, car.window); if (Math.abs((music.duck ?? 1) - v.duck) > .01) { music.duck = v.duck; music.level(); }
+   }
+ 
+diff --git a/src/stereo.js b/src/stereo.js
+new file mode 100644
+index 0000000..9688fd2
+--- /dev/null
++++ b/src/stereo.js
+@@ -0,0 +1,30 @@
++// The stereo of somebody else's car, heard from the street or from another car: one place in the world and not a pair of headphones.
++// Both channels become one; bass comes through the metal and makes the trunk boom, the rest only gets out through the windows; the sound needs its time to arrive, which bends its pitch as the car goes by;
++// each ear hears it as a head would; and the road and whatever stands around hand a little of it back. What cannot come through here is YouTube: its player keeps its sound to itself.
++const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)); export const SOUND = 343; // metres a second
++
++// What gets out of a car `d` metres away. `open`: its windows, 0 shut to 1. `side`: 1 seen from the side, where the windows are, 0 from right in front or behind.
++export function leak(d, open, side) { return { metal: 1, glass: (.07 + .93 * open) * (.45 + .55 * side), door: 260 + 260 * open, top: 1500 + 6500 * open, air: Math.max(700, 15000 * Math.exp(-d / 45)), around: .10 + .38 * clamp(d / 60) }; }
++// Where it is for the listener: metres to the right and ahead, from `x`, `z` in the world and the way the right ear points.
++export const place = (x, z, right) => ({ right: x * right.x + z * right.z, ahead: x * right.z - z * right.x });
++
++export class CarStereo {
++  // `to`: what is out on the road, so that one's own shut windows muffle it as they do everything else there. `echo`: the tunnel's.
++  constructor(c, to, echo) {
++    const eq = (type, f, q, g) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; if (g) b.gain.value = g; return b; }, gain = v => { const g = c.createGain(); g.gain.value = v; return g; };
++    this.ctx = c; this.f = this.in = gain(1); this.in.channelCount = 1; this.in.channelCountMode = 'explicit'; const floor = eq('highpass', 42, .7), boom = eq('peaking', 88, 1.3, 7), box = eq('peaking', 420, 1.1, -3.5); this.in.connect(floor).connect(boom).connect(box);
++    this.door = eq('lowpass', 260, .6); this.metal = gain(1); this.low = eq('highpass', 230, .5); this.top = eq('lowpass', 1500, .5); this.ring = eq('peaking', 1150, 1.4, 4); this.glass = gain(.05); box.connect(this.door).connect(this.metal); box.connect(this.low).connect(this.ring).connect(this.top).connect(this.glass);
++    this.lag = c.createDelay(1); this.air = eq('lowpass', 9000, .4); this.g = gain(0); this.metal.connect(this.lag); this.glass.connect(this.lag); this.lag.connect(this.air).connect(this.g);
++    this.pan = c.createPanner(); this.pan.panningModel = 'HRTF'; this.pan.rolloffFactor = 0; this.pan.refDistance = 1; this.out = gain(1); this.g.connect(this.pan).connect(this.out); this.out.connect(to); if (echo) this.out.connect(echo);
++    // Handed back by the road, the car beside it and what stands around: later, duller, and from other sides than the car itself.
++    this.around = gain(.2); const dull = eq('lowpass', 2100, .4); this.g.connect(this.around).connect(dull); for (const [ms, a, side] of [[9, .5, .35], [17, .42, -.7], [29, .34, .8], [43, .27, -.45], [61, .2, .6]]) { const t = c.createDelay(.1), g = gain(a), p = c.createStereoPanner(); t.delayTime.value = ms / 1000; p.pan.value = side; dull.connect(t).connect(g).connect(p).connect(this.out); }
++  }
++  // Once a picture. `at`: from place(); `loud`: how loud altogether.
++  set({ right, ahead }, d, open, side, loud) {
++    const t = this.ctx.currentTime, v = leak(d, open, side), to = (p, x, k = .05) => p.setTargetAtTime(x, t, k), l = Math.max(1, Math.hypot(right, ahead)); to(this.g.gain, loud); to(this.glass.gain, v.glass); to(this.door.frequency, v.door); to(this.top.frequency, v.top); to(this.air.frequency, v.air); to(this.around.gain, v.around);
++    // Within arm's length there is no direction any more; the picture moves in steps, so the way there is smoothed.
++    const near = Math.hypot(right, ahead) < 1 ? Math.hypot(right, ahead) : 1; to(this.pan.positionX, right / l * near); to(this.pan.positionY, -.12); to(this.pan.positionZ, -ahead / l * near - (1 - near) * .5);
++    const late = Math.min(.95, d / SOUND); if (this.was === undefined || Math.abs(late - this.was) > .06) this.lag.delayTime.setValueAtTime(late, t); else to(this.lag.delayTime, late, .06); this.was = late;
++  }
++  disconnect() { this.out.disconnect(); this.lag.disconnect(); this.in.disconnect(); }
++}
+diff --git a/src/voice.js b/src/voice.js
+index 0775f97..3167099 100644
+--- a/src/voice.js
++++ b/src/voice.js
+@@ -1,6 +1,7 @@
+ // Talking to friends: out loud to cars close by, or over the headset radio to everyone on the same channel.
+ // Also what is heard of the music in their cars.
+ import { ID, RADIO, Tube } from './music.js';
++import { CarStereo, place } from './stereo.js';
+ 
+ const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+ export const REACH = 50; // metres a voice carries
+@@ -79,15 +80,15 @@ export class Voice {
+   // Their music. Songs that come with the car are played here from the same file, in step; their own files come over the line.
+   told(id, m) { const l = this.lines.get(id); if (!l) { this.later(id, () => this.told(id, m)); return; } l.song = m && typeof m === 'object' ? { source: String(m.source), index: m.index | 0, at: Number(m.at) || 0, on: !!m.on, volume: clamp(Number(m.volume) || 0, 0, 1.5), video: ID.test(m.video) ? m.video : null, when: performance.now() } : null; }
+   tune(l, o, pan, inside, set, mine) {
+-    const heard = spill(o.d, inside ? (mine + o.window) / 2 : o.window);
+-    const s = l.song, near = o.d < MUSIC && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 7 * this.music * (inside ? .8 : 1.1) : 0, place = p => { set(p.g.gain, amount); set(p.f.frequency, heard.top * (.6 + .8 * (s?.volume ?? 0))); set(p.pan.pan, pan); };
+-    if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = this.spot(this.sound.master); l.live.src.connect(l.live.at.f); l.live.nodes = [l.live.at.pan]; } if (s?.source === 'mine') place(l.live.at); else set(l.live.at.g.gain, 0); }
++    const heard = spill(o.d, o.window);
++    const s = l.song, near = o.d < MUSIC && s?.on && !l.hush, amount = near ? heard.loud * s.volume ** 1.4 * 8.5 * this.music : 0, there = place(o.x, o.z, right), side = o.fwd ? Math.sqrt(Math.max(0, 1 - ((o.x * o.fwd.x + o.z * o.fwd.z) / Math.max(1, o.d)) ** 2)) : .7, put = p => p.set(there, o.d, o.window ?? 0, side, amount);
++    if (l.live) { if (!l.live.src) { l.live.src = this.sound.ctx.createMediaStreamSource(l.live.stream); l.live.at = new CarStereo(this.sound.ctx, this.sound.outer, this.sound.echo); l.live.src.connect(l.live.at.in); l.live.nodes = [l.live.at]; } if (s?.source === 'mine') put(l.live.at); else set(l.live.at.g.gain, 0); }
+     const want = s?.on && s.source === 'radio' && o.d < 170 ? RADIO[s.index]?.file : null; if (l.play && l.play.file !== want) this.quiet(l); if (!want) return;
+     if (!l.play) {
+-      const p = l.play = { file: want, el: new Audio(), at: this.spot(this.sound.master) }; p.src = this.sound.ctx.createMediaElementSource(p.el); p.src.connect(p.at.f);
++      const p = l.play = { file: want, el: new Audio(), at: new CarStereo(this.sound.ctx, this.sound.outer, this.sound.echo) }; p.src = this.sound.ctx.createMediaElementSource(p.el); p.src.connect(p.at.in);
+       fetch(`music/${want}.mp3`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { if (l.play !== p) return; p.url = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); p.el.src = p.url; p.ready = true; }).catch(() => {});
+     }
+-    const p = l.play; if (!p.ready) return; const at = s.at + (performance.now() - s.when) / 1000; if (p.el.paused) { if (!(at > (p.el.duration || 1e9))) { p.el.currentTime = at; p.el.play().catch(() => {}); } } else if (Math.abs(p.el.currentTime - at) > .35 && at < (p.el.duration || 1e9)) p.el.currentTime = at; place(p.at);
++    const p = l.play; if (!p.ready) return; const at = s.at + (performance.now() - s.when) / 1000; if (p.el.paused) { if (!(at > (p.el.duration || 1e9))) { p.el.currentTime = at; p.el.play().catch(() => {}); } } else if (Math.abs(p.el.currentTime - at) > .35 && at < (p.el.duration || 1e9)) p.el.currentTime = at; put(p.at);
+   }
+   // A friend's YouTube video cannot be sent along, so the same video plays here in step, out of sight, as loud as it would
+   // sound from their car. It is loaded, silent, well before it can be heard, so it fades in rather than starting up close. Only the closest one: two videos at once would be a lot to load.
+@@ -102,7 +103,7 @@ export class Voice {
+     const want = beside(o.d, inside ? (mine + o.window) / 2 : o.window) * facing(o.x, o.z, right) * clamp(.35 + s.volume, 0, 1.25) * clamp(this.music, 0, 1.5), dt = Math.min(.1, (now - (this.tubeWas ?? now)) / 1000); this.tubeWas = now; this.tubeAt += (want - this.tubeAt) * (1 - Math.exp(-dt * 5)); t.volume(this.gone ? 0 : clamp(this.tubeAt));
+   }
+   hushTube() { if (!this.guestOf && !this.tube?.frame) return; this.guestOf = null; this.tube?.stop(); }
+-  quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.pan.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }
++  quiet(l) { const p = l.play; if (!p) return; p.el.pause(); p.src.disconnect(); p.at.disconnect(); if (p.url) URL.revokeObjectURL(p.url); l.play = null; }
+   // Sends my own files along while they play.
+   share(music) {
+     const on = !!this.room && music.playing && music.source === 'mine' && !!music.out; if (on === !!this.songs) return; const room = this.room?.room;
+diff --git a/test/stereo.test.js b/test/stereo.test.js
+new file mode 100644
+index 0000000..07db95d
+--- /dev/null
++++ b/test/stereo.test.js
+@@ -0,0 +1,10 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { leak, place } from '../src/stereo.js';
++
++test('a friend’s stereo gets out through the windows, bass through the metal, and dulls on the way', () => {
++  const shut = leak(5, 0, 1), open = leak(5, 1, 1), front = leak(5, 1, 0), far = leak(60, 1, 1); assert.ok(open.glass > shut.glass * 8 && open.top > shut.top * 3); assert.equal(shut.metal, open.metal); assert.ok(front.glass < open.glass * .6); assert.ok(far.air < open.air * .5 && far.around > open.around);
++});
++test('where it is: to the right and ahead of whoever listens, whichever way they look', () => {
++  for (const yaw of [0, .7, 2.4, -3]) { const right = { x: Math.cos(yaw), z: -Math.sin(yaw) }, fwd = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, p = place(right.x * 3 + fwd.x * 8, right.z * 3 + fwd.z * 8, right); assert.ok(Math.abs(p.right - 3) < 1e-9 && Math.abs(p.ahead - 8) < 1e-9); }
++});
