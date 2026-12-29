@@ -124,7 +124,8 @@ export class Sound {
       s.connect(f).connect(g).connect(this.cabin); s.start(0, Math.random() * 2); return { f, g };
     };
     this.buffet = noise('lowpass', 78, 2.5); this.buffet.g.disconnect(); this.buffet.g.connect(this.direct); this.motor = noise('bandpass', 420, 3); this.motor.g.disconnect(); this.motor.g.connect(this.direct);
-    this.wind = noise('lowpass', 200, .5); { const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 300; soft.Q.value = .5; this.wind.g.disconnect(); this.wind.g.connect(soft).connect(this.cabin); this.wind.soft = soft; } // wind is a deep rush that swells and sinks, with hardly any hiss in it: twice through the filter this.road = noise('lowpass', 170, .5);
+    // Wind is a deep rush that swells and sinks, with hardly any hiss in it: twice through the filter.
+    this.wind = noise('lowpass', 200, .5); { const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 300; soft.Q.value = .5; this.wind.g.disconnect(); this.wind.g.connect(soft).connect(this.cabin); this.wind.soft = soft; } this.road = noise('lowpass', 170, .5);
     this.skid = noise('bandpass', 950, 7); this.skid2 = noise('bandpass', 1500, 9); this.dirt = noise('bandpass', 300, .6);
     this.intake = noise('bandpass', 700, 1.2);
     const osc = c.createOscillator(); osc.type = 'triangle'; const og = c.createGain(); og.gain.value = 0;

@@ -4,6 +4,9 @@ export const changes = [
     ['Police that are harder to lose', 'Easy and Medium police see further, keep up better and call for help sooner. On the highway they stay in the lanes and only use the shoulder when there is no other way past.'],
     ['Wind that sounds like wind', 'From the driver\u2019s seat the wind is now a deep rush that comes and goes in gusts, and much quieter than the hiss it was before.'],
   ] },
+  { id: '2026-12-29-join-freeze', items: [
+    ['No more freeze when someone joins', 'The game froze for the host, and for everyone else in the room, as soon as another player was there. That is fixed.'],
+  ] },
   { id: '2026-12-29-friends-music', items: [
     ['Friends\u2019 music comes from their car', 'Music from a friend\u2019s car now sounds like it comes out of that car and not out of your headphones: from the side they are on, bass through the metal, the rest through their windows, and its pitch drops as they go by. Works for the radio and your own songs; YouTube only gets louder and quieter.'],
   ] },

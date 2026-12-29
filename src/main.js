@@ -449,6 +449,8 @@ function hollow(run) {
   for (let i = 0; i < masked.length; i += 2) { masked[i].material = MASK; masked[i].renderOrder -= 10; }
   try { run(); } finally { for (let i = 0; i < masked.length; i += 2) { masked[i].material = masked[i + 1]; masked[i].renderOrder += 10; } masked.length = 0; }
 }
+// What friends sound like must never cost the picture: an error in there would come back in every frame, and the game would stand still for as long as they are here.
+let deaf = false; function hearFriends(dt, seat) { try { party.hear(dt, camera, seat, stage.covered, input.talk); } catch (e) { if (!deaf) console.error('Could not play friends\u2019 sound', e); deaf = true; } }
 // Whether the car's own dials are in the picture. Leaning over to the screen they mostly are not, and need no drawing then.
 const _sight = new T.Frustum(), _sightAs = new T.Matrix4(); let dialsOf, dials = [];
 function dialsSeen() {
@@ -535,7 +537,7 @@ function paint(now) {
       if (rough + car.slideSound > .1) input.rumble(rough * set.rumble, (car.slideSound * .35 + rough) * set.rumble);
     }
     if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.crackle = set.crackle; sound.hard = set.bangs; sound.update(car, seat, muted || away ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound), set.trafficSound);
-    sound.town(canyon ? world.urban(car.pos.x, car.pos.z) * .8 : 1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; if (ears) { sound.echoes = set.canyonEcho; sound.canyon(ears.look(car.pos), _right.setFromMatrixColumn(camera.matrixWorld, 0), dt, stage.covered, seat, car.window ?? 0); } sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); party.hear(dt, camera, seat, stage.covered, input.talk);
+    sound.town(canyon ? world.urban(car.pos.x, car.pos.z) * .8 : 1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; if (ears) { sound.echoes = set.canyonEcho; sound.canyon(ears.look(car.pos), _right.setFromMatrixColumn(camera.matrixWorld, 0), dt, stage.covered, seat, car.window ?? 0); } sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); hearFriends(dt, seat);
   }
   reach(dt); if (playing) {
     rig.panel = rig.name === 'cockpit' ? above ? knobs?.overhead() ?? null : dash.panel() : null; rig.aim = !!(knobs?.over || knobs?.held); rig.busy = !!knobs?.held; rig.update(dt, car, model.group, input, set, world); police.film(dt, camera); if (rig.going && knobs && !knobs.held && Math.abs(input.mouse.x) + Math.abs(input.mouse.y) > .02) knobs.over = null; dash.went(Math.abs(car.speed), dt);
