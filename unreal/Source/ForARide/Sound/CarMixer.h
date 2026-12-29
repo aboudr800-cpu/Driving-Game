@@ -35,6 +35,6 @@ namespace Ride
 
 		std::mutex Door; CarSound Sound; const CarClips* Set = nullptr; std::vector<std::pair<std::string, std::unique_ptr<Recording>>> Held; double Rate = 48000; uint32_t Seed = 9; size_t Outside = 0; // the first Outside loops are heard from outside
 		std::array<Voice, CarSound::MaxVoices> Told; std::array<Hum, 3> Calm; std::array<double, 4> Cabin{18000, 1, 18000, 1}; RoadNoise Road;
-		std::array<Playing, CarSound::MaxVoices> Voices; std::vector<Biquad> Eq[2]; Biquad Softer[3]; Biquad OutsideLow, PipeLow, Squeal[2], Roar[2], Wind[2]; std::array<double, 3> Beside{}; double Duck = 1, Pipe = 1, Loud = 0;
+		std::array<Playing, CarSound::MaxVoices> Voices; std::vector<Biquad> Eq[2]; Biquad Softer[3]; Biquad OutsideLow, PipeLow, Squeal[2], Roar[2], Wind[2], Softly[2]; double Blown = 0, Open = 0; bool bIn = false; /* the wind's own clock; and how the listener sits: in the car, and how far a window is open */ std::array<double, 3> Beside{}; double Duck = 1, Pipe = 1, Loud = 0;
 	};
 }

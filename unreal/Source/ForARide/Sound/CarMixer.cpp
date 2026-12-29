@@ -49,14 +49,14 @@ namespace Ride
 	void CarMixer::Tell(double Dt, const EngineState& Car, const RoadNoise& R)
 	{
 		if (!Set) return;
-		Sound.Update(Dt, Car); const std::lock_guard<std::mutex> Lock(Door); Road = R; Calm = Sound.Calm; Cabin = {Sound.OutsideFilter, Sound.PipeGain, Sound.PipeFilter, Sound.Duck};
+		Sound.Update(Dt, Car); const std::lock_guard<std::mutex> Lock(Door); Road = R; bIn = Car.bInside; Open = Car.Window; Calm = Sound.Calm; Cabin = {Sound.OutsideFilter, Sound.PipeGain, Sound.PipeFilter, Sound.Duck};
 		for (size_t K = 0; K < Told.size(); K++) { const bool bWaiting = Told[K].bStart; const Voice Before = Told[K]; Told[K] = Sound.Voices[K]; if (bWaiting && !Told[K].bStart) { Told[K].bStart = true; Told[K].Clip = Before.Clip; Told[K].Delay = Before.Delay; } } // a start that the sound card has not seen yet is not lost
 	}
 
 	void CarMixer::Fill(float* Out, int Frames)
 	{
 		std::fill(Out, Out + Frames * 2, 0.f); if (!Set || Frames <= 0) return;
-		std::array<Voice, CarSound::MaxVoices> V; std::array<Hum, 3> Bl; std::array<double, 4> Cb; RoadNoise Rd; { const std::lock_guard<std::mutex> Lock(Door); V = Told; Bl = Calm; Cb = Cabin; Rd = Road; for (Voice& T : Told) T.bStart = false; }
+		std::array<Voice, CarSound::MaxVoices> V; std::array<Hum, 3> Bl; std::array<double, 4> Cb; RoadNoise Rd; bool bSits; double Gap; { const std::lock_guard<std::mutex> Lock(Door); bSits = bIn; Gap = Open; V = Told; Bl = Calm; Cb = Cabin; Rd = Road; for (Voice& T : Told) T.bStart = false; }
 		OutsideLow.LowPass(Cb[0], Rate); PipeLow.LowPass(Cb[2], Rate); static thread_local std::vector<double> Bus[4]; for (auto& B : Bus) B.assign(size_t(Frames), 0.0); // outside, seat, pipes, straight through
 		const double Each = 1.0 / Frames; for (size_t K = 0; K < V.size(); K++)
 		{
@@ -75,15 +75,16 @@ namespace Ride
 			P.Gain = T.Gain; P.Pitch = T.Pitch;
 		}
 		const bool bCalm = Set->Calmer > 0; if (bCalm) for (size_t H = 0; H < 3; H++) Softer[H].Set({Tilt::Peak, Clamp(Bl[H].Hz, 20, Rate * .45), Bl[H].Gain, Bl[H].Sharp}, Rate);
-		// Tyres, road and wind: the first simple version, not the browser game's.
-		const double Fast = Clamp(Rd.Speed / 60, 0, 1.4), Goal[3] = {Rd.bAir ? 0 : Clamp((Rd.Slide - .25) * 1.1, 0, 1) * Clamp(Rd.Speed / 6, 0, 1) * Mix(.30, .06, Rd.Wet), Rd.bAir ? 0 : std::pow(Fast, .8) * Mix(.16, .24, Rd.Wet), Fast * Fast * .22}; for (int K : {0, 1}) { Roar[K].LowPass(260 + 900 * Fast + 2400 * Rd.Wet, Rate); Wind[K].LowPass(250 + 900 * Fast, Rate); }
+		// Tyres and road: the first simple version, not the browser game's. Wind: a deep rush that swells and sinks in gusts, with hardly any hiss in it; the faster and the more open the car, the louder and brighter.
+		Blown += Frames / Rate; const double Gust = 1 + .22 * std::sin(Blown * .83) * std::sin(Blown * .37 + 1) + .14 * std::sin(Blown * 2.3 + 2 * std::sin(Blown * .6)), Top = (bSits ? 150 + Rd.Speed * 4.4 + Gap * (180 + Rd.Speed * 5) : 190 + Rd.Speed * 7) * (.9 + .2 * Gust), Blows = std::min(.62, std::pow(Rd.Speed / 90, 2) * .9) * (bSits ? .55 + 1.3 * Gap : 1) * Gust;
+		const double Fast = Clamp(Rd.Speed / 60, 0, 1.4), Goal[3] = {Rd.bAir ? 0 : Clamp((Rd.Slide - .25) * 1.1, 0, 1) * Clamp(Rd.Speed / 6, 0, 1) * Mix(.30, .06, Rd.Wet), Rd.bAir ? 0 : std::pow(Fast, .8) * Mix(.16, .24, Rd.Wet), Blows}; for (int K : {0, 1}) { Roar[K].LowPass(260 + 900 * Fast + 2400 * Rd.Wet, Rate); Wind[K].LowPass(Top, Rate); Softly[K].LowPass(Top * 1.5, Rate); }
 		for (int I = 0; I < Frames; I++)
 		{
 			for (size_t K = 0; K < 3; K++) Beside[K] += (Goal[K] - Beside[K]) * .0004;
 			Duck += (Cb[3] - Duck) * .002; Pipe += (Cb[1] - Pipe) * .002; double O = Bus[0][size_t(I)], Se = Bus[1][size_t(I)]; for (Biquad& E : Eq[0]) O = E.Next(O);
 			if (bCalm) for (Biquad& E : Softer) Se = E.Next(Se);
 			for (Biquad& E : Eq[1]) Se = E.Next(Se);
-			const double N0 = Noise(), N1 = Noise(), Skid = (Squeal[0].Next(N0) * 3 + Squeal[1].Next(N1) * 1.6) * Beside[0]; O = OutsideLow.Next(O + Skid); const double Mid = (O + Se) * Duck + PipeLow.Next(Bus[2][size_t(I)]) * Pipe; double Lr[2]; for (int Z : {0, 1}) Lr[Z] = Mid + Roar[Z].Next(Z ? N0 : N1) * 2.2 * Beside[1] + Wind[Z].Next(Z ? N1 : N0) * 2.4 * Beside[2];
+			const double N0 = Noise(), N1 = Noise(), Skid = (Squeal[0].Next(N0) * 3 + Squeal[1].Next(N1) * 1.6) * Beside[0]; O = OutsideLow.Next(O + Skid); const double Mid = (O + Se) * Duck + PipeLow.Next(Bus[2][size_t(I)]) * Pipe; double Lr[2]; for (int Z : {0, 1}) Lr[Z] = Mid + Roar[Z].Next(Z ? N0 : N1) * 2.2 * Beside[1] + Softly[Z].Next(Wind[Z].Next(Z ? N1 : N0)) * Beside[2];
 			// Held under the loudest a sound card can play: pressed down gently when loud, rounded off at the very top.
 			const double Now = std::max(std::abs(Lr[0]), std::abs(Lr[1])) * .5; Loud += (Now - Loud) * (Now > Loud ? .01 : .00006); const double Press = Loud > .5 ? std::pow(.5 / Loud, .75) : 1; for (int Z : {0, 1}) Out[I * 2 + Z] = float(std::tanh(Lr[Z] * .5 * Press * 1.1) * .95);
 		}

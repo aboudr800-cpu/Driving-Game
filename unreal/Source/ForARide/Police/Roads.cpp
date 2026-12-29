@@ -75,7 +75,7 @@ namespace Ride
 	std::vector<float> RoadNet::Best(int Strip) const
 	{
 		const auto& P = World.Points(); const auto [From, N, bLoop, Side] = Strips[size_t(Strip)]; std::vector<float> Lat(size_t(N), bHighway ? float((Strip ? -1 : 1) * HighwayLanes[1]) : 0.f), Out(size_t(N), 0.f);
-		const auto Id = [&, F = From, C = N, bL = bLoop](int K) { return bL ? F + ((K % C) + C) % C : F + std::clamp(K, 0, C - 1); }; const double Keep = bHighway ? 2.2 : 1.6; const auto A = [&](int I) { return Left(Strip, I) + Keep; }; const auto B = [&](int I) { return Right(Strip, I) - Keep; };
+		const auto Id = [&, F = From, C = N, bL = bLoop](int K) { return bL ? F + ((K % C) + C) % C : F + std::clamp(K, 0, C - 1); }; const double Keep = 1.6; const auto A = [&](int I) { return bHighway ? Strip ? -11.2 : 2.4 : Left(Strip, I) + Keep; }; const auto B = [&](int I) { return bHighway ? Strip ? -2.4 : 11.2 : Right(Strip, I) - Keep; }; // on the highway it keeps to the lanes and leaves the shoulders alone
 		struct V { double X, Z; }; const auto At = [&, F = From](int K) { const int I = Id(K); const RoadPoint& Q = P[size_t(I)]; const double L = double(Lat[size_t(I - F)]); return V{double(Q.X) - double(Q.Dz) * L, double(Q.Z) + double(Q.Dx) * L}; };
 		const auto Curve = [](const V& C, const V& D, const V& E) { const double Ux = D.X - C.X, Uz = D.Z - C.Z, Vx = E.X - D.X, Vz = E.Z - D.Z, Wx = E.X - C.X, Wz = E.Z - C.Z, M = std::sqrt((Ux * Ux + Uz * Uz) * (Vx * Vx + Vz * Vz) * (Wx * Wx + Wz * Wz)); return M > 1e-9 ? 2 * (Ux * Vz - Uz * Vx) / M : 0; };
 		for (const int G : {32, 16, 8, 4, 2}) for (int Pass = 0, Passes = int(std::ceil(14 + 30 / std::sqrt(double(G)))); Pass < Passes; Pass++)
