@@ -90,7 +90,7 @@ car.manual = set.manual; rig.view = set.view % 3 || 0;
 const music = new Music(new Tube()), dash = new Dash(music), cabin = new Cabin(renderer), wipers = new Wipers(); wipers.mode = set.wipers; cabin.on = set.mirrors !== 'off';
 // The lights inside, worked by the car's own buttons, its screen, the keys and the Garage alike: see cabinState.js.
 let kept; const lights = dash.lights = new CabinState({ id: () => car.spec.id, look: () => set.looks[car.spec.id], changed() { model?.shine?.(lights.all()); party.changed(); clearTimeout(kept); kept = setTimeout(save, 400); } }); // `kept`: a slider that is being dragged is saved once it rests
-const pane = new Pane(); dash.pane = pane; const autopilot = new Autopilot(world); weather.onStrike = away => party.strike(away);
+const pane = new Pane(); dash.pane = pane; dash.renderer = renderer; const autopilot = new Autopilot(world); weather.onStrike = away => party.strike(away);
 let model, playing = false, muted = false, away = false; // away: another tab or program is in front
 
 const QUALITY = { low: [.75, 1024, 0, 0, 0], medium: [1, 2048, 1, 4, 1], high: [1.5, 4096, 1, 4, 2], ultra: [2, 4096, 1, 4, 3] }; // picture scale, shadow detail, tree shadows, edge smoothing, sides of the reflection retaken per frame
@@ -449,6 +449,12 @@ function hollow(run) {
   for (let i = 0; i < masked.length; i += 2) { masked[i].material = MASK; masked[i].renderOrder -= 10; }
   try { run(); } finally { for (let i = 0; i < masked.length; i += 2) { masked[i].material = masked[i + 1]; masked[i].renderOrder += 10; } masked.length = 0; }
 }
+// Whether the car's own dials are in the picture. Leaning over to the screen they mostly are not, and need no drawing then.
+const _sight = new T.Frustum(), _sightAs = new T.Matrix4(); let dialsOf, dials = [];
+function dialsSeen() {
+  if (dialsOf !== model) { dialsOf = model; dials = []; model.group.traverse(o => { if (o.isMesh && o.material === model.dials) dials.push(o); }); } if (!dials.length) return true;
+  camera.updateMatrixWorld(); return dials.some(o => { o.updateWorldMatrix(true, false); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); return _sight.setFromProjectionMatrix(_sightAs.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(o.matrixWorld)).intersectsBox(o.geometry.boundingBox); });
+}
 function draw(near, far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); renderer.render(scene, camera); }
 const gauge = new Gauge($('gauge'));
 // Light hanging in the air towards the sun, strongest when it stands low; and the cars near enough to matter to the motion blur, which leaves them sharp, ours first.
@@ -537,7 +543,7 @@ function paint(now) {
     if (now - hudAt > 33) {
       hudAt = now; party.hud(); const mph = Math.round(Math.abs(car.speed) * 2.23694), gear = car.gear < 0 ? 'R' : car.manual ? car.gear : 'D' + car.gear;
       gauge.draw(car, mph); $('gauge').hidden = rig.name === 'cockpit'; // the car's own dials show it
-      if (rig.name === 'cockpit') model.drawCluster(car, mph, gear);
+      if (rig.name === 'cockpit' && dialsSeen()) model.drawCluster(car, mph, gear);
     }
   } else { // the player's own camera behind the menu
     show.update(dt, camera, model.group, world, input.pad(), menu.clear, menu.tab === 'showroom' ? .75 : .4, car.spec); if (!show.inside) inTube(camera.position, model.group.position, world); else if (now - hudAt > 33) { hudAt = now; model.drawCluster?.(car, 0, 'N'); }

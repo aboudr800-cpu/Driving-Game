@@ -5,10 +5,17 @@ import { clock } from './weather.js';
 import { LOUDEST } from './music.js';
 import { COLORS, MODES } from './cabinState.js';
 import { fromRgb, HOLD, layout, NEAR, nextSpot, PRESETS, RAIL, SCREENS, TONES, toRgb } from './screenPages.js';
-import { ground, paint, paintCover, palette } from './screenDraw.js';
+import { ground, paint, paintCover, palette, patches } from './screenDraw.js';
 
 const TURN = 190, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), NONE = { version: 0, has: () => false, get: () => false, set() {}, next() {} };
 let HOT = ['#ff6a3a', '#ff875f', '#1a0b06'], tint = 0; export const dashColor = (hot, bright, on = '#111111') => { HOT = [hot, bright, on]; tint++; }; // the accent colour the player picked
+// While the page changes, the new picture slides in under the old one, which fades. The graphics card mixes the two, so that nothing has to be painted for it. `part`: where the pages stand; the row of symbols beside them stays.
+const TURNING = `uniform sampler2D old; uniform float gone, slip; uniform vec4 part;
+vec3 onScreen(vec2 at) {
+  if (gone <= 0.) return texture2D(emissiveMap, at).rgb;
+  float here = step(part.x, at.x) * step(at.x, part.z) * step(part.y, at.y) * step(at.y, part.w);
+  return mix(texture2D(emissiveMap, vec2(mix(at.x, clamp(at.x - slip, part.x, part.z), here), at.y)).rgb, texture2D(old, at).rgb, gone * here);
+}`;
 export class Dash {
   constructor(music) {
     Object.assign(this, { at: 0, music, lights: NONE, host: {}, page: 'home', near: false, scroll: 0, goal: 0, sheet: { spots: [], items: [] }, hover: null, ring: null, say: '', sayAt: 0, drawn: '', touched: -1e9, listing: false, half2: 0, picker: null, trip: { miles: 0, top: 0 }, covers: new Map() }); this.ray = new T.Raycaster();
@@ -17,15 +24,15 @@ export class Dash {
 
   // Takes over the screen of the car now being driven. Cars without one simply have none.
   fit(model) {
-    if (this.model !== model) this.trip = { miles: 0, top: 0 }; this.model = model; this.canvas = model.screenCanvas; this.pad = model.screenPad; this.drawn = this.shape = ''; this.quad = this.look = null; let mesh; model.group.traverse(o => { if (o.isMesh && o.material === model.display) mesh = o; }); this.mesh = mesh; if (!mesh) return; const id = model.spec?.id; if (['rx7', 'm4', 'mclaren'].includes(id)) this.straighten(mesh.geometry, id === 'rx7' ? 1.045 : 1);
+    if (this.model !== model) this.trip = { miles: 0, top: 0 }; this.model = model; this.canvas = model.screenCanvas; this.pad = model.screenPad; this.drawn = this.shape = ''; this.still = this.turn = null; this.quad = this.look = null; let mesh; model.group.traverse(o => { if (o.isMesh && o.material === model.display) mesh = o; }); this.mesh = mesh; if (!mesh) return; const id = model.spec?.id; if (['rx7', 'm4', 'mclaren'].includes(id)) this.straighten(mesh.geometry, id === 'rx7' ? 1.045 : 1);
     this.units = [this.canvas.width / model.screenScale, this.canvas.height / model.screenScale]; this.seatUnits = SCREENS[id]?.[4] ?? 4; this.glass(model, mesh);
     // The screen is flat: find the corner and edges that turn picture coordinates into a place in the car.
     this.quad = this.plane(mesh.geometry);
   }
   // A pane of glass with the picture shining through from behind it, instead of a picture stuck on: it mirrors what is in front of it, more so at a flat angle.
   glass(model, mesh) {
-    if (model.display.userData.glass) return; const was = model.display, m = new T.MeshStandardMaterial({ color: 0, emissive: 0xffffff, emissiveMap: model.screenTex, roughness: .1, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: was.polygonOffsetFactor, polygonOffsetUnits: was.polygonOffsetUnits }), own = was.onBeforeCompile;
-    m.onBeforeCompile = s => { own(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * .14, vec3(.03)); reflectedLight.directSpecular *= 0.; reflectedLight.indirectDiffuse *= 0.;'); }; m.customProgramCacheKey = () => 'dash glass'; // under a roof it sees only a piece of the sky; the glint of a lamp would stand on the writing like a white dot
+    if (model.display.userData.glass) return; const was = model.display, m = new T.MeshStandardMaterial({ color: 0, emissive: 0xffffff, emissiveMap: model.screenTex, roughness: .1, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: was.polygonOffsetFactor, polygonOffsetUnits: was.polygonOffsetUnits }), own = was.onBeforeCompile, turn = m.userData.turn = { old: { value: model.screenTex }, gone: { value: 0 }, slip: { value: 0 }, part: { value: new T.Vector4(0, 0, 1, 1) } };
+    m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, turn); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_pars_fragment>', `#include <emissivemap_pars_fragment>\n${TURNING}`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= onScreen(vEmissiveMapUv);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * .14, vec3(.03)); reflectedLight.directSpecular *= 0.; reflectedLight.indirectDiffuse *= 0.;'); }; m.customProgramCacheKey = () => 'dash glass'; // under a roof it sees only a piece of the sky; the glint of a lamp would stand on the writing like a white dot
     m.userData.glass = true; model.extra?.(m); was.dispose(); mesh.material = model.display = m; mesh.receiveShadow = true; this.shine();
   }
   // By day the screen has to stand up to the light around it; after dark it goes down with the lamps.
@@ -128,20 +135,35 @@ export class Dash {
     const tube = m.tube; this.live = !!tube.live || now - (tube.began ?? 0) > 2600; this.idle = now - this.touched > HOLD && !this.ring; const max = this.sheet.list?.max ?? 0; if (!this.pull) this.goal = clamp(this.goal, 0, max); this.scroll += (this.goal - this.scroll) * (1 - Math.exp(-14 * dt)); if (Math.abs(this.goal - this.scroll) < .3) this.scroll = this.goal;
     const music = page === 'music', lit = page === 'lights' || page === 'home' || page === 'car', running = page === 'home' || music, watching = music && this.tube && m.tab === 'youtube' && !this.listing, beat = this.near && music && m.playing && !watching ? Math.floor(now / 83) : 0, half = watching && this.idle;
     const key = [page, this.near, m.version, m.tab, this.listing, half, music ? this.scroll.toFixed(1) : 0, this.hover, this.ring, this.pressed, clock(hour), this.say, this.live, this.tube, tint, night, this.type, lit ? this.lights.version : 0, this.picker && page === 'lights' ? 1 : 0, this.half2, page === 'car' ? Math.round((this.pane?.at ?? 0) * 40) : (this.pane?.at ?? 0) > .02, running && !half ? Math.floor(m.time * (this.near ? 4 : 1)) + '/' + m.length : 0, beat, page === 'sound' ? this.volume + ',' + (this.knobs?.list ?? []).map(k => this.knobs.get(k[0])).join() : 0, page === 'car' || page === 'home' ? JSON.stringify(this.host.car?.() ?? 0) : 0, page === 'car' ? this.trip.miles.toFixed(1) + Math.round(this.trip.top) : 0].join('|');
-    const turning = this.turn && now - this.turn.at < TURN; if (key === this.drawn && !turning && !this.turn) return; this.drawn = key; this.count = (this.count ?? 0) + 1; this.draw(now, hour, night);
+    this.fade(now); if (key === this.drawn || now - this.sentAt < 8 && now >= this.sentAt && this.shape === this.shaped()) return; this.drawn = key; this.sentAt = now; this.count = (this.count ?? 0) + 1; this.draw(now, hour, night); // no screen needs more than about 120 pictures a second
+  }
+  shaped() { return [this.page === 'music' && this.tube && this.music.tab === 'youtube' && !this.listing ? 'video' : this.page, this.near].join(); }
+  fade(now) {
+    const u = this.model.display.userData.turn, t = this.turn; if (!u || !t) return; const e = clamp((now - t.at) / TURN), ease = 1 - (1 - e) ** 3; if (e >= 1) { this.turn = null; u.gone.value = 0; return; }
+    u.old.value = t.old; u.gone.value = 1 - ease; u.slip.value = (1 - ease) * 16 * t.way * this.k / this.units[0]; u.part.value.copy(t.part);
+  }
+  // The screen has two pictures: the one that shows, and the one the next page is painted on while the first still fades. The one for the view from the seat keeps its size that way when leaning in and out.
+  flip() {
+    const m = this.model, other = m.screenSpare ??= (() => { const canvas = document.createElement('canvas'), tex = m.screenTex.clone?.() ?? { dispose() {} }; canvas.width = canvas.height = 1; tex.source = new T.Source(canvas); return { canvas, tex, scale: 0 }; })(), was = { canvas: this.canvas, tex: m.screenTex, scale: m.screenScale };
+    m.screenSpare = was; this.canvas = m.screenCanvas = other.canvas; m.screenTex = other.tex; m.screenScale = other.scale; m.display.emissiveMap = other.tex; return was.tex;
   }
   draw(now, hour, night) {
-    const c = this.canvas, shape = [this.page === 'music' && this.tube && this.music.tab === 'youtube' && !this.listing ? 'video' : this.page, this.near].join(), scale = this.near ? this.host.fine?.() ? 2 : 1.5 : 1.2;
-    if (this.shape && shape !== this.shape) { const o = this.old ??= document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); const order = RAIL.map(r => r[0]), near = this.shape.split(',')[1] !== String(this.near); this.turn = { at: now, way: near ? 0 : Math.sign(order.indexOf(this.page) - order.indexOf(this.shape.split(',')[0])) || 1 }; } this.shape = shape;
-    const w = Math.round(this.units[0] * scale), h = Math.round(this.units[1] * scale); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.model.screenScale = scale; this.model.screenTex.dispose(); } // a texture keeps the size it was made with, so it is made anew
-    const x = this.x = c.getContext('2d'), k = this.k, env = this.env(now, hour), S = this.sheet = layout(env), colors = palette(...HOT, night), m = this.music, s = m.now; if (this.goal > (S.list?.max ?? 0)) this.goal = S.list?.max ?? 0;
-    x.setTransform(1, 0, 0, 1, 0, 0); ground(x, colors, w, h); const zoom = scale * k; x.setTransform(zoom, 0, 0, zoom, this.pad[0] * scale, this.pad[1] * scale); const ring = this.ring && S.spots.find(q => q.key === this.ring);
-    const state = { colors, pressed: this.pressed, ring, k: zoom, title: env.m.title, cover: this.cover(s), art: t => this.painted(t), beat: m.playing ? now / 1000 : 0, hue: this.picker?.hue }, t = this.turn, e = t ? clamp((now - t.at) / TURN) : 1, ease = 1 - (1 - e) ** 3;
-    if (!t) paint(x, S, state); else { // the new page slides in under the old one, which fades
-      const a = S.mark ?? 0; paint(x, S, state, 0, a); x.save(); if (S.rail) { x.beginPath(); x.rect(S.rail.x, S.rail.y, S.rail.w, S.rail.h); x.clip(); } x.translate((1 - ease) * 16 * t.way, 0); paint(x, S, state, a); x.restore();
-      if (e < 1) { x.save(); if (S.rail && t.way) { x.beginPath(); x.rect(S.rail.x, S.rail.y, S.rail.w, S.rail.h); x.clip(); } x.globalAlpha = 1 - ease; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.old, 0, 0, w, h); x.restore(); } else this.turn = null; }
-    this.model.screenTex.needsUpdate = true;
+    const shape = this.shaped(), scale = this.near ? this.host.fine?.() ? 2 : 1.5 : 1.2; let turn = null;
+    if (this.shape && shape !== this.shape) { const order = RAIL.map(r => r[0]), near = this.shape.split(',')[1] !== String(this.near); turn = { at: now, way: near ? 0 : Math.sign(order.indexOf(this.page) - order.indexOf(this.shape.split(',')[0])) || 1, old: this.flip() }; this.still = null; } this.shape = shape;
+    const c = this.canvas, w = Math.round(this.units[0] * scale), h = Math.round(this.units[1] * scale); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.model.screenScale = scale; this.model.screenTex.dispose(); this.still = null; } // a texture keeps the size it was made with, so it is made anew
+    const k = this.k, env = this.env(now, hour), S = this.sheet = layout(env), colors = palette(...HOT, night), m = this.music, s = m.now; if (this.goal > (S.list?.max ?? 0)) this.goal = S.list?.max ?? 0;
+    const zoom = scale * k, left = this.pad[0] * scale, top = this.pad[1] * scale, ring = this.ring && S.spots.find(q => q.key === this.ring), state = { colors, pressed: this.pressed, ring, k: zoom, title: env.m.title, cover: this.cover(s), art: t => this.painted(t), beat: m.playing ? now / 1000 : 0, hue: this.picker?.hue };
+    if (turn) { const R = turn.way && S.rail, [W, H] = this.units, x = v => (this.pad[0] + v * k) / W, y = v => 1 - (this.pad[1] + v * k) / H; turn.part = R ? new T.Vector4(x(R.x), y(R.y + R.h), x(R.x + R.w), y(R.y)) : new T.Vector4(0, 0, 1, 1); this.turn = turn; this.fade(now); }
+    const put = (x, a, b, only) => { x.setTransform(1, 0, 0, 1, -a, -b); ground(x, colors, w, h); x.setTransform(zoom, 0, 0, zoom, left - a, top - b); paint(x, S, state, 0, S.items.length, only); };
+    // A clock, a bar or the dancing beat is a small piece of the picture: only the pieces that differ are painted and sent. A large screen repainted and sent whole many times a second held up the game.
+    const look = [scale, k, night, tint, this.type, this.pressed, ring && [ring.key, ring.x, ring.y, ring.w, ring.h].join(), state.title, state.hue], same = this.still && this.renderer && look.every((v, i) => v === this.still.look[i]) && state.cover === this.still.cover, bits = same ? patches(this.still.items, S.items) : null; this.still = { look, cover: state.cover, items: S.items };
+    const cut = bits?.map(b => { const x0 = clamp(Math.floor((left + b.x * zoom) / 16) * 16, 0, w), y0 = clamp(Math.floor((top + b.y * zoom) / 16) * 16, 0, h), x1 = clamp(x0 + Math.ceil((left + (b.x + b.w) * zoom - x0) / 64) * 64, 0, w), y1 = clamp(y0 + Math.ceil((top + (b.y + b.h) * zoom - y0) / 16) * 16, 0, h); return [x0, y0, x1 - x0, y1 - y0]; }).filter(q => q[2] > 0 && q[3] > 0);
+    if (cut && cut.reduce((n, q) => n + q[2] * q[3], 0) < w * h * .4) {
+      const tex = this.model.screenTex; cut.forEach(([a, b, wide, high], i) => { const p = this.piece(wide, high); put(p.x, a, b, { x: (a - left) / zoom, y: (b - top) / zoom, w: wide / zoom, h: high / zoom }); tex.mipmapsAutoUpdate = i === cut.length - 1; this.renderer.copyTextureToTexture(p.tex, tex, null, _m.set(a, h - b - high)); }); return;
+    }
+    put(this.x = c.getContext('2d'), 0, 0); this.sent = (this.sent ?? 0) + 1; this.model.screenTex.needsUpdate = true;
   }
+  piece(w, h) { const all = this.pieces ??= new Map(), key = w + 'x' + h; let p = all.get(key); if (!p) { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; p = { x: canvas.getContext('2d'), tex: new T.CanvasTexture(canvas) }; if (all.size > 15) all.delete(all.keys().next().value); all.set(key, p); } return p; } // never made into a texture of its own: only copied from
   // The cover of what is playing: YouTube's, the one in the song's own file, or one painted from its name.
   cover(s) { if (!s) return null; if (this.music.source === 'youtube') return s.id ? this.music.names.art(s.id) : null; if (!s.cover) return null; if (s.pic === undefined) { s.pic = null; createImageBitmap(s.cover).then(b => { s.pic = b; this.drawn = ''; }).catch(() => { s.cover = null; this.drawn = ''; }); } return s.pic; }
   painted(name) { let c = this.covers.get(name); if (!c) { c = document.createElement('canvas'); c.width = c.height = 256; paintCover(c.getContext('2d'), name); this.covers.set(name, c); if (this.covers.size > 40) this.covers.delete(this.covers.keys().next().value); } return c; }
@@ -165,7 +187,7 @@ export class Dash {
   // Cuts out the wheel and the arms together. Shapes that overlap cannot be left out by one path, so every one has a path of its own, and each of them is cut by the next.
   cut(camera, v, W, H) {
     const rim = this.behindWheel(camera, v, W, H), shapes = [...rim ? [rim] : [], ...this.arms(camera, v, W, H).map(h => 'M' + h.map(q => q.map(c => c.toFixed(1)).join(' ')).join('L') + 'Z')], r = (W * .012).toFixed(1); if (!shapes.length) return `inset(1px round ${r}px)`; const NS = 'http://www.w3.org/2000/svg', all = this.cuts ??= (() => { const svg = document.createElementNS(NS, 'svg'), list = [0, 1, 2, 3, 4, 5].map(i => { const c = document.createElementNS(NS, 'clipPath'), p = document.createElementNS(NS, 'path'); c.id = 'tube-cut' + i; p.setAttribute('clip-rule', 'evenodd'); c.append(p); svg.append(c); return [c, p]; }); svg.style.cssText = 'position:fixed;width:0;height:0'; document.body.append(svg); return list; })();
-    const frame = `M${r} 1H${W - r}Q${W - 1} 1 ${W - 1} ${r}V${H - r}Q${W - 1} ${H - 1} ${W - r} ${H - 1}H${r}Q1 ${H - 1} 1 ${H - r}V${r}Q1 1 ${r} 1Z`, paths = [frame, ...shapes.map(d => 'M-9e4 -9e4H9e4V9e4H-9e4Z' + d)]; all.forEach(([c, p], i) => { if (!paths[i]) return; p.setAttribute('d', paths[i]); if (paths[i + 1]) c.setAttribute('clip-path', `url(#tube-cut${i + 1})`); else c.removeAttribute('clip-path'); }); return 'url("#tube-cut0")';
+    const frame = `M${r} 1H${W - r}Q${W - 1} 1 ${W - 1} ${r}V${H - r}Q${W - 1} ${H - 1} ${W - r} ${H - 1}H${r}Q1 ${H - 1} 1 ${H - r}V${r}Q1 1 ${r} 1Z`, paths = [frame, ...shapes.map(d => 'M-9e4 -9e4H9e4V9e4H-9e4Z' + d)]; if (this.cutAs !== (this.cutAs = paths.join('|'))) all.forEach(([c, p], i) => { if (!paths[i]) return; p.setAttribute('d', paths[i]); if (paths[i + 1]) c.setAttribute('clip-path', `url(#tube-cut${i + 1})`); else c.removeAttribute('clip-path'); }); return 'url("#tube-cut0")';
   }
   // Lays YouTube's frame exactly over its place on the screen. It comes in once it has a picture, moves along when its place changes, and fades when its page is left. Out of view of the dash it is only heard.
   layVideo(camera, inside) {
@@ -173,9 +195,10 @@ export class Dash {
     if (f !== this.framed) { this.framed = f; f.addEventListener('pointerenter', () => { this.touched = this.at; }); } // the mouse over the video itself is the video's: the game only sees it come and go
     if (on) { const to = { x: v.x * k, y: v.y * k, w: v.w * k, h: v.h * k }, e = r?.on ? 1 - Math.exp(-Math.min(.1, (now - r.at) / 1000) * 15) : 1; if (!r?.on) r = { ...to }; for (const i of 'xywh') { r[i] += (to[i] - r[i]) * e; if (Math.abs(to[i] - r[i]) < .5) r[i] = to[i]; } this.laid = Object.assign(r, { at: now, on: true }); } else if (r) r.on = false;
     if (inside && this.quad && r) { q = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]].map(([x, y]) => { const p = this.place(x, y).project(camera); return p.z < 1 && Math.abs(p.x) < 3 ? [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight] : null; }); if (q.includes(null)) q = null; }
-    const s = f.style, set = (k, v) => { if (s[k] !== v) s[k] = v; }; f.tabIndex = -1; f.classList.toggle('away', !on || !q); set('transition', inside && q ? 'opacity .22s' : 'none'); if (!q) { set('transform', ''); set('clipPath', ''); return; }
+    const s = f.style, set = (k, v) => { if (s[k] !== v) s[k] = v; }; if (f.tabIndex !== -1) f.tabIndex = -1; if (f.classList.contains('away') !== (!on || !q)) f.classList.toggle('away'); set('transition', inside && q ? 'opacity .22s' : 'none'); if (!q) { set('transform', ''); set('clipPath', ''); return; }
     set('width', W + 'px'); set('height', H + 'px'); set('filter', `brightness(${(.44 + .4 * (Math.round((this.model.dim ?? 1) * 25) / 25)).toFixed(2)})`); set('clipPath', this.cut(camera, r, W, H));
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, a1 = x1 - x2, a2 = x3 - x2, b1 = y1 - y2, b2 = y3 - y2, d = a1 * b2 - a2 * b1, g = (sx * b2 - a2 * sy) / d, h = (a1 * sy - sx * b1) / d;
+    const flat = q.flat(); if (s.transform && this.laidAt?.f === f && this.laidAt.W === W && flat.every((n, i) => Math.abs(n - this.laidAt.flat[i]) < .05)) return; this.laidAt = { f, W, flat }; // still in its place: the browser need not lay it out again
     s.transform = `matrix3d(${[(x1 - x0 + g * x1) / W, (y1 - y0 + g * y1) / W, 0, g / W, (x3 - x0 + h * x3) / H, (y3 - y0 + h * y3) / H, 0, h / H, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
   }
 }

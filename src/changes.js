@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-29-dash-speed', items: [
+    ['Smoother when looking at the dash screen', 'Leaning over to the car\u2019s screen no longer slows the game down. The screen looks as sharp as before, but only the parts that change are drawn again, and changing pages and playing YouTube on it cost much less.'],
+  ] },
   { id: '2026-12-29-explorer', items: [
     ['A Ford Explorer on Easy', 'The Easy police car is now a Ford Explorer Police Interceptor in black and white, with a push bumper, its own flashing lights and the sound of its own V6.'],
   ] },

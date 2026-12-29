@@ -532,6 +532,6 @@ export class RealCar {
 
   dispose() { // geometry and pictures stay loaded for the next time this car is picked
     this.gone = true; this.doors?.dispose(); this.outfit?.dispose(); this.driver?.dispose(); this.leds.dispose();
-    for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.light.dispose();
+    for (const m of Object.values(this.mats)) m.dispose(); this.extras?.forEach(m => m.dispose()); this.owned?.forEach(g => g.dispose()); this.tex?.dispose(); this.screenTex?.dispose(); this.screenSpare?.tex.dispose(); this.light.dispose();
   }
 }
