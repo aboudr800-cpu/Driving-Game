@@ -2,7 +2,7 @@
 
 ## The first forest: Poly Haven (CC0, free for anything)
 
-`plant_parts.py` fetches these and `unreal_plants.py` brings them in, without an account and without any clicking: two tall pines whose lower third is bare trunk with dead stubs, as in the target pictures, two firs, three saplings, four ferns and six mossy rocks. Every needle is a real shape: 0.4 to 5.6 million triangles a tree. They stand still in the wind.
+`plant_parts.py` fetches these and `unreal_plants.py` brings them in, without an account and without any clicking: three tall pines whose lower third is bare trunk with dead stubs, as in the target pictures, five firs and pines to fill the dark between them, four young ones, four ferns, six mossy rocks, two fallen trunks and two stumps. After a change here: `node tools/unreal/prepare.mjs plants`, then `unreal_all.py` again; a level that is there already gets the new models too. Every needle is a real shape: 0.4 to 5.6 million triangles a tree. They stand still in the wind.
 
 The packs below are the next step up: more shapes, any age, and wind. A kind whose folder in `/Game/World/Models` holds other models is left alone by `unreal_plants.py`; take our own out of it then.
 
@@ -29,7 +29,7 @@ Epic has made the library free again since November 2026; check that a page says
 
 `World/RideLitter` makes the needles, twigs and pebbles, since no pack fits the way they lie in the target pictures: curled bits of 2 to 9 cm that thin out towards the white line. Press MakeLitter on the `RideForest`.
 
-## Better cars: Sketchfab (looked up on 29 December 2026)
+## Better cars: Sketchfab, for later: the player wants the outside first (looked up on 29 December 2026)
 
 Free downloads with a free account. Not brought in yet, and only judged by their preview pictures: open each one before choosing it. The license is what the uploader says; some of these may come from other games or shops, so they are for playing with close friends only, never for passing on or selling.
 

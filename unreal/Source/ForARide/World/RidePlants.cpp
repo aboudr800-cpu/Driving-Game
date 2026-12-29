@@ -4,7 +4,7 @@
 namespace Ride
 {
 	// Each kind has a grid of its own, whose squares fit a cell of 64 m exactly, and at most one stands in each square. So a cell never has to know what its neighbours hold.
-	static constexpr std::array<int, PlantKinds> Across = {10, 16, 20, 40, 20, 114, 50, 80};
+	static constexpr std::array<int, PlantKinds> Across = {10, 16, 20, 40, 20, 12, 12, 114, 50, 80};
 	static double Luck(Plant P, int64_t I, int64_t J, int Nr) { uint64_t H = uint64_t(I) * 0x9E3779B97F4A7C15ull ^ uint64_t(J) * 0xC2B2AE3D27D4EB4Full ^ (uint64_t(P) * 16 + uint64_t(Nr) + 1) * 0x165667B19E3779F9ull; H ^= H >> 30; H *= 0xBF58476D1CE4E5B9ull; H ^= H >> 27; H *= 0x94D049BB133111EBull; H ^= H >> 31; return double(H >> 11) / 9007199254740992.0; }
 	static bool IsTree(Plant P) { return P == Plant::Old || P == Plant::Tree; }
 
@@ -45,21 +45,35 @@ namespace Ride
 		case Plant::Young: S.Want = 1 + 4.5 * Size * Size; S.Room = .6 + S.Want * .22; if (D < 1.8 + S.Want * .28) return S; Chance = W * (.14 + .46 * Edge) + (1 - W) * .05 * Edge; break;
 		case Plant::Fern: S.Want = .35 + .75 * Size; S.Room = .5; Chance = W * Smooth(.5, .68, Noise(X / 7, Z / 7)) * (.16 + .5 * Edge * Smooth(1.2, 3.5, D)); break;
 		case Plant::Rock: { const double Big = std::pow(Size, 5); S.Want = .15 + .3 * Luck(P, I, J, 5) + 1.7 * Big; S.Room = S.Want * .6; if (D < 1.3 + S.Want) return S; const double Sl = std::hypot(Map.Land(X + 2, Z) - Map.Land(X - 2, Z), Map.Land(X, Z + 2) - Map.Land(X, Z - 2)) / 4; Chance = .025 + .10 * Smooth(.35, .8, Sl) + .05 * Smooth(9, 3, D) + (Land == Country::Forest ? 0 : .04); break; }
+		case Plant::Log: S.Want = 2.8 + 2 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.13 + .17 * Edge); break;
+		case Plant::Stump: S.Want = 1.1 + .8 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.04 + .06 * Edge); break;
 		case Plant::Needles: { const double Drift = Noise(X / 1.7, Z / 1.7) * .6 + Noise(X / 5.3 + 9, Z / 5.3) * .4; S.Want = 1 + .35 * Size; if (D < S.Want * .5 - .78) return S; Chance = W * std::max(Smooth(9, 5.5, D) * Clamp(Drift * 3 + (D > .1 ? .3 : -.35), 0, 1), .16 * Smooth(14, 11, D)); break; } // a carpet, thin only here and there, over the edge of the asphalt as far as the white line, now and then onto it
 		case Plant::Twig: S.Want = .18 + .5 * Size + 1.1 * std::pow(Size, 6) * Smooth(2, 5, D); if (D < S.Want * .5 + .05) return S; Chance = W * (.10 + .22 * Noise(X / 2.6 + 3, Z / 2.6)) * Smooth(13, 6, D); break;
 		case Plant::Pebbles: S.Want = .18 + .25 * Size; if (D < S.Want * .5) return S; Chance = (.42 - .22 * W) * Smooth(1.8, .5, D) * Clamp(Noise(X / 2.2, Z / 2.2 + 20) * 2.6 - .6, 0, 1) + .012; break;
 		default: break;
 		}
-		if (S.Luck >= Chance || Barred(X, Z, IsTree(P) ? 2.2 : bLitter ? 0 : .5)) return S;
+		if (S.Luck >= Chance || Barred(X, Z, IsTree(P) ? 2.2 : P == Plant::Log ? S.Want * .5 : bLitter ? 0 : .5)) return S;
 		S.bOn = true; return S;
+	}
+
+	// A fallen trunk is long and thin: what counts is how close the others stand to its line, which lies across the way it is turned. Ferns may grow over it.
+	bool RidePlants::OnLine(Plant Q, int64_t I, int64_t J, const Spot& S) const
+	{
+		const double Turn = Luck(Plant::Log, I, J, 7) * 2 * Pi, Dx = -std::sin(Turn), Dz = std::cos(Turn), Half = S.Want * .5, G = RideMesh::Cell / Across[size_t(Q)], R = Half + 1.2;
+		for (int64_t A = int64_t(std::floor((S.X - R) / G)); A <= int64_t(std::floor((S.X + R) / G)); A++) for (int64_t B = int64_t(std::floor((S.Z - R) / G)); B <= int64_t(std::floor((S.Z + R) / G)); B++)
+		{
+			const Spot O = Try(Q, A, B); if (!O.bOn) continue; const double Along = Clamp((O.X - S.X) * Dx + (O.Z - S.Z) * Dz, -Half, Half);
+			if (std::hypot(S.X + Dx * Along - O.X, S.Z + Dz * Along - O.Z) < (Q == Plant::Old ? 1.1 : Q == Plant::Rock ? .4 + O.Want * .5 : .65)) return true;
+		}
+		return false;
 	}
 
 	// Two never stand in one another: of two kinds the earlier one stays, of one kind the one with the better luck.
 	bool RidePlants::Taken(Plant P, int64_t I, int64_t J, const Spot& S) const
 	{
-		for (size_t K = 0; K <= size_t(P) && K <= size_t(Plant::Rock); K++)
+		for (size_t K = 0; K <= size_t(P) && K <= size_t(Plant::Stump); K++)
 		{
-			const Plant Q = Plant(K); const double G = RideMesh::Cell / Across[K], Most = Q == Plant::Old ? 4.4 : 2.7, Far = Q == P ? S.Room : P == Plant::Tree ? 2.6 : P >= Plant::Needles ? 0 : Q == Plant::Old ? S.Room * .5 + 1 : S.Room * .5 + .5; if (Far <= 0) continue;
+			const Plant Q = Plant(K); if (P == Plant::Log && Q != P) { if (Q != Plant::Fern && OnLine(Q, I, J, S)) return true; continue; } const double G = RideMesh::Cell / Across[K], Most = Q == Plant::Old ? 4.4 : 2.7, Far = Q == P ? S.Room : P == Plant::Tree ? 2.6 : P >= Plant::Needles ? 0 : Q == Plant::Old ? S.Room * .5 + 1 : S.Room * .5 + .5; if (Far <= 0) continue;
 			const double R = Q == P ? std::max(Far, std::min(Most, G)) : Far; for (int64_t A = int64_t(std::floor((S.X - R) / G)); A <= int64_t(std::floor((S.X + R) / G)); A++) for (int64_t B = int64_t(std::floor((S.Z - R) / G)); B <= int64_t(std::floor((S.Z + R) / G)); B++)
 			{
 				if (Q == P && ((A == I && B == J) || Luck(P, A, B, 2) > S.Luck)) continue; // lucks of one kind are never equal
@@ -83,16 +97,17 @@ namespace Ride
 				const int64_t U = int64_t(I) * N + A, V = int64_t(J) * N + B; const Spot S = Try(P, U, V); if (!S.bOn || Taken(P, U, V, S)) continue;
 				const double E = IsTree(P) ? .5 + S.Want * .008 : P == Plant::Young ? .15 + S.Want * .03 : P >= Plant::Needles ? S.Want * .4 : std::max(.15, S.Want * .35), Edge = P == Plant::Needles ? Shapes.At(S.X, S.Z, -1, RideMesh::Which::NoBridge).Outside : 1, H = Edge < .12 ? Map.Sample(S.X, S.Z).Height + .002 : Shapes.Drawn(S.X, S.Z);
 				double Hx = 0, Hz = 0, Bend = 0, Low = H, High = H; if (Edge > 0) { const double H1 = Shapes.Drawn(S.X + E, S.Z), H2 = Shapes.Drawn(S.X - E, S.Z), H3 = Shapes.Drawn(S.X, S.Z + E), H4 = Shapes.Drawn(S.X, S.Z - E); Hx = (H1 - H2) / (2 * E); Hz = (H3 - H4) / (2 * E); Low = std::min({H, H1, H2, H3, H4}); High = std::max({H, H1, H2, H3, H4}); Bend = std::max(std::abs(H1 + H2 - 2 * H), std::abs(H3 + H4 - 2 * H)); }
-				const double Slope = std::hypot(Hx, Hz), Most = IsTree(P) ? 1.05 : P == Plant::Young ? .95 : P == Plant::Rock ? 1.1 : P == Plant::Fern ? .9 : .8; if (Slope > Most || (IsTree(P) && High - Low > E * 2.6)) continue; // too steep, or on a ledge
+				const double Slope = std::hypot(Hx, Hz), Most = IsTree(P) ? 1.05 : P == Plant::Young ? .95 : P == Plant::Rock ? 1.1 : P == Plant::Fern ? .9 : P == Plant::Log || P == Plant::Stump ? .55 : .8; if (Slope > Most || (IsTree(P) && High - Low > E * 2.6)) continue; // too steep, or on a ledge
 				if (P >= Plant::Needles && (Bend > .1 || High - Low > E * 2.2 + .04)) continue; // across a step it would hang in the air
-				const double Lean = IsTree(P) ? 0 : P == Plant::Young ? .15 : P == Plant::Fern ? .5 : 1, L = std::sqrt(1 + Lean * Lean * Slope * Slope), Down = IsTree(P) ? H - Low + .12 : P == Plant::Young ? H - Low + .04 : P == Plant::Fern ? .03 : P == Plant::Rock ? .12 + S.Want * .22 : P == Plant::Pebbles ? .01 : P == Plant::Twig ? -.012 * Woods(S.X, S.Z) : 0; // twigs lie on the needles
+				if (P == Plant::Log && Bend > .3) continue; // a trunk lies on its whole length
+				const double Lean = IsTree(P) ? 0 : P == Plant::Young ? .15 : P == Plant::Fern ? .5 : 1, L = std::sqrt(1 + Lean * Lean * Slope * Slope), Down = IsTree(P) ? H - Low + .12 : P == Plant::Young ? H - Low + .04 : P == Plant::Fern ? .03 : P == Plant::Rock ? .12 + S.Want * .22 : P == Plant::Log ? .05 + Bend * .5 : P == Plant::Stump ? .06 + S.Want * .06 : P == Plant::Pebbles ? .01 : P == Plant::Twig ? -.012 * Woods(S.X, S.Z) : 0; // twigs lie on the needles
 				Found.push_back({Luck(P, U, V, 6), {float(S.X), float(H - Down), float(S.Z), float(Luck(P, U, V, 7) * 2 * Pi), float(S.Want), float(-Hx * Lean / L), float(-Hz * Lean / L), float(P == Plant::Needles ? NeedlePick(S.X, S.Z, S.Want, Luck(P, U, V, 8)) : Luck(P, U, V, 8))}});
 			}
 			std::sort(Found.begin(), Found.end(), [](const auto& A, const auto& B) { return A.first < B.first; }); List.reserve(Found.size()); for (const auto& F : Found) List.push_back(F.second);
 		}
 	}
 
-	double RidePlants::Reach(Plant P) { return std::array{3000., 3000., 320., 100., 220., 75., 45., 30.}[size_t(P)]; }
+	double RidePlants::Reach(Plant P) { return std::array{3000., 3000., 320., 100., 220., 200., 150., 75., 45., 30.}[size_t(P)]; }
 	double RidePlants::Share(Plant P, double D)
 	{
 		const double Far = Reach(P); if (D >= Far) return 0;

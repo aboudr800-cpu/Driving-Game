@@ -51,8 +51,10 @@ MPC.set_editor_property('scalar_parameters', now); assets.save_loaded_asset(MPC)
 if 'Land' not in have:
     land = actor('Land', unreal.RideWorld, map_name=where, around_point=int(point), reach=400.); land.bake()
     trees = actor('Forest', unreal.RideForest, map_name=where); trees.make_litter()
-    for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock'):
+    actor('Car', unreal.RideCar, car_id=car, map_name=where, start_point=int(point))
+# ---- the forest's models, every time, so that newly fetched ones appear in a level that is there already
+for trees in [a for a in actors.get_all_level_actors() if isinstance(a, unreal.RideForest)]:
+    for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock', 'Log', 'Stump'):
         found = [unreal.load_asset(p) for p in assets.list_assets(f'/Game/World/Models/{kind}', recursive=True)] if assets.does_directory_exist(f'/Game/World/Models/{kind}') else []; r = unreal.RideModels(); r.set_editor_property('meshes', [a for a in found if isinstance(a, unreal.StaticMesh)]); trees.set_editor_property(kind.lower(), r)
         if not found: unreal.log_warning(f'no models in /Game/World/Models/{kind} yet')
-    actor('Car', unreal.RideCar, car_id=car, map_name=where, start_point=int(point))
 levels.save_current_level(); unreal.log(f'{LEVEL} is ready, mood {mood}. Press Play; W A S D to drive, L for the lights.')

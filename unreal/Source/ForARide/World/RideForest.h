@@ -36,6 +36,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Young;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Fern;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Rock;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Log;
+	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Stump;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Needles;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Twig;
 	UPROPERTY(EditAnywhere, Category = "Ride") FRideModels Pebbles;

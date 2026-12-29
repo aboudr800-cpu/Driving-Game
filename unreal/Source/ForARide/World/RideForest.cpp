@@ -27,7 +27,7 @@ struct ARideForest::FMaker
 };
 
 ARideForest::ARideForest() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); }
-const FRideModels& ARideForest::Models(size_t Kind) const { const FRideModels* const All[] = {&Old, &Tree, &Young, &Fern, &Rock, &Needles, &Twig, &Pebbles}; return *All[Kind]; }
+const FRideModels& ARideForest::Models(size_t Kind) const { const FRideModels* const All[] = {&Old, &Tree, &Young, &Fern, &Rock, &Log, &Stump, &Needles, &Twig, &Pebbles}; return *All[Kind]; }
 
 void ARideForest::BeginPlay()
 {

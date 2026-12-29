@@ -16,7 +16,7 @@ m = Mat('M_Bark'); m.map('Map', f'{TEXS}/T_White_C'); m.map('More', f'{TEXS}/T_F
 m.sums('Color = S.Bark(Map, More, Who, saturate(Face.z), Place.z * 0.01, Macro, Mossy, Wet, Normal, Rough, Spec, Shade);'); bark = m.m
 
 ours = {x['file'] for x in INFO['models']}; busy = set()
-for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock'):
+for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock', 'Log', 'Stump'):
     have = [str(a).split('/')[-1].split('.')[0] for a in assets.list_assets(f'{MODELS}/{kind}', recursive=True)] if assets.does_directory_exist(f'{MODELS}/{kind}') else []
     if any(h.startswith('SM_') and h not in ours for h in have): busy.add(kind); unreal.log(f'{kind}: there are other models already')
 todo = [x for x in INFO['models'] if x['kind'] not in busy and (not only or x['kind'] in only)]; need = {s for x in todo for s in x['slots']}; made = {}
