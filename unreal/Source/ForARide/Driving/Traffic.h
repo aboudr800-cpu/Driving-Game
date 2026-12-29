@@ -22,7 +22,11 @@ namespace Ride
 		int Kind = 0, Id = 0, Signal = 0, Passed = -1, ForkAt = -1, ForkTurn = 0; bool bHazard = false, bForkOut = false; uint32_t Paint = 0, Load = 0; // signal: -1 left, 1 right, 2 both
 		double From = 0, Want = 0, Acc = 0, Brake = 0, Wait = 0, Roll = 0, Stuck = 0, Honk = 0, Drift = 0, Slip = 0, Shy = 0, Room = 0;
 		double X = 0, Y = 0, Z = 0, Yaw = 0, Px = 0, Pz = 0, Pyaw = 0; std::optional<Knocked> Off; std::optional<Swing> Bend;
+		double Fs = 0, Fl = 0, Fx = 0, Fz = 0, Fy = 0, Mine = 0, Old = 0; bool bHeard = false; // while another computer runs the traffic: how far it still has to glide, how long it is ours because we hit it, how long nothing was said of it
 	};
+	// One vehicle as the host tells the others about it, and a knock somebody else's car gave one of the host's. Net/Wire packs them.
+	struct Told { int Id = 0, Kind = 0, Side = 1, Lane = 0, Signal = 0; uint32_t Paint = 0, Load = 0; bool bHazard = false, bHonk = false, bBrake = false; double S = 0, Lat = 0, V = 0, Acc = 0, Move = 1, From = 0, Slip = 0; std::optional<Knocked> Off; double X = 0, Z = 0, Yaw = 0; };
+	struct Blow { int Id = 0; double Jx = 0, Jz = 0, Ox = 0, Oz = 0; };
 	struct OnRoadSpot { double X, Y, Z, Dx, Dz, Bank, Slope; };
 
 	class Traffic
@@ -32,8 +36,12 @@ namespace Ride
 		static std::unique_ptr<Traffic> For(const RideMap& World, std::function<double()> Random = {}); // the kind that suits the map: three lanes each way, or one
 		static const std::vector<TrafficKind>& All(); static const std::vector<TrafficShape>& Outlines(); static std::pair<double, double> Rig(); // rig: how far the cab and the trailer are ahead of the middle
 
+		static int PaintNr(uint32_t Colour); static uint32_t PaintAt(int Nr); static int LoadNr(uint32_t Colour); static uint32_t LoadAt(int Nr); // for messages
 		double Step(double Dt, CarPhysics& Car, bool bTouch = true); // one step of the physics; how hard the player ran into someone, if it can
 		std::vector<const CarPhysics*> Company; // police, friends and whoever else drives a real car, other than Car: everybody gives way to them and brakes behind them as for the player. They have to stay where they are until the next step
+		std::vector<const CarPhysics*> Friends; // the same for other players: there is traffic around them too
+		// Several players: the host's computer runs the traffic and tells the others; theirs move it on by the same rules and glide to what they hear.
+		void Lead(bool bOn); bool Leads() const { return !bLed; } std::vector<Told> Near_(double X, double Z, double R) const; void Hear(const std::vector<Told>& News, double Age); void Struck(const Blow& B); std::vector<Blow> Blows; // Blows: what our own car did to the host's vehicles, until taken away
 		std::vector<Vec> OnFeet; void Around(double X, double Z, double Far, std::vector<CarShape>& Out) const; // OnFeet: people who stand or walk about; drivers brake for them, wait and use the horn. Around: the cars close by, for whoever walks into them
 		void Leave(double X, double Z, double R); // nobody within R metres, for a car that is put down there
 		virtual OnRoadSpot Spot(double S, double Lat) const;
@@ -55,6 +63,7 @@ namespace Ride
 		std::optional<Seen> Seat(const CarPhysics& Car, double KnownS, double KnownLat) const; void Slide(Driver& C, double Dt); void Contacts(CarPhysics& Car); std::vector<Body> Bodies(const Driver& C) const; void Bump(CarPhysics& Car, Driver& C, const Touch& H); void Knock(Driver& A, Driver& B, const Touch& H);
 		void Populate(); void Fill(const Span& P, double Every); double Space(double Mean); static std::optional<Touch> Overlap(const Body& A, const Body& B);
 
+		void Let(Driver& C, const Told& N, double Age); void Settle(Driver& C, double Dt); std::vector<Span> Around_() const; bool bLed = false; double Silence = 0;
 		const RideMap& World; std::function<double()> Rnd; double Gap = 4, Length = 0, At = 0, Lat = 0, Wait = 0, Hit = 0; int Last = 0; std::vector<Span> Spans; std::vector<Seen> Seats, Crossers; std::vector<Seen> Leaving; std::vector<const Seen*> Near[2]; std::map<std::string, std::array<double, 2>> Edges;
 	};
 

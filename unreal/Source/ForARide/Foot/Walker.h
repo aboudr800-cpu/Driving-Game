@@ -59,6 +59,6 @@ namespace Ride
 	};
 
 	// Someone else's person, sent some ten to twenty times a second and drawn between two such moments.
-	struct Afoot { float X = 0, Y = 0, Z = 0, Yaw = 0, Pitch = 0, Body = 0, Speed = 0, Phase = 0, Low = 0; Doing What = Doing::Walking; uint8_t Hand = 0, Ride = 0; bool operator==(const Afoot&) const = default; }; // Hand: 0 nothing, 1 the phone, 2 the phone for a picture of themselves. Ride: 0, or 1 and the number of whose car they are in; sitting there, that car is where they are
+	struct Afoot { float X = 0, Y = 0, Z = 0, Yaw = 0, Pitch = 0, Body = 0, Speed = 0, Phase = 0, Low = 0; Doing What = Doing::Walking; uint8_t Hand = 0, Ride = 0; bool operator==(const Afoot&) const = default; }; // Hand: 0 nothing, 1 the phone, 2 the phone for a picture of themselves, from 3 on what Foot/Habits says, plus 2. Ride: 0, or 1 and the number of whose car they are in; sitting there, that car is where they are
 	using AfootBytes = std::array<uint8_t, 20>; AfootBytes Pack(const Afoot& A); Afoot Unpack(const AfootBytes& B); Afoot Between(const Afoot& A, const Afoot& B, double T);
 }

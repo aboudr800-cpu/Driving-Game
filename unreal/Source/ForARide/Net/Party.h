@@ -1,0 +1,48 @@
+// Playing together: who is in the room and which of them is the host, friends' cars, doors and feet, one shared road, one shared police. There is no game server: every computer talks to every other, drives its own car and works out its own forces; the host's also runs traffic and police and says which map, weather and how much of everything. When the host leaves, the one who has been here longest goes on with the same cars on the road.
+// Plain C++, no Unreal; tested by unreal/Tests/Party.cpp over lines that are slow, lose things and mix them up. How the bytes travel is somebody else's job (Line): Steam or plain UDP, see Game/RideParty. The browser game's src/net.js and src/party.js.
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include "Driving/Puppet.h"
+#include "Net/Wire.h"
+#include "Police/Patrol.h"
+
+namespace Ride
+{
+	struct Line { virtual ~Line() = default; virtual void Send(PeerId To, std::span<const uint8_t> What, bool bSure) = 0; }; // bSure: it has to arrive, and in order; the rest is worthless when late and never sent again
+	struct WorldNow { std::string Map; int Mood = 0, Police = 3; double Amount = 1; bool bBumps = true; uint16_t Trip = 0; bool operator==(const WorldNow&) const = default; }; // what the host decides for everybody. Trip counts the maps they have been to together
+	enum class Said : uint8_t { Theft = 1, Wave }; // Theft: the clerk has called the police
+
+	struct Friend
+	{
+		PeerId Id = 0; int Nr = 1; std::string Name = "Driver", Wears; uint32_t Rank = 0; bool bKnown = false, bAsleep = false; double Seen = 0, Lag = .05, Skew = 0, Best = 1e9; bool bSkew = false; // Nr: 1 to 4, their number on this computer. Rank: the lower, the longer they have been here
+		std::unique_ptr<CarPhysics> Car; Puppet Pull; Doors Door; CarNow Last; bool bHere = false, bApart = false; uint32_t Dressed = 0; // bHere: on the same map, and heard of. Dressed goes up whenever they changed something about their car
+		Afoot Feet, FeetWas; double FeetT = 0, FeetWasT = 0; bool bWalks = false; PeerId Rides = 0; Afoot Shown(double Now) const; // bWalks: not at their own wheel. Rides: in whose car they are
+		uint8_t DoorKnown = 0; double DoorHold = 0; Vec Pushed, Moved; double Spun = 0, Hit = 0, Voiced = -1e18, CopsT = -1e18; // Pushed to Hit: what the host's police did to them since they were last told; CopsT: when the last news of the police was sent
+		bool Visible() const { return bKnown && bHere && Car && Pull.Quiet < 6; }
+	};
+
+	class Party
+	{
+	public:
+		static constexpr int Most = MostPlayers; // players in a room, oneself among them
+		Party(PeerId Mine, Line& Through, double Now, bool bMade); ~Party(); // bMade: this room is ours; otherwise somebody should be here already
+		struct Stage { const RideMap* Map = nullptr; CarPhysics* Car = nullptr; Traffic* Road = nullptr; Patrol* Police = nullptr; Doors* Door = nullptr; }; // what is on this computer. Everything may be missing while a map is loading
+		void Enter(const Stage& What); void Leave(); void SetCar(CarPhysics& Mine) { On.Car = &Mine; }                          // onto a map that has been loaded, and off it; another car
+		std::function<CarSpec(const std::string& Wears)> SpecFor; std::function<void(const WorldNow&, bool bMap)> OnWorld; std::function<void(const std::string&)> Tip; std::function<void(Friend&, Said, int)> OnSay; std::function<void(Friend&, std::span<const uint8_t>)> OnVoice;
+
+		void Met(PeerId Who); void Lost(PeerId Who); void Heard(PeerId From, std::span<const uint8_t> What, double Now); // from the line
+		void Tell(const std::string& Name, const std::string& Wears); void SetWorld(WorldNow To); void Say(Said What, int More = 0); void Talk(std::span<const uint8_t> Voice, double Now); // about oneself; the host about everything; a small thing that happened; a piece of voice
+		void Before(double Dt); void After();                                                                              // around every step of the driving model: Before after the own car has moved and before traffic and police, After when everybody has
+		struct Mine_ { bool bBrake = false, bLights = false, bTalks = false, bHorn = false, bWalks = false; Afoot Feet; int InCar = 0; }; void Send(double Now, const Mine_& Me); // once a picture. InCar: the Nr of the friend whose car one sits in, or 0
+
+		bool Host() const { return bHost; } PeerId HostId() const { return Boss; } const WorldNow& World() const { return Is; } PeerId Me() const { return I; } bool Alone() const; const std::vector<std::unique_ptr<Friend>>& All() const { return Crew; } Friend* Find(PeerId Who); Friend* Nr(int N); std::string Trouble;
+		std::vector<NearCar> Cars(); std::optional<Place> Beside(const Friend& F, double& Speed) const; Place Slot(const Place& Start) const; // friends' cars with their doors, for Foot; a free place next to a friend, and how fast one should be going there; and where a newcomer parks
+		uint8_t Jump = 0; double Sent = 0;                                                                                  // goes up by itself when the car is put somewhere else; bytes sent so far
+
+	private:
+		void Post(PeerId To, const std::vector<uint8_t>& B, bool bSure) { Sent += double(B.size()); Out.Send(To, B, bSure); } void Hello(PeerId To); void Elect(); void Worlds(PeerId To); void Greeted(Friend& F, Reader& R); double Since(const Friend& F, double T) const; void Dress(Friend& F); void Gone(Friend& F); uint8_t TripNow() const { return On.Car ? uint8_t(Is.Trip) : uint8_t(OldTrip); }
+		PeerId I; Line& Out; Stage On; std::vector<std::unique_ptr<Friend>> Crew; WorldNow Is; uint16_t OldTrip = 0xFFFF; uint32_t Rank = 0; PeerId Boss = 0; bool bHost = true, bTold = false; std::string Name = "Driver", Wears; double Clock = 0, Ended = 0, Frame = 0, Began = 0, Beat = -9, CarAt = -9, FeetAt = -9, RoadAt = -9, CopsAt = -9, WorldAt = -9; int Round = 0; Vec Was; bool bWas = false; std::vector<const CarPhysics*> Theirs;
+	};
+}

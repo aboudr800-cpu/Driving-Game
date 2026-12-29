@@ -1,0 +1,81 @@
+// Four players in one room, outside Unreal: every one with clock, traffic and police of their own, over lines that are slow, lose messages and mix them up. Everybody has to see the same road.
+//   g++ -std=c++20 -O2 -ffp-contract=off -Iunreal/Source/ForARide unreal/Tests/Party.cpp <Net, Police, Driving, Foot> -o party && ./party unreal/Data/highway.ride
+#include <algorithm>
+#include <cstdio>
+#include <deque>
+#include <fstream>
+#include <iterator>
+#include "Driving/AutoDrive.h"
+#include "Net/Party.h"
+using namespace Ride;
+static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, double V = 0) { Checks++; if (!B) { Wrong++; std::printf("  WRONG %s: %g\n", What, V); } }
+static uint32_t Seed = 7; static double Luck() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; }
+static double Real = 0; // seconds, as nobody in the room knows them
+
+struct Net_ { struct Letter { double At; PeerId From, To; std::vector<uint8_t> B; }; std::vector<Letter> Way; std::map<std::pair<PeerId, PeerId>, double> Order; double Slow = .045, Jitter = .03, Loss = .06; bool bCut[9]{};
+	void Send(PeerId From, PeerId To, std::span<const uint8_t> B, bool bSure) { if (bCut[From] || bCut[To]) return; double At = Real + Slow + Luck() * Jitter; if (bSure) { double& L = Order[{From, To}]; if (Luck() < Loss) At += .15; At = L = std::max(L + 1e-9, At); } else if (Luck() < Loss) return; Way.push_back({At, From, To, {B.begin(), B.end()}}); } };
+struct Wire_ : Line { Net_& N; PeerId Me; Wire_(Net_& Of, PeerId I) : N(Of), Me(I) {} void Send(PeerId To, std::span<const uint8_t> B, bool bSure) override { N.Send(Me, To, B, bSure); } };
+struct Player
+{
+	PeerId Id; Net_& N; const RideMap& Map; Wire_ L; double Off; CarPhysics Car; std::unique_ptr<Traffic> Road; Patrol Cops; Doors Door; std::unique_ptr<Party> P; std::unique_ptr<AutoDrive> Self; Input In; Party::Mine_ Me; int Freed = 0, Worlds_ = 0; std::vector<std::string> Tips; int Thefts = 0;
+	Player(PeerId I, Net_& Of, const RideMap& M, const char* Spec, int Point) : Id(I), N(Of), Map(M), L(Of, I), Off(double(I) * 1234.5), Car(*FindCar(Spec), M), Road(Traffic::For(M, Luck)), Cops(M, *Road, Car, "hard"), Door(DoorsOf(Spec)) { Car.PutAt(M.OnRoad(Point, 1)); Self = std::make_unique<AutoDrive>(Point, 1, 1); Self->Fastest = 34; In.bHandbrake = true; }
+	double Now() const { return Real + Off; }
+	void Open(bool bMade, const char* Spec) { P = std::make_unique<Party>(Id, L, Now(), bMade); P->SpecFor = [](const std::string& W) { return *FindCar(W); }; P->Tip = [this](const std::string& T) { Tips.push_back(T); }; P->OnWorld = [this](const WorldNow&, bool) { Worlds_++; }; P->Enter({&Map, &Car, Road.get(), &Cops, &Door}); P->Tell("Player " + std::to_string(Id), Spec); if (bMade) { WorldNow W; W.Map = "here"; P->SetWorld(W); } }
+	void Frame(bool bDrives)
+	{
+		for (int K = 0; K < 4; K++)
+		{
+			if (bDrives) { for (const RoadLine& R : Map.Lines()) if (Self->At >= R.From && Self->At < R.From + R.Count) { In = Self->Next(Car, Map, R); break; } } else { In = {}; In.bHandbrake = true; } Car.Hit = 0; Car.Step(In); if (P) P->Before(StepTime); std::vector<const CarPhysics*> Them; for (const auto& U : Cops.H->Units) Them.push_back(&U->Car); Road->Company = Them; Road->Step(StepTime, Car);
+			if (Cops.Step(StepTime)) { Freed++; Car.PutAt(Map.OnRoad(400, 1)); } if (P) P->After(); Door.Step(StepTime, Car.Vel.Length());
+		}
+		if (P) P->Send(Now(), Me);
+	}
+};
+int main(int C, char** V)
+{
+	std::ifstream F(V[1], std::ios::binary); std::vector<char> B((std::istreambuf_iterator<char>(F)), {}); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(B.data()), B.size())) return 2; const double Long = C > 2 ? std::atof(V[2]) : 1;
+	Net_ N; std::vector<std::unique_ptr<Player>> All; const char* const Kinds[] = {"gt2rs", "m4", "trackhawk", "nismo"}; const char* Use[4]; for (int I = 0; I < 4; I++) { Use[I] = FindCar(Kinds[I]) ? Kinds[I] : "gt2rs"; All.push_back(std::make_unique<Player>(I + 1, N, Map, Use[I], 400 + (3 - I) * 5)); } bool bDrives[4] = {true, true, true, true};
+	const auto Run = [&](double Seconds, auto Each) { for (const double End = Real + Seconds * Long; Real < End;) { Real += 1 / 60.; std::vector<Net_::Letter> Now; for (size_t K = 0; K < N.Way.size();) if (N.Way[K].At <= Real) { Now.push_back(std::move(N.Way[K])); N.Way[K] = std::move(N.Way.back()); N.Way.pop_back(); } else K++; std::sort(Now.begin(), Now.end(), [](const auto& A, const auto& Z) { return A.At < Z.At; });
+		for (const auto& M : Now) if (Player& To = *All[M.To - 1]; To.P) To.P->Heard(M.From, M.B, To.Now()); for (size_t I = 0; I < All.size(); I++) All[I]->Frame(bDrives[I]); Each(); } };
+	const auto Meets = [&](size_t A) { for (size_t O = 0; O < All.size(); O++) if (O != A && All[O]->P) { All[O]->P->Met(All[A]->Id); All[A]->P->Met(All[O]->Id); } };
+
+	All[0]->Open(true, Use[0]); Run(2, [] {}); for (size_t K : {1, 2}) { All[K]->Open(false, Use[K]); Meets(K); Run(2 / Long, [] {}); } All[3]->Open(false, Use[3]); Meets(3); Run(3 / Long, [] {});
+	for (const auto& P : All) { Must(P->P->Host() == (P->Id == 1) && P->P->HostId() == 1, "who is the host", double(P->Id)); Must(P->P->Cars().size() == 3, "all four see each other", double(P->P->Cars().size())); Must(P->Road->Leads() == (P->Id == 1), "whose traffic it is"); Must(P->P->World().Map == "here", "the world"); Must(P->Id == 1 || P->Worlds_ >= 1, "told of the world"); }
+	Must(All[1]->P->Find(1)->Name == "Player 1" && All[1]->P->Find(4)->Car->S.Id == Use[3], "names and cars");
+
+	// Everybody drives: how far is each car from where it really is, and does its picture move evenly?
+	std::vector<double> Away, Jerk, Cars_; int Seen_ = 0, Missing = 0; int Tick_ = 0; std::map<std::pair<PeerId, PeerId>, Vec> Last;
+	const auto Compare = [&] { Tick_++; for (const auto& P : All) if (P->P) for (const auto& O : P->P->All()) if (O->Visible()) { Away.push_back((O->Car->Pos - All[O->Id - 1]->Car.Pos).Length()); Vec& L = Last[{P->Id, O->Id}]; const Vec Step_ = O->Car->Pos - O->Car->PrevPos; if (L.X != 0) Jerk.push_back((Step_ - L).Length() * 240); L = Step_; }
+		if (Tick_ % 20) return; const Player* Boss = nullptr; for (const auto& P : All) if (P->P && P->P->Host()) Boss = P.get(); if (Boss) for (const auto& P : All) if (P->P && P.get() != Boss) for (const auto& D : Boss->Road->List) if (std::hypot(D->X - P->Car.Pos.X, D->Z - P->Car.Pos.Z) < 300) { const auto H = std::find_if(P->Road->List.begin(), P->Road->List.end(), [&](const auto& X) { return X->Id == D->Id; }); if (H == P->Road->List.end()) Missing++; else { Seen_++; Cars_.push_back(std::hypot((*H)->X - D->X, (*H)->Z - D->Z)); } } };
+	const auto At = [](std::vector<double>& X, double Q) { if (X.empty()) return -1.; std::sort(X.begin(), X.end()); return X[size_t(Q * double(X.size() - 1))]; };
+	const double Bytes = All[0]->P->Sent; Run(20, Compare); std::printf("friends' cars: half within %.2f m, 99 of 100 within %.2f m, speed changes by %.2f m/s at most in 99 of 100 steps\ntraffic near guests: %d the same, %d missing; half within %.2f m, 95 of 100 within %.2f m\nthe host sends %.0f kB/s to three friends\n", At(Away, .5), At(Away, .99), At(Jerk, .99), Seen_, Missing, At(Cars_, .5), At(Cars_, .95), (All[0]->P->Sent - Bytes) / 20 / Long / 1000);
+	Must(At(Away, .5) < .4 && At(Away, .99) < 1.2, "where friends are", At(Away, .99)); Must(Seen_ > 100 * Long && Missing < Seen_ * .04, "the same traffic", Missing); Must(At(Cars_, .5) < .5 && At(Cars_, .95) < 3, "where it is", At(Cars_, .95));
+
+	// Somebody who is not the host runs into the traffic: the host's car has to be thrown as well.
+	{ Player& G = *All[2]; double Most = 0; int Hits = 0; for (int K = 0; K < 6 && !Hits; K++) { const Driver* D = nullptr; for (const auto& X : G.Road->List) if (!X->Off && Traffic::All()[size_t(X->Kind)].bHeavy == false && X->V > 5) { D = X.get(); break; } if (!D) { Run(1, [] {}); continue; } const int Id = D->Id; const Vec Fwd{-std::sin(D->Yaw), 0, -std::cos(D->Yaw)}; G.Car.PutAt({D->X - Fwd.X * 9, D->Z - Fwd.Z * 9, D->Yaw}); G.Car.Vel = Fwd * (D->V + 16); bDrives[2] = false; Run(1.2 / Long, [&] { for (const auto& X : All[0]->Road->List) if (X->Id == Id && X->Off) { Hits++; Most = std::max(Most, std::hypot(X->Off->Vx, X->Off->Vz)); } }); } Must(Hits > 0, "the host's car did not feel it"); }
+
+	// The police: after player 2, who stops and is arrested; the host only watches.
+	for (bool& b : bDrives) b = false; bDrives[0] = false; bDrives[1] = true; All[0]->Cops.H->bNotice = false; Must(All[3]->Cops.Led() && !All[0]->Cops.Led(), "whose police it is"); All[1]->P->Say(Said::Theft); std::vector<double> Cops; int Units = 0; bool bSeen = false, bHeld = false; double Dark = 0; bool bStop = false; const double Begin = Real; const int Free1 = All[0]->Freed, Free3 = All[2]->Freed, Free2 = All[1]->Freed; std::map<std::string, int> Heads;
+	Run(60 / Long, [&] { const auto& H = *All[0]->Cops.H; for (const auto& P : All) if (P->Id != 1) for (const auto& U : H.Units) { const auto X = std::find_if(P->Cops.H->Units.begin(), P->Cops.H->Units.end(), [&](const auto& Q) { return Q->Id == U->Id; }); if (X != P->Cops.H->Units.end()) { Cops.push_back(((*X)->Car.Pos - U->Car.Pos).Length()); Units++; } } Heads[All[1]->Cops.Says().Head]++; bSeen |= All[1]->Cops.Says().Head == "Police chase"; bHeld |= All[1]->Cops.Held(); Dark = std::max(Dark, All[1]->Cops.Dark); if (!bStop && Real - Begin > 12) { bStop = true; bDrives[1] = false; } });
+	std::printf("police: %d pictures compared, half within %.2f m, 95 of 100 within %.2f m\n", Units, At(Cops, .5), At(Cops, .95)); Must(Units > 500 && At(Cops, .5) < .5 && At(Cops, .95) < 4, "the same police", At(Cops, .95)); Must(bSeen, "player 2 knows of the chase"); Must(bHeld && All[1]->Freed == Free2 + 1 && Dark >= 1, "arrested and let go", All[1]->Freed); Must(All[0]->Freed == Free1 && All[2]->Freed == Free3, "nobody else was", (All[0]->Freed - Free1) * 10 + All[2]->Freed - Free3); for (const auto& [H, K] : Heads) std::printf("  \"%s\" %d", H.c_str(), K); std::printf("  before: %d %d %d\n", Free1, Free2, Free3);
+
+	// Doors, feet and a lift. Player 4 opens player 3's door on the right; everybody has to see it open, the owner first.
+	Run(1 / Long, [] {}); { Friend* T = All[3]->P->Find(3); Must(T && T->Door.Of, "a car with doors"); T->Door.Open(1, false); Run(2 / Long, [] {}); Must(All[2]->Door.Share(1) > .9, "their own door", All[2]->Door.Share(1)); Must(All[0]->P->Find(3)->Door.Share(1) > .9, "seen by a third", All[0]->P->Find(3)->Door.Share(1)); All[2]->Door.Shut(1); Run(2 / Long, [] {}); Must(All[3]->P->Find(3)->Door.Share(1) < .1, "shut again", All[3]->P->Find(3)->Door.Share(1)); }
+	{ auto& M = All[3]->Me; M.bWalks = true; M.Feet.What = Doing::Walking; M.Feet.Hand = 6; M.Feet.X = 5; double T0 = Real, Off_ = 0; Run(2 / Long, [&] { M.Feet.X = float(5 + (Real - T0) * 1.5); if (Real - T0 > 1) { const Friend* W = All[0]->P->Find(4); Off_ = std::max(Off_, std::abs(double(W->Shown(All[0]->Now()).X) - double(M.Feet.X))); Must(W->bWalks && W->Feet.Hand == 6, "on foot"); } }); Must(Off_ < .4, "where they walk", Off_); M.InCar = All[3]->P->Find(3)->Nr; Run(1 / Long, [] {}); Must(All[0]->P->Find(4)->Rides == 3, "along with player 3"); bool bTaken = false; for (const NearCar& K : All[0]->P->Cars()) if (K.Id == All[0]->P->Find(3)->Nr) bTaken = K.bTaken; Must(bTaken, "that seat is taken"); M = {}; }
+
+	// Next to a friend.
+	{ double Speed = 0; const auto S = All[2]->P->Beside(*All[2]->P->Find(1), Speed); Must(S.has_value(), "a place beside a friend"); if (S) { const double D = std::hypot(S->X - All[0]->Car.Pos.X, S->Z - All[0]->Car.Pos.Z); Must(D > 3 && D < 140, "how far from them", D); } }
+
+	// The host closes the game: player 2 has been here longest of the rest, and goes on with the same cars on the road.
+	for (bool& b : bDrives) b = true; for (const auto& P : All) { P->Self = std::make_unique<AutoDrive>(Map.Road(P->Car.Pos.X, P->Car.Pos.Z).Index, 1, 1); P->Self->Fastest = 34; } Run(4 / Long, [] {}); std::vector<int> Had; for (const auto& D : All[1]->Road->List) if (std::hypot(D->X - All[1]->Car.Pos.X, D->Z - All[1]->Car.Pos.Z) < 400) Had.push_back(D->Id);
+	All[0]->P.reset(); N.bCut[1] = true; Run(1.5 / Long, [] {}); size_t Still = 0; for (int Id : Had) Still += std::any_of(All[1]->Road->List.begin(), All[1]->Road->List.end(), [Id](const auto& D) { return D->Id == Id; }); Must(All[1]->P->Host() && All[2]->P->HostId() == 2 && All[3]->P->HostId() == 2, "the next host"); Must(Had.size() > 2 && Still * 10 >= Had.size() * 8, "the same cars", double(Still)); std::printf("the host left: %zu of %zu vehicles stayed\n", Still, Had.size());
+	// The next one only falls silent, and comes back.
+	N.bCut[2] = true; Run(5 / Long, [] {}); Must(All[2]->P->Host() && All[3]->P->HostId() == 3, "a host who fell asleep"); N.bCut[2] = false; Run(2 / Long, [] {}); Must(All[1]->P->Host() && !All[2]->P->Host() && All[3]->P->HostId() == 2, "is host again");
+	// Another map: nobody is seen until they have arrived.
+	{ WorldNow W = All[1]->P->World(); W.Map = "there"; const uint16_t Was = W.Trip; All[1]->P->SetWorld(W); Run(1 / Long, [] {}); Must(All[2]->P->World().Map == "there" && All[2]->P->World().Trip == uint16_t(Was + 1), "told of the journey"); }
+
+	// Rubbish and broken messages.
+	for (int K = 0; K < 200000; K++) { std::vector<uint8_t> X; if (K & 1) { X.resize(size_t(Luck() * 120)); for (uint8_t& b : X) b = uint8_t(Luck() * 256); if (!X.empty()) X[0] = uint8_t(Luck() * 16); } else { CarNow Q = CarNow::Of(All[1]->Car); Q.T = All[1]->Now(); X = Q.Pack(); X[size_t(Luck() * double(X.size()))] ^= uint8_t(1 << int(Luck() * 8)); if (K % 6 == 0) X.resize(size_t(Luck() * double(X.size()))); } if (!X.empty() && X[0] == uint8_t(Mail::Bye)) continue; All[2]->P->Heard(2, X, All[2]->Now()); } Run(1 / Long, [] {}); Must(std::isfinite(All[2]->Car.Pos.X + All[2]->P->Find(2)->Car->Pos.X), "still in one piece");
+	Must(CleanCode(" ab-c2o0 3xyz") == "ABC23X" && NewCode(12345).size() == 6 && CleanCode(NewCode(98765432)) == NewCode(98765432), "room codes"); Must(CleanName("  Jo\n  hn\x01  ") == "Jo hn", "names");
+	std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong ? 1 : 0;
+}

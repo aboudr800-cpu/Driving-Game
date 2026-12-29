@@ -110,16 +110,17 @@ namespace Ride
 	double Traffic::Step(double Dt, CarPhysics& Car, bool bTouch)
 	{
 		const RoadSpot Q = World.Road(Car.Pos.X, Car.Pos.Z); if (Q.Lat < 1e9) { At = Along(Q); Lat = Q.Lat; } Hit = 0;
-		if ((Wait -= Dt) <= 0)
+		Silence += Dt; if (!bLed && (Wait -= Dt) <= 0)
 		{
 			Wait += ThinkTime; if (Wait < -ThinkTime) Wait = 0; for (auto& N : Near) N.clear(); for (const auto& C : List) Near[C->Side > 0 ? 1 : 0].push_back(C.get());
 			Leaving.clear(); Leaving.reserve(List.size()); if (bCareful) for (const auto& C : List) if (C->Bend && C->Bend->Gone < C->Bend->Long * .75) { Seen O = *C; O.S = Norm(C->Bend->FromS + C->Bend->Gone * C->Bend->FromSide); O.Side = C->Bend->FromSide; O.Lat = Mid(O.S, 0); O.Width = 3; Leaving.push_back(O); Near[O.Side > 0 ? 1 : 0].push_back(&Leaving.back()); }
-			Seats.clear(); Crossers.clear(); if (const auto P = Seat(Car, At, Lat)) Seats.push_back(*P); for (const CarPhysics* O : Company) if (O && O != &Car && World.Road(O->Pos.X, O->Pos.Z).Lat < 1e9) if (const auto P = Seat(*O, 0, 0)) Seats.push_back(*P); for (const Vec& W : OnFeet) if (const RoadSpot R = World.Road(W.X, W.Z); R.Index >= 0 && std::abs(R.Lat) < double(World.Points()[size_t(R.Index)].Half) + .4 && !(R.Past > 1)) { Seen P; P.bPlayer = true; P.Side = R.Lat < 0 ? -1 : 1; P.S = Along(R); P.At = R.Lat; P.Lat = std::abs(R.Lat); P.Length = 1; P.Width = 1.5; Seats.push_back(P); }
+			Seats.clear(); Crossers.clear(); if (const auto P = Seat(Car, At, Lat)) Seats.push_back(*P); for (const auto* These : {&Friends, &Company}) for (const CarPhysics* O : *These) if (O && O != &Car && World.Road(O->Pos.X, O->Pos.Z).Lat < 1e9) if (const auto P = Seat(*O, 0, 0)) Seats.push_back(*P); for (const Vec& W : OnFeet) if (const RoadSpot R = World.Road(W.X, W.Z); R.Index >= 0 && std::abs(R.Lat) < double(World.Points()[size_t(R.Index)].Half) + .4 && !(R.Past > 1)) { Seen P; P.bPlayer = true; P.Side = R.Lat < 0 ? -1 : 1; P.S = Along(R); P.At = R.Lat; P.Lat = std::abs(R.Lat); P.Length = 1; P.Width = 1.5; Seats.push_back(P); }
 			for (const Seen& P : Seats) if (std::abs(P.At) < Rail) Near[P.Side > 0 ? 1 : 0].push_back(&P); // everyone can see the player
 			Crossers.reserve(Seats.size()); for (const Seen& P : Seats) if (Crossing(P)) { Seen O = P; O.Side = -P.Side; O.Lat = -P.Lat; O.V = 0; Crossers.push_back(O); Near[P.Side > 0 ? 0 : 1].push_back(&Crossers.back()); } // someone crossing over is seen from both sides
 			for (const auto& C : List) if (!C->Off) Think(*C); Populate();
 		}
-		for (const auto& C : List) { C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; if (C->Off) Slide(*C, Dt); else Cruise(*C, Dt); }
+		for (const auto& C : List) { C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; if (C->Off) Slide(*C, Dt); else Cruise(*C, Dt); if (bLed) Settle(*C, Dt); }
+		if (bLed) std::erase_if(List, [](const auto& C) { return C->Old > 1.5; });
 		if (bTouch) Contacts(Car); return Hit;
 	}
 
@@ -133,14 +134,15 @@ namespace Ride
 	void Traffic::Cruise(Driver& C, double Dt)
 	{
 		const bool bHeavy = Kinds[size_t(C.Kind)].bHeavy; C.Brake += ((C.Acc < -.9 || C.V < .3 ? 1 : 0) - C.Brake) * std::min(1., Dt * 12); C.V = std::max(0., C.V + C.Acc * Dt); C.S = Norm(C.S + C.V * C.Side * Dt); C.Roll += C.V * Dt; const double Was = C.Lat; double Slip = 0;
-		if (C.Move < 1) { C.Move = std::min(1., C.Move + Dt / (bHeavy ? 5.5 : 3.6) * std::min(1., C.V / 6)); const double T = std::max(0., C.Move), E = T * T * T * (T * (T * 6 - 15) + 10); C.Shy = 0; C.Lat = C.From + (Mid(C.S, C.Lane) - C.From) * E; if (C.Move >= 1) C.Signal = 0; }
-		else { const double Shy = C.Shy; C.Shy = Shy + Clamp(C.Room - Shy, -.8 * Dt, .8 * Dt) * std::min(1., C.V / 6); C.Lat += C.Shy - Shy + (Mid(C.S, C.Lane) + C.Shy + std::sin(C.Roll * .012 + C.Drift) * .13 - C.Lat) * Dt * .5; } // nobody holds a perfectly straight line, and nobody likes a car right beside them
+		if (C.Move < 1) { C.Move = std::min(1., C.Move + Dt / (bHeavy ? 5.5 : 3.6) * std::min(1., C.V / 6)); const double T = std::max(0., C.Move), E = T * T * T * (T * (T * 6 - 15) + 10); C.Shy = 0; const double To = C.From + (Mid(C.S, C.Lane) - C.From) * E; C.Lat = bLed ? C.Lat + Clamp((To - C.Lat) * Dt * 9, -3 * Dt, 3 * Dt) : To; if (C.Move >= 1) C.Signal = 0; }
+		else if (!bLed) { const double Shy = C.Shy; C.Shy = Shy + Clamp(C.Room - Shy, -.8 * Dt, .8 * Dt) * std::min(1., C.V / 6); C.Lat += C.Shy - Shy + (Mid(C.S, C.Lane) + C.Shy + std::sin(C.Roll * .012 + C.Drift) * .13 - C.Lat) * Dt * .5; } // nobody holds a perfectly straight line, and nobody likes a car right beside them
 		if (C.V > .5) Slip = std::atan2(C.Lat - Was, C.V * Dt); C.Slip += (Clamp(Slip, -.12, .12) - C.Slip) * std::min(1., Dt * 6); Pose(C);
 	}
 
 	// Knocked off course: slides on its tyres, then the driver steers back into a lane.
 	void Traffic::Slide(Driver& C, double Dt)
 	{
+		if (C.Off->T < 0) { Knocked& M = *C.Off; const double A = M.W * Dt, Sn = std::sin(A), Cs = std::cos(A); C.X += M.Vx * Dt; C.Z += M.Vz * Dt; C.Yaw += A; const double Vx = M.Vx * Cs + M.Vz * Sn; M.Vz = M.Vz * Cs - M.Vx * Sn; M.Vx = Vx; C.Roll += C.V * Dt; if (const RoadSpot Q = World.Road(C.X, C.Z); Q.Lat < 1e9) C.Y = Q.Height + Q.Lat * Q.Bank; return; } // another computer's, turning into another road
 		const TrafficKind& K = Kinds[size_t(C.Kind)]; Knocked& M = *C.Off; M.T += Dt; const double Sn = std::sin(C.Yaw), Cs = std::cos(C.Yaw); double F = -(M.Vx * Sn + M.Vz * Cs), R = M.Vx * Cs - M.Vz * Sn; // forwards and to the right
 		const RoadSpot Q = World.Road(C.X, C.Z); const bool bRoad = Q.Lat < 1e9; const double Side = C.Side, L = bRoad ? Q.Lat * Side : 1e9, Head = std::atan2(-Q.Dx * Side, -Q.Dz * Side), Off = Wrap(C.Yaw - Head), Grip = 7.5 * Dt; if (bRoad) { C.S = Along(Q); C.Lat = Clamp(L, Median, Rail); }
 		const bool bAwake = M.T > .7, bCalm = std::abs(Off) < .9; int Lane = 0; for (int I = 1; I < Lanes(); I++) if (std::abs(Mid(C.S, I) - L) < std::abs(Mid(C.S, Lane) - L)) Lane = I; C.Lane = Lane;
@@ -168,7 +170,7 @@ namespace Ride
 			{
 				if (!Me) Me = Body{Car.Pos.X, Car.Pos.Z, std::atan2(-Car.Fwd.X, -Car.Fwd.Z), Spec.Width / 2, Spec.Length / 2, Spec.Hull()}; for (const Body& B : Bodies(C)) if (const auto H = Overlap(*Me, B)) { Bump(Car, C, *H); Me->X = Car.Pos.X; Me->Z = Car.Pos.Z; }
 			}
-			if (C.Off) for (const auto& O : List) { if (O == P || (O->Off && O->X < C.X)) continue; const double D = (C.Length + O->Length) / 2; if (std::pow(C.X - O->X, 2) + std::pow(C.Z - O->Z, 2) > D * D) continue; for (const Body& B : Bodies(*O)) if (const auto H = Overlap(Body{C.X, C.Z, C.Yaw, C.Width / 2, C.Length / 2, HullOf(size_t(C.Kind))}, B)) Knock(C, *O, *H); }
+			if (C.Off && C.Off->T >= 0) for (const auto& O : List) { if (O == P || (O->Off && O->X < C.X)) continue; const double D = (C.Length + O->Length) / 2; if (std::pow(C.X - O->X, 2) + std::pow(C.Z - O->Z, 2) > D * D) continue; for (const Body& B : Bodies(*O)) if (const auto H = Overlap(Body{C.X, C.Z, C.Yaw, C.Width / 2, C.Length / 2, HullOf(size_t(C.Kind))}, B)) Knock(C, *O, *H); }
 		}
 	}
 	// What there is to run into: one body, or for a semi its cab and its trailer, each where it is drawn on a bend.
@@ -191,6 +193,7 @@ namespace Ride
 		if (Into <= 0) return; if (Into < 2.5) { const double K = .25 + .3 * Into; Ax *= K; Az *= K; Bx *= K; Bz *= K; } // a light brush leans on the other car instead of spinning both
 		const double Ra = Az * H.Nx - Ax * H.Nz, Rb = Bz * H.Nx - Bx * H.Nz, Inv = 1 / Mm + Ra * Ra / Iy + 1 / Cm + Rb * Rb / I, J = Into * 1.15 / Inv; double Tx = Vx - Into * H.Nx, Tz = Vz - Into * H.Nz; const double L = std::hypot(Tx, Tz), F = L > .01 ? std::min(.22 * J, L * .3 / Inv) / L : 0; Tx = -Tx * F - H.Nx * J; Tz = -Tz * F - H.Nz * J; // what the player's car feels
 		Car.Vel.X += Tx / Mm; Car.Vel.Z += Tz / Mm; Car.Ang.Y += (Az * Tx - Ax * Tz) / Iy; Car.Hit = std::max(Car.Hit, Into); Hit = std::max(Hit, Into); Shove(C, M, -Tx, -Tz, Bx, Bz, I);
+		if (bLed) { C.Mine = .45; const auto B = std::find_if(Blows.begin(), Blows.end(), [&C](const Blow& O) { return O.Id == C.Id; }); if (B != Blows.end()) { B->Jx -= Tx; B->Jz -= Tz; } else Blows.push_back({C.Id, -Tx, -Tz, Bx, Bz}); }
 	}
 	void Traffic::Knock(Driver& A, Driver& B, const Touch& H)
 	{
@@ -203,8 +206,59 @@ namespace Ride
 		M.Vx += Jx / K.Mass; M.Vz += Jz / K.Mass; M.W += (Oz * Jx - Ox * Jz) / I; if (!C.Off) { C.Move = 1; C.Signal = 0; } if (std::hypot(Jx, Jz) / K.Mass > .4) M.T = 0; C.Off = M;
 	}
 
+	// ---- several players
+	static int NrIn(const Weighted& W, uint32_t C) { for (size_t I = 0; I < W.size(); I++) if (W[I].first == C) return int(I); return 0; } static uint32_t AtIn(const Weighted& W, int I) { return W[size_t(I) < W.size() ? size_t(I) : 0].first; }
+	int Traffic::PaintNr(uint32_t C) { return NrIn(Paints, C); } uint32_t Traffic::PaintAt(int N) { return AtIn(Paints, N); } int Traffic::LoadNr(uint32_t C) { return NrIn(Loads, C); } uint32_t Traffic::LoadAt(int N) { return AtIn(Loads, N); }
+	// The stretches of a loop that need traffic: one around each player, joined where they meet.
+	std::vector<Traffic::Span> Traffic::Around_() const
+	{
+		std::vector<double> C; for (const Seen& P : Seats) C.push_back(Norm(P.S)); std::sort(C.begin(), C.end()); if (C.empty()) return {{At, Reach, true, "0"}}; std::vector<Pair> Runs = {{C[0], C[0]}}; for (size_t I = 1; I < C.size(); I++) if (C[I] - Runs.back()[1] < 2 * Reach) Runs.back()[1] = C[I]; else Runs.push_back({C[I], C[I]});
+		if (Runs.size() > 1 && Runs[0][0] + Length - Runs.back()[1] < 2 * Reach) { Runs.back()[1] = Runs[0][1] + Length; Runs.erase(Runs.begin()); } std::vector<Span> Out; for (size_t I = 0; I < Runs.size(); I++) Out.push_back({(Runs[I][0] + Runs[I][1]) / 2, (Runs[I][1] - Runs[I][0]) / 2 + Reach, true, std::to_string(I)}); return Out;
+	}
+	// Take over from a host who left, or hand over to one.
+	void Traffic::Lead(bool bOn)
+	{
+		if (bLed == !bOn) return; bLed = !bOn; Blows.clear(); Edges.clear(); Silence = 0; Wait = 0; if (!bOn) { List.clear(); return; }
+		for (const auto& C : List) { Last = std::max(Last, C->Id); C->Fs = C->Fl = C->Fx = C->Fz = C->Fy = C->Mine = C->Old = 0; C->ForkAt = -1; if (C->Off && C->Off->T < 0) C->Off->T = 0; }
+	}
+	std::vector<Told> Traffic::Near_(double X, double Z, double R) const
+	{
+		std::vector<Told> Out; for (const auto& P : List) { const Driver& C = *P; if (std::pow(C.X - X, 2) + std::pow(C.Z - Z, 2) > R * R) continue; Told N; N.Id = C.Id; N.Kind = C.Kind; N.Side = C.Side; N.Lane = C.Lane; N.Signal = C.Signal; N.Paint = C.Paint; N.Load = C.Load; N.bHazard = C.bHazard; N.bHonk = C.Honk > 3.6; N.bBrake = C.Brake > .5; N.S = C.S; N.Lat = C.Lat; N.V = C.V; N.Acc = C.Acc; N.Move = C.Move; N.From = C.From; N.Slip = C.Slip; N.X = C.X; N.Z = C.Z; N.Yaw = C.Yaw;
+			if (C.Off) N.Off = C.Off; else if (C.Bend) { const double A = std::sin(C.Yaw), B = std::cos(C.Yaw), W = Wrap(C.Yaw - C.Pyaw) * 240; N.Off = Knocked{-A * C.V, -B * C.V, W, -1}; } Out.push_back(N); } // whoever turns from one road into another is told by place, as those who were knocked are; T below 0 says which
+		return Out;
+	}
+	void Traffic::Let(Driver& C, const Told& N, double Age) { C.X = N.X + N.Off->Vx * Age; C.Z = N.Z + N.Off->Vz * Age; C.Yaw = N.Yaw + N.Off->W * Age; const double T = C.Off ? C.Off->T : .3; C.Off = N.Off; C.Off->T = N.Off->T < 0 ? -1 : std::max(0., T); C.Fs = C.Fl = 0; C.Bend.reset(); }
+	// What the host said, Age seconds ago.
+	void Traffic::Hear(const std::vector<Told>& News, double Age)
+	{
+		if (!bLed) return; Silence = 0; Age = Clamp(Age, 0, .4); for (const Told& N : News)
+		{
+			if (N.Kind < 0 || N.Kind >= int(Kinds.size())) continue; const TrafficKind& K = Kinds[size_t(N.Kind)]; if (N.Off && !(World.Road(N.X, N.Z).Lat < 1e9)) continue; // nowhere near the road: a garbled message
+			auto Found = std::find_if(List.begin(), List.end(), [&N](const auto& O) { return O->Id == N.Id; }); Driver* C = Found == List.end() ? nullptr : Found->get(); if (N.bHonk && C && !C->bHeard) Honks.push_back(C->Id); if (C && C->Kind != N.Kind) { List.erase(Found); C = nullptr; }
+			const double V = std::max(0., N.V + N.Acc * Age), S = N.S + (N.V + V) / 2 * Age * N.Side; const int Lane = std::min(N.Lane, Lanes() - 1);
+			if (!C) { auto Made = std::make_unique<Driver>(); C = Made.get(); List.push_back(std::move(Made)); C->Id = N.Id; C->Kind = N.Kind; C->Length = K.Length; C->Width = K.Width; C->Paint = N.Paint; C->Load = N.Load; C->Drift = N.Id % 6; C->Want = std::max(N.V, 26.); C->Wait = 3; C->Side = N.Side; C->Lane = Lane; C->S = Norm(S); C->Lat = N.Lat; C->From = N.From; C->Move = N.Move; C->Slip = N.Slip; Pose(*C); if (N.Off) Let(*C, N, Age); C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; }
+			C->bHeard = N.bHonk; C->Old = 0; if (C->Mine > 0) continue; // we have just hit it: our own picture is the newer one
+			C->Signal = N.Signal; C->bHazard = N.bHazard; C->V = V; C->Acc = N.Acc; C->Lane = Lane; C->From = N.From; C->Side = N.Side;
+			if (N.Off) { const double X = C->X, Z = C->Z, Yaw = C->Yaw; Let(*C, N, Age); if (std::pow(X - C->X, 2) + std::pow(Z - C->Z, 2) < 400) { C->Fx = C->X - X; C->Fz = C->Z - Z; C->Fy = Wrap(C->Yaw - Yaw); C->X = X; C->Z = Z; C->Yaw = Yaw; } C->S = Norm(N.S); C->Lat = N.Lat; continue; }
+			if (C->Off) { const double X = C->X, Z = C->Z, Yaw = C->Yaw; C->Off.reset(); C->S = Norm(S); C->Lat = N.Lat; C->Slip = N.Slip; Pose(*C); C->Fs = C->Fl = 0; C->Fx = X - C->X; C->Fz = Z - C->Z; C->Fy = Wrap(Yaw - C->Yaw); if (std::hypot(C->Fx, C->Fz) > 12) C->Fx = C->Fz = C->Fy = 0; } // back in its lane: what is left between the two pictures fades
+			const double E = Far(S - C->S); if (std::abs(E) > 25) { C->S = Norm(S); C->Lat = N.Lat; C->Fs = C->Fl = 0; Pose(*C); C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; } else C->Fs = E; C->Move = N.Move < 1 ? std::min(1., N.Move + Age / (K.bHeavy ? 5.5 : 3.6)) : 1; C->Fl = N.Move < 1 ? 0 : Clamp(N.Lat - C->Lat, -9, 9);
+		}
+	}
+	// Glides to where the host has it, and forgets what the host no longer mentions. When the host goes silent everyone just drives on.
+	void Traffic::Settle(Driver& C, double Dt)
+	{
+		const double K = std::min(1., Dt * 7); if (C.Off) { const double A = C.Fx * K, B = C.Fz * K, Y = C.Fy * K; C.X += A; C.Z += B; C.Yaw += Y; C.Fx -= A; C.Fz -= B; C.Fy -= Y; }
+		else { const double A = C.Fs * K, B = C.Fl * K; C.S = Norm(C.S + A); C.Lat += B; C.Fs -= A; C.Fl -= B; C.Fx -= C.Fx * K; C.Fz -= C.Fz * K; C.Fy -= C.Fy * K; if (std::abs(C.Fx) + std::abs(C.Fz) + std::abs(C.Fy) > 1e-3) { C.X += C.Fx; C.Z += C.Fz; C.Yaw += C.Fy; } }
+		C.Mine = std::max(0., C.Mine - Dt); if (Silence < .6) C.Old += Dt;
+	}
+	// A friend's car hit one of ours.
+	void Traffic::Struck(const Blow& B)
+	{
+		if (bLed || !std::isfinite(B.Jx + B.Jz + B.Ox + B.Oz)) return; for (const auto& C : List) if (C->Id == B.Id) { const double Most_ = Kinds[size_t(C->Kind)].Mass * 60, L = std::hypot(B.Jx, B.Jz), K = L > Most_ ? Most_ / L : 1, H = C->Length; Shove(*C, Motion(*C), B.Jx * K, B.Jz * K, Clamp(B.Ox, -H, H), Clamp(B.Oz, -H, H), Turning(*C)); return; }
+	}
+
 	// The stretch of road that needs traffic.
-	std::vector<Traffic::Span> Traffic::Stretches() { return {{Seats.empty() ? At : Seats[0].S, Reach, true, "0"}}; }
+	std::vector<Traffic::Span> Traffic::Stretches() { return Friends.empty() ? std::vector<Span>{{Seats.empty() ? At : Seats[0].S, Reach, true, "0"}} : Around_(); }
 	// Keeps every lane near the player filled to the chosen amount, adding and removing vehicles out of sight.
 	void Traffic::Populate()
 	{

@@ -11,8 +11,10 @@
 // Several players: the host runs one Chase for everybody. Each player has a state, a trail and clocks of their own, and every police car is after one of them. It changes to another
 // one who is clearly closer, never leaving a player without a car. The level's number of cars is for all together, but there is one for every wanted player.
 #pragma once
+#include <unordered_map>
 #include <memory>
 #include <span>
+#include "../Driving/Puppet.h"
 #include "../Driving/Traffic.h"
 #include "Driver.h"
 #include "PoliceCars.h"
@@ -72,7 +74,7 @@ namespace Ride
 		void Step(double Dt = StepTime); // one physics step of everything that is police, after the players' cars and the traffic have moved
 
 		bool Active() const; bool Active(int Id) const;
-		PoliceNews Now() const;
+		PoliceNews Now() const; void Hear(const PoliceNews& News, double Age); void Follow(double Dt); // Hear and Follow in place of Step, on the computers of guests: the host's police, moved along between two messages. Units are theirs then, for drawing and hearing
 		void Crowd(); // everyone on the road, as the drivers see them, into People
 
 		bool bRoam = false, bNotice = true; // whether a new patrol comes when it is over; whether police that chase one player also go after another who is far too fast
@@ -92,6 +94,7 @@ namespace Ride
 		void Pursue(Wanted& W, PoliceUnit& U, bool bPlayer = true); int Room(Wanted& W, PoliceUnit& U, int Way, double Tr, double Wide); void Flank(Wanted& W, PoliceUnit& U, double Ahead, double Tr, double Vt, double Wide, int Way, double V); void InFront(Wanted& W, PoliceUnit& U, double Ahead, double Tr); void Track(Wanted& W, PoliceUnit& U);
 		void Imagine(Wanted& W); void Seek(Wanted& W);
 
+		std::unordered_map<int, Puppet> Strings;
 		const RideMap& World; Traffic& Cars; std::function<double()> Rnd; double Hand = 0, Wait = 0; int LastIdea = 0; std::vector<std::pair<int, double>> Moved; // Moved: which vehicles made way, and until when they are left alone
 	};
 }

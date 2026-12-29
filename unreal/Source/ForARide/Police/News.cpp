@@ -33,6 +33,18 @@ namespace Ride
 		for (const auto& U : Units) { PoliceNow P; P.Id = U->Id & 0xFFFF; P.Kind = U->Kind; P.Job = U->bOut ? PoliceJob::Out : U->Job; P.bSiren = U->bSiren; P.Of = U->Of < 0 ? -1 : Nr[size_t(U->Of)]; P.Pos = U->Car.Pos; P.Vel = U->Car.Vel; P.Rot = U->Car.Rot; P.Steer = U->Car.Steer; P.Spin = U->Car.Ang.Y; N.Units.push_back(P); }
 		return N;
 	}
+	void Chase::Hear(const PoliceNews& News, double Age)
+	{
+		std::erase_if(Units, [&News](const auto& U) { return std::none_of(News.Units.begin(), News.Units.end(), [&U](const PoliceNow& P) { return P.Id == U->Id && P.Kind == U->Kind; }); }); std::erase_if(Strings, [this](const auto& S) { return std::none_of(Units.begin(), Units.end(), [&S](const auto& U) { return U->Id == S.first; }); });
+		for (const PoliceNow& P : News.Units)
+		{
+			auto At = std::find_if(Units.begin(), Units.end(), [&P](const auto& U) { return U->Id == P.Id; }); if (At == Units.end()) { Units.push_back(std::make_unique<PoliceUnit>(P.Id, P.Kind, PoliceCarOf(P.Kind).Spec, Roads, *Level, Rnd)); At = std::prev(Units.end()); }
+			PoliceUnit& U = **At; U.Job = P.Job; U.bOut = P.Job == PoliceJob::Out; U.bSiren = P.bSiren; U.Of = P.Of; Puppet& S = Strings[P.Id]; const double Was = S.Vel.Dot(U.Car.Fwd); S.Take(U.Car, P.Pos, P.Rot, P.Vel, {0, P.Spin, 0}, Age, false); S.Steers = P.Steer;
+			// What it does with its engine is guessed from how it moves: that is only heard, and from outside.
+			CarPhysics& C = U.Car; const double V = std::max(0., P.Vel.Dot(C.Fwd)), Gains = (V - Was) * 10; int G = 1; while (G < int(C.S.Gears.size()) && Rpm(V / C.S.WheelRadius) * C.Ratio(G) > C.S.Redline * .86) G++; C.Gear = G; C.EngineRpm = Clamp(Rpm(V / C.S.WheelRadius) * C.Ratio(G), C.S.Idle, C.S.Redline); C.Throttle = C.Pedal = U.bOut ? 0 : Clamp(.35 + Gains * .4, .05, 1); for (double& W : S.Spins) W = P.Vel.Dot(C.Fwd) / C.S.WheelRadius;
+		}
+	}
+	void Chase::Follow(double Dt) { Time += Dt; for (const auto& U : Units) Strings[U->Id].Step(U->Car, Dt); }
 	// A mark, how many players and cars, then 4 bytes for each player (id, state, held) and the cars.
 	void PoliceNews::Pack(std::vector<uint8_t>& To) const
 	{
