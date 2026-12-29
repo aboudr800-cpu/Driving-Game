@@ -1,5 +1,6 @@
 #include "Foot/Habits.h"
 #include "Foot/Camera.h"
+#include <cstring>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -93,6 +94,28 @@ namespace Ride
 		const Vec Fwd = WayOf(G.Yaw, G.Pitch), R0{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, U0 = R0.Cross(Fwd); const Vec R = R0 * std::cos(G.Roll) - U0 * std::sin(G.Roll), U = U0 * std::cos(G.Roll) + R0 * std::sin(G.Roll); const auto W = [&](const Vec& V) { return R * V.X + U * V.Y - Fwd * V.Z; }; return {G.At + W(F.At), W(F.Right), W(F.Up), W(F.Out)};
 	}
 	void Habits::Leave(Dropped::Kinds K, const Gaze& G, const Frame3& F, const Vec& Vel, const Vec& Spin) { const Frame3 W = InWorld(G, F); if (Lying.size() >= 30) Lying.erase(Lying.begin()); Dropped D; D.Kind = K; D.Brand = S.Brand; D.At = W.At; D.Vel = Vel; D.Spin = Spin; D.Turn = Frame(W.Right, W.Up); D.bGlows = K == Dropped::Butt || K == Dropped::Roach; Lying.push_back(D); }
+	// ---- for friends
+	namespace { struct Bytes { std::vector<uint8_t> B; void N(int V) { B.push_back(uint8_t(V)); } void F(double V) { const float X = float(V); uint8_t Q[4]; std::memcpy(Q, &X, 4); B.insert(B.end(), Q, Q + 4); } }; struct Back2 { std::span<const uint8_t> B; size_t At = 0; bool bGood = true; int N() { if (At >= B.size()) { bGood = false; return 0; } return B[At++]; } double F() { if (At + 4 > B.size()) { bGood = false; return 0; } float X; std::memcpy(&X, B.data() + At, 4); At += 4; if (!std::isfinite(X) || std::abs(X) > 1.1e9f) { bGood = false; return 0; } return double(X); } }; }
+	std::vector<uint8_t> Habits::Share(bool bUse) const
+	{
+		const Bottle* const O = Item == 1 && !Has.Beer_.empty() ? &Has.Beer_.front() : nullptr; Bytes P; P.N(int(Is)); P.N(Item); P.N(Style | Tries << 1); P.N(bLit | bDrinks << 1 | bFailed << 2 | bStub << 3 | bPutAway << 4 | bUse << 5 | (O && O->bOpen) << 6 | (Aside > .5) << 7); P.N(S.Brand); P.N(std::min(Has.Hundreds(), 255)); P.N(Threw);
+		for (const double V : {T, Time, Catch, Lit, Tilted, O ? O->Left : 0, S.Tobacco, S.Ash, Drag, Lungs, Blown, BlowFor, Gulp}) P.F(V); const bool bFresh = Threw && Flung.Age > 0 && Time - Flung.Age < 2; P.N(bFresh); if (bFresh) { P.N(Flung.Brand); for (const Vec& V : {Flung.At, Flung.Vel, Flung.Spin}) for (const double X : {V.X, V.Y, V.Z}) P.F(X); } return P.B;
+	}
+	bool Habits::Follow(std::span<const uint8_t> From)
+	{
+		Back2 P{From}; const int NowIs = P.N(), It = P.N(), St = P.N(), Fl = P.N(), Br = P.N(), Hu = P.N(), Th = P.N(); double V[13]; for (double& X : V) X = P.F(); const bool bFresh = P.N() == 1; Dropped D; if (bFresh) { D.Brand = std::min(P.N(), 2); for (Vec* X : {&D.At, &D.Vel, &D.Spin}) for (double* Y : {&X->X, &X->Y, &X->Z}) *Y = P.F(); } if (!P.bGood || P.At != From.size() || NowIs > int(Doing_::Fans) || It > 4 || Br > 2 || (It == 0) != (NowIs == 0)) return false;
+		if (bMirror && uint8_t(Th) != Threw && bFresh) { if (Lying.size() >= 30) Lying.erase(Lying.begin()); Lying.push_back(D); } bMirror = true; Threw = uint8_t(Th); const bool bNew = Doing_(NowIs) != Is || It != Item || std::abs(V[0] - T) > .18; Is = Doing_(NowIs); Item = It; Style = St & 1; Tries = St >> 1 & 15; bLit = Fl & 1; bDrinks = Fl & 2; bFailed = Fl & 4; bStub = Fl & 8; bPutAway = Fl & 16; bUses = Fl & 32; Aside = Fl & 128 ? 1 : 0;
+		if (bNew) { T = V[0]; Gulp = V[12]; Blown = V[10]; BlowFor = V[11]; } if (std::abs(Time - V[1]) > .3) Time = V[1]; Catch = V[2]; Lit = V[3]; if (bNew) Tilted = Clamp(V[4], 0, 3); S.Brand = Br; Has.Cash = Hu * 100.; Has.Cigarettes = Has.Joints = 1; Has.bLighter = true; Has.Beer_.clear(); if (It == 1) Has.Beer_.push_back({Br, Clamp(V[5], 0, 1), (Fl & 64) != 0, true}); S.Tobacco = Clamp(V[6], 0, .08); S.Ash = Clamp(V[7], 0, .016); Drag = Clamp(V[8], 0, 1); Lungs = Clamp(V[9], 0, 5); return true;
+	}
+	Frame3 EyesIn(const Poser& P, double Pitch) { const size_t K = size_t(Joint::Spine3); const Quat& Q = P.S.Turn[K]; Frame3 F; F.At = Q.Turn(EyesOf(P.B) - P.B.At[K]) + P.S.At[K]; F.Right = {1, 0, 0}; F.Up = {0, std::cos(Pitch), std::sin(Pitch)}; F.Out = {0, -std::sin(Pitch), std::cos(Pitch)}; return F; } // the eyes go where the chest goes, but look level
+	void ArmsUp(Poser& P, const HandGoal& L, const HandGoal& R, const Frame3& E)
+	{
+		const auto Way = [&E](const Vec& V) { return E.Right * V.X + E.Up * V.Y + E.Out * V.Z; }; for (const bool W : {false, true}) { const HandGoal& G = W ? R : L; if (!G.bOn) continue; P.Reach(W, E.Of(G.Wrist), {Way(G.F.X), Way(G.F.Y), Way(G.F.Z)}, Way(G.Pole), .06); P.Fingers(W, G.Fingers); }
+	}
+	Gaze GazeOf(const Frame3& B, const Frame3& E)
+	{
+		const auto W = [&B](const Vec& V) { return B.Right * V.X + B.Up * V.Y + B.Out * V.Z; }; const Vec Fwd = W(E.Out) * -1., Rt = W(E.Right); Gaze G; G.At = B.Of(E.At); G.Yaw = std::atan2(-Fwd.X, -Fwd.Z); G.Pitch = std::asin(Clamp(Fwd.Y, -1, 1)); const Vec R0{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, U0 = R0.Cross(Fwd); G.Roll = std::atan2(-Rt.Dot(U0), Rt.Dot(R0)); return G;
+	}
 	void Habits::Fall(double Dt, const std::function<double(double, double)>& Ground)
 	{
 		for (size_t I = 0; I < Lying.size(); I++)
@@ -127,8 +150,8 @@ namespace Ride
 		case Uncaps: if (T >= .62 && T - Dt < .62) Say(HabitSound::Cap); if (T >= .70 && T - Dt < .70) { Say(HabitSound::Hiss); if (B) B->bOpen = true; S.Foam = 1; } if (T >= 1.02 && T - Dt < 1.02) Leave(Dropped::Cap, Eyes, S.Cap, Wrist + Vec{-.6 * std::cos(Eyes.Yaw), .7, .6 * std::sin(Eyes.Yaw)}, {9, 14, 3}); if (T >= 1.45) To(Holds); break;
 		case Holds:
 			if (!B) { Is = Nothing; break; } if (!bHand) break;
-			if (In.bThrow) { Leave(Dropped::Bottle_, Eyes, S.Bottle, Moving + WayOf(Eyes.Yaw, Eyes.Pitch + .22) * 9.5, InWorld(Eyes, S.Bottle).Right * -11); Empties += B->Left < .06; Has.Beer_.erase(Has.Beer_.begin()); Is = Nothing; break; }
-			if (In.bUse && B->Left > .02) { bDrinks = false; Gulp = 0; Was = Tilted; To(Lifts); } else if (In.bBeer) { if (B->Left > .02) { To(Drops); bStub = false; } else { Leave(Dropped::Bottle_, Eyes, S.Bottle, Wrist, {1.5, 0, 1}); Empties++; Has.Beer_.erase(Has.Beer_.begin()); Is = Nothing; } }
+			if (In.bThrow) { Leave(Dropped::Bottle_, Eyes, S.Bottle, Moving + WayOf(Eyes.Yaw, Eyes.Pitch + .22) * 9.5, InWorld(Eyes, S.Bottle).Right * -11); Flung = Lying.back(); Flung.Age = Time; Threw = uint8_t(Threw % 250 + 1); Empties += B->Left < .06; Has.Beer_.erase(Has.Beer_.begin()); Is = Nothing; break; }
+			if (In.bUse && B->Left > .02) { bDrinks = false; Gulp = 0; Was = Tilted; To(Lifts); } else if (In.bBeer) { if (B->Left > .02) { To(Drops); bStub = false; } else { Leave(Dropped::Bottle_, Eyes, S.Bottle, Wrist, {1.5, 0, 1}); Flung = Lying.back(); Flung.Age = Time; Threw = uint8_t(Threw % 250 + 1); Empties++; Has.Beer_.erase(Has.Beer_.begin()); Is = Nothing; } }
 			break;
 		case Lifts: if (T >= .62) To(Drinks); break;
 		case Drinks:

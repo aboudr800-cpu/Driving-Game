@@ -2,10 +2,12 @@
 //   g++ -std=c++20 -O2 -ffp-contract=off -Iunreal/Source/ForARide unreal/Tests/Party.cpp <Net, Police, Driving, Foot> -o party && ./party unreal/Data/highway.ride
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <fstream>
 #include <iterator>
 #include "Driving/AutoDrive.h"
+#include "Foot/Habits.h"
 #include "Net/Mesh.h"
 using namespace Ride;
 static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, double V = 0) { Checks++; if (!B) { Wrong++; std::printf("  WRONG %s: %g\n", What, V); } }
@@ -39,8 +41,21 @@ static void Meshes()
 	M[1]->Try(1000); M[2]->Try(1001); int Sent = 0; const auto Go = [&](double S, bool bSay) { for (const double End = T + S; T < End; T += .016) { auto Now = std::move(Way); Way.clear(); for (auto& B : Now) if (B.At <= T) { if (const auto X = At.find(B.To); X != At.end()) X->second->Caught(B.From, B.B); } else Way.push_back(std::move(B)); for (auto& [A, X] : At) X->Step(T); if (bSay && Sent < 300) { const uint8_t B[] = {uint8_t(Sent & 255), uint8_t(Sent >> 8)}; for (int I = 0; I < 3; I++) for (int O = 0; O < 3; O++) if (O != I) { M[size_t(I)]->Send(PeerId(O + 1), B, true); const uint8_t Q[] = {1, 2, 3}; M[size_t(I)]->Send(PeerId(O + 1), Q, false); } Sent++; } } };
 	Go(6, false); Must(Met == 6, "everybody has met everybody", Met); Go(12, true); bool bAll = true; for (int I = 0; I < 3; I++) for (int O = 0; O < 3; O++) if (O != I) { const auto& L = In[size_t(I)][size_t(O + 1)]; bAll &= L.size() == 300; for (size_t K = 0; K < L.size(); K++) bAll &= L[K] == int(K); } Must(bAll, "everything, once and in order"); Must(Quick > 1200, "the quick ones", Quick); M[0]->Goodbye(); At.erase(1000); Go(1, false); Must(Lost == 2, "goodbye", Lost);
 }
+// Somebody drinks, smokes, throws the bottle and shows their money, and a friend's computer goes along with it, told five times a second, a tenth of a second late.
+static void Hands()
+{
+	Habits Mine, Theirs; Mine.Has.Cash = 3200; Mine.Has.Beer_ = {{1, 1, false, true}, {2, 1, false, true}}; Mine.Has.Cigarettes = 5; Mine.Has.Joints = 2; std::deque<std::pair<double, std::vector<uint8_t>>> Way; const Gaze Eyes{{3, 1.7, -4}, .6, -.1}; const auto Ground = [](double, double) { return 0.; }; double T = 0, Said = -9, Apart = 0, Level = 0; int Was = 0, Same = 0, All = 0, Bad = 0; std::vector<Frame3> Late;
+	const auto Go = [&](double Seconds, HabitInput In) { for (int K = 0; K < int(Seconds * 60); K++) { for (int J = 0; J < 4; J++) { Mine.Step(In, Eyes, {}, Ground, {}); In.bBeer = In.bSmoke = In.bJoint = In.bThrow = In.bMoney = false; } T += 1 / 60.; const auto B = Mine.Share(In.bUse); if (B[0] != Was || T - Said > .2) { Way.push_back({T + .1, B}); Said = T; Was = B[0]; } while (!Way.empty() && Way.front().first <= T) { Bad += !Theirs.Follow(Way.front().second); Way.pop_front(); }
+		HabitInput Go_; Go_.bUse = Theirs.bUses; for (int J = 0; J < 4; J++) Theirs.Step(Go_, Eyes, {}, Ground, {}); All++; if (Mine.Now() == Theirs.Now()) { Same++; if (Mine.S.bBottle && Theirs.S.bBottle) { Apart = std::max(Apart, (Mine.S.Bottle.At - Theirs.S.Bottle.At).Length()); Level = std::max(Level, std::abs(Mine.S.Level - Theirs.S.Level)); } } } };
+	HabitInput A; A.bBeer = true; Go(3, A); HabitInput U; U.bUse = true; Go(4, U); Go(2, {}); Must(Theirs.S.bBottle && Theirs.S.Brand == Mine.S.Brand, "their bottle"); A = {}; A.bThrow = true; Go(2, A); const auto Broke = [](const Habits& H) { return std::count(H.Heard.begin(), H.Heard.end(), HabitSound::Smash); }; Must(Mine.Lying.size() == Theirs.Lying.size() && Broke(Mine) == 1 && Broke(Theirs) == 1, "a thrown bottle breaks for both", double(Broke(Theirs)));
+	A = {}; A.bSmoke = true; Go(7, A); Go(2.5, U); Go(2, {}); Must(Theirs.S.bCigarette && Theirs.S.Ember > 0 && Theirs.Air.Puffs.size() > 10, "their cigarette", double(Theirs.Air.Puffs.size())); Must(std::abs(Mine.S.Tobacco - Theirs.S.Tobacco) < .003, "how long it is", Mine.S.Tobacco - Theirs.S.Tobacco); A = {}; A.bThrow = true; Go(3, A); Must(Theirs.Free(), "nothing left in the hand"); A = {}; A.bMoney = true; Go(3, A); Must(Theirs.S.Money.size() == Mine.S.Money.size() && Theirs.S.Money.size() > 20, "their money", double(Theirs.S.Money.size()));
+	std::printf("hands: the same movement %d of %d pictures, bottle %.2f m apart at most, level %.3f, %zu bytes\n", Same, All, Apart, Level, Mine.Share(false).size()); Must(Same > All * .9 && Level < .03 && !Bad, "goes along", Same);
+	Poser P(Man()); Walk(P, {.3, 1.2, 0, 0}, 1); Frame3 B; B.At = {10, 2, 5}; const double Y = 1.1; B.Right = {std::cos(Y), 0, -std::sin(Y)}; B.Out = {std::sin(Y), 0, std::cos(Y)}; const Frame3 E = EyesIn(P, .3); const Gaze G = GazeOf(B, E); Must(std::abs(std::remainder(G.Yaw - Y, 2 * Pi)) < 1e-9 && std::abs(G.Pitch - .3) < 1e-9 && std::abs(G.Roll) < 1e-9, "their gaze", G.Pitch); const Frame3 W = InWorld(G, Mine.S.Bottle); Must((W.At - B.Of(E.Of(Mine.S.Bottle.At))).Length() < 1e-9, "one measure"); HandGoal R = HandOn({{.1, -.2, -.35}}, Holds::Bottle, true); ArmsUp(P, {}, R, E); Must((P.S.At[size_t(Joint::HandR)] - E.Of(R.Wrist)).Length() < .02, "the hand is there", (P.S.At[size_t(Joint::HandR)] - E.Of(R.Wrist)).Length());
+	for (int K = 0; K < 50000; K++) { auto X = Mine.Share(true); for (int J = 0; J < 3; J++) X[size_t(Luck() * double(X.size()))] = uint8_t(Luck() * 256); if (K % 5 == 0) X.resize(size_t(Luck() * double(X.size()))); if (Theirs.Follow(X)) Theirs.Step({}, Eyes, {}, Ground, {}); }
+}
 int main(int C, char** V)
 {
+	Hands();
 	Meshes();
 	std::ifstream F(V[1], std::ios::binary); std::vector<char> B((std::istreambuf_iterator<char>(F)), {}); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(B.data()), B.size())) return 2; const double Long = C > 2 ? std::atof(V[2]) : 1;
 	Net_ N; std::vector<std::unique_ptr<Player>> All; const char* const Kinds[] = {"gt2rs", "m4", "trackhawk", "nismo"}; const char* Use[4]; for (int I = 0; I < 4; I++) { Use[I] = FindCar(Kinds[I]) ? Kinds[I] : "gt2rs"; All.push_back(std::make_unique<Player>(I + 1, N, Map, Use[I], 400 + (3 - I) * 5)); } bool bDrives[4] = {true, true, true, true};

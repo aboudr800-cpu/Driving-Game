@@ -302,7 +302,7 @@ void ARideCar::Share(float Seconds, const Ride::Input& In, double Between)
 {
 	URideParty* R = Room_(); if (!R) return; Ride::Party* All = R->Room(); Shift = FVector::ZeroVector; if (All)
 	{
-		Ride::Party::Mine_ Me; Me.bBrake = In.Brake > .03 || In.bHandbrake; Me.bLights = bLights; Me.bTalks = R->Speaks(); Me.bWalks = Foot.OnFoot(); Me.Feet = Foot.Shared(); Me.InCar = Foot.Rides(); All->Send(R->Now(), Me); if (const Ride::Friend* F = Me.InCar ? All->Nr(Me.InCar) : nullptr; F && F->Car) Shift = FMath::Lerp(Ride::ToUnreal(F->Car->PrevPos), Ride::ToUnreal(F->Car->Pos), Between) - Ride::ToUnreal(F->Car->Pos);
+		Ride::Party::Mine_ Me; Me.bBrake = In.Brake > .03 || In.bHandbrake; Me.bLights = bLights; Me.bTalks = R->Speaks(); Me.bWalks = Foot.OnFoot(); Me.Feet = Foot.Shared(); Me.InCar = Foot.Rides(); Me.Hands = Foot.Store.Habits.Share(Foot.Store.Uses()); All->Send(R->Now(), Me); if (const Ride::Friend* F = Me.InCar ? All->Nr(Me.InCar) : nullptr; F && F->Car) Shift = FMath::Lerp(Ride::ToUnreal(F->Car->PrevPos), Ride::ToUnreal(F->Car->Pos), Between) - Ride::ToUnreal(F->Car->Pos);
 	}
 	const FQuat Turn = FQuat::Slerp(Ride::TurnToUnreal(Physics->PrevRot), Ride::TurnToUnreal(Physics->Rot), Between); Crew.Show(*R, Between, Seconds, Camera->GetComponentLocation(), Camera->GetRightVector(), Sound, FTransform(Turn, FMath::Lerp(Ride::ToUnreal(Physics->PrevPos), Ride::ToUnreal(Physics->Pos), Between)));
 }

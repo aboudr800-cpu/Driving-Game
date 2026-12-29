@@ -1,13 +1,14 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/SynthComponent.h"
+#include "Game/RideStore.h"
 #include "Net/Party.h"
 #include "UI/CrewView.h"
 #include "UObject/GCObject.h"
 #include <atomic>
 #include "RideCrew.generated.h"
 
-class APlayerController; class ARideCar; class URideAnim; class URideParty; class URideSound; class USkeletalMeshComponent;
+class APlayerController; class ARideCar; class URideAnim; class URideParty; class URideSound; class USkeletalMeshComponent; class UStaticMeshComponent;
 
 // A friend's voice, as it comes over the line: quieter further away, but never gone, as over a radio.
 UCLASS()
@@ -34,6 +35,6 @@ public:
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideCrew"); }
 
 private:
-	struct FMate { Ride::PeerId Id = 0; uint32 Dressed = 0; TObjectPtr<ARideCar> Car; TObjectPtr<AActor> Person; TObjectPtr<USkeletalMeshComponent> Body; TObjectPtr<URideAnim> Move; TObjectPtr<URideVoice> Voice; }; TArray<FMate> Mates; void Drop(FMate& M); void Bring(FMate& M, int32 Nr); void Walk(FMate& M, const Ride::Friend& F, URideParty& P, double Between, const FTransform& Mine);
+	struct FMate { Ride::PeerId Id = 0; uint32 Dressed = 0; TObjectPtr<ARideCar> Car; TObjectPtr<AActor> Person; TObjectPtr<USkeletalMeshComponent> Body; TObjectPtr<URideAnim> Move; TObjectPtr<URideVoice> Voice; TUniquePtr<FRideStore> Hands; uint32 Heard = 0; TObjectPtr<UStaticMeshComponent> Phone; }; TArray<FMate> Mates; void Drop(FMate& M); void Bring(FMate& M, int32 Nr); void Walk(FMate& M, const Ride::Friend& F, URideParty& P, double Between, float Seconds, const FVector& Eye, URideSound* Ears, const FTransform& Mine); void Hold(FMate& M, const Ride::Friend& F, Ride::Poser& Pose, const Ride::Frame3& Body, const Ride::Afoot& A, float Seconds, const FVector& Eye, URideSound* Ears);
 	TWeakObjectPtr<AActor> Of; FString Map_; double Time = 0; bool bMissed = false;
 };

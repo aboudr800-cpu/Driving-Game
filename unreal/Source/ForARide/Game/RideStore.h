@@ -18,18 +18,19 @@ public:
 	void Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSound> Ears); void Close();
 	void Read(const APlayerController& P, bool bPhone, bool bFree); // keys, once a picture. bFree: on foot, or beside somebody
 	bool Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vector<Ride::Vec>& Others, bool bPolice); // with every step of the driving model; true when F was meant for something in here
+	void OpenHands(AActor* Owner); void Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears); // for a friend: only the things in their hands, no shop and no arms; and one picture of it, with Habits following what their computer says
 	void Hook(Ride::Walker& Who); // walls and floors to walk on
 	// Everything in its place for this picture. Phone: how it lies in the hand, in the eyes' measure, or nothing.
 	void Look(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide, float Seconds);
 	void Dazed(UCameraComponent* Camera); double Late(double Steer, double Seconds); // what beer and smoke do to the picture, and to hands on a steering wheel
 	void Says(Ride::FootState& F) const; Ride::Habits Habits; bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
-	uint8 InHand() const { return Habits.InHand(); }
+	bool Uses() const { return Now.bUse; } uint8 InHand() const { return Habits.InHand(); }
 
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideStore"); }
 
 private:
 	struct Piece { TObjectPtr<UStaticMeshComponent> C; TObjectPtr<UMaterialInstanceDynamic> M; };
-	Piece Make(const TCHAR* Mesh, const TCHAR* Alive = nullptr); static void Put(const Piece& P, bool bOn, const Ride::Frame3& F = {}, const Ride::Vec& Off = {}, const FVector& Size = FVector::OneVector, double Tilt = 0); // Off: along the thing's Right, Up and Out; Tilt: about its Out
+	void Things(AActor* Owner); Piece Make(const TCHAR* Mesh, const TCHAR* Alive = nullptr); static void Put(const Piece& P, bool bOn, const Ride::Frame3& F = {}, const Ride::Vec& Off = {}, const FVector& Size = FVector::OneVector, double Tilt = 0); // Off: along the thing's Right, Up and Out; Tilt: about its Out
 	UInstancedStaticMeshComponent* Many(const FString& Mesh, int32 Numbers = 0); void Bring(int32 Nr); void Leave(); void Bottles(); void Folks(float Seconds); void Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide); void Air(const Ride::Gaze& Eyes); void Save();
 	TWeakObjectPtr<AActor> Mine; TSharedPtr<Ride::StepSound> Ears_; std::vector<std::unique_ptr<Ride::Shop>> All; int32 Here = -1; Ride::Shop* Shop() const { return Here >= 0 ? All[size_t(Here)].get() : nullptr; }
 	TMap<FString, TArray<FTransform>> Goods[2]; // by product, in the shop's own measure: the whole shop, the small one

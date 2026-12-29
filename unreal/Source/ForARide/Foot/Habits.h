@@ -3,6 +3,7 @@
 // Places are the eyes' own, metres: x right, y up, z back (so what one looks at is at -z). A thing's frame: Up along it, Out its front.
 #pragma once
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 #include "Foot/Walker.h"
@@ -24,6 +25,9 @@ namespace Ride
 	HandGoal HandOn(const Frame3& Thing, Holds What, bool bRight);                                                         // where the hand is that holds this thing there
 	double ArmsOf(Poser& P, const HandGoal& Left, const HandGoal& Right, double Pitch);                                     // the player's own arms to both hands; P stands in the body's measure, whose eyes are EyesOf. Pitch: of the view. Returns how much too short they are
 	Vec EyesOf(const Body& B); Frame3 ToBody(const Body& B, double Pitch); Frame3 BodyIn(const Frame3& Eyes, const Body& B, double Pitch); Frame3 InWorld(const Gaze& G, const Frame3& F);                                                  // how the eyes' measure lies in the body's; where the body's own measure lies in the world, when the eyes' lies there; a thing before the eyes, in the world
+
+	// Somebody else's body, seen from outside: where the eyes' measure lies in the body's as it stands or sits in P; the hands that hold something go where they should and the others go on as they were; and what InWorld needs for that measure in the world, with Body the body's own there.
+	Frame3 EyesIn(const Poser& P, double Pitch); void ArmsUp(Poser& P, const HandGoal& Left, const HandGoal& Right, const Frame3& Eyes); Gaze GazeOf(const Frame3& Body, const Frame3& Eyes);
 
 	// Beer in a bottle: 355 ml, 228 mm. The level is a plane, square to what is up, so far along it from the middle of the bottom.
 	namespace Glass { constexpr double Tall = .228, Lip = .0105; double Inside(double Height); double Plane(double Left, double Tilt); double Pours(double Left); } // Inside: radius at this height. Tilt: radians from upright. Pours: how far to tilt until it reaches the lips
@@ -65,9 +69,10 @@ namespace Ride
 		// What it does. Drunk and High from 0 to 1.
 		double Drunk = 0, High = 0; struct Daze { double Sway = 0, Roll = 0, Pitch = 0, Yaw = 0, Wide = 0, Soft = 0, Colour = 1, Warm = 0, Echo = 0, Late = 0; }; Daze Head() const; // Sway: metres the eyes wander; Wide: degrees the view breathes; Soft: how much its edges blur; Colour: how strong colours are; Echo: how much the picture drags after itself; Late: seconds the hands on a wheel come too late
 		int Sips = 0, Drags = 0, Empties = 0;
+		std::vector<uint8_t> Share(bool bUse) const; bool Follow(std::span<const uint8_t> From); bool bUses = false;       // for friends: everything needed to go on with the same movement. A friend's computer has Habits of its own for this player, follows, and steps them with bUses as its only input
 		uint8_t InHand() const { return Item; } double Raised() const { return Up_; }                                        // for friends: 0 nothing, 1 a beer, 2 a cigarette, 3 a joint, 4 a lot of money; and how near the mouth it is
 	private:
-		Doing_ Is = Doing_::Nothing; int Item = 0; double T = 0, Up_ = 0, Was = 0, Aside = 0, Hold = 0, Gulp = 0, Drag = 0, Lungs = 0, BlowFor = 0, Blown = 0, ToSmoke = 0, Lit = 0, Time = 0, Catch = 0, Tilted = .1, Burps = 0, Belly = 0; bool bLit = false, bDrinks = false, bFailed = false, bStub = false, bPutAway = false; int Tries = 0, Style = 0; uint32_t Seed = 9;
+		Doing_ Is = Doing_::Nothing; int Item = 0; double T = 0, Up_ = 0, Was = 0, Aside = 0, Hold = 0, Gulp = 0, Drag = 0, Lungs = 0, BlowFor = 0, Blown = 0, ToSmoke = 0, Lit = 0, Time = 0, Catch = 0, Tilted = .1, Burps = 0, Belly = 0; bool bLit = false, bDrinks = false, bFailed = false, bStub = false, bPutAway = false; int Tries = 0, Style = 0; uint32_t Seed = 9; uint8_t Threw = 0; bool bMirror = false; Dropped Flung;
 		double Rnd() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; } void To(Doing_ N) { Is = N; T = 0; } void Leave(Dropped::Kinds K, const Gaze& G, const Frame3& F, const Vec& Vel, const Vec& Spin); void Fall(double Dt, const std::function<double(double, double)>& Ground); void Pose(double Dt, double Pitch); void Spread();
 	};
 }

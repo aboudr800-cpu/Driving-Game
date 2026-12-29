@@ -33,6 +33,23 @@ UInstancedStaticMeshComponent* FRideStore::Many(const FString& Name, int32 Numbe
 	UStaticMesh* M = Mesh(Name); if (!M || !Mine.IsValid()) return nullptr; AActor* O = Mine.Get(); UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(O); C->SetupAttachment(O->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetUsingAbsoluteLocation(true); C->SetUsingAbsoluteRotation(true); C->SetUsingAbsoluteScale(true); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->NumCustomDataFloats = Numbers; C->RegisterComponent(); C->SetWorldTransform(FTransform::Identity); return C;
 }
 
+// Whatever a hand can hold.
+void FRideStore::Things(AActor* Owner)
+{
+	static const TCHAR* const Of[] = {TEXT("Bottle0"), TEXT("Bottle1"), TEXT("Bottle2"), TEXT("Cap0"), TEXT("Cap1"), TEXT("Cap2")}; static const TCHAR* const Glass[] = {TEXT("glass_corona"), TEXT("glass_heineken"), TEXT("glass_budlight")}; for (int32 K = 0; K < 3; K++) { Bottle[K] = Make(Of[K], Glass[K]); Cap[K] = Make(Of[K + 3]); }
+	Beer = Make(TEXT("BeerFill"), TEXT("beer")); Smoke[0] = Make(TEXT("Cigarette"), TEXT("cigarette")); Smoke[1] = Make(TEXT("Joint"), TEXT("joint")); Ash = Make(TEXT("CigAsh")); Glow = Make(TEXT("CigGlow"), TEXT("glow")); Pack = Make(TEXT("Pack")); PackOne = Make(TEXT("PackOne")); Flame = Make(TEXT("Flame"), TEXT("flame")); if (Flame.C) Flame.C->SetCastShadow(false);
+	static const TCHAR* const Parts[] = {TEXT("LighterBody"), TEXT("LighterWheel"), TEXT("LighterHammer"), TEXT("LighterLid")}; for (int32 K = 0; K < 4; K++) Lighter[K] = Make(Parts[K]); for (int32 K = 0; K < 15; K++) if (K < 6 || K > 8) Notes[K] = Many(Creased[K]);
+	const auto Lit = [&](TObjectPtr<UPointLightComponent>& L, float Reach, float Kelvin) { L = NewObject<UPointLightComponent>(Owner); L->SetupAttachment(Owner->GetRootComponent()); L->SetUsingAbsoluteLocation(true); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0); L->SetAttenuationRadius(Reach); L->SetSourceRadius(.5f); L->SetUseTemperature(true); L->SetTemperature(Kelvin); L->SetVisibility(false); L->RegisterComponent(); }; Lit(Fire, 260, 1900); Lit(Coal, 70, 1500); Coal->SetCastShadows(false);
+	// Smoke: small sheets that turn to the eye, each with a thickness and a place in the noise of its own (M_Smoke).
+	Puffs = Many(TEXT("/Engine/BasicShapes/Plane.Plane"), 2); if (Puffs) { if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Materials/M_Smoke.M_Smoke"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Puffs->SetMaterial(0, M); Puffs->SetCastShadow(false); }
+}
+void FRideStore::OpenHands(AActor* Owner) { Mine = Owner; Things(Owner); }
+void FRideStore::Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears)
+{
+	Ride::HabitInput In; In.bUse = Habits.bUses; const int32 Many = FMath::Clamp(FMath::RoundToInt32(Seconds * 120), 1, 12); for (int32 K = 0; K < Many; K++) { Time += double(Seconds) / Many; Habits.Step(In, Eyes, Moving, [Floor](double, double) { return Floor; }, {.5 * FMath::Sin(Time * .11), 0, .4}, FMath::Min(double(Seconds) / Many, .02)); }
+	if (Ears) for (const Ride::HabitSound H : Habits.Heard) Ears->Tell(Ride::Little(uint8(Ride::Little::Cap) + uint8(H))); Habits.Heard.clear(); Hands(Eyes, nullptr, false); Air(Eyes);
+}
+
 void FRideStore::Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSound> Ears)
 {
 	Mine = Owner; Ears_ = Ears; const FString Data = FPaths::ProjectDir() / TEXT("Data"); FString Text; if (FFileHelper::LoadFileToString(Text, *(Data / Map.ToLower() + TEXT(".shops")))) for (const Ride::ShopPlace& P : Ride::ReadShops(TCHAR_TO_UTF8(*Text))) All.push_back(std::make_unique<Ride::Shop>(P));
@@ -40,13 +57,8 @@ void FRideStore::Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSo
 	{
 		int32 Which = -1; TArray<FTransform>* In = nullptr; TArray<FString> W; for (const FString& L : Lines) { L.ParseIntoArrayWS(W); if (W.Num() == 2 && W[0] == TEXT("shop")) Which = W[1] == TEXT("small") ? 1 : 0; else if (W.Num() == 3 && W[0] == TEXT("good") && Which >= 0) { In = &Goods[Which].Add(W[1]); In->Reserve(FCString::Atoi(*W[2])); } else if (W.Num() == 4 && In) In->Emplace(FRotator(0, FCString::Atod(*W[3]), 0), FVector(FCString::Atod(*W[0]), FCString::Atod(*W[1]), FCString::Atod(*W[2])) * 100); }
 	}
-	static const TCHAR* const Of[] = {TEXT("Bottle0"), TEXT("Bottle1"), TEXT("Bottle2"), TEXT("Cap0"), TEXT("Cap1"), TEXT("Cap2")}; static const TCHAR* const Glass[] = {TEXT("glass_corona"), TEXT("glass_heineken"), TEXT("glass_budlight")}; for (int32 K = 0; K < 3; K++) { Bottle[K] = Make(Of[K], Glass[K]); Cap[K] = Make(Of[K + 3]); }
-	Beer = Make(TEXT("BeerFill"), TEXT("beer")); Smoke[0] = Make(TEXT("Cigarette"), TEXT("cigarette")); Smoke[1] = Make(TEXT("Joint"), TEXT("joint")); Ash = Make(TEXT("CigAsh")); Glow = Make(TEXT("CigGlow"), TEXT("glow")); Pack = Make(TEXT("Pack")); PackOne = Make(TEXT("PackOne")); Flame = Make(TEXT("Flame"), TEXT("flame")); if (Flame.C) Flame.C->SetCastShadow(false);
-	static const TCHAR* const Parts[] = {TEXT("LighterBody"), TEXT("LighterWheel"), TEXT("LighterHammer"), TEXT("LighterLid")}; for (int32 K = 0; K < 4; K++) Lighter[K] = Make(Parts[K]); for (int32 K = 0; K < 15; K++) if (K < 6 || K > 8) Notes[K] = Many(Creased[K]);
-	const auto Lit = [&](TObjectPtr<UPointLightComponent>& L, float Reach, float Kelvin) { L = NewObject<UPointLightComponent>(Owner); L->SetupAttachment(Owner->GetRootComponent()); L->SetUsingAbsoluteLocation(true); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0); L->SetAttenuationRadius(Reach); L->SetSourceRadius(.5f); L->SetUseTemperature(true); L->SetTemperature(Kelvin); L->SetVisibility(false); L->RegisterComponent(); }; Lit(Fire, 260, 1900); Lit(Coal, 70, 1500); Coal->SetCastShadows(false);
+	Things(Owner);
 	if (USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/People/SK_arms.SK_arms"), nullptr, LOAD_NoWarn | LOAD_Quiet)) { Arms = NewObject<USkeletalMeshComponent>(Owner); Arms->SetupAttachment(Owner->GetRootComponent()); Arms->SetUsingAbsoluteLocation(true); Arms->SetUsingAbsoluteRotation(true); Arms->SetSkeletalMesh(M); Arms->SetCollisionEnabled(ECollisionEnabled::NoCollision); Arms->SetBoundsScale(4); Arms->SetVisibility(false); Arms->RegisterComponent(); ArmsMove = URideAnim::TakeOver(Arms); }
-	// Smoke: small sheets that turn to the eye, each with a thickness and a place in the noise of its own (M_Smoke).
-	Puffs = Many(TEXT("/Engine/BasicShapes/Plane.Plane"), 2); if (Puffs) { if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Materials/M_Smoke.M_Smoke"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Puffs->SetMaterial(0, M); Puffs->SetCastShadow(false); }
 	Kept = FPaths::ProjectSavedDir() / TEXT("Pockets.txt"); if (FString Was; FFileHelper::LoadFileToString(Was, *Kept)) Habits.Has.Read(TCHAR_TO_UTF8(*Was));
 }
 void FRideStore::Save() { FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Habits.Has.Text().c_str())), *Kept); Unsaved = 0; }
