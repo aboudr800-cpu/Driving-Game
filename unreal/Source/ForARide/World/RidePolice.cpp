@@ -11,7 +11,7 @@
 #include "World/RideTraffic.h"
 
 static const TCHAR* NameOf(Ride::PoliceKind K) { return K == Ride::PoliceKind::Viper ? TEXT("viper") : K == Ride::PoliceKind::Charger ? TEXT("charger") : TEXT("explorer"); }
-static const char* VoiceOf(Ride::PoliceKind K) { return K == Ride::PoliceKind::Viper ? "svj" : K == Ride::PoliceKind::Charger ? "trackhawk" : "nismo"; } // the Charger has the Trackhawk's engine; the other two borrow one until their own recordings are exported
+static const char* VoiceOf(Ride::PoliceKind K) { return K == Ride::PoliceKind::Viper ? "viper" : K == Ride::PoliceKind::Charger ? "trackhawk" : "explorer"; } // the Charger has the Trackhawk's engine, as in life
 static const char* LevelName(int32 N) { static const char* const L[] = {"off", "easy", "medium", "hard"}; return L[FMath::Clamp(N, 0, 3)]; }
 
 ARidePolice::ARidePolice() { RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable); Roar = CreateDefaultSubobject<URideSound>(TEXT("Roar")); }

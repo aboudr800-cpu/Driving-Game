@@ -1,17 +1,19 @@
-// Writes every engine loop, backfire and turbo of the nine cars as 16-bit WAV, sounds.json that says what each is for, and Sound/Sounds.inc for the C++.
+// Writes every engine loop, backfire and turbo of the nine cars and of the police as 16-bit WAV, sounds.json that says what each is for, and Sound/Sounds.inc for the C++.
 //   node tools/unreal/export_sounds.mjs [unreal/Import/Sounds]
 // The recordings are read from the browser game's own commits, so those must have been fetched.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildLoop } from '../../unreal/Reference/engineLoops.js';
-import { CARS } from '../../unreal/Reference/cars.js';
+import { CARS as OWN } from '../../unreal/Reference/cars.js';
+import { POLICE } from '../../unreal/Reference/police/cars.js';
 
-const MAIN = 'cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', FROM = { gtd: '0e67212b2bab46c9e781a56dcc72e26acd9deeb8', trackhawk: '10159678192f719ffdd2c8f4403814adbd3c296a' }; // the newest sounds of these two have commits of their own
+const MAIN = 'cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', FROM = { gtd: '0e67212b2bab46c9e781a56dcc72e26acd9deeb8', trackhawk: '10159678192f719ffdd2c8f4403814adbd3c296a', viper: '329448f9b719c479cdc23cf804e29d8631a66b7f', explorer: '329448f9b719c479cdc23cf804e29d8631a66b7f' }; // the newest sounds of these have commits of their own
+const CARS = [...OWN, POLICE.viper, POLICE.explorer]; // two of the police cars have engines that no car of the player's has
 export const commit = id => FROM[id] ?? MAIN;
 const git = (...a) => execFileSync('git', a, { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] });
 export const read = (id, file) => git('show', `${commit(id)}:src/${file}`), files = (id, folder) => git('ls-tree', '-r', '--name-only', commit(id), `src/${folder}`).toString().trim().split('\n').map(f => f.slice(4)).sort();
-export const RATE = 32000, MADE = ['mclaren'], SCALE = { gtd: [694, 855, 7450, 6900], trackhawk: [700, 799, 6200, 6100] }; // SCALE: the car's idle, the recording's, a speed near the top, the recording's
+export const RATE = 32000, MADE = ['mclaren'], SCALE = { gtd: [694, 855, 7450, 6900], trackhawk: [700, 799, 6200, 6100], viper: [800, 697, 6500, 6500], explorer: [700, 900, 6600, 6600] }; // SCALE: the car's idle, the recording's, a speed near the top, the recording's
 
 function wav(whole, rate) {
   const b = Buffer.alloc(44 + whole.length * 2); b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8, 'latin1'); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);

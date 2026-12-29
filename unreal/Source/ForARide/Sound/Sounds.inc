@@ -89,3 +89,23 @@
 	C.Bangs = {{"gtd_pop_00", 0.043}, {"gtd_pop_01", 0.055}, {"gtd_pop_02", 0.045}, {"gtd_pop_03", 0.049}, {"gtd_pop_04", 0.048}, {"gtd_pop_05", 0.047}, {"gtd_pop_06", 0.05}, {"gtd_pop_07", 0.043}, {"gtd_pop_08", 0.045}, {"gtd_pop_09", 0.047}, {"gtd_pop_10", 0.047}, {"gtd_pop_11", 0.052}, {"gtd_pop_12", 0.059}};
 	L.push_back(C);
 }
+{
+	CarClips C; C.Id = "viper"; C.bRecorded = true; C.BangLoud = 3; C.Clear = 0; C.Turbo = 0; C.Scale = {800, 697, 6500, 6500};
+	C.Loops[0][0] = {{"viper_idle_697", 697}, {"viper_on_850", 850}, {"viper_on_1200", 1200}, {"viper_on_1700", 1700}, {"viper_on_2300", 2300}, {"viper_on_3000", 3000}, {"viper_on_3700", 3700}, {"viper_on_4300", 4300}, {"viper_on_4900", 4900}, {"viper_on_5250", 5250}, {"viper_on_5600", 5600}, {"viper_on_5950", 5950}, {"viper_on_6300", 6300}};
+	C.Loops[0][1] = {{"viper_idle_697", 697}, {"viper_off_850", 850}, {"viper_off_1300", 1300}, {"viper_off_2000", 2000}, {"viper_off_2700", 2700}, {"viper_off_3300", 3300}, {"viper_off_3700", 3700}, {"viper_off_4050", 4050}, {"viper_off_4350", 4350}, {"viper_off_4600", 4600}};
+	C.Eq[1] = {{Tilt::Low, 280, 5, 0.7}};
+	C.Loops[1][0] = {{"viper_idle_697", 697}, {"viper_on_850", 850}, {"viper_on_1200", 1200}, {"viper_on_1700", 1700}, {"viper_on_2300", 2300}, {"viper_on_3000", 3000}, {"viper_on_3700", 3700}, {"viper_on_4300", 4300}, {"viper_on_4900", 4900}, {"viper_on_5250", 5250}, {"viper_on_5600", 5600}, {"viper_on_5950", 5950}, {"viper_on_6300", 6300}};
+	C.Loops[1][1] = {{"viper_idle_697", 697}, {"viper_off_850", 850}, {"viper_off_1300", 1300}, {"viper_off_2000", 2000}, {"viper_off_2700", 2700}, {"viper_off_3300", 3300}, {"viper_off_3700", 3700}, {"viper_off_4050", 4050}, {"viper_off_4350", 4350}, {"viper_off_4600", 4600}};
+	C.Bangs = {{"viper_pop_00", 0.043}, {"viper_pop_01", 0.048}, {"viper_pop_02", 0.05}, {"viper_pop_03", 0.043}, {"viper_pop_04", 0.044}, {"viper_pop_05", 0.046}, {"viper_pop_06", 0.043}, {"viper_pop_07", 0.044}, {"viper_pop_08", 0.043}, {"viper_pop_09", 0.043}, {"viper_pop_10", 0.046}, {"viper_pop_11", 0.058}, {"viper_pop_12", 0.048}, {"viper_pop_13", 0.048}, {"viper_pop_14", 0.048}};
+	L.push_back(C);
+}
+{
+	CarClips C; C.Id = "explorer"; C.bRecorded = true; C.BangLoud = 3; C.Clear = 0; C.Turbo = 0; C.Scale = {700, 900, 6600, 6600};
+	C.Loops[0][0] = {{"explorer_idle_900", 900}, {"explorer_on_900", 900}, {"explorer_on_1300", 1300}, {"explorer_on_1900", 1900}, {"explorer_on_2500", 2500}, {"explorer_on_3100", 3100}, {"explorer_on_3800", 3800}, {"explorer_on_4500", 4500}, {"explorer_on_4850", 4850}, {"explorer_on_5200", 5200}, {"explorer_on_5600", 5600}, {"explorer_on_6000", 6000}, {"explorer_on_6400", 6400}};
+	C.Loops[0][1] = {{"explorer_idle_900", 900}, {"explorer_off_1050", 1050}, {"explorer_off_1500", 1500}, {"explorer_off_2100", 2100}, {"explorer_off_2800", 2800}, {"explorer_off_3500", 3500}, {"explorer_off_4100", 4100}, {"explorer_off_4550", 4550}, {"explorer_off_4950", 4950}, {"explorer_off_5450", 5450}, {"explorer_off_6200", 6200}};
+	C.Eq[1] = {{Tilt::Low, 280, 5, 0.7}};
+	C.Loops[1][0] = {{"explorer_idle_900", 900}, {"explorer_on_900", 900}, {"explorer_on_1300", 1300}, {"explorer_on_1900", 1900}, {"explorer_on_2500", 2500}, {"explorer_on_3100", 3100}, {"explorer_on_3800", 3800}, {"explorer_on_4500", 4500}, {"explorer_on_4850", 4850}, {"explorer_on_5200", 5200}, {"explorer_on_5600", 5600}, {"explorer_on_6000", 6000}, {"explorer_on_6400", 6400}};
+	C.Loops[1][1] = {{"explorer_idle_900", 900}, {"explorer_off_1050", 1050}, {"explorer_off_1500", 1500}, {"explorer_off_2100", 2100}, {"explorer_off_2800", 2800}, {"explorer_off_3500", 3500}, {"explorer_off_4100", 4100}, {"explorer_off_4550", 4550}, {"explorer_off_4950", 4950}, {"explorer_off_5450", 5450}, {"explorer_off_6200", 6200}};
+	C.Bangs = {{"common_pop_00", 0}, {"common_pop_01", 0}, {"common_pop_02", 0}, {"common_pop_03", 0}, {"common_pop_04", 0}, {"common_pop_05", 0}, {"common_pop_06", 0}, {"common_pop_07", 0}, {"common_pop_08", 0}, {"common_pop_09", 0}, {"common_pop_10", 0}, {"common_pop_11", 0}, {"common_pop_12", 0}, {"common_pop_13", 0}}; C.Booms = {"common_boom_0", "common_boom_1", "common_boom_2"};
+	L.push_back(C);
+}
