@@ -1,6 +1,6 @@
 """Builds a car's whole engine sound out of two recordings of one, driven hard and heard from outside.
 
-    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd|gtd1|trackhawk|viper <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
+    python -I tools/build_turns.py svj|m4|gt2rs|nismo|rx7|nascar|gtd|gtd1|trackhawk|viper|explorer <folder with run.wav and pull.wav, 44.1 kHz> src      (needs numpy, scipy, soundfile)
 
 Nothing is synthesised. The engine's speed is followed through each stretch, every turn of the crank is found by locking on to the firing
 tone, and the recording itself is laid out turn by turn at a steady speed: src/engines/<car>/<on|off>-<rpm>.wav, loops that all begin at the
@@ -100,6 +100,15 @@ CARS = {
         refs=dict(on=[4900, 5250, 5600, 5950, 6300], off=[850, 1300, 2000, 2700, 3300, 3700, 4050, 4350, 4600]),
         low=[850, 1200, 1700, 2300, 3000, 3700, 4300], launch=True, blips=[(4.1, 4.4)],
         pops=[(23.1, 24.75, [5125, 4921, 4518, 4339, 4191, 4166, 4043]), (25.4, 27.3, [4614, 4534, 4458, 4411, 4368, 4319, 4266, 4179]), (27.8, 30.1, [4628, 4543, 4439, 4375, 4315, 4255, 4186, 4104]), (30.8, 33.9, [4783, 4602, 4537, 4299, 4143, 4031, 3912, 3762]), (34.55, 37.1, [4371, 4184, 3981, 3821, 3650, 3490, 3341, 3209])], cracks=None),
+    # The Ford Explorer's V6, for the police. First gear, in the second clip, runs all the way up from 2400.
+    'explorer': dict(even=1.1, hold=.14, fire=3, idle=900,
+        on=[('pull', 9.75, 12.4, [2380, 2650, 3190, 3820, 4380, 5040, 5610, 6180, 6450]), ('pull', 13.0, 16.65, [4300, 4600, 4860, 5130, 5400, 5660, 5900, 6180, 6420, 6700]), ('pull', 17.2, 26.0, [4470, 4800, 5100, 5390, 5640, 5850, 6050, 6240, 6430, 6590]), ('pull', 26.7, 40.0, [4880, 5010, 5130, 5250, 5390, 5490, 5600, 5710, 5800, 5880, 5970]), ('pull', 40.0, 54.4, [5980, 6080, 6160, 6250, 6300, 6360, 6420, 6470, 6520, 6560]),
+            ('run', .1, 3.5, [4350, 4720, 5070, 5400, 5700, 6000, 6300, 6450]), ('run', 4.2, 12.95, [4500, 4830, 5130, 5400, 5660, 5870, 6090, 6280, 6450, 6580]), ('run', 13.6, 33.6, [4800, 5010, 5200, 5400, 5550, 5700, 5850, 5960, 6060, 6160, 6250, 6330])],
+        off=[('run', 34.5, 35.4, [6300, 6210, 6130]), ('run', 36.1, 36.85, [5510, 5460, 5400]), ('run', 38.6, 40.3, [5640, 5570, 5490, 5430, 5360]), ('run', 42.3, 44.55, [4920, 4830, 4730, 4640, 4560, 4470]), ('run', 45.7, 48.1, [4780, 4600, 4440, 4250, 4070, 3850]), ('run', 49.65, 53.0, [3180, 2740, 2350, 2050, 1800, 1610, 1470, 1350, 1260]), ('run', 53.0, 55.7, [1270, 1170, 1090, 1030, 1000, 980])],
+        still=[('pull', 3.7, 6.7, [900, 900]), ('pull', 4.2, 6.8, [900, 900])],
+        refs=dict(on=[4500, 4850, 5200, 5600, 6000, 6400], off=[1050, 1500, 2100, 2800, 3500, 4100, 4550, 4950, 5450, 6200]),
+        low=[900, 1300, 1900, 2500, 3100, 3800], launch=True, blips=[(.2, .5)],
+        pops=[(34.3, 35.4, [6330, 6210, 6130]), (36.05, 36.9, [5520, 5460, 5400]), (38.45, 40.35, [5670, 5570, 5490, 5430, 5360]), (42.25, 44.6, [4920, 4830, 4730, 4640, 4560, 4470]), (45.5, 48.15, [4830, 4600, 4440, 4250, 4070, 3850])], cracks=None),
 }
 C = CARS[car]; FIRE = C['fire']; CYL = 2 * FIRE
 def plain(x, band=None):
@@ -251,5 +260,5 @@ if __name__ == '__main__':
         save(out / f'engines/{car}/on-{ref}.wav', np.fft.irfft(np.fft.rfft(y) * np.fft.rfft(np.roll(np.pad(h, (0, len(y) - 1025)), -512)), len(y)), .15); print('on', ref, 'tone', [round(float(20 * np.log10(v))) for v in g[[2, 5, 12, 25, 50, 100]]])
     got.sort(key=lambda g: g[0]); got = got[4 if len(got) > 15 else 0:]; print('pops', len(got), 'loudness dB', [round(20 * np.log10(g[0])) for g in got])  # the faintest are lost in the noise
     for f in (out / 'pops').glob(f'{car}-*.wav'): f.unlink()
-    reals = json.loads((out / 'pops/real.json').read_text()); reals[car] = [round(g[3] * .6, 3) for g in got]; (out / 'pops/real.json').write_text(json.dumps(reals) + '\n')
+    reals = json.loads((out / 'pops/real.json').read_text()); reals.pop(car, None) if not got else reals.update({car: [round(g[3] * .6, 3) for g in got]}); (out / 'pops/real.json').write_text(json.dumps(reals) + '\n')
     for i, (m, t, w, long) in enumerate(got): w = w * .34 / m; w = np.where(np.abs(w) > .7, np.sign(w) * (.7 + .29 * np.tanh((np.abs(w) - .7) / .29)), w); save(out / f'pops/{car}-{i:02}.wav', w, np.sqrt((w ** 2).mean()))

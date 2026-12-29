@@ -4,6 +4,7 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 // change down, then crackles on while the car slows, fading out over `e.long` seconds (the player's choice; 4 unless told).
 // A race exhaust makes it louder and more frequent, and so does `e.hard`, how aggressive the player likes it: 0 silent, 1 normal, 2 wild.
 export function overrun(e, car, r, v, t) {
+  if (e.spec.sound.pops === 0) return; // an everyday exhaust, like the police Explorer's, never bangs
   const step = 1 / 120, pedal = car.pedal ?? car.throttle, off = pedal < .06, race = e.spec.sound.pops, long = e.long ?? 4, hard = e.hard ?? 1, pop = level => e.pop(t + e.random() * step, clamp(level * (.5 + .5 * hard), 0, 1.15)), gap = 1 / (.4 + .6 * hard);
   // A race exhaust also cracks on a change up under power, as the spark is cut for an instant.
   const shifting = (car.shift ?? 0) > 0; if (shifting && !e.lastShift && race === 1 && hard > 0 && pedal > .6 && r > .5 && !(car.blip > .5) && e.random() < .25 + .5 * hard) pop(.45 + .4 * e.random()); e.lastShift = shifting;

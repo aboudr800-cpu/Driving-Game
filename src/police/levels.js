@@ -28,7 +28,7 @@
 //   power, hold of the tyres, next to the car it chases: 1 is exactly as good; the car itself adds its own `edge` (cars.js). The police car is the same kind of Vehicle with the same physics.
 //   lift      a little extra engine power when far behind, for fun: a share, and none on Hard
 export const LEVELS = {
-  easy: { name: 'Easy', fleet: ['crownvic'], grip: .68, line: 0, think: .2, look: 2.4, gates: 3, margin: .9, push: .9, slip: .1, react: .55, sight: 330, side: 1, guess: 0, giveUp: 15, cars: 1, calls: 1, join: 30, wreck: 9, ahead: false, wrongWay: false, beside: false, block: false, nudge: false, hold: 4, power: .86, tires: .94, lift: .1 },
+  easy: { name: 'Easy', fleet: ['explorer'], grip: .68, line: 0, think: .2, look: 2.4, gates: 3, margin: .9, push: .9, slip: .1, react: .55, sight: 330, side: 1, guess: 0, giveUp: 15, cars: 1, calls: 1, join: 30, wreck: 9, ahead: false, wrongWay: false, beside: false, block: false, nudge: false, hold: 4, power: .86, tires: .94, lift: .1 },
   medium: { name: 'Medium', fleet: ['charger'], grip: .8, line: .55, think: .12, look: 3.2, gates: 5, margin: .6, push: .92, slip: .05, react: .3, sight: 380, side: 1.5, guess: 1, giveUp: 18, cars: 2, calls: 3, join: 22, wreck: 11, ahead: false, wrongWay: true, beside: true, block: false, nudge: false, hold: 3, power: .95, tires: 1, lift: .06 },
   hard: { name: 'Hard', fleet: ['viper', 'charger', 'viper'], grip: .95, line: 1, think: .08, look: 4, gates: 7, margin: .38, push: 1, slip: .015, react: .14, sight: 470, side: 2.4, guess: 2, giveUp: 26, cars: 3, calls: 5, join: 13, wreck: 13, ahead: true, wrongWay: true, beside: true, block: true, nudge: true, hold: 2.5, power: 1, tires: 1, lift: 0 },
 };

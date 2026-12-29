@@ -5,7 +5,7 @@ Police cars that chase the player at three levels. Everything that thinks or dri
 | File | What it does |
 |---|---|
 | `levels.js` | Every difference between Easy, Medium and Hard, as one table of numbers with an explanation of each |
-| `cars.js` | The three police cars and their figures: Crown Victoria (Easy), Charger Hellcat (Medium), Viper (Hard, with a Charger to help). Which level drives what is `fleet` in `levels.js` |
+| `cars.js` | The three police cars and their figures: Ford Explorer (Easy), Charger Hellcat (Medium), Viper (Hard, with a Charger to help). Which level drives what is `fleet` in `levels.js` |
 | `roads.js` | The roads as strips, the best line through every bend, the way from here to there, the route ahead |
 | `driver.js` | One driver: looks ahead at many paths through traffic, picks one, works wheel and pedals; turning round and getting unstuck |
 | `sight.js` | What a driver can see |
@@ -26,7 +26,7 @@ Police cars that chase the player at three levels. Everything that thinks or dri
 
 ## The police car and the siren
 
-- The Charger and the Viper have models of their own (the Charger is heard with the Trackhawk's engine, the Viper with its own); the Crown Victoria is still drawn as the M4. For another: GLB or FBX in metres with the four wheels as separate parts, and the red and blue lenses of the light bar as separate materials or parts with names of their own. Then the steps at the top of `policeCar.js`; whoever made it is credited in `CREDITS.md`.
+- All three have models of their own (the Charger is heard with the Trackhawk's engine, the Viper and the Explorer with their own). For another: GLB or FBX in metres with the four wheels as separate parts, and the red and blue lenses of the light bar as separate materials or parts with names of their own. Then the steps at the top of `policeCar.js`; whoever made it is credited in `CREDITS.md`.
 - Siren: `wail.mp3` and `yelp.mp3` (or wav, ogg, m4a) in this folder; nothing else has to change. Mono, siren only, 5 to 20 seconds that loop without a seam.
 
 ## In a room with friends

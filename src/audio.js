@@ -34,7 +34,7 @@ const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const ROAR = { svj: 3, m4: 3, gt2rs: 3, nismo: 3, rx7: 3, nascar: 3, gtd: 3, gtd1: 3, trackhawk: 3, viper: 3, mclaren: 4 }; // the same for the cars with backfires of their own
 const BANG = 2.9; // how loud a full backfire is; the engine flat out peaks at about .7
 
-const MEASURED = { svj: {}, m4: {}, trackhawk: {}, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {}, gtd1: {}, viper: {} }, built = {};
+const MEASURED = { svj: {}, m4: {}, trackhawk: {}, mclaren: MCLAREN, gt2rs: {}, nismo: {}, rx7: {}, nascar: {}, gtd: {}, gtd1: {}, viper: {}, explorer: {} }, built = {};
 // Real idles, heard whenever the engine is near that speed: the same loop for both views, with or without gas.
 const IDLES = {}; for (const [path, data] of Object.entries(import.meta.glob('./engines/idle/*.wav', { query: '?inline', import: 'default', eager: true }))) { const [, id, rpm] = path.match(/(\w+)-(\d+)\.wav$/); IDLES[id] = clip(data, +rpm); }
 const idles = id => IDLES[id] ? [false, true].flatMap(inside => [false, true].map(off => ({ inside, off, raw: true, own: IDLES[id], get made() { return this.own.made; } }))) : [];
@@ -62,7 +62,7 @@ const ask = once('sounds', async id => {
 export async function prepare(id) { return !MEASURED[id] || ask(id); }
 // Which recording a car speaks with. The Mustang has two: its look says which. The newer one idles faster and is let go sooner than the car in the game, so its
 // engine speeds are read off a scale of their own: [the car's idle, the recording's, a speed near the top, the recording's].
-const SCALE = { gtd: [694, 855, 7450, 6900], trackhawk: [700, 799, 6200, 6100], viper: [800, 697, 6500, 6500] };
+const SCALE = { gtd: [694, 855, 7450, 6900], trackhawk: [700, 799, 6200, 6100], viper: [800, 697, 6500, 6500], explorer: [700, 900, 6600, 6600] };
 export const voiceOf = spec => spec.voice ?? (spec.id === 'gtd' && spec.look?.voice === 1 ? 'gtd1' : spec.id);
 export const tuneOf = (voice, rpm) => { const s = SCALE[voice]; return s ? Math.max(200, s[1] + (rpm - s[0]) * (s[3] - s[1]) / (s[2] - s[0])) : rpm; };
 const heard = id => !MEASURED[id] || jobs(id).every(j => j.made) && clips(id).every(c => c.made);
