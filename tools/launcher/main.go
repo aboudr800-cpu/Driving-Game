@@ -7,7 +7,7 @@ package main
 
 import (
 	"crypto/rand"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,6 +25,9 @@ import (
 
 //go:embed page.html
 var page []byte
+
+//go:embed fonts/*.woff2
+var fonts embed.FS // the lettering of the game's own menu
 
 func fail(err error) { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
 func line(p string) string {
@@ -183,6 +186,10 @@ func window(here, dir string) {
 			b, _ := json.Marshal(s)
 			mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
+			w.Write(b)
+		case "barlow-500.woff2", "barlow-700i.woff2":
+			b, _ := fonts.ReadFile("fonts/" + strings.TrimPrefix(q.URL.Path, at))
+			w.Header().Set("Content-Type", "font/woff2")
 			w.Write(b)
 		case "cover": // a picture out of the game itself
 			b, err := os.ReadFile(filepath.Join(dir, "game", "ForARide", "Data", "cover.jpg"))

@@ -1,13 +1,14 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><title>For a Ride</title><meta name="viewport" content="width=device-width">
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#07090c;color:#f4f5f6;font:16px/1.45 "Bahnschrift","Segoe UI",sans-serif;user-select:none}
+@font-face{font-family:Barlow;font-weight:500;src:url(barlow-500.woff2) format("woff2")}@font-face{font-family:Barlow;font-weight:700;font-style:italic;src:url(barlow-700i.woff2) format("woff2")}
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#07090c;color:#f4f5f6;font:500 19px/1.4 Barlow,"Arial Narrow",sans-serif;user-select:none}
 .road{position:fixed;inset:0;background:radial-gradient(60vw 34vh at 50% 47%,#2a3038,#12161b 55%,#07090c 100%)}canvas{position:fixed;inset:0;width:100%;height:100%}
 .veil{position:fixed;inset:0;background:linear-gradient(90deg,#07090ce6,#07090c66 46%,transparent 75%),linear-gradient(0deg,#07090cf2,transparent 42%)}
-main{position:fixed;inset:0;padding:44px 52px;display:flex;flex-direction:column}h1{margin:0;font-size:64px;line-height:1;font-style:italic;font-weight:700;letter-spacing:-.02em;font-stretch:condensed}
-.new{margin-top:14px;max-width:30em;color:#c9ced4;font-size:17px;white-space:pre-line}.low{margin-top:auto;display:flex;align-items:flex-end;gap:44px}.how{flex:1;min-width:0}.say{font-size:19px;min-height:1.5em}.more{color:#98a0a9;font-size:14px;min-height:1.5em;font-variant-numeric:tabular-nums}
+main{position:fixed;inset:0;padding:44px 52px;display:flex;flex-direction:column}h1{margin:0;font-size:76px;line-height:1;font-style:italic;font-weight:700}
+.new{margin-top:14px;max-width:30em;color:#c9ced4;font-size:21px;white-space:pre-line}.low{margin-top:auto;display:flex;align-items:flex-end;gap:44px}.how{flex:1;min-width:0}.say{font-size:25px;min-height:1.5em}.more{color:#98a0a9;font-size:18px;min-height:1.5em;font-variant-numeric:tabular-nums}
 .bar{height:5px;margin-top:12px;background:#ffffff1f;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#ff6b1a;border-radius:3px;transition:width .5s linear}.wait .bar i{width:28%;animation:run 1.5s ease-in-out infinite}@keyframes run{0%{margin-left:-28%}100%{margin-left:100%}}
-button{font:inherit;color:inherit;border:0;cursor:pointer}.go{height:76px;padding:0 44px;font-size:34px;font-style:italic;font-weight:700;background:linear-gradient(100deg,#ff7a2b,#f0531a);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:filter .15s,opacity .3s}.go:hover:enabled{filter:brightness(1.14)}.go:disabled{background:#ffffff1a;color:#ffffff59;cursor:default}
-button:focus-visible{outline:3px solid #fff;outline-offset:3px}.side{position:fixed;right:52px;top:50px;display:flex;gap:20px;color:#98a0a9;font-size:14px;align-items:center}.side button{background:none;padding:4px 0;color:#98a0a9;text-decoration:underline;text-underline-offset:4px}.side button:hover{color:#fff}
+button{font:inherit;color:inherit;border:0;cursor:pointer}.go{height:76px;padding:0 44px;font-size:42px;font-style:italic;font-weight:700;background:linear-gradient(100deg,#ff7a2b,#f0531a);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:filter .15s,opacity .3s}.go:hover:enabled{filter:brightness(1.14)}.go:disabled{background:#ffffff1a;color:#ffffff59;cursor:default}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}.side{position:fixed;right:52px;top:50px;display:flex;gap:20px;color:#98a0a9;font-size:18px;align-items:center}.side button{background:none;padding:4px 0;color:#98a0a9;text-decoration:underline;text-underline-offset:4px}.side button:hover{color:#fff}
 @media(prefers-reduced-motion:reduce){.wait .bar i{animation:none}}
 </style>
 <div class="road"></div><canvas></canvas><div class="veil"></div>
