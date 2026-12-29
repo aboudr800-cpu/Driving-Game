@@ -160,23 +160,24 @@ namespace Ride
 			const double Lean = std::max(.2, Up.Dot(W.Normal));
 			if (Real) { W.Bump = Bumps(P.X, P.Z) * (G.bPaved ? 1 : 2.2) * W.Tire.Harsh; G.Height += W.Bump; }
 			const double High = (P.Y - G.Height) * W.Normal.Y / Lean;
-			W.bPaved = G.bPaved; W.Comp = S.CgHeight + Sag - High; // measured from the centre of mass
+			const SpringsNow& Sp = S.Springs[W.bFront ? 0 : 1]; const double Kw = K * Sp.Spring, Rest = Sag / Sp.Spring, More = Rest - Sag + Sp.Height; // More: what this axle's setup adds to how far it is pressed in where the car stands
+			W.bPaved = G.bPaved; W.Comp = S.CgHeight + Rest + Sp.Height - High; // measured from the centre of mass
 			W.bGrounded = W.Comp > 0 && Up.Y > .1;
 			if (!W.PrevComp) W.PrevComp = W.Comp;
 			const double Cd = (W.Comp - *W.PrevComp) / Dt; W.PrevComp = W.Comp;
 			W.Load = 0; W.Jolt = W.Side = W.Skid = 0; // what a steering wheel feels
-			W.Drop = Clamp(W.Comp - Sag, -.12, .14);
+			W.Drop = Clamp(W.Comp - Sag - More, -.12, .14);
 			if (!W.bGrounded) continue;
 			Grounded++; W.Jolt = Clamp(Cd, -4, 4);
-			const double Stop = std::max(0.0, W.Comp - Travel) * K * (Cd < 0 ? 1.2 : 5); // bump stop: soft rubber, which swallows most of what it takes
-			const double Low = W.bFront ? std::max(0.0, W.Comp - Sag - Dive) * K * 6 * (Cd < 0 ? 1 - .75 * Firm : 1) : 0; // a second, firmer spring at the front stops the nose before it reaches the road
-			W.Load = std::max(0.0, K * W.Comp + Stop + Low + Damp * Clamp(Cd, -4, 4) * (Cd > 0 ? .8 + .5 * Firm : 1.1 + 2.4 * Firm));
+			const double Past = W.Comp - More, Stop = std::max(0.0, Past - Sp.Height - Travel) * K * (Cd < 0 ? 1.2 : 5); // bump stop: soft rubber, which swallows most of what it takes
+			const double Low = W.bFront ? std::max(0.0, Past - Sp.Height - Sag - Dive) * K * 6 * (Cd < 0 ? 1 - .75 * Firm : 1) : 0; // a second, firmer spring at the front stops the nose before it reaches the road
+			W.Load = std::max(0.0, Kw * W.Comp + Stop + Low + Damp * Clamp(Cd, -4, 4) * (Cd > 0 ? (.8 + .5 * Firm) * Sp.Bump : (1.1 + 2.4 * Firm) * Sp.Rebound));
 			W.Contact = P + Up * -High;
 		}
 		for (int I = 0; I < 4; I += 2) // anti-roll bars
 		{
 			WheelState &A = Wheels[I], &B = Wheels[I + 1]; if (!A.bGrounded || !B.bGrounded) continue;
-			const double T = Clamp((A.Comp - B.Comp) * K * .4, -A.Load, B.Load); A.Load = std::max(0.0, A.Load + T); B.Load = std::max(0.0, B.Load - T);
+			const double T = Clamp((A.Comp - B.Comp) * K * .4 * S.Springs[size_t(I / 2)].Bar, -A.Load, B.Load); A.Load = std::max(0.0, A.Load + T); B.Load = std::max(0.0, B.Load - T);
 		}
 		GroundedWheels = Grounded;
 		// As the nose gets light under power, the rear axle's links push the tail up instead of letting it squat, so the front wheels stay on the road at launch.
@@ -256,7 +257,7 @@ namespace Ride
 		for (WheelState& W : Wheels) W.Omega0 = W.Omega; // so both sides of an axle see the same moment
 		for (int I = 0; I < 4; I++)
 		{
-			WheelState& W = Wheels[I]; const WheelState& Mate = Wheels[I ^ 1]; const TireNow& T = W.Tire; const double R = W.Radius, Inward = -Sign(W.X), PL = PeakLong * T.Grab, PS = Peak * T.Slip; W.Steer = W.bFront ? Steer : 0;
+			WheelState& W = Wheels[I]; const WheelState& Mate = Wheels[I ^ 1]; const TireNow& T = W.Tire; const double R = W.Radius, Inward = -Sign(W.X), PL = PeakLong * T.Grab, PS = Peak * T.Slip; W.Steer = W.bFront ? Steer : 0; if (const double Toe = S.Springs[W.bFront ? 0 : 1].Toe; Toe != 0) W.Steer += Inward * Toe;
 			const double Share = (W.bFront ? ToFront : 1 - ToFront) / 2; const double Pushed = Drive * Share + (Share != 0 ? (Mate.Omega0 - W.Omega0) * S.DiffLock * .2 : 0);
 			double Stop = Brake * BrakeTotal * (W.bFront ? Bias : (1 - Bias) * (1 - Burn)) / 2 * std::max(1.0, T.Long); // stickier tyres come with pads to match
 			if (Pull != 0 && !W.bFront) Stop += BrakeTotal * .8 * Pull; else if (bParked) Stop += BrakeTotal * .3;

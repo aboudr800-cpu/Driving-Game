@@ -30,6 +30,7 @@ Everything here may be used under its licence as long as its maker is named. The
 | [Commercial Coffee Machine](https://sketchfab.com/3d-models/commercial-coffee-machine-bab05bc7805d4b0dbc2cdcbb48441956) | M.Reslan (https://sketchfab.com/mreslan) | CC-BY-4.0 | coffee |
 | [(2-sided) $100 US Dollar Bill (Circa 2009)](https://sketchfab.com/3d-models/2-sided-100-us-dollar-bill-circa-2009-49f31b8a421c4da1b9043fc53c9a5eb0) | Nick Sklias | CC-BY-4.0 | the hundreds |
 | [US Money](https://sketchfab.com/3d-models/us-money-61356f37a94c416881f045c2b5b67da0) | Anthony Yanez | CC-BY-4.0 | twenties, tens, fives and ones |
+| [Motorcycle Rear Shock Absorber](https://sketchfab.com/3d-models/b0a40761bd654bac8373c09725826be8) | praybeytdolan | CC-BY-4.0 | the coilovers on the suspension page |
 
 ## Google Scanned Objects
 

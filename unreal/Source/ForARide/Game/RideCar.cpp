@@ -45,7 +45,7 @@ void ARideCar::BeginPlay()
 	Foot.Open(this, *Road, Sound); Screen.Over = [this](Ride::Sheet& S, bool bPad) { if (Police && !Screen.bPhoto && !Screen.Menu.bOpen) Chased.Draw(S, Police->Says(), double(GetWorld()->GetDeltaSeconds())); if (Physics) Foot.Draw(S, *Physics, Screen.bPhoto, bPad, GetWorld()->GetDeltaSeconds()); };
 	Enter(Screen.Kept.Car); if (Physics) { Police = GetWorld()->SpawnActor<ARidePolice>(); Police->Open(*Road, Others, *Physics, Screen.Kept.Police); } Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting);
 }
-void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { Rig.Close(); Foot.Close(); Screen.Over = nullptr; Screen.Close(GetWorld()); Super::EndPlay(Reason); }
+void ARideCar::EndPlay(const EEndPlayReason::Type Reason) { Under.Close(); Rig.Close(); Foot.Close(); Screen.Over = nullptr; Screen.Close(GetWorld()); Super::EndPlay(Reason); }
 
 // Another car, where the last one stood, or at the start.
 void ARideCar::Enter(int32 Car)
@@ -84,6 +84,7 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 {
 	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
 	else if (Asked == Asks::Wheels || Asked == Asks::Body) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (Asked == Asks::Body) { Dress(); Wear(); } Shoe(); } // it drives with what it wears from this moment on
+	else if (Asked == Asks::Springs) Physics->Refit(Ride::SpecOf(K, K.Car));
 	else if (Asked == Asks::Mood) { const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); if (Others) Others->SetPace(Grip < .8 ? .86 : 1); }
 	else if (Asked == Asks::Force) Rig.bChanged = true;
 	else if (Asked == Asks::Learn) Rig.Learn();
@@ -201,9 +202,15 @@ void ARideCar::Draw(double Between, float Seconds)
 	const Ride::CarPhysics& C = *Physics; const FVector At = FMath::Lerp(Ride::ToUnreal(C.PrevPos), Ride::ToUnreal(C.Pos), Between); const FQuat Turn = FQuat::Slerp(Ride::TurnToUnreal(C.PrevRot), Ride::TurnToUnreal(C.Rot), Between); SetActorLocationAndRotation(At, Turn);
 	// The body's mesh stands on the ground, in the middle between its axles; the driving model counts from the centre of mass.
 	const FVector Stand = FVector(-C.S.Wheelbase * (C.S.FrontWeight - .5), 0, -C.S.CgHeight - C.S.Drop) * 100; Body->SetRelativeLocation(Stand); Glass->SetRelativeLocation(Stand); SteeringWheel->SetRelativeLocationAndRotation(Stand + SteeringAt, FQuat(SteeringAxis, FMath::Lerp(C.WasFacing, C.Facing, Between) * 13)); Hang(Stand);
+	// On the page of the suspension the car stands on the shaker: raised, seen through, and moved by the same physics on four posts.
+	{
+		const bool bUnder = Screen.Menu.bOpen && Screen.Menu.At == Ride::Menu::Suspension; TArray<UStaticMeshComponent*> Skin = {Body, Glass, SteeringWheel}; for (const TObjectPtr<UStaticMeshComponent>& D : DoorMeshes) Skin.Add(D); const bool bWas = Under.On(); Under.Step(this, bUnder, C.S, Skin, Seconds); Screen.Menu.Trace = bUnder ? Under.Trace() : nullptr; if (bUnder) Screen.Menu.Doing = Under.Doing();
+		if (bUnder && Under.Car() && !(Under.Car()->S.Springs == C.S.Springs && Under.Car()->S.CgHeight == C.S.CgHeight && Under.Car()->S.Tracks == C.S.Tracks)) Under.Refit(C.S); if (Under.On() || bWas) { const FTransform Now = Under.Body() * FTransform(Turn, At); if (Under.On()) SetActorLocationAndRotation(Now.GetLocation(), Now.GetRotation()); Under.Place(C.S, Stand); }
+	}
+	const Ride::CarPhysics& Moves = Under.On() && Under.Car() ? *Under.Car() : C;
 	for (int32 I = 0; I < 4; I++)
 	{
-		const Ride::WheelState& W = C.Wheels[I]; const double Drop = FMath::Lerp(W.PrevDrop, W.Drop, Between); FQuat Way(FVector::UpVector, W.bFront ? FMath::Lerp(C.WasFacing, C.Facing, Between) + Showing : 0); FVector Hub(-W.Z, W.X, W.Radius - C.S.CgHeight + Drop); const FQuat Rolled(FVector::RightVector, W.Spin); if (!Rims.bOn) { WheelMeshes[I]->SetRelativeLocationAndRotation(Hub * 100, Way * Rolled); Calipers[I]->SetRelativeLocationAndRotation(Hub * 100, Way); continue; }
+		const Ride::WheelState& W = Moves.Wheels[I]; const double Drop = FMath::Lerp(W.PrevDrop, W.Drop, Between); FQuat Way(FVector::UpVector, W.bFront ? FMath::Lerp(C.WasFacing, C.Facing, Between) + Showing : 0); FVector Hub(-W.Z, W.X, W.Radius - C.S.CgHeight + Drop); const FQuat Rolled(FVector::RightVector, W.Spin); if (!Rims.bOn) { WheelMeshes[I]->SetRelativeLocationAndRotation(Hub * 100, Way * Rolled); Calipers[I]->SetRelativeLocationAndRotation(Hub * 100, Way); continue; }
 		// Wheels of the workshop know how far out they stand, and lean about the hub, with the middle of the rim at the tire's own height; the car's weight presses them a little into the road.
 		const Ride::Corner& At_ = Rims.At[I / 2]; const double Side = I % 2 ? 1 : -1, Lean = FMath::Abs(At_.Camber), Sink = FMath::Max(.002, .006 - Lean * .03); Hub.Y = Side * At_.X; const FVector Middle(0, Side * At_.Hub, 0); const FQuat Turned = Way * FQuat(FVector::ForwardVector, Side * Lean); const FVector Loc = Hub + Way.RotateVector(Middle) - Turned.RotateVector(Middle) + FVector(0, 0, At_.Hub * FMath::Sin(float(Lean)) - Sink);
 		WheelMeshes[I]->SetRelativeLocationAndRotation(Loc * 100, Turned * Rolled); Calipers[I]->SetRelativeLocationAndRotation(Loc * 100, Turned);
@@ -222,9 +229,9 @@ void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand,
 {
 	FShot To;
 	{
-		const FVector Wheel = WheelMeshes[0]->GetRelativeLocation() - Stand; switch (Screen.Menu.Where()) { case Ride::Focus::Side: To = {-58, 80, 700, FVector(0, 95, 6)}; break; case Ride::Focus::Wheel: To = {-61, 66, 365, Wheel + FVector(-20, 14, -19)}; break; case Ride::Focus::Glass: To = {-64, 128, 400, FVector(-15, -20, 78)}; break; case Ride::Focus::Low: To = {-81, 72, 980, FVector(0, 0, 40)}; break; default: break; }
+		const FVector Wheel = WheelMeshes[0]->GetRelativeLocation() - Stand; switch (Screen.Menu.Where()) { case Ride::Focus::Side: To = {-58, 80, 700, FVector(0, 95, 6)}; break; case Ride::Focus::Wheel: To = {-61, 66, 365, Wheel + FVector(-20, 14, -19)}; break; case Ride::Focus::Glass: To = {-64, 128, 400, FVector(-15, -20, 78)}; break; case Ride::Focus::Low: To = {-81, 72, 980, FVector(0, 0, 40)}; if (Screen.Menu.At == Ride::Menu::Suspension) { const int32 End = Screen.Menu.Ends; const double Sway = 5 * FMath::Sin(Idle * .22); To = End == 1 ? FShot{-32 + Sway, 78, 620, FVector(95, 0, 62)} : End == 2 ? FShot{-150 + Sway, 78, 620, FVector(-95, 0, 62)} : FShot{-58 + Sway, 96, 1180, FVector(0, 0, 66)}; } break; default: break; }
 		if (Screen.Menu.At == Ride::Menu::Garage && Screen.Menu.On() == Ride::Bench::Body) To.Far = 900; // room for the wing beside the figures
-		if (const double Aside = Screen.Menu.At == Ride::Menu::Cars ? 48 : Screen.Menu.At == Ride::Menu::Settings ? -110 : Screen.Menu.At == Ride::Menu::Garage ? Screen.Menu.On() == Ride::Bench::Body ? 26 : Screen.Menu.Where() == Ride::Focus::Low ? 40 : 0 : 0; Aside != 0) { const double L = FMath::DegreesToRadians(To.Az); To.Aim += FVector(FMath::Sin(float(L)), -FMath::Cos(float(L)), 0) * Aside; } // the car clear of the figures on the right, or of the settings on the left
+		if (const double Aside = Screen.Menu.At == Ride::Menu::Cars ? 48 : Screen.Menu.At == Ride::Menu::Settings ? -110 : Screen.Menu.At == Ride::Menu::Suspension ? -18 : Screen.Menu.At == Ride::Menu::Garage ? Screen.Menu.On() == Ride::Bench::Body ? 26 : Screen.Menu.Where() == Ride::Focus::Low ? 40 : 0 : 0; Aside != 0) { const double L = FMath::DegreesToRadians(To.Az); To.Aim += FVector(FMath::Sin(float(L)), -FMath::Cos(float(L)), 0) * Aside; } // the car clear of the figures on the right, or of the settings on the left
 		To.Az += FMath::Sin(float(Idle) * .22f) * 7; const double K = Idle < .1 ? 1 : 1 - FMath::Exp(-double(Seconds) * 3.4); Shot.Az += (To.Az - Shot.Az) * K; Shot.High += (To.High - Shot.High) * K; Shot.Far += (To.Far - Shot.Far) * K; Shot.Aim += (To.Aim - Shot.Aim) * K;
 	}
 	const double A = FMath::DegreesToRadians(Shot.Az); const FVector Aim = At + Turn.RotateVector(Stand + Shot.Aim); FVector Eyes = At + Turn.RotateVector(Stand + FVector(Shot.Aim.X + FMath::Cos(float(A)) * Shot.Far, Shot.Aim.Y + FMath::Sin(float(A)) * Shot.Far, Shot.High));

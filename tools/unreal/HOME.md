@@ -24,6 +24,7 @@ With a star: Claude, through Remote Control. In this order, from the project's f
    - Look at: do bottles, cigarette and notes sit in the fingers and not beside them; does the beer stay level when the bottle tips; is the glass clear, green and brown; does smoke face the eye; do labels read the right way round.
    - Without the money: walk out with a bottle and see the clerk call it in.
 7. The police: ★ `unreal_cars.py viper charger explorer` (it also makes `M_PoliceLed`). Under Settings, Police chooses how hard they are. Look at: do the light bars flash on the glass and not beside it, do red and blue sweep over trees and mist without costing frames (their two lamps a car are in `World/RidePolice.cpp`), is the siren behind you when the car is, and does the picture go round the car when they catch you.
+8. The suspension: ★ `node tools/unreal/prepare.mjs --again chassis`, then `unreal_chassis.py` in the Output Log (Cmd); `Game/RideRig` is new too. Open the garage, then Suspension. Look at: do the coilovers stand between the lower arm and the body on all four corners, do they shorten and lengthen as the posts move, do the springs' coils close up when a ride-height or spring dial moves, is the see-through body clear and not milky (`Edge` in `M_XRay`), and does the car come back solid when you leave the page. Then drive the same bend with Comfort and with Track: the difference should be plain.
 
 ## What to check first, in this order
 

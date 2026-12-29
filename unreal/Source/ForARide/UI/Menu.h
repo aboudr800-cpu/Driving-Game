@@ -3,6 +3,7 @@
 #pragma once
 #include "Sheet.h"
 #include "Force/WheelRig.h"
+#include "Wheels/Chassis.h"
 #include "Wheels/Handling.h"
 #include "Wheels/WheelShape.h"
 #include <optional>
@@ -18,7 +19,7 @@ namespace Ride
 	struct Choices // kept between games as Text
 	{
 		int Place = 0, Car = 4; std::array<int, 4> Skies{0, 1, 1, 1}; int& Mood() { return Skies[size_t(Place) % 4]; } int Mood() const { return Skies[size_t(Place) % 4]; } // every map keeps its own weather: the forest is damp, the others lie in the evening sun until the player says otherwise
-		 std::array<Look, 9> Looks; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70; bool bGaugeInside = true; int Police = 3; // Police: 0 none, 1 easy, 2 medium, 3 hard
+		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70; bool bGaugeInside = true; int Police = 3; // Police: 0 none, 1 easy, 2 medium, 3 hard
 		Choices() { Looks[4].Of[0] = 6; } // the GT2 RS begins in jet black, as in the target pictures
 		std::string Text() const; void Read(const std::string& From);
 	};
@@ -38,18 +39,19 @@ namespace Ride
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, Settings, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, Suspension, Settings, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
-		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes
+		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
 		void Draw(Sheet& S, const Choices& C, double Dt); Focus Where() const; Bench On() const { return Bench(Row); }
 		int Rows() const, Count(const Choices& C) const, Chosen(const Choices& C) const;
 		WheelTaste* Wheel = nullptr; bool bWheel = false; std::string WheelSays, WheelAsks; // the page of the steering wheel: its sliders, whether there is one, how it is, and what setting up asks for right now
+		const std::vector<std::array<float, 3>>* Trace = nullptr; std::string Doing; // the page of the suspension: what the shaker does to the car just now (Wheels/Chassis.h)
 		int Dial = 0, Ends = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
 		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; }; mutable Judged Seen; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
 		Asks Turned(int Which, int By, Choices& C); void Verdict(Sheet& S, const Choices& C, double Dt); void Title(Sheet& S, const Choices& C) const; void Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On);
 		struct Target { double X0, Y0, X1, Y1; int Page, Row, Card; }; std::vector<Target> Targets; double Eased = 0, Since = 9; int Was = -1; std::array<double, 5> Bars{}; double Tab = 0;
-		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C);
+		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C); Asks Sprung(int By, Choices& C); void Underneath(Sheet& S, const Choices& C, double Dt); struct Shape { std::vector<double> Force, Rise; }; std::array<Shape, 2> Eases; double Tips = 0;
 	};
 }
