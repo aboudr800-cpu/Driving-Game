@@ -13,17 +13,17 @@ def basis(name, normals=True, **props):
     m = Mat(name, **props); m.give('Place', m.node('LocalPosition')); m.colour('Colour', (.5, .5, .5, 1)); m.map('Map', WHITE)
     if normals: m.map('Slopes', FLAT)
     m.number('Bumps', 0); m.number('Metal0', 0); m.number('Rough0', .5); m.number('Dirt', .22); at = m.node('ComponentMask', r=True, g=True, b=False, a=False); m.link(m.ins[0][1], at); half = m.node('Constant2Vector', r=.0035, g=.0035); by = m.node('Multiply'); m.link(at, by, 'A'); m.link(half, by, 'B'); m.picture('Noise', 'T_Macro', by); m.wet(); return m
-LEVEL = 'float Low = Place.z * 0.01; float3 Base = Map.xyz * Colour; Normal = normalize(lerp(float3(0, 0, 1), float3(Slopes.x * 2 - 1, 1 - Slopes.y * 2, max(Slopes.z * 2 - 1, 0.05)), Bumps)); float Coat = 0; float CoatRough = 0.03;\n'  # their normal maps count upwards, Unreal's down
-part = 'Color = S.CarPart(Base, Metal0, Rough0, Coat0, Low, Dirt, Noise, Wet, Metal, Rough, Coat, CoatRough);'
+LEVEL = 'float Low = Place.z * 0.01; float3 Base = Map.xyz * Colour; Normal = normalize(lerp(float3(0, 0, 1), float3(Slopes.x * 2 - 1, 1 - Slopes.y * 2, max(Slopes.z * 2 - 1, 0.05)), Bumps));\n'  # their normal maps count upwards, Unreal's down
+part = 'Color = S.CarPart(Base, Metal0, Rough0, Coat0, Low, Dirt, Noise, Wet, Metal, Rough, Coat, CoatRough);'; NO_COAT = 'float Coat; float CoatRough; ' + part.replace('Coat0', '0')  # where they are no outputs, they still have to be somewhere
 coat = basis('M_CarCoat', two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT); coat.number('Coat0', 1); coat.sums(LEVEL + part, dict(Coat=F1, CoatRough=F1)); unreal.RideEditor.varnish(coat.m, coat.block, 'Coat', 'CoatRough'); coat.done()
-plain = basis('M_CarPart', two_sided=True); plain.sums(LEVEL + part.replace('Coat0', '0'))
-cut = basis('M_CarCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED); cut.sums(LEVEL + part.replace('Coat0', '0') + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
+plain = basis('M_CarPart', two_sided=True); plain.sums(LEVEL + NO_COAT)
+cut = basis('M_CarCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED); cut.sums(LEVEL + NO_COAT + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
 tyre = basis('M_CarTyre', two_sided=True); tyre.sums(LEVEL + 'Color = S.Tyre(Base, Noise, Wet, Rough);')
 lamp = basis('M_CarLamp', normals=False, two_sided=True)
 for n, k in (('Brake', 0), ('Lights', 1)): lamp.give(n, lamp.node('ScalarParameter', parameter_name=n, default_value=0, use_custom_primitive_data=True, primitive_data_index=k))
 for n in ('OnBrake', 'OnLights'): lamp.number(n, 0)
 lamp.colour('Shine', (1, 1, 1, 1)); lamp.sums('Color = Map.xyz * Colour * 0.6; Rough = 0.12; Glow = Map.xyz * Shine * (OnBrake * Brake + OnLights * Lights);', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
-glass = basis('M_CarGlass', normals=False, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, used_with_nanite=False); glass.number('Tint', .4); f = glass.node('Fresnel', exponent=1., base_reflect_fraction=0.); glass.give('Away', f)
+glass = basis('M_CarGlass', normals=False, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, used_with_nanite=False); glass.number('Tint', .4); glass.away()
 glass.sums('float Low = Place.z * 0.01; Color = Map.xyz * Colour * 0.4; Rough = 0.02; Spec = 0.5; See = S.Pane(Tint * Map.w, 1.0 - saturate(Away), Low, Dirt, Noise);', dict(See=F1), dict(See=P.MP_OPACITY, Shade=None))
 MASTER = dict(Coat=coat, Part=plain, Cut=cut, Glass=glass, Lamp=lamp)
 

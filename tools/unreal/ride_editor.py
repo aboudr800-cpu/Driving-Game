@@ -53,8 +53,11 @@ class Mat:
     def colour(self, name, value): self.give(name, self.node('VectorParameter', parameter_name=name, default_value=unreal.LinearColor(*value)), 'RGB')
     def map(self, name, default, at=None):
         """A picture that each instance may have its own of."""
-        e = self.node('TextureSampleParameter2D', parameter_name=name, texture=unreal.load_asset(default), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if name == 'Map' else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR); self.give(name, e, 'RGBA')
+        e = self.node('TextureSampleParameter2D', parameter_name=name, texture=unreal.load_asset(default), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if default.endswith('_C') else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR); self.give(name, e, 'RGBA')
         if at: self.link(at, e)
+    def away(self):
+        """Away: 0 seen straight on, 1 at a glancing angle. From the mesh's own normal, because the finished one comes out of the same sums."""
+        f = self.node('Fresnel', exponent=1., base_reflect_fraction=0.); out = self.node('Multiply'); self.link(self.node('VertexNormalWS'), out, 'A'); self.link(self.node('TwoSidedSign'), out, 'B'); self.link(out, f, 'Normal'); self.give('Away', f)  # turned round when seen from behind, or a windshield is a black mirror from the seat
     def wet(self): self.give('Wet', self.node('CollectionParameter', collection=MPC, parameter_name='Wet'))
     def sums(self, code, more=(), to=None):
         """code sets Color, Normal, Rough, Spec, Shade and Metal, and whatever else is in more: {name: kind}. to says where outputs go that are not the usual ones."""

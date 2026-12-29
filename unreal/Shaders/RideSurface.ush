@@ -51,7 +51,7 @@ float3 Paint(float3 Road, float3 Color, float Across, float4 GrainC, float4 Wear
 // What the ground is made of here, as shares that add up to 1: needles, straw (a paler needle floor), moss, soil with stones, rock. Up: how level it is, 1 flat. High: metres above the water.
 void Ground(float Woods, float Up, float Edge, float High, float4 Macro, float HNeedles, float HStraw, float HMoss, float HSoil, float HRock, OUT(float) Needles, OUT(float) Straw, OUT(float) Moss, OUT(float) Soil, OUT(float) Rock)
 {
-	float Steep = Step3(0.80, 0.62, Up + (Macro.x - 0.5) * 0.16); float Shore = Step3(1.6, 0.5, High + (Macro.z - 0.5) * 1.2); float W = Step3(0.15, 0.6, Woods + (Macro.y - 0.5) * 0.35);
+	float Steep = Step3(0.72, 0.50, Up + (Macro.x - 0.5) * 0.16); float Shore = Step3(1.6, 0.5, High + (Macro.z - 0.5) * 1.2); float W = Step3(0.15, 0.6, Woods + (Macro.y - 0.5) * 0.35);
 	float Rim = Step3(0.55, 0.05, Edge + (Macro.z - 0.5) * 0.5); // gravel pressed against the asphalt
 	float M = saturate((1.0 - W) * 0.95 + Step3(0.62, 0.80, Macro.w) * 0.75 * Step3(2.0, 5.0, Edge)); float S = saturate(Rim * 0.75 + Step3(0.90, 0.78, Up) * 0.5 + Shore);
 	Rock = Steep * 1.4; Soil = S * (1.0 - Steep); Moss = M * (1.0 - S) * (1.0 - Steep); float Rest = max(0.0, 1.0 - S) * (1.0 - M) * (1.0 - Steep); Straw = Rest * Step3(0.40, 0.66, Macro.y); Needles = Rest - Straw;
@@ -65,7 +65,7 @@ void Ground(float Woods, float Up, float Edge, float High, float4 Macro, float H
 float3 Land(float Woods, float Up, float Edge, float Height, float4 Macro, float4 NeedlesC, float4 NeedlesM, float4 StrawC, float4 StrawM, float4 MossC, float4 MossM, float4 SoilC, float4 SoilM, float4 RockC, float4 RockM, float3 MeanN, float3 MeanS, float3 MeanM, float3 MeanD, float3 MeanR, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
 {
 	float A; float B; float C; float D; float E; Ground(Woods, Up, Edge, Height, Macro, NeedlesC.w, StrawC.w, MossC.w, SoilC.w, RockC.w, A, B, C, D, E); float Vary = lerp(0.78, 1.18, Macro.w);
-	float3 Color = Tone(NeedlesC, MeanN, float3(0.150, 0.092, 0.050)) * A + Tone(StrawC, MeanS, float3(0.165, 0.108, 0.062)) * B + Tone(MossC, MeanM, float3(0.080, 0.088, 0.034)) * C + Tone(SoilC, MeanD, float3(0.105, 0.084, 0.062)) * D + Tone(RockC, MeanR, float3(0.150, 0.145, 0.135)) * E; Color = Color * Vary;
+	float3 Color = Tone(NeedlesC, MeanN, float3(0.150, 0.092, 0.050)) * A + Tone(StrawC, MeanS, float3(0.165, 0.108, 0.062)) * B + Tone(MossC, MeanM, float3(0.080, 0.088, 0.034)) * C + Tone(SoilC, MeanD, float3(0.105, 0.084, 0.062)) * D + Tone(RockC, MeanR, float3(0.078, 0.076, 0.068)) * E; Color = Color * Vary;
 	Normal = Slant(NeedlesM, 1.1) * A + Slant(StrawM, 1.0) * B + Slant(MossM, 1.0) * C + Slant(SoilM, 1.1) * D + Slant(RockM, 1.2) * E; Rough = 0.80 * A + 0.86 * B + 0.92 * C + 0.88 * D + 0.80 * E; Shade = lerp(1.0, NeedlesM.w * A + StrawM.w * B + MossM.w * C + SoilM.w * D + RockM.w * E, 0.9);
 	float High = NeedlesC.w * A + StrawC.w * B + MossC.w * C + SoilC.w * D + RockC.w * E; Soak(Wet, 1.0 - 0.35 * E, saturate(High * 0.6 + 0.42 + 0.1 * E), Color, Rough, Normal, Spec); // leaves and soil let the water through: hardly any stands on them
 	Rough = clamp(Rough, 0.05, 1.0); Spec = Spec * lerp(1.0, 0.6, A + B + C); Normal = normalize(Normal); return Color;
@@ -137,7 +137,7 @@ float Pane(float Tint, float Facing, float Low, float Amount, float4 Noise) { fl
 // ---- plants. Who: a number of its own for every tree, 0 to 1, so that no two are quite the same green.
 float3 Leaf(float4 C, float Who, float Wet, OUT(float) Rough, OUT(float) Spec, OUT(float3) Through)
 {
-	float G = C.x * 0.2126 + C.y * 0.7152 + C.z * 0.0722; float Dry = Step3(0.86, 0.98, Who); float Pale = lerp(0.72, 1.12, frac(Who * 7.31)); float3 Own = float3(lerp(G, C.x, 0.88), lerp(G, C.y, 0.88), lerp(G, C.z, 0.88)) * Pale; // photographed in the sun: a little less green, a little darker
+	float G = C.x * 0.2126 + C.y * 0.7152 + C.z * 0.0722; float Dry = Step3(0.86, 0.98, Who); float Pale = lerp(0.72, 1.12, frac(Who * 7.31)); float3 Own = float3(lerp(G, C.x, 0.74), lerp(G, C.y, 0.74), lerp(G, C.z, 0.74)) * Pale * 0.85; // photographed in the sun: a little less green, a little darker
 	Own = lerp(Own, float3(G * 1.35, G * 0.95, G * 0.45), Dry * 0.6 + 0.10 * frac(Who * 3.17)); Own = Own * lerp(0.80, 0.62, Wet); Rough = lerp(0.62, 0.34, Step3(0.1, 0.8, Wet)); Spec = 0.4; Through = Own * float3(0.55, 0.62, 0.30); return Own;
 }
 

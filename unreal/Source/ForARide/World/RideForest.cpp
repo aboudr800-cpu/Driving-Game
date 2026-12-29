@@ -77,7 +77,7 @@ void ARideForest::Tick(float Seconds)
 
 void ARideForest::Show(const FIntPoint& Block, size_t Kind, double Tight, const Ride::Vec& Eye)
 {
-	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(Kind).Meshes; if (!Meshes.Num()) return; const int32 B = BlockOf(Kind); const bool bLitter = Kind >= size_t(Ride::Plant::Needles), bTall = Kind <= size_t(Ride::Plant::Fern);
+	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(Kind).Meshes; if (!Meshes.Num()) return; const int32 B = BlockOf(Kind); const bool bLitter = Kind >= size_t(Ride::Plant::Needles), bTall = Kind <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low
 	TArray<TArray<FTransform>> Places; Places.SetNum(Meshes.Num());
 	for (int32 A = 0; A < B * B; A++)
 	{
