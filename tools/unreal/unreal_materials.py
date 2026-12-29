@@ -12,7 +12,7 @@ pictures(PICTURES, TEXS, [f'T_{s}_{k}' for s in ('Asphalt', 'Needles', 'Straw', 
 # ---- asphalt and paint
 def asphalt(name, paint=None, edge=None, dust=.1, lane=1.85, plain=False):
     m = Mat(name); m.give('Uv', m.uv(1)); m.give('Beside', m.uv(1, pair=1)); m.picture('GrainC', 'T_Asphalt_C', m.uv(2)); m.picture('GrainM', 'T_Asphalt_M', m.uv(2)); m.picture('FarC', 'T_Asphalt_C', m.world('rg', 10.6)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.wet()
-    m.number('Age', .35); m.number('Lane', lane); m.number('Between', 0); m.number('Lanes', 1); at = 'Beside.x' if edge is None and not plain else f'{edge if edge is not None else -5.:.2f}'
+    m.number('Age', .35); m.number('Lane', lane); m.number('Between', 0); m.number('Lanes', 1); at = 'Beside.x' if edge is None else f'{edge:.2f}'
     code = f'Color = S.Asphalt({"100.0" if plain else "Uv.x"}, {at}, GrainC, GrainM, FarC, Wear, Macro, {mean("Asphalt")}, Lane, Between, Lanes, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
     if paint: code += f'\nColor = S.Paint(Color, float3({paint}), Beside.x, GrainC, Wear, Macro, {dust}, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
     m.sums(code); return m.m
@@ -29,6 +29,19 @@ for s, size in (('Needles', 64 / 42), ('Straw', 2.), ('Moss', 2.), ('Soil', 3.2)
 for side, at in (('A', m.world('gb', 4., True)), ('B', m.uv(4.)), ('D', m.world('rb', 4., True))): [m.picture(f'Rock{k}{side}', f'T_Rock_{k}', at) for k in 'CM']
 m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); float4 RockC = RockCA * Q.x + RockCB * Q.z + RockCD * Q.y; float4 RockM = RockMA * Q.x + RockMB * Q.z + RockMD * Q.y;
 Color = S.Land(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, NeedlesC, NeedlesM, StrawC, StrawM, MossC, MossM, SoilC, SoilM, RockC, RockM, {mean("Needles")}, {mean("Straw")}, {mean("Moss")}, {mean("Soil")}, {mean("Rock")}, Wet, Normal, Rough, Spec, Shade); float High = S.LumpsAt(BigC, SmallC); Color = S.Patches(Color, Macro, Near, High); Color = S.Clumps(Color, High, BigM, SmallM, Normal, Shade);
+float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
+
+# ---- the canyon's ground (canyon_surfaces.py makes its pictures)
+if 'Strata' in INFO:
+    pictures(PICTURES, TEXS, [f'T_{s}_{k}' for s in ('Strata', 'Crag', 'Dirt', 'Gravel', 'Scrub', 'Masonry') for k in 'CM'])
+    m = Mat('MI_Land_canyon', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 97)); m.picture('Near', 'T_Macro', m.world('rg', 17.3)); m.wet(); each = lambda n: INFO[n]['size']
+    for s in ('Dirt', 'Gravel', 'Scrub'): at = m.world('rg', each(s)); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
+    for s, big in (('Strata', 11.), ('Crag', 9.)):
+        for side, axes in (('A', 'gb'), ('D', 'rb')): at = m.world(axes, big, True); [m.picture(f'{s}{k}{side}', f'T_{s}_{k}', at) for k in 'CM']
+        at = m.world('rg', big); [m.picture(f'{s}{k}B', f'T_Crag_{k}', at) for k in 'CM']
+    mix = lambda s: ' '.join(f'float4 {s}{k} = {s}{k}A * Q.x + {s}{k}B * Q.z + {s}{k}D * Q.y;' for k in 'CM')
+    m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); {mix('Strata')} {mix('Crag')}
+Color = S.Desert(Beside.y, G.z, Beside.x, Place.z * 0.01, Macro, Near, DirtC, DirtM, GravelC, GravelM, ScrubC, ScrubM, StrataC, StrataM, CragC, CragM, {mean('Dirt')}, {mean('Gravel')}, {mean('Scrub')}, {mean('Strata')}, {mean('Crag')}, Wet, Normal, Rough, Spec, Shade);
 float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
 
 # ---- what stands along the road

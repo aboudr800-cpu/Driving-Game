@@ -66,7 +66,7 @@ namespace Ride
 		Out.Index = I; Out.T = T; Out.Dx = Dx; Out.Dz = Dz; Out.Lat = (X - A.X - Ex * T) * -Dz + (Z - A.Z - Ez * T) * Dx; Out.Bank = Mix(A.Bank, B.Bank, T); Out.Height = Mix(A.Y, B.Y, T); Out.Past = !R.bLoop && (F < 0 || F > 1) ? std::abs(F < 0 ? F : F - 1) * std::hypot(Ex, Ez) : 0;
 	}
 
-	double RideMap::Yard(const Pad& P, double X, double Z) const { const double Dx = X - P.X, Dz = Z - P.Z; if (P.bRound) return std::hypot(Dx, Dz) - P.Along; const double A = std::abs(Dx * P.Dx + Dz * P.Dz) - P.Along, B = std::abs(Dz * P.Dx - Dx * P.Dz) - P.Deep; return A > 0 && B > 0 ? std::hypot(A, B) : std::max(A, B); }
+	double RideMap::Yard(const Pad& P, double X, double Z) const { const double Dx = X - P.X, Dz = Z - P.Z; if (P.bRound) return std::hypot(std::max(0.0, std::abs(Dx * P.Dx + Dz * P.Dz) - (P.Along - P.Deep)), Dz * P.Dx - Dx * P.Dz) - P.Deep; const double A = std::abs(Dx * P.Dx + Dz * P.Dz) - P.Along, B = std::abs(Dz * P.Dx - Dx * P.Dz) - P.Deep; return A > 0 && B > 0 ? std::hypot(A, B) : std::max(A, B); }
 	const Pad* RideMap::PadNear(double X, double Z) const { for (const Pad& P : Yards) if (P.bRound ? Yard(P, X, Z) < 40 : std::abs(X - P.X) < 70 && std::abs(Z - P.Z) < 70) return &P; return nullptr; }
 
 	Surface RideMap::Sample(double X, double Z) const
@@ -74,7 +74,7 @@ namespace Ride
 		const RoadSpot Q = Road(X, Z); const double A = std::abs(Q.Lat); const RoadKind Kind = Q.Index >= 0 ? Pts[size_t(Q.Index)].Kind : RoadKind::Ground;
 		const double On = Q.Index >= 0 && !(Q.Past > 1) ? A - (Middle > 0 ? double(Q.Lat < 0 ? Pts[size_t(Q.Index)].Left : Pts[size_t(Q.Index)].Right) + Under : Kind == RoadKind::Tunnel ? TunnelWall : Pts[size_t(Q.Index)].Half + (Kind == RoadKind::Bridge ? .6 : 0)) : 99, Flat = Q.Index >= 0 ? Q.Height + Q.Lat * Q.Bank : 0;
 		if (On < 0) return {Flat, true};
-		for (const Pad& P : Yards) if (Yard(P, X, Z) < 0) return {P.Height, true};
+		for (const Pad& P : Yards) if (const double Y = Yard(P, X, Z); Y < 0 || (P.bRound && Kind == RoadKind::Ground && Y < Flare && On < Flare && Joined(Y, On) < 0)) return {P.bRound && Kind == RoadKind::Ground && On < Flare ? YardLevel(Y, On, P.Height, Flat) : P.Height, true};
 		if (Kind == RoadKind::Tunnel && On < 3) return {Flat, false};
 		double H = Land(X, Z); if (On < 1.2 && Kind == RoadKind::Ground) H = Mix(Flat, H, Smooth(0, 1.2, On)); return {H, false};
 	}
@@ -126,7 +126,7 @@ namespace Ride
 		const RoadPoint* R = Q.Index < 0 ? nullptr : &Pts[size_t(Q.Index)]; const double S = R && Middle > 0 && SideOf && *SideOf ? *SideOf : Q.Lat < 0 ? -1 : 1, Lat = Q.Lat * S, Edge = !R ? 0 : double(S > 0 ? R->Right : R->Left);
 		if (R && Middle > 0 && Lat <= Middle) { const double Deep = R->bOpen ? -double(S > 0 ? R->Left : R->Right) - Lat : Middle - Lat; if (Deep > 0) return {Deep, -Q.Dz * S, Q.Dx * S}; return {}; }
 		if (Lat <= Edge) return {};
-		if (P && P->bRound) { const double Past = Yard(*P, X, Z), L = Past + P->Along; if (Past < 0) return {}; if (Past < Lat - Edge) return {Past, (P->X - X) / L, (P->Z - Z) / L}; }
+		if (P && P->bRound) { const double Past = Yard(*P, X, Z), L = Past + P->Deep, Run = P->Along - P->Deep, On = Clamp((X - P->X) * P->Dx + (Z - P->Z) * P->Dz, -Run, Run), Hx = P->X + P->Dx * On, Hz = P->Z + P->Dz * On; if (Past < 0 || (R && Joined(Past, Lat - R->Half) < 0)) return {}; if (Past < Lat - Edge) return {Past, (Hx - X) / L, (Hz - Z) / L}; }
 		if (R && (Middle > 0 || Lat < Edge + 4)) return {Lat - Edge, Q.Dz * S, -Q.Dx * S};
 		return {};
 	}

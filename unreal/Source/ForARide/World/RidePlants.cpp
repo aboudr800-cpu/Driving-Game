@@ -60,6 +60,21 @@ namespace Ride
 		case Plant::Pebbles: S.Want = .18 + .25 * Size; if (D < S.Want * .5) return S; Chance = (.42 - .22 * W) * Smooth(1.8, .5, D) * Clamp(Noise(X / 2.2, Z / 2.2 + 20) * 2.6 - .6, 0, 1) + .012; break;
 		default: break;
 		}
+		if (Land == Country::Canyon) // dry country: low bushes and grass in patches with bare earth between them, pines only where it is high or shaded, stones below every steep place
+		{
+			const double B = Noise(X / 230 + 9, Z / 230) * .55 + Noise(X / 47, Z / 47 + 90) * .45, Bush = Smooth(.28, .62, B) * Smooth(2, 6, Map.Land(X, Z)) * (1 - .6 * W), Spot_ = Smooth(.38, .66, Noise(X / 9 + 5, Z / 9 + 60));
+			switch (P)
+			{
+			case Plant::Old: Chance *= .45; break;
+			case Plant::Tree: Chance *= .7; break;
+			case Plant::Fern: S.Want = .3 + .5 * Size; Chance = Bush * (.12 + .55 * Spot_) * .55; break;
+			case Plant::Grass: Chance = (.10 + .55 * Smooth(.35, .7, Noise(X / 6 + 40, Z / 6))) * (.35 + .65 * Smooth(.2, .6, B)); break;
+			case Plant::Shrub: S.Want = .5 + 1.2 * Size * Size; S.Room = S.Want * .6; Chance = Bush * (.10 + .55 * Spot_); break;
+			case Plant::Log: case Plant::Stump: Chance *= .5; break;
+			case Plant::Pebbles: Chance = std::max(Chance, .30 * Smooth(5, 1, D)); break;
+			default: break;
+			}
+		}
 		if (S.Luck >= Chance || Barred(X, Z, IsTree(P) ? 2.2 : P == Plant::Log ? S.Want * .5 : bLitter ? 0 : .5)) return S;
 		S.bOn = true; return S;
 	}

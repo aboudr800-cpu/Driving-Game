@@ -5,8 +5,8 @@ import json, os, struct, sys, numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 SRC, OUT = sys.argv[1:3]; only = sys.argv[3:]; os.makedirs(OUT, exist_ok=True); V3 = lambda *a: np.array(a, 'f8'); unit = lambda v: v / max(np.linalg.norm(v), 1e-9)
 # slot: (scan, metres across and along, where its single planks lie in the picture, turned so that the grain runs along, tint, how grey). Planks are cut out of the scans and laid side by side without their gaps, so that no gap runs across a log.
-SKINS = dict(Planks=('weathered_planks', None, ((830, 1008), (360, 560), (1060, 1240)), 0, (1.15, 1.08, 1.), .2), Brown=('weathered_brown_planks', None, ((727, 850), (570, 690), (1510, 1640)), 1, (.95, .82, .72), .1), Deck=('old_planks_02', None, ((350, 600), (660, 910), (955, 1190)), 0, (1.1, 1.05, 1.), 0), Rough=('old_planks_02', None, ((1240, 1500), (660, 910), (1545, 1720)), 0, (1.25, 1.06, .88), 0),
-    Log=('old_planks_02', None, ((660, 910), (350, 600), (1240, 1500), (955, 1190)), 0, (1.2, 1.04, .88), .1), Shakes=('roof_planks', None, ((275, 400), (450, 560), (1140, 1250)), 0, (.62, .66, .72), .72), Tin=('corrugated_iron_02', (2., 2.), None, 0, (1, 1, 1), 0), Rust=('rusty_metal_sheet', (2., 2.), None, 0, (.8, .8, .8), 0))
+SKINS = dict(Planks=('weathered_planks', None, ((830, 1008), (360, 560), (1060, 1240)), 0, (1.15, 1.08, 1.), .2), Brown=('weathered_brown_planks', None, ((727, 850), (570, 690), (1510, 1640)), 1, (.95, .82, .72), .1), Deck=('old_planks_02', None, ((350, 600), (660, 910), (955, 1190)), 0, (1.1, 1.05, 1.), 0), Rough=('old_planks_02', None, ((1240, 1500), (660, 910), (1545, 1720)), 0, (1.4, 1.28, 1.14), .3),
+    Log=('old_planks_02', None, ((660, 910), (350, 600), (1240, 1500), (955, 1190)), 0, (1.42, 1.34, 1.24), .45), Shakes=('roof_planks', None, ((275, 400), (450, 560), (1140, 1250)), 0, (.62, .66, .72), .72), Tin=('corrugated_iron_02', (2., 2.), None, 0, (1, 1, 1), 0), Rust=('rusty_metal_sheet', (2., 2.), None, 0, (1.12, .66, .42), .35))
 spread = lambda k: (1., 1.) if k not in SKINS else SKINS[k][1] or (sum(b - a - 14 for a, b in SKINS[k][2]) / 1024, 2.)
 
 class Kit:
@@ -22,7 +22,7 @@ class Kit:
         return In()
     def box(s, slot, mid, half, axes=None, worn=.006, rough=0.):
         """A sawn piece: its edges worn round, its grain along its longest side, a little of its own in place and size."""
-        A = np.eye(3) if axes is None else np.asarray(axes, 'f8'); h = np.asarray(half, 'f8'); w = min(worn, h.min() * .45); P, N, U = [], [], []; long = int(h.argmax()); off = s.r.random(2) * 7; at = {}
+        A = np.eye(3) if axes is None else np.array(axes, 'f8'); A[1] *= 1 if np.linalg.det(A) > 0 else -1; h = np.asarray(half, 'f8'); w = min(worn, h.min() * .45); P, N, U = [], [], []; long = int(h.argmax()); off = s.r.random(2) * 7; at = {}
         jig = s.r.normal(size=(2, 2, 2, 3)) * rough
         for ax in range(3):
             b, c = [k for k in range(3) if k != ax]
@@ -49,11 +49,11 @@ class Kit:
         a, b = np.asarray(a, 'f8') + s.r.normal(size=3) * sag, np.asarray(b, 'f8') + s.r.normal(size=3) * sag; x = unit(b - a); y = np.cross(np.asarray(up, 'f8'), x); y = unit(y if np.linalg.norm(y) > 1e-3 else np.cross((1, 0, 0), x)); s.box(slot, (a + b) / 2, (np.linalg.norm(b - a) / 2, wide / 2, high / 2), (x, y, np.cross(x, y)), worn)
     def log(s, slot, a, b, r0, r1=None, sides=22, knots=.035):
         """A peeled trunk: never quite round nor quite straight, its cut ends flat."""
-        r1 = r0 if r1 is None else r1; a, b = np.asarray(a, 'f8'), np.asarray(b, 'f8'); L = np.linalg.norm(b - a); x = unit(b - a); y = unit(np.cross((0, 0, 1) if abs(x[2]) < .9 else (1, 0, 0), x)); z = np.cross(x, y); n = max(3, int(L / .22)); ph = s.r.random(6) * 6.28; P, N, U, T = [], [], [], []; off = s.r.random(2) * 5
+        r1 = r0 if r1 is None else r1; a, b = np.asarray(a, 'f8'), np.asarray(b, 'f8'); L = np.linalg.norm(b - a); x = unit(b - a); y = unit(np.cross((0, 0, 1) if abs(x[2]) < .9 else (1, 0, 0), x)); z = np.cross(x, y); n = max(3, int(L / .22)); ph = s.r.random(6) * 6.28; P, N, U, T = [], [], [], []; split, s0, s1 = s.r.integers(sides), *np.sort(s.r.uniform(-.2, 1.2, 2)); off = s.r.random(2) * 5
         for i in range(n + 1):
             t = i / n; bow = (np.sin(t * np.pi) * .012 * np.sin(ph[0]) * L * .3) * y + np.sin(t * np.pi) * .012 * np.cos(ph[0]) * L * .3 * z
             for j in range(sides + 1):
-                q = 2 * np.pi * (j % sides) / sides; r = (r0 + (r1 - r0) * t) * (1 + knots * (np.sin(2 * q + ph[1] + t * L * .5) + .6 * np.sin(3 * q + ph[2] - t * L * 1.3) + .35 * np.sin(7 * q + ph[3] + t * L * 2.6))); d = np.cos(q) * y + np.sin(q) * z; P.append(a + x * (t * L) + bow + d * r); N.append(d); U.append((j / sides * 2 * np.pi * r0 + off[0], t * L + off[1]))
+                q = 2 * np.pi * (j % sides) / sides; r = (r0 + (r1 - r0) * t) * (1 + knots * (np.sin(2 * q + ph[1] + t * L * .5) + .6 * np.sin(3 * q + ph[2] - t * L * 1.3) + .35 * np.sin(7 * q + ph[3] + t * L * 2.6))); d = np.cos(q) * y + np.sin(q) * z; r *= .86 if j % sides == split and s0 < t < s1 and knots else 1; P.append(a + x * (t * L) + bow + d * r); N.append(d); U.append((j / sides * 2 * np.pi * r0 + off[0], t * L + off[1]))
         for i in range(n):
             for j in range(sides): k = i * (sides + 1) + j; T += [(k, k + sides + 2, k + 1), (k, k + sides + 1, k + sides + 2)]
         for e, sg in ((0, -1), (n, 1)):
@@ -78,12 +78,13 @@ class Kit:
                 n = min(long, (H - i * show) + .06 + .1); tilt = unit(up * long - out * .022); q = l + along * ((lo + hi) / 2) + up * (n / 2 - s.r.uniform(.0, .025)) + out * (.022 + s.r.uniform(0, .006)); s.box(slot, q, (n / 2, (hi - lo) / 2, s.r.uniform(.006, .011)), (tilt, along, np.cross(tilt, along)), .003)
     def stones(s, line, high, thick, slot='Stone', cap=True):
         """A dry wall along a line of points: rows of rough blocks, each its own size, and flat stones on top."""
-        line = np.asarray(line, 'f8'); seg = np.linalg.norm(np.diff(line, axis=0), axis=1); run = np.r_[0, np.cumsum(seg)]; L = run[-1]; at = lambda t: np.array([np.interp(t, run, line[:, k]) for k in range(3)]); z = 0; row = 0
+        line = np.asarray(line, 'f8'); seg = np.linalg.norm(np.diff(line, axis=0), axis=1); run = np.r_[0, np.cumsum(seg)]; L = run[-1]; at = lambda t: np.array([np.interp(t, run, line[:, k]) for k in range(3)]); z = 0; row = 0; m = max(1, int(L / .5))
+        for i in range(m): q0, q1 = at(L * i / m), at(L * (i + 1) / m); x = unit(q1 - q0); y = unit(np.cross((0, 0, 1), x)); s.box(slot, (q0 + q1) / 2 + V3(0, 0, high / 2), (np.linalg.norm(q1 - q0) / 2 + .02, thick / 2 - .035, high / 2 - .01), (x, y, np.cross(x, y)), .002)  # earth and small stones behind the joints, so that no light comes through
         while z < high - .04:
-            h = min(s.r.uniform(.13, .21), high - z); p = -s.r.random() * .3
+            h = s.r.uniform(.13, .21); h = high - z if high - z - h < .11 else h; p = -s.r.random() * .3
             while p < L:
                 w = s.r.uniform(.22, .55); lo, hi = max(0, p), min(L, p + w); p += w + .012
-                if hi - lo < .08: continue
+                if hi - lo < .13: continue
                 q0, q1 = at(lo), at(hi); x = unit(q1 - q0); y = unit(np.cross((0, 0, 1), x)); s.box(slot, (q0 + q1) / 2 + V3(0, 0, z + h / 2) + y * s.r.normal() * .012, (np.linalg.norm(q1 - q0) / 2, thick / 2 * s.r.uniform(.93, 1.05), h / 2 - .004), (x, y, np.cross(x, y)), .028, .011)
             z += h; row += 1
         if cap:
@@ -98,7 +99,7 @@ class Kit:
         if glass: g = Kit(0); g.parts['Pane'] = glass; more = g.save(name + 'Glass')[0]
         ps = [(k, *(np.concatenate(v) for v in p[:4])) for k, p in s.parts.items()]; V = np.concatenate([np.c_[P, N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), U / spread(k)] for k, P, N, U, T in ps]).astype('<f4'); base = np.cumsum([0] + [len(p[1]) for p in ps]); I = np.concatenate([p[4].ravel() + b for p, b in zip(ps, base)]).astype('<i4')
         with open(f'{OUT}/SM_{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(ps))); [f.write(p[0].encode().ljust(64, b'\0') + struct.pack('<i', p[4].size)) for p in ps]; f.write(V.tobytes()); f.write(I.tobytes())
-        J = I.reshape(-1, 3); face = -np.cross(V[J[:, 1], :3] - V[J[:, 0], :3], V[J[:, 2], :3] - V[J[:, 0], :3]); wrong = float(((face * V[J, 3:6].sum(1)).sum(1) < -1e-12).mean()); size = np.ptp(V[:, :3], 0); print(f'{name}: {size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} m, {len(J):,} triangles, {100 * wrong:.1f}% face the wrong way', flush=True); return [dict(file='SM_' + name, slots=[p[0] for p in ps]), *more], wrong < .002
+        J = I.reshape(-1, 3); face = -np.cross(V[J[:, 1], :3] - V[J[:, 0], :3], V[J[:, 2], :3] - V[J[:, 0], :3]); own = np.concatenate([np.full(p[4].size // 3, not p[0].startswith(('X_', 'G_'))) for p in ps]); wrong = float((((face * V[J, 3:6].sum(1)).sum(1) < -1e-12) & own).mean()); size = np.ptp(V[:, :3], 0); print(f'{name}: {size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} m, {len(J):,} triangles, {100 * wrong:.1f}% face the wrong way', flush=True); return [dict(file='SM_' + name, slots=[p[0] for p in ps]), *more], wrong < .002
 
 # ---- The Lookout's fire tower: a glazed cabin on four battered log legs, with a stair up inside and a walk all round
 def tower(k):
@@ -178,19 +179,30 @@ def shelter(k):
 
 def wall(k):  # a stretch of the wall round the car park: 4 m on a circle of 16 m, with its own end stones
     a = np.linspace(-2.12, 2.12, 9) / 16.25; k.stones(np.c_[16.25 * np.cos(a) - 16.25, 16.25 * np.sin(a), np.full(9, -.35)], 1.0, .46)
-def sign(k):  # two posts and a board of thick planks, its letters cut in
-    for y in (-1.25, 1.25): k.log('Log', (0, y, -.6), (0, y, 2.15), .12, .105)
-    k.box('Rough', (0, 0, 1.42), (.045, 1.16, .5), None, .012); k.add('SignLookout', [(.0465, 1.12, .96), (.0465, -1.12, .96), (.0465, -1.12, 1.88), (.0465, 1.12, 1.88)], [(1, 0, 0)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [(0, 1, 2), (0, 2, 3)]); k.beam('Planks', (0, -1.45, 2.02), (0, 1.45, 2.02), .2, .06); k.stones([(.05, -1.5, -.1), (.05, 1.5, -.1)], .42, .5, cap=False)
+def sign(k, name='SignLookout'):  # two posts and a board of thick planks, its letters cut in
+    for y in (-1.25, 1.25): k.log('Log', (0, y, -.9), (0, y, 2.15), .12, .105)
+    k.box('Rough', (0, 0, 1.42), (.045, 1.16, .5), None, .012); k.add(name, [(.0465, 1.12, .96), (.0465, -1.12, .96), (.0465, -1.12, 1.88), (.0465, 1.12, 1.88)], [(1, 0, 0)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [(0, 1, 2), (0, 2, 3)]); k.beam('Planks', (0, -1.45, 2.02), (0, 1.45, 2.02), .2, .06); k.stones([(0, -1.6, -.55), (0, 1.6, -.55)], 1.0, .62)
 def stop_log(k): k.log('Log', (0, -1.15, .13), (0, 1.15, .13), .15, .14); [k.box('Rough', (0, y, .02), (.17, .07, .05)) for y in (-.8, .8)]
+
+def pier(k): k.stones([(-.36, 0, -.35), (.36, 0, -.35)], 1.32, .72)  # ends the wall
+def step(k): k.log('Log', (0, -.8, 0), (0, .8, 0), .09, .085); [k.log('Rough', (-.1, y, -.3), (-.1, y, .1), .025, .025, 8) for y in (-.55, .55)]
+def bay(k): k.box('Paint', (0, 0, 0), (2.3, .05, .004), None, .001)
+def seam(k):  # where the lot's paving meets the road's, sealed with tar
+    y = np.arange(-3.58, 3.6, .325); w = np.cumsum(k.r.normal(0, .012, len(y))) * .7
+    for a, b, p, q in zip(y, y[1:], w, w[1:]): k.beam('Tar', (p, a, 0), (q, b, 0), k.r.uniform(.05, .085), .008, worn=.001, sag=0)
+def seat(k):  # a plain park bench of thick boards, looking the way of X
+    for y in (-.72, .72): k.beam('Rough', (.2, y, -.25), (.2, y, .42), .1, .1, (1, 0, 0)); k.beam('Rough', (-.2, y, -.25), (-.34, y, .92), .1, .1, (1, 0, 0)); k.beam('Rough', (-.27, y, .39), (.26, y, .41), .07, .1)
+    for n in range(3): k.box('Planks', (-.14 + n * .17, 0, .465), (.079, .95, .022), None, .006)
+    for n in range(2): u = unit(V3(-.12, 0, 1)); k.box('Planks', V3(-.215, 0, .64) + u * n * .18, (.021, .95, .078), (np.cross((0, 1, 0), u), (0, 1, 0), u), .006)
 
 def picture(name, lines):
     """Letters routed into brown boards and painted cream, as the parks do. Colour with height, then slope, roughness and shade."""
-    W, H = 2048, 840; base = Image.open(f'{SRC}/surfaces/weathered_brown_planks/diff.jpg').convert('RGB').resize((2048, 2048)).crop((0, 0, W, H)); b = np.asarray(base, 'f4') / 255; b = b * (.62, .44, .30); mask = Image.new('L', (W, H)); d = ImageDraw.Draw(mask); y = 0
+    W, H = 2048, 840; base = Image.open(f'{SRC}/surfaces/weathered_brown_planks/diff.jpg').convert('RGB').resize((2048, 2048)).crop((0, 0, W, H)); b = np.asarray(base, 'f4') / 255; b = b * (.92, .68, .48); mask = Image.new('L', (W, H)); d = ImageDraw.Draw(mask); y = 0
     font = lambda s: ImageFont.truetype(next(p for p in ('C:/Windows/Fonts/rockb.ttf', 'C:/Windows/Fonts/georgiab.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf') if os.path.exists(p)), s)
     d.rounded_rectangle((36, 36, W - 36, H - 36), 46, outline=255, width=12)
     for text, s, at in lines: d.text((W / 2, H * at), text, font=font(s), fill=255, anchor='mm')
     m = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.6)), 'f4') / 255; deep = np.asarray(mask.filter(ImageFilter.GaussianBlur(4)), 'f4') / 255; rng = np.random.default_rng(3); worn = np.asarray(Image.fromarray((rng.random((H // 6, W // 6)) * 255).astype('u1')).resize((W, H), Image.BICUBIC), 'f4') / 255; paint = m * np.clip(1.25 - worn * .55, 0, 1)
-    c = b * (1 - paint[..., None]) + np.array((.80, .74, .58)) * (.8 + .2 * b.mean(2, keepdims=True)) * paint[..., None]; gy, gx = np.gradient(deep); n = np.dstack([np.clip(.5 + gx * 3, 0, 1), np.clip(.5 + gy * 3, 0, 1)]); im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1'), 'RGBA'); im(np.dstack([c, 1 - deep])).save(f'{OUT}/T_{name}_C.png', compress_level=3); im(np.dstack([n, np.full((H, W), .75), 1 - .35 * deep * (1 - m)])).save(f'{OUT}/T_{name}_M.png', compress_level=3)
+    c = b * (1 - paint[..., None]) + np.array((.97, .93, .80)) * (.85 + .15 * b.mean(2, keepdims=True)) * paint[..., None]; gy, gx = np.gradient(deep); n = np.dstack([np.clip(.5 + gx * 3, 0, 1), np.clip(.5 + gy * 3, 0, 1)]); im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1'), 'RGBA'); im(np.dstack([c, 1 - deep])).save(f'{OUT}/T_{name}_C.png', compress_level=3); im(np.dstack([n, np.full((H, W), .75), 1 - .35 * deep * (1 - m)])).save(f'{OUT}/T_{name}_M.png', compress_level=3)
 def skin(name):
     scan, _, cuts, turned, tint, grey = SKINS[name]; pic = lambda k: Image.open(f'{SRC}/surfaces/{scan}/{k}.jpg'); c = np.asarray(pic('diff').convert('RGB')); one = lambda k, v: np.asarray(pic(k).convert('L').resize(c.shape[1::-1])) if os.path.exists(f'{SRC}/surfaces/{scan}/{k}.jpg') else np.full(c.shape[:2], v, 'u1')
     M = np.dstack([np.asarray(pic('nor').convert('RGB').resize(c.shape[1::-1]))[..., :2], one('rough', 200), one('ao', 255)]); C = np.dstack([c, one('disp', 128)])
@@ -217,13 +229,17 @@ def scanned(name, slug, shapes):
     return k.save(name)
 SCANS = dict(Table=('wooden_picnic_table', None), FirePit=('stone_fire_pit', None), Bench=('painted_wooden_bench', None), Bin=('metal_trash_can', ('metal_trash_can', 'metal_trash_can_lid', 'metal_trash_can_handle_left', 'metal_trash_can_handle_right')))
 
-THINGS = dict(Tower=tower, Shelter=shelter, Wall=wall, SignLookout=sign, StopLog=stop_log)
-if __name__ == '__main__':
-    old = json.load(open(f'{OUT}/parts.json')) if os.path.exists(f'{OUT}/parts.json') else dict(models=[]); listed, good, seen = [], True, set()
-    for i, (name, make) in enumerate(THINGS.items()):
+THINGS = dict(Tower=tower, Shelter=shelter, Wall=wall, SignLookout=sign, StopLog=stop_log, WallB=wall, WallC=wall, Pier=pier, Step=step, Bay=bay, Seam=seam, Seat=seat)
+seen = set()
+def build(things, scans, signs, first=100, skins=()):
+    """Makes the things asked for and adds them to the list the level is built from."""
+    old = json.load(open(f'{OUT}/parts.json')) if os.path.exists(f'{OUT}/parts.json') else dict(models=[], skins=[]); listed, good = [], True
+    for i, (name, make) in enumerate(things.items()):
         if only and name not in only: continue
-        k = Kit(100 + i); make(k); x, ok = k.save(name); listed += x; good &= ok
-    for name, (slug, shapes) in SCANS.items():
+        k = Kit(first + i); make(k); x, ok = k.save(name); listed += x; good &= ok
+    for name, (slug, shapes) in scans.items():
         if not only or name in only: x, ok = scanned(name, slug, shapes); listed += x; good &= ok
-    if not only or 'skins' in only: [skin(n) for n in SKINS]; picture('SignLookout', [('THE LOOKOUT', 235, .36), ('ELEVATION 2,124 FT', 104, .70)])
-    json.dump(dict(models=[m for m in old['models'] if m['file'] not in {x['file'] for x in listed}] + listed, skins=[*SKINS, 'SignLookout', *sorted({s for m in listed + old['models'] for s in m['slots'] if s.startswith('X_')})]), open(f'{OUT}/parts.json', 'w'), indent=1); sys.exit(0 if good else 1)
+    if not only or 'skins' in only: [skin(n) for n in skins]; [picture(n, lines) for n, lines in signs.items()]
+    names = [*SKINS, *signs, *[s for s in old['skins'] if not s.startswith('X_')], *sorted({s for m in listed + old['models'] for s in m['slots'] if s.startswith('X_')})]
+    json.dump(dict(models=[m for m in old['models'] if m['file'] not in {x['file'] for x in listed}] + listed, skins=list(dict.fromkeys(names))), open(f'{OUT}/parts.json', 'w'), indent=1); return good
+if __name__ == '__main__': sys.exit(0 if build(THINGS, SCANS, dict(SignLookout=[('THE LOOKOUT', 235, .36), ('ELEVATION 2,124 FT', 104, .70)]), 100, SKINS) else 1)

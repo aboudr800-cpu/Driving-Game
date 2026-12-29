@@ -29,6 +29,8 @@ namespace Ride
 		double ToRoad(double X, double Z, double Most) const; // metres to the closest asphalt, or to the edge of paved yards; Most when it is further
 		enum class Which : uint8_t { Any, NoBridge, Bridges };
 		Beside At(double X, double Z, int NotLine = -1, Which Want = Which::Any, double Level = std::numeric_limits<double>::quiet_NaN()) const; // the road whose asphalt is closest, within a few metres; with a level, only roads at about that height
+		double Rim(const Pad& P, double X, double Z) const; // the same without the curve in which a road joins it
+		double ToYard(double X, double Z) const;            // metres to the closest round yard
 		double YardAt(double X, double Z, const Pad** Found = nullptr) const; // metres outside the closest paved yard
 
 	private:

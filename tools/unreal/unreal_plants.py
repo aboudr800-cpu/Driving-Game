@@ -1,11 +1,11 @@
 """Brings the scanned trees, saplings, ferns and rocks of plant_parts.py into Unreal, into the folders RideForest is filled from. After unreal_materials.py, in the Output Log (Cmd):
-    py "<this repository>/tools/unreal/unreal_plants.py" [kind ...]
+    py "<this repository>/tools/unreal/unreal_plants.py" [canyon] [kind ...]        canyon: what canyon_plants.py made, for the canyon map only
 A kind whose folder /Game/World/Models/<kind> already holds other models, such as the Megaplants of MODELS.md, is left alone."""
 import importlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ride_editor; importlib.reload(ride_editor)
 from ride_editor import *
-FOLDER = os.path.join(ROOT, 'unreal', 'Import', 'PlantParts'); MODELS = '/Game/World/Models'; INFO = json.load(open(os.path.join(FOLDER, 'parts.json'))); T['T_Macro'] = unreal.load_asset(f'{TEXS}/T_Macro'); only = sys.argv[1:]
+dry = 'canyon' in sys.argv[1:]; FOLDER = os.path.join(ROOT, 'unreal', 'Import', 'CanyonParts' if dry else 'PlantParts'); MODELS = '/Game/World/Models' + '/canyon' * dry; INFO = json.load(open(os.path.join(FOLDER, 'parts.json'))); T['T_Macro'] = unreal.load_asset(f'{TEXS}/T_Macro'); only = [k for k in sys.argv[1:] if k != 'canyon']
 
 # ---- two materials: needles and leaves, which let light through, and bark and rock
 def leaf(name, **props):
@@ -23,7 +23,7 @@ todo = [x for x in INFO['models'] if x['kind'] not in busy and (not only or x['k
 pictures(FOLDER, MODELS + '/Pictures', [f"T_{x['name']}_{k}" for x in INFO['materials'] if x['name'] in need for k in ('C', *(() if x['leaf'] else 'M'))])
 for x in INFO['materials']:
     n = x['name']
-    if n in need: made[n] = instance('MI_' + n, (holed if x['cut'] else whole) if x['leaf'] else bark, MODELS + '/Materials', {} if x['leaf'] else dict(Mossy=.9 if 'rock' in n or 'moss' in n else .6), maps={'Map': T[f'T_{n}_C'], **({} if x['leaf'] else {'More': T[f'T_{n}_M']})})
+    if n in need: made[n] = instance('MI_' + n, (holed if x['cut'] else whole) if x['leaf'] else bark, MODELS + '/Materials', {} if x['leaf'] else dict(Mossy=0) if dry else dict(Mossy=.9 if 'rock' in n or 'moss' in n else .6), maps={'Map': T[f'T_{n}_C'], **({} if x['leaf'] else {'More': T[f'T_{n}_M']})})
 with unreal.ScopedSlowTask(len(todo), 'Bringing in trees and plants') as task:
     task.make_dialog(True)
     for x in todo:
