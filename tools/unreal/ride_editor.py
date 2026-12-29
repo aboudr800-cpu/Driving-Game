@@ -29,6 +29,7 @@ else:
 if 'Lamps' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_editor_property('scalar_parameters')]:  # how much brighter signs and tubes are than on a dull day
     w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Lamps'); w.set_editor_property('default_value', 1.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
 
+LIES = ' Color = S.Lying(Color, Snow, Up.z, 0.5, Macro, Normal, Rough, Spec, Shade);'
 class Mat:
     """One material: a few pictures, one block of sums, and what comes out of it."""
     def __init__(self, name, world_normal=False, **props):
@@ -67,6 +68,7 @@ class Mat:
         """Away: 0 seen straight on, 1 at a glancing angle. From the mesh's own normal, because the finished one comes out of the same sums."""
         f = self.node('Fresnel', exponent=1., base_reflect_fraction=0.); out = self.node('Multiply'); self.link(self.node('VertexNormalWS'), out, 'A'); self.link(self.node('TwoSidedSign'), out, 'B'); self.link(out, f, 'Normal'); self.give('Away', f)  # turned round when seen from behind, or a windshield is a black mirror from the seat
     def wet(self): self.give('Wet', self.node('CollectionParameter', collection=MPC, parameter_name='Wet'))
+    def snowy(self): self.give('Snow', self.node('CollectionParameter', collection=MPC, parameter_name='Snow')); self.give('Up', self.node('VertexNormalWS'))  # snow lies on whatever faces up: see LIES
     def sums(self, code, more=(), to=None):
         """code sets Color, Normal, Rough, Spec, Shade and Metal, and whatever else is in more: {name: kind}. to says where outputs go that are not the usual ones."""
         c = self.node('Custom', description=self.name, output_type=F3, code='#define OUT(T) out T\n#define INOUT(T) inout T\nstruct FRideSurface\n{\n' + SUMS + '\n};\n#undef OUT\n#undef INOUT\nFRideSurface S; float3 Color; Normal = float3(0, 0, 1); Rough = 1; Spec = 0.5; Shade = 1; Metal = 0; float Spare;\n' + code + '\nreturn Color;'); ins = []; more = dict(more); goes = {**dict(Color=P.MP_BASE_COLOR, Normal=P.MP_NORMAL, Rough=P.MP_ROUGHNESS, Spec=P.MP_SPECULAR, Shade=P.MP_AMBIENT_OCCLUSION, Metal=P.MP_METALLIC), **(to or {})}

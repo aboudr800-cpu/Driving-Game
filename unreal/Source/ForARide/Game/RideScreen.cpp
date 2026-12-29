@@ -15,7 +15,7 @@ bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 	FString Old; const bool bOld = FFileHelper::LoadFileToString(Old, *KeptAt()); if (bOld) Kept.Read(TCHAR_TO_UTF8(*Old));
 	Menu.Places.clear(); for (const TCHAR* Name : {TEXT("Forest"), TEXT("Canyon"), TEXT("Highway")}) if (FPackageName::DoesPackageExist(FString(TEXT("/Game/Maps/")) + Name)) Menu.Places.push_back(TCHAR_TO_UTF8(Name)); // only places that have been built
 	if (Menu.Places.empty()) Menu.Places.push_back("Forest");
-	Menu.Moods = {"Damp", "Evening", "Rain", "Dusk"}; Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
+	Menu.Moods = {"Damp", "Evening", "Rain", "Dusk", "Living"}; Atlas = MakeUnique<Ride::MapView>(Map, TCHAR_TO_UTF8(*World->GetMapName().ToLower().Replace(TEXT("uedpie_0_"), TEXT("")))); Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
 	return bOld;
 }
 void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }
@@ -27,6 +27,13 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector
 	for (const FKey& K : {EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Escape, EKeys::Up}) if (Hit(K)) bPad = false;
 	if (Hit(EKeys::P) && !Menu.bOpen) { bPhoto = !bPhoto; return Asks::Nothing; }
 	if (bPhoto) { if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) bPhoto = false; return Asks::Nothing; }
+	if (Maps() && !Menu.bOpen) // the map takes every key while it is open
+	{
+		using K_ = Ride::MapView::Key; using A_ = Ride::MapView::Asks; A_ Is = A_::Nothing; const auto Do = [&](K_ K) { const A_ A = Atlas->Take(K); if (A != A_::Nothing) Is = A; }; float X = 0, Y = 0; const bool bOver = P.GetMousePosition(X, Y); bool bShuts = Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right); for (const auto* L : {&Kept.Hands.Keys, &Kept.Hands.Pad}) for (const std::string& N : (*L)[size_t(Ride::Job::FullMap)]) bShuts = bShuts || Hit(FKey(UTF8_TO_TCHAR(N.c_str())));
+		if (bShuts) Do(K_::Back); else if (Hit(EKeys::Enter) || Hit(EKeys::Gamepad_FaceButton_Bottom)) Do(K_::Accept); else if (Hit(EKeys::Equals) || Hit(EKeys::Add)) Do(K_::Closer); else if (Hit(EKeys::Hyphen) || Hit(EKeys::Subtract)) Do(K_::Further); else if (Hit(EKeys::E) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_RightShoulder)) Do(K_::Next); else if (Hit(EKeys::Q) || Hit(EKeys::Left) || Hit(EKeys::Gamepad_LeftShoulder)) Do(K_::Last); else if (Hit(EKeys::SpaceBar) || Hit(EKeys::Gamepad_FaceButton_Top)) Do(K_::Me);
+		const double Sx = double(P.GetInputAnalogKeyState(EKeys::Gamepad_LeftX)), Sy = -double(P.GetInputAnalogKeyState(EKeys::Gamepad_LeftY)), In = double(P.GetInputAnalogKeyState(EKeys::Gamepad_RightY)); if (FMath::Abs(Sx) + FMath::Abs(Sy) + FMath::Abs(In) > .15) Atlas->Stick(Sx, Sy, In, double(P.GetWorld()->GetDeltaSeconds())); else if (bOver) { const A_ A = Atlas->Mouse(double(X), double(Y), P.IsInputKeyDown(EKeys::LeftMouseButton), (Hit(EKeys::MouseScrollUp) ? 1 : 0) - (Hit(EKeys::MouseScrollDown) ? 1 : 0)); if (A != A_::Nothing) Is = A; }
+		if (Is == A_::Go) if (const auto Goal = Atlas->Goal(); Goal && Travel) { Travel(*Goal); Atlas->Take(K_::Back); } return Asks::Nothing;
+	}
 	if (Menu.bOpen && Menu.bListens) // the next key or button that is pressed is the one for this job; Escape leaves it as it was
 	{
 		if (Hit(EKeys::Escape)) { Menu.bListens = false; return Asks::Nothing; } TArray<FKey> All; EKeys::GetAllKeys(All); for (const FKey& K : All) if (!K.IsAxis2D() && !K.IsAxis3D() && (K.IsGamepadKey() || !K.IsAnalog()) && !K.IsTouch() && !K.IsGesture() && K != EKeys::AnyKey && Hit(K)) { const FString Name = K.ToString(); if (!Menu.Caught(TCHAR_TO_UTF8(*(Name.EndsWith(TEXT("Trigger")) ? Name + TEXT("Axis") : Name)), Kept)) return Asks::Nothing; Save(); return Asks::Control; } return Asks::Nothing; // a trigger is read by how far it is pulled
@@ -55,6 +62,6 @@ void FRideScreen::Draw(const Ride::HudState& Now, float Seconds)
 	Sheet->Clear(FMath::Max(1.f, Overlay->Dots.X), FMath::Max(1.f, Overlay->Dots.Y), 1);
 	if (Over) Over(*Sheet, bPad);
 	if (bPhoto) { Sheet->Finish(); return; }
-	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1 && !bOnFoot) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
-	Menu.Draw(*Sheet, Kept, double(Seconds)); Sheet->Finish();
+	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1 && !bOnFoot && !(Atlas && Atlas->Shown > 0)) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
+	if (Atlas) { Around.bPad = bPad; Around.bMiles = Kept.Measure == Ride::Units::Miles; if (!Maps()) Atlas->Warm(2); if (Maps() || Atlas->Shown > 0) Atlas->Draw(*Sheet, Around, double(Seconds)); } Menu.Draw(*Sheet, Kept, double(Seconds)); Sheet->Finish();
 }

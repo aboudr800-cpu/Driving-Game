@@ -43,7 +43,7 @@ namespace Ride
 	}
 	void Party::Tell(const std::string& Called, const std::string& Wore) { const std::string N = CleanName(Called); if (N == Name && Wore == Wears) return; Name = N.empty() ? "Driver" : N; Wears = Wore; for (const auto& F : Crew) Hello(F->Id); }
 	void Party::SetWorld(WorldNow To) { if (!bHost) return; To.Trip = uint16_t(Is.Trip + (!Is.Map.empty() && To.Map != Is.Map)); if (To == Is) return; if (To.Trip != Is.Trip) OldTrip = Is.Trip; Is = To; for (const auto& F : Crew) Worlds(F->Id); }
-	void Party::Worlds(PeerId To) { WorldAt = Clock; if (Is.Map.empty()) return; Packer P(Mail::World); P.Whole(Is.Trip, 2); P.Text(Is.Map, 40); P.Whole(uint64_t(Is.Mood), 1); P.Whole(uint64_t(Is.Police), 1); P.Num(Is.Amount, .01, 2); P.Whole(Is.bBumps, 1); Post(To, P.B, true); }
+	void Party::Worlds(PeerId To) { WorldAt = Clock; if (Is.Map.empty()) return; Packer P(Mail::World); P.Whole(Is.Trip, 2); P.Text(Is.Map, 40); P.Whole(uint64_t(Is.Mood), 1); P.Whole(uint64_t(Is.Police), 1); P.Num(Is.Amount, .01, 2); P.Whole(Is.bBumps, 1); const std::vector<uint8_t> Sky = SkyOf ? SkyOf() : std::vector<uint8_t>(); P.Whole(Sky.size(), 1); P.B.insert(P.B.end(), Sky.begin(), Sky.end()); Post(To, P.B, true); }
 	void Party::Say(Said What, int More) { if (What == Said::Theft && bHost) { if (On.Police) On.Police->Begin(); return; } Packer P(Mail::Say); P.Whole(uint64_t(What), 1); P.Whole(uint64_t(More), 1); for (const auto& F : Crew) Post(F->Id, P.B, true); }
 	bool Party::Hears(const Friend& F) const // whoever sits in this car, or is not far from it
 	{
@@ -63,8 +63,8 @@ namespace Ride
 		if (!F->bKnown) return;
 		if (Kind == Mail::World && bBoss)
 		{
-			WorldNow W; W.Trip = uint16_t(R.Whole(2)); W.Map = R.Text(40); W.Mood = std::min(int(R.Whole(1)), 9); W.Police = std::min(int(R.Whole(1)), 3); W.Amount = Clamp(R.Num(.01, 2), 0, 3); W.bBumps = R.Whole(1) != 0; if (!R.Done() || W.Map.empty()) return;
-			const int By = int16_t(uint16_t(W.Trip - Is.Trip)); if (bTold && By < 0) return; if (bTold && W == Is) return; const bool bMap = W.Map != Is.Map || (bTold && By > 0); if (bMap) OldTrip = uint16_t(Is.Trip == W.Trip ? W.Trip - 1 : Is.Trip); bTold = true; Is = W; if (OnWorld) OnWorld(Is, bMap);
+			WorldNow W; W.Trip = uint16_t(R.Whole(2)); W.Map = R.Text(40); W.Mood = std::min(int(R.Whole(1)), 9); W.Police = std::min(int(R.Whole(1)), 3); W.Amount = Clamp(R.Num(.01, 2), 0, 3); W.bBumps = R.Whole(1) != 0; const size_t Sky = size_t(R.Whole(1)); if (!R.bGood || R.At + Sky != What.size() || W.Map.empty()) return;
+			const int By = int16_t(uint16_t(W.Trip - Is.Trip)); if (bTold && By < 0) return; if (Sky && OnSky) OnSky(What.subspan(What.size() - Sky)); if (bTold && W == Is) return; const bool bMap = W.Map != Is.Map || (bTold && By > 0); if (bMap) OldTrip = uint16_t(Is.Trip == W.Trip ? W.Trip - 1 : Is.Trip); bTold = true; Is = W; if (OnWorld) OnWorld(Is, bMap);
 		}
 		else if (Kind == Mail::Say) { const Said S = Said(R.Whole(1)); const int More = int(R.Whole(1)); if (!R.Done()) return; if (S == Said::Theft) { if (bHost && On.Police && F->bHere) On.Police->Begin(F->Nr); } else if (OnSay && (S != Said::Strike || bBoss)) OnSay(*F, S, More); }
 		else if (Kind == Mail::Voice) { const double T = R.Exact(); if (R.bGood && T > F->Voiced - 5) { F->Voiced = Clock; if (OnVoice) OnVoice(*F, What.subspan(9)); } }

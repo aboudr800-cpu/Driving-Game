@@ -10,10 +10,11 @@ dry = 'canyon' in sys.argv[1:]; FOLDER = os.path.join(ROOT, 'unreal', 'Import', 
 # ---- two materials: needles and leaves, which let light through, and bark and rock
 def leaf(name, **props):
     m = Mat(name, two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, **props); m.map('Map', f'{TEXS}/T_White_C'); m.give('Who', m.node('PerInstanceRandom')); m.wet(); cut = 'blend_mode' in props
-    m.sums('Color = S.Leaf(Map, Who, Wet, Rough, Spec, Through);' + (' Hole = Map.w;' if cut else ''), {'Through': F3, **({'Hole': F1} if cut else {})}, {'Through': P.MP_SUBSURFACE_COLOR, 'Shade': None, 'Metal': None, **({'Hole': P.MP_OPACITY_MASK} if cut else {})}); return m.m
+    m.picture('Macro', 'T_Macro', m.world('rg', 3.1)); m.snowy()
+    m.sums('Color = S.Leaf(Map, Who, Wet, Rough, Spec, Through); if (Snow > 0.0) { float3 N_ = float3(0, 0, 1); float Sh = 1.0; float R_ = Rough; float3 Was = Color; Color = S.Lying(Color, Snow, abs(Up.z) * 0.55 + 0.45, 0.4, Macro, N_, R_, Spec, Sh); Rough = R_; Through *= 1.0 - 0.6 * saturate(Snow) * step(0.02, dot(abs(Color - Was), 1.0)); }' + (' Hole = Map.w;' if cut else ''), {'Through': F3, **({'Hole': F1} if cut else {})}, {'Through': P.MP_SUBSURFACE_COLOR, 'Shade': None, 'Metal': None, **({'Hole': P.MP_OPACITY_MASK} if cut else {})}); return m.m
 whole, holed = leaf('M_Leaf'), leaf('M_LeafCut', blend_mode=unreal.BlendMode.BLEND_MASKED)
 m = Mat('M_Bark'); m.map('Map', f'{TEXS}/T_White_C'); m.map('More', f'{TEXS}/T_Flat_M'); m.give('Who', m.node('PerInstanceRandom')); m.give('Face', m.node('VertexNormalWS')); m.give('Place', m.node('LocalPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 7.)); m.number('Mossy', .6); m.wet()
-m.sums('Color = S.Bark(Map, More, Who, saturate(Face.z), Place.z * 0.01, Macro, Mossy, Wet, Normal, Rough, Spec, Shade);'); bark = m.m
+m.snowy(); m.sums('Color = S.Bark(Map, More, Who, saturate(Face.z), Place.z * 0.01, Macro, Mossy, Wet, Normal, Rough, Spec, Shade);' + LIES); bark = m.m
 
 ours = {x['file'] for x in INFO['models']}; busy = set()
 for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock', 'Log', 'Stump', 'Grass', 'Shrub'):

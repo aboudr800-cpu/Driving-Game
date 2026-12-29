@@ -5,6 +5,7 @@
 #include "Force/WheelRig.h"
 #include "Game/RideCrew.h"
 #include "Game/RideEffects.h"
+#include "Game/RideFall.h"
 #include "Game/RideFoot.h"
 #include "Game/RideInside.h"
 #include "Game/RideRig.h"
@@ -14,6 +15,7 @@
 #include "UI/ChaseView.h"
 #include "People/AtWheel.h"
 #include "UI/Binds.h"
+#include "World/Weather.h"
 #include "RideCar.generated.h"
 
 class ARideLamps; class URideParty; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
@@ -57,7 +59,7 @@ public:
 
 private:
 	// Me: the player's own person, seen on the menu's page You.
-	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRidePerson Me; Ride::AtWheel Holds; void Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand); FRideCrew Crew; Ride::CrewView Names; FRideInside Inside; FRideEffects Effects; Ride::KeyWatch Watch; Ride::CabinState TheirLamps; Ride::CabinGlow TheirGlow; FRideInside::FNow InsideNow(float Seconds, bool bBusy); void Jobs(bool bBusy); void Around(float Seconds, bool bBusy, double Between); bool BeamsWanted() const; void Beams(); void Pointer(APlayerController* P); int32 Pointing = -1; mutable int32 Tapped = 0; double BrakeNow = 0; bool bWasBack = false, bGlows = false; FLinearColor GlowInk = FLinearColor::White; double Covered = 0, Town = 0; // Inside: everything at the seat, for friends' cars only what one sees of it. Jobs: the keys that are not for driving. Around: smoke, marks, fire and the sounds outside. Covered: how far in a tunnel, Town: how near a city, both 0 to 1
+	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideStorm Storm; FRidePerson Me; Ride::AtWheel Holds; void Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand); FRideCrew Crew; Ride::CrewView Names; FRideInside Inside; FRideEffects Effects; Ride::KeyWatch Watch; Ride::CabinState TheirLamps; Ride::CabinGlow TheirGlow; FRideInside::FNow InsideNow(float Seconds, bool bBusy); void Jobs(bool bBusy); void Around(float Seconds, bool bBusy, double Between); bool BeamsWanted() const; Ride::Weather Heaven; Ride::SkyNow Air; FRideFall Fall; bool bLives = false, bTimed = false; double SkyClock = 0, SkyGrip = 1, SetHour_ = -1, HostSkew = 0; int32 SkyBy = -1, SetDay = -1, SetSky = -1; void Skies(float Seconds, bool bBusy); void Turned_(bool bAll); void Beams(); void Pointer(APlayerController* P); int32 Pointing = -1; mutable int32 Tapped = 0; double BrakeNow = 0; bool bWasBack = false, bGlows = false; FLinearColor GlowInk = FLinearColor::White; double Covered = 0, Town = 0; // Inside: everything at the seat, for friends' cars only what one sees of it. Jobs: the keys that are not for driving. Heaven, Air: the living sky and how it is now; Fall: what comes down from it; Skies: once a picture; Turned_: the player has set clock or weather. Around: smoke, marks, fire and the sounds outside. Covered: how far in a tunnel, Town: how near a city, both 0 to 1
 	 bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
 	UPROPERTY() TObjectPtr<ARideTraffic> Others; UPROPERTY() TObjectPtr<ARideLamps> Posts; UPROPERTY() TObjectPtr<ARidePolice> Police; Ride::ChaseView Chased; void Home();
 	enum EView { Behind, Hood, Seat, Views }; int32 View = Behind; void Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds); void Follow(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds);
