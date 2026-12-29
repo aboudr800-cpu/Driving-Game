@@ -30,6 +30,19 @@ With a star: Claude, through Remote Control. In this order, from the project's f
    - Then with a friend, both with Steam running: open a room and read out the code, or Invite from Steam. Both need the same version of the game. Steam will say you play Spacewar: that is Valve's number for trying things out.
    - Voice: hold N. Settings for it are on the page Friends.
    - People on foot: a MetaHuman called **Friend**, made like the Clerk; until there is one, friends look like the clerk or the dealer. For everybody to look different, Friend1 to Friend4.
+10. Newer still, no work of its own: ★ `node tools/unreal/prepare.mjs --again sounds` (police engines, thunder) and `unreal_materials.py` once more (`M_Bolt`). Choose the weather Rain and wait half a minute: does the bolt stand behind the trees and not before them, does the sky light up without the picture stumbling, does the thunder come later? With a friend on foot: is the bottle in their hand, and does it reach the mouth?
+
+## Giving the game to friends
+
+Only once the game runs well here. Friends need Windows, Steam and nothing else.
+
+1. ★ Once: `winget install GoLang.Go` and, if `gh` is missing, `winget install GitHub.cli` and `gh auth login`.
+2. ★ A good screenshot of the game as `unreal/Saved/cover.jpg`, 1920 wide or so: it is the picture of the launcher.
+3. ★ `node tools/unreal/release.mjs "What is new" --dry`: builds and packs (an hour the first time) and uploads nothing. Then start `unreal/Saved/Release/Windows/ForARide.exe` and play. What works in the editor and not here was not packed: see `DirectoriesToAlwaysCook` and `DirectoriesToAlwaysStageAsNonUFS` in `unreal/Config/DefaultGame.ini`.
+4. The key (whoever owns the repository on GitHub, once): Settings, Developer settings, Fine-grained tokens, Generate; Only select repositories: this one; Permissions, Contents: Read-only; nothing else. Put it into `key.txt` in `unreal/Saved/Release/For friends`. With it one can also read the code, so give it only to people you trust, never post it. Without GitHub: `--to` and the path of a folder that friends share, such as one in OneDrive.
+5. ★ With the player's go: the same without `--dry`. It uploads the game to the private repository.
+6. Send friends the folder `For friends`. Windows warns about a program it does not know: More info, Run anyway.
+7. From then on: `release.mjs "What is new"`, and everybody has it the next time they start. By itself, whenever there is something new on GitHub and this PC is on: a task in Windows' Task Scheduler that runs `node tools/unreal/release.mjs --if-new` every hour. Models and materials still have to be brought into Unreal by hand first.
 
 ## What to check first, in this order
 

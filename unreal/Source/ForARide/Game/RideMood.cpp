@@ -35,7 +35,7 @@ void RideMood::Lift(UWorld* World, const FVector& Eye)
 
 double RideMood::Apply(UWorld* World, const FString& Name)
 {
-	FString Text; TSharedPtr<FJsonObject> All; if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectConfigDir() / TEXT("Moods.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), All) || !All->HasField(Name)) return 1;
+	FString Text; TSharedPtr<FJsonObject> All; if ((!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectConfigDir() / TEXT("Moods.json"))) && !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/Moods.json")))) || /* the second is where a packaged game has it */ !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), All) || !All->HasField(Name)) return 1;
 	const TSharedPtr<FJsonObject> M = All->GetObjectField(Name); const auto Of = [&M](const TCHAR* K) { return float(M->GetNumberField(K)); }; const auto At = [&M](const TCHAR* K, int32 I) { return float(M->GetArrayField(K)[I]->AsNumber()); };
 	PostsNow = M->HasField(TEXT("posts")) ? Of(TEXT("posts")) : 0; RainNow = M->HasField(TEXT("rain")) ? Of(TEXT("rain")) : 0; StormNow = M->HasField(TEXT("storm")) ? Of(TEXT("storm")) : 0; Dome = nullptr; Above = nullptr; Air = nullptr;
 	UMaterialInterface* Sky = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/World/Materials/MI_Sky_%s.MI_Sky_%s"), *Name, *Name)); float Level = Of(TEXT("level")); UTexture* Photo = nullptr; if (Sky) { Sky->GetScalarParameterValue(FName(TEXT("Level")), Level); Sky->GetTextureParameterValue(FName(TEXT("Photo")), Photo); }

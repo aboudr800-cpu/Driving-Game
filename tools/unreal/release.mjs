@@ -1,0 +1,43 @@
+// Makes a version of the game for friends out of this PC's project and puts it where their launchers look for it. Run at home, from the project's folder:
+//   node tools/unreal/release.mjs "What is new, in a sentence"      build, pack, upload
+//   ... --dry        everything but the upload     --packed      the game is packed already     --if-new    only when there is something new on GitHub: for a task that runs by itself
+//   ... --to <where>    where launchers look: github:owner/name (the usual one is the repository of this folder), or a folder that friends share
+// It fetches the newest code first, but never throws away what was changed here. New or changed models and materials have to be brought into Unreal by hand first (tools/unreal/HOME.md); it says when that seems to have been forgotten.
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2), has = f => args.includes(f), after = f => has(f) ? args[args.indexOf(f) + 1] : undefined, words = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--to').join(' ');
+const root = path.resolve(import.meta.dirname, '../..'), out = path.join(root, 'unreal/Saved/Release'), kept = path.join(out, 'last.json'), win = process.platform === 'win32'; fs.mkdirSync(out, { recursive: true }); process.chdir(root);
+const say = t => console.log(t), stop = t => { console.error(t); process.exit(1); }, git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim(), run = (f, a, o = {}) => { const r = spawnSync(f, a, { stdio: 'inherit', ...o }); if (r.error || r.status) stop(`${path.basename(f)} did not work${r.error ? ': ' + r.error.message : ` (${r.status})`}.`); };
+const last = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, 'utf8')) : {}, branch = git('rev-parse', '--abbrev-ref', 'HEAD');
+
+// ---- the newest code
+if (!has('--packed')) { git('fetch', '-q', 'origin', branch); if (has('--if-new') && git('rev-parse', 'FETCH_HEAD') === last.commit) { say('Nothing new.'); process.exit(0); } const r = spawnSync('git', ['merge', '--ff-only', '-q', 'FETCH_HEAD'], { encoding: 'utf8' }); if (r.status) stop('There are changes on this PC that are not on GitHub, or the other way round. Sort that out first (git status).\n' + r.stderr); }
+const commit = git('rev-parse', 'HEAD'), known = last.commit && spawnSync('git', ['cat-file', '-e', last.commit]).status === 0, changed = known ? git('diff', '--name-only', last.commit, commit).split('\n').filter(Boolean) : []; if (has('--if-new') && known && !changed.some(f => f.startsWith('unreal/'))) { fs.writeFileSync(kept, JSON.stringify({ ...last, commit })); say('What is new has nothing to do with this version of the game.'); process.exit(0); }
+const art = changed.filter(f => /^tools\/unreal\/(unreal_|make_|goods|export_)/.test(f)); if (art.length) say(`Scripts for models or materials have changed since the last version: ${art.slice(0, 6).map(f => path.basename(f)).join(', ')}${art.length > 6 ? ' and others' : ''}. If they have not been run in Unreal yet, friends will get the old ones.`);
+
+// ---- packing. Development rather than Shipping: the game's own checks and its log go on working.
+const game = path.join(out, 'Windows'), engine = process.env.UE_ROOT ?? ['C:', 'D:', 'E:'].flatMap(d => [`${d}/Program Files/Epic Games/UE_5.8`, `${d}/Epic Games/UE_5.8`, `${d}/UE_5.8`]).find(p => fs.existsSync(path.join(p, 'Engine/Build/BatchFiles/RunUAT.bat')));
+if (!has('--packed')) {
+  if (!win || !engine) stop('Unreal 5.8 was not found. If it is somewhere else, set UE_ROOT to its folder.');
+  fs.copyFileSync('unreal/Config/Moods.json', 'unreal/Data/Moods.json'); const covers = ['unreal/Saved/cover.jpg']; for (const c of covers) if (fs.existsSync(c)) fs.copyFileSync(c, 'unreal/Data/cover.jpg'); // the launcher's picture: a screenshot of the game, put there by hand
+  run('cmd.exe', ['/d', '/s', '/c', `""${path.join(engine, 'Engine/Build/BatchFiles/RunUAT.bat')}" BuildCookRun -project="${path.join(root, 'unreal/ForARide.uproject')}" -noP4 -utf8output -platform=Win64 -clientconfig=Development -build -cook -stage -pak -iostore -compressed -prereqs -archive -archivedirectory="${out}""`], { windowsVerbatimArguments: true });
+}
+if (!fs.existsSync(path.join(game, 'ForARide.exe'))) stop(`There is no packed game in ${game}.`);
+for (const f of ['ForARide/Data/forest.ride', 'ForARide/Data/Moods.json', 'ForARide/Import/Sounds/sounds.json']) if (!fs.existsSync(path.join(game, f))) stop(`${f} did not get into the packed game: it would not run. See DirectoriesToAlwaysStageAsNonUFS in unreal/Config/DefaultGame.ini.`);
+
+// ---- the launcher, and the parts that are new
+const tool = path.join(out, win ? 'launcher-tool.exe' : 'launcher-tool'), launcher = path.join(out, 'For a Ride.exe'), go = (to, flags, env) => run('go', ['build', '-trimpath', '-ldflags', flags, '-o', to, '.'], { cwd: path.join(root, 'tools/launcher'), env: { ...process.env, ...env } });
+if (spawnSync('go', ['version']).error) stop('Go is missing. Once: winget install GoLang.Go, then open a new window.'); go(tool, '-s -w', {}); go(launcher, '-s -w -H windowsgui', { GOOS: 'windows', GOARCH: 'amd64' });
+const to = after('--to') ?? last.to ?? 'github:' + git('remote', 'get-url', 'origin').replace(/\.git$/, '').split(/[/:]/).slice(-2).join('/'), hub = to.startsWith('github:') && to.slice(7), gh = (...a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
+const parts = path.join(out, 'parts'), before = path.join(out, 'before.json'); fs.rmSync(parts, { recursive: true, force: true }); fs.rmSync(before, { force: true });
+if (hub) { const all = JSON.parse(gh('api', `repos/${hub}/releases?per_page=30`)), v = all.find(r => /^game-\d+$/.test(r.tag_name) && !r.draft); if (v) run('gh', ['release', 'download', v.tag_name, '-R', hub, '-p', 'manifest.json', '-O', before]); } else if (fs.existsSync(path.join(to, 'manifest.json'))) fs.copyFileSync(path.join(to, 'manifest.json'), before);
+const name = words || (known ? git('log', '--format=%s', '-1', commit) : 'The first version'), p = spawnSync(tool, ['publish', game, parts, ...(fs.existsSync(before) ? ['-before', before] : []), '-start', 'ForARide.exe', '-name', name, '-commit', commit], { stdio: 'inherit' }); if (p.status === 3) { fs.writeFileSync(kept, JSON.stringify({ commit, to })); process.exit(0); } if (p.status) stop('The game could not be cut into parts.');
+const { version } = JSON.parse(fs.readFileSync(path.join(parts, 'manifest.json'), 'utf8')), files = fs.readdirSync(parts).map(f => path.join(parts, f)); if (has('--dry')) { say(`Version ${version} lies in ${parts}. Nothing was uploaded.`); process.exit(0); }
+
+// ---- up. As a draft until everything is there, so that no launcher ever finds half a version.
+if (hub) { const tag = `game-${version}`; run('gh', ['release', 'create', tag, '-R', hub, '--draft', '--target', commit, '--title', `Version ${version}`, '--notes', name, launcher]); for (const f of files) run('gh', ['release', 'upload', tag, f, '-R', hub, '--clobber']); run('gh', ['release', 'edit', tag, '-R', hub, '--draft=false', '--latest']); }
+else { fs.mkdirSync(to, { recursive: true }); for (const f of files.filter(f => !f.endsWith('manifest.json'))) fs.copyFileSync(f, path.join(to, path.basename(f))); fs.copyFileSync(path.join(parts, 'manifest.json'), path.join(to, 'manifest.new')); fs.renameSync(path.join(to, 'manifest.new'), path.join(to, 'manifest.json')); }
+fs.writeFileSync(kept, JSON.stringify({ commit, to, version })); const box = path.join(out, 'For friends'); fs.mkdirSync(box, { recursive: true }); fs.copyFileSync(launcher, path.join(box, 'For a Ride.exe')); fs.writeFileSync(path.join(box, 'where.txt'), hub ? to : '');
+say(`Version ${version} is out. Friends who have the launcher get it by themselves the next time they start it.\nFor somebody new: everything in ${box}${hub ? ', and key.txt beside it with a key that may only read this repository' : '; write into where.txt how that friend reaches the shared folder'}.`);

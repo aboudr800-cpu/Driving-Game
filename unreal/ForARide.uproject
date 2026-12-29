@@ -5,9 +5,9 @@
 	"Description": "For a Ride",
 	"Modules": [{ "Name": "ForARide", "Type": "Runtime", "LoadingPhase": "Default" }],
 	"Plugins": [
-		{ "Name": "ModelContextProtocol", "Enabled": true },
-		{ "Name": "AllToolsets", "Enabled": true },
-		{ "Name": "PythonScriptPlugin", "Enabled": true },
+		{ "Name": "ModelContextProtocol", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "AllToolsets", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
 		{ "Name": "PCG", "Enabled": true },
 		{ "Name": "SteamShared", "Enabled": true, "PlatformAllowList": ["Win64"] }
 	]
