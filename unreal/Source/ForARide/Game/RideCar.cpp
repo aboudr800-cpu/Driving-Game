@@ -182,7 +182,7 @@ void ARideCar::Tick(float Seconds)
 	if (bBusy) { Rig.Send(*Physics, false); Idle += double(Seconds); Draw(1, Seconds); if (Others) Others->Show(1, Seconds, Camera->GetComponentLocation()); Sound->Tell(FMath::Min(double(Seconds), .1), {Physics->S.Idle}, {}); Show(Seconds); return; } // the car waits while the menu or the photo view is open
 	if (Idle > 0) { Idle = 0; bFreshView = true; }
 	// Out of the car the keys belong to the feet, and the car stands with its handbrake on.
-	if (P) Foot.Read(*P, Seconds, Screen.Menu.bOpen); const bool bFoot = Foot.OnFoot(); Screen.bOnFoot = bFoot; Ride::Input In; if (bFoot) { In.bHandbrake = true; Steer = 0; } else { In = Read(Seconds); Lap(Seconds, In); }
+	if (P) Foot.Read(*P, Seconds, Screen.Menu.bOpen); const bool bFoot = Foot.OnFoot(); Screen.bOnFoot = bFoot; Ride::Input In; if (bFoot) { In.bHandbrake = true; Steer = 0; } else { In = Read(Seconds); In.Steer = Foot.Store.Late(In.Steer, double(Seconds)); Lap(Seconds, In); }
 	if (Others) Others->SetOnFoot(Foot.Walks() ? std::vector<Ride::Vec>{Foot.Feet()} : std::vector<Ride::Vec>()); const double Away = Foot.FromCar(*Physics); Sound->SetCarLoudness(Away > 0 ? float(FMath::Clamp(1.25 / (.55 + Away / 3.2), .02, 1.0)) : 1.f); // an idling engine a few steps away
 	 Left += FMath::Min(double(Seconds), .1); while (Left >= Ride::StepTime) { Physics->Hit = 0; Physics->Step(In); if (Others) Others->Step(*Physics, !Driver); Foot.Step(*Physics, Others); Rig.Felt(*Physics); Left -= Ride::StepTime; } Rig.Send(*Physics, !Driver && !bFoot && FApp::HasFocus()); // nothing pushes the wheel in menus, on a lap that drives itself, or behind another window
 	Draw(Left / Ride::StepTime, Seconds); if (Others) Others->Show(Left / Ride::StepTime, Seconds, Camera->GetComponentLocation()); // on a timed lap nobody is in the way
@@ -240,7 +240,7 @@ void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, 
 		const FVector E = Camera->GetComponentLocation(); const FQuat R = Camera->GetComponentQuat(); const float Wide = Camera->FieldOfView; Follow(At, Turn, Stand, Seconds);
 		const FVector Bow = View == Seat ? FVector::ZeroVector : Turn.GetRightVector() * (Foot.DoorSide() * 90 * FMath::Sin(UE_DOUBLE_PI * Mine)); Camera->SetFieldOfView(FMath::Lerp(Wide, Camera->FieldOfView, float(Mine))); Camera->SetWorldLocationAndRotation(FMath::Lerp(E, Camera->GetComponentLocation(), Mine) + Bow, FQuat::Slerp(R, Camera->GetComponentQuat(), Mine)); return; // beside the car, not through it
 	}
-	Follow(At, Turn, Stand, Seconds);
+	Follow(At, Turn, Stand, Seconds); Foot.Store.Dazed(Camera); // whoever drives after a few beers sees it
 }
 
 // The car's own cameras: behind it, over the hood, at the wheel.

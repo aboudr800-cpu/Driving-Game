@@ -1,6 +1,6 @@
 // Makes everything the Unreal project needs that is too big for the repository: maps, sounds, pictures of road and ground, skies, cars, trees and plants. About an hour the first time; what is there already is skipped.
 //   node tools/unreal/prepare.mjs            all of it, on the home PC. Needs git, Node and Python 3.
-//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds surfaces cars wheels phone plants
+//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds surfaces cars wheels phone store plants
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,5 +26,6 @@ await part('cars', [...all, 'm4_apex', 'mclaren_updraft', 'mclaren_afterburner']
 });
 await part('wheels', ['unreal/Data/Rims/caliper_rear.rim', 'unreal/Import/Tires/T_Tire_drag_tread_M.png'], () => { run('node tools/unreal/export_wheels.mjs unreal/Import/ride-cars unreal/Data/Rims'); run(`${python} tools/unreal/make_tires.py unreal/Import/ride-cars unreal/Import/Tires`); }); // after the cars, which fetch the browser game's newest version
 await part('phone', ['unreal/Import/Phone/SM_Phone.rmesh'], () => run(`${python} tools/unreal/make_phone.py unreal/Import/Phone`));
+await part('store', ['unreal/Import/Store/store.json', 'unreal/Import/PeopleParts/people.json', 'unreal/Data/goods.txt'], () => { run(`${python} tools/unreal/fetch_people.py unreal/Import/People`); run(`${python} tools/unreal/make_people.py unreal/Import/People unreal/Import/PeopleParts`); run(`${python} tools/unreal/make_store.py unreal/Import/People unreal/Import/Store`); run(`${python} tools/unreal/fill_shops.py unreal/Import/Store unreal/Data/goods.txt`); }); // beer, smokes, money and what stands on the shelves; the shops themselves come with the stops
 await part('plants', ['unreal/Import/PlantParts/parts.json'], () => run(`${python} tools/unreal/plant_parts.py unreal/Import/Plants unreal/Import/PlantParts`));
 console.log('Everything is there. Open unreal/ForARide.uproject, let it compile, and run in its Output Log (Cmd):\n  py "' + path.resolve('tools/unreal/unreal_all.py').replaceAll('\\', '/') + '"');

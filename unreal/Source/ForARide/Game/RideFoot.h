@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Foot/Camera.h"
 #include "Foot/Steps.h"
+#include "Game/RideStore.h"
 #include "UI/FootView.h"
 #include "UObject/GCObject.h"
 
@@ -19,6 +20,7 @@ public:
 	bool Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, float Seconds); // true when the view is from here and not from the car
 	void Photo(const APlayerController& P, UCameraComponent* Camera, const Ride::CarPhysics& Car, const ARideTraffic* Others, float Seconds, bool bFirst); // the big camera, while everything else stands still
 	void Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, bool bPad, float Seconds); UTextureRenderTarget2D* Live() const { return Seen; }
+	FRideStore Store; std::vector<Ride::Vec> Others_; bool bPolice = false; // shops, and what the hands are busy with; where friends stand; whether a police car is about
 	Ride::Doors Doors; std::vector<Ride::NearCar> Friends; // the own car's doors, for RideCar to draw; and the cars of friends, once there are any (whoever draws them fills this every picture)
 	void Back() { if (Who) Who->Sit(); Phone = Ride::Phone(); } // straight into the seat, for a car that is put somewhere else
 	double FromCar(const Ride::CarPhysics& Car) const; // metres from the ears to the engine, 0 in the car

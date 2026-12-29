@@ -10,6 +10,20 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, B for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## New since the forest first ran: phone, doors, gas stations
+
+With a star: Claude, through Remote Control. In this order, from the project's folder:
+
+1. ★ `git pull`, then `node tools/unreal/prepare.mjs --again cars phone store`. The cars again because their doors are separate parts now. About 900 MB is downloaded, once.
+2. ★ `python tools/unreal/more_parts.py unreal/Import/Props unreal/Import/StopParts ShopTimberline ShopNorthwoods ShopShoulder SlideLeaf CoolerDoor skins`, then `python tools/unreal/forest_stops.py` as it was run for the stops: it also writes `unreal/Data/forest.shops` now, without which nobody can go in.
+3. ★ Build the C++. `Game/RideStore`, `Game/RideBody`, `Game/RideFoot` and the doors in `Game/RideCar` have never been compiled in Unreal: mend what the compiler finds.
+4. ★ In the Output Log (Cmd): `unreal_cars.py` with all cars, `unreal_phone.py`, `unreal_store.py`, `unreal_stops.py`.
+5. The two men (you, about ten minutes each; free): Edit, Plugins, tick "MetaHuman Creator", restart. In the Content Browser right-click, MetaHuman, MetaHuman Character. Choose somebody ready-made or change one, then Assemble. They must be called **Clerk** (forty or fifty, tired eyes, polo shirt) and **Dealer** (twenties, hoodie, beard), so that `/Game/MetaHumans/Clerk/BP_Clerk` and `/Game/MetaHumans/Dealer/BP_Dealer` are there. Nothing else to set: the game moves them by itself.
+6. Try it at Timberline Gas (the garage's place, or the order `park` in `unreal/Saved/Do.txt`): F out of the car, in through the sliding door, F opens a cooler, F again takes a bottle, F at the counter pays, the mouse wheel chooses cigarettes. The cash machine gives hundreds. The shady one stands round the right-hand corner and has nothing to sell while police are about.
+   - Hands: 1 a beer, 2 a cigarette, 3 a joint, 4 the money fan, 4 again the whole arm, 4 again away. Hold the left mouse button to drink or draw; V throws it away; T the phone.
+   - Look at: do bottles, cigarette and notes sit in the fingers and not beside them; does the beer stay level when the bottle tips; is the glass clear, green and brown; does smoke face the eye; do labels read the right way round.
+   - Without the money: walk out with a bottle and see the clerk call it in.
+
 ## What to check first, in this order
 
 1. Does the car face forwards, do its wheels turn and steer the right way, and does the steering wheel follow?

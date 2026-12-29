@@ -87,7 +87,7 @@ namespace Ride
 		{
 			const double T = (CoolX + .05 - E.X) / D.X, Y = E.Y + D.Y * T, Z = E.Z + D.Z * T; const int K = int(std::floor((Y - FirstCool) / CoolWide)); if (K >= 0 && K < Coolers() && Z > .3 && Z < 2.35 && T < 1.8)
 			{
-				Door = K; if (Cool[size_t(K)] < .55) { At = Aims::Cooler; Prompt = "Open"; AimAt = ToWorld({CoolX, FirstCool + K * CoolWide + .06, 1.15}); }
+				Door = K; if (Cool[size_t(K)] < .55) { At = Aims::Cooler; Prompt = "Open"; AimAt = ToWorld({CoolX, FirstCool + K * CoolWide + .75, 1.15}); }
 				else if (K < BeerDoors)
 				{
 					double Best = .955; for (int S = 0; S < Shelves; S++) for (int C = 0; C < Across; C++) if (const int N = Stock[size_t(K * Shelves + S)][size_t(C)]; N > 0) { const Vec B = BottleAt(K, S, C, Deep - N) + Vec{0, 0, .11}; if (const double A = Toward(B, 1.75); A > Best) { Best = A; At = Aims::Beer; Shelf = S; Col = C; AimAt = ToWorld(B); } }

@@ -34,7 +34,7 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 {
 	Mine = Owner; Road = &Map; Who = MakeUnique<Ride::Walker>(Map); Ears_ = Ears ? Ears->Steps() : nullptr; for (TActorIterator<ARideForest> F(Owner->GetWorld()); F; ++F) Forest = *F;
 	Who->Things = [this](double X, double Z, double Far, std::vector<Ride::Round>& Out) { if (const ARideForest* F = Forest.Get()) F->Trunks(X, Z, Far, Out); }; const bool bForest = Forest.IsValid(); const bool bDry = !Owner->GetWorld()->GetMapName().Contains(TEXT("Forest")); Who->Ground = [bForest, bDry](double, double) { return bDry ? Ride::Sole::Gravel : bForest ? Ride::Sole::Needles : Ride::Sole::Dirt; };
-	Place = Owner->GetWorld()->GetMapName(); Place.RemoveFromStart(Owner->GetWorld()->StreamingLevelsPrefix);
+	Place = Owner->GetWorld()->GetMapName(); Place.RemoveFromStart(Owner->GetWorld()->StreamingLevelsPrefix); Store.Open(Owner, Place, Ears_); Store.Hook(*Who);
 	Lamp = NewObject<USpotLightComponent>(Owner); Lamp->SetupAttachment(Owner->GetRootComponent()); Lamp->SetUsingAbsoluteLocation(true); Lamp->SetUsingAbsoluteRotation(true); Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(140); Lamp->SetOuterConeAngle(48); Lamp->SetInnerConeAngle(12); Lamp->SetAttenuationRadius(2200); Lamp->SetSourceRadius(.4f); Lamp->SetUseTemperature(true); Lamp->SetTemperature(5600); Lamp->SetVisibility(false); Lamp->RegisterComponent();
 	// The phone of tools/unreal/make_phone.py. Without it a flat one is drawn over the picture.
 	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Phone/SM_Phone.SM_Phone"), nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -44,10 +44,10 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 		Glow = NewObject<URectLightComponent>(Owner); Glow->SetupAttachment(Owner->GetRootComponent()); Glow->SetUsingAbsoluteLocation(true); Glow->SetUsingAbsoluteRotation(true); Glow->SetSourceWidth(6.6f); Glow->SetSourceHeight(14.2f); Glow->SetIntensityUnits(ELightUnits::Lumens); Glow->SetIntensity(7); Glow->SetAttenuationRadius(170); Glow->SetCastShadows(false); Glow->SetVisibility(false); Glow->RegisterComponent();
 	}
 }
-void FRideFoot::Close() { Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
+void FRideFoot::Close() { Store.Close(); Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
 
 double FRideFoot::FromCar(const Ride::CarPhysics& Car) const { return OnFoot() ? (Who->Eyes(0).At - Car.Pos).Length() : 0; }
-Ride::Afoot FRideFoot::Shared() const { Ride::Afoot A; if (!Who) return A; A.X = float(Who->Pos.X); A.Y = float(Who->Pos.Y); A.Z = float(Who->Pos.Z); A.Yaw = float(Who->Yaw); A.Pitch = float(Who->Pitch); A.Body = float(Who->Body); A.Speed = float(Who->Speed); A.Phase = float(FMath::Fmod(Who->Phase, 2.0)); A.Low = float(Who->Low); A.What = Who->Now(); A.Hand = Phone.Hand(); A.Ride = uint8(Who->SeatNr() && Who->InCar() >= 0 ? 1 + Who->InCar() : 0); return A; }
+Ride::Afoot FRideFoot::Shared() const { Ride::Afoot A; if (!Who) return A; A.X = float(Who->Pos.X); A.Y = float(Who->Pos.Y); A.Z = float(Who->Pos.Z); A.Yaw = float(Who->Yaw); A.Pitch = float(Who->Pitch); A.Body = float(Who->Body); A.Speed = float(Who->Speed); A.Phase = float(FMath::Fmod(Who->Phase, 2.0)); A.Low = float(Who->Low); A.What = Who->Now(); A.Hand = Phone.Hand() ? Phone.Hand() : Store.InHand() ? uint8(2 + Store.InHand()) : uint8(0); A.Ride = uint8(Who->SeatNr() && Who->InCar() >= 0 ? 1 + Who->InCar() : 0); return A; }
 
 std::vector<Ride::NearCar> FRideFoot::Near(const Ride::CarPhysics& Car) const { std::vector<Ride::NearCar> All = {Ride::NearOf(Car, const_cast<Ride::Doors*>(&Doors))}; All.insert(All.end(), Friends.begin(), Friends.end()); return All; }
 std::vector<Ride::CarShape> FRideFoot::Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const
@@ -58,7 +58,7 @@ std::vector<Ride::CarShape> FRideFoot::Cars(const Ride::CarPhysics& Car, const A
 void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
 {
 	In = {}; Hand = {}; if (!Who || bMenu) return; const auto Down = [&P](const FKey& K) { return P.IsInputKeyDown(K); }; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
-	In.bUse = Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left); if (!Who->OnFoot()) { Knocks = (Hit(EKeys::LeftBracket) || Hit(EKeys::G) ? 1 : 0) | (Hit(EKeys::RightBracket) ? 2 : 0); return; }
+	Store.Read(P, Phone.Up(), Who->HandsFree()); In.bUse = Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left); if (!Who->OnFoot()) { Knocks = (Hit(EKeys::LeftBracket) || Hit(EKeys::G) ? 1 : 0) | (Hit(EKeys::RightBracket) ? 2 : 0); return; }
 	In.bDoor = Hit(EKeys::G) || (!Phone.Up() && Hit(EKeys::Gamepad_DPad_Right));
 	const auto Stick = [&P](const FKey& K) { const double V = double(P.GetInputAnalogKeyState(K)); return FMath::Abs(V) < .14 ? 0.0 : FMath::Sign(V) * (FMath::Abs(V) - .14) / .86; };
 	In.Along = FMath::Clamp(Stick(EKeys::Gamepad_LeftY) + (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0), -1.0, 1.0); In.Across = FMath::Clamp(Stick(EKeys::Gamepad_LeftX) + (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0), -1.0, 1.0);
@@ -74,7 +74,7 @@ void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
 	// The doors of the own car, by hand or from the seat: [ the driver's, ] the other one.
 	const double Fast = Car.Vel.Length(); for (int32 K = 0; K < 2; K++) if (Knocks & (1 << K)) { const int Side = (Car.S.Eye[0] < 0 ? 0 : 1) ^ K; if (Doors.Wanted(Side)) Doors.Shut(Side); else if (Fast < Ride::Doors::Slow) Doors.Open(Side, true); }
 	Knocks = 0; Doors.Step(Ride::StepTime, Fast); if (Ears_) for (const auto& [What, Side] : Doors.Heard) { static constexpr Ride::Little Is[] = {Ride::Little::Handle, Ride::Little::DoorOpens, Ride::Little::DoorSwings, Ride::Little::DoorStops, Ride::Little::DoorShuts, Ride::Little::HandleBack}; Ears_->Tell(Is[size_t(What)]); }
-	Doors.Heard.clear(); if (!Who->OnFoot() && !In.bUse) return;
+	Doors.Heard.clear(); if (Store.Step(*Who, In.bUse, Phone.Out(), Others_, bPolice)) In.bUse = false; if (!Who->OnFoot() && !In.bUse) return; // F in a shop is not F at a car's door
 	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); Who->Step(In, Near(Car), By); In.bUse = In.bJump = In.bDoor = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
 	// The picture is taken with the phone before the eyes, so the hand brings it up for a moment by itself.
 	if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }
@@ -134,12 +134,13 @@ void FRideFoot::Screen_()
 
 bool FRideFoot::Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, float Seconds)
 {
-	SinceSaved += double(Seconds); Since += double(Seconds); if (!OnFoot()) { Plain(Camera); if (Lamp) Lamp->SetVisibility(false); if (Glass) { Glass->SetVisibility(false); Glow->SetVisibility(false); } return false; }
-	const Ride::Gaze G = Who->Eyes(); const bool bUp = Phone.Up(); const Ride::Shot Now = Phone.Picture(*Who); const FPostProcessSettings& Base = LookOf(Camera->GetWorld()); double Screen = 16 / 9.0; if (const UGameViewportClient* V = Camera->GetWorld()->GetGameViewport(); V && V->Viewport) { const FIntPoint D = V->Viewport->GetSizeXY(); if (D.Y > 0) Screen = double(D.X) / D.Y; }
+	SinceSaved += double(Seconds); Since += double(Seconds); if (!OnFoot()) { Plain(Camera); if (Lamp) Lamp->SetVisibility(false); if (Glass) { Glass->SetVisibility(false); Glow->SetVisibility(false); } Store.Look(Who ? Who->Eyes() : Ride::Gaze(), nullptr, true, Seconds); return false; }
+	Ride::Gaze G = Who->Eyes(); G.Pitch += Store.Habits.S.Pitch; const bool bUp = Phone.Up(); const Ride::Shot Now = Phone.Picture(*Who); const FPostProcessSettings& Base = LookOf(Camera->GetWorld()); double Screen = 16 / 9.0; if (const UGameViewportClient* V = Camera->GetWorld()->GetGameViewport(); V && V->Viewport) { const FIntPoint D = V->Viewport->GetSizeXY(); if (D.Y > 0) Screen = double(D.X) / D.Y; }
 	if (bUp) Sharp = Ride::Ahead(*Road, Now.At, Ride::WayOf(Now.Yaw, Now.Pitch), By, {});
 	if (Phone.Close() > .5) { Lens(Camera, Now, Base, Screen); bLensOn = true; } // the view goes over into the screen in the middle of the movement
 	else { Plain(Camera); FRotator R = Ride::WayToUnreal(Ride::WayOf(G.Yaw, G.Pitch)).Rotation(); R.Roll = FMath::RadiansToDegrees(G.Roll); Camera->SetWorldLocationAndRotation(Ride::ToUnreal(G.At), R); Camera->SetFieldOfView(float(82 - 26 * Phone.Close())); }
-	Held(G, Phone.Close() > .5);
+	Held(G, Phone.Close() > .5); { const Ride::PhonePose P = Phone.Pose(); const auto Back = [](const Ride::Vec& V) { return Ride::Vec{V.X, V.Y, -V.Z}; }; const Ride::Frame3 F{Back(P.At), Back(P.Right), Back(P.Up), Back(P.Out)}; Store.Look(G, Phone.Out() ? &F : nullptr, Phone.Close() > .5, Seconds); }
+	if (Phone.Close() <= .5) Store.Dazed(Camera);
 	if (bTaken) { bTaken = false; Take(Now, Str(Car.S.Name)); }
 	if (Lamp) { Lamp->SetVisibility(Phone.Lit()); if (Phone.Lit()) Lamp->SetWorldLocationAndRotation(Ride::ToUnreal(Now.At), Ride::WayToUnreal(Ride::WayOf(Now.Yaw, Now.Pitch)).Rotation()); }
 	// The live picture on the phone, thirty times a second and only while it can be seen.
@@ -176,5 +177,6 @@ void FRideFoot::Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, b
 Ride::FootState FRideFoot::Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const
 {
 	Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (Car && !bPhoto && !Phone.Out() && Who->OnFoot()) switch (Who->Offers(Near(*Car))) { case Ride::Walker::Offer::GetIn: F.Prompt = "Get in"; break; case Ride::Walker::Offer::RideAlong: F.Prompt = "Ride along"; break; case Ride::Walker::Offer::GetOut: F.Prompt = "Get out"; break; default: break; }
+	if (!bPhoto && !Phone.Out() && Who->OnFoot()) Store.Says(F); if (!F.Choices.empty()) F.Key = bPad ? "X" : "F";
 	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; return F;
 }
