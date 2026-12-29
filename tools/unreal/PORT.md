@@ -50,7 +50,7 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 
 ## Still only in the browser game
 
-The player's rule (29 December 2026): **everything goes over to Unreal.** Looked through file by file on that day (`claude/brave-carson-oni6j4` at d058db8). Cross out what is done, and look again whenever the browser game has changed. In a good order:
+The player's rule (29 December 2026): **everything goes over to Unreal.** Looked through file by file on that day (`claude/brave-carson-oni6j4` at d058db8; 930d770 after it is only the repair of friends' music, `src/stereo.js`, which Unreal has). Cross out what is done, and look again whenever the browser game has changed. In a good order:
 
 | What | Where it is |
 |---|---|
