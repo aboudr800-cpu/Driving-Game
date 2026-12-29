@@ -10,6 +10,8 @@ namespace Ride
 	{
 		std::string Key, Prompt;                                             // "F", "Get in"; empty for nothing
 		const Phone* Held = nullptr; bool bLive = false; std::string Clock, Place; double Sharp = 0; // bLive: there is a live picture to show
+		std::vector<std::pair<std::string, std::string>> Choices; int Chosen = 0;   // what can be bought, and for how much
+		std::vector<std::pair<std::string, std::string>> Spoken; std::string Cash;   // who says what, the newest last; what is in the wallet, while that matters
 		const PhotoCamera* Big = nullptr; bool bPanel = true, bPad = false;
 		std::string Saved; double SinceSaved = 9;                             // the name of the last picture, and for how long it has been there
 	};
@@ -21,7 +23,7 @@ namespace Ride
 		double Bumped() const { return Bump; } bool bSolid = false; // bSolid: there is a phone of glass and metal in the hand, so none is drawn over the picture
 		static double LiveShape(double Across) { return Across > .5 ? 4 / 3. : .75; } // of the picture on the phone, width for height
 	private:
-		void Words(Sheet& S, const FootState& F, double Dt); void Slab(Sheet& S, const FootState& F); void Finder(Sheet& S, const FootState& F); void Dials(Sheet& S, const FootState& F, double Dt); void Note(Sheet& S, const FootState& F);
-		double Shown = 0, Slid = 0, Bump = 0; std::string Last, LastKey; int WasTaken = 0;
+		void Words(Sheet& S, const FootState& F, double Dt); void Talk(Sheet& S, const FootState& F, double Dt); void Slab(Sheet& S, const FootState& F); void Finder(Sheet& S, const FootState& F); void Dials(Sheet& S, const FootState& F, double Dt); void Note(Sheet& S, const FootState& F);
+		double Shown = 0, Listed = 0, Mark = 0, Slid = 0, Bump = 0; std::string Last, LastKey; std::vector<std::pair<std::string, std::string>> Were; int WasTaken = 0;
 	};
 }

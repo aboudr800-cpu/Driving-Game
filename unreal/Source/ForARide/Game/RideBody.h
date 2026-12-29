@@ -1,0 +1,38 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "Foot/Habits.h"
+#include "RideBody.generated.h"
+
+class USkeletalMesh; class USkeletalMeshComponent;
+
+// A skeleton of Unreal's moved by People/Rig: the bare arms of tools/unreal/make_people.py, or a MetaHuman. Their bones are found by name; where they are at rest says how long this body's arms and legs are and which way it faces, so that hands end up where the rules want them.
+struct FRideBones
+{
+	TArray<int32> Of; Ride::Body Rest; FVector Right = FVector::RightVector, Up = FVector::UpVector, Fwd = FVector::ForwardVector; bool bGood = false; // Of: which of their bones each of our joints is; the three ways as the mesh has them
+	void Learn(const USkeletalMesh* Mesh);
+	FVector ToMesh(const Ride::Vec& V) const { return Right * V.X + Up * V.Y - Fwd * V.Z; } FQuat ToMesh(const Ride::Quat& Q) const { const FVector A = ToMesh(Ride::Vec{Q.X, Q.Y, Q.Z}); return FQuat(-A.X, -A.Y, -A.Z, Q.W); } // mirrored, so turns go the other way round
+	FTransform InWorld(const Ride::Frame3& Body) const; // where the mesh belongs when the body's own measure lies there
+};
+
+struct FRideAnimProxy : public FAnimInstanceProxy
+{
+	FRideAnimProxy() = default; explicit FRideAnimProxy(UAnimInstance* Of) : FAnimInstanceProxy(Of) {}
+	virtual void PreUpdate(UAnimInstance* Of, float Seconds) override; virtual bool Evaluate(FPoseContext& Out) override; Ride::Stance Now; FRideBones Bones; bool bOn = false;
+};
+
+UCLASS(Transient)
+class FORARIDE_API URideAnim : public UAnimInstance
+{
+	GENERATED_BODY()
+
+public:
+	Ride::Stance Want; FRideBones Bones; bool bOn = false; void Set(const Ride::Stance& S) { Want = S; bOn = true; }
+	virtual void NativeInitializeAnimation() override;
+	// Takes the component over and gives back its anim instance, or nothing when the skeleton is not one of ours. A MetaHuman's face and clothes follow its body.
+	static URideAnim* TakeOver(USkeletalMeshComponent* Body);
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FRideAnimProxy(this); } virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override { delete Proxy; }
+};

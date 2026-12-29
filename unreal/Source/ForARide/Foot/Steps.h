@@ -9,7 +9,7 @@
 namespace Ride
 {
 	enum class Little : uint8_t { DoorOpens, DoorShuts, Shutter, Tick, PhoneOut, Handle, HandleBack, DoorSwings, DoorStops,
-		Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp,                                   // as HabitSound counts them (Foot/Habits.h)
+		Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Fan,                                   // as HabitSound counts them (Foot/Habits.h)
 		Slide, Chime, Suction, Clunk, BottleOut, Beep, Drawer, Keys, Bills, Coins, Rustle };
 	class StepSound
 	{

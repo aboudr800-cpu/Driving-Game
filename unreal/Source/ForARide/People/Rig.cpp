@@ -78,8 +78,7 @@ namespace Ride
 		const double X = (L1 * L1 - L2 * L2 + L * L) / (2 * L), H = std::sqrt(std::max(0., L1 * L1 - X * X)); Vec Up_ = Pole - D * D.Dot(Pole); Up_ = Up_.Length() > 1e-6 ? Up_.Unit() : (std::abs(D.Y) < .9 ? Vec{0, 1, 0} - D * D.Y : Vec{1, 0, 0} - D * D.X).Unit();
 		const Vec Knee = From + D * X + Up_ * H, End = From + D * L;
 		// The plane of the bend goes along too, so that nothing twists: at rest it is the one the joint would bend in.
-		const Vec Across = D.Cross(Up_).Unit(); const Vec R1 = (Rj - Ra).Unit(), R2 = (Re - Rj).Unit(); Vec Side = R1.Cross(R2); const bool bArm = J_ == Joint::FarmL || J_ == Joint::FarmR; const double Way = B.At[J].X > 0 ? 1 : -1; (void)Side;
-		const Vec Flat = bArm ? Vec{0, -Way, 0} : Vec{-1, 0, 0}; // elbows bend forwards about the upright, knees backwards about the line from hip to hip
+		const Vec Across = D.Cross(Up_).Unit(); const Vec R1 = (Rj - Ra).Unit(), R2 = (Re - Rj).Unit(), Flat = Vec{0, 0, -1}.Cross((Re - Ra).Unit()).Unit(); // an elbow lets the arm come forward, a knee lets the shin go back, whichever way the arms are held out at rest
 		const auto Lay = [&](const Vec& Rest_, const Vec& Now) { const Vec Fr = (Flat - Rest_ * Rest_.Dot(Flat)).Unit(), Fn = (Across - Now * Now.Dot(Across)).Unit(); return (Frame(Now, Fn) * Back(Frame(Rest_, Fr))).Unit(); };
 		S.Turn[A] = Lay(R1, (Knee - From).Unit()); S.At[J] = Knee; S.Turn[J] = Lay(R2, (End - Knee).Unit()); S.At[E] = End; return Short;
 	}
@@ -113,7 +112,7 @@ namespace Ride
 	// ---- Whole bodies
 	static void ArmDown(Poser& P, bool W, double Fwd, double Out, double Bent)
 	{
-		using enum Joint; const double Sg = W ? 1 : -1, L = P.B.At[N(FarmL)].X * -1 - P.B.At[N(UarmL)].X * -1 + std::abs(P.B.At[N(HandL)].X - P.B.At[N(FarmL)].X); const Vec Sh = P.S.At[N(On(UarmL, W))]; const double Up_ = 1 - .5 * (1 - std::cos(Bent)); const Quat Chest = P.S.Turn[N(Spine3)];
+		using enum Joint; const double Sg = W ? 1 : -1, L = (P.B.At[N(FarmL)] - P.B.At[N(UarmL)]).Length() + (P.B.At[N(HandL)] - P.B.At[N(FarmL)]).Length(); const Vec Sh = P.S.At[N(On(UarmL, W))]; const double Up_ = 1 - .5 * (1 - std::cos(Bent)); const Quat Chest = P.S.Turn[N(Spine3)];
 		const Vec D = Vec{Sg * std::sin(Out), -std::cos(Out) * std::cos(Fwd), -std::sin(Fwd)}; const Vec X = Vec{Sg * -.05, -std::cos(Fwd + Bent * .5), -std::sin(Fwd + Bent * .5)}.Unit(); Vec Y = Vec{-Sg, 0, 0}; Y = (Y - X * X.Dot(Y)).Unit(); const Vec Z = X.Cross(Y) * Sg; P.Reach(W, Sh + Chest.Turn(D) * (L * Up_), {X, Y, Z}, {Sg * .25, -.1, 1}); P.Fingers(W, Grasp(Holds::Relaxed)); // thumbs forward, palms to the thighs
 	}
 	static void Hips(Poser& P, const Vec& By, double Yaw, double Pitch, double Roll) { P.S.At[0] = P.B.At[0] + By; P.Set(Joint::Pelvis, About({0, 1, 0}, Yaw) * About({1, 0, 0}, Pitch) * About({0, 0, 1}, Roll)); }

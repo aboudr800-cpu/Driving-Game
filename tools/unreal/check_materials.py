@@ -73,7 +73,7 @@ def ga(n):
     if n not in cls: bad.append('class '+n)
     return Cls(n)
 u.__getattr__=ga;sys.modules['unreal']=u;here=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,here)
-for script, more in [x for x in (('unreal_materials.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_phone.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])) if len(sys.argv) < 2 or x[0] in ('unreal_materials.py', *sys.argv[1:])]:
+for script, more in [x for x in (('unreal_materials.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_phone.py',[]),('unreal_store.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])) if len(sys.argv) < 2 or x[0] in ('unreal_materials.py', *sys.argv[1:])]:
     sys.argv=[os.path.join(here,script),*more]; exec(compile(open(sys.argv[0],encoding='utf-8').read(),script,'exec'),{'__file__':sys.argv[0],'__name__':'x'})
 kind=lambda e,o:'float4' if o=='RGBA' else 'float' if o=='A' else e.p['output_type'].split('CMOT_')[1].lower().replace('float1','float') if e.c=='MaterialExpressionCustom' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionPerInstanceRandom':'float','MaterialExpressionLocalPosition':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
 for c in code:

@@ -6,12 +6,27 @@ from stop_parts import *
 from stop_parts import build
 HERE = os.path.dirname(os.path.abspath(__file__)); raw = gzip.decompress(open(f'{HERE}/../../src/scenery/canyon/station.bin', 'rb').read()); n_ = struct.unpack('<I', raw[:4])[0]; GAS = json.loads(raw[4:4 + n_]); BLOB = raw[4 + n_:]; X1, Y1, Z1 = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)
 
-def station(k, group, keep):
-    """Parts of the browser game's station. keep(material, middles of the triangles) says which."""
+def cut(P, N, U, T, y):
+    """What lies between -y and y, triangles that reach over it cut off clean."""
+    for s in (-1, 1):
+        d = s * P[:, 1] - y; o = d[T] > 1e-6; T_, more = [T[~o.any(1)]], [[], [], [], 0]; n = len(P)
+        for t, w in zip(T[o.any(1) & ~o.all(1)], o[o.any(1) & ~o.all(1)]):
+            q = []
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                if not w[a]: q.append(t[a])
+                if w[a] != w[b]: f = d[t[a]] / (d[t[a]] - d[t[b]]); [more[i].append(v[t[a]] + (v[t[b]] - v[t[a]]) * f) for i, v in enumerate((P, N, U))]; q.append(n + more[3]); more[3] += 1
+            T_.append(np.array([(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)], T.dtype))
+        T = np.concatenate(T_)
+        if more[3]: P, N, U = (np.concatenate([v, np.array(m)]) for v, m in zip((P, N, U), more))
+    return P, N, U, T
+def station(k, group, keep, wide=None, clip=()):
+    """Parts of the browser game's station. keep(material, middles of the triangles) says which; wide: cut off so far to each side, for the materials in clip."""
     for p in GAS['parts']:
         if p['group'] != group: continue
         n, at = p['verts'], lambda key, t, w: np.frombuffer(BLOB, t, n * w, p[key]).reshape(n, w); P = at('pos', '<u2', 4)[:, :3] / 65535 * p['size'] + p['lo']; N = at('nor', 'i1', 4)[:, :3] / 127.; U = at('uv', '<f4', 2); T = np.frombuffer(BLOB, '<u4' if p['wide'] else '<u2', p['tris'] * 3, p['idx']).reshape(-1, 3).astype('i4')
         P, N = P[:, [0, 2, 1]], N[:, [0, 2, 1]]; w = keep(p['mat'], P[T].mean(1)); T = T[w] if np.ndim(w) else T[:len(T) * bool(w)]
+        if not len(T): continue
+        if wide and p['mat'] in (*clip, 'slab', 'red'): P, N, U, T = cut(P, N, U, T, wide if p['mat'] in clip else wide + .95)
         if not len(T): continue
         f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = T if (f * N[T[:, 0]]).sum() < 0 else T[:, ::-1]; used, T = np.unique(T, return_inverse=True); k.add('Glass' if p['mat'] == 'pane' else 'G_' + p['mat'], P[used], N[used], U[used], T.reshape(-1, 3))
 def frame(k, **d): return k.at(**d)
@@ -82,13 +97,17 @@ def hung(k, name, at, out, w=3.6):  # a routed name board with its frame, on a w
     at, out = V3(*at), V3(*out); x = V3(-out[1], out[0], 0); h = w * 840 / 2048; k.box('Rough', at, (w / 2 + .05, .04, h / 2 + .05), (x, out, Z1), .012); board(k, name, at + out * .042, out, w, h)
 
 # ---- the gas stations
+INS = ('inwhite', 'indark', 'goods', 'lit', 'tiles', 'inwall', 'cool', 'blue', 'CashRegister_01')  # what is inside
 def shop(k, half, walls, cover, name):
     """The shop with its ridge along the road: the insides, windows and stone are the browser game's, its walls, porch and roof are new. half: 11 for the whole of it, 7.25 for the small one."""
     X, B, top, ridge, slope = -4.75, 4.75, 3.95, 6.35, .505; whole = half > 10; drop = {'plaster', 'pink', 'cyan', 'dark', 'sheet', 'security_camera_01'}
     def keep(m, C):
-        ok = np.abs(C[:, 1]) < half - (0 if m in ('stone', 'slab', 'alu', 'pane') else .3); ok &= C[:, 2] < (3.1 if m in ('alu', 'black', 'slab', 'glow', 'stone') else 3.45); return ok & (m not in drop) & ~((m in ('alu', 'black', 'glow')) & (C[:, 0] < X - .3) & (C[:, 2] > 2.6)) & ~((m == 'slab') & (C[:, 0] < X - .5) & (C[:, 2] < .3))
-    station(k, 'shop', keep); k.box('Stone', (X - 1.15, 0, .02), (1.35, half + .7, .15), None, .02); k.boards('Deck', (X - 2.45, -half - .65, .165), (0, 2 * half + 1.3, 0), (2.45, 0, 0), .145, .03)
-    if not whole: [k.box('G_inwall', (-.9, s * (half - .24), 1.75), (3.75, .03, 1.65), None, .001) for s in (-1, 1)]
+        # What moves is built apart (SlideLeaf, CoolerDoor), the beer stands there bottle for bottle, and the small shop has a counter of its own size.
+        x, y, z = C.T; slides = (m in ('alu', 'pane')) & (np.abs(y) < .665) & (x > -4.83) & (x < -4.71) & (z < 2.62); cools = ((m in ('alu', 'pane')) & (x > 2.6)) | ((m == 'goods') & (x > 2.7) & (y > -4.6) & (y < .97)); long = (not whole) & (m in ('inwhite', 'indark')) & (x < -2) & (y < -4.7) & (z < 1.14)
+        ok = np.abs(C[:, 1]) < half - (0 if m in ('stone', 'slab', 'alu', 'pane') else .3) if whole or m not in INS else np.ones(len(C), bool); ok &= ~(slides | cools | long); ok &= C[:, 2] < (3.1 if m in ('alu', 'black', 'slab', 'glow', 'stone') else 3.45); return ok & (m not in drop) & ~((m in ('alu', 'black', 'glow')) & (C[:, 0] < X - .3) & (C[:, 2] > 2.6)) & ~((m == 'slab') & (C[:, 0] < X - .5) & (C[:, 2] < .3))
+    station(k, 'shop', keep, None if whole else half - .29, INS); k.box('Stone', (X - 1.15, 0, .02), (1.35, half + .7, .15), None, .02); k.boards('Deck', (X - 2.45, -half - .65, .165), (0, 2 * half + 1.3, 0), (2.45, 0, 0), .145, .03)
+    if not whole: [k.box('G_inwall', (-.9, s * (half - .24), 1.75), (3.75, .03, 1.65), None, .001) for s in (-1, 1)]; e = half - .29; k.box('G_indark', (-2.6, -(e + 4.9) / 2, .62), (.35, (e - 4.9) / 2, .46), None, .003); k.box('G_inwhite', (-2.6, -(e + 4.8) / 2, 1.10), (.41, (e - 4.8) / 2, .02), None, .004)
+    behind(k, half)
     for s in (-1, 1):  # the ends
         y = s * (half + .02)
         if walls == 'log': logwall(k, (X + .1, y), (B, y), top - .2, z0=.62); k.stones([(X, y, -.3), (B, y, -.3)], .95, .42); gable(k, y, s, (X, B), top + .3, top + .35, (0, ridge))
@@ -118,6 +137,37 @@ def shop(k, half, walls, cover, name):
         for y in (-.8, .8): rod(k, 'G_black', (-.02, y, 4.85), (-.55, y, 4.92), .014, None, 10); rod(k, 'G_black', (-.55, y, 4.95), (-.5, y, 4.8), .05, .13, 20); rod(k, 'G_warm', (-.502, y, 4.812), (-.5, y, 4.798), .11, .11, 20)
     if walls == 'log' or walls == 'green':  # the chimney
         c = 6.9 if walls == 'log' else 6.7; y = half + .62; k.stones([(1.9 + 1.5, y, -.3), (1.9 + 2.65, y, -.3)], 3.2, .85, cap=False); k.stones([(3.55, y, 2.88), (4.4, y, 2.88)], c - 2.9, .62); rod(k, 'Rust', (3.97, y, c), (3.97, y, c + .5), .13)
+def packs(k, x, y0, y1, z, rows, seed):
+    """Cigarettes in their sorts, row over row, each a little out of line. Their front looks at -X."""
+    r = np.random.default_rng(seed)
+    for i in range(rows):
+        y = y0; z_ = z + i * .165; sort = r.integers(6); k.box('G_inwhite', (x + .05, (y0 + y1) / 2, z_ - .006), (.062, (y1 - y0) / 2, .004), None, .001); k.box('G_lit', (x - .012, (y0 + y1) / 2, z_ - .012), (.002, (y1 - y0) / 2, .012), None, .0005)
+        while y < y1 - .056:
+            for _ in range(int(r.integers(3, 7))):
+                if y > y1 - .056: break
+                if r.random() < .06: y += .0585; continue
+                d = r.normal() * .004; a, b, o = V3(x + d, y, z_), V3(0, .0555, 0), V3(.022, 0, 0); u0, u1 = (sort + .004) / 6, (sort + .996) / 6; k.add('G_packs', [a, a + b, a + b + Z1 * .088, a + Z1 * .088], [-X1] * 4, [(u0, 1), (u1, 1), (u1, 0), (u0, 0)], [(0, 1, 2), (0, 2, 3)])
+                for p, q, n in ((a + Z1 * .088, b, Z1), (a, Z1 * .088, -Y1), (a + b, Z1 * .088, Y1)): P = [p, p + q, p + q + o, p + o]; f = np.cross(P[1] - P[0], P[2] - P[0]); T = [(0, 1, 2), (0, 2, 3)] if f @ n < 0 else [(0, 2, 1), (0, 3, 2)]; k.add('G_packs', P, [n] * 4, [(u0 + .01, .05)] * 4, T)
+                y += .0585
+            sort = (sort + r.integers(1, 6)) % 6
+def behind(k, half):
+    """What stands behind the counter: a cabinet with cigarettes over it, a little gate, and in the large shops a coffee corner along the end wall."""
+    k.box('G_inwall', (-.95, 0, 3.36), (3.75, half - .2, .03), None, .001); [k.box('G_inwhite', (x, 0, 3.325), (.011, half - .22, .006), None, .001) for x in np.arange(-4.5, 2.8, .61)]; [k.box('G_inwhite', (-.95, y, 3.324), (3.7, .011, .005), None, .001) for y in np.arange(-half + .4, half - .3, .61)]  # tiles hung in a grid
+    e = half - .29 if half < 10 else 10.2; m, h = -(e + 5.0) / 2, (e - 5.0) / 2; k.box('Brown', (-.79, m, .60), (.22, h, .44), None, .004); k.box('G_inwhite', (-.80, m, 1.055), (.25, h + .01, .018), None, .004); k.box('G_indark', (-.60, m, 1.62), (.03, h, .55), None, .002); [k.box('G_indark', (-.72, m + s * h, 1.62), (.12, .012, .55), None, .002) for s in (-1, 1)]; k.box('G_indark', (-.72, m, 2.18), (.13, h, .035), None, .002)
+    packs(k, -.80, -e + .03, -5.03, 1.17, 6, 7 if half > 10 else 8); board(k, 'LitTobacco', (-.862, m, 2.36), (-1, 0, 0), min(2.6, 2 * h), .26); k.box('G_indark', (-.80, m, 2.36), (.055, min(1.3, h) + .03, .16), None, .003); k.box('Brown', (-1.60, -4.98, .72), (.57, .02, .40), None, .004); [k.box('G_alu', (-1.04, -4.985, z), (.015, .026, .03), None, .003) for z in (.5, .95)]
+    if half < 10: return
+    y = -10.42; k.box('Brown', (1.0, y, .60), (1.38, .30, .44), None, .004); k.box('G_inwhite', (1.0, y + .01, 1.06), (1.41, .33, .02), None, .005)
+    for i in range(3): k.box('G_indark', (-.05 + i * .92, y + .302, .60), (.43, .008, .40), None, .003); k.box('G_alu', (.28 + i * .92, y + .325, .72), (.008, .010, .07), None, .003)
+    for i, n in enumerate((9, 7, 5)):  # paper cups, one in another
+        for j in range(n): rod(k, 'G_inwhite', (1.62 + i * .10, y - .02, 1.08 + j * .0135), (1.62 + i * .10, y - .02, 1.08 + j * .0135 + .11), .029, .040, 26)
+    for i in range(3): rod(k, 'G_indark', (1.98 + .0 * i, y - .08 + i * .09, 1.08), (1.98, y - .08 + i * .09, 1.24), .032, .032, 24); rod(k, 'G_alu', (1.98, y - .08 + i * .09, 1.24), (1.98, y - .08 + i * .09, 1.27), .012, .008, 14)
+    board(k, 'LitCoffee', (1.0, -10.68, 2.25), (0, 1, 0), 1.7, .42); k.box('G_indark', (1.0, -10.70, 2.25), (.88, .012, .24), None, .003)
+def slide(k):  # one of the two middle leaves of the sliding door, about its own middle on the floor
+    [k.box('G_alu', (0, s * .295, 1.24), (.026, .025, 1.22), None, .003) for s in (-1, 1)]; [k.box('G_alu', (0, 0, z), (.026, .30, h), None, .003) for z, h in ((.08, .062), (2.42, .032))]; k.pane((-.004, -.27, .14), (0, .54, 0), (0, 0, 2.26)); k.pane((.004, .27, .14), (0, -.54, 0), (0, 0, 2.26)); [k.box('G_black', (s * .004, 0, 2.27), (.002, .27, .004), None, .0005) for s in (-1, 1)]; rod(k, 'G_alu', (-.055, .22, .92), (-.055, .22, 1.38), .010, None, 16); [rod(k, 'G_alu', (-.055, .22, z), (-.02, .22, z), .007, None, 10) for z in (.95, 1.35)]
+def cooler(k):  # a cooler's door about its hinge: frame, two panes with air between, a seal, and a long handle
+    w = .87; [k.box('G_indark', (0, y, 1.10), (.022, .024, 1.08), None, .004) for y in (.026, w - .024)]; [k.box('G_indark', (0, w / 2, z), (.022, w / 2, .028), None, .004) for z in (.045, 2.155)]; [k.box('G_black', (.026, y, 1.10), (.006, .010, 1.05), None, .003) for y in (.03, w - .03)]; [k.box('G_black', (.026, w / 2, z), (.006, w / 2 - .02, .010), None, .003) for z in (.05, 2.15)]
+    for x in (-.012, .012): k.pane((x, .05, .073), (0, w - .1, 0), (0, 0, 2.05)); k.pane((x + .001, w - .05, .073), (0, -(w - .1), 0), (0, 0, 2.05))
+    rod(k, 'G_alu', (-.062, w - .055, .78), (-.062, w - .055, 1.42), .012, None, 20); [rod(k, 'G_alu', (-.062, w - .055, z), (-.015, w - .055, z), .008, None, 12) for z in (.82, 1.38)]; k.box('G_blue', (-.0235, w / 2, 2.155), (.0006, .30, .016), None, .0002)
 def cover(k, kind, colour_posts='Log'):
     """The roof over a pair of pumps: four log posts on stone feet, open timbers, lamps in a boarded ceiling."""
     W, L, h, top = 3.6, 5.6, 4.35, 6.0
@@ -294,7 +344,7 @@ def blade(k):  # an old saw blade on a stone, with the mill's name behind it
     for s in (-1, 1): k.add('Rust', np.r_[[(s * .004, 0, 1.38)], P + (s * .004, 0, 0)], [(s, 0, 0)] * 301, np.r_[[(1, 1)], P[:, 1:]], [(0, 1 + i, 1 + (i + 1) % 300) if s < 0 else (0, 1 + (i + 1) % 300, 1 + i) for i in range(300)])
     rod(k, 'Rust', (-.03, 0, 1.38), (.03, 0, 1.38), .13, None, 28)
 
-THINGS = dict(ShopTimberline=lambda k: shop(k, 11, 'log', 'Shakes', 'SignTimberline'), ShopNorthwoods=lambda k: shop(k, 11, 'green', 'Metal', 'SignNorthwoods'), ShopShoulder=lambda k: shop(k, 7.25, 'white', 'Tin', 'SignShoulder'), CoverShakes=lambda k: cover(k, 'Shakes'), CoverMetal=lambda k: cover(k, 'Metal'), CoverTin=lambda k: cover(k, 'Tin'), Pumps=pumps,
+THINGS = dict(ShopTimberline=lambda k: shop(k, 11, 'log', 'Shakes', 'SignTimberline'), ShopNorthwoods=lambda k: shop(k, 11, 'green', 'Metal', 'SignNorthwoods'), ShopShoulder=lambda k: shop(k, 7.25, 'white', 'Tin', 'SignShoulder'), SlideLeaf=slide, CoolerDoor=cooler, CoverShakes=lambda k: cover(k, 'Shakes'), CoverMetal=lambda k: cover(k, 'Metal'), CoverTin=lambda k: cover(k, 'Tin'), Pumps=pumps,
     PricesTimberline=lambda k: prices(k, 'Timberline'), PricesNorthwoods=lambda k: prices(k, 'Northwoods'), PricesShoulder=lambda k: prices(k, 'Shoulder'), Pier30=pier, Pier16=lambda k: pier(k, 16, 3.2), Stairs=stairs, Rowboat=rowboat, RowboatRed=lambda k: rowboat(k, 'G_boatred'), Canoes=canoes, Boathouse=boathouse,
     ArchPass=lambda k: arch(k, 'SignPass'), ArchCedar=lambda k: arch(k, 'SignCedar', 5.2, 4.6), Boardwalk=boardwalk, LampPost=lamp, Cabin=cabin, Kiosk=kiosk, Cairn=cairn, Scope=scope, WallS=straight, WallBend=bend, Mill=mill, Lumber=lumber, LogPile=logpile, Burner=burner, Blade=blade, SignPier=lambda k: sign(k, 'SignPier'), SignWest=lambda k: sign(k, 'SignWest'))
 SCANS = dict(Barrel=('barrel_03', None), WoodBarrels=('wooden_barrels_01', None), Crate=('wooden_crate_02', None), Tyre=('old_tyre', None), Tank=('propane_tank', None), Axe=('wooden_axe', None), Ladder=('wooden_ladder', None), Planter=('planter_box_01', None), Hydrant=('fire_hydrant', None))
@@ -313,6 +363,12 @@ def lit(name, title, colour, prices):
     for r, (kind, price, on) in enumerate(prices):
         y = 392 + r * 332; d.text((56, y + 128), kind, font=f(82), fill=(40, 38, 34), anchor='lm'); d.rounded_rectangle((470, y, W - 44, y + 256), 16, fill=(10, 10, 11)); [digit(516 + i * 132 + (26 if i else 0), y + 42, 78, 172, c, on) for i, c in enumerate(price.replace('.', ''))]; d.ellipse((630, y + 206, 650, y + 226), fill=on); d.text((W - 78, y + 60), '9', font=f(58), fill=on, anchor='mm'); d.line((W - 102, y + 94, W - 56, y + 94), fill=on, width=5); d.text((W - 78, y + 128), '10', font=f(46), fill=on, anchor='mm')
     I.convert('RGBA').save(f'{OUT}/T_Lit{name}_C.png', compress_level=3); Image.new('RGBA', (64, 64), (128, 128, 90, 255)).save(f'{OUT}/T_Lit{name}_M.png')
+def lights():
+    """Two lit signs inside the shops, and the cigarettes' fronts."""
+    im = Image.open(f'{HERE}/labels/packs.png').convert('RGB').resize((2048, 512), Image.LANCZOS); Image.fromarray(np.dstack([np.asarray(im), np.full(im.size[::-1], 255, 'u1')]), 'RGBA').save(f'{OUT}/T_G_packs_C.png', compress_level=3); Image.fromarray(np.dstack([np.full(im.size[::-1], v, 'u1') for v in (128, 128, 90, 255)]), 'RGBA').save(f'{OUT}/T_G_packs_M.png', compress_level=3)
+    f = lambda s: ImageFont.truetype(next(p for p in ('C:/Windows/Fonts/ariblk.ttf', 'C:/Windows/Fonts/arialbd.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') if os.path.exists(p)), s)
+    for n, size, back, ink, lines in (('LitTobacco', (2048, 205), (150, 22, 20), (255, 244, 226), (('TOBACCO', 118, .36, .52), ('WE CARD UNDER 40', 62, .76, .53))), ('LitCoffee', (1024, 253), (56, 34, 22), (250, 226, 180), (('FRESH COFFEE', 96, .5, .40), ('HOT  ALL NIGHT  $1.79', 40, .5, .78)))):
+        im = Image.new('RGB', size, back); d = ImageDraw.Draw(im); d.rectangle((10, 10, size[0] - 11, size[1] - 11), outline=ink, width=5); [d.text((size[0] * x, size[1] * y), t, font=f(h), fill=ink, anchor='mm') for t, h, x, y in lines]; im = im.resize((2048 if size[0] > 1100 else 1024, 256), Image.LANCZOS); Image.fromarray(np.dstack([np.asarray(im), np.full(im.size[::-1], 255, 'u1')]), 'RGBA').save(f'{OUT}/T_{n}_C.png', compress_level=3)
 def trailmap():
     W, H = 1400, 1005; rng = np.random.default_rng(8); g = np.zeros((H, W), 'f4')
     for s, a in ((5, 1.), (11, .5), (24, .22)): g += np.asarray(Image.fromarray((rng.random((s, s + 2)) * 255).astype('u1')).resize((W, H), Image.BICUBIC), 'f4') / 255 * a
@@ -330,11 +386,11 @@ def things_of_the_station():
     for n, m in GAS['mats'].items():
         looks[n] = dict(color=m['color'], rough=m['rough'], metal=m['metal'], glow=m.get('glow', [0, 0, 0]), pictures='map' in m)
         if 'map' in m: c = pic(m['map']); b = np.asarray(pic(m['bump']).resize(c.size)) if 'bump' in m else np.full((*c.size[::-1], 3), 128, 'u1'); Image.fromarray(np.dstack([np.asarray(c), np.full(c.size[::-1], 255, 'u1')]), 'RGBA').save(f'{OUT}/T_G_{n}_C.png', compress_level=3); Image.fromarray(np.dstack([b[..., 0], 255 - b[..., 1], np.full(c.size[::-1], int(m['rough'] * 255), 'u1'), np.full(c.size[::-1], 255, 'u1')]), 'RGBA').save(f'{OUT}/T_G_{n}_M.png', compress_level=3)
-    looks |= dict(warm=dict(color=[1, .8, .5], rough=.5, metal=0, glow=[9, 5.2, 2.1]), lamplit=dict(color=[.10, .07, .045], rough=.9, metal=0, glow=[.34, .19, .075]), mortar=dict(color=[.30, .275, .235], rough=.95, metal=0, glow=[0, 0, 0]), roof=dict(color=[.022, .062, .042], rough=.42, metal=0, glow=[0, 0, 0]), boat=dict(color=[.035, .11, .10], rough=.38, metal=0, glow=[0, 0, 0]), boatred=dict(color=[.26, .035, .02], rough=.38, metal=0, glow=[0, 0, 0]), rope=dict(color=[.36, .29, .19], rough=.95, metal=0, glow=[0, 0, 0]), steel=dict(color=[.42, .41, .40], rough=.38, metal=.9, glow=[0, 0, 0]))
-    looks['dark']['color'] = [.02, .045, .032]; looks['dark']['metal'] = 0; looks['blue'].update(color=[.02, .10, .30], glow=[0, 0, 0]); json.dump(looks, open(f'{OUT}/looks.json', 'w'), indent=1); return ['G_' + n for n, m in GAS['mats'].items() if 'map' in m]
+    looks |= dict(packs=dict(color=[1, 1, 1], rough=.35, metal=0, glow=[.05, .05, .05], pictures=True), warm=dict(color=[1, .8, .5], rough=.5, metal=0, glow=[9, 5.2, 2.1]), lamplit=dict(color=[.10, .07, .045], rough=.9, metal=0, glow=[.34, .19, .075]), mortar=dict(color=[.30, .275, .235], rough=.95, metal=0, glow=[0, 0, 0]), roof=dict(color=[.022, .062, .042], rough=.42, metal=0, glow=[0, 0, 0]), boat=dict(color=[.035, .11, .10], rough=.38, metal=0, glow=[0, 0, 0]), boatred=dict(color=[.26, .035, .02], rough=.38, metal=0, glow=[0, 0, 0]), rope=dict(color=[.36, .29, .19], rough=.95, metal=0, glow=[0, 0, 0]), steel=dict(color=[.42, .41, .40], rough=.38, metal=.9, glow=[0, 0, 0]))
+    looks['dark']['color'] = [.02, .045, .032]; looks['dark']['metal'] = 0; looks['blue'].update(color=[.02, .10, .30], glow=[0, 0, 0]); json.dump(looks, open(f'{OUT}/looks.json', 'w'), indent=1); return ['G_' + n for n, m in GAS['mats'].items() if 'map' in m] + ['G_packs']
 import stop_parts
 stop_parts.SKINS.update(Green=('weathered_planks', None, ((830, 1008), (360, 560), (1060, 1240)), 0, (.42, .56, .46), .75), White=('weathered_planks', None, ((830, 1008), (360, 560), (1060, 1240)), 0, (1.75, 1.72, 1.62), .8))
 if __name__ == '__main__':
     more = []
-    if not only or 'skins' in only: more = things_of_the_station(); [lit(*v) for v in (('Timberline', 'TIMBERLINE', (28, 66, 44), (('REGULAR', '4.59', (255, 74, 40)), ('PLUS', '4.79', (255, 74, 40)), ('DIESEL', '4.95', (70, 230, 90)))), ('Northwoods', 'NORTHWOODS', (26, 48, 82), (('REGULAR', '4.65', (255, 74, 40)), ('PLUS', '4.85', (255, 74, 40)), ('DIESEL', '4.99', (70, 230, 90)))), ('Shoulder', 'SHOULDER', (134, 34, 24), (('REGULAR', '4.89', (255, 74, 40)), ('PLUS', '5.09', (255, 74, 40)), ('DIESEL', '5.19', (70, 230, 90)))))]; trailmap(); waves()
-    ok = build(THINGS, SCANS, SIGNS, 300, ('Green', 'White')); d = json.load(open(f'{OUT}/parts.json')); d['skins'] = list(dict.fromkeys(d['skins'] + ['SignMap', 'LitTimberline', 'LitNorthwoods', 'LitShoulder'] + more)); json.dump(d, open(f'{OUT}/parts.json', 'w'), indent=1); sys.exit(0 if ok else 1)
+    if not only or 'skins' in only: more = things_of_the_station(); [lit(*v) for v in (('Timberline', 'TIMBERLINE', (28, 66, 44), (('REGULAR', '4.59', (255, 74, 40)), ('PLUS', '4.79', (255, 74, 40)), ('DIESEL', '4.95', (70, 230, 90)))), ('Northwoods', 'NORTHWOODS', (26, 48, 82), (('REGULAR', '4.65', (255, 74, 40)), ('PLUS', '4.85', (255, 74, 40)), ('DIESEL', '4.99', (70, 230, 90)))), ('Shoulder', 'SHOULDER', (134, 34, 24), (('REGULAR', '4.89', (255, 74, 40)), ('PLUS', '5.09', (255, 74, 40)), ('DIESEL', '5.19', (70, 230, 90)))))]; trailmap(); waves(); lights()
+    ok = build(THINGS, SCANS, SIGNS, 300, ('Green', 'White')); d = json.load(open(f'{OUT}/parts.json')); d['skins'] = list(dict.fromkeys(d['skins'] + ['SignMap', 'LitTimberline', 'LitNorthwoods', 'LitShoulder', 'LitTobacco', 'LitCoffee'] + more)); json.dump(d, open(f'{OUT}/parts.json', 'w'), indent=1); sys.exit(0 if ok else 1)

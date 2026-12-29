@@ -54,6 +54,7 @@ namespace Ride
 		case Little::Drop: Put(0, .03, .0004, 4600, 1, .10, 0, true); Put(.09, .025, .0004, 4900, 1, .05, 0, true); Put(.15, .02, .0004, 5100, 1, .03, 0, true); break;
 		case Little::Stub: for (int I = 0; I < 3; I++) Put(I * .09, .05, .015, 1500 + 500 * Luck(), .8, .22); break;
 		case Little::Burp: for (int I = 0; I < 15; I++) Put(I * .024 + .006 * Luck(), .022, .003, 135 - I * 2.5, 3, .30 * (1 - I / 22.), 0, true); break;
+		case Little::Fan: for (int I = 0; I < 26; I++) { const double T = .15 + .9 * I / 26.; Put(T, .010, .001, 3100 + 1500 * Luck(), 1.1, .10); Put(T + .004, .012, .002, 1250 + 300 * Luck(), 1.4, .07); } break; // paper over paper, quick
 		// ---- the shop
 		case Little::Slide: Put(0, .5, .10, 330, .7, .10); Put(.05, .5, .12, 1700, .7, .035); Put(.62, .03, .003, 150, 1, .22); break;
 		case Little::Chime: Put(0, .55, .002, 1318.5, 1, .11, 0, true); Put(0, .30, .002, 2637, 1, .03, 0, true); Put(.34, .75, .002, 1046.5, 1, .12, 0, true); Put(.34, .4, .002, 2093, 1, .03, 0, true); break;

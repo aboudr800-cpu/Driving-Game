@@ -10,7 +10,7 @@ namespace Ride
 		if (F.Big) { Dials(S, F, Dt); Note(S, F); return; }
 		if (F.Held && F.Held->Taken != WasTaken) { Bump = F.Held->Taken > WasTaken ? 1 : 0; WasTaken = F.Held->Taken; } Bump = std::max(0.0, Bump - Dt / .45);
 		if (F.Held && F.Held->Out()) { if (F.Held->Close() > .5) Finder(S, F); else if (!bSolid) Slab(S, F); }
-		Words(S, F, Dt); Note(S, F);
+		Words(S, F, Dt); Talk(S, F, Dt); Note(S, F);
 	}
 
 	// A few words low in the middle: the key, and what it does.
@@ -19,6 +19,21 @@ namespace Ride
 		const double U = S.High / 100; Shown = Clamp(Shown + (F.Prompt.empty() ? -1 : 1) * Dt / .18, 0, 1); if (!F.Prompt.empty()) { Last = F.Prompt; LastKey = F.Key; } if (Shown <= 0 || Last.empty()) return;
 		const double E = Soft(Shown), Size = 2.5 * U, Kw = Sheet::Width(Face::Strong, Size, LastKey) + 1.7 * U, W = Kw + 1.2 * U + Sheet::Width(Face::Plain, Size, Last) + 2 * U, X = S.Wide / 2 - W / 2, Y = S.High - (17 + 1.5 * (E - 1)) * U; S.Fade = E;
 		S.Box(X, Y, W, 5 * U, Dark.Faded(.62), .8 * U); S.Box(X + .7 * U, Y + .75 * U, Kw, 3.5 * U, White.Faded(.95), .5 * U); S.Text(Face::Strong, X + .7 * U + Kw / 2, Y + 3.4 * U, Size, LastKey, Dark, .5); S.Text(Face::Plain, X + Kw + 1.9 * U, Y + 3.4 * U, Size, Last, White); S.Fade = 1;
+	}
+
+	// A short list to choose from, just above the words at the bottom; what people say, as in a film; and the wallet, up on the right.
+	void FootView::Talk(Sheet& S, const FootState& F, double Dt)
+	{
+		const double U = S.High / 100; Listed = Clamp(Listed + (F.Choices.empty() ? -1 : 1) * Dt / .16, 0, 1); if (!F.Choices.empty()) { if (Were.empty()) Mark = F.Chosen; Were = F.Choices; Mark += (F.Chosen - Mark) * (1 - std::exp(-Dt * 18)); } else if (Listed <= 0) Were.clear();
+		if (Listed > 0 && !Were.empty())
+		{
+			const double E = Soft(Listed), Row = 4.6 * U, N = double(Were.size()); double W = 30 * U; for (const auto& [A, B] : Were) W = std::max(W, Sheet::Width(Face::Plain, 2.5 * U, A) + Sheet::Width(Face::Strong, 2.5 * U, B) + 9 * U);
+			const double X = S.Wide / 2 - W / 2 + (1 - E) * 2 * U, Y = S.High - 21 * U - N * Row; S.Fade = E; S.Box(X, Y - .8 * U, W, N * Row + 1.6 * U, Dark.Faded(.66), 1.1 * U); S.Box(X + .8 * U, Y + Mark * Row + .2 * U, W - 1.6 * U, Row - .4 * U, White.Faded(.94), .7 * U); S.Box(X + .8 * U, Y + Mark * Row + .9 * U, .45 * U, Row - 1.8 * U, Orange, .2 * U);
+			for (size_t I = 0; I < Were.size(); I++) { const double On = Clamp(1 - std::abs(double(I) - Mark), 0, 1); const Ink C{Mix(White.R, Dark.R, On), Mix(White.G, Dark.G, On), Mix(White.B, Dark.B, On), 1}; const double Yt = Y + double(I) * Row + 3.15 * U; S.Text(Face::Plain, X + 2.4 * U, Yt, 2.5 * U, Were[I].first, C); S.Text(Face::Strong, X + W - 2.2 * U, Yt, 2.5 * U, Were[I].second, C, 1); }
+			S.Fade = 1;
+		}
+		double Y = S.High - 8.5 * U; for (size_t I = F.Spoken.size(); I-- > 0;) { const auto& [Who, Says] = F.Spoken[I]; const double Wn = Sheet::Width(Face::Strong, 2.3 * U, Who) + 1.2 * U, W = Wn + Sheet::Width(Face::Plain, 2.5 * U, Says), X = S.Wide / 2 - W / 2; S.Box(X - 1.4 * U, Y - 2.75 * U, W + 2.8 * U, 3.9 * U, Dark.Faded(.5), .6 * U); S.Text(Face::Strong, X, Y, 2.3 * U, Who, Yellow); S.Text(Face::Plain, X + Wn, Y, 2.5 * U, Says, White); Y -= 4.4 * U; }
+		if (!F.Cash.empty()) { const double W = Sheet::Width(Face::Strong, 3 * U, F.Cash); S.Box(S.Wide - W - 8.2 * U, 5 * U, W + 4.2 * U, 5 * U, Dark.Faded(.55), .8 * U); S.Text(Face::Strong, S.Wide - 6.1 * U, 8.6 * U, 3 * U, F.Cash, {.62, .92, .58, 1}, 1); }
 	}
 
 	// The lens buttons, the ring to press and the little picture of the last one, laid along the phone's lower end. Shared by the phone in the hand and the one before the eyes.
