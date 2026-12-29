@@ -15,7 +15,7 @@ float3 Slant(float4 M, float Strength) { float X = (M.x * 2.0 - 1.0) * Strength;
 void Soak(float Wet, float Pores, float High, INOUT(float3) Color, INOUT(float) Rough, INOUT(float3) Normal, OUT(float) Spec)
 {
 	float In = Step3(0.0, 0.5, Wet) * Pores; float Dark = lerp(1.0, 0.46, In); float G = Grey(Color);
-	Color = float3(lerp(G, Color.x, 1.0 + 0.25 * In), lerp(G, Color.y, 1.0 + 0.25 * In), lerp(G, Color.z, 1.0 + 0.25 * In)) * Dark; Color = float3(max(Color.x, 0.004), max(Color.y, 0.004), max(Color.z, 0.004));
+	Color = float3(lerp(G, Color.x, 1.0 + 0.04 * In), lerp(G, Color.y, 1.0 + 0.04 * In), lerp(G, Color.z, 1.0 + 0.04 * In)) * Dark; Color = float3(max(Color.x, 0.004), max(Color.y, 0.004), max(Color.z, 0.004));
 	Rough = lerp(Rough, Rough * 0.60, In); float Level = Wet * Wet * 1.25 - 0.18; float Film = Step3(-0.14, 0.14, Level - High);
 	Rough = lerp(Rough, 0.07, Film); Normal = float3(Normal.x * (1.0 - 0.88 * Film), Normal.y * (1.0 - 0.88 * Film), 1.0); Spec = lerp(0.5, 0.28, Film); // water reflects half as much as stone does
 }
@@ -36,7 +36,7 @@ float3 Asphalt(float U, float Edge, float4 GrainC, float4 GrainM, float4 FarC, f
 
 	High = saturate(GrainC.w + (Wear.z - 0.5) * 0.55 * lerp(0.6, 1.2, Age) - Track * 0.10 - Crack * 0.9 + (Macro.w - 0.5) * 0.45 + Dust * 0.10); // where the water stands: pores, ruts, cracks and slow dips
 	Rough = lerp(0.90, 0.80, GrainM.z) - 0.20 * Track - 0.16 * Oil + 0.05 * Dust; Rough = lerp(Rough, 0.42, Tar); Shade = lerp(1.0, GrainM.w, 0.8) * (1.0 - 0.7 * Crack);
-	Normal = Slant(GrainM, 0.95 * (1.0 - 0.45 * Track) * (1.0 - 0.7 * Tar)); Soak(Wet, 1.0 - 0.6 * Tar, High, Color, Rough, Normal, Spec); Rough = clamp(Rough, 0.05, 1.0); Normal = normalize(Normal); return Color;
+	Normal = Slant(GrainM, 0.95 * (1.0 - 0.45 * Track) * (1.0 - 0.7 * Tar)); Soak(Wet, 1.0 - 0.6 * Tar, High, Color, Rough, Normal, Spec); Color = Color * 0.62; Rough = clamp(Rough, 0.05, 1.0); Normal = normalize(Normal); return Color;
 }
 
 // A painted line lying on the asphalt that Asphalt() gave. Across: -1 to 1 from one side of the line to the other. Its thick paint is chipped off the highest stones first and frayed at its sides.
@@ -65,10 +65,11 @@ void Ground(float Woods, float Up, float Edge, float High, float4 Macro, float H
 float3 Land(float Woods, float Up, float Edge, float Height, float4 Macro, float4 NeedlesC, float4 NeedlesM, float4 StrawC, float4 StrawM, float4 MossC, float4 MossM, float4 SoilC, float4 SoilM, float4 RockC, float4 RockM, float3 MeanN, float3 MeanS, float3 MeanM, float3 MeanD, float3 MeanR, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
 {
 	float A; float B; float C; float D; float E; Ground(Woods, Up, Edge, Height, Macro, NeedlesC.w, StrawC.w, MossC.w, SoilC.w, RockC.w, A, B, C, D, E); float Vary = lerp(0.78, 1.18, Macro.w);
-	float3 Color = Tone(NeedlesC, MeanN, float3(0.150, 0.092, 0.050)) * A + Tone(StrawC, MeanS, float3(0.165, 0.108, 0.062)) * B + Tone(MossC, MeanM, float3(0.080, 0.088, 0.034)) * C + Tone(SoilC, MeanD, float3(0.105, 0.084, 0.062)) * D + Tone(RockC, MeanR, float3(0.078, 0.076, 0.068)) * E; Color = Color * Vary;
+	float3 Color = Tone(NeedlesC, MeanN, float3(0.118, 0.082, 0.054)) * A + Tone(StrawC, MeanS, float3(0.128, 0.094, 0.064)) * B + Tone(MossC, MeanM, float3(0.080, 0.088, 0.034)) * C + Tone(SoilC, MeanD, float3(0.080, 0.066, 0.052)) * D + Tone(RockC, MeanR, float3(0.078, 0.076, 0.068)) * E; Color = Color * Vary;
 	Normal = Slant(NeedlesM, 1.1) * A + Slant(StrawM, 1.0) * B + Slant(MossM, 1.0) * C + Slant(SoilM, 1.1) * D + Slant(RockM, 1.2) * E; Rough = 0.80 * A + 0.86 * B + 0.92 * C + 0.88 * D + 0.80 * E; Shade = lerp(1.0, NeedlesM.w * A + StrawM.w * B + MossM.w * C + SoilM.w * D + RockM.w * E, 0.9);
 	float High = NeedlesC.w * A + StrawC.w * B + MossC.w * C + SoilC.w * D + RockC.w * E; Soak(Wet, 1.0 - 0.35 * E, saturate(High * 0.6 + 0.42 + 0.1 * E), Color, Rough, Normal, Spec); // leaves and soil let the water through: hardly any stands on them
-	Rough = clamp(Rough, 0.05, 1.0); Spec = Spec * lerp(1.0, 0.6, A + B + C); Normal = normalize(Normal); return Color;
+	Rough = clamp(lerp(Rough, 1.0, 0.6), 0.05, 1.0); Spec = Spec * 0.3; // a forest floor swallows light between its needles and crumbs, and is never a mirror for the sky
+	 Normal = normalize(Normal); return Color;
 }
 
 // Built things: concrete, stone, tunnel lining. C and M as before, brought to the colour Want. Run: streaks where water runs down them, 0 to 1.

@@ -1,5 +1,5 @@
 {
-  "Damp": {"sky": "overcast_soil_puresky", "level": 70, "turn": 0, "sun": 60, "high": 24, "soft": 18, "warm": 6300, "ev": [4.8, 6.2], "fog": [0.04, 0.02], "tint": [0.8, 0.87, 0.95], "wet": 0.42, "grip": 0.86, "saturation": 0.86, "contrast": 1.06},
+  "Damp": {"sky": "overcast_soil_puresky", "level": 70, "turn": 0, "sun": 60, "high": 24, "soft": 18, "warm": 6300, "ev": [4.1, 5.6], "fog": [0.04, 0.02], "tint": [0.8, 0.87, 0.95], "wet": 0.42, "grip": 0.86, "saturation": 0.95, "contrast": 1.06},
   "Evening": {"sky": "kloofendal_28d_misty_puresky", "level": 900, "turn": 0, "sun": 14000, "high": 13, "soft": 1.2, "warm": 4100, "ev": [10.6, 12.6], "fog": [0.016, 0.03], "tint": [1.0, 0.88, 0.74], "wet": 0.08, "grip": 1.0, "saturation": 0.95, "contrast": 1.04},
   "Rain": {"sky": "overcast_soil_puresky", "level": 45, "turn": 90, "sun": 25, "high": 35, "soft": 25, "warm": 6800, "ev": [6.8, 8.4], "fog": [0.07, 0.015], "tint": [0.78, 0.86, 0.95], "wet": 0.85, "grip": 0.72, "saturation": 0.8, "contrast": 1.03}
 }

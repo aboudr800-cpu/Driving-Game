@@ -33,7 +33,7 @@ def car(cid):
     for m in info['materials']:  # the role in an instance's name tells RideCar what the garage may change
         colour = PAINT.get(cid, m['colour']) if m['role'] == 'paint' and not m['map'] else m['colour']; rubber = m['role'] == 'tyre' and m['kind'] in ('Part', 'Coat'); numbers = dict(Metal0=m['metal'], Rough0=m['rough'], Dirt=.05 if m['role'] in ('interior', 'screen') else .22, Bumps=1. if m['normal'] else 0.); colours = dict(Colour=colour)
         if m['kind'] == 'Coat' and not rubber: numbers['Coat0'] = m['coat'] or 1.
-        if m['kind'] == 'Glass': numbers['Tint'] = m['opacity']; [numbers.pop(k) for k in ('Bumps',)]
+        if m['kind'] == 'Glass': numbers['Tint'] = min(m['opacity'], .16) if m['role'] == 'glass' else m['opacity']; [numbers.pop(k) for k in ('Bumps',)]
         if m['kind'] == 'Lamp': numbers.update(OnLights=dict(headlight=40000., taillight=1200., brakelight=900.)[m['lamp']], OnBrake=0. if m['lamp'] == 'headlight' else 9000.); numbers.pop('Bumps'); colours['Shine'] = (1., .94, .86) if m['lamp'] == 'headlight' else (1., .025, .012)
         maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal')) if m[j] and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
     for p in info['parts']:

@@ -22,7 +22,7 @@ namespace Ride
 		// What has fallen: mostly tan and rust, some old and dark, a few grey, now and then one that is still green.
 		Color Fallen(Dice& D)
 		{
-			const double K = D.One(), S = D.In(.75, 1.25); return Shade(K < .44 ? Color{.24, .150, .078} : K < .68 ? Color{.150, .083, .042} : K < .93 ? Color{.055, .037, .025} : K < .975 ? Color{.19, .165, .125} : Color{.115, .125, .045}, S);
+			const double K = D.One(), S = D.In(.75, 1.25); return Shade(K < .44 ? Color{.178, .122, .076} : K < .68 ? Color{.118, .076, .047} : K < .93 ? Color{.056, .041, .030} : K < .975 ? Color{.19, .165, .125} : Color{.115, .125, .045}, S);
 		}
 
 		// One curled leaf or needle along a bent line. Width is the widest, Fold how deep its two halves meet in the middle.

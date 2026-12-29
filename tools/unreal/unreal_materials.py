@@ -36,5 +36,5 @@ def built(name, scan, size, want, run, pores):
 built('M_Concrete', 'Concrete', 2., '0.26, 0.25, 0.23', 1., .8); built('M_Stone', 'Stone', 2., '0.17, 0.155, 0.135', .7, .7); built('M_Lining', 'Concrete', 2., '0.20, 0.195, 0.18', .8, .4)
 m = Mat('M_Steel'); m.picture('Macro', 'T_Macro', m.world('rg', 9.)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.wet(); m.sums('Color = S.Steel(Macro, Wear, Wet, Rough, Metal);')
 # The needles, twigs and pebbles of RideLitter, which bring their own colours; damp with everything else.
-m = Mat('M_Litter', two_sided=True); m.give('RedGreen', m.uv(1, pair=1)); m.give('Blue', m.uv(1, pair=2)); m.wet(); m.sums('Color = float3(RedGreen.x, RedGreen.y, Blue.x); Rough = 0.72; S.Soak(Wet, 0.9, 0.85, Color, Rough, Normal, Spec);')
+m = Mat('M_Litter', two_sided=True); m.give('RedGreen', m.uv(1, pair=1)); m.give('Blue', m.uv(1, pair=2)); m.wet(); m.sums('Color = float3(RedGreen.x, RedGreen.y, Blue.x); Rough = 0.85; S.Soak(Wet, 0.45, 0.85, Color, Rough, Normal, Spec); Color = Color * 1.5; Rough = max(Rough, 0.7); Spec = Spec * 0.45;')
 unreal.log('all materials made')
