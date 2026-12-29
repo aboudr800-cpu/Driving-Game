@@ -34,6 +34,7 @@ Work in this order. Each step ends in something that can be driven, and nothing 
 | Level, sky, light, mist, camera look, three moods (`unreal_scene.py`) | Written, every name checked against Unreal's own list; the numbers are first settings |
 | Test lap that drives itself and measures the frame rate (key B, `Driving/AutoDrive`) | The driver is checked on all roads here |
 | `unreal/ForARide.uproject`, `RideCar` (pawn, keys, controller, chase camera), `RideMapSubsystem`, `World/RideWorld` (its Bake button makes the shapes into Nanite meshes), `World/RideForest` (puts the plants round the camera while driving) | Written, never compiled or run. Start here |
+| Police (`unreal/Reference/police`, with a Hard level that catches up and rams) | Better in the browser version: `police-hard.patch` fits on commit 329448f of `claude/brave-carson-oni6j4` (`git am`). Still to be written again in C++; its README names the order |
 | Cockpit, dash screens, mirrors, rain on glass, traffic, friends, town and stations | Not started in Unreal |
 
 The handling joins the newest work of both other branches (`unreal/Reference/README.md`). The Mustang GTD's model is on `claude/eager-thompson-csekv4`; the race driver and cabin lights are on `claude/brave-carson-oni6j4`.
