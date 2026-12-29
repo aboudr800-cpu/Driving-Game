@@ -27,7 +27,7 @@ public:
 	void SetFriends(std::vector<Ride::NearCar> Now); int Rides() const { return Who && Who->OnFoot() && Who->InCar() > 0 && size_t(Who->InCar()) <= Friends.size() ? Friends[size_t(Who->InCar()) - 1].Id : 0; } // friends' cars before every step, in an order that does not change while they are there; and whose car the player is in, or 0
 	Ride::Vec Feet() const { return Who ? Who->Pos : Ride::Vec(); } Ride::Afoot Shared() const; // what friends have to know
 
-	virtual void AddReferencedObjects(FReferenceCollector& C) override { C.AddReferencedObject(Capture); C.AddReferencedObject(Seen); C.AddReferencedObject(Lamp); C.AddReferencedObject(Glass); C.AddReferencedObject(Face); C.AddReferencedObject(Shows); C.AddReferencedObject(Glow); } virtual FString GetReferencerName() const override { return TEXT("FRideFoot"); }
+	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideFoot"); }
 
 private:
 	void Lens(UCameraComponent* Camera, const Ride::Shot& S, const FPostProcessSettings& Base, double Screen) const; void Take(const Ride::Shot& S, const FString& Car); void Plain(UCameraComponent* Camera); void Held(const Ride::Gaze& G, bool bHide); void Screen_(); Ride::FootState Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const; std::vector<Ride::CarShape> Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const; std::vector<Ride::NearCar> Near(const Ride::CarPhysics& Car) const;

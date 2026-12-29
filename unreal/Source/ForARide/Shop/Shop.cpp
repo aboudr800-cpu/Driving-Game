@@ -1,4 +1,5 @@
 #include "Shop/Shop.h"
+#include <tuple>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

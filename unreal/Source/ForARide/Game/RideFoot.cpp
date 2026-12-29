@@ -22,7 +22,9 @@
 #include "HAL/PlatformProcess.h"
 #include "HighResScreenshot.h"
 #include "Misc/Paths.h"
+#include "RenderUtils.h"
 #include "Sound/RideSound.h"
+#include "TextureResource.h"
 #include "UnrealClient.h"
 #include "World/RideForest.h"
 #include "World/RideTraffic.h"
@@ -44,6 +46,7 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 		Glow = NewObject<URectLightComponent>(Owner); Glow->SetupAttachment(Owner->GetRootComponent()); Glow->SetUsingAbsoluteLocation(true); Glow->SetUsingAbsoluteRotation(true); Glow->SetSourceWidth(6.6f); Glow->SetSourceHeight(14.2f); Glow->SetIntensityUnits(ELightUnits::Lumens); Glow->SetIntensity(7); Glow->SetAttenuationRadius(170); Glow->SetCastShadows(false); Glow->SetVisibility(false); Glow->RegisterComponent();
 	}
 }
+void FRideFoot::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Capture); C.AddReferencedObject(Seen); C.AddReferencedObject(Lamp); C.AddReferencedObject(Glass); C.AddReferencedObject(Face); C.AddReferencedObject(Shows); C.AddReferencedObject(Glow); } // here, where every one of these classes is known in full
 void FRideFoot::Close() { Store.Close(); Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
 
 void FRideFoot::SetFriends(std::vector<Ride::NearCar> Now)

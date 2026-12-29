@@ -47,7 +47,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride") float TyreSlide() const { return Physics ? float(Physics->SlideSound) : 0; }
 
 	// The same car as a friend's: spawned by Game/RideCrew with bGhost set, it does nothing by itself. Follow_ puts it where the friend's is in this picture, dresses it and makes it heard; nothing for a car that is not to be seen. LetGo before it goes away.
-	bool bGhost = false; void Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNew, double Between, float Seconds, const FVector& Eye, const FVector& Right, URideSound* Ears); void Hush(); void LetGo(); const Ride::CarSpec* Spec() const { return Physics ? &Physics->S : nullptr; }
+	bool bGhost = false; void Follow_(Ride::CarPhysics* Theirs, const Ride::Friend& F, bool bNew, double Between, float Seconds, const FVector& Ear, const FVector& Right, URideSound* Ears); void Hush(); void LetGo(); const Ride::CarSpec* Spec() const { return Physics ? &Physics->S : nullptr; }
 
 private:
 	URideParty* Room_() const; void Enter_(); void Together(float Seconds); void Share(float Seconds, const Ride::Input& In, double Between); FRideCrew Crew; Ride::CrewView Names; bool bPlays = false; FVector Shift = FVector::ZeroVector; // playing with friends: onto this map with the room; before anything moves; after it has. Shift: how far a friend's car, in which one sits, is drawn from where the driving model has it
