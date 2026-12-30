@@ -139,6 +139,15 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 - Traffic: `traffic.js`, `trafficModel.js`. Weather, time of day and clouds: `weather.js`, `scene.js`, `clouds.js`.
 - Rooms, voices and music are there, see Playing together and Music above. **The player's rule (29 December 2026): this is a multiplayer game at its core.** Everything new has to work with several players: the host decides about traffic and police, each computer works out its own wheel's forces. YouTube in the dash needs its own answer.
 
+## Wished for next: a casino
+
+Asked for by the player and their friends on 30 December 2026. Not started, nothing decided yet; the player wants the game packed for friends first.
+
+- What they asked for: a casino in the world that one drives up to, with games that are fun to play with friends, as real to look at as everything else.
+- Ideas, to be agreed with the player before anything is built: on the highway map near the city, with a forecourt where friends' cars stand; blackjack, roulette and poker at tables one sits down at together, slot machines alone; bets in the game's own cash (`Has.Cash`, `Has.Bank` in `Foot/Habits`), never real money.
+- What is there to build on: walking, sitting, sliding doors and counters (`Foot/`, `Shop/`), MetaHumans as dealers, notes in the hand, voices of people close by, rooms for five.
+- How: the rules of every game as plain C++ with tests, as `Shop/` is. The host shuffles, spins and pays, so that everybody sees the same and nobody can bet what they do not have. `Net/Wire` needs new mail for it. The room is loaded with the map, or driving up to it stutters as the shops did.
+
 ## Who it is for
 
 The game is for the player's close friends and is not sold (said on 28 December 2026), so models and scans that may not be used commercially are fine. Should that ever change: the BMW M4, Jeep Trackhawk and McLaren 765LT would need replacing (`CREDITS.md`), and real makers' names and badges need permission.
