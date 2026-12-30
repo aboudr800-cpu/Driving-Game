@@ -181,11 +181,12 @@ namespace Ride
 		}
 		GroundedWheels = Grounded;
 		// As the nose gets light under power, the rear axle's links push the tail up instead of letting it squat, so the front wheels stay on the road at launch.
-		const double Keep = .95 * Clamp(1.25 - (Wheels[0].Load + Wheels[1].Load) / (S.Mass * Gravity) * 5, 0, 1);
+		const double Keep = .95 * Clamp(1.25 - (Wheels[0].Load + Wheels[1].Load) / (S.Mass * Gravity) * 5, 0, 1) * (1 - S.Strip.Lifts);
+		if (S.Strip.Lifts > 0 && Grounded > 0) if (const double High = std::asin(Clamp(Fwd.Dot(Wheels[2].Normal), -1, 1)) - S.Strip.Bar; High > 0) Torque += Right * -(Inertia.X * (High * 420 + std::max(0.0, Ang.Dot(Right)) * 34)); // the wheelie bar, or the driver who breathes off the gas
 
 		// Engine and gearbox.
 		SinceShift += Dt; ShiftLeft = std::max(0.0, ShiftLeft - Dt);
-		const double Geared = Ratio(Gear), Turning = std::max(0.0, WheelRpm(Gear)), Pulling = S.Idle + Gas * (S.Redline * .42 - S.Idle); // clutch slip when pulling away
+		const double Geared = Ratio(Gear), Turning = std::max(0.0, WheelRpm(Gear)), Pulling = S.Idle + Gas * (std::max(S.Redline * .42, S.Strip.Stall) - S.Idle); // clutch slip when pulling away
 		// The handbrake locks the driven wheels, so the clutch is dipped: the engine keeps nearly the revs it had and sags a little.
 		Clutch = bHand && V > 2 ? 1 : std::max(0.0, Clutch - Dt * 3.5);
 		const double Rolling = Clutch > 0 && Gear > 0 ? std::min(S.Redline * .97, V / Driven * Geared * 60 / (2 * Pi) * .88) * std::min(1.0, Clutch * 2) : 0;
@@ -196,7 +197,7 @@ namespace Ride
 		const double Swing = SinceShift < .42 && V > 3 ? 1 + (Flare > 0 ? .13 : -.1) * std::abs(Flare) * std::sin(Pi * SinceShift / .42) : 1, Most = S.Redline * (bManual && Turning > S.Redline * 1.03 ? 1.16 : 1.02);
 		if (bOpen)
 		{
-			Limiter = EngineRpm > S.Redline * .985 ? .06 : std::max(0.0, Limiter - Dt); const double To = Limiter > 0 ? S.Idle : S.Idle + std::pow(Gas, .8) * (S.Redline * 1.04 - S.Idle);
+			const double Most_ = S.Strip.Stall > 0 && bParked ? S.Strip.Stall : S.Redline; /* held for the launch */ Limiter = EngineRpm > Most_ * .985 ? .06 : std::max(0.0, Limiter - Dt); const double To = Limiter > 0 ? S.Idle : S.Idle + std::pow(Gas, .8) * (Most_ * 1.04 - S.Idle);
 			EngineRpm = std::max(S.Idle * .97, EngineRpm + (To - EngineRpm) * std::min(1.0, Dt * (To > EngineRpm ? 5.5 : Limiter > 0 ? 1.6 : 2.6)));
 		}
 		else EngineRpm += (std::min(std::max(S.Idle, Free * Swing), Most) - EngineRpm) * std::min(1.0, Dt * Mix(SinceShift < .3 ? 16 : 28, 5, Neutral));
@@ -204,7 +205,7 @@ namespace Ride
 		double SlipMost = 0; for (const WheelState& W : Wheels) if (!W.bFront || S.FrontDrive > 0) SlipMost = std::max(SlipMost, W.SlipLong);
 		if (bAssists) // traction control, relaxed while drifting
 		{
-			const double Allowed = PeakLong * Loose * (1.8 + 2.7 * Drift * Set.Drift); TractionCut = Clamp(1 - (SlipMost - Allowed) / (PeakLong * Loose * (2 + 3 * Drift)), .12, 1);
+			const double Allowed = PeakLong * Loose * (1.8 + 2.7 * Drift * Set.Drift) * (S.Strip.Warm > 0 ? 5 : 1); /* a drag car is not held back: too much power blows the tires off */ TractionCut = Clamp(1 - (SlipMost - Allowed) / (PeakLong * Loose * (2 + 3 * Drift)), .12, 1);
 			// Going sideways the tyres hardly roll, so any wheelspin looks endless and would shut the engine down in the middle of a slide.
 			// There it goes by how much faster than the car itself the wheels turn: the pedal keeps them spinning, and the car keeps its power.
 			if (Drift > 0) { const double Spare = std::max(Allowed * V, 3 + 3 * Gas); TractionCut = Mix(TractionCut, Clamp((V + Spare + 2 - Turning / Geared * Pi / 30 * Driven) / 2, .12, 1), Drift); }
@@ -217,8 +218,10 @@ namespace Ride
 		else TractionCut = 1;
 		if (Burn > 0) TractionCut = Mix(TractionCut, Clamp((S.Redline * (.25 + .6 * Gas) - Turning) / (S.Redline * .09), 0, 1), Burn);
 		Throttle = Gas * Cut; Pedal = Gas;
+		// Nitrous flows by itself while the pedal is right down, between the revs it was set to; the bottle fills up again while the car stands.
+		double Shot = 0; bNitrous = false; if (S.Strip.Nitrous > 0) { FullFor = Gas > .95 && V > .6 ? FullFor + Dt : 0; if (V < .5) NitrousLeft = std::min(12.0, NitrousLeft + Dt * .6); bNitrous = FullFor > S.Strip.NitrousAfter && NitrousLeft > 0 && EngineRpm >= S.Strip.NitrousFrom && EngineRpm <= S.Strip.NitrousTo && Cut > 0; if (bNitrous) { NitrousLeft -= Dt; Shot = S.Strip.Nitrous * 7127 / EngineRpm; } }
 		// A pedal held part way lets in only so much air: the faster the engine turns, the less it still pulls.
-		const double Breath = Real && Gear > 0 ? Clamp(1 - (EngineRpm / S.Redline - .3 - .8 * Gas) / .22, 0, 1) : 1, Engine = S.Pull.At(EngineRpm) * S.Torque * Gas * Breath * Cut * TractionCut * Set.Power;
+		const double Breath = Real && Gear > 0 ? Clamp(1 - (EngineRpm / S.Redline - .3 - .8 * Gas) / .22, 0, 1) : 1, Engine = (S.Pull.At(EngineRpm) * S.Torque * (S.Strip.bByGear && Gear > 0 ? S.Strip.ByGear[size_t(std::min(Gear, 10) - 1)] : 1) + Shot) * Gas * Breath * Cut * TractionCut * Set.Power;
 		const double Braking = !(ShiftLeft > 0) && Turning > S.Idle * 1.2 ? S.Torque * .13 * std::min(2.0, Turning / S.Redline) * ((bManual && Turning > S.Redline * 1.03) || Gas < .02 ? 1 : std::max(0.0, 1 - Gas / .3) * (1 - Drift)) : 0; // too low a gear drags the car down, gas or not
 		const double Bite = bPushed && !bOpen && !bHand ? Clamp((EngineRpm - Turning) / 3000, 0, 1) * S.Torque * Set.Power * Neutral : 0; // letting the clutch up on high revs hands the spin of the engine to the wheels
 		const double Drive = bParked ? 0 : (Engine - Braking + Bite) * Geared * .9 * (1 - Foot);
@@ -253,7 +256,7 @@ namespace Ride
 		// Tyres.
 		const double BrakeTotal = S.Brake * S.Mass * Gravity * S.WheelRadius * 1.15, ToFront = S.FrontDrive * (1 - .9 * Drift) * (1 - Burn); // all-wheel-drive cars send power rearwards in a drift
 		const double RearHeavy = std::max(0.0, .45 - S.FrontWeight) * 2.5; // with the engine in the back, little rests on the front wheels that hold a burnout
-		SlideSound = 0; double Twist = 0, Firmness = 0; bAntiLock = false; // newton metres about the front wheels' steering axes, pulling to the left when positive
+		SlideSound = 0; double Twist = 0, Firmness = 0, Rubs = 0; bAntiLock = false; // newton metres about the front wheels' steering axes, pulling to the left when positive
 		for (WheelState& W : Wheels) W.Omega0 = W.Omega; // so both sides of an axle see the same moment
 		for (int I = 0; I < 4; I++)
 		{
@@ -273,13 +276,14 @@ namespace Ride
 				double Hold = Mu * (W.bPaved ? 1 : .62 * T.Dirt) * (1 - T.Wet * Rainy) * (W.bFront ? 1 + (.25 + RearHeavy) * Burn : Real ? 1 + (S.RearGrip - 1) * (1 - .8 * Clamp((std::abs(B) - 1) / 1.2, 0, 1)) : S.RearGrip); // wide rear tyres are only better as long as they do not slide
 				if (!W.bFront) Hold *= (1 - DonutGrip * Donut) * (1 - (.58 + RearHeavy) * Burn) * (1 - (bHand ? .24 * Pull : .1 * Drift * Aid) * std::min(1.3, Set.Drift));
 				if (!W.bFront && S.Bite != 0 && !bHand) Hold *= 1 + S.Bite * (Real ? Clamp(Sl / .04, .5, 1) * Clamp(1.4 - std::abs(B), 0, 1) : Clamp(1.2 - Turned * 4, 0, 1) * (1 - Brake)) * (1 - Drift) * (1 - Donut) * (1 - Burn);
+				if ((!W.bFront || S.FrontDrive > 0) && S.Strip.Hold > 1 && W.bPaved && !bHand) { const double Cold = (TireHeat - 95) / 70, Sticks = World->Sticky(W.Contact.X, W.Contact.Z); Hold *= Mix(1, S.Strip.Hold * std::max(.55, 1 - S.Strip.Warm * Cold * Cold) * (.80 + .32 * Sticks) * (1 - .7 * Rainy), Clamp(1.4 - std::abs(B), 0, 1) * (1 - Burn)); }
 				// The more weight a tyre carries, the less each kilogram of it holds. So weight that moves from one side to the other costs grip, and where it moves decides which end lets go.
 				const double Still = S.Mass * Gravity * (W.bFront ? S.FrontWeight : 1 - S.FrontWeight) / 2, Full = W.Load / Still, Sense = Real ? Clamp((1 - S.LoadSense * T.Sense * (Full - 1)) * 1.03, .6, 1.25) : T.Even, Total = Hold * Sense * W.Load * TyreCurve(Rho, T.Slide, T.Sharp), N = Rho > 1e-6 ? Total / Rho : 0;
 				// Up to its limit a tyre stretches further one way than the other; once it slides, it pushes straight against the slide.
 				const double Past = Real ? Clamp((Rho - 1) / 2, 0, 1) : 0, Sm = std::hypot(Sl, Sy); double Ux = Rho > 1e-6 ? A / Rho : 0, Uy = Rho > 1e-6 ? B / Rho : 0;
 				if (Past != 0 && Sm != 0) { Ux = Mix(Ux, Sl / Sm, Past); Uy = Mix(Uy, Sy / Sm, Past); const double L = std::hypot(Ux, Uy); Ux /= L; Uy /= L; }
 				const double Tl = T.Long * (Sl > 0 ? 1 + (T.Pull - 1) * (W.bPaved ? std::max(0.0, 1 - Rainy) : 0) * Clamp(1.5 - std::abs(B), 0, 1) : 1); Fx = Total * Ux * Mix(1, 1.14, Realism * (1 - Past)) * Tl; const double Fy = Total * Uy * T.Lat * Mix(T.Inner, T.Outer, Clamp(.5 + B * Inward * 1.5, 0, 1)); // forwards and sideways a tyre holds differently, and leaning helps the outside one
-				W.Side = Fy; W.Skid = B;
+				W.Side = Fy; W.Skid = B; if (!W.bFront) Rubs += std::abs(Fx * (W.Omega * R - Vl)) + std::abs(Fy * Vs) * .5;
 				if (W.bFront) Twist += Fy * (Trail * (.3 + .7 * std::min(1.8, Full)) * T.Trail * std::max(0.0, 1 - std::sqrt(B * B + A * A * .5) / (1.15 * T.Late)) + Caster) + Sign(W.X) * (Fx * Beside + (S.Scrub != 0 ? S.Scrub * W.Load * W.Jolt * .12 : 0)) + (Groove != 0 ? Groove * W.Load * .9 : 0); // what the driver feels: the tyres twist the steering back towards the way they are going
 				if (W.bFront && Real) // the same a hair further round: how stiffly the tyre pulls back, for the force loop of a real steering wheel (Force/)
 				{
@@ -297,6 +301,7 @@ namespace Ride
 			const double Eff = Spinning + Dt * Hardness * R; W.Omega += Dt * (Pushed - Fx * R) / Eff; const double D = Dt * Stop / Eff;
 			W.Omega = std::abs(W.Omega) <= D ? 0 : W.Omega - Sign(W.Omega) * D; W.Spin += W.Omega * Dt; SlideSound = std::max(SlideSound, W.bPaved ? W.Slide : W.Slide * .2);
 		}
+		if (S.Strip.Warm > 0) TireHeat = Clamp(TireHeat + Dt * (Rubs * (1 + 5.5 * Burn) / 21000 - (TireHeat - 25) * .012), 25, 260); // a burnout of three seconds brings them to where they stick
 		Column = -Twist; ColumnFirm = Firmness; FrontLoad = Wheels[0].Load * Wheels[0].bFront + Wheels[1].Load * Wheels[1].bFront;
 
 		// Air drag and downforce.

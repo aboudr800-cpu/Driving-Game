@@ -10,8 +10,8 @@ namespace Ride
 	class DynoView
 	{
 	public:
-		int Rows() const { return bMap ? 9 : 2 + int(Bay::Slot::Many); } bool bMap = false; // the first row goes from parts to map and back, the second is a whole ready build, or the shop's own map
-		bool Change(int Row, int By, const CarSpec& Stock, Bay::Build& B);           // left and right on a row; true when the car is another one now
+		int Rows() const { return Tab == 0 ? 2 + int(Bay::Slot::Many) : Tab == 1 ? 9 : 10; } int Tab = 0; // parts, map, launch: the first row goes from one to the next, the second is a whole ready build, or the shop's own map
+		bool Change(int Row, int By, const CarSpec& Stock, Bay::Build& B);           // left and right on a row, or 11, 12, 13 for one of the three; true when the car is another one now
 		void Pull(const CarSpec& Stock, const Bay::Build& B, const CarSpec& Drives); bool Runs() const { return Run < 1; } double Rpm() const; // on the rollers; Drives: the car as it is driven, for one that has only a tune from the garage. Rpm: while it runs, for its sound
 		void Draw(Sheet& S, const CarSpec& Stock, const Bay::Build& B, const std::string& Name, const std::string& Tune, bool bKm, int Row, double Since, double Dt, const std::function<void(double, double, double, double, int, int)>& Target); // Target: x, y, x, y, the row and -1, 1, or 9 for a pull
 

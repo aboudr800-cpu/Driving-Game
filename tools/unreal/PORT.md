@@ -147,9 +147,17 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 ## The engine bay and the dyno
 
-`Tune/Engine` (plain C++, `unreal/Tests/Engine.cpp`), `UI/DynoView` (the menu's page Dyno), kept in `Choices::Bays`. Twelve kinds of parts and a map (ignition at four places, boost, mixture, rev limit). Power is worked out from air, fuel, heat, knock and losses, for any car: `MotorOf` holds the nine engines and guesses a new one from its note and torque. As it came, an engine makes exactly what `Cars.inc` says, so nothing changes until a part goes on; the garage's tunes stay for whoever wants one press. After a change of parts the shop puts a safe map in, on purpose far from the best; every mix of car and parts wants slightly different ignition and mixture, so one has to measure. The chart shows only what has been measured. In the test the same M4 with the same parts runs the quarter mile in 9.85 s instead of 10.50 after an evening of tuning. `Map::ByGear`, `Launch` and nitrous are in the map and kept, but the driving model does not use them yet: they come with the drag strip. Prices are shown, nothing is charged yet. Not compiled in Unreal yet.
+`Tune/Engine` (plain C++, `unreal/Tests/Engine.cpp`), `UI/DynoView` (the menu's page Dyno), kept in `Choices::Bays`. Twelve kinds of parts and a map (ignition at four places, boost, mixture, rev limit). Power is worked out from air, fuel, heat, knock and losses, for any car: `MotorOf` holds the nine engines and guesses a new one from its note and torque. As it came, an engine makes exactly what `Cars.inc` says, so nothing changes until a part goes on; the garage's tunes stay for whoever wants one press. After a change of parts the shop puts a safe map in, on purpose far from the best; every mix of car and parts wants slightly different ignition and mixture, so one has to measure. The chart shows only what has been measured. In the test the same M4 with the same parts runs the quarter mile in 9.85 s instead of 10.50 after an evening of tuning. Prices are shown, but everything is free for now, as the player decided on 30 December 2026. Not compiled in Unreal yet.
 
-Quarter miles as the game drives now, factory cars: M4 11.7 s, SVJ 10.1, Trackhawk 11.9, 765LT 9.7, GT2 RS 10.0, 400R 11.9, RX-7 12.0, NASCAR 9.7, GTD 10.4: close to what the real ones do. Over 1,500 hp two-wheel drives no longer get faster, for lack of tires: that is the next step (slicks, heat, a sticky strip, weight on the rear).
+### Launch and drag strip
+
+`CarSpec::Strip`, filled by `Bay::Finish`; without those parts it is neutral and `match_driving.mjs` still agrees with the browser game. Revs held on the line and a converter that lets a big turbo wake up, boost by gear, nitrous that flows by itself in its window, rear tires that want 95 °C (a burnout: gas and brake together) and the right pressure, a nose that comes up as far as the wheelie bar allows, a road that can be sticky (`Ground::Sticky`). `Race/DragStrip`: beams, pro and full tree, red lights, clocks at 60, 330, 660, 1000 and 1320 feet, a driver for the other lane, and strangers with random cars and builds (`Challenger`), as quick as one asks for. `unreal/Tests/Strip.cpp` prints what each setting does: a pro mod RX-7 runs 7.07 s with 30 % boost in first gear and 7.78 with all of it. Factory cars: M4 11.7 s, SVJ 10.2, Trackhawk 11.9, GT2 RS 10.0, 400R 11.9. Quickest so far about 7.0 s at 215 mph.
+
+Still to do: the place itself, the tree and the slip on the screen, the parts to look at (slicks, wheelie bar, parachute), sound of the two-step, and everything in Unreal. Nothing of this has been compiled there yet.
+
+### Street races (the friend's, pushed on 30 December 2026: `src/race.js`, `src/raceDay.js` on `claude/brave-carson-oni6j4`)
+
+Not brought over yet. Use its rules as they are; `DragRace` has the countdown and slip that the strip needs, `Money/Skills` and `Pockets` the cash for bets.
 
 ## Street races
 
