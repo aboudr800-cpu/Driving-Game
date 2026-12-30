@@ -9,6 +9,11 @@ Sent by the player on 30 December 2026, for the casino. Models only: neither is 
 
 The same shapes, materials and pictures as in the files the player sent (243 and 80 MB), only packed with Draco because GitHub takes no file over 100 MB. Positions are kept to a twenty-fifth of a millimetre. `unpack.mjs` makes plain files again.
 
+**Which one is on the stage** (the player's wish, 30 December 2026): one at a time, drawn at random anew each day.
+
+- Drawn from the date alone, so that friends in one casino see the same car and starting the game again changes nothing. It changes when the wheel's own day does (`Pockets::WheelDay`).
+- Proposed, not asked for: never the same car more than three days running; whoever has today's car already gets `CarAsMoney` for its field instead.
+
 What to know before working on them:
 
 - Both: metres, wheels on the ground at y = 0, the nose towards +z (our cars look to -z: turn them round). Names say nothing (`Object_123`): go by materials and places. A cabin and four wheels of their own are there. Whether the doors can be opened has not been looked at.
