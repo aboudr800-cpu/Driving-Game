@@ -67,7 +67,7 @@ namespace Ride
 		enum class Do : uint8_t { Ask = 1, In, Off, Set, End, Won };
 		struct News { Do What = Do::Ask; int N = 0; RaceKind Kind; RaceCard Its; std::vector<PeerId> Who; int I = 0, Side = 1; double V = 0, At = 0, In = 0, Time = 0; Ended How = Ended::No; int Wins = 0; std::vector<uint8_t> Pack() const; static std::optional<News> Read(std::span<const uint8_t> From); };
 		struct Guest { PeerId Id = 0; std::string Name; RaceCard Its; }; struct Sweep_ { double At = 0; int I = 0, Side = 1; };
-		double T() const { return Clock ? Clock() : 0; } void Say(const News& N, PeerId To = 0) { if (Room) Room->SayRace(N.Pack(), To); } void Word(const std::string& W) { if (Tip) Tip(W); } RaceCard MyCard() const { return Card ? Card() : RaceCard(); }
+		double T() const { return Clock ? Clock() : 0; } void Say(const News& What, PeerId To = 0) { if (Room) Room->SayRace(What.Pack(), To); } void Word(const std::string& W) { if (Tip) Tip(W); } RaceCard MyCard() const { return Card ? Card() : RaceCard(); }
 		std::vector<Friend*> Others() const; Racer* Me(); Racer* Of(PeerId Id); bool Mine_(PeerId Id) const { return Room && Room->Me() == Id; } int WinsOf(PeerId Id) const;
 		void Challenge(const std::vector<PeerId>* Again); std::optional<Course::Start_> Here() const; void Go(); bool Begin(const News& M, double At); void Hear(Friend& F, std::span<const uint8_t> What); void Gone(const Friend& F); void Met(const Friend& F);
 		void Marks(Racer& R, Ended How, double Time); void MineEnds(Ended How, double Time); void Stop(); void Put(const Place& P, double V); void Level(double Now); void Running(double Now); void Finished(double Now);
