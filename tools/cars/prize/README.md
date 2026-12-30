@@ -1,6 +1,6 @@
 # The casino's prize cars
 
-Sent by the player on 30 December 2026, for the casino. Models only: neither is in the game yet. The player sends the engine sounds later. Not checked in Unreal.
+Sent by the player on 30 December 2026, for the casino. Both are in the game since then (`prize_cars.py`, `Casino/Prize`, figures looked up in `Driving/Cars.inc`). The player sends the engine sounds later; until then they borrow others'. Not checked in Unreal.
 
 | File | Car | From | Triangles | Size, metres (width, height, length) |
 |---|---|---|---|---|

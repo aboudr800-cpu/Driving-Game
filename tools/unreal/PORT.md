@@ -189,7 +189,15 @@ At home, in this order: `git pull`, build, `node tools/unreal/prepare.mjs racepa
 
 Not compiled in Unreal yet. Look first at: how long the picture stops when somebody's car is loaded, and what eight cars on the grid cost in memory and frames; whether they stand on their places; whether their engines together are too loud; then a race with two PCs.
 
-Still to build: spectators in the stands.
+**The track itself.** `Driving/Circuit` works out where everybody drives (the line of least bend), how fast, where they brake, and from that the kerbs where the line touches the edge, the gravel outside the bends, and how dark the rubber lies. `RideMap::Sample` gives the wheels the kerb's height and the gravel's drag. `World/RideMesh` lays kerbs, gravel, white paint, start lines and grid places; `RideSurface.ush` has `Rubbered`, `KerbStone`, `GravelBed`. `unreal_park.py parts` makes their materials, **before** the map is baked.
+
+**Along it.** `race_park.py` places debris fences (both sides of the strip, before the main stand, outside the bends), sponsor boards (`park_signs.cjs` draws them; every brand is made up), flags, a bridge with a banner, and about 210 parked cars behind the southern stands (the town's `SM_Car_...`). `unreal_park.py` puts each kind in as one actor.
+
+**The crowd.** `race_park.py` also writes `Data/racecrowd.txt`: some 11,500 people, one line each, on the seats of the stands, at the fences, at the pit wall and in the paddock. `Race/Stands` says who does what: they clap for a fast car, get up and wave when somebody wins or sets a new time, as a wave that runs through the stands, and settle again. Only people within 190 m change, at most 32 with each picture. `People/AtRace` has the poses. `World/RideCrowd` (from `unreal_crowd.py`) takes sixteen dressed MetaHumans in eight poses as Nanite meshes; `Game/RideStands` draws them as instances and lets living bodies stand in for the nearest eight, fewer when the frame rate drops below 57. Clapping and waving far off is two models taking turns. Hair far off is Epic's one-piece hair, or a cap where there is none. Tested by `unreal/Tests/Stands.cpp`; not tried in Unreal. The crowd makes no sound yet.
+
+`face` in `park_parts.py` had every picture mirrored until 30 December 2026: whoever brought the park's parts in before that has to do it again.
+
+Still to build: the crowd's sound.
 
 ## Wished for next: a race park (30 December 2026)
 
@@ -230,7 +238,7 @@ Its own branch until it is ready. Everything is written: the rules (`Casino/`, n
 - `Net/House`: walls, floors, doors that open by themselves, chairs, the cash desk and the way into a chair and out of it. `casino_lot.py` writes `Data/casino.txt` for it from `casino/room.json`, which the models are made from too: change the room there, then run both.
 - The second version of the room, because the first was bland (the player's words): 32 by 21.5 metres; a stage under a ring of light and a large chandelier in the middle; a raised floor round it with rails for the bar, the lounge and the slot machines; a room behind velvet curtains with a table from $1,000 (`least` in `room.json`, `Tables`' third argument). Steps are slopes for whoever walks (`steps` in `casino.txt`).
 - `Casino/Slots`: the slot machines, 20 of them, three kinds, one set of rules. The reels give back 91.0 %, with the pot 96 % at a bet of $100. One pot for all machines and friends: from $10,000, a hundredth of every bet from $100 on. The strips and pays are printed on the glass, so change `casino_pictures.mjs` with them.
-- `Casino/Prize`: the big wheel, once a day (`Pockets::WheelDay`), money as a rule. **The prize car is not in the game yet**, and it will be the only car one cannot get any other way. Until then a covered car stands on the stage and its field pays $250,000. When it comes: its id into `PrizeCar`; its model in place of `CasinoPrize` on the stage; and still to be written: remembering who has won it, and a lock on it in the menu, in the key for the next car and for strangers in races.
+- `Casino/Prize`: the big wheel, once a day (`Pockets::WheelDay`), money as a rule. The prize cars are the Ferrari Daytona SP3 (`sp3`) and the Porsche 911 GT3 R (`gt3r`), one of them on the stage each day, drawn from the date alone, and the only cars one cannot get any other way. Their models lie in `tools/cars/prize`; `prepare.mjs prize` takes them apart. Until their own engine sounds come, the Ferrari borrows the SVJ's and the Porsche the GT2 RS's.
 - `Net/Floor`: machines, pot and wheel for all friends (`Mail::Floor`). The host draws the reels; whoever turns the wheel draws that. Both tested by `unreal/Tests/Slots.cpp`.
 - Slot machines are chairs of `Net/House` like those of the tables, counted after them (`House::Slot`).
 - `casino_cloth.py` lets the silk fall over the shape on the stage, `casino_sound.py` makes the sound of the room from nothing but arithmetic and the game's own Cat Caffe.

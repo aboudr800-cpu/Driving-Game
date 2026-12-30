@@ -10,6 +10,21 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## Everything at once: the whole list in order (30 December 2026)
+
+For the branch `claude/focused-archimedes-cjxkjy`, where the casino, the prize cars and the finished race park are. **None of these has been tried in Unreal.** Each step says what it needs from the ones before, so keep the order. Where something goes wrong, stop there and send the red lines.
+
+1. ★ `git fetch`, `git checkout claude/focused-archimedes-cjxkjy`, `git pull`.
+2. ★ `python -m pip install bpy` (Python 3.13, see the casino below), then `node tools/unreal/prepare.mjs`. About an hour the first time. If much is there already: `node tools/unreal/prepare.mjs prize casino racepark wheels ambience`.
+3. ★ The casino's ground, step 3 of "The casino" below.
+4. ★ Open `unreal/ForARide.uproject` and let it compile. Most of the errors to expect are here.
+5. ★ In the Output Log (Cmd): `unreal_all.py gt2rs m4 svj trackhawk mclaren nismo rx7 nascar gtd sp3 gt3r`. It also makes the race park's parts and its asphalt, kerbs and gravel, which must be there before that map is baked.
+6. The people (`unreal_humans.py`: `look`, `build`, `dress`, `note`), as under "phone, doors, gas stations" below. The player signs in to Epic. Without them the casino has no dealers and the race park no crowd.
+7. ★ The highway with the city and the casino: step 4 of "The casino". It also brings in the town's cars, which stand parked at the race park.
+8. ★ The race park: `unreal_scene.py evening racepark 118 m4`, bake as the other maps, `unreal_park.py`.
+9. ★ The crowd: `unreal_crowd.py 3` first, which makes one person in eight poses; look at `/Game/World/Crowd`. If that is somebody in the right clothes, sitting and standing: `unreal_crowd.py` for all sixteen. The stands are full the next time one plays.
+10. Look at the park: do the signs read from left to right; does the wire of the fences look like wire up close and like a veil from afar; do the flags hang on their poles; do people sit on the benches and not in them; does a cap sit on the head; do people nearby change without a jump from model to living body. Frame rate at the start of the strip with `stat unit`: at least 60. Too slow: `ride.CrowdAlive 0`, then `ride.CrowdShadows 0` and open the map again; say which of the two helped.
+
 ## The casino (30 December 2026)
 
 On its own branch, `claude/focused-archimedes-cjxkjy`, until it is merged. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
