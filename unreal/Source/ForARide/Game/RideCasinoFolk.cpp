@@ -98,7 +98,7 @@ FRidePerson* FRideCasino::ValetFor(bool bFriend, const Ride::Vec& Car) { if (!Ho
 void FRideCasino::AskValet()
 {
 	using N = Ride::Casino::Valet::Now_; const auto Says = [this](const char* What, const char* Aloud) { ValetSays = What; ValetSaid = Time; Tells(Speaker::Valet, Aloud); }; if (!Car_ || bTheirs || (Valet.Has() && Valet.Now() != N::Parked) || (Valet.Now() == N::Parked && Valet.Since < Returns)) { Says("One moment, please", "moment"); return; }
-	if (Valet.Now() == N::Parked) { if (Valet.Fetch(*House, *Car_)) { if (Ears_) Ears_->Tell(Ride::Little::Keys); Says("Your car is on its way", "coming"); } else Says("Something stands in the way of your car", "blocked"); return; }
+	if (Valet.Now() == N::Parked) { if (Valet.Fetch(*House, *Car_, Cars_)) { if (Ears_) Ears_->Tell(Ride::Little::Keys); Says("Your car is on its way", "coming"); } else Says("Something stands in the way of your car", "blocked"); return; }
 	if (const char* Not = Ride::Casino::Valet::May(*House, *Car_); *Not) { Says(Not, "no"); return; } const bool bBlack = Card() == Ride::Casino::Level::Black; if (!Valet.Take(*House, *Car_, bBlack, Cars_)) { Says("There is no room to turn your car just now", "noroom"); return; } if (Ears_) Ears_->Tell(Ride::Little::Keys); Says(bBlack ? "Your place by the door is ready" : "We take good care of it", bBlack ? "black" : "takes");
 }
 

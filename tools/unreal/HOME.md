@@ -10,11 +10,48 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## Tonight: this PC, which last built 63b3a77 (30 December 2026)
+
+For Claude on the player's PC. All work is merged on `claude/dazzling-tesla-3mexac`; the casino's branch is no longer needed. Keep the order, work alone, keep tokens low, mend errors one by one, commit and push what was mended. Never delete `unreal/Content`; upload nothing before the player says so. After every part tell the player in a sentence what works.
+
+**Part 1, about an hour, mostly waiting: last night's version for friends.** So that there is something to play, and packing is known to work before anything new comes in.
+
+1. Close Unreal. `git status` and `git log -1`. Is this 63b3a77 with nothing unsaved? If not, stop and tell the player.
+2. `git fetch origin`, then `git checkout origin/claude/dazzling-tesla-3mexac -- tools/unreal/release.mjs unreal/Config/DefaultGame.ini`: only the two files that pack.
+3. Not `release.mjs` alone: it fetches the newest code first. Copy the files it copies, run its `RunUAT` command by hand, then `node tools/unreal/release.mjs "The first version" --packed --dry`. What it needs once (Go, `gh`): "Giving the game to friends".
+4. The player plays `unreal/Saved/Release/Windows/ForARide.exe`: all three maps, cars, sound, shops.
+5. `git restore --staged --worktree tools/unreal/release.mjs unreal/Config/DefaultGame.ini`.
+
+**Part 2: the new code.**
+
+6. A copy of `unreal/Data/highway.ride`, `unreal/Content/Maps` and `unreal/Import/City` outside the project: the way back if the highway goes wrong.
+7. `git pull`, then compile. Never compiled in Unreal: about 180 files, most of them plain C++ that is tested. Errors are likeliest in `Game/RideCasino`, `Game/RideCasinoFolk`, `Game/RideStands`, `URideMouth` in `Game/RidePerson`, `World/RideCrowd`, `Game/RideDyno`, `Game/RideTrack`, `Game/RideChute`.
+8. Start the game on the forest before going on: does everything of yesterday still work?
+
+**Part 3: models and maps.** Outside Unreal:
+
+9. `node tools/unreal/prepare.mjs prize racepark wheels store ambience`, then `python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts` (the shift lights), `python tools/unreal/traffic_parts.py src/scenery/traffic.bin unreal/Import/City` (the coupe that stood crooked).
+10. `node tools/unreal/prepare.mjs casino`: needs Blender as a Python package, see step 2 of "The casino". If it cannot be had, leave out everything about the casino and go on: the game runs without it as long as there is no `unreal/Data/casino.txt`.
+11. The casino's ground: step 3 of "The casino". It reads `unreal/Import/highway_plain.ride`. Not there? `node tools/unreal/export_map.mjs work/plain`, `python tools/unreal/mountains.py work/plain/highway.ride`, and copy that to it. Then the test on the finished map, which found the valet driving into parked cars: `unreal/Tests/House.cpp` with `unreal/Data/highway.ride unreal/Data/casino.txt`, 0 wrong.
+
+In Unreal's Output Log (Cmd). **Not `unreal_all.py`**: that is for a new PC, does hours of work again and sets the forest's level anew.
+
+12. `unreal_wheels.py`, `unreal_cars.py` (all, with `sp3` and `gt3r`), `unreal_store.py`, `unreal_traffic.py`, `unreal_park.py parts`. The dyno, drag tires and the parachute can be tried now, on any map.
+13. The race park: `unreal_scene.py evening racepark 118 m4`, bake as the other maps, `unreal_park.py`. Then `unreal_crowd.py 3` for one person, and if they look right `unreal_crowd.py` for all.
+14. The highway: `unreal_city.py highway`, bake again (the land has changed round the casino), `unreal_casino.py`.
+
+**Part 4: play, then pack.**
+
+15. The player tries, F9 for the frame rate on each map: dyno, a run down the strip, a race against somebody, the circuit, the parachute; then the casino. What to look at stands under "Everything at once", "The casino" and "New: the race park, the dyno, money" below.
+16. `node tools/unreal/release.mjs "Race park, casino and prize cars" --dry`, play the packed game, and look above all whether race park, casino, voices and crowd are in it. Upload when the player says so.
+
+It is long for one evening. Good places to stop, with a game that works: after 5, after 12, after 13.
+
 ## Everything at once: the whole list in order (30 December 2026)
 
-For the branch `claude/focused-archimedes-cjxkjy`, where the casino, the prize cars and the finished race park are. **None of these has been tried in Unreal.** Each step says what it needs from the ones before, so keep the order. Where something goes wrong, stop there and send the red lines.
+For a PC on which nothing has been made yet; the player's own has the list above. **None of these has been tried in Unreal.** Each step says what it needs from the ones before, so keep the order. Where something goes wrong, stop there and send the red lines.
 
-1. ★ `git fetch`, `git checkout claude/focused-archimedes-cjxkjy`, `git pull`.
+1. ★ `git checkout claude/dazzling-tesla-3mexac`, `git pull`.
 2. ★ `python -m pip install bpy` (Python 3.13, see the casino below), then `node tools/unreal/prepare.mjs`. About an hour the first time. If much is there already: `node tools/unreal/prepare.mjs prize casino racepark wheels ambience`.
 3. ★ The casino's ground, step 3 of "The casino" below.
 4. ★ Open `unreal/ForARide.uproject` and let it compile. Most of the errors to expect are here.
@@ -27,7 +64,7 @@ For the branch `claude/focused-archimedes-cjxkjy`, where the casino, the prize c
 
 ## The casino (30 December 2026)
 
-On its own branch, `claude/focused-archimedes-cjxkjy`, until it is merged. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
+Merged on 30 December 2026. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
 
 1. ★ Build the C++. New: `Game/RideCasino`, `Casino/`, `Net/Tables`, `Net/Felt`, `Net/House`, `Net/Floor`, `Net/Crowd`, `Net/Valet`, `Game/RideCasinoFolk`; small hooks in `RideFoot`, `RideCar`, `RideCrew`, `RideStore`.
 2. ★ `node tools/unreal/prepare.mjs --again casino` (textures and models, a minute). It needs Blender as a Python package (`pip install bpy`), tried with 5.3.1, which exists for Python 3.13 only. If this PC has another Python: `py -3.13 -m pip install bpy numpy pillow`, then `py -3.13 tools/unreal/casino_surfaces.py unreal/Import/Casino` and `py -3.13 tools/unreal/casino_parts.py write unreal/Import/Casino`.

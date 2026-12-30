@@ -22,7 +22,7 @@ public:
 	void Fit(const FString& Folder, const FString& CarId, const Ride::Doors& Doors); // after the car's meshes have been put on
 	void Keys(const Ride::KeyWatch& K, const FNow& N); void Show(const FNow& N); // Keys: before the car is driven; Show: after everything has moved
 	bool Leaning() const { return Look != 0; } bool WantsPad() const { return Look == 1; } void Lean(FVector& At, FQuat& Turn, float& Wide, double Shape) const; bool Cursor() const { return bCursor; } // WantsPad: the cross moves on the screen now. Lean: the camera at the seat, moved towards what is looked at
-	void Draw(Ride::Sheet& S, float Seconds); /* Films: the video of the car, and that of the nearest friend who watches one */ double Window() const { return Pane.At; } uint8 Lamps() const { return State.Pack(); } bool Hazard() const { return State.On(Ride::Lit::Hazard); } double Relay() const { return Time_; } bool Quiet() const { return bMute; } double Beside() const { return Left; } /* how much of the game's own sounds is left beside a video */
+	void Draw(Ride::Sheet& S, float Seconds); /* Films: the video of the car, and that of the nearest friend who watches one */ double Window() const { return Pane.At; } uint8 Lamps() const { return State.Pack(); } bool Hazard() const { return State.On(Ride::Lit::Hazard); } double Relay() const { return Time_; } bool Quiet() const { return bMute; } double Yields() const { return Left; } /* how much of the game's own sounds is left beside a video */
 	Ride::CabinState State; Ride::Jukebox Box; TFunction<void(const std::string&)> Do; TFunction<void(uint8)> Click; FRideCabin Cabin; // Do: "gearbox", "headlights", "wipers"; Click: a small sound, by its number in Ride::Little
 
 private:

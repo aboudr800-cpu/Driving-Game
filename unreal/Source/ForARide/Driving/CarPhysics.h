@@ -34,7 +34,7 @@ namespace Ride
 	class CarPhysics
 	{
 	public:
-		CarPhysics(const CarSpec& Spec, const Ground& World, const Tune& Settings = {});
+		CarPhysics(const CarSpec& Spec, const Ground& World, const Tune& Settings = {}); const Ground& Land() const { return *World; }
 		void SetSpec(const CarSpec& Spec);
 		void Refit(const CarSpec& Spec); // other wheels, another ride height or a body kit on the car as it stands or drives: it keeps its place, its speed and its gear
 		void PutAt(const Place& Where);
