@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-30-louder-youtube', items: [
+    ['Louder YouTube', 'Videos play louder at the same volume setting, and the engine, wind and traffic step back while one is playing. The higher you turn the music, the more they do.'],
+  ] },
   { id: '2026-12-30-coupe', items: [
     ['Straight coupe', 'The coupe in the traffic no longer drives at an angle with its wheels shaking. It was built 4.5 degrees askew, and its lamps and outline are measured again too.'],
   ] },

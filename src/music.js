@@ -45,7 +45,9 @@ const Shelf = {
 
 // Volume runs to 150% for files. YouTube's player stops at its own full volume, which it reaches at the top of the slider.
 export const LOUDEST = 1.5;
-export const tubeLoud = v => clamp(v / LOUDEST) ** .3; // most of its loudness comes early on the slider
+export const tubeLoud = v => 1 - (1 - clamp(v / LOUDEST)) ** 4; // most of its loudness comes early on the slider
+// No page can make YouTube's player louder than its own full volume. So the game's own sounds step back while a video plays, further the louder it is asked to be: this much of them is left.
+export const besideTube = v => 1 - .65 * Math.sqrt(clamp(v / LOUDEST));
 
 // Names and covers of YouTube songs. They come from the game's own website (worker/index.js); wherever that is missing, a song's name is learned when it first plays.
 const NAMES = 'for-a-ride-names', MOST = 3000;
@@ -99,6 +101,8 @@ export class Music {
   connect(sound) { if (this.out || !sound.ctx) return; const c = sound.ctx, src = this.raw = c.createMediaElementSource(this.el); this.out = c.createGain(); this.meter = c.createAnalyser(); this.meter.fftSize = 128; this.meter.smoothingTimeConstant = .78; src.connect(this.out).connect(this.meter); this.tone = new Tone(c, sound.tunes); this.speakers = new Speakers(c, this.meter, this.tone.in); this.level(); }
   // `car`: 0 when everything is muted. `boost`: the music slider in the settings, on top of the volume on the dash.
   level(car, boost) { this.car = car ?? this.car ?? 1; this.boost = boost ?? this.boost ?? 1; if (this.out) this.out.gain.setTargetAtTime(this.car > 0 ? this.volume ** 1.6 * .68 * this.boost * (this.duck ?? 1) : 0, this.out.context.currentTime, .03); this.tube?.volume(this.car > 0 ? tubeLoud(this.volume * this.boost) * Math.max(.75, this.duck ?? 1) : 0); }
+  // How much of the game's own sounds is left beside what plays; only a video that really runs needs the room.
+  get room() { return this.source === 'youtube' && this.playing && !this.held && this.tube?.state === 1 ? besideTube(this.volume * (this.boost ?? 1)) : 1; }
   // What friends need to play the same video.
   get video() { return this.source === 'youtube' ? this.tube?.now ?? this.now?.id ?? null : null; }
   setVolume(v) { this.volume = Math.round(clamp(v, 0, LOUDEST) * 200) / 200; this.level(); this.save(); }

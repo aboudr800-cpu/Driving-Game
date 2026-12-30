@@ -6,7 +6,7 @@ import { overrun } from '../src/overrun.js';
 import { CARS, enginesOf, fit as mod, STOCK } from '../src/cars.js';
 import { burn, scale } from '../src/gauge.js';
 import { boom, inTube } from '../src/camera.js';
-import { LOUDEST, tubeLoud } from '../src/music.js';
+import { besideTube, LOUDEST, Music, tubeLoud } from '../src/music.js';
 import { Pane } from '../src/pane.js';
 import { carHull, hull } from '../src/shapes.js';
 import { overlap, Traffic } from '../src/traffic.js';
@@ -65,6 +65,11 @@ test('in a donut the pedal sets the revs and the spin, and the revs settle below
 });
 test('pulling away with a little steering, or turning hard at speed, is not a donut', () => { for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd']) { const c = new Vehicle(fit(id, STOCK), world); c.place(world.spawn(3000, 2.4)); for (let i = 0; i < 480; i++) { c.step({ ...go, throttle: 1, steer: .25 }); assert.equal(c.donut, 0); } const f = new Vehicle(fit(id, STOCK), park); f.launch({ x: 0, z: 0, yaw: 0 }, 17); for (let i = 0; i < 60; i++) { f.step({ ...go, throttle: 1, steer: 1 }); assert.equal(f.donut, 0); } } });
 test('the whole volume slider works on YouTube, up to its own full volume', () => { assert.equal(tubeLoud(LOUDEST), 1); assert.ok(tubeLoud(.4) > .5 && tubeLoud(1.2) > tubeLoud(.8) && tubeLoud(0) === 0); });
+test('the game steps back while a YouTube video plays, and only then', () => {
+  assert.ok(tubeLoud(.6) > .85, 'loud at the volume everyone starts with'); assert.equal(besideTube(0), 1); assert.ok(besideTube(.6) < .62 && besideTube(LOUDEST) >= .3 && besideTube(1.2) < besideTube(.6));
+  const room = o => Object.getOwnPropertyDescriptor(Music.prototype, 'room').get.call({ source: 'youtube', playing: true, held: false, volume: .6, boost: 1, tube: { state: 1 }, ...o });
+  assert.equal(room({}), besideTube(.6)); for (const o of [{ source: 'radio' }, { playing: false }, { held: true }, { tube: { state: 3 } }, { volume: 0 }]) assert.equal(room(o), 1);
+});
 
 test('arriving beside a friend at speed keeps all four wheels on the road, uphill, downhill and in bends', () => {
   const hop = go2 => { let worst = 0; for (const id of ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd']) for (let i = 200; i < world.n; i += 397) for (const v of [15, 45]) { const c = new Vehicle(fit(id, STOCK), world); go2(c, world.spawn(i, 6.8), v); for (let k = 0; k < .6 / STEP; k++) { c.step({ ...go, throttle: .2 }); const h = c.pos.y - world.sample(c.pos.x, c.pos.z).h - c.spec.cgHeight; worst = Math.max(worst, Math.abs(h)); } } return worst; };
