@@ -10,7 +10,7 @@ namespace { constexpr int32 Beams_ = 6, Numbers = 6; constexpr double Seen_ = 14
 ARideTraffic::ARideTraffic()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable);
-	for (int32 I = 0; I < Beams_; I++) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(*FString::Printf(TEXT("Beam%d"), I)); L->SetupAttachment(RootComponent); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(6500); L->SetAttenuationRadius(5500); L->SetInnerConeAngle(8); L->SetOuterConeAngle(27); L->SetUseTemperature(true); L->SetTemperature(4600); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(.25f); L->SetSourceRadius(6); L->SetVisibility(false); Beams.Add(L); }
+	for (int32 I = 0; I < Beams_; I++) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(*FString::Printf(TEXT("Beam%d"), I)); L->SetupAttachment(RootComponent); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(6500); L->SetAttenuationRadius(5500); L->SetInnerConeAngle(8); L->SetOuterConeAngle(27); L->SetUseTemperature(true); L->SetTemperature(4600); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(.13f); L->SetSourceRadius(6); L->SetVisibility(false); Beams.Add(L); }
 }
 
 void ARideTraffic::Open(const Ride::RideMap& Map, double Amount)

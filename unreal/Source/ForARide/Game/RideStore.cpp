@@ -2,6 +2,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -85,11 +86,21 @@ void FRideStore::Bring(int32 Nr)
 	Leave(); Here = Nr; AActor* O = Mine.Get(); if (!O || Nr < 0) return; const Ride::ShopPlace& P = Shop()->Place; const FTransform At(FRotator(0, FMath::RadiansToDegrees(P.Turn), 0), Ride::ToUnreal({P.X, P.Y, P.Z}));
 	for (const auto& [Name, Where] : Goods[P.Half > 10 ? 0 : 1]) if (UInstancedStaticMeshComponent* C = Many(TEXT("Good_") + Name)) { TArray<FTransform> W; W.Reserve(Where.Num()); for (const FTransform& T : Where) W.Add(T * At); C->SetCullDistances(4500, 6000); C->AddInstances(W, false, true); Shelves.Add(C); }
 	// What stands about: a coffee machine, a stool and a television for the clerk, a clock, wine, bananas, a broom.
-	const double H = P.Half; struct Thing { const TCHAR* Is; double X, Y, Z, Turn; }; for (const Thing& T : std::initializer_list<Thing>{{TEXT("Coffee"), 1.0, -10.4, 1.08, 90}, {TEXT("Stool"), -1.45, -(H > 10 ? 7.6 : 6.7), Ride::Shop::Floor, 20}, {TEXT("Television"), -1.0, -(H > 10 ? 8.9 : 6.5), 1.10, 200}, {TEXT("Clock"), 3.18, H > 10 ? -7.9 : -6.3, 3.0, 180}, {TEXT("Broom"), 3.0, -5.25, Ride::Shop::Floor, 100}, {TEXT("Bananas"), -2.70, -5.15, 1.12, 180}})
+	const double H = P.Half; struct Thing { const TCHAR* Is; double X, Y, Z, Turn; }; for (const Thing& T : std::initializer_list<Thing>{{TEXT("Coffee"), 1.0, -10.4, 1.08, 90}, {TEXT("Stool"), -1.45, -(H > 10 ? 7.6 : 6.7), Ride::Shop::Floor, 20}, {TEXT("Television"), -1.0, -(H > 10 ? 8.9 : 6.5), 1.10, 200}, {TEXT("Clock"), 3.36, H > 10 ? -7.9 : -6.3, 3.0, 180}, {TEXT("Broom"), 3.0, -5.25, Ride::Shop::Floor, 100}, {TEXT("Bananas"), -2.70, -5.15, 1.12, 180}})
 		if (FMath::Abs(T.Y) < H - .4) if (UInstancedStaticMeshComponent* C = Many(T.Is)) { C->AddInstance(FTransform(FRotator(0, T.Turn, 0), FVector(T.X, T.Y, T.Z) * 100) * At, true); Shelves.Add(C); }
 	for (int32 K = 0; K < 2; K++) for (const TCHAR* M : {TEXT("/Game/World/Stops/SM_SlideLeaf.SM_SlideLeaf"), TEXT("/Game/World/Stops/SM_SlideLeafGlass.SM_SlideLeafGlass")}) Leaves.Add(Make(M));
 	for (int32 K = 0; K < Shop()->Coolers(); K++) for (const TCHAR* M : {TEXT("/Game/World/Stops/SM_CoolerDoor.SM_CoolerDoor"), TEXT("/Game/World/Stops/SM_CoolerDoorGlass.SM_CoolerDoorGlass")}) Coolers.Add(Make(M));
 	for (int32 K = 0; K < 3; K++) Cold[K] = Many(FString::Printf(TEXT("BottleFar%d"), K)); Stood = {-1, -1, -1};
+	// Its light: six long panels under the lamps of the ceiling, some 500 lux on the counter; one that shines up at the ceiling, for what floor and shelves throw back there; and the cold strips beside the coolers' doors, as one wide pale light behind the glass that looks in at the bottles. None of them lights the mist, or the room fills with milk. The rooms glow a little by themselves, for whoever sees them from far off; that lights nobody.
+	const auto Panel = [&](const FVector& Where, const FRotator& Way, float Candelas, float Kelvin, double Wide, double High, float Reach, bool bShadows, float Gloss)
+	{
+		URectLightComponent* L = NewObject<URectLightComponent>(O); L->SetupAttachment(O->GetRootComponent()); L->SetUsingAbsoluteLocation(true); L->SetUsingAbsoluteRotation(true); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(Candelas); L->SetUseTemperature(true); L->SetTemperature(Kelvin); L->SetSourceWidth(float(Wide * 100)); L->SetSourceHeight(float(High * 100)); L->SetBarnDoorAngle(88); L->SetAttenuationRadius(Reach); L->SetCastShadows(bShadows); L->SetSpecularScale(Gloss); L->SetVolumetricScatteringIntensity(0);
+		L->SetWorldLocationAndRotation(At.TransformPosition(Where * 100), At.GetRotation() * FQuat(Way)); L->RegisterComponent(); Tubes.Add(L);
+	};
+	for (int32 K = 0; K < 6; K++) Panel(FVector(K < 3 ? -3.1 : 1.2, H * (K % 3 - 1) * .66, 3.12), FRotator(-90, 0, 0), 850, 4700, H * .36, .6, 900, true, .7f);
+	for (int32 K = 0; K < 4; K++) { const double Long = (2 * H - 2.4) / 4; Panel(FVector(-.95, (K - 1.5) * Long, 2.52), FRotator(90, 0, 0), float(270 * Long), 4300, Long, 4.9, 420, false, 0); } // how far a light reaches counts from its middle: so four of them
+	Panel(FVector(-.9, H + .56, 2.66), FRotator(-90, 0, 0), 130, 3000, .30, .10, 900, true, 1); // the lamp outside, over the door nobody uses
+	for (int32 K = 0; K < Shop()->Coolers() / 4; K++) Panel(FVector(2.72, Ride::Shop::FirstCool + Ride::Shop::CoolWide * (K * 4 + 2), 1.36), FRotator::ZeroRotator, 260, 5600, Ride::Shop::CoolWide * 4, 2, 260, false, .3f);
 	// The clerk and the man round the corner are MetaHumans, made once in the editor (tools/unreal/HOME.md). Nobody stands there until then; what they say is there all the same.
 	static const TCHAR* const Who[] = {TEXT("/Game/MetaHumans/Clerk/BP_Clerk.BP_Clerk_C"), TEXT("/Game/MetaHumans/Dealer/BP_Dealer.BP_Dealer_C")}; for (int32 K = 0; K < 2; K++)
 	{
@@ -101,7 +112,7 @@ void FRideStore::Bring(int32 Nr)
 }
 void FRideStore::Leave()
 {
-	for (TArray<Piece>* A : {&Leaves, &Coolers}) { for (Piece& P : *A) if (P.C) P.C->DestroyComponent(); A->Reset(); } for (UInstancedStaticMeshComponent* C : Shelves) if (C) C->DestroyComponent(); Shelves.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>& C : Cold) { if (C) C->DestroyComponent(); C = nullptr; } for (Person& P : People) { if (P.Actor) P.Actor->Destroy(); P = Person(); } Here = -1;
+	for (TArray<Piece>* A : {&Leaves, &Coolers}) { for (Piece& P : *A) if (P.C) P.C->DestroyComponent(); A->Reset(); } for (UInstancedStaticMeshComponent* C : Shelves) if (C) C->DestroyComponent(); Shelves.Reset(); for (URectLightComponent* L : Tubes) if (L) L->DestroyComponent(); Tubes.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>& C : Cold) { if (C) C->DestroyComponent(); C = nullptr; } for (Person& P : People) { if (P.Actor) P.Actor->Destroy(); P = Person(); } Here = -1;
 }
 
 void FRideStore::Read(const APlayerController& P, bool bPhone, bool bFree)

@@ -81,7 +81,7 @@ void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
 	// The doors of the own car, by hand or from the seat: [ the driver's, ] the other one.
 	const double Fast = Car.Vel.Length(); for (int32 K = 0; K < 2; K++) if (Knocks & (1 << K)) { const int Side = (Car.S.Eye[0] < 0 ? 0 : 1) ^ K; if (Doors.Wanted(Side)) Doors.Shut(Side); else if (Fast < Ride::Doors::Slow) Doors.Open(Side, true); }
 	Knocks = 0; Doors.Step(Ride::StepTime, Fast); if (Ears_) for (const auto& [What, Side] : Doors.Heard) { static constexpr Ride::Little Is[] = {Ride::Little::Handle, Ride::Little::DoorOpens, Ride::Little::DoorSwings, Ride::Little::DoorStops, Ride::Little::DoorShuts, Ride::Little::HandleBack}; Ears_->Tell(Is[size_t(What)]); }
-	Doors.Heard.clear(); if (Store.Step(*Who, In.bUse, Phone.Out(), Others_, bPolice)) In.bUse = false; if (!Who->OnFoot() && !In.bUse) return; // F in a shop is not F at a car's door
+	Doors.Heard.clear(); if (!Who->OnFoot()) Who->Pos = Car.Pos; /* whoever drives is where the car is: a shop gets ready as they come */ if (Store.Step(*Who, In.bUse, Phone.Out(), Others_, bPolice)) In.bUse = false; if (!Who->OnFoot() && !In.bUse) return; // F in a shop is not F at a car's door
 	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); Who->Step(In, Near(Car), By); In.bUse = In.bJump = In.bDoor = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
 	// The picture is taken with the phone before the eyes, so the hand brings it up for a moment by itself.
 	if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }

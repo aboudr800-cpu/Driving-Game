@@ -220,7 +220,7 @@ namespace Ride
 		if (!W.Active()) { if (W.State != Hunt::Lost && W.State != Hunt::Caught) OnPatrol(W); else { After(W); if (Time - W.Since > 10 && Wants() && bNotice) OnPatrol(W); } return; }
 		W.Unseen = bAny ? 0 : W.Unseen + Decide; if (bAny && W.State == Hunt::Search) Enter(W, Hunt::Seen); else if (!bAny && W.State == Hunt::Seen && W.Unseen > .8 + Level->Guess * .5) { Enter(W, Hunt::Search); Imagine(W); }
 		// Held: hardly moving, with a police car right there.
-		const size_t Seat = size_t(SeatOf(W)); bool bClose = false; for (const auto& U : Units) bClose = bClose || (!U->bOut && U->NearTo[Seat] < 13 && Flat(U->Car.Vel) < 9);
+		const size_t Seat = size_t(SeatOf(W)); bool bClose = false; for (const auto& U : Units) bClose = bClose || (!U->bOut && ((U->NearTo[Seat] < 13 && Flat(U->Car.Vel) < 9) || (V < .6 && U->NearTo[Seat] < 25 && Flat(U->Car.Vel) < .6))); // the second: other cars wait between them on a narrow road, and the officer walks over
 		W.Hold = V < 2.6 && bClose ? W.Hold + Decide : std::max(0., W.Hold - Decide * (V > 6 ? 4 : .7)); if (W.Hold >= Level->Hold) { End(W, Hunt::Caught); return; }
 		if (W.Unseen > Level->GiveUp) { End(W, Hunt::Lost); return; }
 		// Calling for more, and letting go of those who are out of it.

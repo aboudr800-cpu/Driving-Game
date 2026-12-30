@@ -6,15 +6,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ride_editor; importlib.reload(ride_editor)
 from ride_editor import *
 FOLDER = os.path.join(ROOT, 'unreal', 'Import', 'Store'); INTO = '/Game/Store'; INFO = json.load(open(os.path.join(FOLDER, 'store.json'))); SKINS = INFO['skins']; WHITE, FLAT = f'{TEXS}/T_White_C', f'{TEXS}/T_Flat_M'
-pictures(FOLDER, INTO + '/Pictures', sorted({k[j] for k in SKINS.values() for j in ('map', 'more') if j in k})); T['T_Macro'] = unreal.load_asset(f'{TEXS}/T_Macro')
+NEED = sorted({k[j] for k in SKINS.values() for j in ('map', 'more') if j in k}); FILE = lambda n: os.path.join(ROOT, 'unreal', 'Content', 'Store', 'Pictures', n + '.uasset'); OLD = [n for n in NEED if not os.path.exists(FILE(n)) or os.path.getmtime(FILE(n)) < os.path.getmtime(os.path.join(FOLDER, n + '.png'))]
+T.update({n: unreal.load_asset(f'{INTO}/Pictures/{n}') for n in NEED if n not in OLD}); pictures(FOLDER, INTO + '/Pictures', OLD) if OLD else None; T['T_Macro'] = unreal.load_asset(f'{TEXS}/T_Macro')
 flat = dict(used_with_nanite=False); clear = dict(flat, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, two_sided=True)
 # ---- plain things: paper, metal, skin of a banana. More: normal x and y, roughness, metal
-m = Mat('M_StoreThing', two_sided=True, **flat); m.map('Map', WHITE); m.map('More', FLAT); m.colour('Colour', (1, 1, 1, 1)); [m.number(*v) for v in (('Rough0', .6), ('Metal0', 0), ('Own', 0), ('Bump', 1))]
+SHELF = lambda n: n.startswith(('Good_', 'BottleFar')) or n in ('Stool', 'Clock', 'Television', 'Broom', 'Wine', 'Bananas', 'Coffee')  # thousands of them stand in a shop: Nanite draws them, which only takes what one cannot see through
+m = Mat('M_StoreThing', two_sided=True); m.map('Map', WHITE); m.map('More', FLAT); m.colour('Colour', (1, 1, 1, 1)); [m.number(*v) for v in (('Rough0', .6), ('Metal0', 0), ('Own', 0), ('Bump', 1))]
 m.sums('Color = Map.xyz * Colour; Normal = lerp(float3(0, 0, 1), S.Slant(More, 1.0), Own * Bump); Rough = saturate(Rough0 * lerp(1.0, More.z, Own)); Metal = Metal0 * lerp(1.0, More.w, Own);'); thing = m.m
-m = Mat('M_StoreCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED, **flat); m.map('Map', WHITE); m.map('More', FLAT); m.colour('Colour', (1, 1, 1, 1)); [m.number(*v) for v in (('Rough0', .6), ('Metal0', 0), ('Own', 0))]; m.sums('Color = Map.xyz * Colour; Rough = saturate(Rough0 * lerp(1.0, More.z, Own)); Metal = Metal0 * lerp(1.0, More.w, Own); Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK)); hole = m.m
+m = Mat('M_StoreCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED); m.map('Map', WHITE); m.map('More', FLAT); m.colour('Colour', (1, 1, 1, 1)); [m.number(*v) for v in (('Rough0', .6), ('Metal0', 0), ('Own', 0))]; m.sums('Color = Map.xyz * Colour; Rough = saturate(Rough0 * lerp(1.0, More.z, Own)); Metal = Metal0 * lerp(1.0, More.w, Own); Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK)); hole = m.m
 # ---- brown glass: what is behind it comes through brown, a sharp mirror at a glancing angle; cold ones out of the cooler are misted over with drops (Cold 0 to 1)
 m = Mat('M_Bottle', **clear); m.away(); m.number('Cold', 0); m.number('Thick', .42); m.colour('Colour', (0.030, 0.0085, 0.0015, 1)); at = m.uv(.35, .22); m.picture('Drops', 'T_Macro', at); m.sums('float Bead = smoothstep(0.62, 0.78, Drops.w * 0.6 + Drops.y * 0.4) * Cold; Color = lerp(Colour, float3(0.35, 0.36, 0.37), Bead * 0.35); Rough = lerp(0.035, 0.30, saturate(Cold * 0.35 + Bead)); Spec = 0.6; float F = Away * Away; See = saturate(Thick + 0.50 * F * F + 0.35 * Bead + 0.12 * Cold);', dict(See=F1), dict(See=P.MP_OPACITY, Shade=None)); bottle = m.m
-m = Mat('M_BottleFar', **flat); m.colour('Colour', (0.050, 0.014, 0.003, 1)); m.sums('Color = Colour; Rough = 0.09; Spec = 0.6;'); far = m.m
+m = Mat('M_BottleFar'); m.away(); m.colour('Colour', (0.050, 0.014, 0.003, 1)); m.sums('float F = Away * Away; Color = Colour * lerp(1.25, 0.22, F); Rough = 0.05; Spec = 0.65; Glow = Colour * 14.0 * (1.0 - F) * (1.0 - F);', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR)); far = m.m  # in the shelves: solid, but light from the cooler's strips comes through the middle, and the rim is dark, as glass is
 # ---- the beer in it: only what lies under the plane the game works out (Foot/Habits, Glass::Plane) is there; seen from above through the neck its back shows as the surface, with foam
 m = Mat('M_Beer', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED, **flat); m.give('Place', m.node('LocalPosition')); m.give('Face', m.node('TwoSidedSign')); m.colour('Plane', (0, 0, 1, 1)); m.number('Level', 15.); m.number('Foam', 0); m.sums('float D = dot(Place, Plane) - Level; Hole = step(D, 0.0); float Top = Face < 0.0 ? 1.0 : 0.0; float Froth = saturate(max(Top * (0.25 + 0.75 * Foam), smoothstep(-1.2 * Foam - 0.05, 0.0, D) * Foam)); Color = lerp(float3(0.62, 0.33, 0.040), float3(0.86, 0.78, 0.60), Froth); Rough = lerp(0.03, 0.75, Froth); Glow = Color * 0.05 * (1.0 - Froth);', dict(Hole=F1, Glow=F3), dict(Hole=P.MP_OPACITY_MASK, Glow=P.MP_EMISSIVE_COLOR)); beer = m.m
 # ---- fire: the ring that eats the paper, and a flame that leans and flickers. Both as bright as they are, so the picture's own exposure decides
@@ -32,14 +34,16 @@ for n, k in SKINS.items():
     if kind in ('Beer', 'Flame'): made[n] = KIND[kind]; continue
     if kind in ('Glass', 'Far'): made[n] = instance('MI_Store_' + n, KIND[kind], INTO + '/Materials', dict(Thick=k['thick']) if 'thick' in k else {}, dict(Colour=tuple(k['colour']))); continue
     maps = {j: T[k[i]] for j, i in (('Map', 'map'), ('More', 'more')) if i in k and not (kind == 'Glow' and j == 'More')}; made[n] = instance('MI_Store_' + n, KIND.get(kind, thing), INTO + '/Materials', {} if kind == 'Glow' else dict(Rough0=k.get('rough', .6), Metal0=k.get('metal', 0), Own=1. if 'more' in k else 0.), {} if kind == 'Glow' else dict(Colour=(1, 1, 1) if 'map' in k and not n.startswith('S_') else tuple(k.get('colour', (1, 1, 1))[:3])), maps)
+ONLY = sys.argv[1:]  # names of things: just these, without the arms
 for x in INFO['things']:
-    mesh = unreal.RideEditor.import_parts(os.path.join(FOLDER, f"SM_{x['name']}.rmesh"), f"{INTO}/SM_{x['name']}", False)
-    for s in x['slots']: mesh.set_material(mesh.get_material_index(s), made[s])
+    if ONLY and x['name'] not in ONLY: continue
+    mesh = unreal.RideEditor.import_parts(os.path.join(FOLDER, f"SM_{x['name']}.rmesh"), f"{INTO}/SM_{x['name']}", False, SHELF(x['name']))
+    for s in x['slots']: mesh.set_material(mesh.get_material_index(s), instance(f'MI_Store_{s}_Shelf', thing, INTO + '/Materials', dict(Rough0=.07), dict(Colour=(.055, .034, .022))) if SHELF(x['name']) and SKINS[s].get('kind') == 'Glass' else made[s])
     assets.save_loaded_asset(mesh)
 
 # ---- the bare arms: skin that light goes a little way into
 PEOPLE = os.path.join(ROOT, 'unreal', 'Import', 'PeopleParts'); who = '/Game/People'
-for b in json.load(open(os.path.join(PEOPLE, 'people.json'))):
+for b in json.load(open(os.path.join(PEOPLE, 'people.json'))) if not ONLY else []:
     n = b['name']; src = os.path.join(PEOPLE, n); pictures(src, who + '/Pictures', sorted({k[j] for k in b['materials'] for j in 'CN' if k[j]})); path = f'{who}/SK_{n}'
     m = Mat('M_Skin', two_sided=False, used_with_skeletal_mesh=True, shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE, **flat); m.map('Map', WHITE); m.map('Slopes', FLAT); m.colour('Tone', (.80, .72, .66, 1)); m.number('Rough0', .46); m.sums('Color = Map.xyz * Tone; Normal = normalize(float3(Slopes.x * 2 - 1, 1 - Slopes.y * 2, max(Slopes.z * 2 - 1, 0.05))); Rough = Rough0; Spec = 0.42; Shade = 1.0;'); skin = m.m
     t = unreal.AssetImportTask(); [t.set_editor_property(k, v) for k, v in dict(filename=os.path.join(src, f'SK_{n}.glb'), destination_path=who, automated=True, replace_existing=True, save=True).items()]; tools.import_asset_tasks([t]); got = [unreal.load_asset(str(p)) for p in t.get_editor_property('imported_object_paths')]; body = next((a for a in got if isinstance(a, unreal.SkeletalMesh)), None)

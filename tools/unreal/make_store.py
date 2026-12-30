@@ -127,7 +127,7 @@ g, rd, pic = gltf(f'{SRC}/goods/leaf.glb'); q = pic(g['materials'][[m['name'] fo
 
 # ---- what stands on the shelves: goods.py
 if os.environ.get('NO_GOODS'): raise SystemExit
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor  # threads: on Windows a process would run this whole file again
 def shelf(a):
     n, yaw = a; V, T, N, F = [], [], [], []; d = f'{SRC}/goods/{n}'
     for l in open(d + '/model.obj'):
@@ -139,7 +139,7 @@ def shelf(a):
     u, I = np.unique(np.array(F), axis=0, return_inverse=True); V, T, N = (np.array(q, 'f8') for q in (V, T, N)); c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw)); R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ np.array([[0, -1, 0], [-1, 0, 0], [0, 0, 1]]); P, N, U = V[u[:, 0] - 1] @ R.T, N[u[:, 2] - 1] @ R.T, T[u[:, 1] - 1] * [1, -1] + [0, 1]
     P -= [(P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2, P[:, 2].min()]; Image.open(d + '/texture.png').convert('RGB').resize((2048, 2048), Image.LANCZOS).save(f'{OUT}/T_Good_{n}_C.png', compress_level=1); return n, [(P, N, U, I.reshape(-1, 3))]
 from goods import GSO, SKETCH
-with ProcessPoolExecutor(min(8, os.cpu_count())) as pool:
+with ThreadPoolExecutor(4) as pool:
     for n, part in pool.map(shelf, [(n, v[2]) for n, v in GSO.items()]): write('Good_' + n, {'Good_' + n: part}); SKINS['Good_' + n] = dict(map=f'T_Good_{n}_C', rough=.34 if GSO[n][1] in ('case', 'cake', 'candy', 'bar') else .45)
 for n, (_, _, sort, yaw, tall, take) in SKETCH.items():
     scan('Good_' + n, f'{SRC}/goods/{n}.glb', take, tall=tall, stand=True, pre=n + '_', yaw=yaw, tip=n in ('Kettle', 'Pringles'))

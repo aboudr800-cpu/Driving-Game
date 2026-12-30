@@ -74,7 +74,7 @@ class Stop:
         for _ in range(how): a, b = s.rng.uniform(*u), s.rng.uniform(*v); s.put('canyon/' * DRY + 'Rock/' + str(s.rng.choice(ROCKS)), a, b, s.rng.uniform(0, 360), y=land(*s.at(a, b)) - sink, size=float(s.rng.uniform(*sizes)))
 def gas(name, i, side, kind, covers, mirror=1):
     v0 = 32.7; s = Stop(name + ' Gas', i, side, 28, 14.5, .55, .66, [(0, 34, 15.5, 8.5, 0), (32.5 * mirror, 9, 2.5, 2.5, 0)]); half = 7.25 if name == 'Shoulder' else 11
-    s.put('Shop' + name, 0, v0, up=0, block=None); solids.append((*s.at(0, v0 - 1.2), *s.d, half + .7, 6.0)); s.put('Prices' + name, 32.5 * mirror, 9.2, 90, block=(.5, 1.6), room=5)
+    s.put('Shop' + name, 0, v0, up=0, block=None); [clear.append((*s.at(u, v0 + w), 3.4)) for u in np.arange(-half + 2, half, 3) for w in (-3, 1.6)]; solids.append((*s.at(0, v0 - 1.2), *s.d, half + .7, 6.0)); s.put('Prices' + name, 32.5 * mirror, 9.2, 90, block=(.5, 1.6), room=5)
     for u in covers:
         s.put('Cover' + kind, u, 13.4, up=0); s.put('Pumps', u, 13.4, up=0, block=(3.1, .7)); [solids.append((*s.at(u + e, 13.4), *s.d, .4, 1.05)) for e in (-4.7, 4.7)]; [s.light(u + a, 13.4 + b, 4.25, 1.5, 12) for a, b in ((-3.4, 0), (3.4, 0))]
     for u in np.arange(-half + 1.6, half, 3.0): s.put('StopLog', u, 25.0 + s.rng.normal() * .04, s.rng.normal() * 1.4, up=0)

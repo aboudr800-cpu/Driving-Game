@@ -33,6 +33,7 @@ private:
 	void Things(AActor* Owner); Piece Make(const TCHAR* Mesh, const TCHAR* Alive = nullptr); static void Put(const Piece& P, bool bOn, const Ride::Frame3& F = {}, const Ride::Vec& Off = {}, const FVector& Size = FVector::OneVector, double Tilt = 0); // Off: along the thing's Right, Up and Out; Tilt: about its Out
 	UInstancedStaticMeshComponent* Many(const FString& Mesh, int32 Numbers = 0); void Bring(int32 Nr); void Leave(); void Bottles(); void Folks(float Seconds); void Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide); void Air(const Ride::Gaze& Eyes); void Save();
 	TWeakObjectPtr<AActor> Mine; TSharedPtr<Ride::StepSound> Ears_; std::vector<std::unique_ptr<Ride::Shop>> All; int32 Here = -1; Ride::Shop* Shop() const { return Here >= 0 ? All[size_t(Here)].get() : nullptr; }
+	TArray<TObjectPtr<class URectLightComponent>> Tubes; // the light under the ceiling of the shop that is near
 	TMap<FString, TArray<FTransform>> Goods[2]; // by product, in the shop's own measure: the whole shop, the small one
 	Piece Bottle[3], Beer, Cap[3], Smoke[2], Ash, Glow, Pack, PackOne, Lighter[4], Flame; TObjectPtr<UPointLightComponent> Fire, Coal; TObjectPtr<USkeletalMeshComponent> Arms; TObjectPtr<URideAnim> ArmsMove;
 	TArray<Piece> Leaves, Coolers; TArray<TObjectPtr<UInstancedStaticMeshComponent>> Shelves; TObjectPtr<UInstancedStaticMeshComponent> Cold[3], Notes[15], Puffs; TArray<Piece> Lies; std::array<int, 3> Stood{-1, -1, -1};
