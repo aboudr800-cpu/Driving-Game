@@ -160,12 +160,12 @@ static void Alone(const RideMap& M, const char* Name)
 	const auto Rnd = Dice(3); int Ways = 0; for (int K = 0; K < 200; K++) { Stop A, B; for (Stop* S : {&A, &B}) { const size_t R = size_t(Rnd() * double(N.Strips.size())); S->Strip = int(R); S->I = N.Strips[R].From + int(Rnd() * N.Strips[R].N); S->Lat = 2; } const int Way = Rnd() < .5 ? 1 : -1; const Trip T = N.Find(A, B, Way); if (std::isfinite(T.D)) Ways++; Route R; N.Lay(R, A, Way, &B, 1, 440, 1, {}); Check(R.N > 3, "a route"); for (size_t I = 1; I < size_t(R.N); I++) Check(R.S[I] - R.S[I - 1] < 16, "no jumps in a route"); } Check(Ways == 200, "a way from everywhere to everywhere");
 	for (const char* Level : {"easy", "medium", "hard"})
 	{
-		double Near = 0, All = 0, Off = 0, Ms = 0, Slowest = 0; int Caught = 0, Lost = 0, Touches = 0, Jumps = 0, Steps = 0; for (uint32_t S = 0; S < 3; S++)
+		double Near = 0, All = 0, Off = 0, Ms = 0, Slowest = 0; int Caught = 0, Lost = 0, Touches = 0, Jumps = 0, Steps = 0; const uint32_t Chases = Level[0] == 'h' ? 12 : 3; /* three hard ones alone may all go oddly */ for (uint32_t S = 0; S < Chases; S++)
 		{
-			Party P(M, Level, S * 977 + 13, 1); P.Add(1, S + 1, 900 + int(S) * 2300, N.bHighway ? 40 : 22, S == 1 ? "tricky" : "quick"); P.H.Begin(1); Wanted& W = *P.H.Find(1); Check(W.Active() && P.H.Units.size() == 1, "a chase begins with one police car");
+			Party P(M, Level, S * 977 + 13, 1); P.Add(1, S + 1, 900 + int(S % 3) * 2300 + int(S / 3) * 137, N.bHighway ? 40 : 22, S % 3 == 1 ? "tricky" : "quick"); P.H.Begin(1); Wanted& W = *P.H.Find(1); Check(W.Active() && P.H.Units.size() == 1, "a chase begins with one police car");
 			P.Go(60, [&] { if (!W.Active()) return; All++; double G = 1e4; for (const auto& U : P.H.Units) { G = std::min(G, U->Near); Off += U->Car.GroundedWheels > 2 && !U->Car.Wheels[2].bPaved; } Near += G < 60; Check(int(P.H.Units.size()) <= FewUnits, "never too many police cars"); }); Caught += W.State == Hunt::Caught; Lost += W.State == Hunt::Lost; Touches += P.H.Log.Touches; Jumps += P.Jumps; Ms += P.Ms; Steps += P.Steps; Slowest = std::max(Slowest, P.Slowest);
 		}
-		Check(Jumps == 0, "a police car is never put anywhere else"); Check(All > 0 && (Level[0] != 'h' || Near / All > .5), "they stay with the player"); std::printf("  %s: within 60 m %.0f%% of the time, off the asphalt %.0f s of %.0f, touches %d, caught %d, lost %d of 3; %.4f ms a step, slowest %.2f\n", Level, 100 * Near / All, Off / 10, All / 10, Touches, Caught, Lost, Ms / Steps, Slowest);
+		Check(Jumps == 0, "a police car is never put anywhere else"); Check(All > 0 && (Level[0] != 'h' || Near / All > .5), "they stay with the player"); std::printf("  %s: within 60 m %.0f%% of the time, off the asphalt %.0f s of %.0f, touches %d, caught %d, lost %d of %u; %.4f ms a step, slowest %.2f\n", Level, 100 * Near / All, Off / 10, All / 10, Touches, Caught, Lost, Chases, Ms / Steps, Slowest);
 	}
 }
 
