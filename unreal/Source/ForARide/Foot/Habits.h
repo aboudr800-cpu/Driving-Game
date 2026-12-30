@@ -2,6 +2,7 @@
 // falls, smoke from the tip and from the mouth; what it does to the head; and what is left lying about. Plain C++, no Unreal; tested by unreal/Tests/Habits.cpp.
 // Places are the eyes' own, metres: x right, y up, z back (so what one looks at is at -z). A thing's frame: Up along it, Out its front.
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <span>
 #include <string>
@@ -16,7 +17,7 @@ namespace Ride
 	// What somebody carries.
 	struct Pockets
 	{
-		double Cash = 60, Bank = 12000; int Hundreds() const { return int(std::min(Cash / 100, 1e6)); } std::vector<Bottle> Beer_; int Cigarettes = 0, Joints = 0, Owed = 0; bool bLighter = true; int WheelDay = 0, Misses = 0; double Pot = 0, Played = 0; std::string Wins, Tally; // Played: put on the line in the casino in all; Tally: what became of it, game by game, as Casino/Club writes it; Wins: the board of the biggest wins, as Casino/Club writes it; WheelDay: the last day the casino's big wheel was turned, Misses: how often it was not the car, Pot: what was in the slot machines' pot. Owed: things taken off the shelves and not paid for yet
+		double Cash = 60, Bank = 12000; int Hundreds() const { return int(std::min(Cash / 100, 1e6)); } std::vector<Bottle> Beer_; int Cigarettes = 0, Joints = 0, Owed = 0; bool bLighter = true; int WheelDay = 0, Misses = 0; double Pot = 0, Played = 0; std::string Wins, Tally; std::vector<std::string> Cars; bool Owns(const std::string& Car) const { return std::find(Cars.begin(), Cars.end(), Car) != Cars.end(); } // Cars: those won on the big wheel, by their ids. Played: put on the line in the casino in all; Tally: what became of it, game by game, as Casino/Club writes it; Wins: the board of the biggest wins, as Casino/Club writes it; WheelDay: the last day the casino's big wheel was turned, Misses: how often it was not the car, Pot: what was in the slot machines' pot. Owed: things taken off the shelves and not paid for yet
 		static constexpr int Room = 6, Pile = 150 /* the most notes one arm carries */; std::string Text() const; void Read(const std::string& From);
 	};
 

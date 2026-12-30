@@ -9,6 +9,7 @@ namespace Ride
 	{
 		static const std::vector<Seat> All = {
 #include "People/Seats.inc"
+#include "People/PrizeSeats.inc"
 		}; for (const Seat& Q : All) if (Car == Q.Car) return &Q; return nullptr;
 	}
 
@@ -60,7 +61,7 @@ namespace Ride
 	}
 
 	// ---- the whole body
-	void AtWheel::Sit(const std::string& Car) { S = SeatOf(Car); if (!S) return; Hands = RimHands(S->Spokes, S->Home); Feet = PedalFeet(S->Clutch.bHas, Car == "nascar"); Look = 0; Near = {}; Since = {9, 9}; }
+	void AtWheel::Sit(const std::string& Car) { S = SeatOf(Car); if (!S) return; Hands = RimHands(S->Spokes, S->Home); Feet = PedalFeet(S->Clutch.bHas, Car == "nascar" || Car == "gt3r"); Look = 0; Near = {}; Since = {9, 9}; }
 	bool AtWheel::Pose(Poser& P, const Now& N, double Dt, double Tall)
 	{
 		using enum Joint; if (!S) return false; const auto I = [](Joint J) { return size_t(J); }; const double K = 1 / Tall; Hands.Update(N.Turn, Dt); Feet.Update(N.Gas, N.Brake, N.bShifting, Dt); for (size_t H = 0; H < 2; H++) Since[H] = N.Paddle == (H ? 1 : -1) ? 0 : Since[H] + Dt; Look = Go(Look, Clamp(N.Turn * .16, -.3, .3), 5, Dt);

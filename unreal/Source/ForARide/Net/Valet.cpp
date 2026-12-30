@@ -21,7 +21,7 @@ namespace Ride::Casino
 	static double YawIn(const House& H, const CarPhysics& C) { return std::atan2(-C.Fwd.X, -C.Fwd.Z) - H.Is.Yaw; }
 	const char* Valet::May(const House& H, const CarPhysics& C)
 	{
-		const Vec P = H.ToHouse(C.Pos); if (C.S.Id == "f1" || C.S.Id == "nascar") return "The valet does not drive that one"; if (std::abs(P.X) > 7 || P.Z < 13.4 || P.Z > 18.2) return "Stop your car under the roof"; if (C.Vel.Length() > .5) return "Stop the car first"; return std::abs(std::cos(YawIn(H, C))) > .42 ? "Stop along the house, not across" : "";
+		const Vec P = H.ToHouse(C.Pos); if (C.S.Id == "f1" || C.S.Id == "nascar" || C.S.Id == "gt3r") return "The valet does not drive that one"; if (std::abs(P.X) > 7 || P.Z < 13.4 || P.Z > 18.2) return "Stop your car under the roof"; if (C.Vel.Length() > .5) return "Stop the car first"; return std::abs(std::cos(YawIn(H, C))) > .42 ? "Stop along the house, not across" : "";
 	}
 	static std::vector<Vec> Leg(const House& H, const Place& A, const Place& B, double R) // the shortest that keeps clear of the house and its pillars, and stays on the forecourt
 	{

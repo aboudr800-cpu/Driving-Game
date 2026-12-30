@@ -1,6 +1,6 @@
 // Makes everything the Unreal project needs that is too big for the repository: maps, sounds, pictures of road and ground, skies, cars, trees and plants. About an hour the first time; what is there already is skipped.
 //   node tools/unreal/prepare.mjs            all of it, on the home PC. Needs git, Node and Python 3.
-//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds music surfaces cars wheels phone store chassis casino plants
+//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds music surfaces cars prize wheels phone store chassis casino plants
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +28,11 @@ await part('cars', [...all, 'm4_apex', 'mclaren_updraft', 'mclaren_afterburner',
     const url = `http://127.0.0.1:${PORT}/`; for (let k = 0; ; k++) { try { await fetch(url); break; } catch { if (k > 60) throw Error('the browser game does not start'); await new Promise(r => setTimeout(r, 1000)); } }
     run(`node tools/unreal/export_car.cjs all unreal/Import/Cars ${url}`); } finally { vite.kill(); }
   run(`${python} tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`);
+});
+await part('prize', ['sp3', 'gt3r'].map(c => `unreal/Import/CarParts/${c}/parts.json`), () => { // the two cars of the casino's wheel, which are in the repository, packed. The packages that unpack them stay out of the project's own
+  const at = path.resolve('unreal/Import/PrizeCars'); fs.mkdirSync(at, { recursive: true }); fs.copyFileSync('tools/cars/prize/unpack.mjs', `${at}/unpack.mjs`); if (!there(`${at}/package.json`)) fs.writeFileSync(`${at}/package.json`, '{ "private": true }'); if (!there(`${at}/node_modules/draco3dgltf`)) run('npm install @gltf-transform/core@4 @gltf-transform/extensions@4 draco3dgltf@1', at);
+  for (const [id, file] of [['sp3', 'ferrari_daytona_sp3'], ['gt3r', 'porsche_992_gt3_r_rexy']]) run(`node unpack.mjs "${path.resolve('tools/cars/prize', file + '.glb')}" ${id}.glb`, at);
+  run(`${python} tools/unreal/prize_cars.py unreal/Import/PrizeCars unreal/Import/Cars`); run(`${python} tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts sp3 gt3r`);
 });
 await part('wheels', ['unreal/Data/Rims/caliper_rear.rim', 'unreal/Import/Tires/T_Tire_slick_tread_M.png'], () => { run('node tools/unreal/export_wheels.mjs unreal/Import/ride-cars unreal/Data/Rims'); run(`${python} tools/unreal/make_tires.py unreal/Import/ride-cars unreal/Import/Tires`); }); // after the cars, which fetch the browser game's newest version
 await part('phone', ['unreal/Import/Phone/SM_Phone.rmesh'], () => run(`${python} tools/unreal/make_phone.py unreal/Import/Phone`));

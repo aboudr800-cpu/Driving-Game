@@ -14,7 +14,7 @@ namespace Ride
 	struct Round { double X = 0, Z = 0, R = 0; };                                                                            // a tree's trunk, a boulder, a post
 	CarShape ShapeOf(const CarPhysics& Car);
 	// A car with doors one can go up to: the player's own, or a friend's as it is drawn here. Seats: how many, the driver's first. bTaken: somebody else sits beside the driver, or is getting in there.
-	struct NearCar { Vec Pos, Right, Up, Fwd, Vel; double Spin = 0; const CarSpec* S = nullptr; Doors* D = nullptr; int Id = 0; bool bStands = true, bTaken = false; int Seats() const { return S->Id == "nascar" ? 1 : 2; } }; NearCar NearOf(const CarPhysics& Car, Doors* D, int Id = 0); CarShape ShapeOf(const NearCar& Car);
+	struct NearCar { Vec Pos, Right, Up, Fwd, Vel; double Spin = 0; const CarSpec* S = nullptr; Doors* D = nullptr; int Id = 0; bool bStands = true, bTaken = false; int Seats() const { return S->Id == "nascar" || S->Id == "gt3r" ? 1 : 2; } }; NearCar NearOf(const CarPhysics& Car, Doors* D, int Id = 0); CarShape ShapeOf(const NearCar& Car);
 
 	struct CellPlants; void TrunksOf(const CellPlants& Of, double X, double Z, double Far, std::vector<Round>& Out); // the trunks and boulders of one square of World/RidePlants
 

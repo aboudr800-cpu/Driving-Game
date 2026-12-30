@@ -1,5 +1,5 @@
 """Builds the cars inside Unreal from what car_parts.py made: their meshes, pictures, and materials of paint, glass, lamps, rubber and the rest. Run unreal_materials.py first (once), then in the Output Log (Cmd):
-    py "<this repository>/tools/unreal/unreal_cars.py" gt2rs          (or several, or nothing for all nine)
+    py "<this repository>/tools/unreal/unreal_cars.py" gt2rs          (or several, or nothing for all of them)
 A RideCar finds its car in /Game/Cars/<id> by its CarId."""
 import glob, importlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,14 @@ coat = basis('M_CarCoat', two_sided=True, shading_model=unreal.MaterialShadingMo
 plain = basis('M_CarPart', two_sided=True); plain.number('Split', 0); plain.colour('Outer', (.012, .012, .013, 1))
 plain.sums(LEVEL + '''if (Split > 0.5) { float3 At = float3(Place.y, Place.z, -Place.x) * 0.01; if (abs(At.x) > 0.74 || At.y < 0.16 || At.z < -0.95 || At.z > 1.2) { Base = Outer; Rough0 = 0.42; } } ''' + NO_COAT)  # Split: the model gives the bumpers' lower halves the material of the stitching in the cabin. They are black plastic
 cut = basis('M_CarCut', two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED); cut.sums(LEVEL + NO_COAT + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
+# The same with a picture of how rough and how metallic every spot is (the Porsche 992 GT3 R comes with them)
+WORN = 'Metal0 *= Worn.z; Rough0 = max(Rough0 * Worn.y, 0.04);\n'; worn_of = {}
+for kind_, props in (('Coat', dict(shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)), ('Part', {}), ('Cut', dict(blend_mode=unreal.BlendMode.BLEND_MASKED))):
+    w = worn_of[kind_] = basis(f'M_Car{kind_}Worn', two_sided=True, **props); w.map('Worn', FLAT)
+    if kind_ == 'Coat': w.number('Coat0', 1); w.sums(LEVEL + WORN + part + ' Spec = 0.5 * (1.0 - 0.8 * Coat);', dict(Coat=F1, CoatRough=F1)); unreal.RideEditor.varnish(w.m, w.block, 'Coat', 'CoatRough')
+    elif kind_ == 'Cut': w.sums(LEVEL + WORN + NO_COAT + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
+    else: w.sums(LEVEL + WORN + NO_COAT)
+    if kind_ == 'Coat': w.done()
 tyre = basis('M_CarTyre', two_sided=True); tyre.sums(LEVEL + 'Color = S.Tyre(Base, Noise, Wet, Rough);')
 lamp = basis('M_CarLamp', normals=False, two_sided=True)
 for n, k in (('Brake', 0), ('Lights', 1), ('Red', 2), ('Blue', 3)): lamp.give(n, lamp.node('ScalarParameter', parameter_name=n, default_value=0, use_custom_primitive_data=True, primitive_data_index=k))
@@ -64,7 +72,12 @@ stars.sums('float2 Q = frac(At / 2.0) * 2.0; float Size = floor(At.x / 2.0) / 20
 # A star never gets smaller than about two dots of the screen, and is turned to the eye: its four corners are moved there, a little nearer than the cloth.
 flip = own(stars, 'corners', 'float2 Q = (saturate((frac(At / 2.0) * 2.0 - 0.01) / 0.98) * 2.0 - 1.0); float Half = 0.425 * floor(At.x / 2.0) / 20.0; float3 Mid = Pos - (Right * Q.x - Fwd * Q.y) * Half; float3 To = Eye - Mid; float Far = max(length(To), 1.0); float Big = max(Half, Far * 0.0011); float3 Z = To / Far, X = normalize(cross(float3(0, 0, 1), Z)), Y = cross(Z, X); return Mid + X * Q.x * Big + Y * Q.y * Big + Z * min(0.6, Far * 0.02) - Pos;', F3, At=uv, Pos=stars.node('WorldPosition', world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE_NO_OFFSETS), Eye=stars.node('Constant3Vector', constant=unreal.LinearColor(0, 0, 0, 0)), Right=(lambda t: (stars.link(stars.node('Constant3Vector', constant=unreal.LinearColor(0, 1, 0, 0)), t), t)[1])(stars.node('Transform', transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)), Fwd=(lambda t: (stars.link(stars.node('Constant3Vector', constant=unreal.LinearColor(1, 0, 0, 0)), t), t)[1])(stars.node('Transform', transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD))); lib.connect_material_property(flip, '', P.MP_WORLD_POSITION_OFFSET); stars.done()
 symbol = Mat('M_CabinSymbol', two_sided=True, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, use_translucency_vertex_fog=False, **UNLIT); symbol.map('Map', WHITE); symbol.colour('Shine', (0, 0, 0, 1)); symbol.sums('float Top = max(Map.x, max(Map.y, Map.z)); Color = 0; Glow = Map.xyz / max(Top, 0.02) * smoothstep(0.035, 0.3, Top) * Map.w * Shine;', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
-shift = Mat('M_CabinShift', two_sided=True, used_with_nanite=False); shift.give('At', shift.node('TextureCoordinate')); shift.number('Lit', 0); shift.sums('float I = floor(At.x * 10.0); float On = step(I + 0.5, Lit); Color = 0.008; Rough = 0.4; Glow = On * 900.0 * (I < 3.5 ? float3(0.05, 1.0, 0.12) : I < 7.5 ? float3(1.0, 0.5, 0.01) : float3(1.0, 0.015, 0.01));', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
+# The shift lights on the steering wheel: each a small domed lens in its own black bezel, with the diode's die to be seen when it is dark and a hot middle when it is lit. At: number of the lamp and place in it, from car_parts.py. Lit: how many burn, the last one part of the way. Long: how much longer than wide they are
+shift = Mat('M_CabinShift', two_sided=True, used_with_nanite=False); shift.give('At', shift.node('TextureCoordinate')); shift.number('Lit', 0); shift.number('Long', 1); shift.number('Bright', 900); shift.number('Flash', 0); shift.sums('''float X = At.x * 10.0; float I = clamp(floor(X), 0.0, 9.0); float On = saturate((Lit - I) * 3.0); On = max(On * On, Flash); float2 Q = float2(((X - I - 0.02) / 0.96 * 2.0 - 1.0) * Long, At.y * 2.0 - 1.0);
+float Along = max(Long - 1.0, 0.0); float2 D = float2(max(abs(Q.x) - Along, 0.0) * sign(Q.x), Q.y); float R = length(D); /* a capsule: how far from its middle line, 1 at the edge */ float Soft_ = max(fwidth(R), 0.01); float Lens = 1.0 - smoothstep(0.80 - Soft_, 0.80 + Soft_, R); float Ring = smoothstep(0.80 - Soft_, 0.80 + Soft_, R) * (1.0 - smoothstep(0.93, 1.0, R));
+float3 Hue = I < 3.5 ? float3(0.03, 1.0, 0.10) : I < 7.5 ? float3(1.0, 0.40, 0.008) : float3(1.0, 0.010, 0.008); float Die = (1.0 - smoothstep(0.20, 0.26, abs(Q.x))) * (1.0 - smoothstep(0.20, 0.26, abs(Q.y))); /* the diode under the lens */
+Color = lerp(0.010, Hue * 0.035 + 0.012 + Die * 0.10, Lens); Rough = lerp(lerp(0.55, 0.22, Ring), 0.06, Lens); Metal = 0.0; Spec = lerp(0.35, 0.55, Lens); Normal = normalize(float3(D * (Lens * 0.85 - Ring * 1.1), 1.0));
+float Core = exp(-3.2 * R * R) * exp(-0.55 * Q.x * Q.x / max(Long, 1.0)); float3 Hot = lerp(Hue, float3(1.0, 0.93, 0.85), Core * 0.45); Glow = On * Bright * (Hot * Lens * (0.42 + 1.9 * Core) + Hue * Ring * 0.16);''', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
 def turned(m, e, back=False): t = m.node('Transform', transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD if back else unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL if back else unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD); m.link(e, t); return t
 mirror = Mat('M_CarMirror', world_normal=True, two_sided=True, used_with_nanite=False); mirror.sums('Color = float3(0.83, 0.86, 0.88); Metal = 1.0; Rough = 0.0;', to=dict(Normal=None))  # real reflections find what it shows; which way it is set comes from Cabin/Cabin.cpp
 lib.connect_material_property(turned(mirror, own(mirror, 'set', 'return normalize(N.xyz + (Place - Mid.xyz) * 0.01 * Bend);', F3, N=param(mirror, 'N', (1, 0, 0, 0)), Mid=param(mirror, 'Mid'), Place=mirror.node('LocalPosition'), Bend=mirror.node('ScalarParameter', parameter_name='Bend', default_value=0))), '', P.MP_NORMAL); mirror.done()
@@ -104,7 +117,7 @@ MASTER = dict(Paint=paint, Accent=accent, AccentCut=accent_cut, Dials=dials, Scr
 # ---- one car
 FRONT = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'headlights.json'), encoding='utf-8'))
 def car(cid):
-    src = os.path.join(FOLDER, cid); info = json.load(open(os.path.join(src, 'parts.json'))); into = f'/Game/Cars/{cid}'; pictures(src, into + '/Pictures', sorted({m[k] for m in info['materials'] for k in ('map', 'normal') if m[k]})); made = {}
+    src = os.path.join(FOLDER, cid); info = json.load(open(os.path.join(src, 'parts.json'))); into = f'/Game/Cars/{cid}'; pictures(src, into + '/Pictures', sorted({m[k] for m in info['materials'] for k in ('map', 'normal', 'worn') if m.get(k)})); made = {}
     front = FRONT.get(cid.split('_')[0], {})
     for m in info['materials']:  # the role in an instance's name tells RideCar what the garage may change
         shines = front.get('slots', {}).get(m['slot'])
@@ -114,14 +127,14 @@ def car(cid):
         if m['kind'].startswith('Accent'): numbers.update(As=m['accent'][0], Which=m['accent'][1])
         if m['kind'] in ('Coat', 'Paint') and not rubber: numbers['Coat0'] = m['coat'] or 1.
         if m['kind'] == 'Glass': numbers['Tint'] = min(m['opacity'], .16) if m['role'] == 'glass' else m['opacity']; [numbers.pop(k) for k in ('Bumps',)]
-        if m['kind'] in ('Dials', 'Screen', 'Led', 'Stars', 'Symbol', 'Shift', 'Mirror'): numbers, colours = {}, {}
+        if m['kind'] in ('Dials', 'Screen', 'Led', 'Stars', 'Symbol', 'Shift', 'Mirror'): numbers, colours = dict(Long=m['long']) if m.get('long') else {}, {}
         if m['kind'] == 'Lamp': numbers.update(OnLights=dict(headlight=1500., taillight=260., brakelight=200.).get(m['lamp'], 0.), OnBrake=2200. if m['lamp'] in ('taillight', 'brakelight') else 0., OnRed=30000. if m['lamp'] == 'copred' else 0., OnBlue=30000. if m['lamp'] == 'copblue' else 0.); numbers.pop('Bumps'); colours['Shine'] = (1., .94, .86) if m['lamp'] == 'headlight' else (.018, .10, 1.) if m['lamp'] == 'copblue' else (1., .025, .012)
         if m['kind'] == 'Lamp' and cid == 'nascar' and m['lamp'] != 'headlight': numbers['Sticker'] = 1.  # they are printed on the livery: only the red of the print, and faintly
         if shines is not None:
             numbers.update(OnLights=0., Lens=shines.get('lens', 0), Beam=6000., Strip=shines.get('strip', 0), Below=shines.get('below', 1000), ByMap=shines.get('by_map', 0), Chrome=shines.get('chrome', 0), Flat=front.get('flat', 1), Square=front.get('square', 0)); colours.update({f'Eye{k}': e for k, e in enumerate(front['eyes'])})
             if 'strip' in shines and not shines.get('lens'): colours['Shine'] = (.93, .97, 1.)
             if 'ink' in shines: colours['Colour'] = shines['ink']
-        maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal')) if m[j] and m['kind'] not in ('Dials', 'Screen', 'Led', 'Stars', 'Shift', 'Mirror') and not (k == 'Slopes' and m['kind'] == 'Symbol') and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
+        maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal'), ('Worn', 'worn')) if m.get(j) and (k != 'Worn' or m['kind'] in worn_of) and m['kind'] not in ('Dials', 'Screen', 'Led', 'Stars', 'Shift', 'Mirror') and not (k == 'Slopes' and m['kind'] == 'Symbol') and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else worn_of[m['kind']] if m.get('worn') and m['kind'] in worn_of else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
     for p in info['parts']:
         file = os.path.join(src, f"SM_{cid}_{p['name']}.rmesh"); asset = os.path.join(ROOT, 'unreal', 'Content', 'Cars', cid, f"SM_{cid}_{p['name']}.uasset"); same = os.path.exists(asset) and os.path.getmtime(asset) > os.path.getmtime(file); path = f"{into}/SM_{cid}_{p['name']}"  # same: nothing new since it was brought in, which takes a minute a car
         mesh = unreal.load_asset(path) if same else unreal.RideEditor.import_parts(file, path, False)

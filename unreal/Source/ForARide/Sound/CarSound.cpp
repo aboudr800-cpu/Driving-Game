@@ -15,6 +15,7 @@ namespace Ride
 	{
 		static const std::vector<CarClips> All = [] { std::vector<CarClips> L;
 #include "Sounds.inc"
+			for (const auto& [Id, Like] : {std::pair{"sp3", "svj"}, std::pair{"gt3r", "gt2rs"}}) for (size_t K = 0; K < L.size(); K++) if (L[K].Id == Like) { CarClips C = L[K]; C.Id = Id; L.push_back(C); break; } // the two prize cars borrow another V12 and another flat six until they have recordings of their own; a set with their name in Sounds.inc takes over, as the first one found counts
 			return L; }();
 		return All;
 	}

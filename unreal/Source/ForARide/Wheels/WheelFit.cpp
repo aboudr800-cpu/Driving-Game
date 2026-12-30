@@ -10,6 +10,7 @@ namespace Ride
 	static const std::vector<FitCar>& Fits() { static const std::vector<FitCar> L = {
 #define FIT_ENDS
 #include "Fit.inc"
+#include "PrizeFit.inc"
 #undef FIT_ENDS
 	}; return L; }
 	static const double Thick[][18] = {
@@ -139,6 +140,7 @@ namespace Ride
 	static const double Arches[][2][2] = {
 #define FIT_ARCHES
 #include "Fit.inc"
+#include "PrizeFit.inc"
 #undef FIT_ARCHES
 	};
 	std::array<double, 2> ArchOf(int Car, int End) { const double* const A = Arches[Car][End]; return {Fits()[size_t(Car)].End[End].R + A[0], A[1]}; }

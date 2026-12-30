@@ -6,11 +6,11 @@ namespace Ride
 {
 	const std::array<NamedColor, 9> LedColors = {{{0xff3a28, "Red"}, {0xff7a1a, "Orange"}, {0xffe2bd, "Warm white"}, {0x8cff2a, "Lime"}, {0x19e0c8, "Aqua"}, {0x2f7bff, "Blue"}, {0x6a5cff, "Indigo"}, {0xb026ff, "Violet"}, {0xff3ca0, "Pink"}}}; const std::array<const char*, 4> LedModes = {"Steady", "Breathe", "Flow", "Music"};
 	const char* LitName(Lit K) { static const char* const N[] = {"Dome light", "Left map light", "Right map light", "Hazard lights", "Ambient light", "Ambient color", "Ambient brightness", "Light mode", "Starlights", "Star brightness", "Twinkle"}; return N[size_t(K)]; }
-	CabinLook CabinOf(const std::string& Id) { CabinLook L; if (Id == "m4") L.Led = 0x6a5cff; else if (Id == "trackhawk") L.Led = 0xff2a1a; else if (Id == "gtd") L.Led = 0x2f7bff; else if (Id == "mclaren") L.Led = 0xff7a1a; else if (Id == "svj") L.Led = 0x8cff2a; else if (Id == "gt2rs") { L.Led = 0xffe2bd; L.bStars = false; } else if (Id == "nismo") { L.Led = 0xff3048; L.bStars = L.bLeds = false; } else if (Id == "nascar") { L.Led = 0xff1408; L.bLeds = false; } return L; }
+	CabinLook CabinOf(const std::string& Id) { CabinLook L; if (Id == "m4") L.Led = 0x6a5cff; else if (Id == "trackhawk") L.Led = 0xff2a1a; else if (Id == "gtd") L.Led = 0x2f7bff; else if (Id == "mclaren") L.Led = 0xff7a1a; else if (Id == "svj") L.Led = 0x8cff2a; else if (Id == "gt2rs") { L.Led = 0xffe2bd; L.bStars = false; } else if (Id == "nismo") { L.Led = 0xff3048; L.bStars = L.bLeds = false; } else if (Id == "nascar") { L.Led = 0xff1408; L.bLeds = false; } else if (Id == "sp3") { L.Led = 0xff3a28; L.bStars = false; } else if (Id == "gt3r") { L.Led = 0xff1408; L.bLeds = L.bStars = false; } return L; }
 	bool CabinHas(const std::string& Id, Lit K)
 	{
-		static const char* const Known[] = {"m4", "trackhawk", "gtd", "rx7", "mclaren", "gt2rs", "svj", "nismo", "nascar"}; if (std::none_of(std::begin(Known), std::end(Known), [&](const char* N) { return Id == N; })) return false; if (Id == "nascar") return K == Lit::MapL || K == Lit::Ambient || K == Lit::Color || K == Lit::Bright || K == Lit::Mode;
-		switch (K) { case Lit::MapL: case Lit::MapR: return Id != "nismo"; case Lit::Stars: case Lit::StarBright: case Lit::Twinkle: return Id != "svj"; default: return true; }
+		static const char* const Known[] = {"m4", "trackhawk", "gtd", "rx7", "mclaren", "gt2rs", "svj", "nismo", "nascar", "sp3", "gt3r"}; if (std::none_of(std::begin(Known), std::end(Known), [&](const char* N) { return Id == N; })) return false; if (Id == "nascar" || Id == "gt3r") return K == Lit::MapL || (Id == "gt3r" && (K == Lit::Dome || K == Lit::Hazard)) || K == Lit::Ambient || K == Lit::Color || K == Lit::Bright || K == Lit::Mode;
+		switch (K) { case Lit::MapL: case Lit::MapR: return Id != "nismo"; case Lit::Stars: case Lit::StarBright: case Lit::Twinkle: return Id != "svj" && Id != "sp3"; default: return true; }
 	}
 	double CabinState::Get(Lit K) const
 	{

@@ -21,7 +21,7 @@ namespace Ride
 
 	struct CarSpec
 	{
-		std::string Id, Name, Note;
+		std::string Id, Name, Note; bool bPrize = false; // bPrize: only to be won, on the casino's big wheel
 		double Mass = 0, Wheelbase = 0, Track = 0, FrontWeight = .5, CgHeight = 0, Length = 0, Width = 0, Height = 0, WheelRadius = 0;
 		double Torque = 0; Curve Pull; double Idle = 0, Redline = 0; std::vector<double> Gears; double Reverse = 0, Final = 0, ShiftTime = 0, FrontDrive = 0, DiffLock = 0;
 		double DragArea = 0, Downforce = 0, Grip = 0, RearGrip = 0, Ride = 0, Brake = 0, SteerLock = 0;
@@ -37,5 +37,5 @@ namespace Ride
 	};
 
 	const std::vector<CarSpec>& Cars();
-	const CarSpec* FindCar(const std::string& Id);
+	const CarSpec* FindCar(const std::string& Id); size_t CarsForAll(); // how many of the first cars anybody may drive: the prize cars come after them
 }

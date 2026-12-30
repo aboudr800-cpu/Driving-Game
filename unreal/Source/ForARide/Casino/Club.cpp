@@ -8,7 +8,7 @@ namespace Ride::Casino
 {
 	const char* LevelName(Level L) { static const char* const N[] = {"Guest", "Silver", "Gold", "Black"}; return N[size_t(L) % 4]; }
 	const char* LevelGives(Level L) { static const char* const N[] = {"", "drinks are on the house", "the high-roller room is open to you and your friends", "your own parking place by the door"}; return N[size_t(L) % 4]; }
-	const char* WinName(uint8_t On) { static const char* const N[] = {"Blackjack", "Roulette", "Poker", "Craps"}; return On < 4 ? N[On] : On == OnWheel ? "Big wheel" : "Slots"; }
+	const char* WinName(uint8_t On) { static const char* const N[] = {"Blackjack", "Roulette", "Poker", "Craps"}; return On < 4 ? N[On] : On == OnWheel ? "Big wheel" : On == OnCar ? "Daytona SP3" : On == OnCar + 1 ? "911 GT3 R" : "Slots"; }
 	bool WinBoard::Add(BigWin W)
 	{
 		if (W.Sum < WinShown || W.Sum > Chips(1e15) || W.Name.empty()) return false; for (char& C : W.Name) if (C == ';' || C == '|') C = ' '; for (const BigWin& B : Best) if (B == W) return false;

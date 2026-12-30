@@ -10,13 +10,13 @@ def car(path):
     def view(i): v = g['bufferViews'][i]; o = v.get('byteOffset', 0); return data[o:o + v['byteLength']], v.get('byteStride')
     def read(i):
         a = g['accessors'][i]; b, stride = view(a['bufferView']); k = SIZES[a['type']]; t = np.dtype(TYPES[a['componentType']]); assert not stride or stride == k * t.itemsize; return np.frombuffer(b, t, a['count'] * k, a.get('byteOffset', 0)).reshape(-1, k)
-    # ---- pictures, each once, the largest side at most 2048
+    # ---- pictures, each once, the largest side at most 2048, or what the car asks for: a livery that is one picture for the whole car needs more
     pics, mats = {}, []
     def picture(ref, kind):
         if ref is None: return None
         src = g['textures'][ref['index']]['source']; key = (src, kind)
         if key not in pics:
-            im = Image.open(io.BytesIO(view(g['images'][src]['bufferView'])[0])).convert('RGBA'); im.thumbnail((2048, 2048)); w, h = (2 ** round(np.log2(s)) for s in im.size); pics[key] = f'T_{cid}_{src}_{kind}'; im.resize((max(w, 4), max(h, 4)), Image.LANCZOS).save(f'{out}/{pics[key]}.png', compress_level=3)
+            im = Image.open(io.BytesIO(view(g['images'][src]['bufferView'])[0])).convert('RGBA'); im.thumbnail((info.get('pictures', 2048),) * 2); w, h = (2 ** round(np.log2(s)) for s in im.size); pics[key] = f'T_{cid}_{src}_{kind}'; im.resize((max(w, 4), max(h, 4)), Image.LANCZOS).save(f'{out}/{pics[key]}.png', compress_level=3)
         return pics[key]
     def weave(): # two by two twill of 2.1 mm tows, one repeat of it; the kits' carbon has its places in metres of cloth
         n, k = 512, np.arange(512) / 128; X, Y = np.meshgrid(k, k); i, j = np.floor(X), np.floor(Y); warp = (i + j) % 4 < 2; side = np.where(warp, X - i, Y - j) - .5; along = np.where(warp, (i + j) % 4 + Y - j, (i + j) % 4 - 2 + X - i) / 2 - .5; rng = np.random.default_rng(3); hair = rng.random((9, 4, 4))[np.clip((side + .5) * 9, 0, 8).astype(int), i.astype(int) % 4, j.astype(int) % 4]
@@ -30,12 +30,22 @@ def car(path):
         while slot in used: slot += '_'
         used.add(slot); lamp = r if r in ('copred', 'copblue') else r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
         kind = dict(led='Led', stars='Stars', symbol='Symbol', mirror='Mirror', shift='Shift', screen='Screen', cluster='Dials' if cid.split('_')[0] in ('gt2rs', 'nismo', 'rx7') else 'Screen').get(r) or (('AccentCut' if cut else 'Accent') if r == 'accent' and not clear else 'Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Paint' if r in ('paint', 'second') else 'Coat' if coat.get('clearcoatFactor', 0) > .3 else 'Part')
-        mats.append(dict(slot=slot, role=r, kind=kind, accent=accents.get(name), lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N')))
+        mats.append(dict(slot=slot, role=r, kind=kind, accent=accents.get(name), lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N'), worn=picture(p.get('metallicRoughnessTexture'), 'M') if kind in ('Part', 'Coat', 'Cut') else None))  # worn: how rough (green) and how metallic (blue) each spot is
     if any(m['slot'] == 'kit_carbon' for m in mats):
         w = weave(); m = next(m for m in mats if m['slot'] == 'kit_carbon'); m.update(map=w[0], normal=w[1], colour=[1., 1., 1.], metal=.15, rough=.4, coat=1., kind='Coat')
+    def lamps_of(P, N, U, T):  # every shift light its own places, so that each can be drawn as a domed lens: number and place along it in x, across it in y
+        same = np.unique((P * 1e4).round().astype('i8'), axis=0, return_inverse=True)[1].reshape(-1); up = np.arange(same.max() + 1)
+        while True:
+            e = up[same[T]]; low = e.min(1); new = up.copy(); [np.minimum.at(new, e[:, k], low) for k in range(3)]; new = new[new]
+            if (new == up).all(): break
+            up = new
+        one = up[same]; U = U.copy(); long = []
+        for k in np.unique(one):
+            v = one == k; n = N[v].mean(0); n /= np.linalg.norm(n); Q = P[v] - P[v].mean(0); Q -= np.outer(Q @ n, n); w, ax = np.linalg.eigh(Q.T @ Q); x = ax[:, 2]; y = np.cross(n, x); q = np.stack([Q @ x, Q @ y], 1); lo, d = q.min(0), np.maximum(np.ptp(q, 0), 1e-6); nr = np.clip(np.floor(np.median(U[v, 0]) * 10), 0, 9); long.append(d[0] / d[1]); U[v] = np.stack([(nr + .02 + .96 * (q[:, 0] - lo[0]) / d[0]) / 10, (q[:, 1] - lo[1]) / d[1]], 1)
+        return U, float(np.median(long)), len(long)
     worn = {}
     def wiped(m):  # the same material for what turns with a wiper, which moves in the graphics card
-        if m not in worn: worn[m] = len(mats); mats.append({**mats[m], 'slot': mats[m]['slot'][:44] + '_wiper', 'kind': 'Wiper'})
+        if m not in worn: worn[m] = len(mats); mats.append({**mats[m], 'slot': mats[m]['slot'][:44] + '_wiper', 'kind': 'Wiper', **(dict(worn=None, metal=0., rough=.5) if mats[m].get('worn') else {})})
         return worn[m]
     # ---- meshes
     def write(name, sections):
@@ -67,6 +77,7 @@ def car(path):
             if not len(T): continue
             if name.startswith('wiper'): m = wiped(m)
             if mats[m]['slot'] == 'kit_carbon': U = U / .0084 # metres to repeats of the weave
+            if mats[m]['kind'] == 'Shift': U, mats[m]['long'], n = lamps_of(P, N, U, T); print(f"  {cid}: {n} shift lights, {mats[m]['long']:.2f} times as long as wide")
             if name in doors: P, N, U, T = split(name, m, P, N, U, T, bins)
             if not len(T): continue
             (glass if mats[m]['kind'] == 'Glass' and (name == 'body' or name in doors) else solid).append((m, (P, N, U, T)))

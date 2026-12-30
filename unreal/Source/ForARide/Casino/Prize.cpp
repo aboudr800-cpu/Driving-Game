@@ -4,6 +4,11 @@
 
 namespace Ride::Casino
 {
+	const char* CarOfDay(int Day)
+	{
+		constexpr int First = 20800; const auto Raw = [](int D) { uint32_t H = uint32_t(D) * 2654435761u; H ^= H >> 15; H *= 2246822519u; H ^= H >> 13; H *= 3266489917u; return int((H ^ H >> 16) & 1); }; int Is = 0, Same = 0; // from the first day on, as each day has to know the three before it
+		for (int D = First; D <= std::clamp(Day, First, First + 40000); D++) { int Now = Raw(D); if (Now == Is && Same >= 3) Now = 1 - Now; Same = Now == Is ? Same + 1 : 1; Is = Now; } return PrizeCars[size_t(Is)];
+	}
 	double CarChance(int M) { return M >= 99 ? 1 : 1. / 60 + std::max(0, M - 40) / 600.; }
 	int DrawField(int Misses, const Luck& L)
 	{

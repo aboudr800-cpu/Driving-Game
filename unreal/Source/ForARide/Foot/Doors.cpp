@@ -5,6 +5,7 @@ namespace Ride
 {
 	static const CarDoors All[] = {
 #include "Foot/DoorList.inc"
+#include "Foot/PrizeDoors.inc"
 	};
 	const CarDoors* DoorsOf(std::string_view Car) { Car = Car.substr(0, Car.find('_')); for (const CarDoors& D : All) if (Car == D.Id) return &D; return nullptr; }
 
