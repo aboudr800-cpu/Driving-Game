@@ -14,16 +14,24 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 
 On its own branch, `claude/focused-archimedes-cjxkjy`, until it is merged. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
 
-1. ★ Build the C++. New: `Game/RideCasino`, `Casino/`, `Net/Tables`, `Net/Felt`, `Net/House`, `Net/Floor`; small hooks in `RideFoot`, `RideCar`, `RideCrew`, `RideStore`.
+1. ★ Build the C++. New: `Game/RideCasino`, `Casino/`, `Net/Tables`, `Net/Felt`, `Net/House`, `Net/Floor`, `Net/Crowd`, `Net/Valet`, `Game/RideCasinoFolk`; small hooks in `RideFoot`, `RideCar`, `RideCrew`, `RideStore`.
 2. ★ `node tools/unreal/prepare.mjs --again casino` (textures and models, a minute). It needs Blender as a Python package (`pip install bpy`), tried with 5.3.1, which exists for Python 3.13 only. If this PC has another Python: `py -3.13 -m pip install bpy numpy pillow`, then `py -3.13 tools/unreal/casino_surfaces.py unreal/Import/Casino` and `py -3.13 tools/unreal/casino_parts.py write unreal/Import/Casino`.
 3. ★ The place, beside the rest area where everybody starts. From the map as it was before the city (`unreal/Import/highway_plain.ride`):
    `python tools/unreal/casino_lot.py unreal/Import/highway_plain.ride unreal/Import/highway_casino.ride`, then `python tools/unreal/city_layout.py unreal/Import/highway_casino.ride unreal/Data/highway.ride unreal/Import/City highway`, then `road_layout.py` from `highway_casino.ride`. The first also writes `unreal/Data/casino.json` and `casino.txt`, without which the game has no casino. Friends need the same map file. The house became larger and stands elsewhere on its ground since the first version: whoever has made the map with the older one makes it again from `highway_plain.ride`.
    Then `node tools/unreal/make_ambience.mjs`: the room's own sound (`ambience_casino.wav`).
 4. ★ In the Output Log (Cmd), with the highway's level open: `unreal_city.py highway`, bake as before, then `unreal_casino.py`.
+   For the drinks in tumblers: `node tools/unreal/prepare.mjs --again store`, then `unreal_store.py`.
 5. Look at, in this order:
    - Outside: does the forecourt lie on the land without a step or a gap, do cars stop at the house, do the doors slide as you come near, does the picture get used to the light inside.
    - The room: are lamps too bright or too dim (`LEVEL` in `unreal_casino.py` is the one number for all of them), do wood, leather, marble and felt look like themselves, are cards sharp and the right way round. If a card shows the wrong face, look at `which` in `M_CasinoCardFace`.
-   - **The frame rate, before guests, waiters and guards are added**: `stat unit` and `stat gpu` just inside the doors, on the slot machines' side and at the poker table. At least 60 with some to spare. Too slow: `lamps` in `casino_parts.json` are counted when it is written; try fewer shadows, then the 35 lights of the ceiling (`ceiling` in `casino_parts.py`), or MegaLights for this room.
+   - **The frame rate**, with guests and without (`ride.Guests 0`, then `ride.Guests 11` in the console): `stat unit` and `stat gpu` just inside the doors, on the slot machines' side and at the poker table. At least 60 with some to spare. Too slow: `lamps` in `casino_parts.json` are counted when it is written; try fewer shadows, then the 35 lights of the ceiling (`ceiling` in `casino_parts.py`), or MegaLights for this room.
+   - The guests: do hands hold the glass, does the tray lie on the waiter's hand, do they sit on the chairs and not in them, do feet slide when they walk.
+   - A big win: `WinCheered` in `Casino/Club.h` set to 1000 for a moment makes it quick to try. Are the lights strong enough, does nobody find them annoying.
+   - The valet: stop under the roof along the house, walk to the desk, F. Then the same with a friend looking on.
+   - Craps: do the dice stop with the right number on top (`Placed` in `RideCasino.cpp` turns them), is ON up on the puck, do friends stand and not sit.
+   - The rope: shut without a gold card, open with one, the prompt before it.
+   - The drinks in tumblers, in the first person: does the drink stay level, is the orange where it should be.
+   - The board of wins and the cash machine by the doors: is the board's writing in its rows.
    - The slot machines: do the reels show whole signs with the winning one on the line, do they run downwards, are they the right way round (`M_CasinoReels`); does the jackpot over them read from left to right.
    - The big wheel: does it turn clockwise, does the arrow stand on what one is told. If it turns the wrong way, the sign of the roll in `FRideCasino::Turning`.
    - The steps to the raised floors, walked up and down; the bar (a beer lands in the hand); the sound of the room, inside and as the doors open.
