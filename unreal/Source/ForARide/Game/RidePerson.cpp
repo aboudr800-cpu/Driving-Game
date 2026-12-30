@@ -19,6 +19,20 @@ static const TMap<FString, FString>& Known()
 }
 template <class T> static T* Asset(const FString& Key) { const FString* Path = Known().Find(Key); return Path ? LoadObject<T>(nullptr, **Path, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr; }
 
+bool FRidePerson::Lacks(bool bGirl, Ride::Character::Part Part)
+{
+	using P = Ride::Character; const FString Kind = bGirl ? TEXT("Girl") : TEXT("Guy"); const auto Any = [](const FString& Start) { for (const auto& [Key, Value] : Known()) if (Key.StartsWith(Start)) return true; return false; }; if (!Any(TEXT("person ") + Kind)) return false; // nobody was made: then all of it is only for later
+	switch (Part) { case P::Hair: case P::HairInk: return !Any(TEXT("hair ") + Kind); case P::Beard: return bGirl ? !Any(TEXT("skin Girl")) : !Any(TEXT("beard Guy")); case P::Clothes: return !Any(TEXT("clothes ") + Kind); case P::Top: return !Any(TEXT("ink top")); case P::Bottom: return !Any(TEXT("ink bottom")); case P::Shoes: return !Any(TEXT("ink shoes")); default: return false; }
+}
+
+// The colours of PersonRows as hair has them: how much of the dark and of the red pigment, how many white hairs; and for what does not grow, a dye. Eyebrows gray later than the rest and are never dyed.
+static void Dye(UMeshComponent* C, int32 Slot, UMaterialInterface* M, UMaterialInstanceDynamic* I, int Which)
+{
+	struct Tint { float Dark, Red, White; FLinearColor Dyed = FLinearColor::White; }; static const Tint All[] = {{.96f, .10f, 0}, {.80f, .25f, 0}, {.62f, .32f, 0}, {.45f, .36f, 0}, {.30f, .30f, 0}, {.16f, .26f, 0}, {.42f, .95f, 0}, {.50f, .10f, .55f}, {.12f, .05f, 1}, {.10f, 0, 0, FLinearColor(.02f, .12f, .55f)}, {.10f, 0, 0, FLinearColor(.65f, .04f, .25f)}};
+	const FString N = C->GetName(); if (N.StartsWith(TEXT("Eyelashes")) || N.StartsWith(TEXT("Fuzz")) || N.StartsWith(TEXT("Peachfuzz"))) return; const bool bBrow = N.StartsWith(TEXT("Eyebrows")); Tint T = All[FMath::Clamp(Which, 0, int(UE_ARRAY_COUNT(All)) - 1)]; if (bBrow) { T.White *= .35f; T.Dark = FMath::Max(T.Dark, .45f); T.Dyed = FLinearColor::White; }
+	if (!I) { I = UMaterialInstanceDynamic::Create(M, C); C->SetMaterial(Slot, I); } I->SetScalarParameterValue(TEXT("hairMelanin"), T.Dark); I->SetScalarParameterValue(TEXT("hairRedness"), T.Red); I->SetScalarParameterValue(TEXT("WhiteAmount"), T.White); I->SetVectorParameterValue(TEXT("DyeColor"), T.Dyed);
+}
+
 bool FRidePerson::Bring(UWorld* World, const Ride::Self& As, int32 Nr)
 {
 	const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"), Name = Kind + FString::FromInt(As.Is().Of[Ride::Character::Face] + 1); if (Actor && (Who == Name || !bOurs)) { if (!(Worn == As)) Wear(As); return bool(*this); }
@@ -31,15 +45,32 @@ void FRidePerson::Wear(const Ride::Self& As)
 {
 	Worn = As; Tall = Ride::TallOf(As.Is()); if (!Actor || !bOurs) return; const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"); const auto& Of = As.Is().Of; const auto Nr = [&Of](Ride::Character::Part P) { return FString::FromInt(Of[size_t(P)]); }; using P = Ride::Character;
 	// Hair and beard: another groom, with the binding that fits it to this face. Nothing written down for a choice means none, as for somebody bald or shaven.
-	TArray<UGroomComponent*> Grooms; Actor->GetComponents(Grooms); for (UGroomComponent* G : Grooms) for (const auto& [Part, Word] : {TPair<P::Part, const TCHAR*>{P::Hair, TEXT("hair")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("beard")}}) { if (!G->GetName().StartsWith(Word, ESearchCase::IgnoreCase) || (As.bGirl && Part == P::Beard)) continue; UGroomAsset* A = Asset<UGroomAsset>(FString(Word) + TEXT(" ") + Kind + TEXT(" ") + Nr(Part)); UGroomBindingAsset* B = Asset<UGroomBindingAsset>(FString(Word) + TEXT(" on ") + Who + TEXT(" ") + Nr(Part)); G->SetGroomAsset(A && B ? A : nullptr, A && B ? B : nullptr); }
-	// Clothes: every piece is a mesh for the part of the actor that has its name; and for a girl's make-up another skin for the face.
-	TArray<USkeletalMeshComponent*> Skins; Actor->GetComponents(Skins); for (USkeletalMeshComponent* C : Skins) { if (USkeletalMesh* M = Asset<USkeletalMesh>(TEXT("clothes ") + Kind + TEXT(" ") + Nr(P::Clothes) + TEXT(" ") + C->GetName())) { C->SetSkeletalMesh(M); C->EmptyOverrideMaterials(); if (Skin && C != Skin) C->SetLeaderPoseComponent(Skin); } if (As.bGirl) for (int32 K = 0; K < C->GetNumMaterials(); K++) if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("skin ") + Who + TEXT(" ") + Nr(P::Beard) + TEXT(" ") + C->GetName() + TEXT(" ") + FString::FromInt(K))) C->SetMaterial(K, M); }
+	TArray<UGroomComponent*> Grooms; Actor->GetComponents(Grooms); for (UGroomComponent* G : Grooms) for (const auto& [Part, Word] : {TPair<P::Part, const TCHAR*>{P::Hair, TEXT("hair")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("beard")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("mustache")}})
+	{
+		if (!G->GetName().StartsWith(Word, ESearchCase::IgnoreCase) || (As.bGirl && Part == P::Beard)) continue; UGroomAsset* A = Asset<UGroomAsset>(FString(Word) + TEXT(" ") + Kind + TEXT(" ") + Nr(Part)); UGroomBindingAsset* B = Asset<UGroomBindingAsset>(FString(Word) + TEXT(" on ") + Who + TEXT(" ") + Nr(Part));
+		if (G->GroomAsset == (A && B ? A : nullptr)) continue; G->EmptyOverrideMaterials(); G->SetGroomAsset(A && B ? A : nullptr, A && B ? B : nullptr); // those were the last one's
+	}
+	// Clothes: a mesh for each piece, cut to this person's body, and the body without the skin that is under them. An outfit nobody made for this person: the first one, or whatever they were built with.
+	TArray<USkeletalMeshComponent*> Skins; Actor->GetComponents(Skins); FString Set_ = Who + TEXT(" ") + Nr(P::Clothes) + TEXT(" "); if (!Known().Contains(TEXT("clothes ") + Set_ + TEXT("0"))) Set_ = Who + TEXT(" 0 ");
+	if (Skin && Known().Contains(TEXT("clothes ") + Set_ + TEXT("0")))
+	{
+		TArray<USkeletalMeshComponent*> Pieces; for (USkeletalMeshComponent* C : Skins) if (C->GetName().StartsWith(TEXT("SkeletalMesh"))) Pieces.Add(C); // so Unreal calls them, however many somebody was built with
+		if (USkeletalMesh* M = Asset<USkeletalMesh>(TEXT("body ") + Set_.TrimEnd()); M && Skin->GetSkeletalMeshAsset() != M) { Skin->EmptyOverrideMaterials(); Skin->SetSkeletalMesh(M); Anim = URideAnim::TakeOver(Skin); }
+		for (int32 K = 0; K < FMath::Max(Pieces.Num(), 4); K++)
+		{
+			USkeletalMesh* M = Asset<USkeletalMesh>(TEXT("clothes ") + Set_ + FString::FromInt(K)); USkeletalMeshComponent* C = Pieces.IsValidIndex(K) ? Pieces[K] : nullptr; if (!C && !M) continue;
+			if (!C) { C = NewObject<USkeletalMeshComponent>(Actor, *FString::Printf(TEXT("SkeletalMeshMore%d"), K)); C->SetupAttachment(Skin); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->RegisterComponent(); Actor->AddInstanceComponent(C); }
+			C->EmptyOverrideMaterials(); C->SetSkeletalMesh(M); if (M) C->SetLeaderPoseComponent(Skin);
+		}
+		Actor->GetComponents(Skins); // the new ones too
+	}
+	if (As.bGirl) for (USkeletalMeshComponent* C : Skins) for (int32 K = 0; K < C->GetNumMaterials(); K++) if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("skin ") + Who + TEXT(" ") + Nr(P::Beard) + TEXT(" ") + C->GetName() + TEXT(" ") + FString::FromInt(K))) C->SetMaterial(K, M); // make-up: another skin for the face
 	// Colours, under whatever names the materials have for them.
 	const auto& Rows = Ride::PersonRows(As.bGirl); const auto Ink = [&](P::Part Part) { const uint32 N = Rows[size_t(Part)].Inks[size_t(Of[size_t(Part)])]; return FLinearColor::FromSRGBColor(FColor(uint8(N >> 16), uint8(N >> 8), uint8(N))); }; TArray<UMeshComponent*> All; Actor->GetComponents(All);
 	for (UMeshComponent* C : All) for (int32 K = 0; K < C->GetNumMaterials(); K++)
 	{
-		UMaterialInterface* M = C->GetMaterial(K); if (!M) continue; UMaterialInstanceDynamic* I = Cast<UMaterialInstanceDynamic>(M); const auto Set = [&](P::Part Part, const TCHAR* Word) { const FString* Named = Known().Find(FString(TEXT("ink ")) + Word); if (!Named) return; TArray<FString> Each; Named->ParseIntoArray(Each, TEXT(",")); for (const FString& N : Each) { FLinearColor Now; if (!M->GetVectorParameterValue(FName(*N), Now)) continue; if (!I) { I = UMaterialInstanceDynamic::Create(M, C); C->SetMaterial(K, I); } I->SetVectorParameterValue(FName(*N), Ink(Part)); } };
-		Set(P::HairInk, TEXT("hair")); Set(P::Top, TEXT("top")); Set(P::Bottom, TEXT("bottom")); Set(P::Shoes, TEXT("shoes"));
+		UMaterialInterface* M = C->GetMaterial(K); if (!M) continue; UMaterialInstanceDynamic* I = Cast<UMaterialInstanceDynamic>(M); const FString Named_ = I && I->Parent ? I->Parent->GetName() : M->GetName(); /* "diffuse_color_1@Shirt": only of a material with that in its name */ const auto Set = [&](P::Part Part, const TCHAR* Word) { const FString* Named = Known().Find(FString(TEXT("ink ")) + Word); if (!Named) return; TArray<FString> Each; Named->ParseIntoArray(Each, TEXT(",")); for (FString N : Each) { FString Of_; if (N.Split(TEXT("@"), &N, &Of_) && !Named_.Contains(Of_)) continue; FLinearColor Now; if (!M->GetVectorParameterValue(FName(*N), Now)) continue; if (!I) { I = UMaterialInstanceDynamic::Create(M, C); C->SetMaterial(K, I); } I->SetVectorParameterValue(FName(*N), Ink(Part)); } };
+		if (Cast<UGroomComponent>(C)) Dye(C, K, M, I, Of[P::HairInk]); Set(P::Top, TEXT("top")); Set(P::Bottom, TEXT("bottom")); Set(P::Shoes, TEXT("shoes"));
 	}
 }
 

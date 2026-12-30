@@ -1,0 +1,15 @@
+{
+ "about": "What shines in each car's headlights, by the name of the car (its kits too). eyes: the projector lenses, each [centimetres from the middle, height, half its width]; flat: their height by their width; square: 1 for lenses with corners. slots, by the material's name: lens 1: the lenses are among its faces; strip: how brightly the rest of it shines (daytime light guides); below: only what is lower than this many centimetres does; by_map 1: only where its picture is bright; chrome 1: a mirror finish; ink: its own colour, where the model has none. Whatever is not named here is housing: it only catches some of the light. Read off the models on 30 December 2026.",
+ "gt2rs": {"eyes": [[69.7, 70.5, 2.8]], "slots": {"Angle_eye": {"chrome": 1, "strip": 420, "below": 50, "ink": [0.3, 0.3, 0.31]}, "Angle_eye_binnen": {"lens": 1}, "Lights_headlight": {"chrome": 1}}},
+ "m4": {"eyes": [[73.8, 66.5, 3.0], [57.4, 65.2, 3.2]], "flat": 0.44, "square": 0.6, "slots": {"LightA_Material1_headlight": {"lens": 1}, "emit": {"strip": 420, "ink": [0.95, 0.97, 1.0]}}},
+ "nascar": {"eyes": [[72.3, 64.7, 3.0]], "flat": 1.4, "slots": {"Head": {"lens": 1}, "inside_frame_details": {}, "light_metal": {}}},
+ "nismo": {"eyes": [[64.5, 62.2, 3.5]], "slots": {"Head": {"lens": 1}}},
+ "svj": {"eyes": [[71.5, 53.0, 3.2]], "slots": {"SVJLOGO_9": {"lens": 1}, "Lights_002": {"strip": 420}}},
+ "trackhawk": {"eyes": [[73.3, 90.3, 3.1]], "slots": {"LightA_Material_headlight": {"lens": 1, "strip": 420, "by_map": 1}}},
+ "viper": {"eyes": [[72.6, 60.3, 3.25]], "slots": {"Light": {"lens": 1}, "DRL": {"strip": 420}}},
+ "charger": {"eyes": [[74.3, 69.9, 3.4]], "slots": {"Beam": {"lens": 1, "chrome": 1}, "DRL": {"strip": 420}}},
+ "rx7": {"eyes": [[53.9, 46.7, 2.2]], "slots": {"headlight_L": {"lens": 1, "chrome": 1}, "headlight_R": {"lens": 1, "chrome": 1}}},
+ "explorer": {"eyes": [[75.1, 99.8, 6.7], [60.4, 98.5, 6.7]], "flat": 0.47, "square": 1, "slots": {"Beam": {"lens": 1, "strip": 200, "below": 75}, "DRL": {"strip": 420}}},
+ "gtd": {"eyes": [[79.8, 66.5, 2.1], [70.5, 65.9, 2.1], [61.2, 65.3, 2.1]], "flat": 0.6, "square": 1, "slots": {"Beam": {"lens": 1}, "DRL": {"strip": 420}}},
+ "mclaren": {"eyes": [[82.9, 61.5, 2.4], [78.3, 60.7, 2.3]], "slots": {"head_light_big_group": {"lens": 1}, "head_light_small_group": {"strip": 300}}}
+}

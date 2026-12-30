@@ -76,9 +76,10 @@ namespace Ride
 		const size_t A = N(A_), J = N(J_), E = N(E_); const Vec Ra = B.At[A], Rj = B.At[J], Re = B.At[E]; double L1 = (Rj - Ra).Length(), L2 = (Re - Rj).Length(); const Vec From = S.At[A]; Vec D = To - From; double L = D.Length(), Short = 0; const double Most = (L1 + L2) * .999;
 		if (L > Most) { const double Longer = std::min(L / Most, 1 + Give); L1 *= Longer; L2 *= Longer; Short = std::max(0., L - Most * Longer); L = std::min(L, Most * Longer); } L = std::max(L, std::abs(L1 - L2) * 1.02 + 1e-4); D = D.Unit();
 		const double X = (L1 * L1 - L2 * L2 + L * L) / (2 * L), H = std::sqrt(std::max(0., L1 * L1 - X * X)); Vec Up_ = Pole - D * D.Dot(Pole); Up_ = Up_.Length() > 1e-6 ? Up_.Unit() : (std::abs(D.Y) < .9 ? Vec{0, 1, 0} - D * D.Y : Vec{1, 0, 0} - D * D.X).Unit();
-		const Vec Knee = From + D * X + Up_ * H, End = From + D * L;
 		// The plane of the bend goes along too, so that nothing twists: at rest it is the one the joint would bend in.
-		const Vec Across = D.Cross(Up_).Unit(); const Vec R1 = (Rj - Ra).Unit(), R2 = (Re - Rj).Unit(), Flat = Vec{0, 0, -1}.Cross((Re - Ra).Unit()).Unit(); // an elbow lets the arm come forward, a knee lets the shin go back, whichever way the arms are held out at rest
+		const double Way = A_ == Joint::ThighL || A_ == Joint::ThighR ? 1 : -1; const Vec Line = (Re - Ra).Unit(); const Vec Across = D.Cross(Up_).Unit(); const Vec R1 = (Rj - Ra).Unit(), R2 = (Re - Rj).Unit(), Flat = Line.Cross(Vec{0, 0, -Way}).Unit(); // the elbow points back and lets the arm come forward, the knee points forward and lets the shin go back, whichever way the arms are held out at rest
+		const double Side = Clamp((Rj - Ra).Dot(Flat), -H, H); // no knee lies straight between hip and ankle: seen from the front it stays as far to the side as this body has it, or the legs are bowed
+		const Vec Knee = From + D * X + Up_ * std::sqrt(std::max(0., H * H - Side * Side)) + Across * Side, End = From + D * L;
 		const auto Lay = [&](const Vec& Rest_, const Vec& Now) { const Vec Fr = (Flat - Rest_ * Rest_.Dot(Flat)).Unit(), Fn = (Across - Now * Now.Dot(Across)).Unit(); return (Frame(Now, Fn) * Back(Frame(Rest_, Fr))).Unit(); };
 		S.Turn[A] = Lay(R1, (Knee - From).Unit()); S.At[J] = Knee; S.Turn[J] = Lay(R2, (End - Knee).Unit()); S.At[E] = End; return Short;
 	}
@@ -118,9 +119,16 @@ namespace Ride
 	static void Hips(Poser& P, const Vec& By, double Yaw, double Pitch, double Roll) { P.S.At[0] = P.B.At[0] + By; P.Set(Joint::Pelvis, About({0, 1, 0}, Yaw) * About({1, 0, 0}, Pitch) * About({0, 0, 1}, Roll)); }
 	void Stand(Poser& P, double T, double Sway)
 	{
-		using enum Joint; P.Rest(); const double Shift = std::sin(T * .23) * .6 + std::sin(T * .11 + 1) * .4, Breath = std::sin(T * 1.45); const Vec By{Shift * .028 * Sway, -.012 - .006 * std::abs(Shift) * Sway, 0}; Hips(P, By, Shift * .04 * Sway, 0, -Shift * .035 * Sway);
-		P.Bend(Spine2, {0, 0, 1}, Shift * .03 * Sway); P.Bend(Spine3, {1, 0, 0}, .02 + Breath * .010); P.Bend(Neck, {1, 0, 0}, -.02 - Breath * .006);
-		for (const bool W : {false, true}) { const double Sg = W ? 1 : -1; Vec A = P.B.At[N(On(FootL, W))]; A.X += Sg * .02; P.Step(W, A, About({0, 1, 0}, -Sg * .14), {Sg * .12, 0, -1}); ArmDown(P, W, .06 + .015 * std::sin(T * .6 + Sg), .10 + .004 * Breath, .28 + .03 * std::sin(T * .31 + Sg)); }
+		// The weight goes from one leg to the other: the one that carries is all but straight, the hip above it higher, and the other knee gives. Feet under the hips, one a little ahead, toes a little out.
+		using enum Joint; P.Rest(); const double Shift = std::sin(T * .23) * .6 + std::sin(T * .11 + 1) * .4, Breath = std::sin(T * 1.45); Vec By{Shift * .028 * Sway, 0, 0}; std::array<Vec, 2> Ankle; std::array<double, 2> Out;
+		const auto Lay = [&] { Hips(P, By, Shift * .04 * Sway, 0, -Shift * .035 * Sway); }; Lay(); double Drop = 1;
+		for (const bool W : {false, true})
+		{
+			const double Sg = W ? 1 : -1; const Vec Hip = P.B.At[N(On(ThighL, W))], Knee = P.B.At[N(On(ShinL, W))], Foot = P.B.At[N(On(FootL, W))], Toe = P.B.At[N(On(ToeL, W))] - Foot; Vec& A = Ankle[W]; A = {Sg * (std::abs(P.B.At[N(On(ThighL, W))].X) * .92 + .004), Foot.Y, Foot.Z + (W ? -.045 : .02)};
+			Out[W] = (W ? .20 : .12) - std::atan2(Sg * Toe.X, -Toe.Z); const Vec Is = P.S.At[N(On(ThighL, W))]; const double Long = ((Knee - Hip).Length() + (Foot - Knee).Length()) * .9965, X = A.X - Is.X, Z = A.Z - Is.Z; Drop = std::min(Drop, A.Y + std::sqrt(Long * Long - X * X - Z * Z) - Is.Y); // as high as the shorter way lets the hips be
+		}
+		By.Y = Drop; Lay(); P.Bend(Spine2, {0, 0, 1}, Shift * .03 * Sway); P.Bend(Spine3, {1, 0, 0}, .02 + Breath * .010); P.Bend(Neck, {1, 0, 0}, -.02 - Breath * .006);
+		for (const bool W : {false, true}) { const double Sg = W ? 1 : -1; P.Step(W, Ankle[W], About({0, 1, 0}, -Sg * Out[W]), {Sg * (W ? .18 : .11), 0, -1}); ArmDown(P, W, .06 + .015 * std::sin(T * .6 + Sg), .075 + .004 * Breath, .28 + .03 * std::sin(T * .31 + Sg)); }
 	}
 	void Walk(Poser& P, const Gait& G, double T)
 	{
@@ -135,7 +143,7 @@ namespace Ride
 			if (C < Stay) { const double K = C / Stay; Z = Mix(-Half, Half, K); Pitch = K < .18 ? Mix(.28, 0, K / .18) * (1 - Run) : K > .62 ? -Mix(0, .75, Ease((K - .62) / .38)) : 0; Up_ = K > .62 ? .105 * Ease((K - .62) / .38) : 0; } // heel first, over it, and off with the toes
 			else { const double K = (C - Stay) / (1 - Stay), E = Ease(K); Z = Mix(Half, -Half, E); Up_ = Mix(.105, 0, Ease(K * 1.3)) + std::sin(Pi * K) * Mix(.055, .24, Run); Pitch = Mix(-.75, .28 * (1 - Run), Ease(K * 1.15)); }
 			Vec A = P.B.At[N(On(FootL, W))]; A.X = Mix(A.X, Sg * .045, .6 * On_) ; A.Y += Up_ * On_; A.Z += Z * On_; (void)Hip; P.Step(W, A, About({0, 1, 0}, -Sg * .08) * About({1, 0, 0}, Pitch * On_), {Sg * .06, 0, -1});
-			const double Swing_ = std::cos(Q + (W ? 0 : Pi)); ArmDown(P, W, .05 - Swing_ * Mix(.34, .62, Run) * On_, Mix(.09, .16, Run), Mix(.30 + .16 * (1 - Swing_) * .5, 1.75, Run)); // arms swing against the legs
+			const double Swing_ = std::cos(Q + (W ? 0 : Pi)); ArmDown(P, W, Mix(.05, .72, Run) - Swing_ * Mix(.34, .55, Run) * On_, Mix(.09, .16, Run), Mix(.30 + .16 * (1 - Swing_) * .5, 1.75, Run)); // arms swing against the legs
 		}
 	}
 	void LeanOn(Poser& P, double T)

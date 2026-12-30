@@ -12,6 +12,7 @@ class FRidePerson : public FGCObject
 {
 public:
 	virtual ~FRidePerson() override { Drop(); }
+	static bool Lacks(bool bGirl, Ride::Character::Part Part); // nothing was made for this row of the page You
 	bool Bring(UWorld* World, const Ride::Self& As, int32 Nr); // the right person for this look, or whoever there is: Nr only says who, as long as there are none of ours. False when there is nobody at all
 	// Headless: seen through their own eyes: no head and no hair in the way, but their shadow has them.
 	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Headless(bool bOn); double TallNow() const { return Tall; } void Drop(); const Ride::Body* Rest() const; explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }

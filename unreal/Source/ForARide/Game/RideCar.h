@@ -18,7 +18,7 @@
 #include "World/Weather.h"
 #include "RideCar.generated.h"
 
-class ARideLamps; class URideParty; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
+class ARideLamps; class URideParty; class ARidePolice; class ARideTraffic; class UCameraComponent; class URideSound; class USpotLightComponent; class URectLightComponent; class UStaticMeshComponent;
 
 // A car to drive. The driving model steps 240 times a second whatever the frame rate, and what is drawn lies between its last two steps, so it is smooth on any screen.
 // It takes its meshes from /Game/Cars/<CarId>, where tools/unreal/unreal_cars.py puts them. F gets out and in again, see Game/RideFoot.h. Keys: as in UI/Binds, which the player can change; besides them P for the photo view, Esc or M for the menu, 0 for a police chase, F9 for a test lap of a minute that drives itself and measures the frame rate.
@@ -44,6 +44,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TArray<TObjectPtr<UStaticMeshComponent>> DoorMeshes; // left and then right: the door, its glass, the handle outside, the one inside, the strap that holds it; empty for a car without doors
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TArray<TObjectPtr<UStaticMeshComponent>> PartMeshes; // what the garage bolts on: wing, wide body, splitter, skirts, a carbon roof over a glass one
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TArray<TObjectPtr<USpotLightComponent>> Lamps; // left, right
+	UPROPERTY() TObjectPtr<URectLightComponent> Softbox; // a photographer's, for whoever stands beside the car on the menu's page You
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ride") TObjectPtr<URideSound> Sound;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ride") bool bLights = true;

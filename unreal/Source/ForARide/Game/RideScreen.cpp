@@ -12,7 +12,7 @@ void FRideScreen::Save() const { FFileHelper::SaveStringToFile(FString(UTF8_TO_T
 
 bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 {
-	FString Old; const bool bOld = FFileHelper::LoadFileToString(Old, *KeptAt()); if (bOld) Kept.Read(TCHAR_TO_UTF8(*Old));
+	FString Old; const bool bOld = FFileHelper::LoadFileToString(Old, *KeptAt()); if (bOld) Kept.Read(TCHAR_TO_UTF8(*Old)); if (!Old.Contains(TEXT("you.girl "))) { Kept.Me.Anybody(FPlatformTime::Cycles()); Save(); } // the first time
 	Menu.Places.clear(); for (const TCHAR* Name : {TEXT("Forest"), TEXT("Canyon"), TEXT("Highway")}) if (FPackageName::DoesPackageExist(FString(TEXT("/Game/Maps/")) + Name)) Menu.Places.push_back(TCHAR_TO_UTF8(Name)); // only places that have been built
 	if (Menu.Places.empty()) Menu.Places.push_back("Forest");
 	Menu.Moods = {"Damp", "Evening", "Rain", "Dusk", "Living"}; Atlas = MakeUnique<Ride::MapView>(Map, TCHAR_TO_UTF8(*World->GetMapName().ToLower().Replace(TEXT("uedpie_0_"), TEXT("")))); Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);

@@ -22,7 +22,7 @@ namespace Ride
 	};
 	// The player as friends see them on foot and in their cars. Girl and guy each keep a look of their own, so that going back and forth loses nothing. What each number is called, and how many there are, is in PersonRows; which meshes and hair they stand for is in Game/RidePerson.
 	struct Character { std::array<int, 9> Of{}; bool operator==(const Character&) const = default; enum Part : uint8_t { Face, Hair, HairInk, Beard /* or make-up */, Clothes, Top, Bottom, Shoes, Tall }; }; // Tall: 0 to 8, 4 as made
-	struct Self { bool bGirl = false; std::array<Character, 2> Each; Self(); const Character& Is() const { return Each[bGirl]; } Character& Is() { return Each[bGirl]; } bool operator==(const Self&) const = default; };
+	struct Self { bool bGirl = false; std::array<Character, 2> Each; Self(); void Anybody(uint32_t Luck); /* somebody else for each number: nobody should meet their double because neither ever opened the page You */ const Character& Is() const { return Each[bGirl]; } Character& Is() { return Each[bGirl]; } bool operator==(const Self&) const = default; };
 	struct PersonRow { const char* Name; std::vector<std::string> Says; std::vector<uint32_t> Inks; }; const std::vector<PersonRow>& PersonRows(bool bGirl); double TallOf(const Character& P); // one for each Part; Inks for those that are colours; TallOf: times as tall as made
 	struct Choices // kept between games as Text
 	{
@@ -62,6 +62,7 @@ namespace Ride
 		WheelTaste* Wheel = nullptr; bool bWheel = false; std::string WheelSays, WheelAsks; // the page of the steering wheel: its sliders, whether there is one, how it is, and what setting up asks for right now
 		const std::vector<std::array<float, 3>>* Trace = nullptr; std::string Doing; // the page of the suspension: what the shaker does to the car just now (Wheels/Chassis.h)
 		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bTypes() const { return bOpen && At == Crew && !Lobby.bOpen && Row == 1; } void Type(char K); // bTypes: letters are part of a code now, not keys of the menu; 8 takes the last one back
+		std::array<std::array<bool, 9>, 2> Without{}; bool Gone(int R, const Choices& C) const { return At == You && R > 0 && Without[C.Me.bGirl][size_t(R - 1)]; } // rows of the page You that nobody could be given anything for: left out, for guys and for girls (Game/RidePerson knows)
 		int Column = 0; bool bListens = false; bool Caught(const std::string& Key, Choices& C); // the page of the keys: key or controller button, and whether the next one pressed becomes the new one. Caught: this one was
 		int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
