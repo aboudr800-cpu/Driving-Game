@@ -77,6 +77,12 @@ void FRidePerson::Wear(const Ride::Self& As)
 	}
 }
 
+const FRideBones* FRidePerson::Bones() const { return Anim ? &Anim->Bones : nullptr; }
+FTransform FRidePerson::HeadNow() const
+{
+	if (!*this) return FTransform::Identity; const size_t H = size_t(Ride::Joint::Head); const FRideBones& B = Anim->Bones; const FQuat Q = B.ToMesh(Anim->Want.Turn[H]).GetNormalized(); return FTransform(Q, B.ToMesh(Anim->Want.At[H]) * 100 - Q.RotateVector(B.ToMesh(B.Rest.At[H]) * 100)) * Skin->GetComponentTransform();
+}
+void FRidePerson::Settle() { if (!*this) return; Skin->TickAnimation(0, false); Skin->RefreshBoneTransforms(); }
 const Ride::Body* FRidePerson::Rest() const { return Anim ? &Anim->Bones.Rest : nullptr; }
 void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T); }
 void FRidePerson::Show(bool bOn) { if (Actor && bOn != bShown) { bShown = bOn; Actor->SetActorHiddenInGame(!bOn); } }

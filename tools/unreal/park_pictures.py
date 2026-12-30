@@ -1,4 +1,4 @@
-"""The race park's own pictures, all worked out here: the pebbles of the gravel beds. Part of park_parts.py.
+"""The race park's own pictures, all worked out here: the pebbles of the gravel beds and the wire of the fences. Part of park_parts.py.
     python tools/unreal/park_pictures.py unreal/Import/ParkParts [look]        look: also a small picture to check them by"""
 import json, os, sys, numpy as np
 from PIL import Image
@@ -21,7 +21,14 @@ def pebbles(out, n=2048, metres=1.6):
     open_ = np.clip(1 - np.maximum(0, nd.gaussian_filter(high, 9, mode='wrap') - high) * 95, .22, 1) * np.clip(1 - np.maximum(0, nd.maximum_filter(high, 7, mode='wrap') - high) * 40, .45, 1); veins = nd.gaussian_filter(r.random((n, n)).astype('f4'), 1.2, mode='wrap'); veins = 1 + (veins - veins.mean()) * 1.6
     lin = np.clip(colour * veins[..., None], 0, 1) * (.75 + .25 * open_[..., None]); tall = (high - high.min()) / np.ptp(high); save(out, 'T_Pebbles_C', np.dstack([srgb(lin), tall])); save(out, 'T_Pebbles_M', np.dstack([-gx * .55 / ln * .5 + .5, -gy * .55 / ln * .5 + .5, np.full((n, n), .82), open_])); return [round(float(v), 5) for v in lin.mean((0, 1))]
 
-def make(out): os.makedirs(out, exist_ok=True); info = dict(Pebbles=dict(size=1.6, mean=pebbles(out))); json.dump(info, open(f'{out}/pictures.json', 'w'), indent=1); return info
+def wire(out, n=512):
+    """Chain link: half a metre of it, ten meshes across, woven, galvanised. T_Wire_C: colour, and in its fourth channel where the wire is; T_Wire_M: slope, roughness, shade."""
+    y, x = (np.mgrid[0:n, 0:n].astype('f4') + .5) / n * 10; a, b = x + y, x - y; high = np.zeros((n, n), 'f4'); nx, ny = high.copy(), high.copy(); w = .075  # the wire is 3.5 mm thick
+    for u, v, sx, sy in ((a, b, .7071, .7071), (b, a, .7071, -.7071)):
+        d = u - np.round(u); up = .5 + .5 * np.cos(np.pi * (v + np.round(u))); h = np.where(np.abs(d) < w, .35 + .4 * up + .25 * np.sqrt(np.maximum(0, 1 - (d / w) ** 2)), 0); on = h > high; high[on] = h[on]; nx[on] = (d / w * sx)[on]; ny[on] = (d / w * sy)[on]
+    save(out, 'T_Wire_C', np.dstack([np.full((n, n, 3), .72) * (.6 + .4 * high[..., None]), np.clip((high > 0).astype('f4'), 0, 1)])); save(out, 'T_Wire_M', np.dstack([nx * .4 + .5, ny * .4 + .5, np.full((n, n), .42), .7 + .3 * high]))
+
+def make(out): os.makedirs(out, exist_ok=True); wire(out); info = dict(Pebbles=dict(size=1.6, mean=pebbles(out))); json.dump(info, open(f'{out}/pictures.json', 'w'), indent=1); return info
 if __name__ == '__main__':
     print(make(sys.argv[1]))
     if 'look' in sys.argv: c, m = (np.asarray(Image.open(f'{sys.argv[1]}/T_Pebbles_{k}.png'), 'f4') / 255 for k in 'CM'); l = np.clip((m[..., 0] * 2 - 1) * .5 + (m[..., 1] * 2 - 1) * .35 + .75, 0, 1.3) * m[..., 3]; Image.fromarray((np.clip(c[..., :3] * l[..., None] ** .5, 0, 1) * 255).astype('u1')).crop((0, 0, 900, 700)).save(f'{sys.argv[1]}/look.png')

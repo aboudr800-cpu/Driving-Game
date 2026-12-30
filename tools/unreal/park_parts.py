@@ -8,12 +8,12 @@ X1, Y1, Z1 = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)
 # name: colour, roughness, metal, wear, light of its own
 L = lambda c, rough=.5, metal=0., worn=.35, glow=(0, 0, 0), always=0, picture='': dict(color=c, rough=rough, metal=metal, worn=worn, glow=glow, always=always, picture=picture)
 LOOKS = dict(Zinc=L((.46, .47, .48), .42, 1.), Alu=L((.70, .71, .72), .34, 1., .25), White=L((.78, .78, .76), .4), Black=L((.018, .019, .021), .42), Grey=L((.16, .165, .17), .5), Red=L((.52, .018, .014), .38), Blue=L((.02, .06, .22), .38), Orange=L((.80, .16, .015), .38), Yellow=L((.74, .47, .03), .42), Rubber=L((.022, .022, .023), .82, 0., .6), RubberW=L((.62, .61, .58), .7, 0., .7), RubberR=L((.42, .03, .025), .7, 0., .7), Plate=L((.22, .225, .23), .45, .9, .6), Knurl=L((.30, .305, .31), .55, 1., .3), Bright=L((.80, .80, .80), .18, 1., .1), Webbing=L((.85, .22, .02), .75, 0., .4), Sand=L((.44, .36, .25), .95, 0., .5), Mesh=L((.06, .062, .065), .5, .5), Dark=L((.008, .009, .011), .1, 0., 0.), Lamp=L((.9, .9, .88), .3, 0., 0., (9., 9.4, 10.)), Inner=L((.75, .74, .70), .6, 0., .1, (.05, .048, .042)), Screen=L((.01, .012, .016), .15, 0., 0.), Shutter=L((.60, .61, .62), .4, .6), Bulb=L((.02, .02, .02), .2), Net=L((.02, .02, .022), .9), ClothA=L((.86, .20, .02), .78), ClothB=L((.030, .031, .034), .8), Cord=L((.62, .60, .54), .85), Puddle=L((.016, .016, .017), .05, 0., 0.))
-SIGNS = ('Name', 'M150', 'M100', 'M50', 'Pits', 'Gate'); LOOKS |= {'Sign' + s: L((.92, .92, .92), .42, 0., .12, picture='T_Park_' + s) for s in SIGNS}
+BRANDS = ('Halvorsen', 'Nordvik', 'Kestrel', 'Redleaf', 'Mesa', 'Obsidian', 'Pike', 'Park'); FLAGS = ('Orange', 'Black', 'White'); SIGNS = ('Name', 'M150', 'M100', 'M50', 'Pits', 'Gate', 'Bridge', *['Ad' + b for b in BRANDS]); LOOKS |= {'Sign' + s: L((.92, .92, .92), .42, 0., .12, picture='T_Park_' + s) for s in SIGNS} | {'Flag' + f: L((.92, .92, .92), .75, picture='T_Park_Flag' + f) for f in FLAGS}
 pipe = lambda k, s, a, b, r, n=12, r1=None: k.log(s, a, b, r, r1, n, 0)
 def bar(k, s, a, b, w, h=None, up=(0, 0, 1), worn=.003): k.beam(s, a, b, w, h or w, up, worn, 0)
 def face(k, s, mid, out, w, h, up=Z1):
     """A picture w wide and h high, upright, seen from `out`."""
-    mid, out, up = V3(*mid), unit(V3(*out)), V3(*up); r = np.cross(out, up); a, b = r * w / 2, up * h / 2; k.add(s, [mid - a - b, mid + a - b, mid + a + b, mid - a + b], [out] * 4, [(1, 1), (0, 1), (0, 0), (1, 0)], [(0, 1, 2), (0, 2, 3)] if np.dot(np.cross(2 * a, 2 * a + 2 * b), out) < 0 else [(0, 2, 1), (0, 3, 2)])
+    mid, out, up = V3(*mid), unit(V3(*out)), V3(*up); r = np.cross(out, up); a, b = r * w / 2, up * h / 2; k.add(s, [mid - a - b, mid + a - b, mid + a + b, mid - a + b], [out] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [(0, 1, 2), (0, 2, 3)] if np.dot(np.cross(2 * a, 2 * a + 2 * b), out) < 0 else [(0, 2, 1), (0, 3, 2)])
 def disc(k, s, prof, way, at, n=40):
     """Turned on a lathe: (radius, height along `way`)."""
     way = unit(V3(*way)); u = unit(np.cross(way, Z1 if abs(way[2]) < .9 else X1)); v = np.cross(way, u); a = np.linspace(0, 2 * np.pi, n + 1); p = np.array(prof, 'f8')
@@ -253,9 +253,44 @@ def hoarding(k):  # the board with the fastest laps and runs, towards Y; the gam
     for x in (-4.6, 4.6): k.box('Stonework', (x, 0, 0), (.6, .6, .6), None, .04); truss(k, (x, 0, .6), (x, 0, 8.4), .5)
     k.box('Black', (0, .34, 5.6), (5.35, .10, 3.05), None, .03); face(k, 'Screen', (0, .442, 5.6), Y1, 10.4, 5.85); [bar(k, 'Zinc', (-5.2, .15, z), (5.2, .15, z), .10, .12) for z in (3.2, 5.6, 8.0)]; k.box('Orange', (0, .34, 8.72), (5.35, .12, .05), None, .01)
 
-THINGS = dict(DynoUnit=dyno_unit, DynoDrum=dyno_drum, DynoPlate=dyno_plate, DynoRamp=dyno_ramp, DynoStrap=dyno_strap, DynoRatchet=dyno_ratchet, DynoHook=dyno_hook, DynoFan=dyno_fan, DynoDesk=dyno_desk, DragBar=drag_bar, DragChute=drag_chute, ChuteOpen=chute_open, ChuteLine=chute_line, Tree=tree, Lens=lens, Beams=beams, Clock=clock, Board=timing_board, Arch=arch, Gantry=gantry, SandTrap=sandtrap, Water=water, Net=net, Stand14=stand(14), Stand18=stand(18), Tower=tower, Mast=mast, PitBay=pit_building, PitWall=pit_wall, TireWall=tire_wall, Marker150=marker('M150'), Marker100=marker('M100'), Marker50=marker('M50'), Marshal=marshal, Garage=garage, Gate=gate, Trailer=trailer, Hoarding=hoarding)
+def cap(k):  # a baseball cap in its own measure: X to the front, 1 to its edge each way, the edge at 0, the top at 1. World/RideCrowd makes it fit each head
+    n, m = 48, 14; a, t = np.meshgrid(np.linspace(0, 2 * np.pi, n + 1), np.linspace(0, 1, m + 1)); h = np.sin(t * np.pi / 2); r = np.cos(t * np.pi / 2) ** .84; seam = 1 - .012 * np.exp(-(((a / (np.pi / 3) + .5) % 1 - .5) / .035) ** 2) * (1 - t); fold = 1 + .02 * np.cos(a) * h  # six panels, the front ones a little fuller
+    G = np.stack([np.cos(a) * r * seam * fold, np.sin(a) * r * seam, h], 2); du, dv = np.gradient(G, axis=1), np.gradient(G, axis=0); N = np.cross(du, dv); N[-1] = Z1; N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9); N *= np.where((N * G).sum(2, keepdims=True) < 0, -1, 1); q = np.arange(m * (n + 1)).reshape(m, n + 1)[:, :n].ravel(); T = np.r_[np.c_[q, q + 1, q + n + 2], np.c_[q, q + n + 2, q + n + 1]]
+    P, M = G.reshape(-1, 3), N.reshape(-1, 3); T = T if (np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]) * M[T[:, 0]]).sum() > 0 else T[:, ::-1]; k.add('CapCloth', P, M, np.c_[a.ravel(), t.ravel()], T[:, ::-1]); disc(k, 'CapCloth', [(.055, .985), (.05, 1.02), (.02, 1.035), (0, 1.037)], Z1, V3(0, 0, 0), 14)
+    b = np.linspace(-1.02, 1.02, 21); u = np.linspace(0, 1, 9); B, U = np.meshgrid(b, u); inner = np.stack([np.cos(B), np.sin(B) * .98, 0 * B + .02], 2); reach = .74 * np.cos(B / 1.02 * np.pi / 2) ** .55; V = inner + np.stack([U * reach, 0 * U, -.10 * U - .24 * (np.abs(np.sin(B)) ** 2) * (.25 + .75 * U) + .02], 2)  # the peak, bent down at its sides
+    for up in (1, -1):
+        W = V + V3(0, 0, .010 * up); du, dv = np.gradient(W, axis=1), np.gradient(W, axis=0); N = np.cross(du, dv); N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9); N *= np.where(N[..., 2:] * up < 0, -1, 1); w = 21; q = np.arange(8 * w).reshape(8, w)[:, :w - 1].ravel(); T = np.r_[np.c_[q, q + 1, q + w + 1], np.c_[q, q + w + 1, q + w]]; P, M = W.reshape(-1, 3), N.reshape(-1, 3); T = T if (np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]) * M[T[:, 0]]).sum() < 0 else T[:, ::-1]; k.add('CapCloth', P, M, np.c_[B.ravel(), U.ravel()], T)
+# ---- along both tracks: what keeps wheels away from people, who paid for it, and flags
+def fence(k):  # four metres of it, towards Y; its post at -X, the top leaning over the track
+    P = lambda x, y, z: V3(x, y, z); lean = V3(0, .62, .62); pipe(k, 'Zinc', P(-2, 0, 0), P(-2, 0, 3.0), .045, 12); pipe(k, 'Zinc', P(-2, 0, 2.98), P(-2, 0, 3.0) + lean, .040, 12); k.box('Zinc', (-2, 0, .012), (.13, .13, .012), None, .004); bolts(k, [(-2 + x, y, .024) for x in (-.09, .09) for y in (-.09, .09)], Z1, .013); disc(k, 'Zinc', [(.046, 0), (.05, .01), (.03, .035), (0, .04)], unit(lean), P(-2, 0, 3.0) + lean, 12)
+    for z in (.08, .85, 1.62, 2.39, 3.0): pipe(k, 'Zinc', P(-2, .048, z), P(2, .048, z), .0065, 6)  # steel cables
+    pipe(k, 'Zinc', P(-2, .034, 3.034) + lean, P(2, .034, 3.034) + lean, .0065, 6); [k.box('Black', (-2, .05, z), (.03, .014, .022), None, .004) for z in (.08, .85, 1.62, 2.39, 3.0)]
+def fence_wire(k):  # on its own: it is seen through, and Nanite draws the rest
+    P = lambda x, y, z: V3(x, y, z); lean = V3(0, .62, .62)
+    for a, b, h in ((P(0, .040, .05), P(0, .040, 3.0), 2.95), (P(0, .040, 3.0), P(0, .040, 3.0) + lean, .877)): n = np.cross(b - a, X1); n = n / np.linalg.norm(n); n = n if n[1] > 0 else -n; k.add('Wire', [a - X1 * 2, a + X1 * 2, b + X1 * 2, b - X1 * 2], [n] * 4, [(0, 0), (8, 0), (8, h * 2), (0, h * 2)], [(0, 1, 2), (0, 2, 3)] if np.dot(np.cross(X1 * 4, X1 * 4 + b - a), n) < 0 else [(0, 2, 1), (0, 3, 2)])  # half a metre a picture
+def ad(name):
+    def make(k):  # five metres wide, towards Y, behind the rail
+        k.box('White', (0, 0, 1.03), (2.5, .018, .625), None, .003); face(k, 'SignAd' + name, (0, .0195, 1.03), Y1, 4.94, 1.19)
+        for z in (.405, 1.655): k.box('Alu', (0, 0, z), (2.52, .028, .022), None, .004)
+        for x in (-2.52, 2.52): k.box('Alu', (x, 0, 1.03), (.022, .028, .647), None, .004)
+        for x in (-1.9, 0, 1.9): bar(k, 'Zinc', (x, -.045, 0), (x, -.045, 1.6), .05, .05, X1); bar(k, 'Zinc', (x, -.06, 1.25), (x, -.75, .03), .035, .035, X1); k.box('Zinc', (x, -.75, .015), (.09, .09, .015), None, .004)
+    return make
+def flag(color):
+    def make(k):  # nine metres high, the cloth blowing towards X
+        k.box('Stonework', (0, 0, .05), (.28, .28, .10), None, .02); k.box('Zinc', (0, 0, .165), (.12, .12, .012), None, .003); bolts(k, [(x, y, .177) for x in (-.08, .08) for y in (-.08, .08)], Z1, .012)
+        disc(k, 'Alu', [(.062, .15), (.056, 3.), (.045, 6.), (.034, 9.0), (0, 9.0)], Z1, V3(0, 0, 0), 24); disc(k, 'Alu', [(0, -.055), (.03, -.047), (.055, 0), (.03, .047), (0, .055)], Z1, V3(0, 0, 9.07), 20); [disc(k, 'Black', [(.052, -.02), (.052, .02), (.03, .02)], Z1, V3(0, 0, z), 16) for z in (5.68, 8.86)]; pipe(k, 'White', (.052, .03, 1.2), (.040, .03, 8.95), .004, 6)
+        n, m = 14, 40; x, z = np.meshgrid(np.linspace(.06, 1.02, n + 1), np.linspace(5.68, 8.86, m + 1)); q = np.arange(m * (n + 1)).reshape(m, n + 1)[:, :n].ravel(); k.add('Flag' + color, np.column_stack([x.ravel(), 0 * x.ravel(), z.ravel()]), np.tile(Y1, (x.size, 1)), np.column_stack([(x.ravel() - .06) / .96, (8.86 - z.ravel()) / 3.18]), np.r_[np.c_[q, q + 1, q + n + 2], np.c_[q, q + n + 2, q + n + 1]])  # the material moves it
+    return make
+def bridge(k):  # over the circuit, whose way is X; 26 m between its towers
+    for s in (-1, 1):
+        for x in (-.75, .75): truss(k, (x, s * 13.6, .3), (x, s * 13.6, 8.9), .45)
+        k.box('Stonework', (0, s * 13.6, .1), (1.4, .8, .25), None, .03); [bar(k, 'Zinc', (-.75, s * 13.6, z), (.75, s * 13.6, z), .08, .08) for z in (2.2, 4.4, 6.0)]
+    k.box('Black', (0, 0, 7.45), (.80, 14.1, .98), None, .04); [k.box('Orange', (0, 0, z), (.83, 14.12, .035), None, .01) for z in (6.45, 8.45)]; k.box('Plate', (0, 0, 8.52), (.72, 13.9, .02), None, .004)
+    for s in (-1, 1): face(k, 'SignBridge', (s * .803, 0, 7.45), (s, 0, 0), 14.4, 1.8); [face(k, 'SignAd' + b, (s * .803, y, 7.45), (s, 0, 0), 6.0, 1.5) for b, y in (('Halvorsen', 10.6), ('Nordvik', -10.6))]; rail(k, (s * .72, -13.8, 8.54), (s * .72, 13.8, 8.54))
+
+THINGS = dict(Fence=fence, FenceWire=fence_wire, Cap=cap, Bridge=bridge, **{'Ad' + b: ad(b) for b in BRANDS}, **{'Flag' + c: flag(c) for c in FLAGS}, DynoUnit=dyno_unit, DynoDrum=dyno_drum, DynoPlate=dyno_plate, DynoRamp=dyno_ramp, DynoStrap=dyno_strap, DynoRatchet=dyno_ratchet, DynoHook=dyno_hook, DynoFan=dyno_fan, DynoDesk=dyno_desk, DragBar=drag_bar, DragChute=drag_chute, ChuteOpen=chute_open, ChuteLine=chute_line, Tree=tree, Lens=lens, Beams=beams, Clock=clock, Board=timing_board, Arch=arch, Gantry=gantry, SandTrap=sandtrap, Water=water, Net=net, Stand14=stand(14), Stand18=stand(18), Tower=tower, Mast=mast, PitBay=pit_building, PitWall=pit_wall, TireWall=tire_wall, Marker150=marker('M150'), Marker100=marker('M100'), Marker50=marker('M50'), Marshal=marshal, Garage=garage, Gate=gate, Trailer=trailer, Hoarding=hoarding)
 if __name__ == '__main__':
     import shutil
-    SKINS.clear(); good = build(THINGS, {}, {}, 300); json.dump(LOOKS, open(f'{OUT}/looks.json', 'w'), indent=1); here = os.path.dirname(os.path.abspath(__file__)); [shutil.copy(f'{here}/pictures/T_Park_{s}.png', OUT) for s in SIGNS]
+    SKINS.clear(); good = build(THINGS, {}, {}, 300); json.dump(LOOKS, open(f'{OUT}/looks.json', 'w'), indent=1); here = os.path.dirname(os.path.abspath(__file__)); [shutil.copy(f'{here}/pictures/T_Park_{s}.png', OUT) for s in (*SIGNS, *['Flag' + f for f in FLAGS])]
     import park_pictures; park_pictures.make(OUT)
-    used = {s for m in json.load(open(f'{OUT}/parts.json'))['models'] for s in m['slots']}; lost = used - set(LOOKS) - {'Pane', 'Stonework'}; print('surfaces nobody knows:', lost) if lost else None; sys.exit(0 if good and not lost else 1)
+    used = {s for m in json.load(open(f'{OUT}/parts.json'))['models'] for s in m['slots']}; lost = used - set(LOOKS) - {'Pane', 'Stonework', 'Wire', 'CapCloth'}; print('surfaces nobody knows:', lost) if lost else None; sys.exit(0 if good and not lost else 1)

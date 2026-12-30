@@ -20,10 +20,20 @@ for n in ('Uv', 'T', 'Up'): i = unreal.CustomInput(); i.set_editor_property('inp
 c.set_editor_property('inputs', l); [m.link(m.node(k), c, n) for n, k in (('Uv', 'TextureCoordinate'), ('T', 'Time'), ('Up', 'VertexNormalWS'))]
 if not lib.connect_material_property(c, '', P.MP_WORLD_POSITION_OFFSET): raise RuntimeError('M_ParkCloth: the flutter has no place')
 m.done(); cloth = m.m
-skins = {n: instance('MI_Park_' + n, cloth if n.startswith('Cloth') else basic, PLACE + '/Materials', dict(Rough0=q['rough']) if n.startswith('Cloth') else dict(Rough0=q['rough'], Metal0=q['metal'], Worn=q['worn'], Always=q['always']), dict(Colour=q['color']) if n.startswith('Cloth') else dict(Colour=q['color'], Shine=q['glow']), dict(Map=T[q['picture']]) if q['picture'] else {}) for n, q in LOOKS.items() if n not in ('Screen', 'Bulb')}
-skins |= dict(Screen=screen, Bulb=bulb, Stonework=unreal.load_asset(f'{MATS}/M_Concrete'), Pane=instance('MI_Park_Pane', unreal.load_asset(f'{MATS}/M_CarGlass'), PLACE + '/Materials', dict(Tint=.12), dict(Colour=(.05, .06, .062)))); meshes = {}
+m = Mat('M_ParkFlag', two_sided=True, used_with_nanite=False, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE); m.map('Map', f'{TEXS}/T_White_C'); m.give('Uv', m.node('TextureCoordinate')); m.wet()  # a flag on its pole, from which it blows away in slow waves
+m.sums('float Weave = 0.94 + 0.06 * sin(Uv.x * 2600.0) * sin(Uv.y * 8200.0); Color = Map.xyz * Weave; Rough = 0.78; Spec = 0.25; Through = Map.xyz * 0.5;', dict(Through=F3), dict(Through=P.MP_SUBSURFACE_COLOR))
+c = m.node('Custom', description='wind', output_type=F3, code='float A = saturate(Uv.x); float Of = frac(dot(floor(At.xy * 0.0015), float2(0.37, 0.61))) * 6.28; float Gust = 0.75 + 0.25 * sin(T * 0.7 + Of); float W = sin(A * 4.6 - T * 5.2 + Uv.y * 1.7 + Of) * 0.7 + sin(A * 9.0 - T * 8.7 - Uv.y * 3.1 + Of * 2.0) * 0.3; return Up * (W * A * 16.0 * Gust);'); l = []
+for n in ('Uv', 'T', 'Up', 'At'): i = unreal.CustomInput(); i.set_editor_property('input_name', n); l.append(i)
+c.set_editor_property('inputs', l); [m.link(m.node(k), c, n) for n, k in (('Uv', 'TextureCoordinate'), ('T', 'Time'), ('Up', 'VertexNormalWS'), ('At', 'ObjectPositionWS'))]
+if not lib.connect_material_property(c, '', P.MP_WORLD_POSITION_OFFSET): raise RuntimeError('M_ParkFlag: the wind has no place')
+m.done(); flying = m.m
+pictures(FOLDER, TEXS, ['T_Wire_C', 'T_Wire_M']); T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Wire_C', 'T_Wire_M')})
+m = Mat('M_ParkWire', two_sided=True, used_with_nanite=False, blend_mode=unreal.BlendMode.BLEND_MASKED, dither_opacity_mask=True); m.give('Uv', m.uv(1)); m.picture('Map', 'T_Wire_C', m.uv(1)); m.picture('Shape', 'T_Wire_M', m.uv(1)); m.wet()  # chain link: from afar the mask is a grey between wire and air, which the dither turns into something to look through
+m.sums('float Blur = saturate(fwidth(Spot.x) * 60.0); Color = Map.xyz * 0.62; Metal = 0.9; Rough = Shape.z; Normal = normalize(float3((Shape.xy - 0.5) * 1.6, 1.0)); Shade = Shape.w; Hole = lerp(saturate((Map.w - 0.5) / max(fwidth(Map.w), 0.05) + 0.5), Map.w, Blur);'.replace('Spot', 'Uv'), dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK)); wire = m.m
+skins = {n: instance('MI_Park_' + n, cloth if n.startswith('Cloth') else flying if n.startswith('Flag') else basic, PLACE + '/Materials', dict(Rough0=q['rough']) if n.startswith('Cloth') else {} if n.startswith('Flag') else dict(Rough0=q['rough'], Metal0=q['metal'], Worn=q['worn'], Always=q['always']), dict(Colour=q['color']) if n.startswith('Cloth') else {} if n.startswith('Flag') else dict(Colour=q['color'], Shine=q['glow']), dict(Map=T[q['picture']]) if q['picture'] else {}) for n, q in LOOKS.items() if n not in ('Screen', 'Bulb')}
+skins |= dict(Wire=wire, CapCloth=instance('MI_Park_Cap', basic, PLACE + '/Materials', dict(Rough0=.85, Metal0=0, Worn=.3), dict(Colour=(.03, .03, .035))), Screen=screen, Bulb=bulb, Stonework=unreal.load_asset(f'{MATS}/M_Concrete'), Pane=instance('MI_Park_Pane', unreal.load_asset(f'{MATS}/M_CarGlass'), PLACE + '/Materials', dict(Tint=.12), dict(Colour=(.05, .06, .062)))); meshes = {}
 for x in INFO['models']:
-    path, file = f"{PLACE}/{x['file']}", os.path.join(FOLDER, x['file'] + '.rmesh'); solid = not {'Pane', 'Bulb', 'Cord'} & set(x['slots']); mesh = unreal.load_asset(path) if newer(path, file) else unreal.RideEditor.import_parts(file, path, False, solid)  # glass and the tree's lamps are no Nanite meshes
+    path, file = f"{PLACE}/{x['file']}", os.path.join(FOLDER, x['file'] + '.rmesh'); solid = not ({'Pane', 'Bulb', 'Cord', 'Wire', 'CapCloth'} & set(x['slots']) or x['file'].startswith('SM_Flag')); mesh = unreal.load_asset(path) if newer(path, file) else unreal.RideEditor.import_parts(file, path, False, solid)  # glass and the tree's lamps are no Nanite meshes
     lost = [s for s in x['slots'] if mesh.get_material(mesh.get_material_index(s)) != skins[s]]; [mesh.set_material(mesh.get_material_index(s), skins[s]) for s in lost]; assets.save_loaded_asset(mesh); meshes[x['file'][3:]] = mesh
 # ---- the track itself: rubber on the asphalt and its paint, kerbs, gravel. RideWorld takes MI_<skin>_racepark when it bakes the map, so these must be there before
 SURFACES, OWN = (json.load(open(os.path.join(*p))) for p in ((PICTURES, 'surfaces.json'), (FOLDER, 'pictures.json'))); mean = lambda n: 'float3(%s)' % ', '.join(f'{v:.5f}' for v in (SURFACES | OWN)[n]['mean'])
@@ -49,8 +59,17 @@ else:
             if part not in meshes: continue
             a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x * 100, z * 100, t['y'] * 100), unreal.Rotator(roll=0, pitch=t.get('pitch', 0), yaw=t['turn'])); a.set_actor_label('Park' + part); a.set_folder_path('Park/' + t['kind']); a.tags = ['RidePark'] + ([tag] if tag else []); c = a.static_mesh_component; c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_static_mesh(meshes[part]); count += 1  # what is solid is in racepark.ride
         return a
+    def many(label, kinds, things):  # hundreds of the same: one actor for all of them
+        global count
+        if not things: return
+        names = sorted({kinds(t) for t in things}); a = unreal.RideEditor.put_many('Park' + label, [pool[n] for n in names], [names.index(kinds(t)) for t in things], [unreal.Transform(unreal.Vector(t['x'] * 100, t['z'] * 100, t['y'] * 100), unreal.Rotator(roll=0, pitch=t.get('pitch', 0), yaw=t['turn']), unreal.Vector(1, 1, 1)) for t in things]); a.set_folder_path('Park'); a.tags = ['RidePark']; count += len(things)
+    pool = dict(meshes); fences = [t for t in LAND if t['kind'] == 'Fence']; many('Fences', lambda t: 'Fence', fences); many('FenceWire', lambda t: 'FenceWire', fences); many('Boards', lambda t: t['kind'], [t for t in LAND if t['kind'][:2] == 'Ad']); many('Flags', lambda t: t['kind'], [t for t in LAND if t['kind'].startswith('Flag')])
+    cars = [t for t in LAND if t['kind'] == 'Parked']; has = {c: m for c in {t['car'] for t in cars} if (m := unreal.load_asset('/Game/World/City/SM_Car_' + c))}; pool |= has  # the town's own cars, each its own paint
+    if has: known = sorted(has); many('Cars', lambda t: t['car'] if t['car'] in has else known[int(abs(t['x'] * 7)) % len(known)], cars)
+    else: unreal.log_warning('no cars on the meadow: unreal_city.py brings them in; run this again after it')
     for t in LAND:
         k = t['kind']
+        if k in ('Fence', 'Parked') or k[:2] == 'Ad' or k.startswith('Flag'): continue
         if k == 'Stand': stand(f"Stand{t['rows']}", t)
         elif k == 'PitBuilding': [stand('PitBay', t, (i - (t['bays'] - 1) / 2) * 8) for i in range(t['bays'])]
         elif k == 'PitWall': n = round(t['long'] / 10); [stand('PitWall', t, (i - (n - 1) / 2) * 10) for i in range(n)]

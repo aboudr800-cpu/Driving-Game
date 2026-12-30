@@ -5,6 +5,9 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
 #include "Game/RideCar.h"
 #include "Game/RideMood.h"
 #include "Game/RidePaint.h"
@@ -19,7 +22,7 @@ void FRideTrack::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedO
 void FRideTrack::Open(AActor* Owner, const Ride::RideMap& Map)
 {
 	Mine = Owner; File = FPaths::ProjectSavedDir() / TEXT("Times.txt"); if (FString Was; FFileHelper::LoadFileToString(Was, *File)) Board.Read(TCHAR_TO_UTF8(*Was)); Saved = Board.Changes; Today = int32(FDateTime::UtcNow().ToUnixTimestamp() / 86400); if (!Map.DragLine()) return;
-	Day = MakeUnique<Ride::TrackDay>(Map); Races = MakeUnique<Ride::Meet>(Map, *Day, uint32(FMath::Rand()) * 32768u + uint32(FMath::Rand())); Day->Tell = [this](Ride::Records::Of What, const Ride::Best& B) { News.emplace_back(What, B); };
+	Stands.Open(Owner); Day = MakeUnique<Ride::TrackDay>(Map); Races = MakeUnique<Ride::Meet>(Map, *Day, uint32(FMath::Rand()) * 32768u + uint32(FMath::Rand())); Day->Tell = [this](Ride::Records::Of What, const Ride::Best& B) { News.emplace_back(What, B); };
 	// What stands in the level and is alive: the boards, whose screens are painted here, and the tree. tools/unreal/unreal_park.py has given each its tag.
 	for (TActorIterator<AActor> It(Owner->GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("RideNight"))) Masts.Add(*It);
 	for (TActorIterator<AStaticMeshActor> It(Owner->GetWorld()); It; ++It)
@@ -31,7 +34,15 @@ void FRideTrack::Open(AActor* Owner, const Ride::RideMap& Map)
 		const FTransform At = It->GetActorTransform(); TArray<FTransform> All; if (bGantry) for (int32 K = 0; K < 10; K++) All.Add(FTransform(FQuat(FVector::UpVector, -UE_DOUBLE_PI / 2), FVector((K / 2 - 2) * .75, .21, 6.15 + (K % 2 ? .3 : -.3)) * 100, FVector(.138)) * At); /* as in park_parts.py, gantry */ else for (int32 K = 0; K < Ride::TreeLamps; K++) { const Ride::TreeLamp Q = Ride::LampOf(K); All.Add(FTransform(FQuat::Identity, FVector(-Ride::TreeFace, Q.Y, Q.Z) * 100, FVector(Q.R)) * At); } L->AddInstances(All, false, true); (bGantry ? Reds : Lamps) = L;
 	}
 }
-void FRideTrack::Close() { if (Board.Changes != Saved) FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Board.Text().c_str())), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); Saved = Board.Changes; if (Lamps) Lamps->DestroyComponent(); Lamps = nullptr; if (Reds) Reds->DestroyComponent(); Reds = nullptr; RedsLit = -1; for (FOther& O : Others) Drop(O); Others.Reset(); Races.Reset(); Boards.Reset(); Masts.Reset(); bNight = true; Day.Reset(); Room_ = nullptr; Told.clear(); Mine = nullptr; }
+void FRideTrack::Close() { Stands.Close(); News_ = 1e9; if (Board.Changes != Saved) FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Board.Text().c_str())), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); Saved = Board.Changes; if (Lamps) Lamps->DestroyComponent(); Lamps = nullptr; if (Reds) Reds->DestroyComponent(); Reds = nullptr; RedsLit = -1; for (FOther& O : Others) Drop(O); Others.Reset(); Races.Reset(); Boards.Reset(); Masts.Reset(); bNight = true; Day.Reset(); Room_ = nullptr; Told.clear(); Mine = nullptr; }
+
+// What the crowd gets to see: every car that races or goes by, the end of a run or a lap, and whoever wins.
+void FRideTrack::Watch()
+{
+	UWorld* const World = Mine.IsValid() ? Mine->GetWorld() : nullptr; const APlayerController* const P = World ? World->GetFirstPlayerController() : nullptr; if (!P || !P->PlayerCameraManager || !Races) return; std::vector<Ride::Stands::Car> Cars; if (Races->Car) Cars.push_back({Races->Car->Pos, Races->Car->Vel.Length()}); for (const auto* R : Races->Shown()) if (R->Car) Cars.push_back({R->Car->Pos, R->Car->Vel.Length()});
+	if (Races->Car) { const auto& L = Day->Latest; if (L.Age < News_ && L.Age < 2) Stands.Crowd.Cheer(Races->Car->Pos, 260, L.Place == 1 ? 1 : L.bOwn ? .75 : .4, .4); News_ = L.Age; const auto Now = Races->Now(); if (Now != Stage_ && (Now == Ride::Meet::Stage::Result || Now == Ride::Meet::Stage::Board)) Stands.Crowd.Cheer(Races->Car->Pos, 320, 1, .3); Stage_ = Now; }
+	Stands.Show(double(World->GetDeltaSeconds()), P->PlayerCameraManager->GetCameraLocation(), Cars);
+}
 
 void FRideTrack::Show(Ride::Party* Room, bool bKm)
 {
@@ -40,7 +51,7 @@ void FRideTrack::Show(Ride::Party* Room, bool bKm)
 	if (Room) for (const auto& F : Room->All()) if (F->bKnown && std::find(Told.begin(), Told.end(), F->Id) == Told.end()) { Told.push_back(F->Id); for (const auto& Piece : Board.Pack(true)) Room->SayRace(Piece, F->Id); }
 	for (const auto& [What, B] : News) if (Room) Room->SayRace(Ride::Records::Pack(What, B)); News.clear();
 	if (Board.Changes != Saved) { Saved = Board.Changes; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Board.Text().c_str())), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); }
-	if (Races) Races->Enter(Room); if (!Day) return; const float Dark = FMath::Clamp(float(RideMood::Dark()), 0.f, 1.f);
+	if (Races) Races->Enter(Room); if (!Day) return; Watch(); const float Dark = FMath::Clamp(float(RideMood::Dark()), 0.f, 1.f);
 	if (const bool bDark = Dark > (bNight ? .30f : .36f); bDark != bNight) { bNight = bDark; for (const TWeakObjectPtr<AActor>& M : Masts) if (AActor* A = M.Get()) A->SetActorHiddenInGame(!bDark); }
 	if (Lamps) if (const auto Now = Ride::TreeLit(Day->Run.get(), Day->Lane, Day->Run && Day->Run->Lanes[1].bIn); !bLit || Now != Lit) { bLit = true; Lit = Now; for (int32 K = 0; K < Ride::TreeLamps; K++) for (int32 I = 0; I < 3; I++) Lamps->SetCustomDataValue(K, I, Lit[size_t(K)][size_t(I)], false); Lamps->MarkRenderStateDirty(); }
 	if (const int32 Now = Races ? Races->Lights : 0; Reds && Now != RedsLit) { RedsLit = Now; for (int32 K = 0; K < 10; K++) for (int32 I = 0; I < 3; I++) Reds->SetCustomDataValue(K, I, K / 2 < Now && I == 0 ? 1.f : 0.f, false); Reds->MarkRenderStateDirty(); }

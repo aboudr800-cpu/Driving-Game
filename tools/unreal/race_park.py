@@ -83,6 +83,67 @@ def tires(i, s): d = c['d'][i]; o = np.array([-d[1], d[0]]) * s; put('TireWall',
 for nr, i in enumerate(corner):
     s = -1 if c['turn'][i] > 0 else 1; q = c['p'][i] + np.array([-c['d'][i][1], c['d'][i][0]]) * s * (c['left'][i] if s < 0 else c['right'][i]); a = np.degrees(np.arctan2(c['d'][i][1], c['d'][i][0])); [tires((i + round(m * 10 / GAP)) % n, s) for m in range(-3, 4)]; b = (i - 60) % n; e = 1 if c['turn'][i] > 0 else -1; [put('Marker', *(c['p'][(i - int(m / GAP)) % n] + np.array([-c['d'][(i - int(m / GAP)) % n][1], c['d'][(i - int(m / GAP)) % n][0]]) * -e * 9.5), np.degrees(np.arctan2(*c['d'][(i - int(m / GAP)) % n][::-1])), metres=m) for m in (150, 100, 50) if c['speed'][i] < 48]; put('Marshal', *(q + np.array([-c['d'][i][1], c['d'][i][0]]) * s * 4), a, (1.6, 1.6), nr=nr + 1)
 
+# ---- fences, boards, flags, a bridge, and the cars of whoever came to watch
+luck = np.random.default_rng(58); near = cKDTree(every); halves = np.concatenate([np.full(len(r['p']), r['half']) for r in roads]); BRANDS = ('Halvorsen', 'Nordvik', 'Kestrel', 'Redleaf', 'Mesa', 'Obsidian', 'Pike', 'Park')
+def free(x, z, room, skip=-1):
+    """No road, yard or solid thing within so many metres. skip: a road that does not count."""
+    k = [i for i in near.query_ball_point((x, z), room + 9) if of[i] != skip and np.hypot(*(every[i] - (x, z))) < halves[i] + room]
+    return not k and all(yard(P, x, z) > room for P in PADS) and all(np.hypot(max(0, abs((x - q[0]) * q[2] + (z - q[1]) * q[3]) - q[4]), max(0, abs((z - q[1]) * q[2] - (x - q[0]) * q[3]) - q[5])) > room for q in solids)
+way = lambda i: np.degrees(np.arctan2(c['d'][i % n][1], c['d'][i % n][0])); beside = lambda i, s, out: c['p'][i % n] + np.array([-c['d'][i % n][1], c['d'][i % n][0]]) * s * ((c['left'] if s < 0 else c['right'])[i % n] + out)
+for x in np.arange(START - 10, FINISH + 62, 4.): [put('Fence', x, s * 17.6, 0 if s < 0 else 180) for s in (-1, 1)]
+for x in np.arange(-346, 480, 4.): put('Fence', x, -249.4, 0)
+took = set()
+for i in corner:
+    s = -1 if c['turn'][i] > 0 else 1; j = i - 24
+    while j < i + 44:  # four metres after four metres along its foot, which is longer than the road on the outside of a bend
+        here = beside(j, s, 2.3); m = j + 1
+        while m < j + 6 and np.hypot(*(beside(m, s, 2.3) - here)) < 3.9: m += 1
+        to = beside(m, s, 2.3); mid = (here + to) / 2; d = to - here
+        if j % n not in took and free(*mid, 1.2, 1) and not (mid[1] > -262 and mid[1] < -236 and abs(mid[0]) < 500): put('Fence', *mid, np.degrees(np.arctan2(d[1], d[0])) + (0 if s < 0 else 180)); took.update((np.arange(j, m) % n).tolist())
+        j = m
+taken = [(t['x'], t['z']) for t in things if t['kind'] in ('Fence', 'TireWall', 'Marker', 'Marshal')]; row = 0; last = None  # boards: four of one brand after another, on the straights and where one brakes
+for i in range(0, n, 27):
+    for s in (-1, 1):
+        if (row := row + 1) % 3 == 0: continue
+        name = BRANDS[int(luck.integers(8))]; name = BRANDS[(BRANDS.index(name) + 1) % 8] if name == last else name; last = name
+        for q in range(4):
+            j = i + round(q * 5.35 / GAP); at = beside(j, s, .75)
+            if min(np.hypot(at[0] - x_, at[1] - z_) for x_, z_ in taken) > 7.6 and abs(c['turn'][j % n]) < .008 and free(*at, 1.0, 1) and not (c['guardright' if s > 0 else 'guardleft'][j % n] in (PARAPET, JOIN)): put('Ad' + name, *at, way(j) + (0 if s < 0 else 180))
+for g, x0 in enumerate(np.arange(START + 24, 560, 33.)):
+    for s in (-1, 1): [put('Ad' + BRANDS[(g * 3 + (s > 0) * 4) % 8], x0 + q * 5.35, s * 12.4, 0 if s < 0 else 180) for q in range(5) if min(abs(x0 + q * 5.35 - x) for x in (FINISH - 8, *[START + .295 + f * .3048 for f in (60, 330, 660, 1000, 1320)])) > 3.4]
+for k, x in enumerate(np.arange(START - 2.5, FINISH + 30, 33.)): [put('Flag' + ('Orange', 'Black', 'White')[(k + (s > 0)) % 3], x, s * 35.6, 24 + luck.uniform(-7, 7), (.3, .3)) for s in (-1, 1)]
+for k, x in enumerate(np.arange(-346.5, 470, 33.)): put('Flag' + ('Black', 'Orange', 'White')[k % 3], x, -271.4, 24 + luck.uniform(-7, 7), (.3, .3))
+over = [i for i in range(0, n, 3) if max(np.abs(c['turn'][(i + np.arange(-30, 31)) % n])) < .0012 and max(c['left'][i], c['right'][i]) < 13.1 and free(*c['p'][i], 40, 1)]
+if over: i = min(over, key=lambda i: abs((i - corner[-6]) % n - n / 2) + abs(c['turn'][i]) * 1e4); put('Bridge', *c['p'][i], way(i)); [solids.append((*(c['p'][i] + np.array([-c['d'][i][1], c['d'][i][0]]) * s * 13.6), *c['d'][i], 1.4, .8)) for s in (-1, 1)]
+SORTS = 'sedan hatch compact coupe pickup offroad sport minivan'.split(); lots = 0
+for z0, back in ((50, 0), (55.4, 180), (67.4, 0), (72.8, 180), (84.8, 0), (90.2, 180)):  # a meadow behind the southern stands: two rows nose to nose, then room to drive
+    for x in np.arange(START - 30, FINISH + 40, 2.85):
+        if luck.random() < .74 - .30 * (z0 > 80) and free(x, z0, 3.2): put('Parked', x + luck.normal(0, .12), z0 + luck.normal(0, .22), 90 + back + 180 * (luck.random() < .12) + luck.normal(0, 1.2), (2.35, .95), car=SORTS[int(luck.choice(8, p=(.20, .12, .10, .12, .18, .12, .08, .08)))]); lots += 1
+
+# ---- people: in the stands, along the fences, at the pits. One line each in racecrowd.txt: x, height, z, which way they look (0 north, a quarter turn left is pi / 2), what they do and who they are. Race/Stands.h reads it.
+SITS, CLAPS, STANDS, WAVES, FILMS, WORKS = range(6); WHO = 16; people = []
+def person(x, z, up, yaw, does): people.append([x, up, z, (yaw + np.pi) % (2 * np.pi) - np.pi, does, int(luck.integers(WHO))])
+def full(t, much):
+    """A stand's own places: park_parts.py, stand. People come in groups, and leave room between them and others."""
+    rows = t['rows']; D, R = 12.6 / rows, .33; a = np.radians(t['turn']); ex, ez = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]); yaw = np.arctan2(-ez[0], -ez[1])
+    for i in range(rows):
+        y, up = 6.3 - (i + .5) * D, .75 + i * R + .02; x = -15.2 + luck.uniform(0, 1.5); some = much * (1.15 - .5 * abs(i / rows - .45))
+        while x < 15.2:
+            for _ in range(int(luck.integers(1, 6))):
+                if x < 15.2 and min(abs(x - 5.2), abs(x + 5.2)) > .85: p = ex * x + ez * (y - D * .22 + .12); does = luck.choice(5, p=(.66, .14, .09, .06, .05)); up_ = ez * (.42 if does > 1 else 0); person(t['x'] + p[0] + up_[0], t['z'] + p[1] + up_[1], ('stand', t, up), yaw + luck.normal(0, .16), does)
+                x += luck.uniform(.54, .66)
+            x += luck.exponential(1.45 / max(some, .05) - 1.2) + .1
+for t in list(things):
+    if t['kind'] == 'Stand': full(t, float(np.clip(.42 - abs(t['x'] + 420) / 900, .15, .42)) if abs(t['z']) < 100 else float(np.clip(.38 - abs(t['x'] - 40) / 1100, .14, .38)))
+for x in np.arange(START - 8, FINISH, 1.):  # at the fence, between it and the stands
+    for s in (-1, 1):
+        if luck.random() < .16 * (1.3 if x < START + 130 else .6): person(x + luck.uniform(-.4, .4), s * (18.6 + luck.uniform(0, .7)), 0, (np.pi if s < 0 else 0) + luck.normal(0, .3), luck.choice((STANDS, FILMS, WAVES), p=(.6, .3, .1)))
+for k in range(26): person(-150 + k * 16.2 + luck.uniform(-4, 4), -214.6 + luck.uniform(0, .9), 0, luck.normal(0, .3), luck.choice((WORKS, STANDS, FILMS), p=(.5, .4, .1)))  # the crews at the pit wall, looking over it
+for k in range(20): x = -66 + k * 12.6 + luck.uniform(-2, 2); [person(x + dx, -153.6 + luck.uniform(-1.2, .8), 0, luck.uniform(-np.pi, np.pi) if luck.random() < .3 else (-np.pi / 2 if dx < 0 else np.pi / 2), WORKS if luck.random() < .5 else STANDS) for dx in (-.55, .55)[:1 + (luck.random() < .55)]]
+for t in things:
+    if t['kind'] == 'Marshal' : a = np.radians(t['turn']); s_ = c['p'][near.query((t['x'], t['z']))[1] - len(roads[0]['p'])] - (t['x'], t['z']) if near.query((t['x'], t['z']))[1] in range(len(roads[0]['p']), len(roads[0]['p']) + n) else np.array([0., 1.]); s_ = s_ / np.hypot(*s_); person(*(np.array([t['x'], t['z']]) + s_ * 1.95 + np.array([-s_[1], s_[0]]) * .5), 0, np.arctan2(-s_[0], -s_[1]), STANDS)
+for x, z in ((-901, -44), (-900.4, -45), (-899, -31), (-946, -31), (-945, -30.2), (-938, 27), (-950, 65), (-949, 65.6), (-930, -60), (-912, 20), (-911, 21), (-957, -62)): person(x, z, 0, luck.uniform(-np.pi, np.pi), luck.choice((STANDS, WORKS)))
+
 # ---- the land as it is now: cut and filled to what was built
 trees = [cKDTree(r['p']) for r in roads]
 def ground(x, z):
@@ -106,8 +167,12 @@ with open(OUT + '/racepark.ride', 'wb') as f:
     f.write(struct.pack('<16i', 0x45444952, 2, first, len(roads), N, len(want), SQ, len(solids), len(PADS), 0, 0, 1, roads[1]['first'] + line, 0, 0, 0)); f.write(struct.pack('<8f', SIZE, low, step, TILE, 0, START, 0, -np.pi / 2)); [f.write(struct.pack('<3i5f', *h)) for h in heads]; [f.write(a.tobytes()) for a in points]  # after the pads: a strip is here, the point where the circuit's laps begin; the last three numbers: the strip's start line and which way it runs
     [f.write(struct.pack('<6f', *s)) for s in solids]; [f.write(struct.pack('<9f', P['x'], P['z'], P['dx'], P['dz'], LEVEL, P['along'], P['deep'], 1, 1)) for P in PADS]; f.write(np.round((coarse - low) / step).astype('<u2').tobytes()); head = np.zeros(len(want), dtype=[('k', '<i4', 2), ('l', '<f4')]); head['k'] = want; head['l'] = base; f.write(head.tobytes()); f.write(np.clip(np.round((tiles - base[:, None]) * 100), 0, 65535).astype('<u2').tobytes())
 for t, y in zip(things, ground(np.array([t['x'] for t in things]), np.array([t['z'] for t in things]))): t['y'] = round(float(y), 3)
-for t in things:  # tire walls lie on the slope of the road
-    if t['kind'] == 'TireWall': d = np.array([np.cos(np.radians(t['turn'])), np.sin(np.radians(t['turn']))]) * 5; y = ground(t['x'] + np.array([-d[0], d[0]]), t['z'] + np.array([-d[1], d[1]])); t['y'] = round(float(y.mean()), 3); t['pitch'] = round(float(np.degrees(np.arctan2(y[1] - y[0], 10))), 2)
+lies = [(t, np.array([np.cos(np.radians(t['turn'])), np.sin(np.radians(t['turn']))]) * long) for t in things for start, long in (('TireWall', 5), ('Fence', 2), ('Ad', 2.5)) if t['kind'].startswith(start)]  # what lies on the slope of the road
+at = np.array([(t['x'] + s * d[0], t['z'] + s * d[1]) for t, d in lies for s in (-1, 1)]); y = ground(*at.T).reshape(-1, 2)
+for (t, d), (a, b) in zip(lies, y): t['y'] = round(float(a + b) / 2, 3); t['pitch'] = round(float(np.degrees(np.arctan2(b - a, 2 * np.hypot(*d)))), 2)
+low_ = ground(np.array([p[0] for p in people]), np.array([p[2] for p in people]))
+with open(OUT + '/racecrowd.txt', 'w') as f: [f.write(f'{p[0]:.2f} {(p[1][1]["y"] + p[1][2] if p[1] else y + .03):.2f} {p[2]:.2f} {p[3]:.2f} {p[4]} {p[5]}\n') for p, y in zip(people, low_)]
+print(len(people), 'people,', lots, 'parked cars')
 json.dump(dict(things=things, corners=[[round(float(c['p'][i, 0]), 1), round(float(c['p'][i, 1]), 1), round(float(1 / c['turn'][i]), 1)] for i in corner], start=START, lap=roads[1]['first'] + line, roads=[[r['name'], r['first'], len(r['p'])] for r in roads]), open(OUT + '/racepark.json', 'w'), indent=0)
 print('racepark.ride', os.path.getsize(OUT + '/racepark.ride') // 1000000, 'MB; circuit %.0f m, %.0f corners, %.1f m up and down; the strip has %.0f m to stop' % (len(c['p']) * c['gap'], len(corner), np.ptp(c['y']), 800 - FINISH), ';', len(things), 'things,', len(solids), 'solid')
 

@@ -53,7 +53,7 @@ async function played(name, list) { // up to three at a time, the longest wait f
 }
 const cxx = ['g++', 'clang++'].find(n => { try { execFileSync(n, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } }); if (!cxx) throw new Error('no C++ compiler');
 const flags = ['-std=c++20', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Wshadow', '-Wno-misleading-indentation', '-Werror', '-Iunreal/Source/ForARide'], code = 'unreal/Source/ForARide/', run = (f, a) => new Promise((ok, no) => execFile(f, a, { maxBuffer: 1 << 26 }, (e, out, err) => e ? no(new Error(err || e)) : ok(out)));
-const files = ['unreal/Tests/Police.cpp', ...['Levels', 'PoliceCars', 'Roads', 'Driver', 'Sight', 'Touch', 'Chase', 'PoliceNews'].map(f => `${code}Police/${f}.cpp`), ...['RideMath', 'CarSpec', 'CarPhysics', 'RideMap', 'Traffic'].map(f => `${code}Driving/${f}.cpp`), `${code}Wheels/Rating.cpp`], objects = files.map((_, i) => `${dir}/${i}.o`), todo = files.map((f, i) => [f, i]);
+const files = ['unreal/Tests/Police.cpp', ...['Levels', 'PoliceCars', 'Roads', 'Driver', 'Sight', 'Touch', 'Chase', 'PoliceNews'].map(f => `${code}Police/${f}.cpp`), ...['RideMath', 'CarSpec', 'CarPhysics', 'RideMap', 'Circuit', 'Traffic'].map(f => `${code}Driving/${f}.cpp`), `${code}Wheels/Rating.cpp`], objects = files.map((_, i) => `${dir}/${i}.o`), todo = files.map((f, i) => [f, i]);
 await Promise.all([0, 1, 2].map(async () => { for (let t; (t = todo.shift());) await run(cxx, [...flags, ...(t[0].includes('/Driving/') ? ['-Wno-misleading-indentation'] : []), '-c', t[0], '-o', objects[t[1]]]); })); await run(cxx, [...objects, '-o', dir + '/police']);
 
 for (const name of only ? [only] : ['highway', 'canyon']) {

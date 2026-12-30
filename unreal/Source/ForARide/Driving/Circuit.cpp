@@ -31,9 +31,12 @@ namespace Ride
 		// How fast: what the bend allows, then backwards what the brakes allow, then forwards what the engine gives.
 		std::vector<double> V(static_cast<size_t>(N)), Turn(static_cast<size_t>(N)), Slow(static_cast<size_t>(N)); const auto Px = [&](int I) { const RoadPoint& P = At(I); return P.X - P.Dz * Lat[Wrap(I)]; }; const auto Pz = [&](int I) { const RoadPoint& P = At(I); return P.Z + P.Dx * Lat[Wrap(I)]; };
 		for (int I = 0; I < N; I++) { const double Ax = Px(I) - Px(I - 4), Az = Pz(I) - Pz(I - 4), Bx = Px(I + 4) - Px(I), Bz = Pz(I + 4) - Pz(I); Turn[size_t(I)] = (Ax * Bz - Az * Bx) / (std::hypot(Ax, Az) * std::hypot(Bx, Bz) * Gap * 4); }
-		Blur(Turn, 3); for (int I = 0; I < N; I++) V[size_t(I)] = std::min(78.0, std::sqrt(13.5 / std::max(std::abs(Turn[size_t(I)]), 1e-5)));
-		for (int I = 2 * N; I-- > 0;) V[Wrap(I)] = std::min(V[Wrap(I)], std::sqrt(V[Wrap(I + 1)] * V[Wrap(I + 1)] + 2 * 10.5 * Gap)); for (int I = 0; I < 2 * N; I++) V[Wrap(I)] = std::min(V[Wrap(I)], std::sqrt(V[Wrap(I - 1)] * V[Wrap(I - 1)] + 2 * std::clamp(330 / V[Wrap(I - 1)], 1.5, 8.0) * Gap));
-		for (int I = 0; I < N; I++) Slow[size_t(I)] = std::clamp((V[Wrap(I - 1)] * V[Wrap(I - 1)] - V[Wrap(I + 1)] * V[Wrap(I + 1)]) / (4 * Gap) / 9.0, 0.0, 1.0); Blur(Slow, 4);
+		Blur(Turn, 3);
+		for (int I = 0; I < N; I++) V[size_t(I)] = std::min(78.0, std::sqrt(13.5 / std::max(std::abs(Turn[size_t(I)]), 1e-5)));
+		for (int I = 2 * N; I-- > 0;) V[Wrap(I)] = std::min(V[Wrap(I)], std::sqrt(V[Wrap(I + 1)] * V[Wrap(I + 1)] + 2 * 10.5 * Gap));
+		for (int I = 0; I < 2 * N; I++) V[Wrap(I)] = std::min(V[Wrap(I)], std::sqrt(V[Wrap(I - 1)] * V[Wrap(I - 1)] + 2 * std::clamp(330 / V[Wrap(I - 1)], 1.5, 8.0) * Gap));
+		for (int I = 0; I < N; I++) Slow[size_t(I)] = std::clamp((V[Wrap(I - 1)] * V[Wrap(I - 1)] - V[Wrap(I + 1)] * V[Wrap(I + 1)]) / (4 * Gap) / 9.0, 0.0, 1.0);
+		Blur(Slow, 4);
 
 		std::array<std::vector<double>, 2> Kerb, Bed; for (int S = 0; S < 2; S++) { Kerb[size_t(S)].assign(static_cast<size_t>(N), 0); Bed[size_t(S)].assign(static_cast<size_t>(N), 0); }
 		// A kerb wherever the line touches the edge in a bend, before it or after it; gravel on the outside, from where one turns in to well past the bend.

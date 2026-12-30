@@ -44,7 +44,7 @@ int main(int Count, char** Names)
 		const RoadPoint& P = M.Points()[size_t(At)]; const double Z = Sd ? 1 : -1, Mid = P.Half + BedFrom + 4;
 		for (const bool bGas : {false, true})
 		{
-			CarPhysics C(FindCar("m4")->Fitted({}), M); C.PutAt({P.X - P.Dz * Z * Mid, P.Z + P.Dx * Z * Mid, std::atan2(-double(P.Dx), -double(P.Dz))}); if (!bGas) C.Vel = C.Fwd * 14.; Input In; In.Throttle = bGas ? 1 : 0; double Fast = 0; const double Long = bGas ? 1.5 : .7; for (double T = 0; T < Long; T += StepTime) { C.Step(In); Fast = std::max(Fast, C.Vel.Length()); }
+			CarPhysics C(FindCar("m4")->Fitted({}), M); C.PutAt({P.X - P.Dz * Z * Mid, P.Z + P.Dx * Z * Mid, std::atan2(-double(P.Dx), -double(P.Dz))}); C.Step({}); if (!bGas) C.Vel = C.Fwd * 14.; Input In; In.Throttle = bGas ? 1 : 0; double Fast = 0; const double Long = bGas ? 1.5 : .7; for (double T = 0; T < Long; T += StepTime) { C.Step(In); Fast = std::max(Fast, C.Vel.Length()); }
 			if (bGas) Must(Fast > 1, "the car digs itself out", Fast); else Must(C.Vel.Length() < 13 && C.Vel.Length() > 8, "gravel holds a car back", C.Vel.Length()); std::printf("  in the gravel for %.1f s, %s: %.1f m/s\n", Long, bGas ? "from standing" : "rolling in at 14 m/s", C.Vel.Length());
 		}
 	}

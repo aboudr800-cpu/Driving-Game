@@ -5,7 +5,7 @@
 #include "UObject/GCObject.h"
 #include "Foot/Habits.h"
 
-class AActor; class USceneComponent; class USkeletalMeshComponent; class URideAnim; class URideMouth;
+class AActor; class USceneComponent; class USkeletalMeshComponent; class URideAnim; class URideMouth; struct FRideBones;
 
 // Somebody's body: a MetaHuman of the kind the menu's page You asks for, with their hair, beard, clothes and colours. tools/unreal/unreal_humans.py builds them and writes down in Data/people.txt which mesh, hair and material each choice stands for; what is not there is left as it is.
 class FRidePerson : public FGCObject
@@ -16,7 +16,7 @@ public:
 	bool Bring(UWorld* World, const Ride::Self& As, int32 Nr); // the right person for this look, or whoever there is: Nr only says who, as long as there are none of ours. False when there is nobody at all
 	// Talk: with every picture while somebody is close enough to see it: how far the mouth is open, 0 to 1.
 	// Headless: seen through their own eyes: no head and no hair in the way, but their shadow has them.
-	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Headless(bool bOn); void Talk(double Open); double TallNow() const { return Tall; } void Drop(); const Ride::Body* Rest() const; explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }
+	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Headless(bool bOn); void Talk(double Open); double TallNow() const { return Tall; } void Drop(); const Ride::Body* Rest() const; const FRideBones* Bones() const; AActor* Is() const { return Actor; } FTransform HeadNow() const; void Settle(); /* HeadNow: from the head as it was made, in the mesh's own centimetres, to where it is in the world; Settle: takes the pose at once, for the editor, where nothing moves by itself */ explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRidePerson"); }
 
 private:

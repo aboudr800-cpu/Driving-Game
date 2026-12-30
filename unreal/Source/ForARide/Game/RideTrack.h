@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Game/RidePerson.h"
+#include "Game/RideStands.h"
 #include "Net/Party.h"
 #include "People/AtWheel.h"
 #include "Race/Meet.h"
@@ -22,6 +23,7 @@ public:
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideTrack"); }
 
 private:
+	FRideStands Stands; double News_ = 1e9; Ride::Meet::Stage Stage_ = Ride::Meet::Stage::Idle; void Watch(); // the crowd, and what it has cheered for already
 	struct FOther { uint32 Nr = 0; TObjectPtr<ARideCar> Car; TUniquePtr<Ride::Friend> As; bool bNew = true, bPerson = false; TUniquePtr<FRidePerson> Person; Ride::AtWheel Holds; }; TArray<FOther> Others; void Drop(FOther& O); Ride::RaceView Words; TObjectPtr<UInstancedStaticMeshComponent> Reds; int32 RedsLit = -1; // the cars of a race, drawn as friends' are; the five lights over the circuit's start
 	struct FBoard { TObjectPtr<UMaterialInstanceDynamic> Skin; TObjectPtr<UTextureRenderTarget2D> Onto; int32 Lane = -1; uint32 Of = 0xFFFFFFFF; }; TArray<FBoard> Boards; TObjectPtr<UInstancedStaticMeshComponent> Lamps; TArray<TWeakObjectPtr<AActor>> Masts; bool bNight = true; /* the lights of the masts, which are only on when it is dark */ TWeakObjectPtr<AActor> Mine; Ride::TrackView View; Ride::Sheet Sheet; std::array<std::array<float, 3>, Ride::TreeLamps> Lit{}; bool bLit = false;
 	Ride::Party* Room_ = nullptr; std::vector<uint64> Told; std::vector<std::pair<Ride::Records::Of, Ride::Best>> News; uint32 Saved = 0; int32 Today = 0; FString File;
