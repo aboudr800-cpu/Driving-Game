@@ -37,6 +37,7 @@ import { Music, Tube } from './music.js';
 import { Autopilot } from './autopilot.js';
 import { Party, VOICE_FIELDS } from './party.js';
 import { Police } from './police/menu.js';
+import { RaceDay } from './raceDay.js';
 import { Menu } from './menu.js';
 import { rate, tuned } from './rating.js';
 import { changes } from './changes.js';
@@ -111,7 +112,7 @@ const build = spec => new (hasModel(spec.id) ? RealCar : CarModel)(spec), make =
 // A different car is made ready first, while the one before it stays; only the last one asked for is used. Resolves to whether it was.
 async function setCar(id) {
   if (first && !model) await first; // the very first car is still being dressed
-  const mine = ++turn; let next = null, spec; coming = id; $('cars').querySelectorAll('button').forEach(b => { b.ariaBusy = String(b.dataset.id === id && !!model && id !== car.spec.id); });
+  const mine = ++turn; let next = null, spec; coming = id; if (model && id !== car.spec.id) party.game.races?.stops('car'); $('cars').querySelectorAll('button').forEach(b => { b.ariaBusy = String(b.dataset.id === id && !!model && id !== car.spec.id); });
   if (model && (id !== car.spec.id || !isStock(clad(id)))) {
     const sounds = prepare(voiceOf({ id, look: set.looks[id] })); sendFor(id, clad(id)); await Promise.all([loadModel(id), loadModel('driver')]); if (mine !== turn) return false; // fetched now if it was not yet; if that fails, it is the stand-in for the time being
     spec = fitted(id); next = await make(spec); if (mine !== turn) { next.dispose(); return false; } await Promise.all([warm(next), sounds]); if (mine !== turn) { next.dispose(); return false; }
@@ -351,7 +352,7 @@ addEventListener('keydown', e => { if (playing || e.repeat || input.capture || e
 function tip(text, ms = 2200) { $('tip').textContent = text; $('tip').style.opacity = 1; clearTimeout(tipTimer); tipTimer = setTimeout(() => { $('tip').style.opacity = 0; }, ms); }
 function play(on) {
   playing = input.live = on; enter(); if (on && input.capture) { input.capture = null; $('bind-note').textContent = ''; drawBinds(); } $('menu').hidden = on; $('hud').hidden = !on; opened = !on; show.open = !on; input.mouse.x = input.mouse.y = 0; menu.hide(false); if (!on && !show.bay) menu.centre();
-  if (on) { sound.start(car.spec, set.volume); music.connect(sound); music.hold(false); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : `${['throttle', 'left', 'brake', 'right'].map(a => label({ ...input.layout, keys: { [a]: (input.layout.keys[a] ?? []).slice(0, 1) } }, 'keys', a)).join(' ')} to drive, ${label(input.layout, 'keys', 'handbrake')} for handbrake, Esc for menu`, 5000); }
+  if (on) { input.events = input.events.filter(e => e !== 'race'); /* the Enter that chose Drive asks nobody for a race */ sound.start(car.spec, set.volume); music.connect(sound); music.hold(false); document.activeElement?.blur(); tip(input.padName ? 'Menu button to pause' : `${['throttle', 'left', 'brake', 'right'].map(a => label({ ...input.layout, keys: { [a]: (input.layout.keys[a] ?? []).slice(0, 1) } }, 'keys', a)).join(' ')} to drive, ${label(input.layout, 'keys', 'handbrake')} for handbrake, Esc for menu`, 5000); }
   else { if (!party.active) { music.hold(true); sound.pause(); } else autopilot.begin(car); canvas.style.cursor = ''; if (!party.guest) set.hour = Math.round(weather.hour * 60) / 60 % 24; save(); drawSettings(); $('drive').firstChild.textContent = 'Keep driving'; menu.show('home', false); $('drive').focus({ focusVisible: true }); }
 }
 $('drive').onclick = () => play(true); $('back-home').onclick = () => { ACTIONS.home(); play(true); };
@@ -373,6 +374,7 @@ $('maps').onclick = e => {
 }; drawMaps();
 const party = new Party({ lamps: () => packLamps(lights.all()) | packDoors(model?.doors?.wanted) << 4, warm, gl, travel, car, world, traffic, weather, sound, music, scene, stage, set, save, tip, play, locked: () => lockSettings(), fresh: () => { rig.fresh = true; }, together(on) { if (on) { music.connect(sound); if (!playing) autopilot.begin(car); } else if (!playing) { music.hold(true); sound.pause(); } else music.hold(false); } });
 const police = new Police({ car, world, traffic, scene, stage, sound, set, save, tip, warm, rig, home: () => ACTIONS.home(), party: () => party, playing: () => playing, play: () => play(true) });
+const races = party.game.races = new RaceDay({ car, set, save, tip, traffic, scene, sound, world, warm, input, party: () => party, playing: () => playing, maps: () => maps, still: () => feel.calm(), fill: () => { car.fuel = 1; }, fresh: () => { rig.fresh = true; } });
 let hidden; document.addEventListener('visibilitychange', () => { hidden?.terminate(); hidden = null; if (document.hidden && party.active) try { hidden = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)']))); hidden.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { /* not allowed here */ } });
 // The game goes quiet as soon as another tab or program is in front, and comes back with it. Friends' voices stay on, so a call goes on.
 function leave() {
@@ -438,6 +440,7 @@ const ACTIONS = {
   lookUp: () => { if (rig.name !== 'cockpit' || !knobs?.overhead()) { tip(rig.name === 'cockpit' ? 'No lamps in this roof' : 'Switch to the driver’s seat to see the lights'); return; } if (above && rig.glance) rig.glance = false; else rig.glance = above = true; },
   glance: () => { if (rig.name === 'cockpit') { rig.glance = !rig.glance || above; above = false; } else tip('Switch to the driver’s seat to see the dash'); },
   music: () => { music.toggle(); dash.page = 'music'; tip(music.playing ? `Playing ${music.now?.title ?? ''}` : 'Music paused'); }, track: () => { music.go(1); tip(music.now?.title ?? ''); }, trackBack: () => { music.go(-1); tip(music.now?.title ?? ''); },
+  race: () => races.key(), raceType: () => races.next(),
   ...Object.fromEntries([1, 2, 3, 4, 5].map(n => ['channel' + n, () => { if (party.active) party.tune(n); }])),
 };
 
@@ -475,21 +478,21 @@ let last = performance.now(), seenAt = last, bank = 0, lastV = 0, hudAt = 0, rum
 // the wheel, and the wheel the tyres, some 240 times a second instead of once for every picture. It never goes back in time, whichever clock asks.
 function pump(now, drive = input.state) {
   if (now <= last) return; bank += Math.min(.1, (now - last) / 1000); last = now; const felt_ = steering() && !!force.drive;
-  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(police.hands(drive)); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, police.cars(party.others)); party.step(STEP); police.step(STEP); bank -= STEP; }
+  while (bank >= STEP) { if (drawn) { car.hit = 0; car.hitAt = undefined; drawn = false; } car.step(races.hands(police.hands(drive))); races.keep(STEP); if (felt_) feel.road(STEP, car, wants); car.fuel = burn(car.fuel ?? 1, car, STEP); traffic.step(STEP, car, police.cars(party.others)); party.step(STEP); police.step(STEP); bank -= STEP; }
 }
 // Moves the world on to this moment, without drawing.
 function advance(now) {
   const dt = Math.max(0, Math.min(.1, (now - seenAt) / 1000)); seenAt = now;
   input.inMenu = !playing; const state = input.update(dt, car.vel.length(), set);
   if (playing && maps.open) { const h = c => input.down.has(c), by = (h('Equal') || h('NumpadAdd') ? 1 : 0) - (h('Minus') || h('NumpadSubtract') ? 1 : 0) - input.look.y; if (by) maps.closer(by * 2.4 * dt); input.look.x = input.look.y = 0; }
-  for (const e of input.events.splice(0)) if ((playing || e === 'menu' || e === 'car') && !(police.filming && e !== 'menu') && !(e === 'menu' && page.press('menu'))) ACTIONS[e]?.();
+  for (const e of input.events.splice(0)) if ((playing || e === 'menu' || e === 'car') && !(police.filming && e !== 'menu') && !(e === 'menu' && page.press('menu')) && !races.stops(e)) ACTIONS[e]?.();
   // A gear put in with the H-shifter means the driver wants to change gears by hand.
   if (playing && state.gate && state.gate !== wheel.gateWas && !car.manual) ACTIONS.gearbox(); wheel.gateWas = state.gate; car.rimTurn = playing && input.hands === 'wheel' ? Math.max(-set.wheelLock, Math.min(set.wheelLock, wheel.angle * 2)) * Math.PI / 360 : undefined;
   const rolling = playing || party.active, drive = playing ? state : rolling ? autopilot.drive(car, traffic, party.others, dt) : state;
   pane.update(dt, playing && (input.pane || knobs?.held?.do === 'window')); car.window = car.spec.netted ? .6 : pane.at; sound.winding = pane.moving;
   { const d = model.doors, w = d?.wanted; car.ajar = d?.ajar ?? 0; const shown = garage.ajar ? model : null; if (shown !== ajarFor) { ajarFor = shown; d?.set({ L: garage.ajar, R: garage.ajar }); party.changed(); } if (d && rolling && (w.L || w.R) && Math.abs(car.speed) > AWAY) { d.set({ L: false, R: false }); party.changed(); } } // whoever drives off shuts the doors; in the Garage its button works both
   if (rolling) {
-    pump(now, drive); traffic.tidy(); if (car.pos.y < 0 && world.sea?.(car.pos.x, car.pos.z)) { car.reset(); rig.fresh = true; tip('Out of the water'); } party.send(now, drive);
+    races.tick(dt); pump(now, drive); traffic.tidy(); if (car.pos.y < 0 && world.sea?.(car.pos.x, car.pos.z)) { car.reset(); rig.fresh = true; tip('Out of the water'); } party.send(now, drive);
     const v = car.speed; car.accel = dt > 0 ? (car.accel ?? 0) * .9 + (v - lastV) / dt * .1 : 0; lastV = v; if (document.hidden) drawn = true;
   } else last = Math.max(last, now);
   { const hold = weather.minutes; if (!rolling) weather.minutes = 0; weather.step(dt); weather.minutes = hold; } // the menu only hurries the weather along, so a choice made there shows at once; the clock waits
@@ -539,7 +542,7 @@ function paint(now) {
     if (sound.toneTaste !== set.tone) sound.setTone(set.tone); sound.crackle = set.crackle; sound.hard = set.bangs; sound.update(car, seat, muted || away ? 0 : set.volume, stage.covered); sound.traffic(traffic, camera, dt, stage.covered, seat, friends.map(f => f.sound), set.trafficSound);
     sound.town(canyon ? world.urban(car.pos.x, car.pos.z) * .8 : 1 - Math.min(1, Math.max(0, (Math.hypot(car.pos.x - world.pad.x, car.pos.z - world.pad.z) - 110) / 420)), stage.covered, seat); sound.rainLevel = set.rainSound; if (ears) { sound.echoes = set.canyonEcho; sound.canyon(ears.look(car.pos), _right.setFromMatrixColumn(camera.matrixWorld, 0), dt, stage.covered, seat, car.window ?? 0); } sound.weather(weather.now, weather.wet, car.vel.length(), stage.covered, seat, weather.thunder(dt)); hearFriends(dt, seat);
   }
-  reach(dt); if (playing) {
+  races.show(playing); reach(dt); if (playing) {
     rig.panel = rig.name === 'cockpit' ? above ? knobs?.overhead() ?? null : dash.panel() : null; rig.aim = !!(knobs?.over || knobs?.held); rig.busy = !!knobs?.held; rig.update(dt, car, model.group, input, set, world); police.film(dt, camera); if (rig.going && knobs && !knobs.held && Math.abs(input.mouse.x) + Math.abs(input.mouse.y) > .02) knobs.over = null; dash.went(Math.abs(car.speed), dt);
     gauge.turn(car); maps.update(now, set.minimap !== 'off', mine, theirs);
     if (now - hudAt > 33) {
@@ -578,7 +581,7 @@ function paint(now) {
 resize(); await (first = setCar(set.car)); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
 try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessionStorage.removeItem('for-a-ride-room'); party.join(code, false); } } catch { /* no storage, no joining again */ }
 await rehearse({ renderer, scene, camera, target: () => post.scene, highway: stage.highway, model, more: [...cabin.mirrors.map(m => [m.mesh.geometry, m.m]), [new T.BoxGeometry(), MASK], ...knobs?.mesh ? [[knobs.mesh.geometry, knobs.mat], [model.leds.strips.geometry, model.leds.tube]] : []], alone: [...post.later, cabin.copy.material, effects.flames.mesh, effects.flames.shine.points] }); // what is only seen later: tunnels, rain, fire, mirrors
-window.ride = { police, change, garage, show, menu, maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, lights, get hand() { return knobs; }, get model() { return model; } }; // handy for testing from the console
+window.ride = { races, police, change, garage, show, menu, maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, lights, get hand() { return knobs; }, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);
 trouble.tell = () => party.game.updates?.hint(); // a file that is gone may mean that this page is an old one

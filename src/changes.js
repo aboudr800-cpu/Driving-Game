@@ -1,5 +1,11 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-30-races', items: [
+    ['Race your friends', 'In a room, press Enter near other players, or hold Y or \u25b3 on a controller. Everyone within 300 ft is asked and joins with the same button. You all roll off side by side at 60 mph on 3, 2, 1.'],
+    ['Two kinds of race', 'A sprint to a finish line 2, 5 or 10 miles down the road, marked on the map, or pull 1,000 ft ahead to win. Pick one on the Friends page or with the \\ key while you drive.'],
+    ['Three lanes, no shoulder', 'On the highway everyone in a race stays within the three lanes. The shoulder next to the barrier is closed until you finish.'],
+    ['Rematch with one button', 'The results show everyone\u2019s time and how often each of you has won. Press the same button to go again.'],
+  ] },
   { id: '2026-12-30-boxed-in', items: [
     ['Police that box you in', 'One gets in front of you and brakes, one comes up on each side, and nobody pushes you along from behind any more. Let go of the controls and you are arrested. More of them come, they keep looking for longer, and all three levels are harder to get away from.'],
     ['Police as fast as your car', 'Their power and top speed now follow your car. Tune yours and they get faster too; drive a slower one and so do they.'],

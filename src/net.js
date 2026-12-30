@@ -11,7 +11,7 @@ export class Room {
   constructor(code, me, on) {
     Object.assign(this, { code, on, me, born: Date.now(), began: performance.now(), friends: new Map(), host: true, closed: false, trouble: '' });
     const relays = globalThis.RIDE_RELAYS, room = this.room = joinRoom({ appId: APP, password: code, maxUsers: MOST, relayConfig: { ...(relays ? { urls: relays } : { redundancy: 8 }), warnOnRelayFailure: false } }, code);
-    this.hello = room.makeAction('hello'); this.news = room.makeAction('news'); this.slow = room.makeAction('slow'); // slow: used only while the quick line to someone is not open
+    this.id = null; room.getSelf().then(s => { this.id = s.peerId; }).catch(() => {}); /* what the others call us */ this.hello = room.makeAction('hello'); this.news = room.makeAction('news'); this.slow = room.makeAction('slow'); // slow: used only while the quick line to someone is not open
     room.onPeerJoin(({ peerId }) => this.met(peerId)); room.onPeerLeave(({ peerId }) => this.lost(peerId));
     room.onError(e => { if (e.code === 'room-full') this.fail('That room is full.'); else if (e.code === 'peer-connect-failed') { this.trouble = 'A friend was found, but your two networks would not connect directly. A phone hotspot on one side usually gets around that.'; on.change(); } });
     this.hello.onMessage((m, { peerId }) => this.greeted(peerId, m)); this.news.onMessage((m, { peerId }) => { if (m && typeof m === 'object') this.friends.get(peerId)?.known && on.news(peerId, m); }); this.slow.onMessage((m, { peerId }) => { const b = m instanceof ArrayBuffer ? m : ArrayBuffer.isView(m) ? m.buffer.slice(m.byteOffset, m.byteOffset + m.byteLength) : null; if (b) this.heard(peerId, b); });
@@ -59,6 +59,9 @@ export class Room {
   }
   // How many seconds ago a friend sent something, by their clock.
   since(id, t) { const f = this.friends.get(id); if (!f || f.skew === null) return .04; return Math.max(0, Math.min(1, (performance.now() + f.skew - t) / 1000)); }
+
+  // A moment of a friend's clock, on ours; nothing while we do not know theirs.
+  mine(id, t) { const f = this.friends.get(id); return !f || f.skew === null ? null : t - f.skew; }
 
   leave() { if (this.closed) return; this.closed = true; clearInterval(this.beat); this.room.leave().catch(() => {}); }
 }

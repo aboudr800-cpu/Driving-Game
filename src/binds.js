@@ -6,19 +6,19 @@ export const GROUPS = [
   ['Car', [['reset', 'Back to road'], ['home', 'Back to the start'], ['car', 'Next car'], ['wipers', 'Wipers'], ['window', 'Driver’s window'], ['door', 'Driver’s door'], ['doorPass', 'Passenger’s door']]],
   ['Cabin', [['dome', 'Dome light'], ['mapLight', 'Map light on your side'], ['leds', 'Ambient light'], ['ledColor', 'Next ambient color'], ['ledBright', 'Ambient brightness'], ['stars', 'Starlights'], ['hazard', 'Hazard lights'], ['lookUp', 'Look up at the lights']]],
   ['Sound', [['music', 'Play or pause music'], ['track', 'Next song'], ['trackBack', 'Previous song'], ['mute', 'Mute']]],
-  ['With friends', [['radio', 'Talk on the radio (hold)'], ['near', 'Talk to cars nearby (hold)']]],
+  ['With friends', [['radio', 'Talk on the radio (hold)'], ['near', 'Talk to cars nearby (hold)'], ['race', 'Ask for a race, or join one'], ['raceType', 'Next kind of race']]],
   ['Game', [['menu', 'Pause']]],
 ];
 export const NAMES = Object.fromEntries(GROUPS.flatMap(g => g[1]));
 // These need the button held on a controller, so a tap of the same button can do something else.
-export const HOLDS = { home: .6, window: .35, map: .35, minimap: .35, leds: .35 };
+export const HOLDS = { home: .6, window: .35, map: .35, minimap: .35, leds: .35, race: .35 };
 // These last as long as the key is down, and do nothing at the moment it is pressed.
 export const STEADY = new Set(['throttle', 'brake', 'left', 'right', 'handbrake', 'back', 'radio', 'near']);
 const channels = Object.fromEntries([1, 2, 3, 4, 5].map(n => ['channel' + n, ['Digit' + n]]));
-const keys = { throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'], up: ['KeyE'], down: ['KeyQ'], gearbox: ['KeyT'], camera: ['KeyC'], back: ['KeyB'], glance: ['KeyV'], reset: ['KeyR'], home: ['KeyH', 'Home'], car: ['KeyN'], wipers: ['KeyI'], window: ['KeyO'], door: ['BracketLeft'], doorPass: ['BracketRight'], dome: ['KeyY'], mapLight: ['KeyU'], leds: ['Comma'], ledColor: ['Period'], ledBright: ['Slash'], stars: ['Semicolon'], hazard: ['Backspace'], lookUp: ['Quote'], music: ['KeyK'], track: ['KeyL'], trackBack: ['KeyJ'], mute: ['KeyM'], radio: ['KeyF'], near: ['KeyX'], map: ['KeyG'], minimap: ['KeyZ'], menu: ['KeyP'], ...channels };
+const keys = { throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'], up: ['KeyE'], down: ['KeyQ'], gearbox: ['KeyT'], camera: ['KeyC'], back: ['KeyB'], glance: ['KeyV'], reset: ['KeyR'], home: ['KeyH', 'Home'], car: ['KeyN'], wipers: ['KeyI'], window: ['KeyO'], door: ['BracketLeft'], doorPass: ['BracketRight'], dome: ['KeyY'], mapLight: ['KeyU'], leds: ['Comma'], ledColor: ['Period'], ledBright: ['Slash'], stars: ['Semicolon'], hazard: ['Backspace'], lookUp: ['Quote'], music: ['KeyK'], track: ['KeyL'], trackBack: ['KeyJ'], mute: ['KeyM'], radio: ['KeyF'], near: ['KeyX'], map: ['KeyG'], minimap: ['KeyZ'], menu: ['KeyP'], race: ['Enter'], raceType: ['Backslash'], ...channels };
 export const PRESETS = {
-  standard: { name: 'Default', keys, pad: { throttle: [7], brake: [6], handbrake: [5], up: [0], down: [2], gearbox: [12], camera: [3], back: [1], glance: [11], reset: [8], home: [8], car: [15], window: [13], music: [13], track: [14], leds: [14], radio: [4], near: [10], map: [12], minimap: [15], menu: [9] } },
-  forza: { name: 'Forza Horizon', keys: { ...keys, camera: ['Tab'], home: ['Home'] }, pad: { throttle: [7], brake: [6], handbrake: [0], up: [1], down: [2], gearbox: [12], camera: [5], back: [11], reset: [3], home: [8], car: [15], window: [13], music: [13], track: [14], leds: [14], radio: [4], near: [10], map: [12], minimap: [15], menu: [9] } },
+  standard: { name: 'Default', keys, pad: { throttle: [7], brake: [6], handbrake: [5], up: [0], down: [2], gearbox: [12], camera: [3], back: [1], glance: [11], reset: [8], home: [8], car: [15], window: [13], music: [13], track: [14], leds: [14], radio: [4], near: [10], map: [12], minimap: [15], menu: [9], race: [3] } },
+  forza: { name: 'Forza Horizon', keys: { ...keys, camera: ['Tab'], home: ['Home'] }, pad: { throttle: [7], brake: [6], handbrake: [0], up: [1], down: [2], gearbox: [12], camera: [5], back: [11], reset: [3], home: [8], car: [15], window: [13], music: [13], track: [14], leds: [14], radio: [4], near: [10], map: [12], minimap: [15], menu: [9], race: [5] } },
 };
 export const layout = b => b?.preset === 'custom' && b.keys && b.pad ? whole(b) : PRESETS[b?.preset] ?? PRESETS.standard;
 // A player's own layout from before an action existed gets that action's usual key, unless they gave that key another job.

@@ -98,3 +98,11 @@ a { color: inherit; } details { padding: 12px 0; } summary { cursor: pointer; fo
 #card dl { margin: 0 0 10px; } #card dl div { display: flex; justify-content: space-between; line-height: 1.55; } #card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; } #card em { font-style: normal; font-size: 15px; margin-right: 10px; } #card .gain { color: #6fd08c; } #card .loss { color: #ff8f73; }
 #cars button[aria-busy=true] { opacity: .55; cursor: progress; }
 #garage .row small { display: block; }
+
+/* A race: who asks, the count, how it stands, and how it ended. */
+#race-dark { position: absolute; inset: 0; background: #000; opacity: 0; }
+#race { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); min-width: 300px; max-width: min(640px, 52vw); padding: 12px 22px 13px; border-radius: 12px; background: #14171ab8; text-align: center; font-family: Barlow, sans-serif; font-weight: 600; }
+#race p { margin: 0; } #race p:empty, #race ol:empty { display: none; } #race-head { font-size: 26px; line-height: 1.2; font-weight: 700; } #race-line { font-size: 17px; line-height: 1.35; font-variant-numeric: tabular-nums; } #race #race-hint { margin-top: 7px; font-size: 16px; color: var(--go-soft); font-variant-numeric: tabular-nums; }
+#race-bar { height: 4px; margin: 8px 0 2px; border-radius: 2px; background: #ffffff2e; overflow: hidden; } #race-bar i { display: block; height: 100%; background: var(--go); }
+#race-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px 14px; text-align: left; font-size: 16px; line-height: 1.4; font-variant-numeric: tabular-nums; } #race-rows li { display: contents; } #race-rows span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #race-rows .me span { color: var(--go-soft); }
+#race.big { background: none; top: 15vh; } #race.big #race-head { font-size: 116px; line-height: 1; } #race.over { top: 12vh; } #race.over #race-head { font-size: 38px; }

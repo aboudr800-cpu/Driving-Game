@@ -66,3 +66,7 @@ for (const base of CARS) test(`${base.name}: a paddle in an automatic takes the 
   go(8, .45); go(6, .12); const own = c.gear, way = own > 2 ? -1 : 1; c.shiftBy(way); assert.equal(c.gear, own + way); assert.equal(c.taps, 1); go(3, .12); assert.equal(c.gear, own + way, 'kept'); go(5, .12); assert.equal(c.chosen, 0);
   while (c.gear > 1 && c.shift === 0 && c.wheelRpm(c.gear - 1) < spec.redline) { const g = c.gear; c.shiftBy(-1); if (c.gear === g) break; go(.4, .12); } const g = c.gear; go(4, 1); assert.ok(c.gear > g || c.rpm <= spec.redline * 1.03, 'never held on the limiter');
 });
+test('one button asks for a race: held on a controller, so that its tap still changes the view', () => {
+  const i = make(); assert.deepEqual(key('Enter') ?? tick(i), ['race']); buttons[3].value = 1; assert.deepEqual(tick(i, 60), ['race']); buttons[3].value = 0; assert.deepEqual(tick(i), []); buttons[3].value = 1; tick(i, 2); buttons[3].value = 0; assert.deepEqual(tick(i), ['camera']);
+  const mine = layout({ preset: 'custom', keys: { ...PRESETS.standard.keys, race: undefined, dome: ['Enter'] }, pad: { ...PRESETS.standard.pad, race: undefined } }); assert.deepEqual(mine.keys.race, [], 'a key somebody uses stays theirs'); assert.deepEqual(mine.pad.race, [3]);
+});

@@ -44,6 +44,9 @@ export class Maps {
   arrow(x, px, py, turn, r, color = '#ff5a2c', rim = '#fff') { x.save(); x.translate(px, py); x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r * .85, r); x.lineTo(0, r * .5); x.lineTo(-r * .85, r); x.closePath(); x.fillStyle = color; x.strokeStyle = rim; x.lineWidth = r * .3; x.lineJoin = 'round'; x.stroke(); x.fill(); x.restore(); }
   pump(x, px, py, r) { x.fillStyle = '#a5160f'; x.beginPath(); x.roundRect(px - r, py - r, 2 * r, 2 * r, r * .35); x.fill(); x.fillStyle = '#fff'; x.fillRect(px - r * .5, py - r * .6, r * .7, r * 1.25); x.fillStyle = '#a5160f'; x.fillRect(px - r * .36, py - r * .44, r * .42, r * .36); x.strokeStyle = '#fff'; x.lineWidth = r * .16; x.beginPath(); x.moveTo(px + r * .2, py); x.lineTo(px + r * .5, py); x.lineTo(px + r * .5, py - r * .5); x.stroke(); }
 
+  // Where a race ends.
+  flag(x, px, py, r) { x.save(); x.translate(px, py); x.beginPath(); x.roundRect(-r, -r, 2 * r, 2 * r, r * .3); x.fillStyle = '#fff'; x.fill(); x.clip(); x.fillStyle = '#111'; const c = r / 2; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i + j & 1) x.fillRect(-r + i * c, -r + j * c, c, c); x.restore(); x.lineWidth = r * .16; x.strokeStyle = '#ff5a2c'; x.beginPath(); x.roundRect(px - r, py - r, 2 * r, 2 * r, r * .3); x.stroke(); }
+
   // `me` is { x, z, yaw, look, speed }, where `look` is the way the camera faces: that is up on the map, `others` a list of { x, z, yaw, name, color }. Only the road, in white, seen at a slant with the car a little below the middle, as if it lay on the ground ahead.
   mini(me, others) {
     const { x, W, H, k } = this.fit(this.small); if (!W) return; const R = W / 2, want = 1 + Math.min(1, Math.abs(me.speed ?? 0) / 60); this.zoom = (this.zoom ?? want) + (want - (this.zoom ?? want)) * .05; const reach = 330 * this.zoom, look = me.look ?? me.yaw, c = Math.cos(look), s = Math.sin(look), foot = R * 1.2;
@@ -58,7 +61,7 @@ export class Maps {
     const fade = x.createRadialGradient(R, R, R * .62, R, R, R * .98); fade.addColorStop(0, '#000'); fade.addColorStop(1, '#0000'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = fade; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; x.restore();
     const put = o => { flat(o.x, o.z, P); const p = pin(P.x - R, P.y - R, R - 11 * k); p.x += R; p.y += R; return p; };
     x.beginPath(); x.arc(R, R, R - 2 * k, 0, TAU); x.lineWidth = 1.5 * k; x.strokeStyle = '#ffffff70'; x.stroke();
-    for (const p of this.places) { const q = put(p); this.pump(x, q.x, q.y, 7.5 * k); }
+    for (const p of this.places) { const q = put(p); this.pump(x, q.x, q.y, 7.5 * k); } if (this.finish) { const q = put(this.finish); this.flag(x, q.x, q.y, 8 * k); }
     for (const o of others) { const q = put(o); if (q.off) this.dot(x, q.x, q.y, 5 * k, o.color); else this.arrow(x, q.x, q.y, look - o.yaw, 7 * k, o.color); }
     this.arrow(x, R, foot, look - me.yaw, 9.5 * k, '#fff', '#1b1f24'); const n = { x: R + Math.sin(look) * (R - 11 * k), y: R - Math.cos(look) * (R - 11 * k) }; x.font = `700 ${14 * k}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.strokeStyle = '#0009'; x.lineWidth = 3 * k; x.strokeText('N', n.x, n.y); x.fillText('N', n.x, n.y);
   }
@@ -84,7 +87,7 @@ export class Maps {
       if (this.city_.n) { y.lineJoin = 'round'; y.strokeStyle = '#33383f'; y.lineWidth = Math.max(26, 3 * k / z); y.stroke(this.city_.path); y.fillStyle = '#8d959f'; y.fill(this.city_.path); } this.roads(y, this.runs.filter(r => !r.street), z, (4 + Math.min(4, v.zoom - 1)) * k); }
     x.drawImage(this.still, 0, 0); const word = (s, px, py, size, color = '#fff') => { if (px < -20 * k || px > W + 20 * k || py < -20 * k || py > H + 20 * k) return; x.font = `700 ${size * k}px Barlow, sans-serif`; const half = x.measureText(s).width / 2 + 6 * k; px = clamp(px, half, W - half); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 4 * k; x.lineJoin = 'round'; x.strokeStyle = '#000c'; x.strokeText(s, px, py); x.fillStyle = color; x.fillText(s, px, py); };
     if (this.city_.n && v.zoom < 5) word('City', X(this.city_.x), Z(this.city_.z), 19);
-    for (const p of this.places) { this.pump(x, X(p.x), Z(p.z), 11 * k); word(p.name, X(p.x), Z(p.z) + 23 * k, 16); }
+    for (const p of this.places) { this.pump(x, X(p.x), Z(p.z), 11 * k); word(p.name, X(p.x), Z(p.z) + 23 * k, 16); } if (this.finish) { const f = this.finish; this.flag(x, X(f.x), Z(f.z), 11 * k); word('Finish', X(f.x), Z(f.z) + 23 * k, 16); }
     for (const o of others) { this.arrow(x, X(o.x), Z(o.z), -o.yaw, 9 * k, o.color); word(o.name, X(o.x), Z(o.z) - 22 * k, 15); }
     this.arrow(x, X(me.x), Z(me.z), -me.yaw, 12 * k, this.mine); word('You', X(me.x), Z(me.z) - 26 * k, 16);
   }

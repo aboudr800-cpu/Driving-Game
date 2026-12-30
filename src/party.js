@@ -12,6 +12,8 @@ import { calm } from './cabinMotion.js';
 import { cleanOutfit, dressCar, isStock, openOutfit, packOutfit, partsOf, sameOutfit, standsOf, wearOutfit } from './outfit.js';
 import { hasModel, loadModel, RealCar } from './realCar.js';
 import { until } from './stock.js';
+import { FIRST } from './race.js';
+import { RaceDay } from './raceDay.js';
 import { TABLES } from './traffic.js';
 import { REACH, Voice } from './voice.js';
 import { KINDS } from './weather.js';
@@ -19,7 +21,7 @@ import { CAR, cleanCode, cleanName, newCode, packCar, packTraffic, readCar, read
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), num = (x, or = 0) => Number.isFinite(x) ? x : or;
 const LETTER = { near: 'Talking to cars nearby', radio: 'Talking on the radio' };
-export const VOICE_FIELDS = { near: 'open', radio: 'hold', channel: 1, voices: 1, theirMusic: 1, tags: 'on', bumps: 'on' };
+export const VOICE_FIELDS = { near: 'open', radio: 'hold', channel: 1, voices: 1, theirMusic: 1, tags: 'on', bumps: 'on', race: FIRST };
 
 export class Party {
   // `game` is everything from main.js that a shared game touches.
@@ -45,9 +47,9 @@ export class Party {
     let f = this.crew.get(id); if (!f) { f = { id, car: new Remote(id), last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: 4.6, acc: 0 } }; this.crew.set(id, f); this.voice.add(id); } const name = cleanName(m.name) || 'Driver';
     f.want = spec; f.empty = !!m.empty; f.lamps = openLamps(m.lamps); f.doors = openDoors(Number.isInteger(m.lamps) ? m.lamps >> 4 & 3 : 0); // both in one number: a game that knows of no doors only looks at the lamps
     if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;
-    this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; } this.draw();
+    this._others = [...this.crew.values()].map(o => o.car); if (first) { this.game.tip(`${name} is here`); if (this.room.host) this.tellWorld(id); this.song = null; this.game.races?.race.met(id); } this.draw();
   }
-  gone(id, quietly) { const f = this.crew.get(id); if (!f) return; this.strip(f); f.label?.remove(); this.crew.delete(id); this.voice.remove(id); this._others = [...this.crew.values()].map(o => o.car); if (!quietly) { this.game.tip(`${f.name} left`); this.draw(); } }
+  gone(id, quietly) { const f = this.crew.get(id); if (!f) return; this.strip(f); f.label?.remove(); this.crew.delete(id); this.game.races?.race.gone(id); this.voice.remove(id); this._others = [...this.crew.values()].map(o => o.car); if (!quietly) { this.game.tip(`${f.name} left`); this.draw(); } }
   // Their car as they have it now. The one they had stays until the new one is ready to be drawn and heard. Someone who has only just come is seen in a
   // stand-in until theirs has been fetched, and so is anyone whose car cannot be had.
   async dress(f, spec) {
@@ -101,7 +103,7 @@ export class Party {
 
   news(id, m) {
     const { weather: w, traffic } = this.game, boss = id === this.room.hostId;
-    if (m.k === 'song') this.voice.told(id, m.song);
+    if (m.k === 'race') this.game.races?.hear(id, m); else if (m.k === 'song') this.voice.told(id, m.song);
     else if (m.k === 'hits' && this.room.host && Array.isArray(m.list)) for (const h of m.list.slice(0, 20)) traffic.struck(h ?? {});
     else if (m.k === 'strike' && boss) w.strike(clamp(num(m.away, 900), 100, 5000));
     else if (m.k === 'map' && boss) this.game.travel(m.map === 'canyon' ? 'canyon' : 'highway', m.spot ? 1 : 0, this.code);
@@ -180,8 +182,8 @@ export class Party {
     $('mic').onclick = () => this.voice.listen().then(() => this.draw());
     $('crew-list').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id; if (b.dataset.do === 'visit') { this.visit(id); this.game.play(true); } else { const l = this.voice.lines.get(id); if (l) l.hush = !l.hush; this.draw(); } };
     const pick = (id, label, opts) => `<label>${label}<select id="v-${id}">${opts.map(([v, t]) => `<option value="${v}"${String(set[id]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
-    this.options = () => { $('voice-set').innerHTML = pick('near', 'Voice to cars nearby', [['open', 'Open mic'], ['hold', 'Hold to talk'], ['off', 'Off']]) + pick('radio', 'Headset radio', [['hold', 'Hold to talk'], ['open', 'Open mic'], ['off', 'Off']]) + pick('channel', 'Radio channel', [1, 2, 3, 4, 5].map(n => [String(n), String(n)])) + pick('tags', 'Names above cars', [['on', 'Shown'], ['off', 'Hidden']]) + pick('bumps', 'Players can hit each other', [['on', 'Yes'], ['off', 'No']]); $('v-bumps').disabled = this.guest; if (this.guest) $('v-bumps').value = this.bumps ? 'on' : 'off'; };
-    $('voice-set').oninput = e => { const id = e.target.id.slice(2); set[id] = e.target.type === 'range' || id === 'channel' ? +e.target.value : e.target.value; if (e.target.type === 'range') e.target.nextElementSibling.value = set[id]; if (id === 'bumps') { this.bumps = set.bumps !== 'off'; this.hasty = true; } save(); }; this.options(); this.draw();
+    this.options = () => { $('voice-set').innerHTML = pick('near', 'Voice to cars nearby', [['open', 'Open mic'], ['hold', 'Hold to talk'], ['off', 'Off']]) + pick('radio', 'Headset radio', [['hold', 'Hold to talk'], ['open', 'Open mic'], ['off', 'Off']]) + pick('channel', 'Radio channel', [1, 2, 3, 4, 5].map(n => [String(n), String(n)])) + pick('tags', 'Names above cars', [['on', 'Shown'], ['off', 'Hidden']]) + pick('bumps', 'Players can hit each other', [['on', 'Yes'], ['off', 'No']]) + pick('race', 'Kind of race', RaceDay.choices); $('v-bumps').disabled = this.guest; if (this.guest) $('v-bumps').value = this.bumps ? 'on' : 'off'; };
+    $('voice-set').oninput = e => { const id = e.target.id.slice(2); set[id] = e.target.type === 'range' || id === 'channel' || id === 'race' ? +e.target.value : e.target.value; if (e.target.type === 'range') e.target.nextElementSibling.value = set[id]; if (id === 'bumps') { this.bumps = set.bumps !== 'off'; this.hasty = true; } if (id === 'race') this.game.races?.choose(set.race); save(); }; this.options(); this.draw();
   }
   tune(n) { const { set, save, tip } = this.game; set.channel = n; save(); this.options(); tip(`Radio channel ${n}`); }
   status() {
