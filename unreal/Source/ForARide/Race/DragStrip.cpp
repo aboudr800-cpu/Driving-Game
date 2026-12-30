@@ -14,7 +14,7 @@ namespace Ride
 		TimeSlip& S = L.Slip; if (!L.bIn || S.bDone || S.bOut) return; const double End = bEighth ? EighthMile : QuarterMile, Step_ = L.Front - L.WasFront;
 		const auto At = [&](double Metres) { return Step_ > 1e-9 ? Since - Dt * Clamp((L.Front - Metres) / Step_, 0, 1) : Since; }; // between two steps
 		if (L.Left < -90 && L.Front > Rollout) { L.Left = At(Rollout); S.Reaction = L.Left; if (S.Reaction < 0) S.bRed = true; } if (L.Left < -90) { if (Is == Phase::Racing && Since > 12) S.bOut = true; return; }
-		const auto Mark = [&](double Feet, double& Into) { const double M = Rollout + Feet * Foot; if (!Into && L.Front >= M) { Into = At(M) - L.Left; return true; } return false; }; Mark(60, S.Sixty); Mark(330, S.At330); if (Mark(660, S.Eighth)) S.EighthMph = L.Speed * 2.23694; Mark(1000, S.At1000);
+		const auto Mark = [&](double Feet, double& Into) { const double M = Rollout + Feet * Feet_; if (!Into && L.Front >= M) { Into = At(M) - L.Left; return true; } return false; }; Mark(60, S.Sixty); Mark(330, S.At330); if (Mark(660, S.Eighth)) S.EighthMph = L.Speed * 2.23694; Mark(1000, S.At1000);
 		if (L.Front >= Rollout + End) { S.Time = bEighth ? S.Eighth : At(Rollout + End) - L.Left; S.Mph = L.Speed * 2.23694; S.bDone = true; } L.Slow = L.Speed < 2 ? L.Slow + Dt : 0; if (L.Slow > 6 || Since > 60) S.bOut = true;
 	}
 	void DragRace::Judge()

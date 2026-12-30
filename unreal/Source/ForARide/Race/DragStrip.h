@@ -8,7 +8,7 @@
 
 namespace Ride
 {
-	constexpr double Foot = .3048, QuarterMile = 1320 * Foot, EighthMile = 660 * Foot;
+	constexpr double Feet_ = .3048, QuarterMile = 1320 * Feet_, EighthMile = 660 * Feet_;
 	struct TimeSlip { double Reaction = 0, Sixty = 0, At330 = 0, Eighth = 0, EighthMph = 0, At1000 = 0, Time = 0, Mph = 0; bool bRed = false, bDone = false, bOut = false; }; // seconds; the clock starts when the front tires leave the beam, not with the green light. bOut: never came to the line, or stopped on the way
 	class DragRace
 	{

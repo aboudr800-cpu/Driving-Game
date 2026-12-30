@@ -74,12 +74,14 @@ put('Tower', START - 34, -26, 0, (9, 6)); put('Tree', START + 6.1, 0); put('Beam
 for x in np.arange(-770, 640, 47.): [put('Mast', x, s * 41.5, 0 if s > 0 else 180, (.45, .45), high=27) for s in (-1, 1)]  # light for the nights
 put('PitBuilding', 55, -176.5 + 34, 0, (128, 7), bays=32); put('PitWall', 55, -217, 0, None, long=420); put('Gantry', 40, -232, 90); [put('Stand', x, -262, 0, (15.5, 6.5), rows=18) for x in np.arange(-330, 460, 33.)]
 put('Dyno', -960, -70, 0, (11, 8)); put('Garage', -960, -42, 0, (14, 8)); put('Garage', -960, 38, 0, (14, 8)); put('Diner', -952, 78, 0, (10, 6)); put('Gate', -1010, -80, 65); [put('Trailer', -905 + 0 * k, -52 + k * 13, 8, (7, 1.7), nr=k) for k in range(3)]
+put('Hoarding', 500, -262, 65, (5.3, .7)); put('Hoarding', -985, -5, -90, (5.3, .7))  # the fastest laps and runs: at the end of the pit straight, and in the paddock
 c = roads[1]; n = len(c['p']); peaks = [i for i in range(n) if abs(c['turn'][i]) > .006 and abs(c['turn'][i]) == np.abs(np.take(c['turn'], range(i - 40, i + 41), mode='wrap')).max()]; corner = []
 for i in peaks:
     if corner and min((i - corner[-1]) % n, (corner[-1] - i) % n) < 25: continue
     corner.append(i)
+def tires(i, s): d = c['d'][i]; o = np.array([-d[1], d[0]]) * s; put('TireWall', *(c['p'][i] + o * ((c['left'][i] if s < 0 else c['right'][i]) - .98)), np.degrees(np.arctan2(d[1], d[0])), None, long=10)  # along the edge, ten metres at a time, so that they follow the bend
 for nr, i in enumerate(corner):
-    s = -1 if c['turn'][i] > 0 else 1; q = c['p'][i] + np.array([-c['d'][i][1], c['d'][i][0]]) * s * (c['left'][i] if s < 0 else c['right'][i]); a = np.degrees(np.arctan2(c['d'][i][1], c['d'][i][0])); put('TireWall', *(q - np.array([-c['d'][i][1], c['d'][i][0]]) * s * .9), a, None, long=60); b = (i - 60) % n; e = 1 if c['turn'][i] > 0 else -1; [put('Marker', *(c['p'][(i - int(m / GAP)) % n] + np.array([-c['d'][(i - int(m / GAP)) % n][1], c['d'][(i - int(m / GAP)) % n][0]]) * -e * 9.5), np.degrees(np.arctan2(*c['d'][(i - int(m / GAP)) % n][::-1])), metres=m) for m in (150, 100, 50) if c['speed'][i] < 48]; put('Marshal', *(q + np.array([-c['d'][i][1], c['d'][i][0]]) * s * 4), a, (1.6, 1.6), nr=nr + 1)
+    s = -1 if c['turn'][i] > 0 else 1; q = c['p'][i] + np.array([-c['d'][i][1], c['d'][i][0]]) * s * (c['left'][i] if s < 0 else c['right'][i]); a = np.degrees(np.arctan2(c['d'][i][1], c['d'][i][0])); [tires((i + round(m * 10 / GAP)) % n, s) for m in range(-3, 4)]; b = (i - 60) % n; e = 1 if c['turn'][i] > 0 else -1; [put('Marker', *(c['p'][(i - int(m / GAP)) % n] + np.array([-c['d'][(i - int(m / GAP)) % n][1], c['d'][(i - int(m / GAP)) % n][0]]) * -e * 9.5), np.degrees(np.arctan2(*c['d'][(i - int(m / GAP)) % n][::-1])), metres=m) for m in (150, 100, 50) if c['speed'][i] < 48]; put('Marshal', *(q + np.array([-c['d'][i][1], c['d'][i][0]]) * s * 4), a, (1.6, 1.6), nr=nr + 1)
 
 # ---- the land as it is now: cut and filled to what was built
 trees = [cKDTree(r['p']) for r in roads]
@@ -103,6 +105,9 @@ low = float(np.floor(coarse.min())); step = max(.002, (float(coarse.max()) - low
 with open(OUT + '/racepark.ride', 'wb') as f:
     f.write(struct.pack('<16i', 0x45444952, 2, first, len(roads), N, len(want), SQ, len(solids), len(PADS), 0, 0, 1, roads[1]['first'] + line, 0, 0, 0)); f.write(struct.pack('<8f', SIZE, low, step, TILE, 0, START, 0, -np.pi / 2)); [f.write(struct.pack('<3i5f', *h)) for h in heads]; [f.write(a.tobytes()) for a in points]  # after the pads: a strip is here, the point where the circuit's laps begin; the last three numbers: the strip's start line and which way it runs
     [f.write(struct.pack('<6f', *s)) for s in solids]; [f.write(struct.pack('<9f', P['x'], P['z'], P['dx'], P['dz'], LEVEL, P['along'], P['deep'], 1, 1)) for P in PADS]; f.write(np.round((coarse - low) / step).astype('<u2').tobytes()); head = np.zeros(len(want), dtype=[('k', '<i4', 2), ('l', '<f4')]); head['k'] = want; head['l'] = base; f.write(head.tobytes()); f.write(np.clip(np.round((tiles - base[:, None]) * 100), 0, 65535).astype('<u2').tobytes())
+for t, y in zip(things, ground(np.array([t['x'] for t in things]), np.array([t['z'] for t in things]))): t['y'] = round(float(y), 3)
+for t in things:  # tire walls lie on the slope of the road
+    if t['kind'] == 'TireWall': d = np.array([np.cos(np.radians(t['turn'])), np.sin(np.radians(t['turn']))]) * 5; y = ground(t['x'] + np.array([-d[0], d[0]]), t['z'] + np.array([-d[1], d[1]])); t['y'] = round(float(y.mean()), 3); t['pitch'] = round(float(np.degrees(np.arctan2(y[1] - y[0], 10))), 2)
 json.dump(dict(things=things, corners=[[round(float(c['p'][i, 0]), 1), round(float(c['p'][i, 1]), 1), round(float(1 / c['turn'][i]), 1)] for i in corner], start=START, lap=roads[1]['first'] + line, roads=[[r['name'], r['first'], len(r['p'])] for r in roads]), open(OUT + '/racepark.json', 'w'), indent=0)
 print('racepark.ride', os.path.getsize(OUT + '/racepark.ride') // 1000000, 'MB; circuit %.0f m, %.0f corners, %.1f m up and down; the strip has %.0f m to stop' % (len(c['p']) * c['gap'], len(corner), np.ptp(c['y']), 800 - FINISH), ';', len(things), 'things,', len(solids), 'solid')
 

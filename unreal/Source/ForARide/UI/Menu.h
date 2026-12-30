@@ -3,6 +3,7 @@
 #pragma once
 #include "Sheet.h"
 #include "UI/DynoView.h"
+#include "UI/TrackView.h"
 #include "UI/Binds.h"
 #include "Cabin/CabinState.h"
 #include "Sound/Jukebox.h"
@@ -54,7 +55,7 @@ namespace Ride
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, Dyno, Suspension, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, Dyno, Suspension, Times, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
 		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit, Person, Control }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_; Person: the player looks different now; Control: a key has another job
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
@@ -65,12 +66,13 @@ namespace Ride
 		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bTypes() const { return bOpen && At == Crew && !Lobby.bOpen && Row == 1; } void Type(char K); // bTypes: letters are part of a code now, not keys of the menu; 8 takes the last one back
 		std::array<std::array<bool, 9>, 2> Without{}; bool Gone(int R, const Choices& C) const { return At == You && R > 0 && Without[C.Me.bGirl][size_t(R - 1)]; } // rows of the page You that nobody could be given anything for: left out, for guys and for girls (Game/RidePerson knows)
 		int Column = 0; bool bListens = false; bool Caught(const std::string& Key, Choices& C); // the page of the keys: key or controller button, and whether the next one pressed becomes the new one. Caught: this one was
-		DynoView Rollers; /* the page Dyno */ int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
+		const Rated& RatedNow(const Choices& C, int Car) const; // class and figures of a car as it is built now: for the menu, and for whoever is asked to race
+		DynoView Rollers; /* the page Dyno */ const Records* Board = nullptr; std::string Who; /* the page Times: the fastest at the race park, and which name is the player's */ int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
 		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Channel, Nearby, Tags, Race, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); Asks Mirror(int By, Choices& C); void Portrait(Sheet& S, const Choices& C); void Party_(Sheet& S, const Choices& C);
-		struct Judged { Bay::Build Built; Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; Rated Can_, Had; }; mutable Judged Seen; struct Weighed { bool bAny = false; Bay::Build Built; Look Of; Chassis Under; Rated Is; }; mutable std::array<Weighed, 9> Scales; const Rated& RatedNow(const Choices& C, int Car) const; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
+		struct Judged { Bay::Build Built; Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; Rated Can_, Had; }; mutable Judged Seen; struct Weighed { bool bAny = false; Bay::Build Built; Look Of; Chassis Under; Rated Is; }; mutable std::array<Weighed, 9> Scales; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
 		Asks Turned(int Which, int By, Choices& C); Asks Swap(int Nr, Choices& C); int Channel = 0; bool bMixes(const Choices& C) const; Asks Mix_(int Which, double To, Choices& C); void Mixer(Sheet& S, const Choices& C); void Worded(Sheet& S, const Choices& C, int Nr, double X, double Y, double W, double H, double Foot, double On) const; double RowsAt = 0; void Verdict(Sheet& S, const Choices& C, double Dt); void Title(Sheet& S, const Choices& C) const; void Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On);
 		struct Target { double X0, Y0, X1, Y1; int Page, Row, Card; }; std::vector<Target> Targets; double Eased = 0, Since = 9; int Was = -1; std::array<double, 5> Bars{}; double Tab = 0;
-		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C); Asks Sprung(int By, Choices& C); Asks Engine_(int By, Choices& C); void Underneath(Sheet& S, const Choices& C, double Dt); struct Shape { std::vector<double> Force, Rise; }; std::array<Shape, 2> Eases; double Tips = 0;
+		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C); Asks Sprung(int By, Choices& C); Asks Engine_(int By, Choices& C); void Underneath(Sheet& S, const Choices& C, double Dt); struct Shape { std::vector<double> Force, Rise; }; std::array<Shape, 2> Eases; double Tips = 0; TrackView Fast;
 	};
 }

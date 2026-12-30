@@ -18,7 +18,7 @@ namespace Ride
 			S.Text(Face::Strong, R + Slide, Y + 6.3 * U, Mul, T, Orange, 1); S.Text(Face::Strong, R - Wt - 1.2 * U + Slide, Y + 6.3 * U, Big, Sum, White, 1);
 			const double Wide = 26 * U, Left = std::clamp(1 - M.Still / M.Is.Calm, 0., 1.); S.Box(R - Wide + Slide, Y + 7.9 * U, Wide, .45 * U, White.Faded(.18), .2 * U); S.Box(R - Wide * Left + Slide, Y + 7.9 * U, Wide * Left, .45 * U, Orange, .2 * U); // runs out towards the edge: then it is safe
 			double At = Y + 12.6 * U; const auto Row = [&](const std::string& What, double Worth, double Fade) { S.Fade = In * Fade; const std::string W = "+" + Dollars(Worth); S.Text(Face::Strong, R + Slide, At, 2.5 * U, W, White, 1); S.Text(Face::Plain, R - Sheet::Width(Face::Strong, 2.5 * U, W) - 1.2 * U + Slide, At, 2.5 * U, What, White.Faded(.82), 1); At += 3.3 * U; };
-			if (Runs > 0) { char D[32]; std::snprintf(D, sizeof D, "Drift  %.0f\u00b0", M.Angle); Row(D, Runs, 1); } for (const Skill_& L : M.Lines) Row(L.What, L.Worth, std::clamp((4 - L.Age) / .8, 0., 1.));
+			if (Runs > 0) { char D[32]; std::snprintf(D, sizeof D, "Drift  %.0f\xC2\xB0", M.Angle); Row(D, Runs, 1); } for (const Skill_& L : M.Lines) Row(L.What, L.Worth, std::clamp((4 - L.Age) / .8, 0., 1.));
 		}
 		else if (bPaid) { Back(40 * U, 14 * U); S.Text(Face::Strong, R + Slide, Y + 6.3 * U, 6.2 * U, "+" + Dollars(M.Paid), Green, 1); S.Text(Face::Plain, R + Slide, Y + 9.6 * U, 2.5 * U, M.PaidFor, White.Faded(.86), 1); S.Text(Face::Plain, R + Slide, Y + 12.6 * U, 2.3 * U, "Cash  " + Dollars(Now), White.Faded(.62), 1); }
 		else { Back(40 * U, 10.6 * U); S.Text(Face::Strong, R + Slide, Y + 6.3 * U, 6.2 * U, "-" + Dollars(M.Lost), Red, 1); S.Text(Face::Plain, R + Slide, Y + 9.6 * U, 2.5 * U, "Lost", White.Faded(.86), 1); }

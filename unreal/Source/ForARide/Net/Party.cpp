@@ -71,6 +71,7 @@ namespace Ride
 		else if (Kind == Mail::Voice) { const double T = R.Exact(); const uint8_t How = uint8_t(R.Whole(1)); if (R.bGood && T > F->SaidT - 5) { F->SaidT = std::max(F->SaidT, T); F->How = How; if (OnVoice) OnVoice(*F, What.subspan(10)); } }
 		else if (Kind == Mail::Film) { const std::string Id = R.Text(16); const double At = R.Num(.1, 3); const bool bOn = R.Whole(1) != 0; const double Loud = R.Part() * 1.5; if (!R.Done()) return; for (const char C : Id) if (!std::isalnum(static_cast<unsigned char>(C)) && C != '-' && C != '_') return; F->Film = Id; F->FilmAt = At; F->FilmT = Clock; F->bFilm = bOn && Id.size() == 11; F->FilmLoud = Loud; }
 		else if (Kind == Mail::Race) { if (OnRace && F->bHere) OnRace(*F, What); }
+		else if (Kind == Mail::Times) { if (OnTimes) OnTimes(*F, What); } // whichever map they are on
 		else if (Kind == Mail::Music) { const double L = R.Part() * 1.5; if (R.bGood && What.size() < 400) { F->Loud = L; if (OnMusic) OnMusic(*F, What.subspan(2)); } }
 		else if (Kind == Mail::Car)
 		{
