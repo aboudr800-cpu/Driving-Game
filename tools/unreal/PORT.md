@@ -139,6 +139,22 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 - Traffic: `traffic.js`, `trafficModel.js`. Weather, time of day and clouds: `weather.js`, `scene.js`, `clouds.js`.
 - Rooms, voices and music are there, see Playing together and Music above. **The player's rule (29 December 2026): this is a multiplayer game at its core.** Everything new has to work with several players: the host decides about traffic and police, each computer works out its own wheel's forces. YouTube in the dash needs its own answer.
 
+## Money
+
+`Money/Skills` (plain C++, `unreal/Tests/Money.cpp`), `UI/MoneyView`; stepped and shown by `Game/RideCar`. Near misses, drifts and jumps fill a pot with a multiplier; three seconds without a new one pay it out, a crash loses it. Fast driving pays a little by itself. Getting away from the police pays 1,000, 2,500 or 6,000 dollars, an arrest costs 1,000 and a quarter of the rest of the cash; the bank is safe, and the cash machines take cash now. Every number stands in `Pays`. A robot that never crashes makes 5,000 to 11,000 dollars an hour, so that racing can pay more. Not compiled in Unreal yet. To look at there: is the pot readable at speed, does it stay clear of the names of friends, does a push by the police not cost it too easily.
+
+## Wished for next: a race park (30 December 2026)
+
+The player and their friends want a map of its own with a drag strip and a circuit, races against computer drivers in random cars or against friends, and detailed drag builds. It is meant to be the main way to earn. Not started. A proposal:
+
+- **The place.** One map, `racepark`: a quarter mile with burnout box, staging beams, tree, timing boards, shutdown area and return road; a circuit of about 2.5 miles with kerbs, run-off, walls and a pit lane; a paddock between them where one walks about, meets friends and picks a race. Stands, light masts and garages from scanned or modelled parts, as elsewhere.
+- **Drag racing.** Pre-stage and stage by two beams, a tree with .5 and .4 s, red lights, reaction time, 60 feet, eighth mile, quarter mile and trap speed on a slip. Two lanes, best of one or three.
+- **Opponents.** The driver of the police (`Police/Driver`) already knows racing lines, traffic and how well somebody drives: it becomes the racer. Cars drawn by lot from all nine with random tunes, kits, wheels and paint, some far stronger than they look; what is shown before a race is what one would see: the car, how it sounds, its last times.
+- **Drag builds.** Street tire, drag radial, small tire, pro mod. Parts: slicks and narrow front wheels, wheelie bars, parachute, cage, stripped cabin, bigger engines, turbos, nitrous, transbrake, gearing. The driving model needs what makes a launch: heat in the tires, the sticky strip, side walls that wrinkle, front wheels in the air, power laid on by time or gear. All in plain C++ beside `Wheels/Rating`, held against real times slips.
+- **Money.** An entry fee and a purse, side bets between friends, higher classes with bigger purses.
+- **First ask the friend** who changes the browser game: they may be making something for racing as well. On 30 December 2026 nothing of it was on GitHub yet, on no branch, except the "2000+ HP" engine for the M4 (already in `unreal/Reference/cars.js`). Look again (`git fetch`) before building any of this, and bring over what they have rather than make it twice.
+- **Order.** 1 the launch and the strip as rules and physics, with tests; 2 the map's shape; 3 opponents; 4 the parts to look at; 5 the circuit; 6 races against friends (the host starts the tree, every computer times its own car).
+
 ## Wished for next: a casino
 
 Asked for by the player and their friends on 30 December 2026. Not started, nothing decided yet; the player wants the game packed for friends first.

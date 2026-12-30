@@ -1,6 +1,8 @@
 // Checks the driving screen and the menu on every shape of screen: nothing outside it or on top of something else, every card within reach by keys and by mouse, choices kept.  hud <map.ride> [folder: writes pictures of it there, over back_<screen>.ppm if that exists]
 #include <array>
 #include <chrono>
+#include "../Source/ForARide/Money/Skills.h"
+#include "../Source/ForARide/UI/MoneyView.h"
 #include "UI/ChaseView.h"
 #include "UI/CrewView.h"
 #include "UI/SongView.h"
@@ -81,6 +83,8 @@ int main(int Count, char** Names)
 			Walker Who(M); CarPhysics Car(Cars()[4].Fitted({}), M); Car.PutAt(M.OnRoad(900, 1)); Input Held; Held.bHandbrake = true; for (int K = 0; K < 200; K++) Car.Step(Held); WalkInput Use; Use.bUse = true; Doors Hinged(DoorsOf(Car.S.Id)); for (int K = 0; K < 1200; K++) { Hinged.Step(StepTime, 0); Who.Step(K ? WalkInput{} : Use, {NearOf(Car, &Hinged)}, {}); } FootState Fs; Fs.Clock = "21:47"; Fs.Place = "The Lookout"; Fs.bLive = true; FootView V;
 			{ // a chase, one that lost them, an arrest, and somebody in a shop with a list before him
 				const auto Say = [&](const char* Name, ChaseState Is, const FootState* W) { ChaseView Cv; FootView Fv; for (int K = 0; K < 30; K++) { S.Clear(1920, 1080, 1); S.Picture(Live, 0, 0, 1920, 1080, Ink{.75, .75, .75, 1}); Cv.Draw(S, Is, .03); if (W) Fv.Draw(S, *W, .03); } S.Finish(); Paint(S, To, Name); };
+				{ const auto Rich = [&](const char* Name, const auto& Do, double Cash) { Skills K; Do(K); MoneyView Mv; for (int J = 0; J < 40; J++) { S.Clear(1920, 1080, 1); S.Picture(Live, 0, 0, 1920, 1080, Ink{.75, .75, .75, 1}); Mv.Draw(S, K, Cash, .03); } S.Finish(); Paint(S, To, Name); };
+					Rich("money_pot", [](Skills& K) { K.Pot = 612; K.Times = 2.4; K.Still = 1; K.bDrifts = true; K.DriftFor = 3; K.DriftWorth = 84; K.Angle = 37; K.Lines = {{"Oncoming near miss", 52, .2}, {"Jump", 38, 1.4}, {"Near miss", 31, 3.5}}; }, 1240); Rich("money_paid", [](Skills& K) { K.Paid = 1670; K.PaidAge = 1; K.PaidFor = "Great driving"; }, 2910); Rich("money_lost", [](Skills& K) { K.Lost = 1470; K.LostAge = 1; }, 1240); }
 				Say("chase_seen", {"Police chase", "1:24   3 cars", 0, 0, 0, "They called for another car"}, nullptr); Say("chase_search", {"They lost sight of you", "Stay hidden", .62, 0, 1, ""}, nullptr); Say("chase_caught", {"Busted", "2:07   4.1 miles   163 mph top speed", 0, .35, 3, ""}, nullptr);
 				FootState W; W.Key = "F"; W.Prompt = "Counter"; W.Choices = {{"Cigarettes", "$9.50"}, {"Lighter", "$2.00"}, {"Pay for 3 beers", "$8.37"}}; W.Chosen = 1; W.Spoken = {{"Clerk", "Hey, how's it going?"}}; W.Cash = "$48.50"; Say("shop", {}, &W); { CrewView V_; CrewState Q; Q.Friends = {{"Aboud", .42, .47, 74, true, true, 0x2a5d8f}, {"Marcus", .57, .44, 330, false, true, 0xd8262c}, {"Jules", 0, 0, 2900, false, false, 0xf2f2ee}}; Q.bTalking = true; for (int K = 0; K < 30; K++) { S.Clear(1920, 1080, 1); S.Picture(Live, 0, 0, 1920, 1080, Ink{.75, .75, .75, 1}); Q.Tip = K ? "" : "Jules is here"; V_.Draw(S, Q, .03); } S.Finish(); Paint(S, To, "crew"); SongView N; N.Song("We Drove All Night", "Holizna", true); N.Loud(.9); for (int K = 0; K < 30; K++) { S.Clear(1920, 1080, 1); S.Picture(Live, 0, 0, 1920, 1080, Ink{.75, .75, .75, 1}); N.Draw(S, .03); } S.Finish(); Paint(S, To, "song"); }
 			}

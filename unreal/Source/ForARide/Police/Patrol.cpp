@@ -26,7 +26,7 @@ namespace Ride
 	{
 		if (What == News::Caught && Id != Me) Arrests[Id] = 0;
 		if (Id != Me && What != News::Wreck && What != News::Call) return; if (What == News::Seen && !bRun) { bRun = true; Run = {}; }
-		if (What == News::Lost || What == News::Caught) { char B[96]; std::snprintf(B, sizeof B, "%s   %.1f miles   %.0f mph top speed", Clock(Run.Time).c_str(), Run.Way / 1609.34, Run.Top * 2.23694); End.Head = What == News::Lost ? "You got away" : "Busted"; End.Line = bRun ? B : ""; End.Bar = 0; End.How = What == News::Lost ? ChaseWords::Lost : ChaseWords::Caught; EndFor = What == News::Lost ? 7 : Scene + 1; bRun = false; }
+		if (What == News::Lost || What == News::Caught) { char B[96]; std::snprintf(B, sizeof B, "%s   %.1f miles   %.0f mph top speed", Clock(Run.Time).c_str(), Run.Way / 1609.34, Run.Top * 2.23694); End.Head = What == News::Lost ? "You got away" : "Busted"; End.Line = bRun ? B : ""; End.Bar = 0; End.How = What == News::Lost ? ChaseWords::Lost : ChaseWords::Caught; EndFor = What == News::Lost ? 7 : Scene + 1; if (Ended && (bRun || What == News::Caught)) Ended(What == News::Caught, H->Level->Id, bRun ? Run.Time : 0); bRun = false; }
 		if (What == News::Caught) { Arrest = 1e-3; double Best = 1e18; Turned = 0; for (const auto& U : H->Units) { const Vec D = Car->Pos - U->Car.Pos; if (const double R = D.X * D.X + D.Z * D.Z; R < Best) { Best = R; Turned = std::atan2(D.X, D.Z); } } Turned -= .45; } // from the side away from the nearest police car, so that it is in the picture
 		if (What == News::Wreck) Tips.push_back("One of them is out"); if (What == News::Call && H->Units.size() > 1) Tips.push_back("They called for another car");
 	}

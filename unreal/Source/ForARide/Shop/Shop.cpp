@@ -50,7 +50,7 @@ namespace Ride
 	void Shop::Choose(Aims W, const Pockets& Has, bool bPolice)
 	{
 		Choices.clear(); if (W == Aims::Counter) { double Owe = 0; int N = 0; for (const Bottle& B : Has.Beer_) if (!B.bPaid) { Owe += Beers()[size_t(B.Brand)].Price; N++; } if (N) Choices.push_back({"Pay for " + std::to_string(N) + (N > 1 ? " beers" : " beer"), Owe, Has.Cash >= Owe}); Choices.push_back({"Pack of Kentucky Ace", Pack_, Has.Cash >= Pack_}); if (!Has.bLighter) Choices.push_back({"Lighter", Fire, Has.Cash >= Fire}); Choices.push_back({"Just looking", 0, true}); }
-		else if (W == Aims::Bank) for (const double D : {100., 500., 2000.}) Choices.push_back({"Take out $" + std::to_string(int(D)), 0, Has.Bank >= D});
+		else if (W == Aims::Bank) for (const double D : {100., 500., 2000.}) Choices.push_back({"Take out $" + std::to_string(int(D)), 0, Has.Bank >= D}); if (W == Aims::Bank) Choices.push_back({"Put in all your cash", 0, Has.Cash >= 1}); // what is in the bank is safe from the police
 		else if (W == Aims::Dealer && !bPolice && Dealer.Does != Act::Hide) Choices = {{"One joint", One, Has.Cash >= One}, {"Three for a friend", Three, Has.Cash >= Three}, {"Not today", 0, true}};
 		Chosen = std::clamp(Chosen, 0, std::max(0, int(Choices.size()) - 1));
 	}
@@ -58,7 +58,7 @@ namespace Ride
 	void Shop::Buy(Pockets& Has, bool)
 	{
 		const Choice C = Choices[size_t(Chosen)];
-		if (At == Aims::Bank) { if (!C.bCan) { Ring(ShopSound::Beep, {1.3, -4.9, 1.3}); return; } const double D = Chosen == 0 ? 100 : Chosen == 1 ? 500 : 2000; Has.Bank -= D; Has.Cash += D; Ring(ShopSound::Keys, {1.25, -4.9, 1.2}); Ring(ShopSound::Bills, {1.25, -4.9, 1.0}); return; }
+		if (At == Aims::Bank) { if (!C.bCan) { Ring(ShopSound::Beep, {1.3, -4.9, 1.3}); return; } const double D = Chosen == 0 ? 100 : Chosen == 1 ? 500 : Chosen == 2 ? 2000 : -std::floor(Has.Cash); Has.Bank -= D; Has.Cash += D; Ring(ShopSound::Keys, {1.25, -4.9, 1.2}); Ring(ShopSound::Bills, {1.25, -4.9, 1.0}); return; }
 		if (At == Aims::Dealer)
 		{
 			if (C.Price == 0) { static const char* const Bye[] = {"Your loss, man.", "I was never here.", "Cool. Cool cool cool."}; Say("Shady guy", Bye[Chats++ % 3]); Do(Dealer, Act::Shrug); Next = Time + 1.6; return; }

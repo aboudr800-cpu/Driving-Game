@@ -19,6 +19,7 @@ public:
 	void Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSound> Ears); void Close();
 	void Read(const APlayerController& P, bool bPhone, bool bFree); // keys, once a picture. bFree: on foot, or beside somebody
 	bool Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vector<Ride::Vec>& Others, bool bPolice); // with every step of the driving model; true when F was meant for something in here
+	void Earn(double Sum) { Habits.Has.Cash = FMath::Clamp(Habits.Has.Cash + Sum, 0., 1e6); Unsaved = FMath::Max(Unsaved, .01); } // money for driving well; kept a few seconds later
 	void OpenHands(AActor* Owner); void Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears); // for a friend: only the things in their hands, no shop and no arms; and one picture of it, with Habits following what their computer says
 	void Hook(Ride::Walker& Who); // walls and floors to walk on
 	// Everything in its place for this picture. Phone: how it lies in the hand, in the eyes' measure, or nothing.
