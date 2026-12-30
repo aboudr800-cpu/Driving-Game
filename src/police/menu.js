@@ -3,8 +3,8 @@
 import './police.css';
 
 const NAMES = [['off', 'Off'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], NOTES = {
-  off: 'No police on the road.', easy: 'One careful car that gives up quickly. Go fast past it and it comes after you.', medium: 'Good drivers who call a second car and get alongside.',
-  hard: 'Three cars that drive as well as they can. They work together, box you in and search every road.' };
+  off: 'No police on the road.', easy: 'Up to three cars, a little faster than yours, that get in front of you and slow you down. A good driver can lose them.', medium: 'Up to four good drivers. They box you in, nudge you and are hard to lose.',
+  hard: 'Up to five cars that drive as well as they can, clearly faster than yours. They box you in, turn you round and search every road.' };
 export const KEY = 'Digit0'; // starts and ends a chase while driving
 
 export class Police {

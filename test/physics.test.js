@@ -29,7 +29,7 @@ for (const spec of CARS) test(spec.name, async t => {
     const z = b.pos.z; run(b, 10, { brake: 1 }, () => b.speed < .7);
     const stop = Math.abs(b.pos.z - z) * 3.281;
     t.diagnostic(`0-60 ${t60.toFixed(2)}s, top ${top.toFixed(0)} mph in gear ${gear}, 70-0 ${stop.toFixed(0)} ft, sideways ${c.pos.x.toFixed(2)} m`);
-    assert.ok(t60 > 1.6 && t60 < 4.7); assert.ok(top > 165 && top < 275); assert.ok(stop < 180 && stop > 90);
+    assert.ok(t60 > 1.6 && t60 < 4.7); assert.ok(top > 165 && top < 290); assert.ok(stop < 180 && stop > 90);
     assert.ok(Math.abs(c.pos.x) < 1);
   });
   await t.test('full steering at speed corners without spinning', () => {

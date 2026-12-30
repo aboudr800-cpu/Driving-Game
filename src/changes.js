@@ -1,5 +1,11 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-30-boxed-in', items: [
+    ['Police that box you in', 'One gets in front of you and brakes, one comes up on each side, and nobody pushes you along from behind any more. Let go of the controls and you are arrested. More of them come, they keep looking for longer, and all three levels are harder to get away from.'],
+    ['Police as fast as your car', 'Their power and top speed now follow your car. Tune yours and they get faster too; drive a slower one and so do they.'],
+    ['Real figures for the cars', 'Power, weight and top speed are now those of the real cars wherever the makers publish them. Big wings no longer cost some cars 20 mph.'],
+    ['2000+ HP BMW', 'The biggest engine for the M4 is now a street car with over 2,000 horsepower, without the drag-race launch.'],
+  ] },
   { id: '2026-12-29-police-wind', items: [
     ['Police that are harder to lose', 'Easy and Medium police see further, keep up better and call for help sooner. On the highway they stay in the lanes and only use the shoulder when there is no other way past.'],
     ['Wind that sounds like wind', 'From the driver\u2019s seat the wind is now a deep rush that comes and goes in gusts, and much quieter than the hiss it was before.'],
