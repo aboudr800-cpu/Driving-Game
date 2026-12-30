@@ -24,7 +24,7 @@ def printed(name, tex, where, rough, shine=0): # a card or a chip: which one it 
     for n in ('Uv', 'N'): i = unreal.CustomInput(); i.set_editor_property('input_name', n); l.append(i)
     c.set_editor_property('inputs', l); m.link(m.node('TextureCoordinate'), c, 'Uv'); m.link(m.node('PerInstanceCustomData', data_index=0, const_default_value=0), c, 'N'); m.picture('Print', tex, c); m.away(); m.sums(f'Color = Print.xyz; Rough = {rough}; Spec = 0.5; Glow = Print.xyz * {shine * LEVEL};', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR)) if shine else m.sums(f'Color = Print.xyz; Rough = {rough}; Spec = 0.5;'); return m.m
 own = dict(CardFace=printed('M_CasinoCardFace', 'T_CaArt_cards_C', 'return (float2(fmod(I, 9.0), floor(I / 9.0)) + Uv) / float2(9.0, 6.0);', .34), CardBack=printed('M_CasinoCardBack', 'T_CaArt_cards_C', 'I = 52.0 + 0.0 * N; return (float2(fmod(I, 9.0), floor(I / 9.0)) + Uv) / float2(9.0, 6.0);', .34), ChipFace=printed('M_CasinoChipFace', 'T_CaArt_chips_C', 'return float2((fmod(I, 5.0) + Uv.x) / 5.0, (floor(I / 5.0) + Uv.y) * 512.0 / 1344.0);', .44), ChipRing=printed('M_CasinoChipRing', 'T_CaArt_chips_C', 'return float2(Uv.x, (1024.0 + 32.0 * (I + Uv.y)) / 1344.0);', .46),
-    Reels=printed('M_CasinoReels', 'T_CaArt_slot_reels_C', 'float K = floor(N / 22.0); return float2((K + Uv.x) / 3.0, (N - 22.0 * K + 0.5) / 22.0 + Uv.y - 1.0);', .35, .55), Tile=printed('M_CasinoTile', 'T_CaArt_tiles_C', 'return (float2(fmod(I, 8.0), floor(I / 8.0)) + Uv) / 8.0;', .4, 3.))  # N: which reel and which place of its strip is on the line
+    Reels=printed('M_CasinoReels', 'T_CaArt_slot_reels_C', 'float K = floor(N / 22.0); return float2((K + Uv.x) / 3.0, (N - 22.0 * K + 0.5) / 22.0 + Uv.y - 1.0);', .35, .55), Tile=printed('M_CasinoTile', 'T_CaArt_tiles_C', 'return (float2(fmod(I, 8.0), floor(I / 8.0)) + Uv) / float2(8.0, 12.0);', .4, 3.))  # N: which reel and which place of its strip is on the line
 WET = ('Stone', 'Granite')
 def look(n, q):
     if n in own: return own[n]
@@ -34,7 +34,7 @@ def look(n, q):
     elif q['picture']: maps['Map'] = T[f"T_Ca{q['surf']}_C"]
     if q['surf']: maps['More'] = T[f"T_Ca{q['surf']}_M"]
     metal = q['metal']; return instance('MI_Casino_' + n, leaf if q['leaf'] else plain, PLACE + '/Materials', dict(Rough0=q['rough'], Metal0=metal, Bump=q['bump'] if q['surf'] else 0, Own=1 if q['own'] else 0, Damp=1 if n in WET else 0, Shine=q['glow'], Sheen=q['sheen'], Handled=.25 if metal else .12), dict(Colour=q['color'], TileC=(*(one if q['art'] else tile), 0), TileM=(*tile, 0)), maps)
-skins = {n: look(n, q) for n, q in LOOKS.items() if any(n in x['slots'] for x in INFO['models'])}; SMALL = ('SM_CaOneCard', 'SM_CaOneChip', 'SM_CaBall', 'SM_CaButton', 'SM_CaOneReel', 'SM_CaOneTile'); meshes = {}
+skins = {n: look(n, q) for n, q in LOOKS.items() if any(n in x['slots'] for x in INFO['models'])}; SMALL = ('SM_CaOneCard', 'SM_CaOneChip', 'SM_CaBall', 'SM_CaButton', 'SM_CaOneReel', 'SM_CaOneTile', 'SM_CaOneDie', 'SM_CaOnOff', 'SM_CaTray'); meshes = {}
 for x in INFO['models']:
     path, file = f"{PLACE}/{x['file']}", os.path.join(FOLDER, x['file'] + '.rmesh'); solid = 'Pane' not in x['slots'] and x['file'] not in SMALL; mesh = unreal.load_asset(path) if newer(path, file) else unreal.RideEditor.import_parts(file, path, False, solid); dress(mesh, skins, x['slots']); assets.save_loaded_asset(mesh); meshes[x['file'][5:]] = mesh
 if 'parts' in sys.argv[1:]: unreal.log(f'{len(meshes)} parts of the casino are ready')
