@@ -1,0 +1,16 @@
+// The few words over a table of the casino for somebody who sits there and plays with their eyes and the mouse: what the click would do, right where they look; sums over what they belong to; names over heads; what somebody on foot can do here. Plain C++, drawn on a Sheet; painted by unreal/Tests/CasinoLook.cpp.
+#pragma once
+#include <string>
+#include <vector>
+#include "UI/Sheet.h"
+
+namespace Ride
+{
+	struct FeltState
+	{
+		struct Word { double X = 0, Y = 0, Far = 1; std::string Text; bool bMine = false, bGood = false; }; std::vector<Word> Words; // X, Y: on the picture, 0 to 1; Far: metres from the eyes
+		bool bSits = false, bPad = false; double X = .5, Y = .5; std::string Main, Other, Scroll, Use, Up, Stack, Chip, Left; // X, Y: where what can be done is written; Up: the way out; Stack: one's own chips; Chip: the one in the fingers; Left: how long the table still waits
+		std::string Prompt; std::vector<std::pair<std::string, std::string>> Choices; int Chosen = 0; // on foot: "Sit down"; at the cash desk
+	};
+	class FeltView { public: void Draw(Sheet& S, const FeltState& F, double Dt); private: double On = 0, Px = 0, Py = 0; std::string Was; };
+}

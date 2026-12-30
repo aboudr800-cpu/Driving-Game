@@ -11,7 +11,8 @@ namespace Ride
 	class CasinoView
 	{
 	public:
-		void Sit(int Table, int Chair) { Page = Pages::Buy; For = Table; At = Chair; Focus = -1; } void Close() { Page = Pages::Shut; } bool Open() const { return Page != Pages::Shut; } // Sit: asks how many chips to buy, for this chair. Everything else follows by itself
+		void Sit(int Table, int Chair) { Page = Pages::Buy; For = Table; At = Chair; Focus = -1; } void Close() { Page = Pages::Shut; } bool Open() const { return Page != Pages::Shut; } void Ask(Casino::Tables& T, bool bDealer) { const int K = T.Where(); if (K < 0) return; Page = bDealer ? Pages::Dealer : Pages::Buy; For = K; At = Focus = -1; Asks = T.At(size_t(K)).Asked; Bots = T.Bots(size_t(K)); } bool bOver = false; // Ask: only that page, for somebody who plays at the table itself (Net/Felt); bOver: they do, so everything else stays off the picture
+		// Sit: asks how many chips to buy, for this chair. Everything else follows by itself
 		void Draw(Sheet& S, Casino::Tables& T, double Dt); void Take(Press P); void Point(double X, double Y, bool bClick, bool bOther = false); // Take: a key; bOther: the right mouse button, which takes chips back
 		static void DrawCard(Sheet& S, const Casino::Card& C, double X, double Y, double High, bool bDim = false, bool bUnder = false); static void DrawChip(Sheet& S, double X, double Y, double R, Casino::Chips Worth, const Ink* Whose = nullptr); static std::string Short(Casino::Chips Sum); // also for whatever else shows cards. bUnder: another one lies on it. X, Y: the upper left corner; of a chip its middle
 

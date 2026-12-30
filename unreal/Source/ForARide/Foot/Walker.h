@@ -20,7 +20,7 @@ namespace Ride
 
 	enum class Sole : uint8_t { Asphalt, Concrete, Needles, Dirt, Gravel, Metal, Tile };                                           // what is underfoot
 	struct Footfall { Sole On = Sole::Asphalt; double Loud = 1; bool bLeft = false, bLanding = false; };                      // for the ears
-	enum class Doing : uint8_t { Sitting, GettingOut, Walking, Vaulting, Fallen, GettingIn };
+	enum class Doing : uint8_t { Sitting, GettingOut, Walking, Vaulting, Fallen, GettingIn, AtTable }; // AtTable: on a chair of the casino (Net/House), only told to friends
 
 	struct WalkInput { double Along = 0, Across = 0, TurnBy = 0, LookBy = 0; bool bRun = false, bSlow = false, bCrouch = false, bJump = false, bUse = false, bDoor = false; }; // Along and Across from -1 to 1; TurnBy and LookBy in radians since the last step, right and up; bUse: get in or out, just pressed; bDoor: only open or shut the nearest door
 	struct Gaze { Vec At; double Yaw = 0, Pitch = 0, Roll = 0; };

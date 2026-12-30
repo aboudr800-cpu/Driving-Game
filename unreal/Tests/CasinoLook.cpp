@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include "UI/CasinoView.h"
+#include "UI/FeltView.h"
 using namespace Ride; using namespace Ride::Casino;
 
 static int Checks = 0, Wrong = 0; static void Must(bool bGood, const std::string& What, double Is = 0) { Checks++; if (!bGood) { if (Wrong++ < 14) std::printf("  WRONG %s: %g\n", What.c_str(), Is); } }
@@ -49,6 +50,10 @@ int main(int N, char** Names)
 		const auto Bets = [&](Evening& E) { E.T.Sit(1, 0, 5000); Friends(E, 1, 2); auto& R = static_cast<Roulette&>(E.At(1)); for (const int K : {5, 60, 149, 120}) E.T.Bet(K, 100); for (const int K : {17, 40, 150, 88}) R.Bet(1, K, 500); for (const int K : {5, 143}) R.Bet(3, K, 1000); R.Before = {17, 0, 32, 5, 8, 26, 14}; }; Shot("ro_bets", 3, [&](Evening& E) { Bets(E); E.T.Tick(.1); E.Frame(.1); E.V.Point(1150, 640, false); }); Shot("ro_end", 4, [&](Evening& E) { Bets(E); Play(E, 36); });
 		Shot("po_play", 3, [&](Evening& E) { E.T.Sit(2, 0, 5000); Friends(E, 2, 2); auto& P = static_cast<Poker&>(E.At(2)); for (int K = 0; K < 3000 && !(P.Board.size() == 4 && P.Turn == 0); K++) { E.T.Tick(.1); if (P.Turn >= 0 && P.Turn != 0 && !Tables::Bot(P.Seats[size_t(P.Turn)].Who)) P.Call(P.Turn); else if (P.Turn == 0 && P.Board.size() < 4) P.Call(0); } });
 		Shot("po_end", 8, [&](Evening& E) { E.T.Sit(2, 0, 5000); Friends(E, 2, 3); auto& P = static_cast<Poker&>(E.At(2)); for (int K = 0; K < 3000 && !(P.Board.size() == 5 && P.On == Poker::Stage::Pay); K++) { E.T.Tick(.1); if (P.Turn >= 0 && !Tables::Bot(P.Seats[size_t(P.Turn)].Who)) P.Call(P.Turn); } }, 1280, 1024);
+		// The words over the table itself, on a grey that stands for the room.
+		const auto Room = [&](const char* Name, FeltState F, double Wide = 1920, double High = 1080) { Sheet S; S.Clear(Wide, High, 1); S.Box(0, 0, Wide, High, {.20, .09, .09, 1}); FeltView V; for (int K = 0; K < 30; K++) { S.Clear(Wide, High, 1); S.Box(0, 0, Wide, High, {.20, .09, .09, 1}); V.Draw(S, F, .03); } S.Finish(); Paint(S, To + "/" + Name); };
+		{ FeltState F; F.bSits = true; F.Words = {{.30, .30, 1.9, "Marcus"}, {.62, .28, 2.3, "Aboud"}, {.46, .50, 1.2, "Pot $1,250"}, {.33, .46, 1.5, "$300"}, {.55, .74, .6, "Two pairs", true}, {.68, .42, 1.8, "+$2,400  Flush", false, true}}; F.X = .52; F.Y = .58; F.Main = "Call $200"; F.Other = "Fold"; F.Scroll = "Raise"; F.Stack = "$4,850"; F.Chip = "Raise"; F.Up = "Get up"; F.Left = "12 s"; Room("felt_play", F); F.bPad = true; Room("felt_pad", F, 1280, 1024); }
+		{ FeltState F; F.Prompt = "Sit down at blackjack"; Room("felt_sit", F); F.Prompt = "Take it"; F.Choices = {{"Take out $500", ""}, {"Take out $5,000", ""}, {"Take out everything", "$182,400"}, {"Put all your cash in the bank", "$2,150"}}; F.Chosen = 1; Room("felt_cage", F); }
 	}
 	std::printf("at most %u triangles; %d checks, %d wrong\n", Most, Checks, Wrong); return Wrong ? 1 : 0;
 }

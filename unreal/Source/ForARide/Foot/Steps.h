@@ -10,12 +10,13 @@ namespace Ride
 {
 	enum class Little : uint8_t { DoorOpens, DoorShuts, Shutter, Tick, PhoneOut, Handle, HandleBack, DoorSwings, DoorStops,
 		Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Fan,                                   // as HabitSound counts them (Foot/Habits.h)
-		Slide, Chime, Suction, Clunk, BottleOut, Beep, Drawer, Keys, Bills, Coins, Rustle };
+		Slide, Chime, Suction, Clunk, BottleOut, Beep, Drawer, Keys, Bills, Coins, Rustle,
+		Deal, Flip, Clack, Push, Knock, Roll, BallIn };                                                                         // a table of the casino, as Net/Felt counts them
 	class StepSound
 	{
 	public:
 		explicit StepSound(double Rate) : Hz(Rate) {}
-		void Tell(const Footfall& F, double Wet = 0); void Tell(Little What); // Wet: 0 a dry road, 1 standing rain
+		void Tell(const Footfall& F, double Wet = 0); void Tell(Little What, double Loud = 1, double Pan = 0); // Loud, Pan: for what happens a few steps away, -1 left to 1 right. Wet: 0 a dry road, 1 standing rain
 		void Add(float* Out, int Frames);                                     // left and right in turn; adds to what is there
 	private:
 		// One short burst: noise through a band, or a ring that dies away.

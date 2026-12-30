@@ -343,7 +343,7 @@ for t in ROOM['tables']:
     world_of = lambda px, py, pz, x=x, z=z, turn=turn: (x + px * cos(turn) + pz * sin(turn), py, z - px * sin(turn) + pz * cos(turn)); PLACES[game] = world_of; stand(ROTOR, *world_of(-1.02, 0, 0)[::2], turn, tag='CasinoRotor') if game == 'roulette' and not PAINT else None
     for i, (sx, sz, a) in enumerate(seats(game)): cx, _, cz = world_of(sx + sin(a) * .42, 0, sz + cos(a) * .42); THINGS.append([CHAIR.name, cx, 0, cz, turn + a, None]); PAINT and not (i == 2 and game in VIEWS) and put(CHAIR, cx, cz, turn + a + .10 * sin(i * 7.3))
 st = stool(); b_ = ROOM['bar']; [stand(st, b_['x'] - 3.3 + i * 1.1, b_['z'] + .82) for i in range(7)]; ac, lt = armchair(), low_table(); [stand(ac, x, z, radians(180 + t)) for x, z, t in ROOM['lounge']]; stand(lt, *ROOM['low']); stand(chandelier(), 0, (HZ1 + FZ1) / 2); lamp('point', 0, HIGH - 1.3, (HZ1 + FZ1) / 2, 46, .3, (1., .78, .52), far=7.)
-cone, hedge = topiary('Topiary', 'cone'), topiary('Hedge', 'hedge'); [stand(cone, e * 3.0, 12.0, e, LEVEL) for e in (-1, 1)]; [stand(hedge, e * x, 12.0, 0, LEVEL) for e in (-1, 1) for x in (4.9, 7.8)]; [stand(cone, x, z, x) for x, z in ((9.2, 5.2), (-9.3, 3.0), (-9.2, -4.4), (9.2, -4.4))]
+cone, hedge = topiary('Topiary', 'cone'), topiary('Hedge', 'hedge'); [stand(cone, e * 3.0, 12.0, e, LEVEL) for e in (-1, 1)]; [stand(hedge, e * x, 12.0, 0, LEVEL) for e in (-1, 1) for x in (4.9, 7.8)]; [stand(cone, x, z, x) for x, z in ROOM['plants']]
 
 # ---- For Unreal
 def write():
