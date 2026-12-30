@@ -38,6 +38,7 @@ else:
         elif k == 'Board': stand('Board', t, 0, f"ParkBoard{t['lane']}")
         elif k == 'Hoarding': stand('Hoarding', t, 0, 'ParkHoarding')
         elif k == 'Tree': stand('Tree', t, 0, 'ParkTree')
+        elif k == 'Gantry': stand('Gantry', t, 0, 'ParkGantry')
         elif k == 'Dyno':  # empty, as it waits for the next car: axles 2.7 m apart
             [stand('DynoUnit', t, s * 1.35) for s in (-1, 1)]; [stand('DynoDrum', dict(t, y=t['y'] + .137), s * 1.35) for s in (-1, 1)]; stand('DynoRamp', t, 1.9); stand('DynoFan', t, 4.65); stand('DynoRamp', dict(t, x=t['x'] - 1.9 * math.cos(math.radians(t['turn'])), z=t['z'] - 1.9 * math.sin(math.radians(t['turn'])), turn=t['turn'] + 180)); stand('DynoDesk', dict(t, z=t['z'] + 2.9, turn=t['turn'] + 90)); stand('DynoPlate', t).set_actor_scale3d(unreal.Vector(1.6, 1, 1))
         elif k == 'Diner':

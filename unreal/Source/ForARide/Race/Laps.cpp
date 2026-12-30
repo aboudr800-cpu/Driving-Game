@@ -90,8 +90,9 @@ namespace Ride
 		if (const auto L = Laps.Step(Dt, C)) Ended(Records::Lap, {Who, C.S.Id, L->Time, L->Mph, L->Parts, Day}, L->Is == LapClock::Why::Fine);
 		if (!Road.DragLine()) return; const Place& Line = *Road.DragLine(); const double Front = FrontOf(C, Line), Aside = AsideOf(C, Line); const Vec Way{-std::sin(Line.Yaw), 0, -std::cos(Line.Yaw)}; const bool bStraight = C.Fwd.Dot(Way) > .85, bStarts = Front > -45 && Front < 2.5 && std::abs(Aside) < 9 && bStraight;
 		if (Run && Run->Is == DragRace::Phase::Staging && (!bStarts || (Aside > 0) != (Lane == 1))) Run.reset(); // rolled away, or over into the other lane
-		if (Run && (Front < -45 || std::abs(Aside) > 14)) Run.reset(); if (!Run) { if (!bStarts || V > 25) return; Run = std::make_unique<DragRace>(bPro, false, true); Lane = Aside > 0; Rolls = 0; }
-		const DragRace::Phase Had = Run->Is; Run->Step(Dt, Front, V); if (Run->Is != DragRace::Phase::Over) return; const TimeSlip& S = Run->Lanes[0].Slip;
-		if (Had != DragRace::Phase::Over && S.bDone) Ended(Records::Quarter, {Who, C.S.Id, S.Time, S.Mph, {S.Reaction > 0 ? S.Reaction : 0, S.Sixty, S.Eighth}, Day}, true); /* a red light loses a race, but the clock runs from the tires, so the time is as good */ Rolls += Dt; if (Rolls > 14 || S.bOut) Run.reset();
+		if (Run && (Front < -45 || std::abs(Aside) > 14)) Run.reset(); if (!Run) { if (!bStarts || V > 25) return; Run = std::make_unique<DragRace>(bPro, false, !Other); Lane = Aside > 0; Rolls = 0; }
+		if (Other && !Run->Lanes[1].bIn && Run->Is == DragRace::Phase::Staging) Run = std::make_unique<DragRace>(bPro, false, false); if (!Other && Run->Lanes[1].bIn && Run->Is == DragRace::Phase::Staging) Run = std::make_unique<DragRace>(bPro, false, true); // somebody has come, or gone again
+		const DragRace::Phase Had = Run->Is; if (Other && Run->Lanes[1].bIn) Run->Step(Dt, Front, V, FrontOf(*Other, Line), Other->Vel.Length()); else Run->Step(Dt, Front, V); if (Run->Is != DragRace::Phase::Over) return; const TimeSlip& S = Run->Lanes[0].Slip;
+		if (Had != DragRace::Phase::Over && S.bDone) Ended(Records::Quarter, {Who, C.S.Id, S.Time, S.Mph, {S.Reaction > 0 ? S.Reaction : 0, S.Sixty, S.Eighth}, Day}, true); /* a red light loses a race, but the clock runs from the tires, so the time is as good */ if (Had != DragRace::Phase::Over && Over) Over(*Run); Rolls += Dt; if (Rolls > 14 || (S.bOut && Rolls > 3)) Run.reset();
 	}
 }
