@@ -14,12 +14,12 @@ namespace Ride
 	class DragRace
 	{
 	public:
-		enum class Phase : uint8_t { Staging, Tree, Racing, Over }; struct Lane { bool bIn = true, bPre = false, bStaged = false; TimeSlip Slip; double Front = -99, Speed = 0, Left = -1, StagedFor = 0, WasFront = -99, Slow = 0; };
+		enum class Phase : uint8_t { Staging, Tree, Racing, Over }; struct Lane { bool bIn = true, bPre = false, bStaged = false, bFar = false; /* bFar: a friend, whose own computer runs the clock and says what it showed */ TimeSlip Slip; double Front = -99, Speed = 0, Left = -1, StagedFor = 0, WasFront = -99, Slow = 0; };
 		explicit DragRace(bool bPro_ = true, bool bEighth_ = false, bool bAlone = false) : bPro(bPro_), bEighth(bEighth_) { Lanes[1].bIn = !bAlone; }
 		void Step(double Dt, double Front0, double Speed0, double Front1 = -99, double Speed1 = 0); // once after every step of the physics
 		Phase Is = Phase::Staging; std::array<Lane, 2> Lanes; double Since = 0;                  // Since: seconds in the tree or, below 0, before the green light; after it, from the green on
 		std::array<bool, 3> Ambers() const; bool Green() const { return (Is == Phase::Racing || Is == Phase::Tree) && Since >= 0; } bool Red(int L) const { return Lanes[size_t(L)].Slip.bRed; } int Winner() const { return Won; } double Margin() const { return By; } // -1 nobody
-		bool bPro, bEighth; double Hold = 1.1;                                                 // pro: three ambers at once and green .4 s later; otherwise half a second each. Hold: how long the tree waits once both stand
+		bool bAsk = false, bReady = false; void Start(double Since_) { Is = Phase::Tree; Since = Since_; } /* bAsk: the tree does not start by itself but says that it could, bReady; two computers start it at the same moment */ bool bPro, bEighth; double Hold = 1.1;                                                 // pro: three ambers at once and green .4 s later; otherwise half a second each. Hold: how long the tree waits once both stand
 	private:
 		void Clock(Lane& L, double Dt); void Judge(); int Won = -1; double By = 0, Wait = 0, Long = 0; int First = -1; double Crossed[2] = {-1, -1};
 	};

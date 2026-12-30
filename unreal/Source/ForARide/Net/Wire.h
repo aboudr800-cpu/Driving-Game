@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "Driving/Puppet.h"
 #include "Driving/Traffic.h"
 #include "Foot/Walker.h"
 
@@ -11,7 +12,7 @@ namespace Ride
 {
 	using PeerId = uint64_t; // who somebody is: a Steam account, or any number of one's own
 	constexpr int Rules = 1; // raise it when games of different versions can no longer play together
-	enum class Mail : uint8_t { Hello = 1, Ping, Pong, Car, Foot, World, Road, Blows, Police, Shoved, Door, Say, Voice, Bye, Hands, Music, Film, Race, Times };
+	enum class Mail : uint8_t { Hello = 1, Ping, Pong, Car, Foot, World, Road, Blows, Police, Shoved, Door, Say, Voice, Bye, Hands, Music, Film, Race, Times, Meet };
 
 	struct Packer
 	{
@@ -31,6 +32,7 @@ namespace Ride
 		std::array<double, 4> Drop{}; std::array<double, 2> Omega{}, Slide{};
 		static CarNow Of(const CarPhysics& C); std::vector<uint8_t> Pack() const; static std::optional<CarNow> Read(std::span<const uint8_t> From);
 	};
+	void Follow(CarPhysics& C, Puppet& P, const CarNow& N); // what the car is doing, once the puppet has taken where it is: revs, gear, wheels, sound
 	// The traffic around one player, in pieces that each fit into one packet, so that a lost one costs little.
 	std::vector<std::vector<uint8_t>> PackRoad(const std::vector<Told>& List, double T, uint8_t Trip); struct RoadNews { double T = 0; uint8_t Trip = 0; std::vector<Told> List; }; std::optional<RoadNews> ReadRoad(std::span<const uint8_t> From);
 

@@ -49,7 +49,7 @@ namespace Ride
 	void PoliceDriver::SetOut(int Way, double Speed)
 	{
 		const Stop* To = Aim.bTo ? &Aim.To : nullptr; int Go = Aim.Way ? Aim.Way : To ? Roads.Find(Here, *To, Way, 60).Way : Way; Slow = 1e3; const bool bBold = Level->Gates > 5;
-		if (Go != Way && !bTurning && Speed > 3 && (Speed > (bBold ? 17 : 9) || !Gap(Speed))) { Slow = bBold ? 13 : 7; Wish += Level->Think; if (Wish < 9) { Go = Way; To = nullptr; } } else Wish = 0;
+		if (Go != Way && !bTurning && Speed > 3 && (Speed > (bBold ? 17 : 9) || !Gap(Speed))) { Slow = bBold ? 13 : 7; Wish += Level->Think; if (Wish < Waits) { Go = Way; To = nullptr; } } else Wish = 0;
 		const bool bThere = Go == Way || !To ? !Aim.Way || Go == Aim.Way : !Aim.Way; Roads.Lay(Ahead, Here, Go, bThere ? To : nullptr, Aim.ToWay, Reach, Level->Line, Aim.Choose);
 	}
 	// Whether nobody is about to arrive where it wants to turn, from either side.

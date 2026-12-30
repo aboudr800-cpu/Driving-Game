@@ -1,3 +1,15 @@
+# 2026-12-30-racepark
+* The race park
+A quarter-mile strip with real start lights, a 3.9 mile circuit with 16 corners, pits and a paddock. Choose Race Park on the Drive page. There is no traffic and no police there.
+* Race whoever shows up
+Stop behind the lights or near the start of the circuit and somebody comes over. Their cars, parts and skills are all different, and what they tell you is not always true. Bet your cash on the strip, or enter a race of up to eight cars.
+* With friends
+Race a friend down the strip for money, or take everybody along on the circuit. Lap times and runs go on one board that all of you share.
+* The dyno
+Build your engine part by part, tune it yourself, and watch your car pull on the rollers. Parts are free for now.
+* Driving pays
+Near misses, drifts, jumps and getting away from the police earn cash. Crash and you lose what has not been paid out yet.
+
 # 2026-12-30-races
 * Race your friends
 Press Enter near other players, or hold Y or Triangle. Everyone within 300 ft is asked and joins with the same button. You roll off side by side at 60 mph on 3, 2, 1.

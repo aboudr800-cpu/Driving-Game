@@ -10,6 +10,14 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## New: the race park, the dyno, money (30 December 2026)
+
+1. ★ `git pull`, build the C++. New and never compiled in Unreal: `Game/RideDyno`, `Game/RideTrack`, and hooks in `Game/RideCar`.
+2. ★ `node tools/unreal/prepare.mjs racepark`, then in the Output Log (Cmd) `unreal_park.py parts`. The dyno works on every map from here on: menu, Dyno, Enter.
+3. ★ `unreal_scene.py evening racepark 118 m4`, then `unreal_park.py`, then bake as the other maps.
+4. Try, in this order: the dyno with every car; a run alone down the strip; somebody who asks for a race; the circuit alone, then a race with others; the Times page. What to look at stands in [PORT.md](PORT.md) under "The race park".
+5. With a second PC and the same build: the strip against each other, then the circuit together.
+
 ## New since the forest first ran: phone, doors, gas stations
 
 With a star: Claude, through Remote Control. In this order, from the project's folder:

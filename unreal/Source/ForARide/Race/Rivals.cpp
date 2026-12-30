@@ -46,12 +46,13 @@ namespace Ride
 		if (D.Won(.15 + .5 * Low)) { const auto& All = ReadyChassis(); const int K = D.Pick(int(All.size())); C.Under[size_t(C.Car)] = All[size_t(K)].Is; C.Under[size_t(C.Car)].Ready = K; } C.Me.Anybody(uint32_t(D.Any() * 4e9)); C.Me.bGirl = D.Won(.45); C.Crackle = D.In(.5, 9); C.Bangs = D.In(.4, 1.6);
 	}
 
+	const std::string& CarNamed(const std::string& Id) { static const std::string None; for (const CarCard& Q : CarCards()) if (Q.Id == Id) return Q.Name; return None; }
 	double TopOf(const CarSpec& S) { double Most = 0; for (double R = 1500; R <= S.Redline; R += 125) Most = std::max(Most, S.Pull.At(R) * S.Torque * R / 7127); return Most; }
 	Stranger Somebody(uint32_t Seed, const Taste& Rules)
 	{
 		Stranger Best; double Off = 1e18; for (uint32_t Try = 0; Try < 24; Try++)
 		{
-			Luck D(Seed * 31u + Try * 7919u); Stranger W; W.Seed = Seed; W.Name = NameFor(D); const std::vector<Sort>& All = Sorts(); double Sum = 0; for (const Sort& S : All) Sum += Rules.bStrip ? S.OftenStrip : S.Often; double At = D.Any() * Sum; const Sort* Is = &All[0]; for (const Sort& S : All) { At -= Rules.bStrip ? S.OftenStrip : S.Often; if (At <= 0) { Is = &S; break; } }
+			Luck D(Seed * 31u + Try * 7919u); Stranger W; W.Seed = Seed; W.Asked = Rules; W.Name = NameFor(D); const std::vector<Sort>& All = Sorts(); double Sum = 0; for (const Sort& S : All) Sum += Rules.bStrip ? S.OftenStrip : S.Often; double At = D.Any() * Sum; const Sort* Is = &All[0]; for (const Sort& S : All) { At -= Rules.bStrip ? S.OftenStrip : S.Often; if (At <= 0) { Is = &S; break; } }
 			W.Kind = Is->Name; W.Says = Is->Says[size_t(D.Pick(int(Is->Says.size())))]; if (D.Won(.12)) { const Sort& Lie = All[size_t(D.Pick(int(All.size())))]; W.Says = Lie.Says[size_t(D.Pick(int(Lie.Says.size())))]; } // now and then what one hears is about somebody else, or simply not true
 			// Which car: rare ones are rare, and those who bought theirs to be seen have an expensive one.
 			const auto& Cards = CarCards(); std::vector<double> Often; double All_ = 0; for (const CarCard& Q : Cards) { const std::string& I = Q.Id; const double Dear = I == "gt2rs" || I == "svj" || I == "mclaren" ? 1 : I == "nascar" ? .35 : 0, Base = Dear > .9 ? .55 : Dear > 0 ? .3 : 1; Often.push_back(W.Kind == "trophy" ? .1 + Dear * 2 : W.Kind == "sleeper" ? 1.15 - Dear : Base); All_ += Often.back(); }

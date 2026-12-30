@@ -11,7 +11,7 @@ namespace Ride
 	std::array<bool, 3> DragRace::Ambers() const { if (Is != Phase::Tree) return {}; if (bPro) { const bool bOn = Since >= -.4 && Since < 0; return {bOn, bOn, bOn}; } return {Since >= -1.5 && Since < -1, Since >= -1 && Since < -.5, Since >= -.5 && Since < 0}; }
 	void DragRace::Clock(Lane& L, double Dt)
 	{
-		TimeSlip& S = L.Slip; if (!L.bIn || S.bDone || S.bOut) return; const double End = bEighth ? EighthMile : QuarterMile, Step_ = L.Front - L.WasFront;
+		TimeSlip& S = L.Slip; if (L.bFar || !L.bIn || S.bDone || S.bOut) return; const double End = bEighth ? EighthMile : QuarterMile, Step_ = L.Front - L.WasFront;
 		const auto At = [&](double Metres) { return Step_ > 1e-9 ? Since - Dt * Clamp((L.Front - Metres) / Step_, 0, 1) : Since; }; // between two steps
 		if (L.Left < -90 && L.Front > Rollout) { L.Left = At(Rollout); S.Reaction = L.Left; if (S.Reaction < 0) S.bRed = true; } if (L.Left < -90) { if (Is == Phase::Racing && Since > 12) S.bOut = true; return; }
 		const auto Mark = [&](double Feet, double& Into) { const double M = Rollout + Feet * Feet_; if (!Into && L.Front >= M) { Into = At(M) - L.Left; return true; } return false; }; Mark(60, S.Sixty); Mark(330, S.At330); if (Mark(660, S.Eighth)) S.EighthMph = L.Speed * 2.23694; Mark(1000, S.At1000);
@@ -28,7 +28,7 @@ namespace Ride
 		const double F[] = {F0, F1}, V[] = {V0, V1}; for (size_t K = 0; K < 2; K++) { Lane& L = Lanes[K]; L.WasFront = L.Front; L.Front = F[K]; L.Speed = V[K]; if (Is == Phase::Staging) L.Left = -99; L.bPre = L.Front > PreStage && L.Front < PreStage + Rollout; L.bStaged = L.Front > 0 && L.Front < Rollout; }
 		if (Is == Phase::Staging)
 		{
-			bool bAll = true; for (Lane& L : Lanes) if (L.bIn) { L.StagedFor = L.bStaged && L.Speed < .35 ? L.StagedFor + Dt : 0; bAll &= L.StagedFor > .5; } Wait = bAll ? Wait + Dt : 0; Since = 0; if (Wait > Hold) { Is = Phase::Tree; Since = bPro ? -.4 : -1.5; } return;
+			bool bAll = true; for (Lane& L : Lanes) if (L.bIn) { L.StagedFor = L.bStaged && L.Speed < .35 ? L.StagedFor + Dt : 0; bAll &= L.StagedFor > .5; } Wait = bAll ? Wait + Dt : 0; Since = 0; bReady = Wait > Hold; if (bReady && !bAsk) { Is = Phase::Tree; Since = bPro ? -.4 : -1.5; } return;
 		}
 		if (Is == Phase::Over) return; Since += Dt; for (Lane& L : Lanes) Clock(L, Dt); if (Is == Phase::Tree && Since >= 0) Is = Phase::Racing; Judge();
 	}

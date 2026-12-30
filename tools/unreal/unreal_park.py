@@ -49,5 +49,5 @@ else:
             a = actors.spawn_actor_from_class(unreal.SpotLight, unreal.Vector(t['x'] * 100, t['z'] * 100 + s * 60, (t['y'] + 26) * 100), unreal.Rotator(roll=0, pitch=-44, yaw=90 * s)); a.set_actor_label('ParkLight'); a.set_folder_path('Park/Lights'); a.tags = ['RidePark', 'RideNight']; c = a.get_component_by_class(unreal.SpotLightComponent); c.set_mobility(unreal.ComponentMobility.MOVABLE)
             for n, v in dict(intensity_units=unreal.LightUnits.CANDELAS, intensity=52000., attenuation_radius=9000., inner_cone_angle=24., outer_cone_angle=58., use_temperature=True, temperature=5200., cast_shadows=False, source_radius=60., max_draw_distance=42000., max_distance_fade_range=8000., volumetric_scattering_intensity=.5).items(): c.set_editor_property(n, v)
         elif k in meshes: stand(k, t)
-        elif k != 'Water': unreal.log_warning('nothing is modelled for ' + k)  # water: the burnout box is only wet, and belongs to the road
+        else: unreal.log_warning('nothing is modelled for ' + k)
     levels.save_current_level(); unreal.log(f'{count} things stand at the race park')
