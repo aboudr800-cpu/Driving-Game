@@ -24,4 +24,7 @@ for x in CARS['moving']:
     mesh = unreal.load_asset(path) if os.path.exists(a) and os.path.getmtime(a) > os.path.getmtime(file) else unreal.RideEditor.import_parts(file, path, False, True); lost = [s for s in x['slots'] if mesh.get_material(mesh.get_material_index(s)) != skins[s]]
     for s in lost: mesh.set_material(mesh.get_material_index(s), skins[s])
     if lost: assets.save_loaded_asset(mesh)
+now = {x['file'] for x in CARS['moving']}  # axles a vehicle no longer has would still be drawn: RideTraffic takes them by number until one is missing
+for path in assets.list_assets(PLACE, recursive=False):
+    if path.rsplit('/', 1)[1].split('.')[0].startswith('SM_Axle_') and path.rsplit('/', 1)[1].split('.')[0] not in now: assets.delete_asset(path)
 unreal.log(f"{len(CARS['moving'])} bodies and axles for the traffic")
