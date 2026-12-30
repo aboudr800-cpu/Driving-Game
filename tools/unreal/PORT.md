@@ -192,6 +192,17 @@ Asked for by the player and their friends on 30 December 2026. Not started, noth
 - What is there to build on: walking, sitting, sliding doors and counters (`Foot/`, `Shop/`), MetaHumans as dealers, notes in the hand, voices of people close by, rooms for five.
 - How: the rules of every game as plain C++ with tests, as `Shop/` is. The host shuffles, spins and pays, so that everybody sees the same and nobody can bet what they do not have. `Net/Wire` needs new mail for it. The room is loaded with the map, or driving up to it stutters as the shops did.
 
+## The casino
+
+Its own branch until it is ready. So far the rules only: `Casino/` (plain C++, namespace `Ride::Casino`), tested by `unreal/Tests/Casino.cpp`. Nothing of it is in Unreal, on the net or on a screen yet.
+
+- `Cards`: the cards, the shoe, and `Table`, which every game is built on. Whoever sits down turns cash into chips and gets it back when they get up (`Paid`). `Even()` says whether every dollar is accounted for. `Owed` is what somebody gets back when the host is suddenly gone, `Close` pays everything back.
+- `Blackjack`: six packs, the dealer stands on 17, 3 to 2, insurance, double, split up to four hands. Played well the house keeps 0.4 %.
+- `Roulette`: one zero, all 157 spots with their places on the felt. The house keeps 2.7 %.
+- `Poker`: Texas Hold'em without a limit, with side pots.
+- Decided by the player: bets have no maximum. It is a setting of the table that changes when somebody asks the dealer (`Table::Ask`), from the next hand on; what the dealer offers is in `Leasts`, `Mosts` and `Blinds`.
+- To mind later: `FRideStore::Earn` stops at 1,000,000, so a big win would be cut off there. What is above it has to go to the bank, or the limit has to go.
+
 ## Who it is for
 
 The game is for the player's close friends and is not sold (said on 28 December 2026), so models and scans that may not be used commercially are fine. Should that ever change: the BMW M4, Jeep Trackhawk and McLaren 765LT would need replacing (`CREDITS.md`), and real makers' names and badges need permission.
