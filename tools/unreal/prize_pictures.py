@@ -1,4 +1,4 @@
-"""The menu's pictures of the casino's two prize cars: the car on a dark floor that mirrors it (T_Card_*) and its own wheel (T_Own_*), like those of the other cars. Needs prize_cars.py's cars, Blender's Python (pip install bpy) and Pillow; about a minute a car.
+"""The menu's pictures of the casino's two prize cars: the car on a dark floor that mirrors it (T_Card_*) and its own wheel (T_Own_*), like those of the other cars. Needs prize_cars.py's cars, Blender's Python (pip install bpy) and Pillow; a few minutes a car.
     python tools/unreal/prize_pictures.py unreal/Import/Cars tools/unreal/pictures [ids]"""
 import math, os, sys, tempfile, bpy, numpy as np
 from mathutils import Vector
