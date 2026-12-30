@@ -38,11 +38,12 @@ namespace Ride
 		bool bAhead = false;    // whether cars that join may come from further along the road, to be there first
 		bool bWrongWay = false; // whether it follows against the traffic
 		bool bBeside = false, bBlock = false, bNudge = false; // whether it pulls alongside, slows the car from in front, and nudges its rear quarter
-		double Ram = 0;      // how hard it drives into the car it chases, in metres per second faster than that one; 0 never does so on purpose
+		double Slow = 5;     // how hard the one in front brakes the car behind it, in metres per second each second
+		double Ram = 0;      // how hard it leans on the rear quarter of the car it chases to turn it round. Nobody ever drives into its back: that only helps it along
 		double Rest = 7;     // seconds between two pushes
 		double Hold = 3;     // seconds the car has to be held standing until it is caught
 		// Its car: power and hold of the tyres next to the car it chases, 1 is exactly as good
-		double Power = 1, Tires = 1;
+		double Power = 1, Tires = 1, Top = 1; // Top: its top speed next to that car's
 		double Lift = 0, Lag = 400; // extra engine power when it has fallen behind, all of it from Lag metres on: a share
 	};
 

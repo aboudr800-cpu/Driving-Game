@@ -1,4 +1,5 @@
 #include "PoliceCars.h"
+#include "../Wheels/Rating.h"
 #include <cmath>
 
 namespace Ride
@@ -27,7 +28,7 @@ namespace Ride
 			V.HalfOutline = {{0.0, -2.107}, {0.745, -1.907}, {0.905, -1.572}, {0.93, 0.693}, {0.903, 1.604}, {0.805, 1.966}, {0.597, 2.146}, {0.0, 2.263}};
 
 			std::vector<PoliceCar> L; for (CarSpec* S : {&E, &C, &V}) S->Big.reset();
-			L.push_back({PoliceKind::Explorer, "explorer", {1, 1, true}, E}); L.push_back({PoliceKind::Charger, "trackhawk", {1.08, .94, false}, C}); L.push_back({PoliceKind::Viper, "viper", {1, 1, false}, V}); return L;
+			L.push_back({PoliceKind::Explorer, "explorer", {1, 1}, E}); L.push_back({PoliceKind::Charger, "trackhawk", {1.08, .97}, C}); L.push_back({PoliceKind::Viper, "viper", {1, 1}, V}); return L;
 		}();
 		return List[size_t(Kind) < List.size() ? size_t(Kind) : 1];
 	}
@@ -35,12 +36,14 @@ namespace Ride
 	CarSpec Dispatch(const PoliceCar& Base, const CarSpec& Player, const Tune& Set, const Skill& Level)
 	{
 		const auto Best = [](const CarSpec& Q) { return std::min(Q.Tires[0].Lat * Q.Tires[0].Outer, Q.Tires[1].Lat * Q.Tires[1].Outer) * Q.Grip; };
-		CarSpec S = Base.Spec; const Edge& E = Base.Extra; const double Most = E.bStock ? 1 : 4, Ton = Player.Horsepower() * Set.Power / Player.Mass;
-		S.Torque *= Clamp(Ton * Level.Power * E.Power * S.Mass / S.Horsepower(), .35, Most); S.Grip = Clamp(Best(Player) * Set.Grip * Level.Tires * E.Tires, .9, E.bStock ? Base.Spec.Grip : 2.2); S.Tires = {}; S.Bite = E.bStock ? 0 : std::max(Base.Spec.Bite, Player.Bite);
-		if (!E.bStock) { S.Brake = std::max(S.Brake, Player.Brake * Level.Tires * E.Tires); S.Downforce = std::max(S.Downforce, Player.Downforce * Level.Tires * E.Tires); S.RearDownforce = Player.RearDownforce; }
-		// The gears are made longer or shorter so that the engine still pulls at the speed its power is good for.
-		const double Top = std::cbrt(S.Horsepower() * 745.7 * .94 / (.6 * S.DragArea)), Long = S.Redline * .97 * Pi / 30 * S.WheelRadius / (Top * S.Gears.back() * S.Final), N = double(S.Gears.size() - 1);
+		CarSpec S = Base.Spec; const Edge& E = Base.Extra; const double Ton = Player.Horsepower() * Set.Power / Player.Mass;
+		S.Torque *= Clamp(Ton * Level.Power * E.Power * S.Mass / S.Horsepower(), .15, 14); S.Grip = Clamp(Best(Player) * Set.Grip * Level.Tires * E.Tires, .9, 2.4); S.Tires = {}; S.Bite = std::max(Base.Spec.Bite, Player.Bite);
+		S.Brake = std::max(S.Brake, Player.Brake * Level.Tires * E.Tires); S.Downforce = std::max(S.Downforce, Player.Downforce * Level.Tires * E.Tires); S.RearDownforce = Player.RearDownforce;
+		// As fast as the player's car and a little more: the air holds it back just that much. Its gears are long enough for that, and for the extra power it gets when it has fallen behind.
+		const double Top = TopSpeed(Player) * std::cbrt(Set.Power) * Level.Top; S.DragArea = Clamp(S.Horsepower() * 745.7 * .94 / (.6 * Top * Top * Top), .15, 6);
+		const double Long = S.Redline * .97 * Pi / 30 * S.WheelRadius / (Top * 1.12 * S.Gears.back() * S.Final), N = double(S.Gears.size() - 1);
 		if (Long < 1) for (size_t I = 0; I < S.Gears.size(); I++) S.Gears[I] *= std::pow(Long, double(I) / N);
+		for (int K = 0; K < 2; K++) { const double Is = TopSpeed(S) / Top; S.DragArea = Clamp(S.DragArea * Is * Is * Is, .15, 6); } // the tyres' rolling takes its share too
 		return S;
 	}
 }

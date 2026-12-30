@@ -14,9 +14,7 @@ namespace Ride
 
 	const std::vector<CarCard>& CarCards()
 	{
-		static const std::vector<CarCard> All = {
-#include "Cards.inc"
-		};
+		static const std::vector<CarCard> All = [] { std::vector<CarCard> L; for (const CarSpec& S : Cars()) { CarCard K{S.Id, S.Name, {}}; for (int P : S.Paints) K.Paints.push_back(uint32_t(P)); L.push_back(K); } return L; }();
 		return All;
 	}
 
@@ -259,7 +257,7 @@ namespace Ride
 	static std::string Upper(std::string T) { for (char& C : T) if (C >= 'a' && C <= 'z') C = char(C - 32); return T; }
 	static double Caps(Sheet& S, double X, double Y, double Size, const std::string& T, const Ink& C, double Align = 0) { return S.Text(Face::Plain, X, Y, Size, Upper(T), C, Align, 1, 0, 0, .09); } // small lettering, set wide
 	static Ink ClassInk(const std::string& C) { return C == "X" ? Hex(0x2fa84a) : C == "S2" ? Hex(0x2f63e0) : C == "S1" ? Hex(0x8f35c9) : C == "A" ? Hex(0xd22b35) : C == "B" ? Hex(0xe0701c) : Hex(0xcfa91c); }
-	static double Badge(Sheet& S, const CarCard& Car, double X, double Y, double H, double Align = 0) // the class in its colour and the number beside it; gives back its width
+	static double Badge(Sheet& S, const Rated& Car, double X, double Y, double H, double Align = 0) // the class in its colour and the number beside it; gives back its width
 	{
 		const double Size = H * .80, F = Y + H * .785, A = Sheet::Width(Face::Strong, Size, Car.Class) + H * .56, N = Sheet::Width(Face::Strong, Size, std::to_string(Car.Score)) + H * .56, All = A + N; X -= All * Align; const Ink C = ClassInk(Car.Class);
 		S.Shade(X, Y, A, H, Toward(C, White, .14), C, C, Toward(C, Dark, .22)); S.Text(Face::Strong, X + A / 2 - H * .03, F, Size, Car.Class, White, .5); S.Box(X + A, Y, N, H, Ink{.96, .965, .97, 1}); S.Text(Face::Strong, X + A + N / 2 - H * .03, F, Size, std::to_string(Car.Score), Dark, .5); return All;
@@ -276,10 +274,14 @@ namespace Ride
 	}
 
 	// Everything the workshop has to say about the car as it stands now. Worked out anew only when something on it changed.
+	const Rated& Menu::RatedNow(const Choices& C, int Car) const
+	{
+		Weighed& W = Scales[size_t(Car)]; const Look& L = C.Looks[size_t(Car)]; const Chassis& Q = C.Under[size_t(Car)]; if (!W.bAny || !(W.Of == L) || !(W.Under == Q)) W = {true, L, Q, RatedOf(SpecOf(C, Car))}; return W.Is;
+	}
 	const Menu::Judged& Menu::Judge(const Choices& C) const
 	{
 		const Look& L = C.Looks[size_t(C.Car)]; if (Seen.Car == C.Car && Seen.Of == L) return Seen; Seen.Car = C.Car; Seen.Of = L; const auto R = RimsOf(C, C.Car); const FitWith W = WithOf(C, C.Car); Choices Bare = C; Bare.Looks[size_t(C.Car)] = {};
-		Seen.Now = FiguresOf(SpecOf(C, C.Car)); Seen.Was = FiguresOf(SpecOf(Bare, C.Car)); Seen.Bars = BarsOf(Seen.Now); Seen.Marks = BarsOf(Seen.Was); RimSet Own; Own.End = StockEnds(C.Car); const RimSet& Q = R ? *R : Own; for (int E = 0; E < 2; E++) { Seen.At[size_t(E)] = CornerOf(C.Car, R ? &*R : nullptr, E, W); Seen.Can[size_t(E)] = LimitsOf(C.Car, Q, E, W); } Seen.Low = RideLimits(C.Car, R ? &*R : nullptr, W); return Seen;
+		Seen.Now = FiguresOf(SpecOf(C, C.Car)); Seen.Was = FiguresOf(SpecOf(Bare, C.Car)); Seen.Can_ = RatedNow(C, C.Car); Seen.Had = RatedOf(SpecOf(Bare, C.Car)); Seen.Now.Launch = Seen.Can_.Sixty; Seen.Was.Launch = Seen.Had.Sixty; Seen.Bars = BarsOf(Seen.Now); Seen.Marks = BarsOf(Seen.Was); RimSet Own; Own.End = StockEnds(C.Car); const RimSet& Q = R ? *R : Own; for (int E = 0; E < 2; E++) { Seen.At[size_t(E)] = CornerOf(C.Car, R ? &*R : nullptr, E, W); Seen.Can[size_t(E)] = LimitsOf(C.Car, Q, E, W); } Seen.Low = RideLimits(C.Car, R ? &*R : nullptr, W); return Seen;
 	}
 	static std::string Signed(double V) { return (V > 0 ? "+" : "") + Whole(V); }
 	static double Lines(Sheet& S, double X, double Y, double Size, double Room, const std::string& T, const Ink& C) // breaks at spaces; gives back where the next line would stand
@@ -296,13 +298,13 @@ namespace Ride
 			const auto& At_ = Judge(C).At; const auto Size = [&](size_t E) { return Whole(At_[E].Size) + " x " + Trim(std::round(At_[E].RimWidth / .0254 * 2) / 2); }; Small = Model; const std::string Sizes = Size(0) == Size(1) ? Size(0) + " in" : Size(0) + " front   " + Size(1) + " rear";
 			if (B == Bench::Body) { const int K = WithOf(C, C.Car).Kit; Small += "  body kit"; Big = K < 0 ? "As built" : Kits()[size_t(K)].Name; Say.push_back(K >= 0 ? Kits()[size_t(K)].Note : KitsFor(C.Car).empty() ? "There is no body kit for this car yet." : "The body as it left the factory."); }
 			else if (B == Bench::Parts) { const Extra E = ExtrasFor(C.Car)[size_t(Chosen(C))]; Small += Has(C, C.Car, E) ? "  fitted" : "  parts"; Big = InfoOf(E).Name; Say.push_back(ByKit(E) && L.Kit > 0 ? "The body kit has its own in its place." : InfoOf(E).Note); }
-			else if (B == Bench::Engine) { Small += "  engine"; Big = TuneName(C.Car, L.Engine); Say.push_back(L.Engine < 4 ? EngineNotes[L.Engine] : "Another engine altogether."); }
+			else if (B == Bench::Engine) { Small += "  engine"; Big = TuneName(C.Car, L.Engine); Say.push_back(L.Engine < 4 ? EngineNotes[L.Engine] : FindCar(CarCards()[size_t(C.Car)].Id)->Big->bDrift ? "Another engine altogether, set up to slide." : "One big turbo on a street car, with everything the race tune brings."); }
 			else if (B == Bench::Rims) { Small = R ? RimStyles()[size_t(L.Rims - 1)].Group + " rims" : Model + "  rims"; Big = R ? RimStyles()[size_t(L.Rims - 1)].Name : "As built"; Say.push_back(Sizes); }
 			else if (B == Bench::Metal) { Small = (R ? RimStyles()[size_t(L.Rims - 1)].Name : Model) + "  finish"; Big = L.Of[2] ? RimFinishes()[size_t(L.Of[2] - 1)].Name : R ? RimFinishes()[size_t(RimStyles()[size_t(L.Rims - 1)].Finish)].Name : "As built"; }
 			else if (B == Bench::Tires) { const TireKind& K = TireKinds()[R ? size_t(L.End[1].Kind) : 0]; static const char* const Kind[] = {"Street", "Semi-slick", "Slick", "Drift", "Drag"}; Small = std::string(Kind[R ? size_t(L.End[1].Kind) : 0]) + " tire"; Big = R ? K.Brand : "As built"; if (R) for (size_t E = 0; E < 2; E++) Say.push_back((E ? "Rear  " : "Front  ") + TireSize(L.End[E].Kind, At_[E].R, At_[E].RimR, At_[E].TireWidth)); }
 			else { Small += B == Bench::Fit ? "  fitment" : "  stance"; Big = L.Setup >= 0 ? SetupNames[L.Setup] : R && (B == Bench::Fit) ? "Your own" : R ? "Fresh" : "As built"; Say.push_back(L.Setup >= 0 ? SetupNotes[L.Setup] : R ? "Its own sizes, filling the arches" : "As it left the factory"); Say.push_back(Sizes); }
 		}
-		const double Tall = std::min(10 * U, 10 * U * Room / Sheet::Width(Face::Strong, 10 * U, Big)); S.Fade *= Come; Caps(S, X, 17.6 * U, 2 * U, Small, White.Faded(.75)); S.Text(Face::Strong, X - Tall * .02, 17.6 * U + Tall * .95, Tall, Big, White); double Y = 17.6 * U + Tall * .95 + 2.6 * U; if (Say.empty()) Badge(S, Car, X, Y, 3.3 * U); else for (const std::string& T : Say) Y = Lines(S, X, Y + 1.8 * U, 2.4 * U, 52 * U, T, White.Faded(.88)) - 1.6 * U; S.Fade /= std::max(Come, 1e-6);
+		const double Tall = std::min(10 * U, 10 * U * Room / Sheet::Width(Face::Strong, 10 * U, Big)); S.Fade *= Come; Caps(S, X, 17.6 * U, 2 * U, Small, White.Faded(.75)); S.Text(Face::Strong, X - Tall * .02, 17.6 * U + Tall * .95, Tall, Big, White); double Y = 17.6 * U + Tall * .95 + 2.6 * U; if (Say.empty()) Badge(S, RatedNow(C, C.Car), X, Y, 3.3 * U); else for (const std::string& T : Say) Y = Lines(S, X, Y + 1.8 * U, 2.4 * U, 52 * U, T, White.Faded(.88)) - 1.6 * U; S.Fade /= std::max(Come, 1e-6);
 	}
 
 	// A part or a tune, in words: what it is called, what it does, and whether it is on the car.
@@ -319,8 +321,13 @@ namespace Ride
 		const Judged& J = Judge(C); const double U = S.High / 100, W = 32 * U, R = S.Wide - 6 * U, X = R - W, Come = Ease(Since / .45); const Ink None = Dark.Faded(0), Deep = Dark.Faded(.80 * Come); S.Shade(X - 26 * U, 0, 26 * U, 72 * U, None, Deep, None, None); S.Shade(X, 0, S.Wide - X, 72 * U, Deep, Deep, None, None);
 		const bool bMiles = C.Measure == Units::Miles; struct Row_ { const char* Name; std::string Value; double Better; }; const Figures &N = J.Now, &O = J.Was; const auto Off = [](double A, double B, double Least) { return std::abs(A - B) < Least ? 0. : A - B; };
 		const Row_ L[] = {{"Cornering", Fixed(N.Corner, 2) + " g", Off(N.Corner, O.Corner, .005)}, {bMiles ? "0–60 mph" : "0–97 km/h", Fixed(N.Launch, 1) + " s", Off(O.Launch, N.Launch, .05)}, {bMiles ? "60–0 mph" : "97–0 km/h", bMiles ? Whole(N.Stop) + " ft" : Whole(N.Stop / 3.281) + " m", Off(O.Stop, N.Stop, .5)}, {"Sharpness", Fixed(J.Bars[3] / 10, 1), Off(J.Bars[3], J.Marks[3], .5)}, {"Slide control", Fixed(J.Bars[4] / 10, 1), Off(J.Bars[4], J.Marks[4], .5)}};
-		static constexpr Ink Good{.36, .86, .50, 1}, Worse{1, .55, .30, 1}; Caps(S, X, 17.6 * U, 1.4 * U, "How it drives", White.Faded(.6)); double Y = 22.6 * U;
-		for (size_t K = 0; K < 5; K++, Y += 5.1 * U)
+		static constexpr Ink Good{.36, .86, .50, 1}, Worse{1, .55, .30, 1}; Caps(S, X, 17.6 * U, 1.4 * U, "How it drives", White.Faded(.6)); double Y = 22.2 * U;
+		{
+			const Rated &Can = J.Can_, &Had = J.Had; const double Pace = bMiles ? 2.23694 : 3.6, Heft = bMiles ? 2.20462 : 1; struct Sum { std::string Value; const char* Unit; double Better; }; const Sum Sums[3] = {{Whole(Can.Power), "hp", Off(Can.Power, Had.Power, .5)}, {Whole(Can.Top * Pace), bMiles ? "mph" : "km/h", Off(Can.Top * Pace, Had.Top * Pace, .5)}, {Whole(Can.Weight * Heft), bMiles ? "lb" : "kg", Off(Had.Weight * Heft, Can.Weight * Heft, .5)}}; // power, top speed and weight, in the colour of better or worse than it came
+			for (int K = 0; K < 3; K++) { const double Vw = Sheet::Width(Face::Strong, 3 * U, Sums[K].Value), All = Vw + .5 * U + Sheet::Width(Face::Plain, 1.6 * U, Sums[K].Unit), Sx = X + (W - All) * K / 2; S.Text(Face::Strong, Sx, Y, 3 * U, Sums[K].Value, Sums[K].Better > 0 ? Good : Sums[K].Better < 0 ? Worse : White); S.Text(Face::Plain, Sx + Vw + .5 * U, Y, 1.6 * U, Sums[K].Unit, White.Faded(.7)); }
+		}
+		Y += 4.9 * U;
+		for (size_t K = 0; K < 5; K++, Y += 4.3 * U)
 		{
 			const Ink In = L[K].Better > 0 ? Good : L[K].Better < 0 ? Worse : White; Slid[K] += (J.Bars[K] / 100 - Slid[K]) * (1 - std::exp(-Dt * 9)); S.Text(Face::Plain, X, Y, 2 * U, L[K].Name, White.Faded(.85)); const double Vw = S.Text(Face::Strong, R, Y, 2.6 * U, L[K].Value, White, 1);
 			if (L[K].Better != 0) { const double Ax = R - Vw - 2 * U, Ay = Y - .85 * U, H = L[K].Better > 0 ? 1 : -1; S.Line({{Ax - .6 * U, Ay + .35 * H * U}, {Ax, Ay - .35 * H * U}, {Ax + .6 * U, Ay + .35 * H * U}}, .3 * U, In); }
@@ -388,14 +395,14 @@ namespace Ride
 		{
 			const CarCard& Car = CarCards()[size_t(Nr)]; const auto [Maker, Model] = Split(Car.Name); const Ink T0 = Toward(Ink{.115, .125, .145, .90}, Ink{.20, .215, .245, .92}, On), T1 = Toward(Ink{.045, .05, .06, .96}, Ink{.06, .067, .08, .96}, On); S.Shade(X, Y, W, H, T0, T0, T1, T1);
 			const double Pw = W * Mix(1.20, 1.34, On), Ph = Pw * 414 / 900, Px = X + W * .5 - Pw * .475, Py = Y + H * .735 - Ph * .845; S.Picture(PictureOf("Card_" + Car.Id), Px, Py, Pw, Ph, Ink{Dim, Dim, Dim, 1}); const Ink None = T1.Faded(0); S.Shade(X, Y + H * .62, W, H * .16, None, None, T1, T1); S.Box(X, Y + H * .78, W, H * .22, T1);
-			Caps(S, X + 1.6 * U, Foot - 4.1 * U + .5 * U * On, 1.35 * U, Maker, White.Faded(Mix(.5, .7, On))); const double Room = W - 12.5 * U, Size = std::min(2.75 * U, 2.75 * U * Room / Sheet::Width(Face::Strong, 2.75 * U, Model)); S.Text(Face::Strong, X + 1.6 * U, Foot - 1.35 * U + .5 * U * On, Size, Model, Say); Badge(S, Car, X + W - 1.4 * U, Foot - 3.6 * U + .5 * U * On, 2.3 * U, 1);
+			Caps(S, X + 1.6 * U, Foot - 4.1 * U + .5 * U * On, 1.35 * U, Maker, White.Faded(Mix(.5, .7, On))); const double Room = W - 12.5 * U, Size = std::min(2.75 * U, 2.75 * U * Room / Sheet::Width(Face::Strong, 2.75 * U, Model)); S.Text(Face::Strong, X + 1.6 * U, Foot - 1.35 * U + .5 * U * On, Size, Model, Say); Badge(S, RatedNow(C, Nr), X + W - 1.4 * U, Foot - 3.6 * U + .5 * U * On, 2.3 * U, 1);
 		}
 		Frame(S, X, Y, W, H, Mix(.10, .24, On) * U, Line); if (On > .02) S.Box(X, Y + H - .5 * U, W * On, .5 * U, Orange);
 	}
 
 	void Menu::Facts(Sheet& S, const Choices& C, double Dt)
 	{
-		const CarCard& Car = CarCards()[size_t(C.Car)]; const double U = S.High / 100, W = 30 * U, R = S.Wide - 6 * U, X = R - W; const bool bMiles = C.Measure == Units::Miles; const double Come = Ease(Since / .45); const Ink None = Dark.Faded(0), Side_ = Dark.Faded(.80 * Come); S.Shade(X - 26 * U, 0, 26 * U, 70 * U, None, Side_, None, None); S.Shade(X, 0, S.Wide - X, 70 * U, Side_, Side_, None, None);
+		const Rated& Car = RatedNow(C, C.Car); const double U = S.High / 100, W = 30 * U, R = S.Wide - 6 * U, X = R - W; const bool bMiles = C.Measure == Units::Miles; const double Come = Ease(Since / .45); const Ink None = Dark.Faded(0), Side_ = Dark.Faded(.80 * Come); S.Shade(X - 26 * U, 0, 26 * U, 70 * U, None, Side_, None, None); S.Shade(X, 0, S.Wide - X, 70 * U, Side_, Side_, None, None);
 		char T[16]; std::snprintf(T, sizeof T, "%.2f", Car.Sixty); struct Fact { const char* Name; std::string Value; const char* Unit; }; const Fact F[4] = {{"Power", Whole(Car.Power), "hp"}, {bMiles ? "0–60 mph" : "0–97 km/h", T, "s"}, {"Top speed", Whole(Car.Top * (bMiles ? 2.23694 : 3.6)), bMiles ? "mph" : "km/h"}, {"Weight", Whole(Car.Weight * (bMiles ? 2.20462 : 1)), bMiles ? "lb" : "kg"}};
 		double Y = 17 * U; for (int K = 0; K < 4; K++) { const double Fx = X + (K % 2) * W * .54, Fy = Y + (K / 2) * 9.4 * U; Caps(S, Fx, Fy, 1.4 * U, F[K].Name, White.Faded(.6)); const double Vw = S.Text(Face::Strong, Fx, Fy + 5 * U, 5.2 * U, F[K].Value, White); S.Text(Face::Plain, Fx + Vw + .7 * U, Fy + 5 * U, 2 * U, F[K].Unit, White.Faded(.7)); }
 		Y += 18.6 * U; S.Box(X, Y, W, .1 * U, White.Faded(.22)); static const char* const Names[] = {"Speed", "Acceleration", "Launch", "Handling", "Braking"};

@@ -146,7 +146,7 @@ struct Party // several players on one map with traffic round the first
 			for (auto& [Id, R] : Riders) { Input I = R->Run->D.State; if (R->bStop) { I = {}; I.Brake = R->Car.Speed() > .3 ? 1 : 0; I.bHandbrake = R->Car.Speed() < 1; } R->Car.Step(I); } if (!Riders.empty()) T->Step(StepTime, Riders.begin()->second->Car);
 			const auto T0 = std::chrono::steady_clock::now(); H.Step(); const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count(); Ms += Took; Slowest = std::max(Slowest, Took);
 			for (const Wanted& W : H.Seats) if (W.Hit > 0 && !(W.Pushed.Length() > 0)) Bad++; // whoever was hit was pushed, and it is known how far
-			for (const auto& U : H.Units) { const auto W = After.find(U->Id); if (W != After.end() && W->second != U->Of) Switches++; After[U->Id] = U->Of; const auto L = Last.find(U->Id); if (L != Last.end() && (L->second - U->Car.Pos).Length() > 1.2) Jumps++; Last[U->Id] = U->Car.Pos; if (!std::isfinite(U->Car.Pos.X + U->Car.Vel.X)) Bad++; }
+			for (const auto& U : H.Units) { const auto W = After.find(U->Id); if (W != After.end() && W->second != U->Of) Switches++; After[U->Id] = U->Of; const auto L = Last.find(U->Id); if (L != Last.end() && (L->second - U->Car.Pos).Length() > (U->bOut ? 2.5 : 1.2)) Jumps++; /* a wreck may be thrown clear of what it ran into */ Last[U->Id] = U->Car.Pos; if (!std::isfinite(U->Car.Pos.X + U->Car.Vel.X)) Bad++; }
 			if (Look && Steps % 24 == 0) Look();
 		}
 	}

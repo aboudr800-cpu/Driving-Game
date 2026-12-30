@@ -174,7 +174,7 @@ namespace Ride
 	{
 		const double H = U.Car.Hit; U.Car.Hit = 0; if (!(H > 0)) return;
 		U.Knock = std::max(U.Knock, H); Log.Worst = std::max(Log.Worst, H); if (H > 2 && !(U.Hurt > Time)) { Log.Hits++; U.Hurt = Time + 1; if (OnCrash) OnCrash(U, bWall, H); }
-		Wanted* W = U.Of >= 0 ? &Seats[size_t(U.Of)] : nullptr; if (H > Level->Wreck && W && W->Active() && !U.bOut) { U.bOut = true; U.Job = PoliceJob::Out; U.bSiren = false; Log.Wrecks++; W->Next = std::min(W->Next, 9.); if (Tell) Tell(News::Wreck, W->Id); }
+		Wanted* W = U.Of >= 0 ? &Seats[size_t(U.Of)] : nullptr; if (H > Level->Wreck && W && W->Active() && !U.bOut) { U.bOut = true; U.Job = PoliceJob::Out; U.bSiren = false; Log.Wrecks++; W->Next = std::min(W->Next, 4.); if (Tell) Tell(News::Wreck, W->Id); }
 	}
 
 	void Chase::Crowd()
@@ -234,7 +234,7 @@ namespace Ride
 		// The level's cars are for all together, but there is one for every wanted player, and whoever has the fewest comes first.
 		int All = 0; for (const auto& U : Units) All += !U->bOut && U->Of >= 0 && Seats[size_t(U->Of)].Active(); bool bMyTurn = Many < 2 ? F < Level->Cars && int(Units.size()) < FewUnits : All < std::max(Level->Cars, Many) && int(Units.size()) < MostUnits;
 		if (Many > 1) for (const Wanted& O : Seats) if (&O != &W && O.State == Hunt::Seen && O.Calls > 0) { Few Theirs; if (Mine(O, Theirs, true) < F) bMyTurn = false; }
-		if (W.Calls > 0 && bMyTurn && W.Next <= 0 && W.State == Hunt::Seen)
+		if (W.Calls > 0 && bMyTurn && W.Next <= 0 && (W.State == Hunt::Seen || (!F && W.Unseen < 12))) // the last one crashed: the next knows where that was
 		{
 			bool bFront = Level->bAhead; for (int I = 0; I < F; I++) if (Fit[size_t(I)]->Job == PoliceJob::Front) bFront = false;
 			std::optional<SpotAt> S; if (bFront) S = SpotFor(W, 330, 800); if (!S) S = Level->Ram > 0 ? SpotFor(W, -130, -400) : SpotFor(W, -240, -520);
@@ -339,72 +339,72 @@ namespace Ride
 	// Who does what. Closest behind stays behind; one goes alongside; one gets in front and slows down.
 	void Chase::Jobs(Wanted& W)
 	{
-		Few List; const int N = Mine(W, List, true); const Stop& K = W.Know.Spot; for (int I = 0; I < N; I++) { PoliceUnit& U = *List[size_t(I)]; const Stop& H = U.Driver.Here; U.Along = K.I >= 0 && H.Strip == K.Strip ? Short(K.Strip, H.I + H.T, K.I + K.T) * W.Know.Way : U.Near; } // metres behind the player, below 0 in front
+		Few List{}; const int N = Mine(W, List, true); const Stop& K = W.Know.Spot; for (int I = 0; I < N; I++) { PoliceUnit& U = *List[size_t(I)]; const Stop& H = U.Driver.Here; U.Along = K.I >= 0 && H.Strip == K.Strip ? Short(K.Strip, H.I + H.T, K.I + K.T) * W.Know.Way : U.Near; } // metres behind the player, below 0 in front
 		Few By = List; std::stable_sort(By.begin(), By.begin() + N, [](const PoliceUnit* A, const PoliceUnit* B) { return A->Along < B->Along; }); const PoliceUnit* Front = nullptr;
 		if (Level->bBlock)
 		{
-			for (int I = 0; I < N && !Front; I++) if (By[size_t(I)]->Along < -4) Front = By[size_t(I)];
-			if (!Front && N > 2) for (int I = 0; I < N && !Front; I++) if (By[size_t(I)]->Along < 30 && By[size_t(I)]->Near < 40) Front = By[size_t(I)];
+			for (int I = N; I-- > 0 && !Front;) if (By[size_t(I)]->Along < -4 && By[size_t(I)]->Along > -70) Front = By[size_t(I)]; // the closest of those in front: one that waits far down the road stops nobody yet
+			for (int I = 0; I < N && !Front; I++) if (By[size_t(I)]->Job == PoliceJob::Front && By[size_t(I)]->Along < 45 && By[size_t(I)]->Near < 55) Front = By[size_t(I)]; // still on its way past
+			for (int I = 0; I < N && !Front; I++) if (By[size_t(I)]->Along < 40 && By[size_t(I)]->Near < 50) Front = By[size_t(I)]; // nobody is: the first one goes past them, even when it is alone
+			for (int I = N; I-- > 0 && !Front;) if (By[size_t(I)]->Along < -4) Front = By[size_t(I)];
 		}
-		const auto Off = [](const PoliceUnit* U) { return std::abs(U->Along - 9) + (U->Job == PoliceJob::Tail ? -6 : 0); }; const PoliceUnit* Tail = nullptr; int Rest = 0; for (int I = 0; I < N; I++) { const PoliceUnit* U = By[size_t(I)]; if (U == Front || !(U->Along > -30)) continue; Rest++; if (!Tail || Off(U) < Off(Tail)) Tail = U; } if (Rest < 2) Tail = nullptr;
-		for (int I = 0; I < N; I++) { PoliceUnit& U = *List[size_t(I)]; const PoliceJob Job = &U == Front ? PoliceJob::Front : &U == Tail || !Level->bBeside ? PoliceJob::Tail : PoliceJob::Beside; if (Job != U.Job) { U.Job = Job; U.Plan = PoliceUnit::None; } }
+		const auto Off = [](const PoliceUnit* U) { return std::abs(U->Along - 9) + (U->Job == PoliceJob::Tail ? -6 : 0); }; const PoliceUnit* Tail = nullptr; int Rest = 0; for (int I = 0; I < N; I++) { const PoliceUnit* U = By[size_t(I)]; if (U == Front || !(U->Along > -30)) continue; Rest++; if (!Tail || Off(U) < Off(Tail)) Tail = U; } if (Rest < (W.Know.V < 4 ? 2 : 3)) Tail = nullptr; // one on each side before anyone stays behind, unless they stand and could back out
+		std::array<const PoliceUnit*, 2> Sides{}; for (int M = 0; M < 2; M++) { double Least = 1e9; for (int I = 0; I < N; I++) { const PoliceUnit* U = List[size_t(I)]; if (U == Front || U == Tail || U == Sides[0]) continue; const double D = U->Near - (U->Job == PoliceJob::Beside ? 5 : 0); if (D < Least) { Least = D; Sides[size_t(M)] = U; } } }
+		for (int I = 0; I < N; I++) { PoliceUnit& U = *List[size_t(I)]; const PoliceJob Job = &U == Front ? PoliceJob::Front : Level->bBeside && (&U == Sides[0] || &U == Sides[1]) ? PoliceJob::Beside : PoliceJob::Tail; if (Job != U.Job) { U.Job = Job; U.Plan = PoliceUnit::None; } }
 	}
 	double Chase::Short(int Strip, double I, double J) const { const Ribbon& S = Roads.Strips[size_t(Strip)]; double D = J - I; if (S.bLoop) { D = std::fmod(std::fmod(D, S.N) + S.N, S.N); if (D > S.N / 2.) D -= S.N; } return D * Roads.Gap; }
 
 	// After the player, and into place around them.
 	void Chase::Pursue(Wanted& W, PoliceUnit& U, bool bPlayer)
 	{
-		const Knowledge& Know = W.Know; const Stop& K = Know.Spot; PoliceDriver& D = U.Driver; Goal& G = D.Aim; const Stop& H = D.Here; const CarPhysics* Mark = W.Car; D.bCalm = false; U.bSiren = U.bSiren || U.Near < 220; const auto To = [&](bool bGo) { G.bTo = bGo; if (bGo) G.To = K; };
+		const Knowledge& Know = W.Know; const Stop& K = Know.Spot; PoliceDriver& D = U.Driver; Goal& G = D.Aim; const Stop& H = D.Here; D.bCalm = false; U.bSiren = U.bSiren || U.Near < 220; const auto To = [&](bool bGo) { G.bTo = bGo; if (bGo) G.To = K; };
 		G.Cap = 1e3; G.R.reset(); G.Pull = 0; G.Skip = nullptr; G.Back = 0; G.Way = 0; G.Trail = nullptr; To(K.bOn); G.ToWay = Know.Way ? Know.Way : 1;
 		if (!K.bOn) { Track(W, U); if (!G.Trail) To(K.I >= 0); G.Cap = Clamp(Know.V + 4 + (U.Near - 14) * .35, 2.5, 60); return; }
 		if (!Level->bWrongWay && Roads.bHighway && Roads.Strips[size_t(K.Strip)].Side != Know.Way) { G.bTo = false; G.Way = H.Strip >= 0 ? Roads.Strips[size_t(H.Strip)].Side : 1; G.Cap = 24; return; } // not against the traffic
 		if (H.Strip != K.Strip || H.I < 0) { if (U.Near < 26) G.Cap = std::max(8., Know.V + 3); return; }
 		// In front of someone who is coming: there is no need to turn round, only to be in the right place when they arrive.
-		if (Know.V > 5 && ((U.Along < -4 && !(U.Along < -Around && U.Job != PoliceJob::Front)) || (U.Along < 25 && U.Near < 40))) { G.bTo = false; G.Way = Know.Way; }
+		if (Know.V > 5 && (U.Along < -4 || (U.Along < 25 && U.Near < 40))) { G.bTo = false; G.Way = Know.Way; }
 		if (Know.V < 3 && U.Along < -9 && U.Near < 60 && U.Car.Speed() < 2 && std::abs(D.Turned(9)) < .7) { const int Way = D.WayNow(); G.bTo = false; G.Way = Way; G.R = K.Lat * Way; G.Pull = .05; G.Cap = 0; G.Back = -U.Along - 6; return; } // they have stopped behind: back up to them
 		if (Know.V < 8 && U.Near < 26 && std::abs(D.Turned(0)) < 1.2) { G.bTo = false; G.Way = D.On.I < 0 ? 0 : D.Ahead.Way[size_t(D.On.I)]; }
 		Few Own; const int N = Mine(W, Own, true); const auto Beside = [&](double Near) -> const PoliceUnit* { for (int I = 0; I < N; I++) if (Own[size_t(I)]->Job == PoliceJob::Beside && Own[size_t(I)]->Near < Near) return Own[size_t(I)]; return nullptr; };
 		const OnRoute& Me = D.On; const int Way = D.WayNow(); const PoliceUnit* Guard = Beside(12); const double Vt = Know.Vx * Me.Dx + Know.Vz * Me.Dz, Ahead = Short(K.Strip, H.I + H.T, K.I + K.T) * Way, Drift = -Know.Vx * Me.Dz + Know.Vz * Me.Dx, V = Flat(U.Car.Vel);
 		const double Tr = K.Lat * Way + (U.Job == PoliceJob::Front ? Clamp(Drift * .45, -2.5, 2.5) - (Guard ? Guard->Side : 0) * .7 : U.Job == PoliceJob::Beside ? Clamp(Drift * .25, -1.5, 1.5) : 0); // where they will be in a moment; and the one in front leans towards the side nobody guards
+		if (Know.V > 5 && Vt > -3 && Ahead < -14 && U.Job != PoliceJob::Front) { G.Cap = Clamp(Know.V * (Ahead < -40 ? .5 : .8), 3, 60); G.R = Tr + (U.Side < 0 ? -3 : 3); G.Pull = .03; return; } // further down the road than it is needed: it lets them come
 		if (std::abs(Ahead) > Around && Vt > -3 && U.Job != PoliceJob::Front) return; // from further away it only has to get here
 		if (Vt < -5 && Ahead > 0) { G.Cap = Clamp(Ahead * .28 - 2, 7, 60); if (Level->bBlock && Ahead < 70) { G.R = Tr; G.Pull = .05; } return; } // it comes the other way: slow down in its path, ready to turn round
 		const double Wide = bPlayer ? (U.Car.S.Width + W.Car->S.Width) / 2 : 1.9;
 		if (Know.V < (Level->bBlock ? 8 : 5) && Vt > -3) // it stands: stop around it
 		{
-			const bool bPin = Level->bBlock && U.Near < 14; const double Off = (U.Job == PoliceJob::Front ? -7 : U.Job == PoliceJob::Beside ? 0 : 7) * (bPin ? .74 : 1); if (bPin) G.Skip = Mark;
+			const bool bPin = Level->bBlock && U.Near < 14; const double Long = (U.Car.S.Length + W.Car->S.Length) / 2, Off = U.Job == PoliceJob::Front ? (bPin ? -Long - .3 : -7) : U.Job == PoliceJob::Beside ? 0 : bPin ? Long + .7 : 7.5; // the one behind stops short of them: touching would push them on if (bPin) G.Skip = Mark;
 			if (bPin && U.Job == PoliceJob::Front && Ahead < -3.8 && Ahead > -9 && std::abs(Me.R - Tr) < 1.9) { U.Press = std::max(0., std::min(Know.V, U.Press.value_or(Know.V)) - Decide * 3); G.R = Tr; G.Pull = .3; G.Cap = *U.Press; return; }
 			if ((U.Job == PoliceJob::Front && Ahead > -2) || U.Job == PoliceJob::Beside) { G.R = Tr + Room(W, U, Way, Tr, Wide) * (U.Job == PoliceJob::Front ? .3 : bPin ? Wide + .1 : Wide + .7); G.Pull = .12; }
 			G.Cap = std::abs(Ahead) < 60 ? Clamp(std::max(0., Vt) * (Ahead - Off > -1 ? 1 : .3) + std::sqrt(std::max(0., Ahead - Off) * 5), Ahead - Off > .6 ? 1.6 : 0, 60) : 1e3; return;
 		}
-		if (U.Job == PoliceJob::Tail && Level->Ram > 0 && Vt > 5) // no polite distance: into the back of it, off, and again
-		{
-			if (U.Touched > .9) U.Left = Level->Rest * (.6 + Rnd() * .6);
-			U.Left = std::max(0., U.Left - Decide); const bool bGo = U.Left <= 0 && Ahead > 0 && Ahead < 40; G.R = Tr; G.Pull = Ahead < 40 ? .12 : .02; if (bGo) G.Skip = Mark;
-			const double Want = bGo ? 0 : 6.5; G.Cap = std::max(4., Vt + (bGo ? Level->Ram + std::max(0., Ahead - 6) * .7 : (Ahead - Want) * (Ahead > Want ? .7 : .8))); return;
-		}
-		if (U.Job == PoliceJob::Tail) { const double Want = Level->Gates > 5 ? 8 : Level->Gates > 3 ? 11 : 20; G.Cap = std::max(3., Vt + (Ahead - Want) * (Ahead > Want ? .55 : .9)); if (Ahead < 40) { const PoliceUnit* O = Beside(30); G.R = Tr - (O ? O->Side * .9 : 0); G.Pull = .012; } return; }
+		if (U.Job == PoliceJob::Tail) { const double Want = (U.Car.S.Length + W.Car->S.Length) / 2 + 1.6 + Vt * (Level->Ram > 0 ? .06 : .1); G.Cap = std::max(3., Vt + (Ahead - Want) * (Ahead > Want ? .55 : 1.6)); if (Ahead < 40) { const PoliceUnit* O = Beside(30); G.R = Tr - (O ? O->Side * .9 : 0); G.Pull = .012; } return; }
 		if (U.Job == PoliceJob::Front) InFront(W, U, Ahead, Tr); else Flank(W, U, Ahead, Tr, Vt, Wide, Way, V);
+		if (const double Long = (U.Car.S.Length + W.Car->S.Length) / 2; Ahead > Long - .6 && std::abs(Me.R - Tr) < Wide + .15) G.Cap = std::min(G.Cap, std::max(0., Vt + (Ahead - Long - 1.4 - Vt * .05) * 1.3)); // right behind them on its way past: first aside, then faster, never into their back
 	}
 	// The side of the player with more room, kept as long as there is any.
-	int Chase::Room(Wanted& W, PoliceUnit& U, int Way, double Tr, double Wide) { const Stop& K = W.Know.Spot; const double L = Tr - Roads.Lo(K.Strip, K.I, Way), R = Roads.Hi(K.Strip, K.I, Way) - Tr, Need = Wide + 1.6; if (U.Side < 0 ? L > Need : R > Need) return U.Side; return U.Side = L > R ? -1 : 1; }
+	int Chase::Room(Wanted& W, PoliceUnit& U, int Way, double Tr, double Wide) { const Stop& K = W.Know.Spot; const double L = Tr - Roads.Lo(K.Strip, K.I, Way), R = Roads.Hi(K.Strip, K.I, Way) - Tr, Need = Wide + 1.6; for (const auto& O : Units) if (O.get() != &U && O->Of == U.Of && !O->bOut && O->Job == PoliceJob::Beside && U.Job == PoliceJob::Beside && O->Side == U.Side && O->Near < U.Near && (U.Side < 0 ? R : L) > Need) return U.Side = -U.Side; // one on each side
+		if (U.Side < 0 ? L > Need : R > Need) return U.Side; return U.Side = L > R ? -1 : 1; }
 	// Alongside; and from there, if it knows how, a push at the rear quarter that turns the car round.
 	void Chase::Flank(Wanted& W, PoliceUnit& U, double Ahead, double Tr, double Vt, double Wide, int Way, double V)
 	{
 		Goal& G = U.Driver.Aim; const bool bRam = Level->Ram > 0; const int Side = Room(W, U, Way, Tr, Wide); const double At = Level->bNudge ? 3 : 1, Off = U.Driver.On.R - Tr; double Gap = Wide + .75; const bool bCalm = std::abs(U.Driver.Sharp(U.Driver.On.S, U.Driver.On.S + 60)) < 1. / 160;
 		if (U.Plan == PoliceUnit::Push) { U.Left -= Decide; Gap = .5; G.Skip = W.Car; if (U.Left <= 0 || Ahead > 7 || Ahead < -1) { U.Plan = PoliceUnit::Rest; U.Left = bRam ? Level->Rest : 5 + Rnd() * 4; } }
 		else if (U.Plan == PoliceUnit::Rest) { if ((U.Left -= Decide) <= 0) U.Plan = PoliceUnit::None; }
-		else if (Level->bNudge && bCalm && V > 9 && V < (bRam ? 95 : 48) && Ahead > 1.4 && Ahead < 4.6 && std::abs(std::abs(Off) - Wide - .7) < .8 && std::abs(V - Vt) < 5) { U.Ready += Decide; if (U.Ready > (bRam ? .15 : .5)) { U.Plan = PoliceUnit::Push; U.Left = 1.3; U.Ready = 0; } }
+		else if (Level->bNudge && bCalm && V > 14 && V < 95 && Ahead > 1.4 && Ahead < 4.6 && std::abs(std::abs(Off) - Wide - .7) < .8 && std::abs(V - Vt) < 5) { U.Ready += Decide; if (U.Ready > (bRam ? .15 : .5)) { U.Plan = PoliceUnit::Push; U.Left = 1.3; U.Ready = 0; } }
 		else U.Ready = 0;
 		const bool bPush = U.Plan == PoliceUnit::Push; G.R = Tr + Side * Gap; G.Pull = bPush ? .5 : Ahead < 45 ? .05 : .01; G.Cap = std::max(4., Vt + (Ahead - At) * (Ahead > At ? .5 : 1.1) + (bPush ? 1.5 + Level->Ram * .3 : 0));
 	}
 	// In front: lets the player come, then sits in their way and slows down bit by bit.
 	void Chase::InFront(Wanted& W, PoliceUnit& U, double Ahead, double Tr)
 	{
-		Goal& G = U.Driver.Aim; const double V = W.Know.V, Back = -Ahead, By = U.Driver.On.R - Tr; const bool bRam = Level->Ram > 0; G.R = Tr; G.Pull = Back < 32 ? .2 : Back < 60 ? .05 : .01;
-		if (Ahead > (std::abs(By) < 1.7 ? -4 : -5.5)) { G.R = std::abs(By) < 2.4 && Ahead < -4 ? Tr : Tr + (By < 0 ? -2.8 : 2.8); G.Cap = V + 6; return; }
-		if (Back < 10.5 && std::abs(By) < 1.7 && V < (bRam ? 95 : 48)) { U.Press = std::max(0., std::min(V + 1, U.Press.value_or(V)) - Decide * (bRam ? 6 : 3)); G.Skip = W.Car; G.Pull = .3; G.Cap = *U.Press; return; } // right in front of them: slower and slower, whether they like it or not
+		Goal& G = U.Driver.Aim; const double V = W.Know.V, Back = -Ahead, By = U.Driver.On.R - Tr; G.R = Tr; G.Pull = Back < 32 ? .2 : Back < 60 ? .05 : .01;
+		if (Ahead > (std::abs(By) < 1.7 ? -4 : -5.5)) { G.R = std::abs(By) < 2.4 && Ahead < -4 ? Tr : Tr + (By < 0 ? -2.8 : 2.8); G.Cap = V + 7 + Level->Ram; return; }
+		if (Back < 11.5 && std::abs(By) < 1.7) { U.Press = std::max(0., std::min(V + 1, U.Press.value_or(V)) - Decide * Level->Slow); G.Skip = W.Car; G.Pull = .3; G.Cap = *U.Press; return; } // right in front of them: slower and slower, whether they like it or not
 		U.Press.reset(); U.Slow = Back < 28 ? U.Slow + Decide * 1.6 : std::max(0., U.Slow - Decide * 3);
-		G.Cap = Back > 70 ? Clamp(V * (bRam ? .75 : .6), 13, bRam ? 75 : 45) : Clamp(V - (Back - 11) * (Back > 11 ? std::min(.3, V * .008) : 1.4) - std::min(U.Slow, V * .5), 1.5, 80);
+		G.Cap = Back > 70 ? Clamp(V * (V > 30 ? .65 : .45), 2, 75) : Clamp(V - (Back - 11) * (Back > 11 ? std::min(.3, V * .008) : 1.4) - std::min(U.Slow, V * .5), 1.5, 80);
 	}
 
 	// Where there is no road: along the way the player went.

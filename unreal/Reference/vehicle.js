@@ -63,7 +63,7 @@ export class Vehicle {
     this.lazy = this.inertia.y; this.keen = Math.min(this.lazy, s.mass * s.wheelbase ** 2 * s.frontWeight * (1 - s.frontWeight) * (s.swing ?? 1.2)); // about the upright axis: on a controller, and with a steering wheel
     // Braking moves weight onto the front wheels, so they get the bigger share of the brakes: as much as lets them lock just before the rear ones do.
     { const z = 1.05 * s.grip * (tf.long + tr.long) / 2, f = s.frontWeight + z * s.cgHeight / s.wheelbase, r = (1 - f) * s.rearGrip * (tr.long / tf.long); this.bias = clamp(f / (f + r) + .02, .55, .82); }
-    this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04);
+    this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04); this.squat = .07 - s.drop * .5;
   }
 
   place({ x, z, yaw }) {
@@ -217,7 +217,7 @@ export class Vehicle {
       if (!w.grounded) continue;
       grounded++; w.jolt = clamp(cd, -4, 4);
       const bump = Math.max(0, w.comp - this.travel) * k * (cd < 0 ? 1.2 : 5); // bump stop: soft rubber, which swallows most of what it takes
-      const low = w.front ? Math.max(0, w.comp - sag - this.dive) * k * 6 * (cd < 0 ? 1 - .75 * firm : 1) : 0; // a second, firmer spring at the front stops the nose before it reaches the road
+      const low = Math.max(0, w.comp - sag - (w.front ? this.dive : this.squat)) * k * 6 * (cd < 0 ? 1 - .75 * firm : 1); // a second, firmer spring stops the nose before it reaches the road, and (Unreal only) the tail when a wing presses on it
       w.load = Math.max(0, k * w.comp + bump + low + damp * clamp(cd, -4, 4) * (cd > 0 ? .8 + .5 * firm : 1.1 + 2.4 * firm));
       w.contact.copy(_p).addScaledVector(this.up, -height);
     }
@@ -364,8 +364,9 @@ export class Vehicle {
     this.force.addScaledVector(this.vel, -.6 * s.dragArea * v - s.mass * .012 * G / Math.max(v, 1) * (grounded / 4));
     this.air = (this.air ?? 1) + (grounded / 4 - (this.air ?? 1)) * Math.min(1, dt * 12); // over a crest it fades instead of being switched off
     if (grounded) {
-      this.force.addScaledVector(this.up, -down * this.air);
-      if (s.rearDownforce) this.apply(_v.copy(this.up).multiplyScalar(-s.rearDownforce * v * v * this.air), _p.copy(this.pos).addScaledVector(this.fwd, -this.wheels[2].z));
+      const press = this.up.clone().addScaledVector(this.vel, -this.up.dot(this.vel) / Math.max(v * v, 1)).normalize(); // Unreal only: square to the way the car goes, for a tail that squats must not turn it into a push from behind
+      this.force.addScaledVector(press, -down * this.air);
+      if (s.rearDownforce) this.apply(_v.copy(press).multiplyScalar(-s.rearDownforce * v * v * this.air), _p.copy(this.pos).addScaledVector(this.fwd, -this.wheels[2].z));
     }
 
     // Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.

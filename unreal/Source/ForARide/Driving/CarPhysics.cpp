@@ -39,7 +39,7 @@ namespace Ride
 		Lazy = Inertia.Y; Keen = std::min(Lazy, S.Mass * (S.Wheelbase * S.Wheelbase) * S.FrontWeight * (1 - S.FrontWeight) * S.Swing); // about the upright axis: on a controller, and with a steering wheel
 		// Braking moves weight onto the front wheels, so they get the bigger share: as much as lets them lock just before the rear ones do.
 		const double Z = 1.05 * S.Grip * (Tf.Long + Tr.Long) / 2, F = S.FrontWeight + Z * S.CgHeight / S.Wheelbase, R = (1 - F) * S.RearGrip * (Tr.Long / Tf.Long); Bias = Clamp(F / (F + R) + .02, .55, .82);
-		Travel = .2; Dive = Clamp((S.Nose - S.Drop) * .32 - .006, .004, .04);
+		Travel = .2; Dive = Clamp((S.Nose - S.Drop) * .32 - .006, .004, .04); Squat = .07 - S.Drop * .5;
 	}
 
 	void CarPhysics::PutAt(const Place& P)
@@ -170,7 +170,7 @@ namespace Ride
 			if (!W.bGrounded) continue;
 			Grounded++; W.Jolt = Clamp(Cd, -4, 4);
 			const double Past = W.Comp - More, Stop = std::max(0.0, Past - Sp.Height - Travel) * K * (Cd < 0 ? 1.2 : 5); // bump stop: soft rubber, which swallows most of what it takes
-			const double Low = W.bFront ? std::max(0.0, Past - Sp.Height - Sag - Dive) * K * 6 * (Cd < 0 ? 1 - .75 * Firm : 1) : 0; // a second, firmer spring at the front stops the nose before it reaches the road
+			const double Low = std::max(0.0, Past - Sp.Height - Sag - (W.bFront ? Dive : Squat)) * K * 6 * (Cd < 0 ? 1 - .75 * Firm : 1); // a second, firmer spring stops the nose before it reaches the road, and the tail when a wing presses on it
 			W.Load = std::max(0.0, Kw * W.Comp + Stop + Low + Damp * Clamp(Cd, -4, 4) * (Cd > 0 ? (.8 + .5 * Firm) * Sp.Bump : (1.1 + 2.4 * Firm) * Sp.Rebound));
 			W.Contact = P + Up * -High;
 		}
@@ -302,7 +302,7 @@ namespace Ride
 		// Air drag and downforce.
 		Force += Vel * (-.6 * S.DragArea * V - S.Mass * .012 * Gravity / std::max(V, 1.0) * (Grounded / 4.0));
 		Air += (Grounded / 4.0 - Air) * std::min(1.0, Dt * 12); // over a crest it fades instead of being switched off
-		if (Grounded) { Force += Up * (-Down * Air); if (S.RearDownforce != 0) Apply(Up * (-S.RearDownforce * V * V * Air), Pos + Fwd * -Wheels[2].Z); }
+		if (Grounded) { const Vec Press = (Up + Vel * -(Up.Dot(Vel) / std::max(V * V, 1.0))).Unit(); /* square to the way the car goes: a tail that squats must not turn it into a push from behind */ Force += Press * (-Down * Air); if (S.RearDownforce != 0) Apply(Press * (-S.RearDownforce * V * V * Air), Pos + Fwd * -Wheels[2].Z); }
 
 		// Stability help: calms unwanted spins, and stops a drift from turning into a spin-out.
 		if (bDonut && Grounded > 1)
