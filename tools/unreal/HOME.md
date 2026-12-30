@@ -19,7 +19,6 @@ On its own branch, `claude/focused-archimedes-cjxkjy`, until it is merged. Nothi
 3. ★ The place, beside the rest area where everybody starts. From the map as it was before the city (`unreal/Import/highway_plain.ride`):
    `python tools/unreal/casino_lot.py unreal/Import/highway_plain.ride unreal/Import/highway_casino.ride`, then `python tools/unreal/city_layout.py unreal/Import/highway_casino.ride unreal/Data/highway.ride unreal/Import/City highway`, then `road_layout.py` from `highway_casino.ride`. The first also writes `unreal/Data/casino.json` and `casino.txt`, without which the game has no casino. Friends need the same map file. The house became larger and stands elsewhere on its ground since the first version: whoever has made the map with the older one makes it again from `highway_plain.ride`.
    Then `node tools/unreal/make_ambience.mjs`: the room's own sound (`ambience_casino.wav`).
-   And `node tools/unreal/prepare.mjs voices`: what the dealers and the others say.
 4. ★ In the Output Log (Cmd), with the highway's level open: `unreal_city.py highway`, bake as before, then `unreal_casino.py`.
    For the drinks in tumblers: `node tools/unreal/prepare.mjs --again store`, then `unreal_store.py`.
 5. Look at, in this order:

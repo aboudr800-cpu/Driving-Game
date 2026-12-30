@@ -24,7 +24,7 @@ TSharedPtr<Ride::EchoSound> URideSound::Echo() { if (!Rocks) Rocks = MakeShared<
 TSharedPtr<Ride::StepSound> URideSound::Steps() { if (!Foot) Foot = MakeShared<Ride::StepSound>(double(Rate)); return Foot; }
 TSharedPtr<Ride::VoicePack> URideSound::Spoken()
 {
-	if (!Lines) { Lines = MakeShared<Ride::VoicePack>(); const FString From = FPaths::ProjectDir() / TEXT("Import/Sounds"); TArray64<uint8> Index, Sound; if (FFileHelper::LoadFileToArray(Index, *(From / TEXT("voices.txt"))) && FFileHelper::LoadFileToArray(Sound, *(From / TEXT("voices.bin")))) Lines->Read(std::string(reinterpret_cast<const char*>(Index.GetData()), size_t(Index.Num())), std::vector<uint8_t>(Sound.GetData(), Sound.GetData() + Sound.Num())); if (!Lines->Any()) UE_LOG(LogTemp, Warning, TEXT("The voices of the casino are missing: node tools/unreal/prepare.mjs --again voices")); } return Lines;
+	if (!Lines) { Lines = MakeShared<Ride::VoicePack>(); const FString From = FPaths::ProjectDir() / TEXT("Voices"); TArray64<uint8> Index, Sound; if (FFileHelper::LoadFileToArray(Index, *(From / TEXT("voices.txt"))) && FFileHelper::LoadFileToArray(Sound, *(From / TEXT("voices.bin")))) Lines->Read(std::string(reinterpret_cast<const char*>(Index.GetData()), size_t(Index.Num())), std::vector<uint8_t>(Sound.GetData(), Sound.GetData() + Sound.Num())); if (!Lines->Any()) UE_LOG(LogTemp, Warning, TEXT("The voices of the casino are missing: unreal/Voices comes with the repository")); } return Lines;
 }
 TSharedPtr<Ride::VoiceSound> URideSound::Talk() { if (!Talkers) Talkers = MakeShared<Ride::VoiceSound>(double(Rate)); return Talkers; }
 

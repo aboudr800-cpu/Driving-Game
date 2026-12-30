@@ -1,4 +1,4 @@
-"""The voices of the casino's people: speaks tools/unreal/voices/lines.txt and packs it as voices.bin (MP3 pieces, one behind the other) and voices.txt (who, what, where in it, how long, the words).
+"""The voices of the casino's people: speaks tools/unreal/voices/lines.txt and packs it into unreal/Voices, where the game reads it, as voices.bin (MP3 pieces, one behind the other) and voices.txt (who, what, where in it, how long, the words).
 Only needed when lines.txt changes; the packed files are in the repository.   python3 tools/unreal/voices.py <folder> [person ...]
 <folder> has model.onnx (Kokoro-82M v1.0, by hexgrad, Apache 2.0; npm kokoro-q8-shards, its parts joined) and voices/*.bin (npm kokoro-js, Apache 2.0).   pip install onnxruntime numpy lameenc phonemizer-fork espeakng-loader
 With names of people, or of single lines such as high:hard4, only these are spoken again, the others are taken over from the packed files."""
@@ -8,7 +8,7 @@ from phonemizer.backend.espeak.wrapper import EspeakWrapper
 EspeakWrapper.set_library(espeakng_loader.get_library_path()); EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
 from phonemizer.backend import EspeakBackend
 
-HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voices'); RATE = 24000
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voices'); PACK = os.path.join(HERE, '../../../unreal/Voices'); RATE = 24000
 # What the model knows, in the order of its own list (config.json of Kokoro-82M).
 KNOWN = {'$': 0, ';': 1, ':': 2, ',': 3, '.': 4, '!': 5, '?': 6, '—': 9, '…': 10, '"': 11, '(': 12, ')': 13, '“': 14, '”': 15, ' ': 16, '\u0303': 17, 'ʣ': 18, 'ʥ': 19, 'ʦ': 20, 'ʨ': 21, 'ᵝ': 22, '\uAB67': 23, 'A': 24, 'I': 25, 'O': 31, 'Q': 33, 'S': 35, 'T': 36, 'W': 39, 'Y': 41, 'ᵊ': 42, 'a': 43, 'b': 44, 'c': 45, 'd': 46, 'e': 47, 'f': 48, 'h': 50, 'i': 51, 'j': 52, 'k': 53, 'l': 54, 'm': 55, 'n': 56, 'o': 57, 'p': 58, 'q': 59, 'r': 60, 's': 61, 't': 62, 'u': 63, 'v': 64, 'w': 65, 'x': 66, 'y': 67, 'z': 68, 'ɑ': 69, 'ɐ': 70, 'ɒ': 71, 'æ': 72, 'β': 75, 'ɔ': 76, 'ɕ': 77, 'ç': 78, 'ɖ': 80, 'ð': 81, 'ʤ': 82, 'ə': 83, 'ɚ': 85, 'ɛ': 86, 'ɜ': 87, 'ɟ': 90, 'ɡ': 92, 'ɥ': 99, 'ɨ': 101, 'ɪ': 102, 'ʝ': 103, 'ɯ': 110, 'ɰ': 111, 'ŋ': 112, 'ɳ': 113, 'ɲ': 114, 'ɴ': 115, 'ø': 116, 'ɸ': 118, 'θ': 119, 'œ': 120, 'ɹ': 123, 'ɾ': 125, 'ɻ': 126, 'ʁ': 128, 'ɽ': 129, 'ʂ': 130, 'ʃ': 131, 'ʈ': 132, 'ʧ': 133, 'ʊ': 135, 'ʋ': 136, 'ʌ': 138, 'ɣ': 139, 'ɤ': 140, 'χ': 142, 'ʎ': 143, 'ʒ': 147, 'ʔ': 148, 'ˈ': 156, 'ˌ': 157, 'ː': 158, 'ʰ': 162, 'ʲ': 164, '↓': 169, '→': 171, '↗': 172, '↘': 173, 'ᵻ': 177}
 SMALL = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
@@ -59,7 +59,7 @@ def mp3(y):
 
 
 def packed():
-    try: blob = open(os.path.join(HERE, 'voices.bin'), 'rb').read(); return {(p, w, t): (blob[int(a):int(a) + int(n)], float(s)) for p, w, a, n, s, t in (l.rstrip('\n').split(' ', 5) for l in open(os.path.join(HERE, 'voices.txt'), encoding='utf-8'))}
+    try: blob = open(os.path.join(PACK, 'voices.bin'), 'rb').read(); return {(p, w, t): (blob[int(a):int(a) + int(n)], float(s)) for p, w, a, n, s, t in (l.rstrip('\n').split(' ', 5) for l in open(os.path.join(PACK, 'voices.txt'), encoding='utf-8'))}
     except FileNotFoundError: return {}
 
 
@@ -74,7 +74,7 @@ def main(folder, only):
     voice, all_ = lines(); had = packed() if only else {}; new = [l for l in all_ if l[0] in only or f'{l[0]}:{l[1]}' in only or l[:3] not in had]; blob, index = bytearray(), []
     with multiprocessing.Pool() as pool: had.update(zip([l[:3] for l in new], pool.imap(one, [(folder, voice[l[0]], l[3]) for l in new], 4)))
     for person, what, words, _ in all_: clip, long = had[person, what, words]; index.append(f'{person} {what} {len(blob)} {len(clip)} {long:.2f} {words}\n'); blob += clip
-    open(os.path.join(HERE, 'voices.bin'), 'wb').write(blob); open(os.path.join(HERE, 'voices.txt'), 'w', encoding='utf-8', newline='\n').writelines(index); print(len(index), 'lines,', round(len(blob) / 1e6, 1), 'MB,', round(sum(float(i.split(' ')[4]) for i in index) / 60, 1), 'minutes')
+    open(os.path.join(PACK, 'voices.bin'), 'wb').write(blob); open(os.path.join(PACK, 'voices.txt'), 'w', encoding='utf-8', newline='\n').writelines(index); print(len(index), 'lines,', round(len(blob) / 1e6, 1), 'MB,', round(sum(float(i.split(' ')[4]) for i in index) / 60, 1), 'minutes')
 
 
 if __name__ == '__main__': main(sys.argv[1], sys.argv[2:])

@@ -45,7 +45,7 @@ static std::string FileOf(const char* Name) { std::ifstream F(Name, std::ios::bi
 
 int main(int Many, char** Args)
 {
-	VoicePack Pack; { const std::string B = FileOf("tools/unreal/voices/voices.bin"); Must(Pack.Read(FileOf("tools/unreal/voices/voices.txt"), {B.begin(), B.end()}), "the pack can be read"); } if (!Pack.Any()) return 1;
+	VoicePack Pack; { const std::string B = FileOf("unreal/Voices/voices.bin"); Must(Pack.Read(FileOf("unreal/Voices/voices.txt"), {B.begin(), B.end()}), "the pack can be read"); } if (!Pack.Any()) return 1;
 	{ // Everything that can be asked for is there.
 		std::map<std::string, std::vector<std::string>> All; for (const char* W : {"cards1", "cards2", "high"}) { auto& L = All[W]; L = {"hello", "bye", "bets", "deal", "insure", "blackjack", "bust", "double", "split", "wait", "dealerbust", "dealerblackjack", "push", "won", "big"}; for (int N = 4; N < 22; N++) L.push_back("hard" + std::to_string(N)); for (int N = 12; N < 21; N++) L.push_back("soft" + std::to_string(N)); for (int N = 17; N < 22; N++) L.push_back("dealer" + std::to_string(N)); }
 		All["roulette"] = {"hello", "bye", "bets", "last", "closed", "paid", "none", "big", "again"}; for (int N = 0; N < 37; N++) All["roulette"].push_back("number" + std::to_string(N)); All["poker"] = {"hello", "bye", "start", "flop", "turn", "river", "check", "call", "fold", "bet", "raise", "allin", "yours", "wait", "show", "folded", "split", "big"}; for (int N = 0; N < 10; N++) All["poker"].push_back("hand" + std::to_string(N));
