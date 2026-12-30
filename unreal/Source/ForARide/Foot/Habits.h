@@ -11,7 +11,7 @@
 
 namespace Ride
 {
-	struct Beer { const char *Name, *Kind; double Strong, Price; }; const std::array<Beer, 3>& Beers();                     // Strong: alcohol by volume
+	struct Beer { const char *Name, *Kind; double Strong, Price; }; const std::array<Beer, 6>& Beers(); inline bool InTumbler(int Brand) { return Brand >= 3; } // three beers, then what the casino's bar pours over ice. Strong: alcohol by volume, for a tumbler as much as a beer with that has
 	struct Bottle { int Brand = 0; double Left = 1; bool bOpen = false, bPaid = true; };
 	// What somebody carries.
 	struct Pockets
@@ -30,7 +30,7 @@ namespace Ride
 	Frame3 EyesIn(const Poser& P, double Pitch); void ArmsUp(Poser& P, const HandGoal& Left, const HandGoal& Right, const Frame3& Eyes); Gaze GazeOf(const Frame3& Body, const Frame3& Eyes);
 
 	// Beer in a bottle: 355 ml, 228 mm. The level is a plane, square to what is up, so far along it from the middle of the bottom.
-	namespace Glass { constexpr double Tall = .228, Lip = .0105; double Inside(double Height); double Plane(double Left, double Tilt); double Pours(double Left); } // Inside: radius at this height. Tilt: radians from upright. Pours: how far to tilt until it reaches the lips
+	namespace Glass { constexpr double Tall = .228, Lip = .0105, Low = .092, Wide = .0350; double Inside(double Height, bool bTumbler = false); double Plane(double Left, double Tilt, bool bTumbler = false); double Pours(double Left, bool bTumbler = false); } // Low, Wide: the same of a tumbler. // Inside: radius at this height. Tilt: radians from upright. Pours: how far to tilt until it reaches the lips
 
 	struct Puff { Vec At, Vel; double Age = 0, Life = 1, Size = .01, Grow = .05, Thick = 1, Turn = 0; };                     // of smoke, in the world
 	class Smoke

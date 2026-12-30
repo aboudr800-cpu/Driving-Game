@@ -36,6 +36,6 @@ namespace Ride
 		Vec AimAt; uint32_t Pack() const; void Unpack(uint32_t N);                                                          // for friends: which doors stand open
 	private:
 		void Choose(Aims What, const Pockets& Has, bool bPolice); void Buy(Pockets& Has, bool bPolice); void Say(const char* Who, std::string What, double For = 3.2); void Ring(ShopSound S, const Vec& Local) { Heard.push_back({S, ToWorld(Local)}); } void Do(Folk& F, Act A) { if (F.Does != A) { F.Did = F.Does; F.Then = F.Since; F.Does = A; F.Since = 0; } }
-		std::array<double, 16> CoolFor{}; std::array<bool, 16> CoolWant{}; std::vector<Solid> Mine; double SlideV = 0, SlideFor = 0, Quiet = 0, Time = 0, Alarm = -1, Next = 0; bool bWas = false, bMet = false, bKnows = false; int Step_ = 0, Order = 0, Chats = 0; double Cs, Sn; uint32_t Seed = 3; double Rnd() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; }
+		std::array<double, 16> CoolFor{}; std::array<bool, 16> CoolWant{}; std::vector<Solid> Mine; double SlideV = 0, SlideFor = 0, Quiet = 0, Time = 0, Alarm = -1, Next = 0, NextRound = 0; /* the clerk and the man round the corner keep their own time */ bool bWas = false, bMet = false, bKnows = false; int Step_ = 0, Order = 0, Chats = 0; double Cs, Sn; uint32_t Seed = 3; double Rnd() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; }
 	};
 }

@@ -39,7 +39,7 @@ private:
 	TArray<TStrongObjectPtr<UObject>> Ready; // what the shops are made of, kept in memory
 	TArray<TObjectPtr<class URectLightComponent>> Tubes; // the light under the ceiling of the shop that is near
 	TMap<FString, TArray<FTransform>> Goods[2]; // by product, in the shop's own measure: the whole shop, the small one
-	Piece Bottle[3], Beer, Cap[3], Smoke[2], Ash, Glow, Pack, PackOne, Lighter[4], Flame; TObjectPtr<UPointLightComponent> Fire, Coal; TObjectPtr<USkeletalMeshComponent> Arms; TObjectPtr<URideAnim> ArmsMove;
+	Piece Bottle[6], Beer, Drink, Cap[3], Smoke[2], Ash, Glow, Pack, PackOne, Lighter[4], Flame; TObjectPtr<UPointLightComponent> Fire, Coal; TObjectPtr<USkeletalMeshComponent> Arms; TObjectPtr<URideAnim> ArmsMove;
 	TArray<Piece> Leaves, Coolers; TArray<TObjectPtr<UInstancedStaticMeshComponent>> Shelves; TObjectPtr<UInstancedStaticMeshComponent> Cold[3], Notes[15], Puffs; TArray<Piece> Lies; std::array<int, 3> Stood{-1, -1, -1};
 	struct Person { TObjectPtr<AActor> Actor; TObjectPtr<URideAnim> Move; TObjectPtr<USkeletalMeshComponent> Body; }; Person People[2]; bool bMissed = false; uint64 Drawn = 0;
 	Ride::HabitInput Now; int Pick = 0; bool bDazed = false; double Time = 0, Unsaved = 0, Slow = 0, Chill = 0; FString Kept; struct Spoken { FString Who, What; double Left; }; TArray<Spoken> Talk;
