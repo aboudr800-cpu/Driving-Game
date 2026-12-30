@@ -1,0 +1,21 @@
+"""Puts the casino's forecourt into the highway's map file: level paved ground beside the rest area where everybody starts, with an exit of its own and open towards the rest area, the land graded up to it, and the walls a car stops at.
+    python tools/unreal/casino_lot.py <highway.ride> <highway.ride to write> [casino.json to write, unreal/Data/casino.json as a rule]
+Between mountains.py and city_layout.py, which keeps the town off every such place. A file that has the casino already is left as it is. Metres; x east, z south, y up. casino.json says where the casino's own middle is and which way somebody looks who looks in (yaw, as a car's): casino_parts.py, unreal_casino.py and Casino/House go by it."""
+import json, os, struct, sys, numpy as np
+FROM, TO = sys.argv[1:3]; WHERE = sys.argv[3] if len(sys.argv) > 3 else 'unreal/Data/casino.json'; HERE = os.path.dirname(os.path.abspath(__file__)); ROOM = json.load(open(os.path.join(HERE, 'casino', 'room.json'))); LOT = ROOM['lot']
+b = open(FROM, 'rb').read(); H = list(struct.unpack('<16i', b[:64])); F = struct.unpack('<8f', b[64:96]); n, L, N, Tn, Sq = H[2:7]
+if H[8] > 1: print('the casino is there already'); open(TO, 'wb').write(b); sys.exit()
+o = 96 + 32 * L; roads = b[96:o]; P = b[o:o + 40 * n]; f = np.frombuffer(P, dtype=[('f', '<f4', 9), ('b', 'u1', 4)])['f']; o += 40 * n; solids = b[o:o + 24 * H[7]]; o += 24 * H[7]; pads = b[o:o + 36 * H[8]]; o += 36 * H[8]; C = np.frombuffer(b, '<u2', N * N, o).reshape(N, N) * float(F[2]) + F[1]; o += 2 * N * N
+head = np.frombuffer(b, dtype=[('k', '<i4', 2), ('l', '<f4')], count=Tn, offset=o).copy(); o += 12 * Tn; e = Sq + 1; T = np.frombuffer(b, '<u2', Tn * e * e, o).reshape(Tn, e, e) / 100. + head['l'][:, None, None]; tail = b[o + 2 * Tn * e * e:]
+rx, rz, dx, dz, h, r, _, side, _ = struct.unpack('<9f', pads[:36]); d = np.array([dx, dz]); m = np.array([-dz, dx]) * side; i = int(np.hypot(f[:, 0] - rx, f[:, 2] - rz).argmin()); lat = float((np.array([rx, rz]) - f[i, [0, 2]]) @ m)  # m: away from the road
+mid = np.array([rx, rz]) + d * LOT['along_from_rest'] + m * (LOT['from_road'] - lat); at = lambda u, v: mid + d * u + m * v; A, D = LOT['along'], LOT['deep']
+S = lambda a, b_, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b_ - a), 0, 1)); moved = [0., 0.]
+def new(X, Z, Y):
+    U, V = (X - mid[0]) * d[0] + (Z - mid[1]) * d[1], (X - mid[0]) * m[0] + (Z - mid[1]) * m[1]; q = np.maximum(np.hypot(np.maximum(np.abs(U) - (A - D), 0), V) - D - 1.2, 0); road = (X - f[i, 0]) * m[0] + (Z - f[i, 2]) * m[1]; G = np.clip(Y, h - .04 - .45 * np.maximum(q - 2, 0), h - .04 + .4 * q); keep = np.maximum(S(60, 90, q), S(18.5, 16.5, road)); G = G * (1 - keep) + Y * keep; moved[0] = min(moved[0], float((G - Y).min())); moved[1] = max(moved[1], float((G - Y).max())); return G
+g = np.arange(e) * F[3] / Sq; R = A + 95
+for k in np.nonzero((np.abs(head['k'][:, 0] * F[3] + 32 - mid[0]) < R + 32) & (np.abs(head['k'][:, 1] * F[3] + 32 - mid[1]) < R + 32))[0]: X, Z = np.meshgrid(head['k'][k, 0] * F[3] + g, head['k'][k, 1] * F[3] + g); T[k] = new(X, Z, T[k])
+c = (np.arange(N) + .5) * F[0] / N - F[0] / 2; I, J = np.nonzero(np.abs(c - mid[1]) < R)[0], np.nonzero(np.abs(c - mid[0]) < R)[0]; X, Z = np.meshgrid(c[J], c[I]); C[np.ix_(I, J)] = new(X, Z, C[np.ix_(I, J)])
+hx, hz = at(*LOT['house']); right = -d * side; boxes = [(*(np.array([hx, hz]) + right * x - m * z), *d, a, b_) for x, z, a, b_ in ROOM['blocks']]  # the house and its pillars, in the measure of room.json
+H[7] += len(boxes); H[8] += 1; pads += struct.pack('<9f', *mid, *d, h, A, D, side, 1); C = np.clip(np.round((C - F[1]) / F[2]), 0, 65535).astype('<u2'); head['l'] = T.min((1, 2)) - .01
+open(TO, 'wb').write(struct.pack('<16i', *H) + b[64:96] + roads + P + solids + b''.join(struct.pack('<6f', *q) for q in boxes) + pads + C.tobytes() + head.tobytes() + np.clip(np.round((T - head['l'][:, None, None]) * 100), 0, 65535).astype('<u2').tobytes() + tail)
+json.dump(dict(x=float(hx), y=float(h), z=float(hz), yaw=float(np.arctan2(-m[0], -m[1])), lot=[*map(float, mid), float(A), float(D)]), open(WHERE, 'w')); print('casino at %.1f %.1f %.1f; dug %.1f m, filled %.1f m; road point %d' % (hx, h, hz, -moved[0], moved[1], i))

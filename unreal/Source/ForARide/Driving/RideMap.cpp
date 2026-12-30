@@ -77,7 +77,7 @@ namespace Ride
 	}
 
 	double RideMap::Yard(const Pad& P, double X, double Z) const { const double Dx = X - P.X, Dz = Z - P.Z; if (P.bRound) return std::hypot(std::max(0.0, std::abs(Dx * P.Dx + Dz * P.Dz) - (P.Along - P.Deep)), Dz * P.Dx - Dx * P.Dz) - P.Deep; const double A = std::abs(Dx * P.Dx + Dz * P.Dz) - P.Along, B = std::abs(Dz * P.Dx - Dx * P.Dz) - P.Deep; return A > 0 && B > 0 ? std::hypot(A, B) : std::max(A, B); }
-	const Pad* RideMap::PadNear(double X, double Z) const { for (const Pad& P : Yards) if (P.bRound ? Yard(P, X, Z) < 40 : std::abs(X - P.X) < 70 && std::abs(Z - P.Z) < 70) return &P; return nullptr; }
+	const Pad* RideMap::PadNear(double X, double Z) const { const Pad* Best = nullptr; double Least = 40; for (const Pad& P : Yards) { if (!P.bRound) { if (std::abs(X - P.X) < 70 && std::abs(Z - P.Z) < 70) return &P; continue; } if (const double D = Yard(P, X, Z); D < Least) { Least = D; Best = &P; } } return Best; } // of two yards side by side the nearer one
 
 	Surface RideMap::Sample(double X, double Z) const
 	{
