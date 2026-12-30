@@ -149,7 +149,9 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 `Tune/Engine` (plain C++, `unreal/Tests/Engine.cpp`), `UI/DynoView` (the menu's page Dyno), kept in `Choices::Bays`. Twelve kinds of parts and a map (ignition at four places, boost, mixture, rev limit). Power is worked out from air, fuel, heat, knock and losses, for any car: `MotorOf` holds the nine engines and guesses a new one from its note and torque. As it came, an engine makes exactly what `Cars.inc` says, so nothing changes until a part goes on; the garage's tunes stay for whoever wants one press. After a change of parts the shop puts a safe map in, on purpose far from the best; every mix of car and parts wants slightly different ignition and mixture, so one has to measure. The chart shows only what has been measured. In the test the same M4 with the same parts runs the quarter mile in 9.85 s instead of 10.50 after an evening of tuning. Prices are shown, but everything is free for now, as the player decided on 30 December 2026. Not compiled in Unreal yet.
 
-**What one sees of it.** `ShoesOf` (UI/Menu) says what is on the wheels: drag radials keep a rim an inch smaller; slicks come on small rims, 16 or 15 inches, with a tall wall, narrow ones in front unless the car drives all four; on beadlocks if the car had its own wheels. They fit under all nine cars. The slick is a tire of its own (`ShapeOf(Tire::Slick)`, pictures `tools/unreal/pictures/slick_*.webp`), never a card of the garage. The four-link brings a wheelie bar, big slicks a parachute in its pack (`park_parts.py`, `ARideCar::Strap`). Strangers and friends wear them too. Seen in pictures of our own, not in Unreal yet: `prepare.mjs --again wheels`, then `unreal_wheels.py` and `unreal_park.py parts`. Look at: bar and pack at the tail of each car. The parachute does not open yet.
+**What one sees of it.** `ShoesOf` (UI/Menu) says what is on the wheels: drag radials keep a rim an inch smaller; slicks come on small rims, 16 or 15 inches, with a tall wall, narrow ones in front unless the car drives all four; on beadlocks if the car had its own wheels. They fit under all nine cars. The slick is a tire of its own (`ShapeOf(Tire::Slick)`, pictures `tools/unreal/pictures/slick_*.webp`), never a card of the garage. The four-link brings a wheelie bar, big slicks a parachute in its pack (`park_parts.py`, `ARideCar::Strap`). Strangers and friends wear them too. Seen in pictures of our own, not in Unreal yet: `prepare.mjs --again wheels`, then `unreal_wheels.py` and `unreal_park.py parts`. Look at: bar and pack at the tail of each car. 
+
+**The parachute** (`Race/Chute`, plain C++, `unreal/Tests/Chute.cpp`; drawn by `Game/RideChute`) is thrown by Left Shift at more than 25 mph, on any map, or opens by itself when one brakes past the finish line of the strip above 90 mph; once more lets it go. It blows open in half a second, holds the car back with up to 1.8 g (`CarPhysics::Tug`), swings, sinks to the road when the car is slow and is packed again. From 150 mph the cars stop in 54 to 65 percent of the distance. Strangers with big slicks use theirs, friends see each other's (`CarNow::bChute`). Look at: the hook at the tail of each car, whether the cloth flutters too much (`M_ParkCloth`), how it lies on the road.
 
 ### Launch and drag strip
 
@@ -187,7 +189,7 @@ At home, in this order: `git pull`, build, `node tools/unreal/prepare.mjs racepa
 
 Not compiled in Unreal yet. Look first at: how long the picture stops when somebody's car is loaded, and what eight cars on the grid cost in memory and frames; whether they stand on their places; whether their engines together are too loud; then a race with two PCs.
 
-Still to build: spectators in the stands, a parachute that opens.
+Still to build: spectators in the stands.
 
 ## Wished for next: a race park (30 December 2026)
 

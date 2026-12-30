@@ -53,6 +53,7 @@ namespace Ride
 		CarSpec S; Tune Set; bool bManual = false, bAssists = true;
 		Vec Pos, PrevPos, Vel, Ang, Right, Up, Fwd; Quat Rot, PrevRot; WheelState Wheels[4];
 		int Gear = 1, GroundedWheels = 4, Taps = 0, TapWay = 1; double EngineRpm = 0, Throttle = 0, Pedal = 0, Steer = 0, Facing = 0, WasFacing = 0, Beta = 0, Tail = 0, Drifting = 0, Donut = 0, Burnout = 0, Ring = 0;
+		Vec Tug, TugAt; // newtons that something outside pulls with, and where: a parachute (Race/Chute). Nothing unless somebody says so
 		double Draft = 1; // how much of the air is still in its way: less than 1 behind another car in a race (Race/Racecraft)
 		double ShiftLeft = 0, SinceShift = 1, Blip = 0, Limiter = 0, TractionCut = 1, SlideSound = 0, Column = 0, ColumnFirm = 0, FrontLoad = 0, Hit = 0, HitAt = 0; bool bAntiLock = false, bTouching = false; double TireHeat = 25, NitrousLeft = 12, FullFor = 0; bool bNitrous = false; // of the rear tires, degrees C; seconds left in the bottle; how long the pedal has been right down on the move; whether it flows now // Column: what the front tyres twist the steering with, newton metres about their steering axes, positive to the right. ColumnFirm: how much harder they pull back for each radian the front wheels turn. FrontLoad: newtons on them
 

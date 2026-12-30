@@ -306,6 +306,7 @@ namespace Ride
 
 		// Air drag and downforce.
 		Force += Vel * (-.6 * S.DragArea * Draft * V - S.Mass * .012 * Gravity / std::max(V, 1.0) * (Grounded / 4.0));
+		if (Tug.X != 0 || Tug.Y != 0 || Tug.Z != 0) Apply(Tug, TugAt);
 		Air += (Grounded / 4.0 - Air) * std::min(1.0, Dt * 12); // over a crest it fades instead of being switched off
 		if (Grounded) { const Vec Press = (Up + Vel * -(Up.Dot(Vel) / std::max(V * V, 1.0))).Unit(); /* square to the way the car goes: a tail that squats must not turn it into a push from behind */ Force += Press * (-Down * Air); if (S.RearDownforce != 0) Apply(Press * (-S.RearDownforce * V * V * Air), Pos + Fwd * -Wheels[2].Z); }
 

@@ -6,6 +6,7 @@
 #include <memory>
 #include "Net/Race.h"
 #include "Police/Driver.h"
+#include "Race/Chute.h"
 #include "Race/Laps.h"
 #include "Race/Racecraft.h"
 #include "Race/Rivals.h"
@@ -19,7 +20,7 @@ namespace Ride
 		enum class Stage : uint8_t { Idle, Offer, Lining, Racing, Result, Dimming, Grid, Laps, Board, Asking, Asked, Joined }; /* Asking: friends have been asked; Asked: one of them asks; Joined: said yes, not everybody is there yet */ // Offer: somebody stands there and asks. Lining: on the way to the lights of the strip; Racing: until both are through; Result. Dimming: the picture goes dark while the grid is made; Grid: until the lights go out; Laps; Board: who came where
 		struct Rider
 		{
-			uint32_t Nr = 0; Stranger Who; std::unique_ptr<CarPhysics> Car; Input In; bool bBrakes = false; PeerId Of = 0; uint32_t TheirNr = 0; Puppet Pull; double Metres = 0, Heard = 0, T = -1e18; /* Of: a friend whose computer drives it; the rest is what was last told */ // Nr: nobody else ever has the same
+			uint32_t Nr = 0; Stranger Who; std::unique_ptr<CarPhysics> Car; Input In; bool bBrakes = false; Parachute Chute; PeerId Of = 0; uint32_t TheirNr = 0; Puppet Pull; double Metres = 0, Heard = 0, T = -1e18; /* Of: a friend whose computer drives it; the rest is what was last told */ // Nr: nobody else ever has the same
 			std::unique_ptr<StripDriver> Strip; int Lane = 0; std::unique_ptr<Skill> How; std::unique_ptr<PoliceDriver> Round; std::unique_ptr<Racecraft> Craft; Racecraft::Around Near; int Rescued = 0; std::unique_ptr<LapClock> Clock; int Laps = 0; double Time = 0, Goes = 0, Stuck = 0, Gone = 0, BreaksAt = 0; bool bDone = false, bOut = false, bBroke = false; double Best = 0; // Time: when they came in; Goes: how late they let the brake go; Gone: seconds since nobody needs them any more
 		};
 		struct Event { std::string Name; Taste Who; int Others = 5, Laps = 3; double Entry = 0; std::array<double, 3> Purse{}; };

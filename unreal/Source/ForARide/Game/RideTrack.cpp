@@ -70,7 +70,7 @@ void FRideTrack::Riders(double Between, float Seconds, const FVector& Eye, const
 			int32 Seen = 0; for (const FOther& O : Others) Seen += O.bPerson; const Ride::Vec To = R->Car->Pos - (Races->Car ? Races->Car->Pos : R->Car->Pos); N.bPerson = Seen < 3 && To.Length() < 60; // those one stands next to have somebody at the wheel
 			N.Car = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn); if (N.Car) { N.Car->bGhost = true; N.Car->AutoPossessPlayer = EAutoReceiveInput::Disabled; N.Car->MapName = TEXT("Racepark"); N.Car->FinishSpawning(FTransform::Identity); }
 		}
-		FOther& O = Others[At]; if (!O.Car) continue; O.As->Last.bBrake = R->bBrakes; O.As->Last.bLights = Dark > .3f; O.Car->Follow_(R->Car.get(), *O.As, O.bNew, Between, Seconds, Eye, Right, Ears);
+		FOther& O = Others[At]; if (!O.Car) continue; O.As->Last.bBrake = R->bBrakes; O.As->Last.bChute = R->Chute.Out() && R->Chute.Now != Ride::Parachute::Is::Falling; O.As->Last.bLights = Dark > .3f; O.Car->Follow_(R->Car.get(), *O.As, O.bNew, Between, Seconds, Eye, Right, Ears);
 		if (O.bPerson) { if (!O.Person) { O.Person = MakeUnique<FRidePerson>(); O.Person->Bring(World, R->Who.Wears.Me, O.As->Nr); } if (*O.Person) { if ((O.Car->GetActorLocation() - Eye).Size() < 6000) O.Car->AtWheel(*O.Person, O.Holds, Seconds, false); else O.Person->Show(false); } } O.bNew = false;
 	}
 }

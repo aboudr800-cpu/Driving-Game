@@ -77,7 +77,7 @@ namespace Ride
 	{
 		if (!Room || Tick % 4) return; const double Now = Time(); std::vector<const Rider*> Mine_; uint64_t Sum = 1; for (const auto& R : Riders) if (!R->bOut && Mine_.size() < size_t(MostCars)) { Mine_.push_back(R.get()); Sum = Sum * 1000003 + R->Nr; }
 		if (Sum != CastSum || (Sum != 1 && Now - CastAt > 3)) { CastSum = Sum; CastAt = Now; Packer P = Begin_(Tells::Crowd, Number); P.Whole(Mine_.size(), 1); for (const Rider* R : Mine_) { P.Whole(R->Nr, 4); P.Whole(R->Who.Seed, 4); PutRules(P, R->Who.Asked); } Post(P.B); }
-		if (Mine_.empty() || Now - MoveAt < .049) return; MoveAt = Now; Packer P = Begin_(Tells::Moves, Number); P.Exact(Now); P.Whole(Mine_.size(), 1); for (const Rider* R : Mine_) { CarNow N = CarNow::Of(*R->Car); N.bBrake = R->bBrakes; const auto B = N.Pack(); P.Whole(R->Nr, 4); P.Whole(uint64_t(int(R->bDone) | R->bBroke << 1), 1); P.Whole(uint64_t(R->Laps), 1); P.Num(R->Clock ? R->Clock->Metres() : 0, .1, 3); P.Num(R->Time, .0001, 4); P.Whole(B.size(), 1); P.B.insert(P.B.end(), B.begin(), B.end()); }
+		if (Mine_.empty() || Now - MoveAt < .049) return; MoveAt = Now; Packer P = Begin_(Tells::Moves, Number); P.Exact(Now); P.Whole(Mine_.size(), 1); for (const Rider* R : Mine_) { CarNow N = CarNow::Of(*R->Car); N.bBrake = R->bBrakes; N.bChute = R->Chute.Out() && R->Chute.Now != Parachute::Is::Falling; const auto B = N.Pack(); P.Whole(R->Nr, 4); P.Whole(uint64_t(int(R->bDone) | R->bBroke << 1), 1); P.Whole(uint64_t(R->Laps), 1); P.Num(R->Clock ? R->Clock->Metres() : 0, .1, 3); P.Num(R->Time, .0001, 4); P.Whole(B.size(), 1); P.B.insert(P.B.end(), B.begin(), B.end()); }
 		for (const auto& F : Room->All()) if (F->bKnown && F->bHere) Room->Drop(P.B, F->Id);
 	}
 	void Meet::Far(double Dt)
@@ -86,7 +86,7 @@ namespace Ride
 		if (Tick % 60 == 0) std::erase_if(Theirs, [this](const auto& R) { return !Pal(R->Of); });
 		for (const auto& R : Theirs)
 		{
-			if (!R->Pull.bHeard) continue; R->Pull.Step(*R->Car, Dt); if (R->Pull.Quiet > 1.5) continue; const Vec D = R->Car->Pos - Car->Pos; if (std::abs(D.Y) > 1.6 || D.X * D.X + D.Z * D.Z > 64) { R->Stuck = 1; continue; } if (R->Stuck <= 0) { Shape A, B; A.Put(*Car); B.Put(*R->Car); if (!Overlap(A, B).bHit) R->Stuck = 1; continue; } // Stuck: has once been apart from the own car, so that nothing bangs that was put there
+			if (!R->Pull.bHeard) continue; R->Pull.Step(*R->Car, Dt); R->Chute.Step(Dt, *R->Car, R->Chute.Out() ? Map.Sample(R->Car->Pos.X, R->Car->Pos.Z).Height : 0); if (R->Pull.Quiet > 1.5) continue; const Vec D = R->Car->Pos - Car->Pos; if (std::abs(D.Y) > 1.6 || D.X * D.X + D.Z * D.Z > 64) { R->Stuck = 1; continue; } if (R->Stuck <= 0) { Shape A, B; A.Put(*Car); B.Put(*R->Car); if (!Overlap(A, B).bHit) R->Stuck = 1; continue; } // Stuck: has once been apart from the own car, so that nothing bangs that was put there
 			const Vec At = R->Car->Pos; if (Collide(*Car, *R->Car) > 0) { R->Pull.Off += R->Car->Pos - At; R->Pull.Vel = R->Car->Vel; R->Pull.Ang = R->Car->Ang; }
 		}
 	}
@@ -128,7 +128,7 @@ namespace Ride
 			const double T0 = R.Exact(); const size_t Many = size_t(R.Whole(1)); if (Many > size_t(MostCars)) return; for (size_t K = 0; K < Many && R.bGood; K++)
 			{
 				const uint32_t X = uint32_t(R.Whole(4)); const auto Flags = R.Whole(1); const int L = int(R.Whole(1)); const double M = R.Num(.1, 3), At = R.Num(.0001, 4); const size_t Size = size_t(R.Whole(1)); if (!R.bGood || R.At + Size > What.size()) return; const auto C = CarNow::Read(What.subspan(R.At, Size)); R.At += Size; Rider* const O = Of_(F.Id, X); if (!C || !O || O->bOut || (T0 <= O->T && O->T - T0 < 5)) continue; O->T = T0; O->Laps = L; O->Metres = M; O->bDone = Flags & 1; O->bBroke = Flags & 2; O->Time = At; O->bBrakes = C->bBrake;
-				const bool bJump = O->Pull.bHeard && (O->Car->Pos - C->Pos).Length() > 25; O->Pull.Take(*O->Car, C->Pos, C->Rot, C->Vel, C->Ang, F.bSkew ? Clamp(Now + F.Skew - T0, 0, 1) : .04, bJump); Follow(*O->Car, O->Pull, *C);
+				const bool bJump = O->Pull.bHeard && (O->Car->Pos - C->Pos).Length() > 25; O->Pull.Take(*O->Car, C->Pos, C->Rot, C->Vel, C->Ang, F.bSkew ? Clamp(Now + F.Skew - T0, 0, 1) : .04, bJump); Follow(*O->Car, O->Pull, *C); if (C->bChute) O->Chute.Throw(99); else O->Chute.Cut();
 			} return;
 		}
 		}
