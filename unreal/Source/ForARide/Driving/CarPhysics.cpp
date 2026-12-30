@@ -153,7 +153,7 @@ namespace Ride
 		const double Stiff = 2 * Pi * S.Ride, K = S.Mass * (Stiff * Stiff) / 4 * Set.Stiffness, Damp = 2 * .42 * std::sqrt(K * S.Mass / 4), Down = S.Downforce * V * V;
 		// Coming down from the air the dampers firm right up on the way back out, so the springs give the landing back slowly.
 		Aloft = GroundedWheels == 0 ? Aloft + Dt : 0; if (Aloft > .08) Landing = 1; else if (GroundedWheels > 1) Landing = std::max(0.0, Landing - Dt / 1.1); const double Firm = std::min(1.0, Landing * 2);
-		int Grounded = 0; const double Sag = Gravity / (Stiff * Stiff) / Set.Stiffness;
+		int Grounded = 0; double Deep = 0; const double Sag = Gravity / (Stiff * Stiff) / Set.Stiffness;
 		for (WheelState& W : Wheels)
 		{
 			const Vec P = Pos + Right * W.X + Fwd * -W.Z; Surface G = World->Sample(P.X, P.Z); W.Normal = World->Normal(P.X, P.Z);
@@ -168,7 +168,7 @@ namespace Ride
 			W.Load = 0; W.Jolt = W.Side = W.Skid = 0; // what a steering wheel feels
 			W.Drop = Clamp(W.Comp - Sag - More, -.12, .14);
 			if (!W.bGrounded) continue;
-			Grounded++; W.Jolt = Clamp(Cd, -4, 4);
+			Grounded++; Deep += G.Loose * .25; W.Jolt = Clamp(Cd, -4, 4);
 			const double Past = W.Comp - More, Stop = std::max(0.0, Past - Sp.Height - Travel) * K * (Cd < 0 ? 1.2 : 5); // bump stop: soft rubber, which swallows most of what it takes
 			const double Low = std::max(0.0, Past - Sp.Height - Sag - (W.bFront ? Dive : Squat)) * K * 6 * (Cd < 0 ? 1 - .75 * Firm : 1); // a second, firmer spring stops the nose before it reaches the road, and the tail when a wing presses on it
 			W.Load = std::max(0.0, Kw * W.Comp + Stop + Low + Damp * Clamp(Cd, -4, 4) * (Cd > 0 ? (.8 + .5 * Firm) * Sp.Bump : (1.1 + 2.4 * Firm) * Sp.Rebound));
@@ -305,7 +305,7 @@ namespace Ride
 		Column = -Twist; ColumnFirm = Firmness; FrontLoad = Wheels[0].Load * Wheels[0].bFront + Wheels[1].Load * Wheels[1].bFront;
 
 		// Air drag and downforce.
-		Force += Vel * (-.6 * S.DragArea * Draft * V - S.Mass * .012 * Gravity / std::max(V, 1.0) * (Grounded / 4.0));
+		Force += Vel * (-.6 * S.DragArea * Draft * V - S.Mass * (.012 * (Grounded / 4.0) + .30 * Deep) * Gravity / std::max(V, 1.0));
 		if (Tug.X != 0 || Tug.Y != 0 || Tug.Z != 0) Apply(Tug, TugAt);
 		Air += (Grounded / 4.0 - Air) * std::min(1.0, Dt * 12); // over a crest it fades instead of being switched off
 		if (Grounded) { const Vec Press = (Up + Vel * -(Up.Dot(Vel) / std::max(V * V, 1.0))).Unit(); /* square to the way the car goes: a tail that squats must not turn it into a push from behind */ Force += Press * (-Down * Air); if (S.RearDownforce != 0) Apply(Press * (-S.RearDownforce * V * V * Air), Pos + Fwd * -Wheels[2].Z); }

@@ -26,6 +26,28 @@ int main(int Count, char** Names)
 	// Laps.
 	const int From = M.LapLine(); const RoadLine* Ring = nullptr; for (const RoadLine& R : M.Lines()) if (From >= R.From && From < R.From + R.Count) Ring = &R; Must(Ring && Ring->bLoop, "the circuit closes"); double Length = 0, Turned = 0, Steep = 0; for (int I = Ring->From; I < Ring->From + Ring->Count; I++) { const RoadPoint &A = M.Points()[size_t(I)], &B = M.Points()[size_t(M.StepAlong(I, 1))]; const double D = std::hypot(B.X - A.X, B.Z - A.Z); Length += D; Turned += std::atan2(A.Dx * B.Dz - A.Dz * B.Dx, A.Dx * B.Dx + A.Dz * B.Dz); Steep = std::max(Steep, std::abs(B.Y - A.Y) / D); } std::printf("the circuit: %.0f m, goes round %.2f times, %.1f %% at its steepest\n", Length, Turned / (2 * Pi), Steep * 100); Must(std::abs(std::abs(Turned) - 2 * Pi) < .01, "once round"); Must(Steep < .15, "no steps in it", Steep);
 	{ double Worst = 0, Rough = 0; for (int I = Ring->From; I < Ring->From + Ring->Count; I++) { const RoadPoint& P = M.Points()[size_t(I)]; for (const double S : {-1., 1.}) { double Was = 0; bool bWas = false; const double Edge = S < 0 ? P.Left : P.Right; for (double D = 0; D < Edge; D += .25) { const double H = M.Sample(P.X - P.Dz * S * D, P.Z + P.Dx * S * D).Height; if (bWas) Worst = std::max(Worst, std::abs(H - Was)); Was = H; bWas = true; } Rough += Edge < P.Half + 2; } } Must(Worst < .12, "no steps between road and grass", Worst); Must(!Rough, "room beside the road", Rough); }
+	// Kerbs, gravel and the racing line.
+	{
+		int Kerbs = 0, Beds = 0; double Step = 0, Tight = 99, Seen = 0; for (int I = Ring->From; I < Ring->From + Ring->Count; I++)
+		{
+			const TrackSpot &T = *M.TrackAt(I), &Next = *M.TrackAt(M.StepAlong(I, 1)); const RoadPoint& P = M.Points()[size_t(I)]; Must(std::abs(T.Line) <= P.Half - .9 && T.Rubber >= .25f && T.Rubber <= 1 && T.Pace > 8, "the line stays on the road", T.Line, T.Pace); Step = std::max(Step, double(std::abs(T.Line - Next.Line)));
+			for (size_t Sd = 0; Sd < 2; Sd++)
+			{
+				const double Z = Sd ? 1 : -1; const auto Spot = [&](double Off) { return M.Sample(P.X - P.Dz * Z * (P.Half + Off), P.Z + P.Dx * Z * (P.Half + Off)); }; Kerbs += T.Kerb[Sd] > .5f; Beds += T.Bed[Sd] > .5f;
+				if (T.Kerb[Sd] > .95f) { const Surface A = Spot(.8); const RoadSpot Q = M.Road(P.X - P.Dz * Z * (P.Half + .8), P.Z + P.Dx * Z * (P.Half + .8)); const double Up = A.Height - (Q.Height + Q.Lat * Q.Bank); Must(A.bPaved && Up > .03 && Up < .06, "a kerb is as high as a kerb", Up); }
+				if (T.Bed[Sd] > .95f) { const Surface A = Spot((BedFrom + T.Far[Sd] - P.Half) / 2); Must(!A.bPaved && A.Loose > .9, "the gravel is loose", A.Loose); Tight = std::min(Tight, double(Sd ? P.Right : P.Left) - T.Far[Sd]); Seen = std::max(Seen, double(T.Far[Sd]) - P.Half - BedFrom); }
+			}
+		}
+		Must(Kerbs > 600 && Kerbs < 2200 && Beds > 900, "kerbs and gravel at the bends", Kerbs, Beds); Must(Tight > 1.5, "the gravel ends before the wall", Tight); Must(Step < .5, "the line has no kinks", Step); std::printf("kerbs along %d m, gravel along %d m, up to %.0f m wide\n", Kerbs * 2, Beds * 2, Seen);
+		// A car that comes off at a bend is slowed by the gravel, and still gets out of it.
+		double Best = 0; int At = -1; size_t Sd = 0; for (int I = Ring->From; I < Ring->From + Ring->Count; I++) for (size_t K = 0; K < 2; K++) if (const TrackSpot& T = *M.TrackAt(I); T.Bed[K] > .99f && T.Far[K] > Best) { Best = T.Far[K]; At = I; Sd = K; }
+		const RoadPoint& P = M.Points()[size_t(At)]; const double Z = Sd ? 1 : -1, Mid = P.Half + BedFrom + 4;
+		for (const bool bGas : {false, true})
+		{
+			CarPhysics C(FindCar("m4")->Fitted({}), M); C.PutAt({P.X - P.Dz * Z * Mid, P.Z + P.Dx * Z * Mid, std::atan2(-double(P.Dx), -double(P.Dz))}); if (!bGas) C.Vel = C.Fwd * 14.; Input In; In.Throttle = bGas ? 1 : 0; double Fast = 0; const double Long = bGas ? 1.5 : .7; for (double T = 0; T < Long; T += StepTime) { C.Step(In); Fast = std::max(Fast, C.Vel.Length()); }
+			if (bGas) Must(Fast > 1, "the car digs itself out", Fast); else Must(C.Vel.Length() < 13 && C.Vel.Length() > 8, "gravel holds a car back", C.Vel.Length()); std::printf("  in the gravel for %.1f s, %s: %.1f m/s\n", Long, bGas ? "from standing" : "rolling in at 14 m/s", C.Vel.Length());
+		}
+	}
 	RoadNet Roads(M); for (const auto& [Car, Grip, Line, Name] : {std::tuple{"gt2rs", .97, 1., "GT2 RS, flat out"}, {"m4", .85, .7, "M4, quick"}, {"trackhawk", .7, .3, "Trackhawk, careful"}, {"nascar", .95, 1., "NASCAR, flat out"}, {"sp3", .97, 1., "Daytona SP3, flat out"}, {"gt3r", .97, 1., "GT3 R, flat out"}, {"mclaren", .97, 1., "765LT, flat out"}})
 	{
 		CarPhysics C(FindCar(Car)->Fitted({}), M); C.PutAt(M.OnRoad(From, 1)); Skill How; How.Think = .05; How.Look = 5; How.Gates = 3; How.Margin = .6; How.Push = 1; How.Slip = 0; How.Line = Line; How.Grip = Grip; PoliceDriver D(C, Roads, How, Luck(5)); D.bFearless = true; D.Aim.Choose = [](const Junction& J, const Junction::End& E, int, int) { return &E == &J.A && E.Out ? E.Out : 0; }; const std::vector<Person> Nobody; double Lap = 0, Hit = 0, Top = 0, Off = 0, Slowest = 99; int At = 0, Was = 0; double Went = 0; bool bLost = false;

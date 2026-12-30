@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include "Circuit.h"
 #include "RideGround.h"
 
 namespace Ride
@@ -60,6 +61,8 @@ namespace Ride
 		// A place to race, where the map has one (tools/unreal/race_park.py): the middle of the drag strip's start line, and the road point where a lap of the circuit begins, -1 without one.
 		const std::optional<Place>& DragLine() const { return Strip; } int LapLine() const { return Lap; } Place LaneOf(int Nr) const { Place P = Strip.value_or(Place()); const double Out = Nr ? 4.6 : -4.6; P.X += std::cos(P.Yaw) * Out; P.Z -= std::sin(P.Yaw) * Out; return P; } // LaneOf: 0 on the left, 1 on the right
 		double Sticky(double X, double Z) const override;
+		// The circuit's own things: nothing on a map without one. Lay gives how much kerb (0 to 1) and gravel there is under a place beside the circuit, which must come from Road().
+		struct Laid { double Kerb = 0, Bed = 0, Along = 0; }; Laid Lay(const RoadSpot& Q) const; const TrackSpot* TrackAt(int Point) const { const int I = Lap < 0 ? -1 : Point - Roads[Of[size_t(Lap)]].From; return I < 0 || size_t(I) >= Track.size() ? nullptr : &Track[size_t(I)]; }
 		double Divide() const { return Middle; } // half the width of the barrier in the middle, 0 without one
 
 	private:
@@ -69,6 +72,6 @@ namespace Ride
 
 		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards; TownGround Built; std::unordered_map<int64_t, std::vector<int>> Walls; // which things stand in each square of 64 m
 		std::vector<uint16_t> Coarse, Fine; std::vector<float> TileLow; std::unordered_map<int64_t, int> Tiles; std::unordered_map<int64_t, std::vector<int>> Near;
-		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; std::optional<Place> Strip;
+		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; std::optional<Place> Strip;
 	};
 }

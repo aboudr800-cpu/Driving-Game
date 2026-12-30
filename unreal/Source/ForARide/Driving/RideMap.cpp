@@ -27,6 +27,16 @@ namespace Ride
 		Built = {}; if (Tw && Th) { float A[3]; Take(A, 12); Built.X = double(A[0]); Built.Z = double(A[1]); Built.Cell = double(A[2]); Built.Wide = int(Tw); Built.On.resize(Tw * Th); Take(Built.On.data(), Tw * Th); }
 		Walls.clear(); for (size_t I = 0; I < Things.size(); I++) { const Solid& S = Things[I]; const double A = std::abs(S.Ux) * S.A + std::abs(S.Uz) * S.B, B = std::abs(S.Uz) * S.A + std::abs(S.Ux) * S.B; for (int64_t U = Cell(S.X - A, 64), Ue = Cell(S.X + A, 64); U <= Ue; U++) for (int64_t V = Cell(S.Z - B, 64), Ve = Cell(S.Z + B, 64); V <= Ve; V++) Walls[Key(U, V)].push_back(int(I)); }
 		const int W = int(std::ceil(Reach / Square)); for (size_t I = 0; I < Count; I++) { const int64_t A = Cell(double(Pts[I].X), Square), B = Cell(double(Pts[I].Z), Square); for (int U = -W; U <= W; U++) for (int V = -W; V <= W; V++) Near[Key(A + U, B + V)].push_back(int(I)); }
+		Track.clear(); if (Lap >= 0 && Roads[Of[size_t(Lap)]].bLoop && Roads[Of[size_t(Lap)]].Count > 200)
+		{
+			const RoadLine& R = Roads[Of[size_t(Lap)]]; std::vector<bool> Open(size_t(R.Count), true);
+			for (int I = 0; I < R.Count; I++)
+			{
+				const RoadPoint& P = Pts[size_t(R.From + I)]; const double Room = std::max(double(P.Left), double(P.Right)) + 2; for (const Pad& Y : Yards) if (Yard(Y, P.X, P.Z) < Room) Open[size_t(I)] = false;
+				if (const auto L = Near.find(Key(Cell(P.X, Square), Cell(P.Z, Square))); L != Near.end()) for (const int K : L->second) if (Of[size_t(K)] != Of[size_t(Lap)]) { const RoadPoint& O = Pts[size_t(K)]; if (std::hypot(O.X - P.X, O.Z - P.Z) < Room + O.Half) Open[size_t(I)] = false; }
+			}
+			Track = TrackOf(Pts, R.From, R.Count, double(R.Gap), Open);
+		}
 		return true;
 	}
 
@@ -79,14 +89,23 @@ namespace Ride
 	double RideMap::Yard(const Pad& P, double X, double Z) const { const double Dx = X - P.X, Dz = Z - P.Z; if (P.bRound) return std::hypot(std::max(0.0, std::abs(Dx * P.Dx + Dz * P.Dz) - (P.Along - P.Deep)), Dz * P.Dx - Dx * P.Dz) - P.Deep; const double A = std::abs(Dx * P.Dx + Dz * P.Dz) - P.Along, B = std::abs(Dz * P.Dx - Dx * P.Dz) - P.Deep; return A > 0 && B > 0 ? std::hypot(A, B) : std::max(A, B); }
 	const Pad* RideMap::PadNear(double X, double Z) const { const Pad* Best = nullptr; double Least = 40; for (const Pad& P : Yards) { if (!P.bRound) { if (std::abs(X - P.X) < 70 && std::abs(Z - P.Z) < 70) return &P; continue; } if (const double D = Yard(P, X, Z); D < Least) { Least = D; Best = &P; } } return Best; } // of two yards side by side the nearer one
 
+	RideMap::Laid RideMap::Lay(const RoadSpot& Q) const
+	{
+		const TrackSpot* A = Q.Index >= 0 ? TrackAt(Q.Index) : nullptr; if (!A) return {}; const TrackSpot* B = TrackAt(StepAlong(Q.Index, 1)); const RoadLine& R = Roads[Of[size_t(Lap)]]; const size_t S = Q.Lat > 0; const double Half = Pts[size_t(Q.Index)].Half, Out = std::abs(Q.Lat) - Half; Laid L; L.Along = (Q.Index - R.From + Q.T) * double(R.Gap);
+		if (Out <= 0) return L;
+		if (Out < KerbWide) { L.Kerb = Mix(A->Kerb[S], B->Kerb[S], Q.T); return L; }
+		const double Bed = Mix(A->Bed[S], B->Bed[S], Q.T), Far = Mix(A->Far[S], B->Far[S], Q.T) - Half, Mid = Mix(BedFrom, Far, .5), W = (Far - BedFrom) / 2 * Bed; if (Bed > .03) L.Bed = Clamp((W - std::abs(Out - Mid)) / .35, 0, 1); return L;
+	}
+
 	Surface RideMap::Sample(double X, double Z) const
 	{
 		const RoadSpot Q = Road(X, Z); const double A = std::abs(Q.Lat); const RoadKind Kind = Q.Index >= 0 ? Pts[size_t(Q.Index)].Kind : RoadKind::Ground;
 		const double On = Q.Index >= 0 && !(Q.Past > 1) ? A - (Middle > 0 ? double(Q.Lat < 0 ? Pts[size_t(Q.Index)].Left : Pts[size_t(Q.Index)].Right) + Under : Kind == RoadKind::Tunnel ? TunnelWall : Pts[size_t(Q.Index)].Half + (Kind == RoadKind::Bridge ? .6 : 0)) : 99, Flat = Q.Index >= 0 ? Q.Height + Q.Lat * Q.Bank : 0;
 		if (On < 0) return {Flat, true};
+		const Laid Own = Track.empty() ? Laid() : Lay(Q); if (Own.Kerb > .05) return {Flat + KerbRise(On, Own.Along) * Own.Kerb, true};
 		for (const Pad& P : Yards) if (const double Y = Yard(P, X, Z); Y < 0 || (P.bRound && Kind == RoadKind::Ground && Y < Flare && On < Flare && Joined(Y, On) < 0)) return {P.bRound && Kind == RoadKind::Ground && On < Flare ? YardLevel(Y, On, P.Height, Flat) : P.Height, true};
 		if (Kind == RoadKind::Tunnel && On < 3) return {Flat, false};
-		double H = Land(X, Z); if (On < 1.2 && Kind == RoadKind::Ground) H = Mix(Flat, H, Smooth(0, 1.2, On)); if (On > 8 && Built.At(X, Z)) return {H + Built.Kerb(X, Z) * Smooth(8, 9, On), true}; return {H, false};
+		double H = Land(X, Z); if (On < 1.2 && Kind == RoadKind::Ground) H = Mix(Flat, H, Smooth(0, 1.2, On)); if (Own.Bed > 0) return {H + (BedHigh - BedSinks) * Own.Bed, false, Own.Bed}; if (On > 8 && Built.At(X, Z)) return {H + Built.Kerb(X, Z) * Smooth(8, 9, On), true}; return {H, false};
 	}
 
 	// Which way the ground faces. A sheer drop or a wall right beside a point, such as the edge of a bridge, says nothing about the ground at the point itself.

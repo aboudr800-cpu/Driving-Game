@@ -257,4 +257,5 @@ THINGS = dict(DynoUnit=dyno_unit, DynoDrum=dyno_drum, DynoPlate=dyno_plate, Dyno
 if __name__ == '__main__':
     import shutil
     SKINS.clear(); good = build(THINGS, {}, {}, 300); json.dump(LOOKS, open(f'{OUT}/looks.json', 'w'), indent=1); here = os.path.dirname(os.path.abspath(__file__)); [shutil.copy(f'{here}/pictures/T_Park_{s}.png', OUT) for s in SIGNS]
+    import park_pictures; park_pictures.make(OUT)
     used = {s for m in json.load(open(f'{OUT}/parts.json'))['models'] for s in m['slots']}; lost = used - set(LOOKS) - {'Pane', 'Stonework'}; print('surfaces nobody knows:', lost) if lost else None; sys.exit(0 if good and not lost else 1)

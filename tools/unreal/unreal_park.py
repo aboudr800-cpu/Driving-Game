@@ -25,6 +25,19 @@ skins |= dict(Screen=screen, Bulb=bulb, Stonework=unreal.load_asset(f'{MATS}/M_C
 for x in INFO['models']:
     path, file = f"{PLACE}/{x['file']}", os.path.join(FOLDER, x['file'] + '.rmesh'); solid = not {'Pane', 'Bulb', 'Cord'} & set(x['slots']); mesh = unreal.load_asset(path) if newer(path, file) else unreal.RideEditor.import_parts(file, path, False, solid)  # glass and the tree's lamps are no Nanite meshes
     lost = [s for s in x['slots'] if mesh.get_material(mesh.get_material_index(s)) != skins[s]]; [mesh.set_material(mesh.get_material_index(s), skins[s]) for s in lost]; assets.save_loaded_asset(mesh); meshes[x['file'][3:]] = mesh
+# ---- the track itself: rubber on the asphalt and its paint, kerbs, gravel. RideWorld takes MI_<skin>_racepark when it bakes the map, so these must be there before
+SURFACES, OWN = (json.load(open(os.path.join(*p))) for p in ((PICTURES, 'surfaces.json'), (FOLDER, 'pictures.json'))); mean = lambda n: 'float3(%s)' % ', '.join(f'{v:.5f}' for v in (SURFACES | OWN)[n]['mean'])
+pictures(FOLDER, TEXS, ['T_Pebbles_C', 'T_Pebbles_M']); T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Asphalt_C', 'T_Asphalt_M', 'T_RoadWear', 'T_Concrete_C', 'T_Concrete_M')})
+def far(m): m.give('Depth', m.node('PixelDepth'))  # centimetres
+def track(name, paint=None):
+    m = Mat(name); m.give('Uv', m.uv(1)); m.give('Beside', m.uv(1, pair=1)); m.give('Rub', m.uv(1, pair=2)); m.picture('GrainC', 'T_Asphalt_C', m.uv(2)); m.picture('GrainM', 'T_Asphalt_M', m.uv(2)); m.picture('FarC', 'T_Asphalt_C', m.world('rg', 10.6)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.wet(); m.snowy(); far(m); m.number('Age', .14)
+    code = f'Color = S.Asphalt(Uv.x, {"-3.0" if paint else "min(Beside.x, -1.0)"}, GrainC, GrainM, FarC, Wear, Macro, {mean("Asphalt")}, Rub.x, 0.0, 1.0, Age, Wet, Normal, Rough, Spec, Shade, Spare);'  # nothing is swept from the side onto a race track
+    if paint: code += f'\nColor = S.Paint(Color, float3({paint}), Beside.x, GrainC, Wear, Macro, 0.1, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
+    m.sums(code + '\nColor = S.Rubbered(Color, Uv.x, Uv.y, Rub.x, Rub.y, Depth * 0.01, GrainC, Macro, Normal, Rough, Spec, Shade); Color = S.Lying(Color, Snow, Up.z, GrainC.w, Macro, Normal, Rough, Spec, Shade);')
+track('MI_Asphalt_racepark'); track('MI_White_racepark', '0.62, 0.60, 0.54')
+for name in ('M_Kerb', 'M_Gravel'):
+    m = Mat(name); m.give('Uv', m.uv(1)); m.give('Beside', m.uv(1, pair=1)); what, size = ('Concrete', 2.) if name == 'M_Kerb' else ('Pebbles', OWN['Pebbles']['size']); [m.picture('Scan' + k, f'T_{what}_{k}', m.uv(size)) for k in 'CM']; m.picture('Macro', 'T_Macro', m.world('rg', 9. if name == 'M_Kerb' else 23.)); m.wet(); m.snowy()
+    m.sums(('Color = S.KerbStone(Uv.x, Uv.y, Beside.x, ScanC, ScanM, Macro, Wet, Normal, Rough, Spec, Shade);' if name == 'M_Kerb' else f'Color = S.GravelBed(Uv.x, Uv.y, Beside.x, ScanC, ScanM, {mean("Pebbles")}, Macro, Wet, Normal, Rough, Spec, Shade);') + ' Color = S.Lying(Color, Snow, Up.z, ScanC.w, Macro, Normal, Rough, Spec, Shade);')
 if 'parts' in sys.argv[1:]: unreal.log(f'{len(meshes)} parts of the race park are ready')
 else:
     levels.load_level('/Game/Maps/Racepark'); LAND = json.load(open(os.path.join(ROOT, 'unreal', 'Data', 'racepark.json')))['things']; [actors.destroy_actor(a) for a in actors.get_all_level_actors() if 'RidePark' in [str(t) for t in a.tags]]; count = 0
