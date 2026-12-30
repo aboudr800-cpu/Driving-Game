@@ -70,11 +70,12 @@ void FRideStore::Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSo
 	Things(Owner);
 	if (USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/People/SK_arms.SK_arms"), nullptr, LOAD_NoWarn | LOAD_Quiet)) { Arms = NewObject<USkeletalMeshComponent>(Owner); Arms->SetupAttachment(Owner->GetRootComponent()); Arms->SetUsingAbsoluteLocation(true); Arms->SetUsingAbsoluteRotation(true); Arms->SetSkeletalMesh(M); Arms->SetCollisionEnabled(ECollisionEnabled::NoCollision); Arms->SetBoundsScale(4); Arms->SetVisibility(false); Arms->RegisterComponent(); ArmsMove = URideAnim::TakeOver(Arms); }
 	Kept = FPaths::ProjectSavedDir() / TEXT("Pockets.txt"); if (FString Was; FFileHelper::LoadFileToString(Was, *Kept)) Habits.Has.Read(TCHAR_TO_UTF8(*Was));
+	if (!All.empty()) for (int32 K = 0; K < 2; K++) Welcome(K);
 }
 void FRideStore::Save() { FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Habits.Has.Text().c_str())), *Kept); Unsaved = 0; }
 void FRideStore::Close()
 {
-	if (Mine.IsValid() && !Kept.IsEmpty()) Save(); Leave(); const auto Gone = [](USceneComponent* C) { if (C) C->DestroyComponent(); };
+	if (Mine.IsValid() && !Kept.IsEmpty()) Save(); Leave(); for (Person& P : People) { if (P.Actor) P.Actor->Destroy(); P = Person(); } const auto Gone = [](USceneComponent* C) { if (C) C->DestroyComponent(); };
 	for (Piece* P : {&Bottle[0], &Bottle[1], &Bottle[2], &Beer, &Cap[0], &Cap[1], &Cap[2], &Smoke[0], &Smoke[1], &Ash, &Glow, &Pack, &PackOne, &Lighter[0], &Lighter[1], &Lighter[2], &Lighter[3], &Flame}) { Gone(P->C); *P = Piece(); } for (Piece& P : Lies) Gone(P.C); Lies.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>& C : Notes) { Gone(C); C = nullptr; }
 	Gone(Puffs); Gone(Fire); Gone(Coal); Gone(Arms); Puffs = nullptr; Fire = Coal = nullptr; Arms = nullptr; ArmsMove = nullptr; All.clear(); Goods[0].Reset(); Goods[1].Reset(); Kept.Reset();
 }
@@ -110,15 +111,15 @@ void FRideStore::Bring(int32 Nr)
 	for (int32 K = 0; K < 4; K++) { const double Long = (2 * H - 2.4) / 4; Panel(FVector(-.95, (K - 1.5) * Long, 2.52), FRotator(90, 0, 0), float(270 * Long), 4300, Long, 4.9, 420, false, 0); } // how far a light reaches counts from its middle: so four of them
 	Panel(FVector(-.9, H + .56, 2.66), FRotator(-90, 0, 0), 130, 3000, .30, .10, 900, true, 1); // the lamp outside, over the door nobody uses
 	for (int32 K = 0; K < Shop()->Coolers() / 4; K++) Panel(FVector(2.72, Ride::Shop::FirstCool + Ride::Shop::CoolWide * (K * 4 + 2), 1.36), FRotator::ZeroRotator, 260, 5600, Ride::Shop::CoolWide * 4, 2, 260, false, .3f);
-	Due = 0; Brought = GFrameCounter;
+	for (Person& One : People) if (One.Actor) One.Actor->SetActorHiddenInGame(false);
 }
 
-// The clerk and the man round the corner are MetaHumans, made once in the editor (tools/unreal/HOME.md). Nobody stands there until then; what they say is there all the same. They come some pictures after the shop, one by one: all at once was a hiccup.
+// The clerk and the man round the corner are MetaHumans, made once in the editor (tools/unreal/HOME.md). Nobody stands there until then; what they say is there all the same. Both are made with the map, behind the black picture, and only shown and moved from then on: making the clerk while one drove up was a hiccup of a tenth of a second.
 void FRideStore::Welcome(int32 K)
 {
-	AActor* O = Mine.Get(); if (!O || Here < 0) return; const Ride::ShopPlace& P = Shop()->Place; const FTransform At(FRotator(0, FMath::RadiansToDegrees(P.Turn), 0), Ride::ToUnreal({P.X, P.Y, P.Z}));
+	AActor* O = Mine.Get(); if (!O) return;
 	UClass* C = LoadObject<UClass>(nullptr, ShopFolk[K], nullptr, LOAD_NoWarn | LOAD_Quiet); if (!C) { if (!bMissed) UE_LOG(LogTemp, Warning, TEXT("%s is not there yet: see HOME.md, the people in the shops"), ShopFolk[K]); bMissed |= K == 1; return; }
-	FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; AActor* A = O->GetWorld()->SpawnActor<AActor>(C, FTransform(At.GetLocation()), S); if (!A) return; A->SetActorEnableCollision(false); TArray<USkeletalMeshComponent*> Skins; A->GetComponents(Skins); USkeletalMeshComponent* Body = nullptr; for (USkeletalMeshComponent* M : Skins) if (M->GetName().Equals(TEXT("Body"))) Body = M;
+	FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; AActor* A = O->GetWorld()->SpawnActor<AActor>(C, FTransform::Identity, S); if (!A) return; A->SetActorEnableCollision(false); A->SetActorHiddenInGame(Here < 0); TArray<USkeletalMeshComponent*> Skins; A->GetComponents(Skins); USkeletalMeshComponent* Body = nullptr; for (USkeletalMeshComponent* M : Skins) if (M->GetName().Equals(TEXT("Body"))) Body = M;
 	// The blueprint keeps as many places for clothes as its first outfit had, with that one's materials: the clerk stood there without a shirt.
 	if (Body) { TArray<USkeletalMeshComponent*> Places; for (USkeletalMeshComponent* M : Skins) if (M != Body && !M->GetName().Equals(TEXT("Face"))) Places.Add(M); const TArray<USkeletalMesh*> Worn = Wardrobe(K); for (int32 N = 0; N < Worn.Num(); N++) { USkeletalMeshComponent* M = Places.IsValidIndex(N) ? Places[N] : nullptr; if (!M) { M = NewObject<USkeletalMeshComponent>(A); M->SetupAttachment(Body); M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->RegisterComponent(); } M->EmptyOverrideMaterials(); M->SetSkeletalMesh(Worn[N]); } }
 	People[K].Actor = A; People[K].Body = Body; People[K].Move = URideAnim::TakeOver(Body); if (!People[K].Move) UE_LOG(LogTemp, Warning, TEXT("%s has no body that can be moved"), ShopFolk[K]);
@@ -126,7 +127,7 @@ void FRideStore::Welcome(int32 K)
 
 void FRideStore::Leave()
 {
-	for (TArray<Piece>* A : {&Leaves, &Coolers}) { for (Piece& P : *A) if (P.C) P.C->DestroyComponent(); A->Reset(); } for (UInstancedStaticMeshComponent* C : Shelves) if (C) C->DestroyComponent(); Shelves.Reset(); for (URectLightComponent* L : Tubes) if (L) L->DestroyComponent(); Tubes.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>& C : Cold) { if (C) C->DestroyComponent(); C = nullptr; } for (Person& P : People) { if (P.Actor) P.Actor->Destroy(); P = Person(); } Here = -1;
+	for (TArray<Piece>* A : {&Leaves, &Coolers}) { for (Piece& P : *A) if (P.C) P.C->DestroyComponent(); A->Reset(); } for (UInstancedStaticMeshComponent* C : Shelves) if (C) C->DestroyComponent(); Shelves.Reset(); for (URectLightComponent* L : Tubes) if (L) L->DestroyComponent(); Tubes.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>& C : Cold) { if (C) C->DestroyComponent(); C = nullptr; } for (Person& P : People) if (P.Actor) P.Actor->SetActorHiddenInGame(true); Here = -1;
 }
 
 void FRideStore::Read(const APlayerController& P, bool bPhone, bool bFree)
@@ -141,7 +142,7 @@ bool FRideStore::Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vect
 	constexpr double Dt = Ride::StepTime; Time += Dt; const bool bOut = Who.OnFoot(); Ride::Gaze G = Who.Eyes(); bool bMeant = false; const auto Tell = [this](Ride::Little What) { if (Ears_) Ears_->Tell(What); };
 	// The nearest shop is furnished from fifty metres off, and stays until one is well away.
 	int32 Near = -1; double Best = Here >= 0 ? 75 : 55; for (int32 K = 0; K < int32(All.size()); K++) { const Ride::ShopPlace& P = All[size_t(K)]->Place; const double D = FMath::Sqrt(FMath::Square(P.X - G.At.X) + FMath::Square(P.Z - G.At.Z)); if (D < Best) { Best = D; Near = K; } }
-	if (Near != Here) { if (Near < 0) Leave(); else Bring(Near); } if (Here >= 0 && Due < 2 && GFrameCounter > Brought + 25 * uint64(Due + 1)) Welcome(Due++); if (!bOut && Drawn != GFrameCounter) { Drawn = GFrameCounter; Show(0); } // on foot Look does it
+	if (Near != Here) { if (Near < 0) Leave(); else Bring(Near); } if (!bOut && Drawn != GFrameCounter) { Drawn = GFrameCounter; Show(0); } // on foot Look does it
 	if (Ride::Shop* S = Shop())
 	{
 		std::vector<Ride::Vec> Folk; if (Who.Now() != Ride::Doing::Sitting) Folk.push_back(Who.Pos); const bool bThere = !Folk.empty(); Folk.insert(Folk.end(), Others.begin(), Others.end()); if (!bThere) G.At.Y += 500; // from a car nobody reaches for a bottle
