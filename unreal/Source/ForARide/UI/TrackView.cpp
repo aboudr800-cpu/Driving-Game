@@ -62,12 +62,12 @@ namespace Ride
 		Row("Reaction", (T.Reaction < 0 ? "\xE2\x80\x93" : "") + Num(std::abs(T.Reaction), 3)); Row("60 ft", At(T.Sixty)); Row("330 ft", At(T.At330)); Row("1/8 mile", At(T.Eighth)); Row("Speed there", T.EighthMph > 0 ? Fast(T.EighthMph, bKm) : "\xE2\x80\x93"); Row("1000 ft", At(T.At1000)); Row("1/4 mile", At(T.Time), T.bDone); Row("Speed", T.bDone ? Fast(T.Mph, bKm) : "\xE2\x80\x93", T.bDone); S.Fade = 1;
 	}
 
-	void TrackView::Draw(Sheet& S, const TrackDay& D, const Records& Board, const std::string& Who, bool bKm, double Dt)
+	void TrackView::Draw(Sheet& S, const TrackDay& D, const Records& Board, const std::string& Who, bool bKm, double Dt, bool bRace)
 	{
-		const auto Ease = [Dt](double& V, bool bOn, double Fast_) { V = Clamp(V + (bOn ? Dt : -Dt) * Fast_, 0, 1); return V * V * (3 - 2 * V); }; const double U = S.High / 100, Mid = S.Wide / 2; const bool bRun = D.Run != nullptr, bLap = !bRun && D.Laps.On && (D.Laps.bLap || D.Laps.Laps); const TrackDay::News& N = D.Latest;
+		const auto Ease = [Dt](double& V, bool bOn, double Fast_) { V = Clamp(V + (bOn ? Dt : -Dt) * Fast_, 0, 1); return V * V * (3 - 2 * V); }; const double U = S.High / 100, Mid = S.Wide / 2; const bool bRun = D.Run != nullptr && !bRace, bLap = !bRun && !bRace && D.Laps.On && (D.Laps.bLap || D.Laps.Laps); const TrackDay::News& N = D.Latest;
 		if (const double A = Ease(LapIn, bLap, 5); A > 0) Lap(S, D.Laps, A); if (const double A = Ease(RunIn, bRun, 5); A > 0 && bRun) Strip(S, D, bKm, A);
 		// What the last lap or run was worth.
-		if (const double A = Ease(NewsIn, N.Age < 6, 4); A > 0)
+		if (const double A = Ease(NewsIn, N.Age < 6 && !bRace, 4); A > 0)
 		{
 			const bool bTop = N.Place == 1, bLaps = N.What == Records::Lap; const std::string Head = LapText(N.Is.Time), Line = !N.bCounts ? "Does not count" : bTop ? (bLaps ? "Track record" : "Strip record") : N.Place ? "Number " + std::to_string(N.Place) + " on the board" : N.Gap > 0 ? GapText(N.Gap) + " to your best" : "As fast as your best"; const Ink C = !N.bCounts ? Red : bTop ? Violet : N.Place ? Green : White; const double Y = 25 * U, W = std::max({Sheet::Width(Face::Strong, 7 * U, Head), Sheet::Width(Face::Plain, 2.8 * U, Line), 34 * U}) + 8 * U; S.Fade = A;
 			S.Shade(Mid - W / 2, Y, W / 2, 13.4 * U, Dark.Faded(.2), Dark.Faded(.8), Dark.Faded(.2), Dark.Faded(.8)); S.Shade(Mid, Y, W / 2, 13.4 * U, Dark.Faded(.8), Dark.Faded(.2), Dark.Faded(.8), Dark.Faded(.2)); S.Box(Mid - W / 2, Y, W, .4 * U, C); S.Text(Face::Strong, Mid, Y + 7.4 * U, 7 * U, Head, White, .5); S.Text(Face::Plain, Mid, Y + 11.4 * U, 2.8 * U, Line, C, .5); S.Fade = 1;

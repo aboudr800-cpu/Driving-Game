@@ -2,6 +2,7 @@
 // Everything is measured from the front tires, in metres past the start line. Plain C++, no Unreal; tested by unreal/Tests/Strip.cpp. For two players each computer times its own car and tells the other (the tree is started by the host).
 #pragma once
 #include <functional>
+#include <optional>
 #include <string>
 #include "Driving/CarPhysics.h"
 #include "Tune/Engine.h"
@@ -28,7 +29,7 @@ namespace Ride
 	class DragDriver
 	{
 	public:
-		explicit DragDriver(double Skill_ = .7, uint32_t Seed = 1) : Skill(Skill_), Dice(Seed | 1) {} Input Drive(double Dt, const CarPhysics& C, const Place& Line, const DragRace& R, int Lane); double Skill; // 0 has never done it, 1 does it for a living: reaction, how evenly it stages
+		explicit DragDriver(double Skill_ = .7, uint32_t Seed = 1) : Skill(Skill_), Dice(Seed | 1) {} Input Drive(double Dt, const CarPhysics& C, const Place& Line, const DragRace& R, int Lane); double Skill; std::optional<double> Goes; /* seconds after the green light that it lets go, below 0 too early; without it, as its skill has it */ // 0 has never done it, 1 does it for a living: reaction, how evenly it stages
 	private:
 		double Any() { Dice = Dice * 1664525u + 1013904223u; return Dice / 4294967296.; } uint32_t Dice; double Time = 0, Burnt = 0, Reacts = -1, Steer = 0; bool bBurnt = false, bGone = false, bBack = false;
 	};

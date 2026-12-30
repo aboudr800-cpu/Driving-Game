@@ -44,7 +44,7 @@ namespace Ride
 			const double To = .06 + .12 * (1 - Skill), Left = To - Front; if (Left > 0) { const double Fast = std::min(5., .25 + Left * .55); In.Throttle = V < Fast ? .12 + .10 * std::min(1., Left) : 0; In.Brake = V > Fast * 1.25 ? .35 : 0; if (Left < .12 && V > .5) { In.Throttle = 0; In.Brake = .5; } return In; }
 			In.bHandbrake = true; In.Steer = 0; if (V < .1 && C.S.Strip.Stall > 0 && R.Lanes[size_t(Nr)].StagedFor > .4) In.Throttle = 1; return In;
 		}
-		if (R.Is == P::Over || (bGone && R.Lanes[size_t(Nr)].Slip.bDone)) { In.bHandbrake = V < 3; In.Brake = V < 3 ? 0 : .45; if (V < 3) In.Steer = 0; return In; } /* once it stands, the brake pedal would mean back up */ if (Reacts < 0) Reacts = std::max(-.06 * (1 - Skill), .03 + (1 - Skill) * .28 * Any() + .05 * Any() - .05 * Skill); if (!bGone && R.Since < Reacts) { In.bHandbrake = true; In.Throttle = C.S.Strip.Stall > 0 ? 1 : 0; In.Steer = 0; return In; }
+		if (R.Is == P::Over || (bGone && R.Lanes[size_t(Nr)].Slip.bDone)) { In.bHandbrake = V < 3; In.Brake = V < 3 ? 0 : .45; if (V < 3) In.Steer = 0; return In; } /* once it stands, the brake pedal would mean back up */ if (Goes) Reacts = *Goes; else if (Reacts < 0) Reacts = std::max(-.06 * (1 - Skill), .03 + (1 - Skill) * .28 * Any() + .05 * Any() - .05 * Skill); if (!bGone && R.Since < Reacts) { In.bHandbrake = true; In.Throttle = C.S.Strip.Stall > 0 ? 1 : 0; In.Steer = 0; return In; }
 		bGone = true; In.Throttle = 1; return In;
 	}
 
