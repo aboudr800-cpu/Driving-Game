@@ -2,9 +2,16 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/TextureLightProfile.h"
 #include "EngineUtils.h"
 
 namespace { constexpr int32 Most = 40; constexpr double Reach_ = 21000, Fade = 5000; }
+
+void RideBeam(USpotLightComponent* Lamp, float Candelas)
+{
+	UTextureLightProfile* const Pattern = LoadObject<UTextureLightProfile>(nullptr, TEXT("/Game/World/Textures/T_Beam.T_Beam")); if (!Lamp || !Pattern) return;
+	Lamp->SetIESTexture(Pattern); Lamp->SetOuterConeAngle(46); Lamp->SetInnerConeAngle(34); Lamp->SetIntensity(Candelas / FMath::Max(.001f, Pattern->TextureMultiplier));
+}
 
 ARideLamps::ARideLamps()
 {

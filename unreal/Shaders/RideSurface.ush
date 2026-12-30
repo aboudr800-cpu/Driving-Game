@@ -154,7 +154,7 @@ float Grime(float Low, float Amount, float4 Noise) { return saturate(Amount * (S
 float3 CarPart(float3 Color, float Metal0, float Rough0, float Coat0, float Low, float Amount, float4 Noise, float Wet, OUT(float) Metal, OUT(float) Rough, OUT(float) Coat, OUT(float) CoatRough)
 {
 	float D = Grime(Low, Amount, Noise); float Seen = D * lerp(1.0, 0.55, Step3(0.1, 0.8, Wet)); float3 C = lerp(Color, float3(0.105, 0.088, 0.068) * lerp(1.0, 0.5, Wet), Seen * 0.8);
-	Metal = Metal0 * (1.0 - Seen); Rough = clamp(lerp(Rough0, 0.85, Seen) * lerp(1.0, 0.85, Wet), 0.05, 1.0); Coat = Coat0 * (1.0 - 0.85 * Seen); CoatRough = clamp(0.018 + 0.035 * Noise.y + 0.45 * D * (1.0 - 0.7 * Wet), 0.015, 1.0); return C;
+	Metal = Metal0 * (1.0 - Seen); Rough = clamp(lerp(Rough0, 0.85, Seen) * lerp(1.0, 0.85, Wet), 0.05, 1.0); Coat = Coat0 * (1.0 - 0.85 * Seen); CoatRough = clamp(0.003 + 0.009 * Noise.y + 0.30 * D * (1.0 - 0.7 * Wet), 0.003, 1.0); return C; // lacquer is a mirror: at 0.05 the trees in it are already a smear, and black paint looks like gray plastic
 }
 
 // Tyres: not black but dark grey, paler where they have worn against the road, darker and shinier when wet.

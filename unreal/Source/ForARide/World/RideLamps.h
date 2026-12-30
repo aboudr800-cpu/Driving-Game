@@ -5,6 +5,9 @@
 
 class USpotLightComponent;
 
+// Gives a headlight the pattern of a real low beam (unreal_beam.py): it has to point level, its own cut-off keeps it off other people's eyes. Candelas: at its brightest spot.
+void RideBeam(USpotLightComponent* Lamp, float Candelas);
+
 // The light under the lamps along roads and streets. There are thousands of posts, so a few dozen lights go from post to post with the player, and fade where they come and go. unreal_city.py puts the posts.
 UCLASS()
 class FORARIDE_API ARideLamps : public AActor

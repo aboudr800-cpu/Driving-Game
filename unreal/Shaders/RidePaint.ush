@@ -14,7 +14,7 @@ float3 Turn(float3 C, float A) { float3 K = 0.57735; return max(C * cos(A) + cro
 void Finish(int Kind, float3 At, float3 Face, float3 View, float Edge, inout float3 C, inout float Metal, inout float Rough, inout float Coat, inout float Haze, inout float2 Lean)
 {
 	if (Kind == 0) return; float3 A = abs(Face); float2 P = A.y > max(A.x, A.z) ? At.xz : A.x > A.z ? At.zy : At.xy; float Px = max(max(length(ddx(P)), length(ddy(P))), 1e-6); float Luma = dot(C, float3(0.2126, 0.7152, 0.0722));
-	Coat = 1.0; Haze = 0.015; Metal = 0.0; Rough = 0.35;
+	Coat = 1.0; Haze = 0.0; Metal = 0.0; Rough = 0.35;
 	if (Kind == 2) { Metal = 0.72; Rough = 0.32; float Near = smoothstep(1.4, 0.4, Px / 0.0007); if (Near > 0.0) { float4 F = Facet(P / 0.0007); float Glint = pow(saturate(1.0 - 2.2 * length(F.xy + View.xz * 0.35)), 4.0); C *= lerp(1.0, 0.70 + 0.60 * F.z + Glint * 1.4, Near); } }
 	else if (Kind == 3) { Metal = 0.4; Rough = 0.26; float3 Sheen = 0.5 + 0.5 * cos(6.2832 * (Edge * 1.15 + float3(0.0, 0.33, 0.62))); C = lerp(C, lerp((float3)(Luma * 0.4 + 0.6), Sheen, 0.55), 0.10 + 0.45 * Edge * Edge); }
 	else if (Kind == 4) { Metal = 0.35; Rough = 0.44; Coat = 0.22; Haze = 0.45; }

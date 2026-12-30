@@ -29,6 +29,7 @@ with unreal.ScopedSlowTask(len(todo), 'Bringing in trees and plants') as task:
     task.make_dialog(True)
     for x in todo:
         if task.should_cancel(): break
-        task.enter_progress_frame(1, x['file']); mesh = unreal.RideEditor.import_parts(os.path.join(FOLDER, x['file'] + '.rmesh'), f"{MODELS}/{x['kind']}/{x['file']}", True)
-        for s in x['slots']: mesh.set_material(mesh.get_material_index(s), made[s])
-        assets.save_loaded_asset(mesh); unreal.log(f"made {x['file']}")
+        task.enter_progress_frame(1, x['file']); path = f"{MODELS}/{x['kind']}/{x['file']}"; file = os.path.join(FOLDER, x['file'] + '.rmesh'); asset = os.path.join(ROOT, 'unreal', 'Content', *path.split('/')[2:]) + '.uasset'; same = os.path.exists(asset) and os.path.getmtime(asset) > os.path.getmtime(file)
+        mesh = unreal.load_asset(path) if same else unreal.RideEditor.import_parts(file, path, True)  # same: nothing new since it was brought in, only its materials
+        if dress(mesh, made, x['slots']) or not same: assets.save_loaded_asset(mesh)
+        unreal.log(f"made {x['file']}")

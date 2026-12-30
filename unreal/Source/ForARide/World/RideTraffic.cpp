@@ -1,4 +1,5 @@
 #include "World/RideTraffic.h"
+#include "World/RideLamps.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/StaticMesh.h"
@@ -14,6 +15,7 @@ ARideTraffic::ARideTraffic()
 
 void ARideTraffic::Open(const Ride::RideMap& Map, double Amount)
 {
+	for (USpotLightComponent* L : Beams) RideBeam(L, 15000);
 	Road = &Map; std::vector<std::string> Names; for (const auto& K : Ride::Traffic::All()) Names.push_back(K.Name); Names.push_back("trailer"); // the trailer belongs to the cab before it
 	const auto Mesh = [](const FString& Name) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/World/City/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet); };
 	for (const std::string& Name : Names)
@@ -69,6 +71,6 @@ void ARideTraffic::Show(double K, double Seconds, const FVector& Eye)
 		for (int32 I = 0; I < Used; I++) P.Mesh->SetCustomData(I, MakeArrayView(Q.Looks.GetData() + I * Numbers, Numbers), false); P.Mesh->BatchUpdateInstancesTransforms(0, P.Now, P.Was, true, false, false); // in place: made new each frame, the picture would not know how they moved
 	}
 	// Real light on the road from the closest few.
-	Near.Sort([](const FLamp& A, const FLamp& B) { return A.Far < B.Far; }); for (int32 I = 0; I < Beams.Num(); I++) { const bool bOn = I < Near.Num(); Beams[I]->SetVisibility(bOn); if (!bOn) continue; const auto& S = Traffic::Outlines()[Near[I].Kind].Front; const double High = S.empty() ? 70 : S[0][1] * 100, Ahead = S.empty() ? Near[I].Long / 2 : -S[0][2] * 100; Beams[I]->SetWorldLocationAndRotation(Near[I].At.TransformPosition(FVector(Ahead + 15, 0, High)), Near[I].At.GetRotation() * FRotator(-3, 0, 0).Quaternion()); }
+	Near.Sort([](const FLamp& A, const FLamp& B) { return A.Far < B.Far; }); for (int32 I = 0; I < Beams.Num(); I++) { const bool bOn = I < Near.Num(); Beams[I]->SetVisibility(bOn); if (!bOn) continue; const auto& S = Traffic::Outlines()[Near[I].Kind].Front; const double High = S.empty() ? 70 : S[0][1] * 100, Ahead = S.empty() ? Near[I].Long / 2 : -S[0][2] * 100; Beams[I]->SetWorldLocationAndRotation(Near[I].At.TransformPosition(FVector(Ahead + 15, 0, High)), Near[I].At.GetRotation() * FRotator(0, 0, 0).Quaternion()); }
 	::Swap(Before, After);
 }

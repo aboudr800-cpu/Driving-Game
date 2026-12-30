@@ -9,6 +9,7 @@
 #include "Game/RideUnits.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/RideSound.h"
+#include "World/RideLamps.h"
 #include "World/RideTraffic.h"
 
 static const TCHAR* NameOf(Ride::PoliceKind K) { return K == Ride::PoliceKind::Viper ? TEXT("viper") : K == Ride::PoliceKind::Charger ? TEXT("charger") : TEXT("explorer"); }
@@ -33,7 +34,7 @@ ARidePolice::FLook& ARidePolice::LookFor(const Ride::PoliceUnit& U)
 	const auto Lit = [&](auto* C, float Reach) { C->SetIntensityUnits(ELightUnits::Candelas); C->SetIntensity(0); C->SetAttenuationRadius(Reach); C->SetCastShadows(false); Add(C); C->SetVisibility(false); return C; };
 	for (int32 I = 0; I < 2; I++)
 	{
-		const double S = I ? 1 : -1; FVector Lamp(200, S * 68, 70); if (const UStaticMesh* M = L.Body->GetStaticMesh()) if (const UStaticMeshSocket* K = M->FindSocket(I ? TEXT("LampR") : TEXT("LampL"))) Lamp = K->RelativeLocation; L.Beams[I] = Lit(NewObject<USpotLightComponent>(this), 7000); L.Beams[I]->SetInnerConeAngle(8); L.Beams[I]->SetOuterConeAngle(28); L.Beams[I]->SetUseTemperature(true); L.Beams[I]->SetTemperature(5600); L.Beams[I]->SetSourceRadius(5); L.Beams[I]->SetVolumetricScatteringIntensity(.5f); L.Beams[I]->SetRelativeLocationAndRotation(Lamp + FVector(12, 0, 0), FRotator(-2, 0, 0));
+		const double S = I ? 1 : -1; FVector Lamp(200, S * 68, 70); if (const UStaticMesh* M = L.Body->GetStaticMesh()) if (const UStaticMeshSocket* K = M->FindSocket(I ? TEXT("LampR") : TEXT("LampL"))) Lamp = K->RelativeLocation; L.Beams[I] = Lit(NewObject<USpotLightComponent>(this), 7000); L.Beams[I]->SetInnerConeAngle(8); L.Beams[I]->SetOuterConeAngle(28); L.Beams[I]->SetUseTemperature(true); L.Beams[I]->SetTemperature(5600); L.Beams[I]->SetSourceRadius(5); L.Beams[I]->SetVolumetricScatteringIntensity(.5f); RideBeam(L.Beams[I], 22000); L.Beams[I]->SetRelativeLocationAndRotation(Lamp + FVector(12, 0, 0), FRotator(0, 0, 0));
 		double Top = 0; for (const Ride::Led& D : Ride::LedsOf(U.Kind)) Top = FMath::Max(Top, D.Y); L.Sides[I] = Lit(NewObject<UPointLightComponent>(this), 5200); L.Sides[I]->SetLightColor(I ? FLinearColor(.02f, .09f, 1) : FLinearColor(1, .02f, .012f)); L.Sides[I]->SetSourceRadius(4); L.Sides[I]->SetVolumetricScatteringIntensity(2.2f); L.Sides[I]->SetRelativeLocation(FVector(-20, S * 32, Top * 100 + 28)); // a little above the bar, or the car's own roof would be all there is to see
 	}
 	return L;
@@ -64,7 +65,7 @@ void ARidePolice::Show(double K, float Seconds, const FVector& Eye, const FVecto
 		FLook& L = Looks[Near[I].L]; const Ride::PoliceUnit& U = *Near[I].U; const auto B = Rules->Bars.find(U.Id); const int32 Flash = U.bSiren ? Ride::LightBar::Headlight(Time + U.Id * 1.37) : -1;
 		for (int32 E = 0; E < 2; E++)
 		{
-			const bool bBeam = I < 4 && L.Far < 220; L.Beams[E]->SetVisibility(bBeam); if (bBeam) L.Beams[E]->SetIntensity(Flash < 0 ? 9000.f : Flash == E ? 15000.f : 2500.f);
+			const bool bBeam = I < 4 && L.Far < 220; L.Beams[E]->SetVisibility(bBeam); if (bBeam) L.Beams[E]->SetIntensity(Flash < 0 ? 22000.f : Flash == E ? 40000.f : 6000.f);
 			const float W = B != Rules->Bars.end() && I < 4 && L.Far < 260 ? float(B->second.Wash[size_t(E)]) : 0.f; L.Sides[E]->SetVisibility(W > .01f); if (W > .01f) { L.Sides[E]->SetIntensity(1500 * W); L.Sides[E]->SetCastShadows(I == 0 && L.Far < 45); } // only the nearest throws the shadows of the trees about
 		}
 		if (N < Ride::Sirens::Most && L.Far < 420) { const FVector D = (Near[I].At - Eye) / 100; S[N++] = {U.Id, U.bSiren && !bHeld, L.Far < 45, L.Far, (D | Right) / (L.Far + 3), 0}; }

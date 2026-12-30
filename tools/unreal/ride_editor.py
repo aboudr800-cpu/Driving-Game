@@ -15,12 +15,22 @@ def pictures(folder, into, names):
     tools.import_asset_tasks(tasks)
     for n in names:
         T[n] = t = unreal.load_asset(f'{into}/{n}'); t.set_editor_property('srgb', n.endswith('_C')); t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7); assets.save_loaded_asset(t)
+def dress(mesh, made, slots):
+    """Puts the materials on a mesh, and says whether any was another one before: to set even the same one builds the whole mesh again, a minute for a tree."""
+    new = False
+    for s in slots:
+        i = mesh.get_material_index(s); old = mesh.get_material(i)
+        if old is None or old.get_path_name() != made[s].get_path_name(): mesh.set_material(i, made[s]); new = True
+    return new
 def instance(name, parent, folder=MATS, numbers={}, colours={}, maps={}):
+    if assets.does_asset_exist(f'{folder}/{name}'):  # nothing new: saving it again takes most of a second, and a car has a hundred
+        i = unreal.load_asset(f'{folder}/{name}'); near = lambda a, b: abs(a - b) <= 1e-5 + 1e-4 * abs(b); path = lambda t: t.get_path_name() if t else ''
+        if path(i.get_editor_property('parent')) == path(parent) and all(near(lib.get_material_instance_scalar_parameter_value(i, k), v) for k, v in numbers.items()) and all(all(near(a, b) for a, b in zip((c.r, c.g, c.b), v)) for k, v in colours.items() for c in [lib.get_material_instance_vector_parameter_value(i, k)]) and all(path(lib.get_material_instance_texture_parameter_value(i, k)) == path(v) for k, v in maps.items()): return i
     i = unreal.load_asset(f'{folder}/{name}') if assets.does_asset_exist(f'{folder}/{name}') else tools.create_asset(name, folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()); lib.set_material_instance_parent(i, parent)
     for k, v in numbers.items(): lib.set_material_instance_scalar_parameter_value(i, k, v)
     for k, v in colours.items(): lib.set_material_instance_vector_parameter_value(i, k, unreal.LinearColor(*v, 1.))
     for k, v in maps.items(): lib.set_material_instance_texture_parameter_value(i, k, v)
-    assets.save_loaded_asset(i); return i
+    assets.save_loaded_asset(i, False); return i  # False: another parent alone does not count as a change, and would be lost
 
 # ---- the weather, one place for all materials: Wet is 0 dry, .42 damp as in the target pictures, 1 streaming
 if assets.does_asset_exist(f'{MATS}/MPC_Ride'): MPC = unreal.load_asset(f'{MATS}/MPC_Ride')

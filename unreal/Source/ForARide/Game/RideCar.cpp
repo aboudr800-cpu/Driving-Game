@@ -6,6 +6,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Kismet/KismetRenderingLibrary.h"
+#include "UObject/UObjectIterator.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Game/RideMapSubsystem.h"
@@ -33,7 +35,7 @@ ARideCar::ARideCar()
 	Body = Part(TEXT("Body")); Glass = Part(TEXT("Glass")); Glass->SetCastShadow(false); SteeringWheel = Part(TEXT("SteeringWheel")); for (const TCHAR* Name : {TEXT("FrontLeft"), TEXT("FrontRight"), TEXT("RearLeft"), TEXT("RearRight")}) { WheelMeshes.Add(Part(Name)); Calipers.Add(Part(FString(Name) + TEXT("Caliper"))); }
 	for (const TCHAR* Which : {TEXT("Left"), TEXT("Right")}) for (int32 K = 0; K < 5; K++) { static const TCHAR* const Kinds[] = {TEXT("Door"), TEXT("DoorGlass"), TEXT("Grip"), TEXT("Lever"), TEXT("Strap")}; UStaticMeshComponent* C = Part(FString(Kinds[K]) + Which); if (K && K < 4) C->SetupAttachment(DoorMeshes.Last(K - 1)); if (K == 1) C->SetCastShadow(false); DoorMeshes.Add(C); } // glass and handles hang on their door
 	for (const TCHAR* Name : {TEXT("ModWing"), TEXT("ModWide"), TEXT("ModSplitter"), TEXT("ModSkirts"), TEXT("ModRoof")}) { UStaticMeshComponent* C = Part(Name); C->SetupAttachment(Body); PartMeshes.Add(C); }
-	for (const TCHAR* Name : {TEXT("LampLeft"), TEXT("LampRight")}) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(Name); L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(9000); L->SetAttenuationRadius(9000); L->SetInnerConeAngle(9); L->SetOuterConeAngle(33); L->SetUseTemperature(true); L->SetTemperature(5800); L->SetVolumetricScatteringIntensity(.6f); L->SetSourceRadius(4); Lamps.Add(L); }
+	for (const TCHAR* Name : {TEXT("LampLeft"), TEXT("LampRight")}) { USpotLightComponent* L = CreateDefaultSubobject<USpotLightComponent>(Name); L->SetupAttachment(Body); L->SetMobility(EComponentMobility::Movable); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(9000); L->SetAttenuationRadius(12000); L->SetInnerConeAngle(9); L->SetOuterConeAngle(33); L->SetUseTemperature(true); L->SetTemperature(5800); L->SetVolumetricScatteringIntensity(.6f); L->SetSourceRadius(4); Lamps.Add(L); }
 	Sound = CreateDefaultSubobject<URideSound>(TEXT("Sound")); Sound->SetupAttachment(RootComponent);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(RootComponent); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true); Camera->SetFieldOfView(70);
 }
@@ -127,7 +129,7 @@ void ARideCar::Dress()
 	{ static constexpr Ride::Extra Bolted[] = {Ride::Extra::Wing, Ride::Extra::Wide, Ride::Extra::Splitter, Ride::Extra::Skirts, Ride::Extra::Roof}; for (int32 K = 0; K < 5; K++) { UStaticMesh* On = nullptr; if (Ride::Has(Screen.Kept, Screen.Kept.Car, Bolted[K])) { const FString Name = FString::Printf(TEXT("SM_%s_%s"), *CarId, UTF8_TO_TCHAR(Ride::InfoOf(Bolted[K]).Mesh)); On = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Cars/%s/%s.%s"), *CarId, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet); } PartMeshes[K]->EmptyOverrideMaterials(); PartMeshes[K]->SetStaticMesh(On); } }
 	const UStaticMesh* M = Body->GetStaticMesh(); if (!M) { UE_LOG(LogTemp, Warning, TEXT("No meshes for %s: run tools/unreal/unreal_cars.py"), *CarId); return; }
 	const auto Place = [M](const TCHAR* Name, FVector& Into) { if (const UStaticMeshSocket* S = M->FindSocket(Name)) Into = S->RelativeLocation; }; Place(TEXT("Steering"), SteeringAt); Place(TEXT("SteeringAxis"), SteeringAxis); SteeringAxis.Normalize();
-	for (int32 I = 0; I < 2; I++) { FVector At(190, I ? 65 : -65, 65); Place(I ? TEXT("LampR") : TEXT("LampL"), At); Lamps[I]->SetRelativeLocationAndRotation(At + FVector(12, 0, 0), FRotator(-2.2, I ? 1.5 : -1.5, 0)); } // just in front of the glass, a little down and apart
+	for (int32 I = 0; I < 2; I++) { FVector At(190, I ? 65 : -65, 65); Place(I ? TEXT("LampR") : TEXT("LampL"), At); Lamps[I]->SetRelativeLocationAndRotation(At + FVector(12, 0, 0), FRotator(0, I ? .6 : -.6, 0)); RideBeam(Lamps[I], 24000); } // just in front of the glass, a little apart
 	if (bGhost) { Inside.Cabin.Fit(From, CarId, Foot.Doors, false); TheirLamps.Take(TCHAR_TO_UTF8(*CarId), Screen.Kept.Cabins[size_t(Screen.Kept.Car)]); TheirGlow.Fit(Inside.Cabin.Places()); } else Inside.Fit(From, CarId, Foot.Doors);
 }
 
@@ -183,6 +185,10 @@ void ARideCar::Obey(float Seconds)
 	{
 		const FString Do = Orders[0].Value; Orders.RemoveAt(0); FString Word, More; if (!Do.Split(TEXT(" "), &Word, &More)) Word = Do;
 		if (Word == TEXT("traffic")) { if (Others) Others->SetAmount(FCString::Atod(*More)); } else if (Word == TEXT("lap")) { bLapAsked = true; if (More.IsNumeric()) StartPoint = FCString::Atoi(*More); } else if (Word == TEXT("mood")) { Screen.Kept.Mood() = FCString::Atoi(*More); Answer(Ride::Menu::Asks::Mood); } else if (Word == TEXT("at")) { Physics->PutAt(Road->OnRoad(FMath::Clamp(FCString::Atoi(*More), 0, int32(Road->Points().size()) - 1), 1)); bFreshView = true; } else if (Word == TEXT("park")) { TArray<FString> N; More.ParseIntoArrayWS(N); if (N.Num() == 3) { Physics->PutAt({FCString::Atod(*N[0]), FCString::Atod(*N[1]), FCString::Atod(*N[2])}); bFreshView = true; } } else if (Word == TEXT("eye")) { TArray<FString> N; More.ParseIntoArrayWS(N); Spot.Reset(); if (N.Num() == 6) for (const FString& V : N) Spot.Add(FCString::Atod(*V)); } else if (Word == TEXT("view")) { View = FMath::Clamp(FCString::Atoi(*More), 0, Views - 1); bFreshView = true; } else if (Word == TEXT("lights")) Beams(); else if (Word == TEXT("menu")) Screen.Menu.bOpen = !Screen.Menu.bOpen; else if (Word == TEXT("mood")) Answer(Ride::Menu::Asks::Mood); else if (Word == TEXT("photo")) Screen.bPhoto = !Screen.bPhoto;
+		else if (Word == TEXT("dump")) { int32 Nr = 0; for (TObjectIterator<UTextureRenderTarget2D> T; T; ++T) if (IsValid(*T) && T->GetResource()) { UE_LOG(LogTemp, Display, TEXT("painted %d: %s %dx%d"), Nr, *T->GetPathName(), T->SizeX, T->SizeY); UKismetRenderingLibrary::ExportRenderTarget(this, *T, FPaths::ProjectSavedDir() / TEXT("Painted"), FString::Printf(TEXT("%d.png"), Nr++)); } } // the pictures the game paints itself, to look at
+		else if (Word == TEXT("police")) { if (Police && Police->Rules) { if (More.IsNumeric()) Police->SetLevel(FCString::Atoi(*More)); Police->Rules->Begin(); } }
+		else if (Word == TEXT("sky")) { TArray<FString> N; More.ParseIntoArrayWS(N); if (N.Num()) Screen.Kept.Hour = FCString::Atod(*N[0]); if (N.Num() > 1) Screen.Kept.Weather = FCString::Atoi(*N[1]); Screen.Kept.Mood() = int(Screen.Menu.Moods.size()) - 1; Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting); }
+		else if (Word == TEXT("key") || Word == TEXT("up")) { FString Name, Long; if (!More.Split(TEXT(" "), &Name, &Long)) Name = More; if (APlayerController* P = Cast<APlayerController>(GetController())) { P->InputKey(FInputKeyEventArgs::CreateSimulated(FKey(*Name), Word == TEXT("up") ? IE_Released : IE_Pressed, Word == TEXT("up") ? 0.f : 1.f)); if (Word == TEXT("key")) { const double Off = Alive + FMath::Max(.08, FCString::Atod(*Long)); int32 I = 0; while (I < Orders.Num() && Orders[I].Key <= Off) I++; Orders.Insert({Off, TEXT("up ") + Name}, I); } } } // key F 0.5: holds a key that long, as if somebody pressed it
 		else if (APlayerController* P = Cast<APlayerController>(GetController())) P->ConsoleCommand(Do);
 	}
 }
@@ -279,7 +285,7 @@ void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, 
 	RideMood::Lift(GetWorld(), Camera->GetComponentLocation()); Screen.SetLive(Foot.Live());
 	if (Spot.Num() == 6) { const FVector From = Ride::ToUnreal({Spot[0], Spot[2], Spot[1]}), To = Ride::ToUnreal({Spot[3], Spot[5], Spot[4]}); Camera->SetFieldOfView(65); Camera->SetWorldLocationAndRotation(From, (To - From).Rotation()); return; } // for checks only
 	const Ride::CarPhysics& C = *Physics; if (Screen.bPhoto) { if (const APlayerController* P = Cast<APlayerController>(GetController())) Foot.Photo(*P, Camera, C, Others, Seconds, !bWasPhoto); bWasPhoto = true; return; }
-	bWasPhoto = false; if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); Mirror(At, Turn, Stand); return; }
+	bWasPhoto = false; Adapt(false); if (Screen.Busy()) { Stage(At, Turn, Stand, Seconds); Mirror(At, Turn, Stand); return; }
 	if (Police && Police->Film(Camera, At, Road->Sample(C.Pos.X, C.Pos.Z).Height * 100)) { bFreshView = true; return; }
 	// On the way out or in, the picture glides from the car's camera to the eyes and back; from behind the car one first sees the door open.
 	if (Foot.Look(Camera, C, Seconds))
@@ -289,7 +295,14 @@ void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, 
 		const FVector E = Camera->GetComponentLocation(); const FQuat R = Camera->GetComponentQuat(); const float Wide = Camera->FieldOfView; Follow(At, Turn, Stand, Seconds);
 		const FVector Bow = View == Seat ? FVector::ZeroVector : Turn.GetRightVector() * (Foot.DoorSide() * 90 * FMath::Sin(UE_DOUBLE_PI * Mine)); Camera->SetFieldOfView(FMath::Lerp(Wide, Camera->FieldOfView, float(Mine))); Camera->SetWorldLocationAndRotation(FMath::Lerp(E, Camera->GetComponentLocation(), Mine) + Bow, FQuat::Slerp(R, Camera->GetComponentQuat(), Mine)); return; // beside the car, not through it
 	}
-	Follow(At, Turn, Stand, Seconds); Foot.Store.Dazed(Camera); // whoever drives after a few beers sees it
+	Follow(At, Turn, Stand, Seconds); Foot.Store.Dazed(Camera); /* whoever drives after a few beers sees it */ Adapt(View == Seat);
+}
+
+// Eyes see a dark cabin and the bright road at once, a camera does not: from the seat the shadows are lifted, the road stays as it is.
+static TAutoConsoleVariable<float> CabinShadows(TEXT("Ride.CabinShadows"), .7f, TEXT("From the seat: contrast of the shadows, 1 as everywhere else")), CabinEv(TEXT("Ride.CabinEv"), .45f, TEXT("From the seat: how much brighter, in stops"));
+void ARideCar::Adapt(bool bIn)
+{
+	if (!bIn && !bAdapted) return; FPostProcessSettings& P = Camera->PostProcessSettings; bAdapted = bIn; P.bOverride_LocalExposureShadowContrastScale = P.bOverride_AutoExposureBias = bIn; P.LocalExposureShadowContrastScale = CabinShadows.GetValueOnGameThread(); P.AutoExposureBias = CabinEv.GetValueOnGameThread(); if (bIn) Camera->PostProcessBlendWeight = 1;
 }
 
 // The car's own cameras: behind it, over the hood, at the wheel.
