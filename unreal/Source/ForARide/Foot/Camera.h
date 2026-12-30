@@ -21,19 +21,19 @@ namespace Ride
 	// The hand that holds a lens is never quite still.
 	struct HandShake { double X = 0, Y = 0, Vx = 0, Vy = 0; uint32_t Seed = 7; void Update(double Dt, double Much); };
 
-	struct PhoneInput { bool bShow = false, bShoot = false, bFlip = false, bTimer = false, bClose = false, bAcross = false, bLight = false; int Zoom = 0, Look = 0; }; // buttons just pressed; bClose: eyes close to the screen, held; bAcross: held sideways or upright; bLight: its little lamp
+	struct PhoneInput { bool bShow = false, bShoot = false, bFlip = false, bTimer = false, bClose = false, bAcross = false, bLight = false, bPage = false; int Zoom = 0, Look = 0; }; // bPage: from the camera to the casino's page and back; buttons just pressed; bClose: eyes close to the screen, held; bAcross: held sideways or upright; bLight: its little lamp
 	struct PhonePose { Vec At, Right, Up, Out; double Lit = 0; }; // in front of the eyes: metres to the right, up and ahead of them, its own axes; Out: the way its screen faces
 	class Phone
 	{
 	public:
 		// One step on foot. Sharp: what Ahead found. Returns true at the moment a picture is taken.
 		bool Step(const PhoneInput& In, const Walker& Who, double Sharp, double Dt);
-		bool Out() const { return Raised > .02; } bool Up() const { return Raised > .6; } bool Selfie() const { return bSelfie; } bool Lit() const { return bLight && Up(); } double Across() const { return Tilted; } double Raise() const { return Raised; } double Close() const { return Near; } double Flash() const { return Blink; } double Countdown() const { return Left; } // Close: 0 the phone in the hand, 1 its screen fills the view; Flash: the screen goes dark for a blink
+		bool Out() const { return Raised > .02; } bool Up() const { return Raised > .6; } bool Paged() const { return bPaged; } bool Selfie() const { return bSelfie; } bool Lit() const { return bLight && Up(); } double Across() const { return Tilted; } double Raise() const { return Raised; } double Close() const { return Near; } double Flash() const { return Blink; } double Countdown() const { return Left; } // Close: 0 the phone in the hand, 1 its screen fills the view; Flash: the screen goes dark for a blink
 		static const std::vector<double>& Lenses(); int Lens() const { return Nr; } std::string LensName() const; bool bTimer = false;
 		Shot Picture(const Walker& Who) const;             // what its camera sees now
 		PhonePose Pose() const; uint8_t Hand() const { return uint8_t(!Up() ? 0 : bSelfie ? 2 : 1); } bool bShutterHeard = false, bTickHeard = false; int Taken = 0; int Look = 0;
 	private:
-		double Raised = 0, Turned = 0, Tilted = 1,  Near = 0, Blink = 0, Left = 0, Focus = 3, Mm = 24, Time = 0; int Nr = 1; bool bSelfie = false, bWanted = false, bSide = true, bLight = false; HandShake Shake;
+		double Raised = 0, Turned = 0, Tilted = 1,  Near = 0, Blink = 0, Left = 0, Focus = 3, Mm = 24, Time = 0; int Nr = 1; bool bSelfie = false, bWanted = false, bSide = true, bLight = false, bPaged = false; HandShake Shake;
 	};
 
 	// The big camera. It flies where it is told, softly, never far from the car and never into anything.

@@ -1,0 +1,238 @@
+# What the people of the casino say. Read by tools/unreal/voices.py, which speaks it, and through voices.txt by Casino/Voices.cpp.
+# "voice person model speed": who has which voice. "[people]": the lines below are said by each of them. "what | words | how it is spoken, if that is written differently".
+# "say person what words | spoken": for one of them another way of writing it, where a word came out unclear.
+# The same "what" more than once: they say one or the other. {n} from {a..b}: once for every number, spelled out.
+voice cards1 am_michael 1.05
+voice roulette af_heart 1
+voice poker am_fenrir 1.05
+voice cards2 af_sarah 1.05
+voice high bm_george 1
+voice craps af_bella 1.05
+voice bar am_puck 1.05
+voice cash bf_emma 1.05
+voice valet bm_fable 1.05
+voice guard am_onyx 1.05
+voice waiter am_echo 1.05
+
+say high hard4 Four. | Four
+say high hard6 Six. | Six
+say roulette number9 Nine. Red, odd. | Nine, red, odd.
+say roulette number20 Twenty. Black, even. | Twenty, black, even.
+
+[cards1 cards2]
+hello | Welcome to the table. Good luck.
+hello | Have a seat. Good to see you.
+hello | Welcome. Let's play some blackjack.
+
+[high]
+hello | Welcome to the high-roller room. A pleasure to have you.
+hello | Good to see you. Please, make yourself comfortable.
+hello | Welcome. The table is yours.
+
+[cards1 cards2 high]
+bye | Thank you for playing.
+bye | Take care. Come back soon.
+bets | Place your bets, please.
+bets | Bets, please.
+bets | Whenever you're ready. Place your bets.
+bets | New hand. Place your bets.
+deal | Good luck, everyone.
+deal | Cards are coming out.
+deal | No more bets. Good luck.
+insure | Dealer shows an ace. Insurance?
+insure | Insurance, anyone?
+blackjack | Blackjack! Congratulations.
+blackjack | That's a blackjack. Nicely done.
+bust | Too many. Sorry.
+bust | That's a bust.
+bust | Oh, too many. Next time.
+double | Double down. One card only.
+double | Doubling down. Good luck.
+split | Splitting the pair.
+split | Split them. Two hands.
+wait | Take your time.
+wait | Your play.
+hard{4..21} | {N}.
+soft{12..20} | Soft {n}.
+dealer{17..21} | Dealer has {n}.
+dealerbust | Dealer busts!
+dealerbust | Dealer is over. That's a bust.
+dealerblackjack | Dealer has blackjack. Sorry.
+dealerblackjack | Blackjack for the house.
+push | Push. Your bet stays with you.
+push | That's a push.
+won | Winner! Well played.
+won | Nicely played.
+big | What a hand! Congratulations!
+big | Now that is a win. Well done!
+
+[roulette]
+hello | Welcome to roulette. Good luck.
+hello | Hello there. Pick your lucky number.
+hello | Good to see you. Come and join us.
+bye | Thank you for playing.
+bye | Goodbye. Come back soon.
+bets | Place your bets, please.
+bets | Place your bets.
+bets | The table is open. Bets, please.
+last | Last bets, please.
+last | Final bets.
+closed | No more bets.
+closed | No more bets, please.
+closed | No more bets. Good luck.
+paid | We have a winner. Congratulations.
+paid | Nicely done.
+paid | And that one pays. Well done.
+none | No winners this time.
+none | Nothing on that one. Better luck next spin.
+big | Straight up! What a hit! Congratulations!
+big | Oh, beautiful! That is a big one!
+again | The same number again! Would you believe it?
+
+[poker]
+hello | Welcome to the table. Good luck.
+hello | Have a seat. You're in the next hand.
+hello | Good to see you. Let's play some cards.
+bye | Thanks for playing.
+bye | Good game. See you soon.
+start | Shuffle up and deal.
+start | New hand. Blinds, please.
+start | Blinds are in. Good luck.
+flop | Here comes the flop.
+flop | And the flop.
+turn | The turn.
+turn | Here's the turn.
+river | And the river.
+river | Last card. The river.
+check | Check.
+call | Call.
+fold | Fold.
+bet | We have a bet.
+raise | Raise.
+raise | That's a raise.
+allin | All in!
+allin | All in! We have an all in.
+yours | The action is on you.
+yours | It's your turn.
+wait | Take your time.
+show | Let's see the cards.
+show | Cards up, please.
+folded | Nobody calls. That takes the pot.
+folded | Everyone folds. Take it down.
+split | Split pot.
+hand0 | High card is good.
+hand1 | A pair takes it.
+hand2 | Two pair wins.
+hand3 | Three of a kind takes the pot.
+hand4 | A straight! That's the winner.
+hand5 | A flush! Nicely done.
+hand6 | Full house! That takes it.
+hand7 | Four of a kind! Wow.
+hand8 | A straight flush! You don't see that every day!
+hand9 | A royal flush! Unbelievable!
+big | That is a monster pot. Congratulations!
+big | What a pot! Well played!
+
+[craps]
+hello | Welcome to the table. Let's roll some dice!
+hello | Hey there! Step right up.
+hello | Good to see you. Grab a spot at the rail.
+bye | Thanks for playing!
+bye | See you soon. Take care.
+bets | Coming out! Place your bets.
+bets | New come-out roll. Get your bets down.
+bets | Pass line bets, please. Coming out.
+out | Dice are out!
+out | No more bets. Dice are out!
+out | Here they come!
+point4 | Four. The point is four.
+point5 | Five. The point is five.
+point6 | Six. The point is six.
+point8 | Eight. The point is eight.
+point9 | Nine. The point is nine.
+point10 | Ten. The point is ten.
+point4 | Four, mark it four.
+point5 | Five, no field five. Mark it.
+point6 | Six, mark the six.
+point8 | Eight, mark the eight.
+point9 | Nine, center field nine. Mark it.
+point10 | Ten, mark it ten.
+natural | Seven! Winner, seven! | Seven! Winner seven!
+natural | Winner! Front line winner!
+yo | Yo, eleven! Winner! | Yo leven! Winner!
+yo | Eleven! Pay the line!
+craps2 | Two! Craps, snake eyes.
+craps3 | Three. Craps, ace deuce.
+craps12 | Twelve! Craps, boxcars.
+made | Winner! That's the point!
+made | There it is! Pay the line!
+made | Made the point! Same shooter, coming out.
+sevenout | Seven out.
+sevenout | Seven out! Line away.
+sevenout | Oh, seven out. New shooter.
+roll2 | Two. Snake eyes!
+roll3 | Three. Ace deuce.
+roll4 | Four. Easy four.
+roll5 | Five. No field five.
+roll6 | Six. Easy six.
+roll8 | Eight. Easy eight.
+roll9 | Nine. Center field.
+roll10 | Ten. Easy ten.
+roll11 | Yo, eleven! | Yo leven!
+roll12 | Twelve. Boxcars!
+hard4 | Four, the hard way! Hard four!
+hard6 | Hard six! Six, the hard way.
+hard8 | Hard eight! Eight, the hard way.
+hard10 | Ten, the hard way! Hard ten!
+shooter | New shooter! Who's got the dice?
+shooter | We have a new shooter.
+big | Yes! Pay that player!
+big | What a roll! Hot dice tonight!
+
+[bar]
+hello | Hey. What can I get you?
+hello | Welcome to the bar. What'll it be?
+hello | Good to see you. Thirsty?
+hello | Take a look. What are you having?
+drink | Here you go. Enjoy.
+drink | There you are. Cheers.
+drink | One of my favorites. Enjoy.
+free | This one's on the house.
+free | On the house, for you. Cheers.
+
+[cash]
+hello | Hello. How can I help you?
+hello | Welcome to the cash desk. What can I do for you?
+hello | Hi there. Cash in or cash out?
+done | Thank you. Good luck out there.
+done | There you go. Have a wonderful time.
+done | All done. Enjoy the casino.
+poor | I'm sorry, that's more than you have there.
+
+[valet]
+hello | Welcome to the casino. May I take your car?
+hello | Good to see you. Shall I park it for you?
+moment | One moment, please.
+coming | Your car is on its way.
+blocked | Something stands in the way of your car.
+noroom | There is no room to turn your car just now.
+black | Your place by the door is ready.
+takes | We'll take good care of it.
+takes | Lovely car. I'll be careful with it.
+back | Here is your car. Drive safely.
+no | I'm sorry, I can't take the car just now.
+
+[guard]
+hello | Welcome. Enjoy yourself.
+hello | Good to see you. Go right in.
+hello | How are you doing? Welcome.
+rope | High-roller room. Gold card members only.
+rope | Sorry. You need a gold card for this room.
+gold | Welcome back. Go right ahead.
+gold | Good to see you again. After you.
+
+[waiter]
+hello | Hi there. Having a good time?
+hello | Hello. The bar is just over there, if you're thirsty.
+hello | Excuse me. Coming through.
+hello | Good luck at the tables.

@@ -53,7 +53,7 @@ namespace Ride::Casino
 	Chips Tables::Mine() const { Chips Sum = 0; for (const Set& S : All) for (size_t K = 0; K < S.T->Seats.size(); K++) if (S.T->Seats[K].Who == Me()) Sum += S.T->Owed(int(K)); for (const auto& W : Waits) Sum += W.second; return Sum; }
 
 	void Tables::Fresh() { for (Set& S : All) { S.T = MakeTable(S.Kind, S.House, Roll); S.Shown.reset(); S.Fill = 5; S.News++; S.Was.clear(); S.Thinks = -1; } Guests.clear(); Waits.clear(); bHeard = false; Asked = -9; }
-	void Tables::Refund() { const Chips Sum = Mine(); Fresh(); if (Sum > 0 && Purse) Purse(double(Sum)); } // everybody by themselves, see above
+	void Tables::Refund() { const Chips Sum = Mine(); Fresh(); if (Sum > 0) Pay(double(Sum)); } // everybody by themselves, see above
 	void Tables::Shut() { if (Room && bWasHost) { Packer P(Mail::Casino); P.Whole(uint64_t(Says::Closed), 1); Room->SayRace(P.B); } else if (Room && bHeard) Tell(Do::Gone); Refund(); }
 	void Tables::Enter(Party* In)
 	{
@@ -72,13 +72,13 @@ namespace Ride::Casino
 	{
 		if (K >= All.size() || !Ready() || Where() >= 0 || !Waits.empty() || Buys < Entry(K) || !Cash || !Purse || Cash() < double(Buys)) return false;
 		Wish W; W.What = Do::Sit; W.K = uint8_t(K); W.A = Chair; W.Sum = Buys; W.Nr = ++Nr;
-		if (Hosts()) { if (!Obey(Me(), W)) return false; Purse(-double(Buys)); return true; } if (Chair < 0 || Chair >= int(All[K].T->Seats.size()) || All[K].T->Seats[size_t(Chair)].Who) return false; Purse(-double(Buys)); Waits[W.Nr] = Buys;
+		if (Hosts()) { if (!Obey(Me(), W)) return false; Pay(-double(Buys)); return true; } if (Chair < 0 || Chair >= int(All[K].T->Seats.size()) || All[K].T->Seats[size_t(Chair)].Who) return false; Pay(-double(Buys)); Waits[W.Nr] = Buys;
 		Packer P(Mail::Casino); P.Whole(uint64_t(Says::Ask), 1); TableOut O{P}; O.N(W.What); O.N(W.Nr); O.N(W.K); O.N(W.A); O.N(W.Sum); O.N(W.L.Least); O.N(W.L.Most); O.N(W.L.Big); Room->SayRace(P.B, Boss); return true;
 	}
 	bool Tables::Buy(Chips Sum)
 	{
-		const int K = Where(); if (K < 0 || Sum < 1 || !Waits.empty() || !Cash || !Purse || Cash() < double(Sum)) return false; if (Hosts()) { Wish W; W.What = Do::More; W.K = uint8_t(K); W.Sum = Sum; W.Nr = ++Nr; if (!Obey(Me(), W)) return false; Purse(-double(Sum)); return true; }
-		Purse(-double(Sum)); Waits[Nr + 1] = Sum; Tell(Do::More, 0, Sum); return true;
+		const int K = Where(); if (K < 0 || Sum < 1 || !Waits.empty() || !Cash || !Purse || Cash() < double(Sum)) return false; if (Hosts()) { Wish W; W.What = Do::More; W.K = uint8_t(K); W.Sum = Sum; W.Nr = ++Nr; if (!Obey(Me(), W)) return false; Pay(-double(Sum)); return true; }
+		Pay(-double(Sum)); Waits[Nr + 1] = Sum; Tell(Do::More, 0, Sum); return true;
 	}
 	void Tables::Rise() { Tell(Do::Rise); } void Tables::Stakes(const Limits& L, int Fill) { Tell(Do::Stakes, Fill, 0, L); }
 
@@ -98,7 +98,7 @@ namespace Ride::Casino
 		}
 	}
 	void Tables::Lose(uint64_t Who) { for (Set& S : All) for (size_t K = 0; K < S.T->Seats.size(); K++) if (S.T->Seats[K].Who == Who) { S.T->Leave(int(K), true); std::erase_if(S.T->Paid, [Who](const Payout& P) { return P.Who == Who; }); } Guests.erase(Who); }
-	void Tables::Pays() { for (Set& S : All) { for (const Payout& P : S.T->Paid) if (P.Who == Me()) { if (Purse) Purse(double(P.Sum)); } else if (const auto G = Guests.find(P.Who); G != Guests.end()) G->second.Back += P.Sum; S.T->Paid.clear(); } }
+	void Tables::Pays() { for (Set& S : All) { for (const Payout& P : S.T->Paid) if (P.Who == Me()) Pay(double(P.Sum)); else if (const auto G = Guests.find(P.Who); G != Guests.end()) G->second.Back += P.Sum; S.T->Paid.clear(); } }
 
 	void Tables::Heard(Friend& F, std::span<const uint8_t> What)
 	{
@@ -112,7 +112,7 @@ namespace Ride::Casino
 		if (Kind == Says::Closed) { Refund(); return; } if (Kind != Says::Table || Asked < 0) return;
 		size_t K = 0; uint32_t Done = 0; Chips Back = 0; double Left = 0; I.N(K); I.N(Done); I.N(Back); Left = R.Num(.01, 3); if (!R.bGood || !I.bGood || K >= All.size() || Back < 0) return; Set& S = All[K];
 		Set New; New.Kind = S.Kind; New.T = MakeTable(S.Kind, {}, Roll); Say(I, New, 0); if (!R.Done() || !I.bGood) return; New.T->Left = Left; S.T = std::move(New.T); S.Fill = New.Fill; S.News++; if (K + 1 == All.size()) bHeard = true;
-		std::erase_if(Waits, [Done](const auto& O) { return O.first <= Done; }); if (Back > 0 && Purse) Purse(double(Back));
+		std::erase_if(Waits, [Done](const auto& O) { return O.first <= Done; }); if (Back > 0) Pay(double(Back));
 	}
 	void Tables::Send()
 	{
@@ -138,9 +138,14 @@ namespace Ride::Casino
 		case Game::Roulette: { const Roulette& R = Wheel(size_t(K)); On = int(R.On); bPays = R.On == Roulette::Stage::Pay; Up = R.Places[S].Won; for (const auto& B : R.Places[S].Last) Up -= B.Sum; break; }
 		case Game::Craps: { const Craps& C = Dice(size_t(K)); On = int(C.On); bPays = C.On == Craps::Stage::Pay; Up = C.Places[S].Won; break; }
 		default: { const Poker& P = Holdem(size_t(K)); On = 1 + int(P.On); bPays = P.On == Poker::Stage::Pay; Up = P.Places[S].Won - P.Places[S].In; } }
-		const bool bNew = Sees != K; if (!bNew && Now < Lay && (On || Stage_) && Played) Played(Lay - Now); if (!bNew && bPays && On != Stage_ && Up > 0 && Won) Won(size_t(K), Up); Sees = K; Stage_ = On; Lay = Now; // taken back while bets are open: that does not count
+		const bool bNew = Sees != K; if (!bNew && Now < Lay && (On || Stage_) && Played) Played(size_t(K), Lay - Now); if (!bNew && bPays && On != Stage_ && Up > 0 && Won) Won(size_t(K), Up); Sees = K; Stage_ = On; Lay = Now; // taken back while bets are open: that does not count
 	}
-	void Tables::Tick(double Dt) { Run(Dt); Watch(); }
+	// What one has won or lost is read off the money itself. A friend's line may bring what is on the table and what comes back into the pocket one after the other, so it has to lie still for a moment.
+	void Tables::Weigh(double Dt)
+	{
+		if (const int K = Where(); K >= 0) Last = K; const double Now = Flow + double(Mine()); if (Now != Seen_) { Seen_ = Now; Still = 0; return; } if (Now == Told || (Still += Dt) < .6 || !Waits.empty()) return; const Chips Sum = Chips(Now - Told); Told = Now; if (Last >= 0 && Sum && Ends) Ends(size_t(Last), Sum);
+	}
+	void Tables::Tick(double Dt) { Run(Dt); Watch(); Weigh(Dt); }
 	void Tables::Run(double Dt)
 	{
 		Clock += Dt; if (Room && (Room->Host() != bWasHost || Room->HostId() != Boss)) { if (bWasHost) Shut(); else Refund(); bWasHost = Room->Host(); Boss = Room->HostId(); } // somebody else runs the tables now, with new ones

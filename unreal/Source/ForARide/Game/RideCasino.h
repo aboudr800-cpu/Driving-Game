@@ -4,6 +4,7 @@
 #include <vector>
 #include "Foot/Steps.h"
 #include "Game/RidePerson.h"
+#include "Net/Banter.h"
 #include "Net/Crowd.h"
 #include "Net/Floor.h"
 #include "Net/House.h"
@@ -24,7 +25,7 @@ class AActor; class APlayerController; class ULocalLightComponent; class UPointL
 class FRideCasino : public FGCObject
 {
 public:
-	void Open(AActor* Owner, const FString& Map, FRideStore& Money, TSharedPtr<Ride::StepSound> Ears, TSharedPtr<Ride::AirSound> Air); void Close(); void Hook(Ride::Walker& Who); // Hook: after the shops', walls and floors to walk on
+	void Open(AActor* Owner, const FString& Map, FRideStore& Money, TSharedPtr<Ride::StepSound> Ears, TSharedPtr<Ride::AirSound> Air, TSharedPtr<Ride::VoicePack> Spoken, TSharedPtr<Ride::VoiceSound> Talk); void Close(); void Hook(Ride::Walker& Who); // Hook: after the shops', walls and floors to walk on
 	void Read(const APlayerController& P, const Ride::Walker& Who, bool bPhone, bool bBusy); // keys, once a picture. bPhone, bBusy: the hands hold a phone, or something else
 	bool Step(Ride::Walker& Who, Ride::WalkInput& In, const std::vector<Ride::Vec>& Others); // with every step of the driving model; true: they sit, so nobody walks
 	bool Seated() const { return House && House->Seated(); } bool Indoors() const { return bIn; } bool Offers() const { return !Seated() && Near.Any(); } Ride::Gaze Eyes() const { return House->Eyes(); } bool Dicing() const { return Seated() && House->Table() >= 0 && !House->Slot(House->Table()) && House->Is.Tables[size_t(House->Table())].Is == Ride::Casino::Game::Craps; } void Off(); // Off: out of the chair at once, when they are put somewhere else
@@ -44,5 +45,8 @@ private:
 	void Folk(float Seconds, const FVector& Eye); FRidePerson* Bring(FSoul& S, int32 Nr, bool bGirl, int32 Suit); void Place(FRidePerson& Body, const Ride::Poser& Pose, const Ride::Vec& World, double Yaw) const; void Feast(float Seconds, const FVector& Eye, const FVector& Right); void Ropes(bool bFirst); void WinRows(double Far); void Counts(double Bet_); Ride::Vec CheersAt() const; Ride::Casino::Level Card() const; bool Playing(int Machine) const; // Folk: guests, guards, valet; Feast: lights and shouts; Counts: so much more has been put on the line; Playing: a guest sits there
 	Ride::Casino::Valet Valet; FSoul ValetBody, GuardBody[4]; const Ride::CarPhysics* Car_ = nullptr; Ride::Vec CarAt, CarDoor; /* Car_ only within a step of the driving model: another car may stand there with the next picture */ std::vector<Ride::Vec> Cars_; bool bWalks_ = false, bTheirs = false; double ValetSaid = -99; std::string ValetSays; TArray<TWeakObjectPtr<AActor>> Shut, Loose; struct FGlow { TWeakObjectPtr<ULocalLightComponent> Lamp; float Was = 0; Ride::Vec At; bool bNear = false; }; TArray<FGlow> Glows; bool bGlows = false; TObjectPtr<UPointLightComponent> Flash; double Shouted = -99; std::string Shout; uint8 CheerOn = 0; bool bOwn = false; double Claps = 0, Paces = 0; Ride::Vec Feet; std::vector<Ride::Vec> Feet_; std::vector<Ride::Casino::BigWin> KnownWins; static constexpr double Returns = 16; // Returns: seconds until the valet is back from the parked car; Feet: where the player stands, Feet_: where everybody does
 	std::string CardText() const; void AskValet(); void OpenFolk(AActor* Owner); void ShutFolk(); void ShowFolk(float Seconds, const FVector& Eye, const FVector& Right, double Far); void Wins(Ride::Casino::Chips Sum, uint8 On, int Machine);
+	// What they say (Net/Banter): from whose lips it comes, where these are now, and the words on the screen for whoever stands close.
+	using Speaker = Ride::Casino::Speaker; TSharedPtr<Ride::VoicePack> Lines_; TSharedPtr<Ride::VoiceSound> Mouths; std::unique_ptr<Ride::Casino::Banter> Banter; struct FLips { Ride::Vec At; bool bHere = false; }; FLips Lips[size_t(Ride::Casino::Speaker::Count)], GuardLips[4]; int GuardTalks = 0; std::string Speaks, Words_; double Spoke = -99, SpokeFor = 0; Ride::Casino::Valet::Now_ ValetWas = Ride::Casino::Valet::Now_::Free;
+	void Chat(float Seconds, const FVector& Eye, const FVector& Right); void Tells(Speaker S, const char* What, double Within = 2.5) { if (Banter) Banter->Say(S, What, Within); } double Mouth(Speaker S, const FVector& Eye) const; void Counted(int Which, double Bet_, double Ends); // Counted: into the player's own list of what they have won and lost
 	FRideStore* Purse = nullptr; TWeakObjectPtr<AActor> Mine; TSharedPtr<Ride::StepSound> Ears_; bool bIn = false, bAsked = false, bUp = false, bPagesWere = false; int Pick = 0, Chosen = 0; double Time = 0, Px = .5, Py = .75; bool bClick = false, bOther = false; std::vector<Ride::Press> Presses; std::vector<Ride::Casino::Felt::Hand_> Hands;
 };

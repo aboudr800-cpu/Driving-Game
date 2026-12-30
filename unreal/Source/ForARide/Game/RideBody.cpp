@@ -59,3 +59,33 @@ URideAnim* URideAnim::TakeOver(USkeletalMeshComponent* Body)
 	if (!Body || !Body->GetSkeletalMeshAsset()) return nullptr; Body->SetAnimationMode(EAnimationMode::AnimationBlueprint); Body->SetAnimInstanceClass(StaticClass()); Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered; URideAnim* A = Cast<URideAnim>(Body->GetAnimInstance()); if (!A || !A->Bones.bGood) return nullptr;
 	if (const AActor* Of = Body->GetOwner()) { TArray<USkeletalMeshComponent*> All; Of->GetComponents(All); for (USkeletalMeshComponent* C : All) if (C != Body && C->IsAttachedTo(Body)) { C->SetLeaderPoseComponent(Body); } } return A;
 }
+
+// ---- The mouth
+URideMouth* URideMouth::TakeOver(USkeletalMeshComponent* Face, USkeletalMeshComponent* Body, const FRideBones& Bones)
+{
+	if (!Face || !Body || !Bones.bGood || !Face->GetSkeletalMeshAsset() || !Body->GetSkeletalMeshAsset()) return nullptr; const FReferenceSkeleton &F = Face->GetSkeletalMeshAsset()->GetRefSkeleton(), &B = Body->GetSkeletalMeshAsset()->GetRefSkeleton(); const int32 Jaw = F.FindBoneIndex(TEXT("FACIAL_C_Jaw")), Head = F.FindBoneIndex(TEXT("head")); if (Jaw == INDEX_NONE || Head == INDEX_NONE || B.FindBoneIndex(TEXT("head")) == INDEX_NONE) return nullptr;
+	Face->SetLeaderPoseComponent(nullptr); Face->SetDisablePostProcessBlueprint(true); Face->SetAnimationMode(EAnimationMode::AnimationBlueprint); Face->SetAnimInstanceClass(StaticClass()); URideMouth* M = Cast<URideMouth>(Face->GetAnimInstance()); if (!M) { Face->SetLeaderPoseComponent(Body); return nullptr; }
+	M->Body = Body; M->Jaw = Jaw; M->Head = Head; M->Right = Bones.Right; M->Up = Bones.Up; M->Fwd = Bones.Fwd; M->Shared.Reset(); for (int32 K = 0; K < F.GetNum(); K++) if (const int32 O = B.FindBoneIndex(F.GetBoneName(K)); O != INDEX_NONE) M->Shared.Emplace(K, O); M->Chin.Reset(); for (const TCHAR* N : {TEXT("FACIAL_C_Jaw"), TEXT("FACIAL_C_TeethLower"), TEXT("FACIAL_C_LowerLipRotation"), TEXT("FACIAL_C_Tongue1")}) if (const int32 K = F.FindBoneIndex(N); K != INDEX_NONE) M->Chin.Add(K);
+	Face->AddTickPrerequisiteComponent(Body); return M;
+}
+void URideMouth::GiveBack() { USkeletalMeshComponent* Face = GetSkelMeshComponent(); if (Face && Body.IsValid()) { Face->RemoveTickPrerequisiteComponent(Body.Get()); Face->SetLeaderPoseComponent(Body.Get()); } }
+
+void FRideMouthProxy::PreUpdate(UAnimInstance* Of, float Seconds)
+{
+	FAnimInstanceProxy::PreUpdate(Of, Seconds); const URideMouth* M = CastChecked<URideMouth>(Of); Open = M->Open; Jaw = M->Jaw; Head = M->Head; Chin = M->Chin; Right = M->Right; Up = M->Up; Fwd = M->Fwd; Lead.Reset(); if (const USkeletalMeshComponent* B = M->Body.Get()) { const TArray<FTransform>& T = B->GetComponentSpaceTransforms(); for (const TPair<int32, int32>& S : M->Shared) if (T.IsValidIndex(S.Value)) Lead.Add(S.Key, T[S.Value]); }
+}
+bool FRideMouthProxy::Evaluate(FPoseContext& Out)
+{
+	Out.ResetToRefPose(); if (!Lead.Num()) return true; const FBoneContainer& C = Out.Pose.GetBoneContainer(); const int32 N = Out.Pose.GetNumBones(); TArray<FTransform> Rest, New; Rest.SetNum(N); New.SetNum(N); TArray<bool> Turned; Turned.Init(false, N); FQuat Turn = FQuat::Identity; FVector Hinge = FVector::ZeroVector; bool bHinge = false;
+	const auto Walk = [&](bool bMoves) // from the root outwards: with the body where it has the bone, otherwise as at rest on the bone before it
+	{
+		for (const FCompactPoseBoneIndex B : Out.Pose.ForEachBoneIndex())
+		{
+			const int32 I = B.GetInt(), Of = C.MakeMeshPoseIndex(B).GetInt(); const FCompactPoseBoneIndex P = Out.Pose.GetParentBoneIndex(B); const bool bRoot = P.GetInt() == INDEX_NONE; if (!bMoves) Rest[I] = bRoot ? Out.Pose[B] : Out.Pose[B] * Rest[P.GetInt()]; New[I] = bRoot ? Out.Pose[B] : Out.Pose[B] * New[P.GetInt()]; if (const FTransform* L = Lead.Find(Of)) New[I] = *L;
+			if (!bMoves) { if (Of == Head) { const FQuat Q = (New[I].GetRotation() * Rest[I].GetRotation().Inverse()).GetNormalized(); const FVector Axis = Q.RotateVector(Right); Turn = FQuat(Axis, FMath::DegreesToRadians(7.5) * Open); if ((Turn.RotateVector(Q.RotateVector(Fwd)) | Q.RotateVector(Up)) > 0) Turn = Turn.Inverse(); /* the chin goes down */ } if (Of == Jaw) { Hinge = New[I].GetLocation(); bHinge = true; } continue; }
+			Turned[I] = !bRoot && Turned[P.GetInt()]; if (!Turned[I] && bHinge && Chin.Contains(Of)) { Turned[I] = true; New[I].SetLocation(Hinge + Turn.RotateVector(New[I].GetLocation() - Hinge)); New[I].SetRotation((Turn * New[I].GetRotation()).GetNormalized()); }
+		}
+	};
+	Walk(false); Walk(true); for (const FCompactPoseBoneIndex B : Out.Pose.ForEachBoneIndex()) { const FCompactPoseBoneIndex P = Out.Pose.GetParentBoneIndex(B); Out.Pose[B] = P.GetInt() == INDEX_NONE ? New[B.GetInt()] : New[B.GetInt()].GetRelativeTransform(New[P.GetInt()]); }
+	Out.Pose.NormalizeRotations(); return true;
+}

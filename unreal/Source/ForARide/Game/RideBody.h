@@ -36,3 +36,23 @@ public:
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FRideAnimProxy(this); } virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override { delete Proxy; }
 };
+
+// A MetaHuman's face while somebody speaks: it goes with the body as always, and the lower jaw, with teeth, tongue and lower lip, turns about its hinge. Only for as long as they talk; a face that is quiet just follows the body, which costs nothing.
+struct FRideMouthProxy : public FAnimInstanceProxy
+{
+	FRideMouthProxy() = default; explicit FRideMouthProxy(UAnimInstance* Of) : FAnimInstanceProxy(Of) {}
+	virtual void PreUpdate(UAnimInstance* Of, float Seconds) override; virtual bool Evaluate(FPoseContext& Out) override; TMap<int32, FTransform> Lead; TArray<int32> Chin; int32 Jaw = INDEX_NONE, Head = INDEX_NONE; FVector Right, Up, Fwd; double Open = 0;
+};
+
+UCLASS(Transient)
+class FORARIDE_API URideMouth : public UAnimInstance
+{
+	GENERATED_BODY()
+
+public:
+	double Open = 0; TArray<TPair<int32, int32>> Shared; TArray<int32> Chin; int32 Jaw = INDEX_NONE, Head = INDEX_NONE; FVector Right = FVector::RightVector, Up = FVector::UpVector, Fwd = FVector::ForwardVector; TWeakObjectPtr<USkeletalMeshComponent> Body; // Shared: bones the face has in common with the body, by their numbers here and there
+	static URideMouth* TakeOver(USkeletalMeshComponent* Face, USkeletalMeshComponent* Body, const FRideBones& Bones); void GiveBack(); // nothing, when this face has no jaw that can be moved
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FRideMouthProxy(this); } virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override { delete Proxy; }
+};

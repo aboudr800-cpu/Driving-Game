@@ -1,0 +1,430 @@
+cards1 hello 0 15744 1.90 Welcome to the table. Good luck.
+cards2 hello 15744 14784 1.79 Welcome to the table. Good luck.
+cards1 hello 30528 12288 1.49 Have a seat. Good to see you.
+cards2 hello 42816 12096 1.46 Have a seat. Good to see you.
+cards1 hello 54912 14592 1.76 Welcome. Let's play some blackjack.
+cards2 hello 69504 15168 1.83 Welcome. Let's play some blackjack.
+high hello 84672 26688 3.28 Welcome to the high-roller room. A pleasure to have you.
+high hello 111360 24768 3.03 Good to see you. Please, make yourself comfortable.
+high hello 136128 17280 2.10 Welcome. The table is yours.
+cards1 bye 153408 9408 1.11 Thank you for playing.
+cards2 bye 162816 8640 1.01 Thank you for playing.
+high bye 171456 12096 1.44 Thank you for playing.
+cards1 bye 183552 11904 1.42 Take care. Come back soon.
+cards2 bye 195456 12096 1.44 Take care. Come back soon.
+high bye 207552 14784 1.78 Take care. Come back soon.
+cards1 bets 222336 10560 1.25 Place your bets, please.
+cards2 bets 232896 9984 1.18 Place your bets, please.
+high bets 242880 14016 1.69 Place your bets, please.
+cards1 bets 256896 7680 0.91 Bets, please.
+cards2 bets 264576 7104 0.84 Bets, please.
+high bets 271680 9792 1.16 Bets, please.
+cards1 bets 281472 15936 1.93 Whenever you're ready. Place your bets.
+cards2 bets 297408 14976 1.81 Whenever you're ready. Place your bets.
+high bets 312384 19008 2.33 Whenever you're ready. Place your bets.
+cards1 bets 331392 12288 1.47 New hand. Place your bets.
+cards2 bets 343680 12288 1.48 New hand. Place your bets.
+high bets 355968 15744 1.91 New hand. Place your bets.
+cards1 deal 371712 9792 1.16 Good luck, everyone.
+cards2 deal 381504 9984 1.18 Good luck, everyone.
+high deal 391488 12288 1.47 Good luck, everyone.
+cards1 deal 403776 9024 1.06 Cards are coming out.
+cards2 deal 412800 9216 1.08 Cards are coming out.
+high deal 422016 11712 1.41 Cards are coming out.
+cards1 deal 433728 12480 1.50 No more bets. Good luck.
+cards2 deal 446208 11712 1.41 No more bets. Good luck.
+high deal 457920 15168 1.83 No more bets. Good luck.
+cards1 insure 473088 17088 2.09 Dealer shows an ace. Insurance?
+cards2 insure 490176 15744 1.91 Dealer shows an ace. Insurance?
+high insure 505920 20160 2.47 Dealer shows an ace. Insurance?
+cards1 insure 526080 10368 1.25 Insurance, anyone?
+cards2 insure 536448 10368 1.23 Insurance, anyone?
+high insure 546816 14016 1.70 Insurance, anyone?
+cards1 blackjack 560832 14400 1.74 Blackjack! Congratulations.
+cards2 blackjack 575232 13632 1.64 Blackjack! Congratulations.
+high blackjack 588864 16320 1.98 Blackjack! Congratulations.
+cards1 blackjack 605184 15360 1.86 That's a blackjack. Nicely done.
+cards2 blackjack 620544 14592 1.76 That's a blackjack. Nicely done.
+high blackjack 635136 18240 2.23 That's a blackjack. Nicely done.
+cards1 bust 653376 8256 0.97 Too many. Sorry.
+cards2 bust 661632 8448 1.00 Too many. Sorry.
+high bust 670080 11136 1.32 Too many. Sorry.
+cards1 bust 681216 7680 0.89 That's a bust.
+cards2 bust 688896 6912 0.80 That's a bust.
+high bust 695808 9408 1.11 That's a bust.
+cards1 bust 705216 13056 1.57 Oh, too many. Next time.
+cards2 bust 718272 11904 1.42 Oh, too many. Next time.
+high bust 730176 15744 1.90 Oh, too many. Next time.
+cards1 double 745920 15744 1.91 Double down. One card only.
+cards2 double 761664 14784 1.79 Double down. One card only.
+high double 776448 18240 2.22 Double down. One card only.
+cards1 double 794688 12864 1.55 Doubling down. Good luck.
+cards2 double 807552 12096 1.45 Doubling down. Good luck.
+high double 819648 15360 1.85 Doubling down. Good luck.
+cards1 split 835008 8256 0.98 Splitting the pair.
+cards2 split 843264 8064 0.94 Splitting the pair.
+high split 851328 10752 1.29 Splitting the pair.
+cards1 split 862080 10752 1.28 Split them. Two hands.
+cards2 split 872832 11136 1.32 Split them. Two hands.
+high split 883968 13248 1.59 Split them. Two hands.
+cards1 wait 897216 7488 0.89 Take your time.
+cards2 wait 904704 7104 0.83 Take your time.
+high wait 911808 9600 1.15 Take your time.
+cards1 wait 921408 6528 0.75 Your play.
+cards2 wait 927936 5760 0.66 Your play.
+high wait 933696 7104 0.83 Your play.
+cards1 hard4 940800 4608 0.52 Four.
+cards2 hard4 945408 4416 0.49 Four.
+high hard4 949824 5568 0.63 Four.
+cards1 hard5 955392 4608 0.53 Five.
+cards2 hard5 960000 4608 0.52 Five.
+high hard5 964608 5952 0.69 Five.
+cards1 hard6 970560 5184 0.58 Six.
+cards2 hard6 975744 4800 0.55 Six.
+high hard6 980544 4416 0.50 Six.
+cards1 hard7 984960 5376 0.60 Seven.
+cards2 hard7 990336 5184 0.58 Seven.
+high hard7 995520 6144 0.72 Seven.
+cards1 hard8 1001664 4032 0.44 Eight.
+cards2 hard8 1005696 4224 0.46 Eight.
+high hard8 1009920 5184 0.58 Eight.
+cards1 hard9 1015104 4800 0.53 Nine.
+cards2 hard9 1019904 4608 0.52 Nine.
+high hard9 1024512 6144 0.70 Nine.
+cards1 hard10 1030656 4608 0.51 Ten.
+cards2 hard10 1035264 4416 0.48 Ten.
+high hard10 1039680 5760 0.66 Ten.
+cards1 hard11 1045440 5376 0.60 Eleven.
+cards2 hard11 1050816 5184 0.60 Eleven.
+high hard11 1056000 6912 0.81 Eleven.
+cards1 hard12 1062912 5184 0.60 Twelve.
+cards2 hard12 1068096 5184 0.58 Twelve.
+high hard12 1073280 6336 0.73 Twelve.
+cards1 hard13 1079616 5952 0.69 Thirteen.
+cards2 hard13 1085568 5376 0.62 Thirteen.
+high hard13 1090944 7488 0.89 Thirteen.
+cards1 hard14 1098432 5952 0.69 Fourteen.
+cards2 hard14 1104384 5952 0.67 Fourteen.
+high hard14 1110336 7488 0.88 Fourteen.
+cards1 hard15 1117824 5760 0.65 Fifteen.
+cards2 hard15 1123584 5568 0.64 Fifteen.
+high hard15 1129152 7104 0.82 Fifteen.
+cards1 hard16 1136256 6144 0.72 Sixteen.
+cards2 hard16 1142400 5952 0.68 Sixteen.
+high hard16 1148352 7680 0.89 Sixteen.
+cards1 hard17 1156032 6912 0.80 Seventeen.
+cards2 hard17 1162944 6720 0.79 Seventeen.
+high hard17 1169664 8448 0.99 Seventeen.
+cards1 hard18 1178112 5376 0.60 Eighteen.
+cards2 hard18 1183488 5184 0.60 Eighteen.
+high hard18 1188672 7104 0.82 Eighteen.
+cards1 hard19 1195776 5952 0.68 Nineteen.
+cards2 hard19 1201728 5568 0.63 Nineteen.
+high hard19 1207296 7488 0.89 Nineteen.
+cards1 hard20 1214784 5568 0.63 Twenty.
+cards2 hard20 1220352 5760 0.66 Twenty.
+high hard20 1226112 6528 0.76 Twenty.
+cards1 hard21 1232640 6336 0.74 Twenty-one.
+cards2 hard21 1238976 6336 0.74 Twenty-one.
+high hard21 1245312 8064 0.94 Twenty-one.
+cards1 soft12 1253376 7680 0.89 Soft twelve.
+cards2 soft12 1261056 7104 0.84 Soft twelve.
+high soft12 1268160 9408 1.12 Soft twelve.
+cards1 soft13 1277568 8064 0.94 Soft thirteen.
+cards2 soft13 1285632 7872 0.93 Soft thirteen.
+high soft13 1293504 9984 1.19 Soft thirteen.
+cards1 soft14 1303488 8448 0.99 Soft fourteen.
+cards2 soft14 1311936 8064 0.95 Soft fourteen.
+high soft14 1320000 10560 1.26 Soft fourteen.
+cards1 soft15 1330560 8064 0.94 Soft fifteen.
+cards2 soft15 1338624 7872 0.93 Soft fifteen.
+high soft15 1346496 10176 1.21 Soft fifteen.
+cards1 soft16 1356672 8064 0.94 Soft sixteen.
+cards2 soft16 1364736 7872 0.92 Soft sixteen.
+high soft16 1372608 10176 1.21 Soft sixteen.
+cards1 soft17 1382784 8832 1.04 Soft seventeen.
+cards2 soft17 1391616 8640 1.01 Soft seventeen.
+high soft17 1400256 10944 1.31 Soft seventeen.
+cards1 soft18 1411200 7872 0.92 Soft eighteen.
+cards2 soft18 1419072 7488 0.87 Soft eighteen.
+high soft18 1426560 9792 1.17 Soft eighteen.
+cards1 soft19 1436352 7872 0.93 Soft nineteen.
+cards2 soft19 1444224 7872 0.93 Soft nineteen.
+high soft19 1452096 10368 1.24 Soft nineteen.
+cards1 soft20 1462464 8064 0.94 Soft twenty.
+cards2 soft20 1470528 7488 0.88 Soft twenty.
+high soft20 1478016 9792 1.17 Soft twenty.
+cards1 dealer17 1487808 10560 1.27 Dealer has seventeen.
+cards2 dealer17 1498368 9984 1.18 Dealer has seventeen.
+high dealer17 1508352 13248 1.61 Dealer has seventeen.
+cards1 dealer18 1521600 8832 1.05 Dealer has eighteen.
+cards2 dealer18 1530432 8448 0.98 Dealer has eighteen.
+high dealer18 1538880 13056 1.58 Dealer has eighteen.
+cards1 dealer19 1551936 9408 1.12 Dealer has nineteen.
+cards2 dealer19 1561344 9024 1.08 Dealer has nineteen.
+high dealer19 1570368 13440 1.62 Dealer has nineteen.
+cards1 dealer20 1583808 9792 1.17 Dealer has twenty.
+cards2 dealer20 1593600 8640 1.01 Dealer has twenty.
+high dealer20 1602240 13056 1.58 Dealer has twenty.
+cards1 dealer21 1615296 10560 1.25 Dealer has twenty-one.
+cards2 dealer21 1625856 9984 1.18 Dealer has twenty-one.
+high dealer21 1635840 14016 1.70 Dealer has twenty-one.
+cards1 dealerbust 1649856 7680 0.89 Dealer busts!
+cards2 dealerbust 1657536 6912 0.80 Dealer busts!
+high dealerbust 1664448 8832 1.05 Dealer busts!
+cards1 dealerbust 1673280 14016 1.70 Dealer is over. That's a bust.
+cards2 dealerbust 1687296 13440 1.62 Dealer is over. That's a bust.
+high dealerbust 1700736 17472 2.12 Dealer is over. That's a bust.
+cards1 dealerblackjack 1718208 13632 1.63 Dealer has blackjack. Sorry.
+cards2 dealerblackjack 1731840 13248 1.61 Dealer has blackjack. Sorry.
+high dealerblackjack 1745088 17664 2.16 Dealer has blackjack. Sorry.
+cards1 dealerblackjack 1762752 10368 1.24 Blackjack for the house.
+cards2 dealerblackjack 1773120 9792 1.16 Blackjack for the house.
+high dealerblackjack 1782912 12288 1.46 Blackjack for the house.
+cards1 push 1795200 13248 1.60 Push. Your bet stays with you.
+cards2 push 1808448 12864 1.55 Push. Your bet stays with you.
+high push 1821312 15552 1.88 Push. Your bet stays with you.
+cards1 push 1836864 7296 0.86 That's a push.
+cards2 push 1844160 6720 0.79 That's a push.
+high push 1850880 9024 1.06 That's a push.
+cards1 won 1859904 9408 1.12 Winner! Well played.
+cards2 won 1869312 8640 1.01 Winner! Well played.
+high won 1877952 11328 1.35 Winner! Well played.
+cards1 won 1889280 8064 0.96 Nicely played.
+cards2 won 1897344 7680 0.90 Nicely played.
+high won 1905024 9600 1.14 Nicely played.
+cards1 big 1914624 15744 1.92 What a hand! Congratulations!
+cards2 big 1930368 14592 1.77 What a hand! Congratulations!
+high big 1944960 18240 2.22 What a hand! Congratulations!
+cards1 big 1963200 14592 1.76 Now that is a win. Well done!
+cards2 big 1977792 14208 1.71 Now that is a win. Well done!
+high big 1992000 17664 2.14 Now that is a win. Well done!
+roulette hello 2009664 14784 1.79 Welcome to roulette. Good luck.
+roulette hello 2024448 14784 1.80 Hello there. Pick your lucky number.
+roulette hello 2039232 15168 1.83 Good to see you. Come and join us.
+roulette bye 2054400 8832 1.05 Thank you for playing.
+roulette bye 2063232 10176 1.22 Goodbye. Come back soon.
+roulette bets 2073408 10176 1.21 Place your bets, please.
+roulette bets 2083584 7296 0.86 Place your bets.
+roulette bets 2090880 16896 2.04 The table is open. Bets, please.
+roulette last 2107776 9792 1.15 Last bets, please.
+roulette last 2117568 7296 0.85 Final bets.
+roulette closed 2124864 7296 0.86 No more bets.
+roulette closed 2132160 9600 1.14 No more bets, please.
+roulette closed 2141760 12672 1.53 No more bets. Good luck.
+roulette paid 2154432 16512 2.01 We have a winner. Congratulations.
+roulette paid 2170944 6912 0.81 Nicely done.
+roulette paid 2177856 13440 1.61 And that one pays. Well done.
+roulette none 2191296 9600 1.14 No winners this time.
+roulette none 2200896 19584 2.40 Nothing on that one. Better luck next spin.
+roulette big 2220480 18432 2.25 Straight up! What a hit! Congratulations!
+roulette big 2238912 14976 1.81 Oh, beautiful! That is a big one!
+roulette again 2253888 17088 2.07 The same number again! Would you believe it?
+poker hello 2270976 13440 1.62 Welcome to the table. Good luck.
+poker hello 2284416 12288 1.49 Have a seat. You're in the next hand.
+poker hello 2296704 15552 1.89 Good to see you. Let's play some cards.
+poker bye 2312256 7296 0.86 Thanks for playing.
+poker bye 2319552 8832 1.04 Good game. See you soon.
+poker start 2328384 8256 0.98 Shuffle up and deal.
+poker start 2336640 11520 1.38 New hand. Blinds, please.
+poker start 2348160 10944 1.30 Blinds are in. Good luck.
+poker flop 2359104 8256 0.96 Here comes the flop.
+poker flop 2367360 5568 0.64 And the flop.
+poker turn 2372928 4800 0.54 The turn.
+poker turn 2377728 6336 0.72 Here's the turn.
+poker river 2384064 5760 0.65 And the river.
+poker river 2389824 9408 1.12 Last card. The river.
+poker check 2399232 3840 0.41 Check.
+poker call 2403072 4032 0.45 Call.
+poker fold 2407104 4224 0.48 Fold.
+poker bet 2411328 6336 0.74 We have a bet.
+poker raise 2417664 4416 0.48 Raise.
+poker raise 2422080 6720 0.78 That's a raise.
+poker allin 2428800 4608 0.52 All in!
+poker allin 2433408 9408 1.11 All in! We have an all in.
+poker yours 2442816 8448 0.99 The action is on you.
+poker yours 2451264 6144 0.71 It's your turn.
+poker wait 2457408 6528 0.75 Take your time.
+poker show 2463936 7488 0.88 Let's see the cards.
+poker show 2471424 8064 0.95 Cards up, please.
+poker folded 2479488 12864 1.55 Nobody calls. That takes the pot.
+poker folded 2492352 12480 1.49 Everyone folds. Take it down.
+poker split 2504832 5952 0.69 Split pot.
+poker hand0 2510784 8064 0.94 High card is good.
+poker hand1 2518848 7104 0.84 A pair takes it.
+poker hand2 2525952 7296 0.86 Two pair wins.
+poker hand3 2533248 10752 1.28 Three of a kind takes the pot.
+poker hand4 2544000 10176 1.22 A straight! That's the winner.
+poker hand5 2554176 9408 1.11 A flush! Nicely done.
+poker hand6 2563584 9984 1.18 Full house! That takes it.
+poker hand7 2573568 9216 1.10 Four of a kind! Wow.
+poker hand8 2582784 17088 2.07 A straight flush! You don't see that every day!
+poker hand9 2599872 12672 1.53 A royal flush! Unbelievable!
+poker big 2612544 19008 2.31 That is a monster pot. Congratulations!
+poker big 2631552 9408 1.11 What a pot! Well played!
+craps hello 2640960 19584 2.40 Welcome to the table. Let's roll some dice!
+craps hello 2660544 11328 1.36 Hey there! Step right up.
+craps hello 2671872 18240 2.23 Good to see you. Grab a spot at the rail.
+craps bye 2690112 7104 0.83 Thanks for playing!
+craps bye 2697216 11328 1.35 See you soon. Take care.
+craps bets 2708544 12288 1.48 Coming out! Place your bets.
+craps bets 2720832 17088 2.08 New come-out roll. Get your bets down.
+craps bets 2737920 15360 1.86 Pass line bets, please. Coming out.
+craps out 2753280 5760 0.66 Dice are out!
+craps out 2759040 12864 1.54 No more bets. Dice are out!
+craps out 2771904 5952 0.69 Here they come!
+craps point4 2777856 12096 1.45 Four. The point is four.
+craps point5 2789952 12672 1.53 Five. The point is five.
+craps point6 2802624 12288 1.49 Six. The point is six.
+craps point8 2814912 10752 1.28 Eight. The point is eight.
+craps point9 2825664 13056 1.56 Nine. The point is nine.
+craps point10 2838720 12288 1.48 Ten. The point is ten.
+craps point4 2851008 8640 1.01 Four, mark it four.
+craps point5 2859648 14976 1.82 Five, no field five. Mark it.
+craps point6 2874624 9216 1.09 Six, mark the six.
+craps point8 2883840 8256 0.97 Eight, mark the eight.
+craps point9 2892096 17088 2.07 Nine, center field nine. Mark it.
+craps point10 2909184 9216 1.09 Ten, mark it ten.
+craps natural 2918400 10752 1.27 Seven! Winner, seven!
+craps natural 2929152 10944 1.32 Winner! Front line winner!
+craps yo 2940096 8448 1.00 Yo, eleven! Winner!
+craps yo 2948544 10752 1.28 Eleven! Pay the line!
+craps craps2 2959296 12480 1.50 Two! Craps, snake eyes.
+craps craps3 2971776 13824 1.66 Three. Craps, ace deuce.
+craps craps12 2985600 13824 1.68 Twelve! Craps, boxcars.
+craps made 2999424 10176 1.21 Winner! That's the point!
+craps made 3009600 11136 1.32 There it is! Pay the line!
+craps made 3020736 18240 2.22 Made the point! Same shooter, coming out.
+craps sevenout 3038976 5952 0.69 Seven out.
+craps sevenout 3044928 10560 1.26 Seven out! Line away.
+craps sevenout 3055488 13248 1.60 Oh, seven out. New shooter.
+craps roll2 3068736 9792 1.16 Two. Snake eyes!
+craps roll3 3078528 9984 1.18 Three. Ace deuce.
+craps roll4 3088512 9600 1.14 Four. Easy four.
+craps roll5 3098112 12096 1.46 Five. No field five.
+craps roll6 3110208 9792 1.16 Six. Easy six.
+craps roll8 3120000 8448 1.01 Eight. Easy eight.
+craps roll9 3128448 10752 1.29 Nine. Center field.
+craps roll10 3139200 9984 1.18 Ten. Easy ten.
+craps roll11 3149184 5568 0.64 Yo, eleven!
+craps roll12 3154752 10944 1.31 Twelve. Boxcars!
+craps hard4 3165696 14592 1.77 Four, the hard way! Hard four!
+craps hard6 3180288 15744 1.90 Hard six! Six, the hard way.
+craps hard8 3196032 14208 1.70 Hard eight! Eight, the hard way.
+craps hard10 3210240 14976 1.81 Ten, the hard way! Hard ten!
+craps shooter 3225216 14400 1.73 New shooter! Who's got the dice?
+craps shooter 3239616 8064 0.94 We have a new shooter.
+craps big 3247680 10944 1.30 Yes! Pay that player!
+craps big 3258624 14208 1.70 What a roll! Hot dice tonight!
+bar hello 3272832 8256 0.98 Hey. What can I get you?
+bar hello 3281088 13056 1.57 Welcome to the bar. What'll it be?
+bar hello 3294144 10560 1.27 Good to see you. Thirsty?
+bar hello 3304704 10752 1.27 Take a look. What are you having?
+bar drink 3315456 8640 1.02 Here you go. Enjoy.
+bar drink 3324096 8640 1.02 There you are. Cheers.
+bar drink 3332736 12288 1.47 One of my favorites. Enjoy.
+bar free 3345024 8256 0.97 This one's on the house.
+bar free 3353280 11136 1.34 On the house, for you. Cheers.
+cash hello 3364416 11520 1.39 Hello. How can I help you?
+cash hello 3375936 21504 2.62 Welcome to the cash desk. What can I do for you?
+cash hello 3397440 14016 1.69 Hi there. Cash in or cash out?
+cash done 3411456 12672 1.52 Thank you. Good luck out there.
+cash done 3424128 14784 1.78 There you go. Have a wonderful time.
+cash done 3438912 13440 1.62 All done. Enjoy the casino.
+cash poor 3452352 14784 1.79 I'm sorry, that's more than you have there.
+valet hello 3467136 24576 3.01 Welcome to the casino. May I take your car?
+valet hello 3491712 18816 2.28 Good to see you. Shall I park it for you?
+valet moment 3510528 14784 1.79 One moment, please.
+valet coming 3525312 16320 1.99 Your car is on its way.
+valet blocked 3541632 20352 2.48 Something stands in the way of your car.
+valet noroom 3561984 21888 2.68 There is no room to turn your car just now.
+valet black 3583872 19008 2.32 Your place by the door is ready.
+valet takes 3602880 14784 1.78 We'll take good care of it.
+valet takes 3617664 19584 2.39 Lovely car. I'll be careful with it.
+valet back 3637248 20352 2.49 Here is your car. Drive safely.
+valet no 3657600 23040 2.81 I'm sorry, I can't take the car just now.
+guard hello 3680640 12864 1.54 Welcome. Enjoy yourself.
+guard hello 3693504 13056 1.57 Good to see you. Go right in.
+guard hello 3706560 12096 1.46 How are you doing? Welcome.
+guard rope 3718656 19392 2.36 High-roller room. Gold card members only.
+guard rope 3738048 18432 2.24 Sorry. You need a gold card for this room.
+guard gold 3756480 14208 1.71 Welcome back. Go right ahead.
+guard gold 3770688 15360 1.86 Good to see you again. After you.
+waiter hello 3786048 14208 1.72 Hi there. Having a good time?
+waiter hello 3800256 22080 2.71 Hello. The bar is just over there, if you're thirsty.
+waiter hello 3822336 14976 1.80 Excuse me. Coming through.
+waiter hello 3837312 12672 1.53 Good luck at the tables.
+roulette number0 3849984 9408 1.11 Zero. Green.
+roulette number0 3859392 6912 0.81 And it's zero!
+roulette number1 3866304 9024 1.06 One. Red, odd.
+roulette number1 3875328 9216 1.08 Number one, red.
+roulette number2 3884544 9792 1.16 Two. Black, even.
+roulette number2 3894336 9216 1.08 Number two, black.
+roulette number3 3903552 10176 1.20 Three. Red, odd.
+roulette number3 3913728 9024 1.08 Number three, red.
+roulette number4 3922752 9984 1.20 Four. Black, even.
+roulette number4 3932736 9216 1.10 Number four, black.
+roulette number5 3941952 9792 1.16 Five. Red, odd.
+roulette number5 3951744 9216 1.08 Number five, red.
+roulette number6 3960960 9984 1.19 Six. Black, even.
+roulette number6 3970944 9216 1.10 Number six, black.
+roulette number7 3980160 10560 1.26 Seven. Red, odd.
+roulette number7 3990720 9984 1.18 Number seven, red.
+roulette number8 4000704 8832 1.04 Eight. Black, even.
+roulette number8 4009536 8832 1.04 Number eight, black.
+roulette number9 4018368 8832 1.04 Nine. Red, odd.
+roulette number9 4027200 9792 1.16 Number nine, red.
+roulette number10 4036992 10368 1.22 Ten. Black, even.
+roulette number10 4047360 9792 1.16 Number ten, black.
+roulette number11 4057152 11136 1.34 Eleven. Black, odd.
+roulette number11 4068288 10752 1.28 Number eleven, black.
+roulette number12 4079040 10560 1.26 Twelve. Red, even.
+roulette number12 4089600 9024 1.06 Number twelve, red.
+roulette number13 4098624 11520 1.37 Thirteen. Black, odd.
+roulette number13 4110144 11136 1.34 Number thirteen, black.
+roulette number14 4121280 12480 1.49 Fourteen. Red, even.
+roulette number14 4133760 10560 1.27 Number fourteen, red.
+roulette number15 4144320 11328 1.36 Fifteen. Black, odd.
+roulette number15 4155648 10752 1.29 Number fifteen, black.
+roulette number16 4166400 12288 1.48 Sixteen. Red, even.
+roulette number16 4178688 10560 1.25 Number sixteen, red.
+roulette number17 4189248 13056 1.57 Seventeen. Black, odd.
+roulette number17 4202304 12096 1.45 Number seventeen, black.
+roulette number18 4214400 12096 1.46 Eighteen. Red, even.
+roulette number18 4226496 10368 1.23 Number eighteen, red.
+roulette number19 4236864 11328 1.35 Nineteen. Red, odd.
+roulette number19 4248192 10752 1.29 Number nineteen, red.
+roulette number20 4258944 10752 1.29 Twenty. Black, even.
+roulette number20 4269696 10176 1.22 Number twenty, black.
+roulette number21 4279872 12096 1.45 Twenty-one. Red, odd.
+roulette number21 4291968 12480 1.50 Number twenty-one, red.
+roulette number22 4304448 13632 1.64 Twenty-two. Black, even.
+roulette number22 4318080 12288 1.48 Number twenty-two, black.
+roulette number23 4330368 13248 1.60 Twenty-three. Red, odd.
+roulette number23 4343616 12096 1.44 Number twenty-three, red.
+roulette number24 4355712 13248 1.59 Twenty-four. Black, even.
+roulette number24 4368960 11328 1.37 Number twenty-four, black.
+roulette number25 4380288 13248 1.61 Twenty-five. Red, odd.
+roulette number25 4393536 11904 1.43 Number twenty-five, red.
+roulette number26 4405440 13824 1.66 Twenty-six. Black, even.
+roulette number26 4419264 11136 1.34 Number twenty-six, black.
+roulette number27 4430400 13632 1.64 Twenty-seven. Red, odd.
+roulette number27 4444032 12480 1.49 Number twenty-seven, red.
+roulette number28 4456512 12096 1.46 Twenty-eight. Black, even.
+roulette number28 4468608 11904 1.44 Number twenty-eight, black.
+roulette number29 4480512 12864 1.54 Twenty-nine. Black, odd.
+roulette number29 4493376 12288 1.48 Number twenty-nine, black.
+roulette number30 4505664 11136 1.33 Thirty. Red, even.
+roulette number30 4516800 9984 1.18 Number thirty, red.
+roulette number31 4526784 12480 1.49 Thirty-one. Black, odd.
+roulette number31 4539264 11328 1.37 Number thirty-one, black.
+roulette number32 4550592 13824 1.66 Thirty-two. Red, even.
+roulette number32 4564416 11136 1.34 Number thirty-two, red.
+roulette number33 4575552 13440 1.62 Thirty-three. Black, odd.
+roulette number33 4588992 12096 1.44 Number thirty-three, black.
+roulette number34 4601088 13440 1.62 Thirty-four. Red, even.
+roulette number34 4614528 11136 1.33 Number thirty-four, red.
+roulette number35 4625664 12288 1.49 Thirty-five. Black, odd.
+roulette number35 4637952 11520 1.38 Number thirty-five, black.
+roulette number36 4649472 13248 1.60 Thirty-six. Red, even.
+roulette number36 4662720 10944 1.31 Number thirty-six, red.

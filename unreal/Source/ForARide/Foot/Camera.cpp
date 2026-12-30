@@ -45,9 +45,10 @@ namespace Ride
 	bool Phone::Step(const PhoneInput& In, const Walker& Who, double Sharp, double Dt)
 	{
 		Time += Dt; if (In.bShow) bWanted = !bWanted; if (!Who.HandsFree() || Who.Speed > 3) { bWanted = bWanted && Who.HandsFree() && Who.Speed <= 3; if (!Who.HandsFree()) Left = 0; } // nobody runs or falls with it in front of the face
-		const double Was = Raised; Raised = Clamp(Raised + (bWanted ? 1 : -1) * Dt / (bWanted ? .55 : .4), 0, 1); if (Raised <= 0 && Was > 0) { bSelfie = false; Turned = 0; Left = 0; }
-		Blink = std::max(0.0, Blink - Dt / .22); Near += ((In.bClose && Up() ? 1 : 0) - Near) * (1 - std::exp(-Dt * 9)); if (Near < .001) Near = 0;
+		const double Was = Raised; Raised = Clamp(Raised + (bWanted ? 1 : -1) * Dt / (bWanted ? .55 : .4), 0, 1); if (Raised <= 0 && Was > 0) { bSelfie = bPaged = false; Turned = 0; Left = 0; }
+		Blink = std::max(0.0, Blink - Dt / .22); Near += ((In.bClose && Up() ? bPaged ? .46 : 1 : bPaged && Up() ? .2 : 0) - Near) * (1 - std::exp(-Dt * 9)); if (Near < .001) Near = 0;
 		if (!Up()) return false;
+		if (In.bPage && !(Left > 0)) { bPaged = !bPaged; if (bPaged) bSelfie = false; } if (bPaged) { Turned = Clamp(Turned - Dt / .5, 0, 1); Tilted = Clamp(Tilted - Dt / .28, 0, 1); if (In.bLight) bLight = !bLight; return false; } // something to read: upright and a little closer, and no camera
 		if (In.bFlip && !(Left > 0)) bSelfie = !bSelfie;
 		Turned = Clamp(Turned + (bSelfie ? 1 : -1) * Dt / .5, 0, 1);
 		if (In.Zoom) Nr = std::clamp(Nr + In.Zoom, 0, int(Lenses().size()) - 1);

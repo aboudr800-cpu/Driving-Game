@@ -36,7 +36,7 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 {
 	Mine = Owner; Road = &Map; Who = MakeUnique<Ride::Walker>(Map); Ears_ = Ears ? Ears->Steps() : nullptr; for (TActorIterator<ARideForest> F(Owner->GetWorld()); F; ++F) Forest = *F;
 	Who->Things = [this](double X, double Z, double Far, std::vector<Ride::Round>& Out) { if (const ARideForest* F = Forest.Get()) F->Trunks(X, Z, Far, Out); }; const bool bForest = Forest.IsValid(); const bool bDry = !Owner->GetWorld()->GetMapName().Contains(TEXT("Forest")); Who->Ground = [bForest, bDry](double, double) { return bDry ? Ride::Sole::Gravel : bForest ? Ride::Sole::Needles : Ride::Sole::Dirt; };
-	Place = Owner->GetWorld()->GetMapName(); Place.RemoveFromStart(Owner->GetWorld()->StreamingLevelsPrefix); Store.Open(Owner, Place, Ears_); Store.Hook(*Who); Casino.Open(Owner, Place, Store, Ears_, Ears ? Ears->Air() : nullptr); Casino.Hook(*Who);
+	Place = Owner->GetWorld()->GetMapName(); Place.RemoveFromStart(Owner->GetWorld()->StreamingLevelsPrefix); Store.Open(Owner, Place, Ears_); Store.Hook(*Who); Casino.Open(Owner, Place, Store, Ears_, Ears ? Ears->Air() : nullptr, Ears ? Ears->Spoken() : nullptr, Ears ? Ears->Talk() : nullptr); Casino.Hook(*Who);
 	Lamp = NewObject<USpotLightComponent>(Owner); Lamp->SetupAttachment(Owner->GetRootComponent()); Lamp->SetUsingAbsoluteLocation(true); Lamp->SetUsingAbsoluteRotation(true); Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(140); Lamp->SetOuterConeAngle(48); Lamp->SetInnerConeAngle(12); Lamp->SetAttenuationRadius(2200); Lamp->SetSourceRadius(.4f); Lamp->SetUseTemperature(true); Lamp->SetTemperature(5600); Lamp->SetVisibility(false); Lamp->RegisterComponent();
 	// The phone of tools/unreal/make_phone.py. Without it a flat one is drawn over the picture.
 	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Phone/SM_Phone.SM_Phone"), nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -72,7 +72,7 @@ void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
 	float Dx = 0, Dy = 0; P.GetInputMouseDelta(Dx, Dy); const double Fine = Phone.Close() > .5 && !Phone.Selfie() ? FMath::Min(1.0, 24 / Ride::Phone::Lenses()[size_t(Phone.Lens())]) : 1; const double Rx = Stick(EKeys::Gamepad_RightX), Ry = Stick(EKeys::Gamepad_RightY); // with a long lens before the eyes, the hands go slowly
 	In.TurnBy = (double(Dx) * .035 + Rx * FMath::Abs(Rx) * 3.2 * double(Seconds)) * Fine; In.LookBy = (double(Dy) * .035 + Ry * FMath::Abs(Ry) * 2.4 * double(Seconds)) * Fine; In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bSlow = Down(EKeys::LeftControl) || Phone.Close() > .3; In.bCrouch = Down(EKeys::C) || Down(EKeys::Gamepad_RightThumbstick); In.bJump = Hit(EKeys::SpaceBar) || Hit(EKeys::Gamepad_FaceButton_Bottom);
 	Hand.bShow = Hit(EKeys::T) || Hit(EKeys::Gamepad_DPad_Up); if (!Phone.Up()) return;
-	Hand.bClose = Down(EKeys::RightMouseButton) || double(P.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)) > .4; if (Hit(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_RightTrigger)) bAsked = true; Hand.bFlip = Hit(EKeys::Q) || Hit(EKeys::Gamepad_LeftShoulder); Hand.bAcross = Hit(EKeys::R) || Hit(EKeys::Gamepad_RightShoulder); Hand.bTimer = Hit(EKeys::Z) || Hit(EKeys::Gamepad_DPad_Left); Hand.bLight = Hit(EKeys::X) || Hit(EKeys::Gamepad_DPad_Down); Hand.Look = Hit(EKeys::E) || Hit(EKeys::Gamepad_DPad_Right) ? 1 : 0; Hand.Zoom = Hit(EKeys::MouseScrollUp) ? 1 : Hit(EKeys::MouseScrollDown) ? -1 : 0;
+	Hand.bClose = Down(EKeys::RightMouseButton) || double(P.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)) > .4; if (Hit(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_RightTrigger)) bAsked = true; Hand.bFlip = Hit(EKeys::Q) || Hit(EKeys::Gamepad_LeftShoulder); Hand.bAcross = Hit(EKeys::R) || Hit(EKeys::Gamepad_RightShoulder); Hand.bTimer = Hit(EKeys::Z) || Hit(EKeys::Gamepad_DPad_Left); Hand.bLight = Hit(EKeys::X) || Hit(EKeys::Gamepad_DPad_Down); Hand.Look = Hit(EKeys::E) || Hit(EKeys::Gamepad_DPad_Right) ? 1 : 0; Hand.bPage = Hit(EKeys::B) || Hit(EKeys::Gamepad_FaceButton_Right); Hand.Zoom = Hit(EKeys::MouseScrollUp) ? 1 : Hit(EKeys::MouseScrollDown) ? -1 : 0;
 }
 
 void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
@@ -84,7 +84,7 @@ void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
 	Doors.Heard.clear(); if (!Who->OnFoot()) Who->Pos = Car.Pos; /* whoever drives is where the car is: a shop gets ready as they come */ if (Store.Step(*Who, In.bUse, Phone.Out(), Others_, bPolice)) In.bUse = false; Casino.CarIs(Car, Friends, Who->OnFoot()); if (Casino.Valeting()) for (int32 K = 0; K < 2; K++) if (Doors.Wanted(K)) Doors.Shut(K); if (Casino.Step(*Who, In, Others_)) { In.bJump = In.bDoor = In.bUse = false; In.Along = In.Across = 0; } /* on a chair of the casino nobody walks; its doors open for friends too while one drives */ if (!Who->OnFoot() && !In.bUse) return; // F in a shop is not F at a car's door
 	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); if (!Casino.Seated()) Who->Step(In, Near(Car), By); In.bUse = In.bJump = In.bDoor = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
 	// The picture is taken with the phone before the eyes, so the hand brings it up for a moment by itself.
-	if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }
+	if (Phone.Paged()) bAsked = false; if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }
 	Hand.bShoot = bAsked && (Phone.bTimer || Phone.Close() > .985); if (Hand.bShoot) bAsked = false;
 	if (Phone.Step(Hand, *Who, Sharp, Ride::StepTime)) bTaken = true;
 	const bool bClose = Hand.bClose; Hand = {}; Hand.bClose = bClose; if (!Phone.Up()) bAsked = false; if (bWas && !Who->OnFoot()) { Phone = Ride::Phone(); bAsked = false; }
@@ -151,7 +151,8 @@ bool FRideFoot::Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, floa
 	if (bTaken) { bTaken = false; Take(Now, Str(Car.S.Name)); }
 	if (Lamp) { Lamp->SetVisibility(Phone.Lit()); if (Phone.Lit()) Lamp->SetWorldLocationAndRotation(Ride::ToUnreal(Now.At), Ride::WayToUnreal(Ride::WayOf(Now.Yaw, Now.Pitch)).Rotation()); }
 	// The live picture on the phone, thirty times a second and only while it can be seen.
-	if (bUp && Phone.Close() < .5)
+	if (bUp && Phone.Paged()) { if (Since > 1 / 20.) { Since = 0; Screen_(); } } // something to read instead: the world is not drawn a second time
+	else if (bUp && Phone.Close() < .5)
 	{
 		if (!Capture && Mine.IsValid())
 		{
@@ -185,5 +186,5 @@ Ride::FootState FRideFoot::Says(bool bPhoto, bool bPad, const Ride::CarPhysics* 
 {
 	Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (Car && !bPhoto && !Phone.Out() && Who->OnFoot() && !Casino.Seated() && !Casino.Offers()) switch (Who->Offers(Near(*Car))) { case Ride::Walker::Offer::GetIn: F.Prompt = "Get in"; break; case Ride::Walker::Offer::RideAlong: F.Prompt = "Ride along"; break; case Ride::Walker::Offer::GetOut: F.Prompt = "Get out"; break; default: break; }
 	if (!bPhoto && !Phone.Out() && Who->OnFoot()) Store.Says(F); if (!F.Choices.empty()) F.Key = bPad ? "X" : "F";
-	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; return F;
+	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; { const Ride::Pockets& Has = Store.Habits.Has; F.bCasino = Casino.Indoors() || Has.Played > 0; if (Phone.Paged()) F.Casino = Ride::PageOf(Has.Played, Has.Tally); } return F;
 }

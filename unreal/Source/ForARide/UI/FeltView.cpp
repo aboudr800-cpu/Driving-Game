@@ -39,5 +39,10 @@ namespace Ride
 		}
 		else if (!F.Prompt.empty() && F.bTells) { const double Wide = Sheet::Width(Face::Medium, 2.2 * U, F.Prompt), Y = S.High * .72; S.Box(S.Wide / 2 - Wide / 2 - 1.4 * U, Y - 3.2 * U, Wide + 2.8 * U, 5 * U, FvDark.Faded(.66), .9 * U); S.Text(Face::Medium, S.Wide / 2, Y, 2.2 * U, F.Prompt, FvWhite, .5); }
 		else if (!F.Prompt.empty()) { const std::string K = F.bPad ? "X" : "F"; const double Wide = KeyLine(S, 0, 0, U, K, F.Prompt, false, false), X = S.Wide / 2 - Wide / 2, Y = S.High * .72; S.Box(X - 1.4 * U, Y - 3.2 * U, Wide + 2.8 * U, 5 * U, FvDark.Faded(.66), .9 * U); KeyLine(S, X, Y, U, K, F.Prompt, true, true); }
+		// As in a film, but smaller: it is there for the length of the words and a moment longer.
+		if (const double A = std::clamp(F.SaidAt / .12, 0., 1.) * std::clamp((F.SaidFor + .7 - F.SaidAt) / .25, 0., 1.); !F.Says.empty() && A > 0)
+		{
+			const double Z = 2.2 * U, Wn = Sheet::Width(Face::Medium, Z, F.Speaker) + 1.1 * U, Wide = Wn + Sheet::Width(Face::Plain, Z, F.Says), X = S.Wide / 2 - Wide / 2, Y = S.High - (F.bSits ? 9 : 4.4) * U; S.Fade = A; S.Box(X - 1.3 * U, Y - 2.45 * U, Wide + 2.6 * U, 3.5 * U, FvDark.Faded(.58), .7 * U); S.Text(Face::Medium, X, Y, Z, F.Speaker, FvGold); S.Text(Face::Plain, X + Wn, Y, Z, F.Says, FvWhite); S.Fade = 1;
+		}
 	}
 }

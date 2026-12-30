@@ -84,5 +84,10 @@ void FRidePerson::Headless(bool bOn)
 {
 	if (!Actor || bOn == bNoHead) return; bNoHead = bOn; TArray<UPrimitiveComponent*> All; Actor->GetComponents(All); for (UPrimitiveComponent* C : All) { const FString N = C->GetName(); if (C != Skin && (N.Contains(TEXT("Face")) || N.Contains(TEXT("Hair")) || N.Contains(TEXT("Beard")) || N.Contains(TEXT("Mustache")) || N.Contains(TEXT("Eyebrows")) || N.Contains(TEXT("Eyelashes")) || N.Contains(TEXT("Fuzz")) || N.Contains(TEXT("Head")))) { C->SetCastHiddenShadow(bOn); C->SetVisibility(!bOn); } }
 }
-void FRidePerson::Drop() { bNoHead = false; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
-void FRidePerson::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Actor); C.AddReferencedObject(Skin); C.AddReferencedObject(Anim); }
+void FRidePerson::Talk(double Open)
+{
+	if (!*this || (Open <= 0 && !Mouth) || bNoMouth) return; if (!Mouth) { TArray<USkeletalMeshComponent*> All; Actor->GetComponents(All); for (USkeletalMeshComponent* C : All) if (C->GetName().Equals(TEXT("Face"))) Mouth = URideMouth::TakeOver(C, Skin, Anim->Bones); if (!Mouth) { bNoMouth = true; UE_LOG(LogTemp, Warning, TEXT("%s has no jaw to speak with"), *Who); return; } }
+	const double Dt = Actor->GetWorld() ? double(Actor->GetWorld()->GetDeltaSeconds()) : .016; Opens += (Open - Opens) * (1 - FMath::Exp(-Dt * 26)); Mouth->Open = Opens; Quiet = Open > .02 ? 0 : Quiet + Dt; if (Quiet > 1.5) { Mouth->GiveBack(); Mouth = nullptr; Opens = Quiet = 0; }
+}
+void FRidePerson::Drop() { bNoHead = false; Mouth = nullptr; bNoMouth = false; Opens = Quiet = 0; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
+void FRidePerson::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Actor); C.AddReferencedObject(Skin); C.AddReferencedObject(Anim); C.AddReferencedObject(Mouth); }
