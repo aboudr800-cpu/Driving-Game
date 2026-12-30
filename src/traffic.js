@@ -11,7 +11,7 @@ export const KINDS = {
   sedan: { share: .15, length: 4.91, width: 1.9, height: 1.51, mass: 1550, pull: 1.7 },
   hatch: { share: .1, length: 4.45, width: 1.82, height: 1.52, mass: 1300, pull: 1.6 },
   compact: { share: .07, length: 3.66, width: 1.49, height: 1.48, mass: 1000, pull: 1.5 },
-  coupe: { share: .05, length: 4.77, width: 2.04, height: 1.44, mass: 1500, pull: 2 },
+  coupe: { share: .05, length: 4.77, width: 1.84, height: 1.44, mass: 1500, pull: 2 },
   wagon: { share: .08, length: 4.93, width: 1.9, height: 1.55, mass: 1650, pull: 1.6 },
   minivan: { share: .08, length: 5.19, width: 1.9, height: 1.98, mass: 2100, pull: 1.5 },
   sport: { share: .015, length: 4.4, width: 1.9, height: 1.17, mass: 1350, pull: 2.6 },

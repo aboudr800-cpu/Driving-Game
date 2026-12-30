@@ -62,3 +62,13 @@ test('looking up the road in the square it last looked in changes nothing', () =
   const x = world.pts[700].x, z = world.pts[700].z; for (let i = 0; i < 3000; i++) { const u = x + Math.sin(i * .37) * i * .09, v = z + Math.cos(i * .53) * i * .09, a = world.road(u, v, {}); world._key = NaN; assert.deepEqual(world.road(u, v, {}), a); }
   assert.equal(world.road(1e5, 1e5, {}).lat, Infinity); assert.equal(world.road(1e5, 1e5, {}).lat, Infinity);
 });
+test('every vehicle in the traffic stands straight on its axles, and every wheel turns about its own middle', () => {
+  const raw = gunzipSync(readFileSync(new URL('../src/scenery/traffic.bin', import.meta.url))), n = raw.readUInt32LE(0), head = JSON.parse(raw.subarray(4, 4 + n)), base = 4 + n;
+  for (const m of head.models) {
+    const wheels = new Map(); for (let i = 0; i < m.verts; i++) {
+      const at = [0, 1, 2].map(k => m.lo[k] + raw.readUInt16LE(base + m.pos + i * 8 + k * 2) / 65535 * m.size[k]), hub = [0, 1, 2].map(k => raw.readFloatLE(base + m.hub + i * 12 + k * 4)); if (!hub[2]) continue;
+      const key = `${at[0] > 0} ${hub[1].toFixed(2)}`, w = wheels.get(key) ?? wheels.set(key, { side: at[0] > 0, hub, lo: [9, 9], hi: [-9, -9], far: 0 }).get(key); for (const k of [0, 1]) { w.lo[k] = Math.min(w.lo[k], at[k + 1]); w.hi[k] = Math.max(w.hi[k], at[k + 1]); } w.far = Math.max(w.far, Math.hypot(at[1] - hub[0], at[2] - hub[1]) * hub[2]);
+    }
+    const all = [...wheels.values()]; for (const w of all) { for (const k of [0, 1]) assert.ok(Math.abs((w.lo[k] + w.hi[k]) / 2 - w.hub[k]) < .012, `${m.name}: a wheel off its axle`); if (!m.name.includes('~')) assert.ok(w.far < 1.012, `${m.name}: a wheel askew ${w.far}`); assert.ok(all.some(o => o.side !== w.side && Math.abs(o.hub[1] - w.hub[1]) < .02), `${m.name}: an axle askew`); }
+  }
+});

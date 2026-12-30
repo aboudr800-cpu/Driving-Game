@@ -1,5 +1,8 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-30-coupe', items: [
+    ['Straight coupe', 'The coupe in the traffic no longer drives at an angle with its wheels shaking. It was built 4.5 degrees askew, and its lamps and outline are measured again too.'],
+  ] },
   { id: '2026-12-30-races', items: [
     ['Race your friends', 'In a room, press Enter near other players, or hold Y or \u25b3 on a controller. Everyone within 300 ft is asked and joins with the same button. You all roll off side by side at 60 mph on 3, 2, 1.'],
     ['Two kinds of race', 'A sprint to a finish line 2, 5 or 10 miles down the road, marked on the map, or pull 1,000 ft ahead to win. Pick one on the Friends page or with the \\ key while you drive.'],

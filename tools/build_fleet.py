@@ -142,8 +142,9 @@ for pack, own, lampname in ((pa, CARS, 'lampsA'), (pb, WORK, 'lampsB')):
         R = pack.matrix(i); axes = R[:3, :3] / np.linalg.norm(R[:3, :3], axis=0); k = .001 / np.linalg.norm(R[:3, 0]); local = lambda P, o=R[:3, 3], a=axes, k=k: (P - o) @ a * k; surf = [(m, local(P), M @ axes, U) for m, P, M, U in pack.meshes(i)]
         big = np.concatenate([s[1].reshape(-1, 3) for s in surf]); lo, hi = big.min(0), big.max(0)
         about = lambda t: np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1.]])
-        if hi[0] - lo[0] > hi[1] - lo[1]:  # the coupe lies askew in its own file: turn it to where it is narrowest
-            spin = about(min(np.radians(np.arange(60, 120, .1)), key=lambda t: np.ptp((big @ about(t))[:, 0]))); surf = [(m, P @ spin, M @ spin, U) for m, P, M, U in surf]; axes = axes @ spin
+        if hi[0] - lo[0] > hi[1] - lo[1]:  # the coupe lies askew in its own file: turn it to where its left mirrors its right (where it is narrowest is 4.5 degrees off, and its wheels wobbled)
+            def uneven(t): q = (big @ about(t))[:, :2]; q = q - (q.min(0) + q.max(0)) / 2; a = np.linspace(0, np.pi, 90, endpoint=False); f = np.stack([np.cos(a), np.sin(a)]); return np.abs((q @ f).max(0) - (q @ (f * [[-1], [1]])).max(0)).sum()
+            spin = about(min(np.radians(np.arange(60, 120, .1)), key=uneven)); surf = [(m, P @ spin, M @ spin, U) for m, P, M, U in surf]; axes = axes @ spin
         big = np.concatenate([s[1].reshape(-1, 3) for s in surf]); lo, hi = big.min(0), big.max(0); parts = []; rolling = []
         lampy = [s for s in surf if 'optic' in pack.name(s[0])]; pic = layers[lampname]
         # The nose is the end with the white lamps.
