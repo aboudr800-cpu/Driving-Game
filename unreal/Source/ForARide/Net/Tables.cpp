@@ -47,7 +47,7 @@ namespace Ride::Casino
 	Chips Tables::Entry(size_t K) const { const Limits& L = All[K].T->Is; return All[K].Kind == Game::Poker ? L.Big * 20 : L.Least; }
 	Chips Tables::Mine() const { Chips Sum = 0; for (const Set& S : All) for (size_t K = 0; K < S.T->Seats.size(); K++) if (S.T->Seats[K].Who == Me()) Sum += S.T->Owed(int(K)); for (const auto& W : Waits) Sum += W.second; return Sum; }
 
-	void Tables::Fresh() { for (Set& S : All) { S.T = MakeTable(S.Kind, {}, Roll); S.Fill = 5; S.News++; S.Was.clear(); S.Thinks = -1; } Guests.clear(); Waits.clear(); bHeard = false; Asked = -9; }
+	void Tables::Fresh() { for (Set& S : All) { S.T = MakeTable(S.Kind, {}, Roll); S.Shown.reset(); S.Fill = 5; S.News++; S.Was.clear(); S.Thinks = -1; } Guests.clear(); Waits.clear(); bHeard = false; Asked = -9; }
 	void Tables::Refund() { const Chips Sum = Mine(); Fresh(); if (Sum > 0 && Purse) Purse(double(Sum)); } // everybody by themselves, see above
 	void Tables::Shut() { if (Room && bWasHost) { Packer P(Mail::Casino); P.Whole(uint64_t(Says::Closed), 1); Room->SayRace(P.B); } else if (Room && bHeard) Tell(Do::Gone); Refund(); }
 	void Tables::Enter(Party* In)
@@ -85,7 +85,7 @@ namespace Ride::Casino
 		const int I = T.Find(Who); if (I < 0) return false; Blackjack* B = S.Kind == Game::Blackjack ? static_cast<Blackjack*>(&T) : nullptr; Roulette* R = S.Kind == Game::Roulette ? static_cast<Roulette*>(&T) : nullptr; Poker* P = S.Kind == Game::Poker ? static_cast<Poker*>(&T) : nullptr;
 		switch (W.What)
 		{
-			case Do::More: return T.More(I, W.Sum); case Do::Rise: T.Leave(I); return true; case Do::Stakes: S.Fill = std::clamp(W.A, 0, 6); return T.Ask(I, W.L);
+			case Do::More: return T.More(I, W.Sum); case Do::Rise: T.Leave(I); return true; case Do::Stakes: S.Fill = std::clamp(W.A, 0, 5); return T.Ask(I, W.L);
 			case Do::Bet: if (B) return B->Bet(I, W.Sum); if (R) { const auto& L = R->Places[size_t(I)].Bets; if (L.size() >= MostSpots && std::none_of(L.begin(), L.end(), [&W](const auto& O) { return O.Spot == W.A; })) return false; return R->Bet(I, W.A, W.Sum); } return false;
 			case Do::Clear: return B ? B->Bet(I, 0) : R && R->Clear(I); case Do::Again: return B ? B->Bet(I, B->Places[size_t(I)].Last) : R && R->Again(I); case Do::Go: return B ? B->Ready(I) : R && R->Ready(I);
 			case Do::Insure: return B && B->Insure(I, W.A != 0); case Do::Move: return B && W.A >= 0 && W.A < 4 && B->Do(I, Move(W.A));
@@ -128,6 +128,6 @@ namespace Ride::Casino
 		Clock += Dt; if (Room && (Room->Host() != bWasHost || Room->HostId() != Boss)) { if (bWasHost) Shut(); else Refund(); bWasHost = Room->Host(); Boss = Room->HostId(); } // somebody else runs the tables now, with new ones
 		if (!Hosts()) { for (Set& S : All) if (S.T->Left > 0) S.T->Left = std::max(0., S.T->Left - Dt); if (!bHeard && Boss && Clock - Asked > 2) { Asked = Clock; Tell(Do::Hello); } return; }
 		std::vector<uint64_t> Gone; for (const auto& G : Guests) if (!Room || !Room->Find(G.first)) Gone.push_back(G.first); for (const uint64_t Who : Gone) Lose(Who);
-		for (Set& S : All) { S.T->Step(Dt); Robots(S, Dt); } Pays(); for (Set& S : All) { std::vector<uint8_t> Now = Pack(S, Me()); if (Now != S.Was) { S.Was = std::move(Now); S.News++; } } if (Room) Send();
+		for (Set& S : All) { S.T->Step(Dt); Robots(S, Dt); } Pays(); for (Set& S : All) { std::vector<uint8_t> Now = Pack(S, Me()); if (Now != S.Was || !S.Shown) { S.Was = std::move(Now); S.News++; Set New; New.Kind = S.Kind; New.T = MakeTable(S.Kind, {}, Roll); Reader R(S.Was); TableIn I{R}; Say(I, New, 0); S.Shown = std::move(New.T); } S.Shown->Left = S.T->Left; } if (Room) Send();
 	}
 }

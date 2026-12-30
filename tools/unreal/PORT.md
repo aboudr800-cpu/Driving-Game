@@ -200,14 +200,18 @@ Asked for by the player and their friends on 30 December 2026. Not started, noth
 
 ## The casino
 
-Its own branch until it is ready. So far the rules only: `Casino/` (plain C++, namespace `Ride::Casino`), tested by `unreal/Tests/Casino.cpp`. Nothing of it is in Unreal, on the net or on a screen yet.
+Its own branch until it is ready. Done so far, all of it plain C++ and none of it tried in Unreal: the rules (`Casino/`, namespace `Ride::Casino`, `unreal/Tests/Casino.cpp`), friends at the same tables (`Net/Tables`, `unreal/Tests/Tables.cpp`) and the screens (`UI/CasinoView`, `unreal/Tests/CasinoLook.cpp`, which paints them into a folder). Still to do: the room, the tables and the building as models near the city on the highway map; then the thin layer in `Game/`.
 
 - `Cards`: the cards, the shoe, and `Table`, which every game is built on. Whoever sits down turns cash into chips and gets it back when they get up (`Paid`). `Even()` says whether every dollar is accounted for. `Owed` is what somebody gets back when the host is suddenly gone, `Close` pays everything back.
 - `Blackjack`: six packs, the dealer stands on 17, 3 to 2, insurance, double, split up to four hands. Played well the house keeps 0.4 %.
 - `Roulette`: one zero, all 157 spots with their places on the felt. The house keeps 2.7 %.
 - `Poker`: Texas Hold'em without a limit, with side pots.
 - Decided by the player: bets have no maximum. It is a setting of the table that changes when somebody asks the dealer (`Table::Ask`), from the next hand on; what the dealer offers is in `Leasts`, `Mosts` and `Blinds`.
-- To mind later: `FRideStore::Earn` stops at 1,000,000, so a big win would be cut off there. What is above it has to go to the bank, or the limit has to go.
+- `Casino/Bot`: computer players at the poker table, who know only their own cards. They come when somebody sits down, fill up to five players, make room for friends, and one can send them away through the dealer.
+- `Net/Tables`: `Mail::Casino`, after `Times`. The host's tables are the real ones (`Real`); what `At`, `Cards`, `Wheel` and `Holdem` show is what this player may see, for the host too. Buying chips takes the cash first, and the host says yes or gives it back. When the host is gone, or somebody's line, both sides give back stack and bets by themselves, so nothing is paid twice.
+- `UI/CasinoView`: `Sit(table, chair)` asks for the chips, the rest follows by itself. Mouse (`Point`), keys and controller (`Take`).
+- Cash and bank have no upper limit any more (`FRideStore::Earn`, `Pockets::Read`).
+- For the layer in `Game/`: one `Tables` for each map with `Cash` and `Purse` tied to `Has.Cash`; `Enter(room)`, and `Enter(nullptr)` before the map or the room goes; `Tick` once a picture; `Rise` when the player walks off; save `Has.Cash + Mine()`, so that chips are not lost when the game is shut. `Dice` has to come from the computer's own source of chance, not from a fixed seed.
 
 ## Who it is for
 
