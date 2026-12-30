@@ -11,7 +11,8 @@ namespace Ride
 	enum class Little : uint8_t { DoorOpens, DoorShuts, Shutter, Tick, PhoneOut, Handle, HandleBack, DoorSwings, DoorStops,
 		Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Fan,                                   // as HabitSound counts them (Foot/Habits.h)
 		Slide, Chime, Suction, Clunk, BottleOut, Beep, Drawer, Keys, Bills, Coins, Rustle,
-		Deal, Flip, Clack, Push, Knock, Roll, BallIn };                                                                         // a table of the casino, as Net/Felt counts them
+		Deal, Flip, Clack, Push, Knock, Roll, BallIn,
+		Reel, ReelRuns, Win, WinBig, Pin };                                                                         // a table of the casino, as Net/Felt counts them
 	class StepSound
 	{
 	public:

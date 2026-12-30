@@ -40,14 +40,14 @@ namespace Ride::Casino
 	}
 	std::vector<uint8_t> Tables::Pack(const Set& S, uint64_t For) const { Packer P(Mail::Casino); TableOut O{P}; Say(O, const_cast<Set&>(S), For); return P.B; } // only reads S
 
-	Tables::Tables(std::vector<Game> Which, Luck Dice) : Roll(std::move(Dice)) { for (const Game G : Which) { Set S; S.Kind = G; S.T = MakeTable(G, {}, Roll); All.push_back(std::move(S)); } }
+	Tables::Tables(std::vector<Game> Which, Luck Dice, const std::vector<Chips>& Least) : Roll(std::move(Dice)) { for (const Game G : Which) { Set S; S.Kind = G; if (const size_t K = All.size(); K < Least.size() && Least[K] > 0) { S.House.Least = Least[K]; S.House.Big = std::max<Chips>(S.House.Big, Least[K] / 10 * 2); } S.T = MakeTable(G, S.House, Roll); All.push_back(std::move(S)); } }
 	uint64_t Tables::Me() const { return Room ? Room->Me() : 1; }
 	std::string Tables::NameOf(uint64_t Who) const { if (Bot(Who)) return BotName(Who - FirstBot); if (Who == Me()) return Room ? Room->Called() : "You"; const Friend* F = Room ? Room->Find(Who) : nullptr; return F ? F->Name : "Driver"; }
 	int Tables::Where() const { for (size_t K = 0; K < All.size(); K++) if (All[K].T->Find(Me()) >= 0) return int(K); return -1; } int Tables::Seat() const { const int K = Where(); return K < 0 ? -1 : All[size_t(K)].T->Find(Me()); }
 	Chips Tables::Entry(size_t K) const { const Limits& L = All[K].T->Is; return All[K].Kind == Game::Poker ? L.Big * 20 : L.Least; }
 	Chips Tables::Mine() const { Chips Sum = 0; for (const Set& S : All) for (size_t K = 0; K < S.T->Seats.size(); K++) if (S.T->Seats[K].Who == Me()) Sum += S.T->Owed(int(K)); for (const auto& W : Waits) Sum += W.second; return Sum; }
 
-	void Tables::Fresh() { for (Set& S : All) { S.T = MakeTable(S.Kind, {}, Roll); S.Shown.reset(); S.Fill = 5; S.News++; S.Was.clear(); S.Thinks = -1; } Guests.clear(); Waits.clear(); bHeard = false; Asked = -9; }
+	void Tables::Fresh() { for (Set& S : All) { S.T = MakeTable(S.Kind, S.House, Roll); S.Shown.reset(); S.Fill = 5; S.News++; S.Was.clear(); S.Thinks = -1; } Guests.clear(); Waits.clear(); bHeard = false; Asked = -9; }
 	void Tables::Refund() { const Chips Sum = Mine(); Fresh(); if (Sum > 0 && Purse) Purse(double(Sum)); } // everybody by themselves, see above
 	void Tables::Shut() { if (Room && bWasHost) { Packer P(Mail::Casino); P.Whole(uint64_t(Says::Closed), 1); Room->SayRace(P.B); } else if (Room && bHeard) Tell(Do::Gone); Refund(); }
 	void Tables::Enter(Party* In)
@@ -85,7 +85,7 @@ namespace Ride::Casino
 		const int I = T.Find(Who); if (I < 0) return false; Blackjack* B = S.Kind == Game::Blackjack ? static_cast<Blackjack*>(&T) : nullptr; Roulette* R = S.Kind == Game::Roulette ? static_cast<Roulette*>(&T) : nullptr; Poker* P = S.Kind == Game::Poker ? static_cast<Poker*>(&T) : nullptr;
 		switch (W.What)
 		{
-			case Do::More: return T.More(I, W.Sum); case Do::Rise: T.Leave(I); return true; case Do::Stakes: S.Fill = std::clamp(W.A, 0, 5); return T.Ask(I, W.L);
+			case Do::More: return T.More(I, W.Sum); case Do::Rise: T.Leave(I); return true; case Do::Stakes: { S.Fill = std::clamp(W.A, 0, 5); Limits L = W.L; if (S.House.Least > Limits{}.Least) { L.Least = std::max(L.Least, S.House.Least); if (L.Most && L.Most < L.Least) L.Most = L.Least; } return T.Ask(I, L); } // where one plays high the dealer goes no lower
 			case Do::Bet: if (B) return B->Bet(I, W.Sum); if (R) { const auto& L = R->Places[size_t(I)].Bets; if (L.size() >= MostSpots && std::none_of(L.begin(), L.end(), [&W](const auto& O) { return O.Spot == W.A; })) return false; return R->Bet(I, W.A, W.Sum); } return false;
 			case Do::Take: return R && R->Take(I, W.A); case Do::Clear: return B ? B->Bet(I, 0) : R && R->Clear(I); case Do::Again: return B ? B->Bet(I, B->Places[size_t(I)].Last) : R && R->Again(I); case Do::Go: return B ? B->Ready(I) : R && R->Ready(I);
 			case Do::Insure: return B && B->Insure(I, W.A != 0); case Do::Move: return B && W.A >= 0 && W.A < 4 && B->Do(I, Move(W.A));

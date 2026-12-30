@@ -79,6 +79,12 @@ namespace Ride
 		case Little::Knock: for (int I = 0; I < 2; I++) { Put(I * .13, .030, .0008, 165, 1.1, .32); Put(I * .13, .010, .0006, 700, 1.5, .12); } break; // knuckles on the padded wood
 		case Little::Roll: Put(0, .13, .05, 1650, 2.2, .055); Put(.02, .12, .05, 760, 1.6, .05); break; // a tenth of a second of ivory in a wooden bowl; told again as long as it runs
 		case Little::BallIn: for (int I = 0; I < 9; I++) { const double T = .62 * (1 - std::pow(.72, I)); Put(T, .012, .0004, 2100 + 900 * Luck(), 1, .20 * std::pow(.84, I), 0, true); Put(T, .008, .0005, 950, 1.5, .24 * std::pow(.84, I)); } break; // hops from pocket to pocket
+		// ---- a slot machine, and the big wheel
+		case Little::Reel: Put(0, .026, .0008, 205, 1.1, .38); Put(.001, .010, .0005, 980, 1.6, .26); Put(.012, .03, .0006, 2350, 1, .03, 0, true); break; // a reel falls into its place
+		case Little::ReelRuns: for (int I = 0; I < 4; I++) Put(I * .025, .005, .0004, 1450 + 250 * Luck(), 1.8, .06); break; // a tenth of a second; told again as long as they run
+		case Little::Win: { constexpr double Of[] = {1046.5, 1318.5, 1568, 2093}; for (int I = 0; I < 4; I++) { Put(I * .095, .20, .002, Of[I], 1, .085, 0, true); Put(I * .095, .09, .001, Of[I] * 2, 1, .025, 0, true); } break; }
+		case Little::WinBig: { constexpr double Of[] = {1046.5, 1318.5, 1568, 2093, 1568, 2093, 2637, 3136}; for (int I = 0; I < 24; I++) { const double F = Of[I % 8] * (I > 15 ? 1.12246 : 1); Put(I * .10, .24, .002, F, 1, .09, (I % 2 - .5) * .5, true); Put(I * .10, .10, .001, F * 2, 1, .025, 0, true); } for (int I = 0; I < 40; I++) Put(.3 + 2.2 * Luck(), .05, .0004, 4100 + 3200 * Luck(), 1, .045, Luck() - .5, true); break; }
+		case Little::Pin: Put(0, .007, .0004, 1250, 1.4, .30); Put(.001, .03, .0006, 410, 2, .12, 0, true); break; // leather over a brass pin
 		default: Put(0, .06, .025, 2600, .5, .05, .2); Put(.35, .004, .0005, 1500, 1.5, .06, .1); break; // cloth, and it sits in the hand
 		}
 		if (Loud != 1 || Aside != 0) for (size_t K = First; K < New.size(); K++) { New[K].Gain *= Loud; New[K].Pan = Clamp(New[K].Pan + Aside, -1, 1); }

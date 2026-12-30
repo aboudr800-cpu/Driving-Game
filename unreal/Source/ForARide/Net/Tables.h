@@ -17,7 +17,7 @@ namespace Ride::Casino
 	class Tables
 	{
 	public:
-		explicit Tables(std::vector<Game> Which, Luck Dice); ~Tables() { Enter(nullptr); } Tables(const Tables&) = delete; Tables& operator=(const Tables&) = delete;
+		explicit Tables(std::vector<Game> Which, Luck Dice, const std::vector<Chips>& Least = {}); /* Least: of each table the smallest bet the house allows there, 0: the usual one */ ~Tables() { Enter(nullptr); } Tables(const Tables&) = delete; Tables& operator=(const Tables&) = delete;
 		std::function<double()> Cash; std::function<void(double)> Purse;     // the player's own money: how much there is, and take or give
 		void Enter(Party* In); void Tick(double Dt);        // the room they are in, or none; once a picture
 
@@ -34,7 +34,7 @@ namespace Ride::Casino
 		static constexpr uint64_t FirstBot = 0xB070000000000000ull; static constexpr size_t MostSpots = 30;
 		enum class Do : uint8_t { Hello, Sit, More, Rise, Bet, Clear, Again, Go, Insure, Move, Fold, Call, To, Away, Stakes, Gone, Take }; enum class Says : uint8_t { Ask, Table, Closed };
 		struct Wish { Do What = Do::Hello; uint32_t Nr = 0; uint8_t K = 0; int A = 0; Chips Sum = 0; Limits L; };
-		struct Set { Game Kind; std::unique_ptr<Table> T, Shown; int Fill = 5; uint32_t News = 0; std::vector<uint8_t> Was; double Thinks = -1; int Seat = -1; }; struct Guest { uint32_t Done = 0; Chips Back = 0; bool bTold = false; std::vector<std::vector<uint8_t>> Was; }; // Done: the last of their wishes that has been heard; Back: money on its way to them
+		struct Set { Game Kind; std::unique_ptr<Table> T, Shown; Limits House; int Fill = 5; uint32_t News = 0; std::vector<uint8_t> Was; double Thinks = -1; int Seat = -1; }; struct Guest { uint32_t Done = 0; Chips Back = 0; bool bTold = false; std::vector<std::vector<uint8_t>> Was; }; // Done: the last of their wishes that has been heard; Back: money on its way to them
 		bool Hosts() const { return !Room || Room->Host(); } void Tell(Do What, int A = 0, Chips Sum = 0, const Limits& L = {}); bool Obey(uint64_t Who, const Wish& W); void Heard(Friend& F, std::span<const uint8_t> What); void Refund(); void Fresh(); void Shut(); void Lose(uint64_t Who); void Pays(); void Robots(Set& S, double Dt); void Send();
 		std::vector<uint8_t> Pack(const Set& S, uint64_t For) const; bool Read(Set& S, Reader& R); template <class A> static void Say(A& P, Set& S, uint64_t For);
 		std::vector<Set> All; Luck Roll; Party* Room = nullptr; PeerId Boss = 0; bool bWasHost = true, bHeard = false; std::map<uint64_t, Guest> Guests; std::map<uint32_t, Chips> Waits; uint32_t Nr = 0, NextBot = 0; double Clock = 0, Asked = -9; // Waits: money taken out of the pocket that the host has not said anything about yet

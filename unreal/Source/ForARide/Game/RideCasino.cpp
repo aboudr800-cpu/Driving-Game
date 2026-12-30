@@ -33,27 +33,30 @@ void FRideCasino::Lay(FMany& M)
 	Swap(M.Was, M.At); Swap(M.WasWhich, M.Which); M.At.Reset(); M.Which.Reset();
 }
 
-void FRideCasino::Open(AActor* Owner, const FString& Map, FRideStore& Money, TSharedPtr<Ride::StepSound> Ears)
+void FRideCasino::Open(AActor* Owner, const FString& Map, FRideStore& Money, TSharedPtr<Ride::StepSound> Ears, TSharedPtr<Ride::AirSound> Air)
 {
 	Close(); if (!Map.Equals(TEXT("Highway"), ESearchCase::IgnoreCase)) return; FString Text; if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/casino.txt")))) return; auto Plan = Ride::Casino::HousePlan::Read(TCHAR_TO_UTF8(*Text)); if (!Plan) { UE_LOG(LogTemp, Warning, TEXT("Data/casino.txt cannot be read: tools/unreal/casino_lot.py writes it")); return; }
-	Mine = Owner; Purse = &Money; Ears_ = Ears; House = std::make_unique<Ride::Casino::House>(*Plan); std::vector<Game> Kinds; for (const auto& T : House->Is.Tables) Kinds.push_back(T.Is);
-	struct FDice { FGuid Now; int32 At = 4; }; Tables = std::make_unique<Ride::Casino::Tables>(Kinds, [D = FDice()]() mutable -> uint32_t { if (D.At > 3) { D.Now = FGuid::NewGuid(); D.At = 0; } uint32 N = D.Now[D.At++] ^ uint32(FPlatformTime::Cycles64()) * 2654435769u; N ^= N >> 16; N *= 0x85EBCA6Bu; N ^= N >> 13; N *= 0xC2B2AE35u; return N ^ (N >> 16); }); // from Windows' own source of chance; a few of its bits are always the same, so they are stirred
-	Tables->Cash = [this] { return Purse ? Purse->Habits.Has.Cash : 0.; }; Tables->Purse = [this](double Sum) { if (Purse) Purse->Earn(Sum); }; Pages.bOver = true; Rolling.assign(Kinds.size(), -1);
+	Mine = Owner; Purse = &Money; Ears_ = Ears; Air_ = Air; House = std::make_unique<Ride::Casino::House>(*Plan); std::vector<Game> Kinds; std::vector<Ride::Casino::Chips> Least; for (const auto& T : House->Is.Tables) { Kinds.push_back(T.Is); Least.push_back(T.Least); }
+	struct FDice { FGuid Now; int32 At = 4; }; const auto Dice = [D = FDice()]() mutable -> uint32_t { if (D.At > 3) { D.Now = FGuid::NewGuid(); D.At = 0; } uint32 N = D.Now[D.At++] ^ uint32(FPlatformTime::Cycles64()) * 2654435769u; N ^= N >> 16; N *= 0x85EBCA6Bu; N ^= N >> 13; N *= 0xC2B2AE35u; return N ^ (N >> 16); }; Tables = std::make_unique<Ride::Casino::Tables>(Kinds, Dice, Least); // from Windows' own source of chance; a few of its bits are always the same, so they are stirred
+	Tables->Cash = [this] { return Purse ? Purse->Habits.Has.Cash : 0.; }; Tables->Purse = [this](double Sum) { if (Purse) Purse->Earn(Sum); }; Pages.bOver = true;
+	Hall = std::make_unique<Ride::Casino::GameFloor>(House->Is.Machines.size(), Dice); Hall->Cash = Tables->Cash; Hall->Purse = Tables->Purse; Hall->SetPot(Money.Habits.Has.Pot); ShownPot = Hall->Pot(); Stood.assign(Hall->Count(), {1, 1, 1}); Ran.assign(Hall->Count(), 0); Nrs.assign(Hall->Count(), 0);
+	Hall->Won = [this](int Field, Ride::Casino::Chips Sum) { Note = Field ? "You won " + Ride::CasinoView::Short(Sum) : "The car! Until it is here: " + Ride::CasinoView::Short(Sum); Said = Time; bNote = true; if (Ears_) Ears_->Tell(Field && Sum < 25000 ? Ride::Little::Win : Ride::Little::WinBig); };
+	 Rolling.assign(Kinds.size(), -1);
 	for (size_t K = 0; K < Kinds.size(); K++) { Felts.push_back(std::make_unique<Felt>(Kinds[K], K)); FStaff S; S.Table = int32(K); S.At = House->ToWorld(K, Felt::DealerAt(Kinds[K])); S.Yaw = House->YawOf(K) + Ride::Pi; Staff.Add(MoveTemp(S)); }
-	{ FStaff S; S.At = House->ToWorld({.6, 0, -6.05}); S.Yaw = House->Is.Yaw + Ride::Pi; Staff.Add(MoveTemp(S)); } if (House->Is.CageHalf > 0) { FStaff S; S.At = House->ToWorld({House->Is.CageX, 0, House->Is.CageZ + .72}); S.Yaw = House->Is.Yaw; Staff.Add(MoveTemp(S)); } // behind the bar, and behind the cash desk
-	Cards = Make(TEXT("OneCard"), 1); Chips = Make(TEXT("OneChip"), 1); Buttons = Make(TEXT("Button"), 0); Balls = Make(TEXT("Ball"), 0); if (!Cards.C) { UE_LOG(LogTemp, Warning, TEXT("The casino's cards are not there yet: tools/unreal/unreal_casino.py")); }
-	for (TActorIterator<AActor> A(Owner->GetWorld()); A; ++A) { for (int32 K = 0; K < 2; K++) if (A->ActorHasTag(FName(*FString::Printf(TEXT("CasinoDoor%d"), K)))) Leaves[K].Add(*A); if (A->ActorHasTag(TEXT("CasinoRotor"))) Rotors.Add(*A); }
+	{ FStaff S; S.At = House->ToWorld({House->Is.Bar.X + .6, House->Is.Bar.Y, House->Is.Bar.Z - .65}); S.Yaw = House->Is.Yaw + Ride::Pi; Staff.Add(MoveTemp(S)); } if (House->Is.CageHalf > 0) { FStaff S; S.At = House->ToWorld({House->Is.CageX, 0, House->Is.CageZ + .72}); S.Yaw = House->Is.Yaw; Staff.Add(MoveTemp(S)); } // behind the bar, and behind the cash desk
+	Cards = Make(TEXT("OneCard"), 1); Chips = Make(TEXT("OneChip"), 1); Buttons = Make(TEXT("Button"), 0); Balls = Make(TEXT("Ball"), 0); Reels = Make(TEXT("OneReel"), 1); Tiles = Make(TEXT("OneTile"), 1); if (Tiles.C) Tiles.C->SetCullDistances(5000, 6000); if (!Cards.C) { UE_LOG(LogTemp, Warning, TEXT("The casino's cards are not there yet: tools/unreal/unreal_casino.py")); }
+	for (TActorIterator<AActor> A(Owner->GetWorld()); A; ++A) { for (int32 K = 0; K < 2; K++) if (A->ActorHasTag(FName(*FString::Printf(TEXT("CasinoDoor%d"), K)))) Leaves[K].Add(*A); if (A->ActorHasTag(TEXT("CasinoRotor"))) Rotors.Add(*A); if (A->ActorHasTag(TEXT("CasinoStage")) || A->ActorHasTag(TEXT("CasinoPrize"))) Stage.Add(*A); if (A->ActorHasTag(TEXT("CasinoFortune"))) Big.Add(*A); }
 }
 void FRideCasino::Close()
 {
-	if (House) House->Off(); Tables.reset(); /* pays back what is still on the tables */ if (Purse) Purse->Aside = 0; Felts.clear(); House.reset(); for (FMany* M : {&Cards, &Chips, &Buttons, &Balls}) { if (M->C) M->C->DestroyComponent(); *M = FMany(); } Staff.Reset(); Leaves[0].Reset(); Leaves[1].Reset(); Rotors.Reset(); Ready.Reset(); Room_ = nullptr; Purse = nullptr; bIn = false; Near = {}; Pages.Close(); Slid = -1; Turned = -99;
+	if (House) House->Off(); Tables.reset(); Hall.reset(); /* both pay back what is still out there */ if (Air_) Air_->Hall(0); Air_.Reset(); if (Purse) Purse->Aside = 0; Felts.clear(); House.reset(); for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Reels, &Tiles}) { if (M->C) M->C->DestroyComponent(); *M = FMany(); } Staff.Reset(); Leaves[0].Reset(); Leaves[1].Reset(); Rotors.Reset(); Stage.Reset(); Big.Reset(); Ready.Reset(); Note.clear(); Room_ = nullptr; Purse = nullptr; bIn = false; Near = {}; Pages.Close(); Slid = -1; Turned = -99;
 }
-void FRideCasino::AddReferencedObjects(FReferenceCollector& C) { for (FMany* M : {&Cards, &Chips, &Buttons, &Balls}) C.AddReferencedObject(M->C); }
+void FRideCasino::AddReferencedObjects(FReferenceCollector& C) { for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Reels, &Tiles}) C.AddReferencedObject(M->C); }
 void FRideCasino::Hook(Ride::Walker& Who)
 {
 	if (!House) return; const auto Rooms = Who.Rooms; const auto Floors = Who.Floors; Who.Rooms = [this, Rooms](double X, double Z, double Far, std::vector<Ride::Solid>& Out) { if (Rooms) Rooms(X, Z, Far, Out); if (House) House->Walls(X, Z, Far, Out); }; Who.Floors = [this, Floors](double X, double Z, double& H) { return (House && House->Under(X, Z, H)) || (Floors && Floors(X, Z, H)); };
 }
-void FRideCasino::Off() { if (!House || !House->Seated()) return; if (Tables->Where() >= 0) Tables->Rise(); House->Off(); Pages.Close(); }
+void FRideCasino::Off() { if (!House || !House->Seated()) return; if (Tables->Where() >= 0) Tables->Rise(); Hall->Rise(); House->Off(); Pages.Close(); }
 
 void FRideCasino::Read(const APlayerController& P, const Ride::Walker& Who, bool bPhone, bool bBusy)
 {
@@ -74,13 +77,51 @@ void FRideCasino::Cage(int Which)
 	Ride::Pockets& Has = Purse->Habits.Has; const double D = Which == 0 ? 500. : Which == 1 ? 5000. : Which == 2 ? FMath::FloorToDouble(Has.Bank) : -FMath::FloorToDouble(Has.Cash); if ((D > 0 && Has.Bank < D) || D == 0) { if (Ears_) Ears_->Tell(Ride::Little::Beep); return; } Has.Bank -= D; Purse->Earn(D); if (Ears_) Ears_->Tell(Ride::Little::Bills);
 }
 
+int32 FRideCasino::Today() { return int32((FDateTime::Now() - FDateTime(1970, 1, 1)).GetDays()); }
+// The bar: a beer into the hand, opened, for what it costs in such a place. What one does with it is Foot/Habits, as with those from the shop.
+static constexpr double BarPrices[] = {9, 9, 8};
+void FRideCasino::Drink(int Which)
+{
+	Ride::Pockets& Has = Purse->Habits.Has; if (Has.Cash < BarPrices[Which] || int(Has.Beer_.size()) >= Ride::Pockets::Room) { if (Ears_) Ears_->Tell(Ride::Little::Beep); return; } Purse->Earn(-BarPrices[Which]); Has.Beer_.insert(Has.Beer_.begin(), {Which, 1., true, true}); if (Ears_) { Ears_->Tell(Ride::Little::Cap); Ears_->Tell(Ride::Little::BottleOut, .8); }
+}
+
+void FRideCasino::Tell(Ride::Little What, const Ride::Vec& P, const FVector& Eye, const FVector& Right, double Loud) { const FVector To = Ride::ToUnreal(House->ToWorld(P)) - Eye; const double Far = To.Size() / 100; if (Ears_ && Far < 26) Ears_->Tell(What, Loud * FMath::Min(1.1, 1.15 / (.55 + Far * .75)), .8 * FVector::DotProduct(To.GetSafeNormal(), Right)); }
+void FRideCasino::Put(FMany& M, const Ride::Vec& P, double Yaw, double Wide, double Which) { FTransform W = Standing(House->ToWorld(P), House->Is.Yaw + Yaw); W.SetScale3D(FVector(Wide)); M.At.Add(W); M.Which.Add(float(Which)); }
+
+// The reels of every machine, what is in the pot over them, and the last numbers beside the roulette.
+void FRideCasino::Machines(double Far, const FVector& Eye, const FVector& Right)
+{
+	const auto& Is = House->Is; for (size_t K = 0; K < Hall->Count(); K++)
+	{
+		const auto& M = Hall->At(K); const auto& S = Is.Machines[K]; const Ride::Vec At{S.X, S.Y + 1.31, S.Z}; const double Cs = FMath::Cos(S.Turn), Sn = FMath::Sin(S.Turn); if (M.Nr != Nrs[K]) { Nrs[K] = M.Nr; Stood[K] = {0, 0, 0}; Ran[K] = 0; } // it has just begun
+		for (int R = 0; R < 3; R++) { const double X = (R - 1) * .186; if (Far < 32) Put(Reels, {S.X + X * Cs, At.Y, S.Z - X * Sn}, S.Turn, 1, R * 22 + FMath::Min(M.Reel(R), 21.999)); if (!Stood[K][size_t(R)] && M.T >= Ride::Casino::StopsAt[size_t(R)]) { Stood[K][size_t(R)] = 1; Tell(Ride::Little::Reel, At, Eye, Right); if (R == 2 && M.Won + M.Pot > 0) { const bool bBig = M.Pot > 0 || M.Won >= M.Bet * 40; Tell(bBig ? Ride::Little::WinBig : Ride::Little::Win, At, Eye, Right, M.Pot > 0 ? 1.4 : 1); if (Slot() == int(K)) { Note = (M.Pot > 0 ? "Jackpot! " : "+") + Ride::CasinoView::Short(M.Won + M.Pot); Said = Time; bNote = false; } } } }
+		if (M.Runs() && !Stood[K][2] && M.T > Ran[K] + .1) { Ran[K] = M.T; Tell(Ride::Little::ReelRuns, At, Eye, Right); }
+	}
+	if (Is.Jackpot.Half > 0 && Far < 45) // it counts up to what is really in it
+	{
+		ShownPot = ShownPot > Hall->Pot() ? Hall->Pot() : FMath::Min(Hall->Pot(), ShownPot + FMath::Max(.02, (Hall->Pot() - ShownPot) * .03)); const std::string T = "$" + [](int64 V) { std::string N = std::to_string(V); for (int I = int(N.size()) - 3; I > 0; I -= 3) N.insert(size_t(I), ","); return N; }(int64(ShownPot)); const double Wide = FMath::Min(.35, 2 * Is.Jackpot.Half / double(T.size()));
+		for (size_t I = 0; I < T.size(); I++) Put(Tiles, {Is.Jackpot.X + .135, Is.Jackpot.Y + (.35 - Wide) * .6, Is.Jackpot.Z + (double(T.size() - 1) / 2 - double(I)) * Wide}, Ride::Pi / 2, Wide * .94, T[I] == '$' ? 47 : T[I] == ',' ? 48 : 37 + (T[I] - '0'));
+	}
+	if (Is.Board.Y > 0 && Far < 32) for (size_t K = 0; K < Tables->Count(); K++) if (Tables->Kind(K) == Game::Roulette) { const auto& L = Tables->Wheel(K).Before; const double Cs = FMath::Cos(Is.BoardTurn), Sn = FMath::Sin(Is.BoardTurn); for (size_t I = 0; I < L.size() && I < 10; I++) { const double X = I % 2 ? .082 : -.082, Z = .043; Put(Tiles, {Is.Board.X + X * Cs + Z * Sn, Is.Board.Y + .32 - double(I / 2) * .212, Is.Board.Z - X * Sn + Z * Cs}, Is.BoardTurn, .152, L[I]); } break; }
+}
+
+// The stage goes round once in a minute and a half, for all friends alike; the big wheel when somebody has pushed it.
+void FRideCasino::Turning(double Far, const FVector& Eye, const FVector& Right)
+{
+	const auto& Is = House->Is; if (Is.Stage.Half > 0 && Far < 70) { const double A = 2 * Ride::Pi * FMath::Frac(double(FDateTime::UtcNow().GetTicks() % (90ll * ETimespan::TicksPerSecond)) / double(90ll * ETimespan::TicksPerSecond)); const FTransform T = Standing(House->ToWorld({Is.Stage.X, 0, Is.Stage.Z}), Is.Yaw + A); for (const auto& W : Stage) if (AActor* O = W.Get()) O->SetActorTransform(T); }
+	const auto& F = Hall->Fortune(); if (Is.Fortune.Half <= 0 || Far > 45) return; const double A = F.At(); const FTransform T = FTransform(FRotator(0, 0, FMath::RadiansToDegrees(FMath::Fmod(A, 2 * Ride::Pi)))) * Standing(House->ToWorld({Is.Fortune.X, Is.Fortune.Y, Is.Fortune.Z}), Is.Yaw); for (const auto& W : Big) if (AActor* O = W.Get(); O && !O->GetActorTransform().Equals(T, 1e-4)) O->SetActorTransform(T);
+	const int Now = FMath::FloorToInt(A / (2 * Ride::Pi) * Ride::Casino::Fields + .5); if (Now != Pin && F.Runs()) Tell(Ride::Little::Pin, {Is.Fortune.X, Is.Fortune.Y + 1.3, Is.Fortune.Z}, Eye, Right, .8); Pin = Now;
+}
+
 bool FRideCasino::Step(Ride::Walker& Who, Ride::WalkInput& In, const std::vector<Ride::Vec>& Others)
 {
 	if (!House) return false; std::vector<Ride::Vec> Folk = Others; const bool bFeet = Who.Now() == Ride::Doing::Walking; if (bFeet) Folk.push_back(Who.Pos); const bool bClose = House->Far(Who.Pos) < 60; if (bClose) House->Step(Folk, Ride::StepTime); bIn = bFeet && bClose && House->Inside(Who.Pos);
 	if (!Seated())
 	{
-		Near = bIn ? House->Near(Who.Pos, Who.Yaw, *Tables, Others) : Ride::Casino::House::Offer(); if (Near.bCage && Pick) Chosen = (Chosen + Pick % 4 + 4) % 4; Pick = 0; if (!In.bUse || !Offers()) return false; In.bUse = false;
-		if (Near.bCage) { Cage(Chosen); return false; } House->Sit(Who, Near.Table, Near.Chair); bAsked = false; bUp = false; Hands.clear(); if (Ears_) Ears_->Tell(Ride::Little::PhoneOut); return true; // cloth on leather
+		Near = bIn ? House->Near(Who.Pos, Who.Yaw, *Tables, Others) : Ride::Casino::House::Offer(); if (const int M = Near.Table - int(House->Is.Tables.size()); M >= 0 && Hall->At(size_t(M)).Who) Near = {}; /* a friend sits there */ if (const int Of = Near.bBar ? 3 : 4; Near.bCage || Near.bBar) Chosen = ((Chosen + Pick) % Of + Of) % Of; Pick = 0; if (!In.bUse || !Offers()) return false; In.bUse = false;
+		if (Near.bCage) { Cage(Chosen); return false; } if (Near.bBar) { Drink(Chosen); return false; }
+		if (Near.bFortune) { Ride::Pockets& Has = Purse->Habits.Has; if (Has.WheelDay != Today() && Hall->Turn(Has.Misses)) { Has.WheelDay = Today(); Has.Misses = Hall->Fortune().Field ? Has.Misses + 1 : 0; Purse->Earn(0); bNote = false; } else if (Ears_) Ears_->Tell(Ride::Little::Beep); return false; } // the day counts from the moment it turns
+		if (House->Slot(Near.Table) && !Hall->Sit(size_t(Near.Table) - House->Is.Tables.size())) return false; House->Sit(Who, Near.Table, Near.Chair); bAsked = false; bUp = false; Hands.clear(); if (Ears_) Ears_->Tell(Ride::Little::PhoneOut); return true; // cloth on leather
 	}
 	House->Keep(Who, Pages.Open() ? 0 : In.TurnBy, Pages.Open() ? 0 : In.LookBy, Ride::StepTime); return Seated();
 }
@@ -110,9 +151,15 @@ void FRideCasino::People(float Seconds, const FVector& Eye)
 
 void FRideCasino::Show(Ride::Party* Room, const Ride::Walker& Who, float Seconds, const FVector& Eye, const FVector& Right)
 {
-	if (!House || !Mine.IsValid()) return; Time += double(Seconds); if (Room != Room_) { Room_ = Room; Tables->Enter(Room); } Tables->Tick(double(Seconds)); Purse->Aside = double(Tables->Mine()); // friends play on while one is far away
-	const double Far = House->Far(Ride::FromUnreal(Eye)); People(Seconds, Eye); const int K = Tables->Where(); if (K >= 0 && !Seated()) Tables->Rise(); // put somewhere else in the middle of a hand
-	if (Seated())
+	if (!House || !Mine.IsValid()) return; Time += double(Seconds); if (Room != Room_) { Room_ = Room; Tables->Enter(Room); Hall->Enter(Room); } Tables->Tick(double(Seconds)); Hall->Tick(double(Seconds)); Purse->Aside = double(Tables->Mine() + Hall->Mine()); Purse->Habits.Has.Pot = Hall->Pot(); // friends play on while one is far away
+	const double Far = House->Far(Ride::FromUnreal(Eye)); People(Seconds, Eye); if (Air_) { const Ride::Vec P = House->ToHouse(Ride::FromUnreal(Eye)); const double Out = House->Inside(Ride::FromUnreal(Eye)) ? 0 : FMath::Max(1., P.Z - House->Is.DoorsZ); Air_->Hall(Far > 60 ? 0 : Out <= 0 ? .85 : (.05 + .40 * House->Slid) / (1 + Out * .35)); } const int K = Tables->Where(); if (K >= 0 && !Seated()) Tables->Rise(); // put somewhere else in the middle of a hand
+	if (const int M = Slot(); M >= 0)
+	{
+		const bool bIn_ = House->Now() == Ride::Casino::House::Now_::In; if (bIn_) for (const Felt::Hand_ H : Hands) { if (H == Felt::Hand_::Main) { if (Hall->Play(Bet)) { Note.clear(); Tell(Ride::Little::Keys, {House->Is.Machines[size_t(M)].X, 1.3, House->Is.Machines[size_t(M)].Z}, Eye, Right); } else if (Ears_ && !Hall->At(size_t(M)).Runs() && !Hall->Waits()) Ears_->Tell(Ride::Little::Beep); } else if (H == Felt::Hand_::More || H == Felt::Hand_::Less) { Bet = Ride::Casino::BetBy(Bet, H == Felt::Hand_::More ? 1 : -1); if (Ears_) Ears_->Tell(Ride::Little::Tick, .6); } }
+		if (bUp || (Hall->Where() < 0 && Hall->Lost())) { Hall->Rise(); House->Rise(); }
+	}
+	else if (!Seated() && Hall->Where() >= 0) Hall->Rise();
+	if (Seated() && Slot() < 0)
 	{
 		const size_t At = size_t(House->Table()); Felt& F = *Felts[At]; const Ride::Gaze G = House->Eyes(); const Ride::Vec Eyes = House->ToTable(At, G.At), Way = House->ToTable(At, G.At + Ride::Vec{-FMath::Sin(G.Yaw) * FMath::Cos(G.Pitch), FMath::Sin(G.Pitch), -FMath::Cos(G.Yaw) * FMath::Cos(G.Pitch)}) - Eyes; const bool bPlays = House->Now() == Ride::Casino::House::Now_::In && K == int(At);
 		if (House->Now() == Ride::Casino::House::Now_::In && K < 0 && !bAsked) { bAsked = true; Pages.Sit(int(At), House->Chair()); Px = .5; Py = .8; } F.Look(*Tables, Eyes, Way);
@@ -125,7 +172,8 @@ void FRideCasino::Show(Ride::Party* Room, const Ride::Walker& Who, float Seconds
 		Felt& F = *Felts[I]; F.Step(*Tables, double(Seconds)); Hear(I, Eye, Right); if (Far < 25) for (const Thing& T : F.Things) { FMany& M = T.Is == ThingIs::Card ? Cards : T.Is == ThingIs::Chip ? Chips : T.Is == ThingIs::Button ? Buttons : Balls; M.At.Add(Placed(I, T)); M.Which.Add(float(T.Is == ThingIs::Card ? FMath::Min(T.Face, 52) : T.Face)); }
 		if (F.Kind == Game::Roulette && F.Rotor != Turned) { Turned = F.Rotor; for (const auto& A : Rotors) if (AActor* R = A.Get()) R->SetActorTransform(Standing(House->ToWorld(I, {Felt::WheelX, 0, 0}), House->YawOf(I) + F.Rotor)); }
 	}
-	for (FMany* M : {&Cards, &Chips, &Buttons, &Balls}) Lay(*M);
+	if (Far < 70) { Machines(Far, Eye, Right); Turning(Far, Eye, Right); }
+	for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Reels, &Tiles}) Lay(*M);
 	if (Slid != House->Slid) { Slid = House->Slid; for (int32 I = 0; I < 2; I++) { const double E = I ? 1 : -1; const FTransform T = Standing(House->ToWorld({E * House->Is.Door * (.5 + .94 * Slid), 0, House->Is.DoorsZ - .07}), House->Is.Yaw + (I ? Ride::Pi : 0)); for (const auto& A : Leaves[I]) if (AActor* L = A.Get()) L->SetActorTransform(T); } } if (House->bSlides) { House->bSlides = false; if (Ears_ && Far < 20) Ears_->Tell(Ride::Little::Slide, .7); }
 }
 
@@ -134,13 +182,21 @@ void FRideCasino::Draw(Ride::Sheet& S, bool bPad, double Seconds)
 	if (!House || !bIn) return; State = {}; State.bPad = bPad; const APawn* Me = Cast<APawn>(Mine.Get()); const APlayerController* C = Me ? Cast<APlayerController>(Me->GetController()) : nullptr; int32 Wx = 0, Wy = 0; if (C) C->GetViewportSize(Wx, Wy); if (Wx <= 0 || Wy <= 0) return; FVector Eye; FRotator Way; C->GetPlayerViewPoint(Eye, Way);
 	const auto On = [&](const FVector& At, double& X, double& Y) { FVector2D P; if (FVector::DotProduct(At - Eye, Way.Vector()) < 5 || !C->ProjectWorldLocationToScreen(At, P, true)) return false; X = P.X / Wx; Y = P.Y / Wy; return X > -.1 && X < 1.1 && Y > -.1 && Y < 1.1; };
 	if (Pages.Open()) { for (const Ride::Press P : Presses) Pages.Take(P); if (bOther || bClick) Pages.Point(Px * S.Wide, Py * S.High, bClick); } Presses.clear(); Pages.Draw(S, *Tables, Seconds); if (Pages.Open()) { const double U = S.High / 100; S.Band({Px * S.Wide, Py * S.High}, 0, 360, .55 * U, .85 * U, {1, 1, 1, .9}); } const bool bPages = Pages.Open(); bClick = bOther = false; if (bPages) return;
-	if (Seated())
+	const Ride::Pockets& Has = Purse->Habits.Has; if (Time - Said < 6 && !Note.empty()) { const auto& Is = House->Is; const int M = Slot(); if (bNote || M >= 0) { const FVector W = Ride::ToUnreal(House->ToWorld(bNote ? Ride::Vec{Is.Fortune.X, Is.Fortune.Y, Is.Fortune.Z + .2} : Ride::Vec{Is.Machines[size_t(M)].X, Is.Machines[size_t(M)].Y + 1.53, Is.Machines[size_t(M)].Z})); Ride::FeltState::Word O; if (On(W, O.X, O.Y)) { O.Far = 1; O.Text = Note; O.bMine = O.bGood = true; State.Words.push_back(O); } } }
+	if (const int M = Slot(); M >= 0)
+	{
+		const auto& Is = Hall->At(size_t(M)); State.bSits = true; State.Up = "Get up"; State.Y = .62; State.Stack = Ride::CasinoView::Short(int64(Has.Cash)); State.Of = "in cash"; if (House->Now() == Ride::Casino::House::Now_::In) { State.Chip = "Bet " + Ride::CasinoView::Short(Bet); if (!Is.Runs() && !Hall->Waits()) State.Main = Has.Cash >= double(Bet) ? "Spin for " + Ride::CasinoView::Short(Bet) : "Not enough cash"; State.Left = "Jackpot " + Ride::CasinoView::Short(int64(Hall->Pot())) + (Bet < Ride::Casino::PotFrom ? ", from a bet of " + Ride::CasinoView::Short(Ride::Casino::PotFrom) : ""); }
+	}
+	else if (Seated())
 	{
 		const size_t At = size_t(House->Table()); const Felt& F = *Felts[At]; const bool bPlays = Tables->Where() == int(At) && Tables->Seat() >= 0; State.bSits = true; State.Up = "Get up"; for (const Felt::Label& L : F.Labels(*Tables)) { const FVector W = Ride::ToUnreal(House->ToWorld(At, L.At)); Ride::FeltState::Word O; if (On(W, O.X, O.Y)) { O.Far = (W - Eye).Size() / 100; O.Text = L.Text; O.bMine = L.bMine; O.bGood = L.bGood; State.Words.push_back(O); } }
 		if (bPlays) { const Felt::Offer& O = F.Now(); State.Main = O.Main; State.Other = O.Other; State.Use = O.Use; if (!On(Ride::ToUnreal(House->ToWorld(At, O.At)), State.X, State.Y)) State.X = State.Y = .5; State.Stack = Ride::CasinoView::Short(Tables->At(At).Seats[size_t(Tables->Seat())].Stack); State.Chip = O.Scroll == "Chip" ? std::string("Chip ") + Ride::CasinoView::Short(F.Chip) : O.Scroll; if (const double Left = Tables->At(At).Left; Left >= 1) State.Left = std::to_string(int(Left)) + " s"; }
 		else if (House->Now() == Ride::Casino::House::Now_::In) { State.Main = "Buy chips"; State.Y = .55; }
 	}
-	else if (Near.bCage) { const Ride::Pockets& Has = Purse->Habits.Has; State.Prompt = "Cash desk"; State.Choices = {{"Take out $500", ""}, {"Take out $5,000", ""}, {"Take out everything", Ride::CasinoView::Short(int64(Has.Bank))}, {"Put all your cash in the bank", Ride::CasinoView::Short(int64(Has.Cash))}}; State.Chosen = Chosen; }
+	else if (Near.bCage) { State.Prompt = "Cash desk"; State.Choices = {{"Take out $500", ""}, {"Take out $5,000", ""}, {"Take out everything", Ride::CasinoView::Short(int64(Has.Bank))}, {"Put all your cash in the bank", Ride::CasinoView::Short(int64(Has.Cash))}}; State.Chosen = Chosen; }
+	else if (Near.bBar) { State.Prompt = int(Has.Beer_.size()) >= Ride::Pockets::Room ? "Your hands are full" : Has.Cash < BarPrices[Chosen % 3] ? "Not enough cash" : "Order"; for (int I = 0; I < 3; I++) State.Choices.push_back({std::string(Ride::Beers()[size_t(I)].Name) + " " + Ride::Beers()[size_t(I)].Kind, "$" + std::to_string(int(BarPrices[I]))}); State.Chosen = Chosen % 3; }
+	else if (Near.bFortune) { if (!Hall->Fortune().Runs()) State.Prompt = Has.WheelDay == Today() ? "Come back tomorrow, one turn a day" : "Turn the wheel, once a day"; }
+	else if (House->Slot(Near.Table)) State.Prompt = "Play";
 	else if (Near.Table >= 0) { const Ride::Casino::Table& T = Tables->At(size_t(Near.Table)); State.Prompt = std::string("Sit down, ") + Ride::Casino::GameName(Tables->Kind(size_t(Near.Table))) + ", from " + Ride::CasinoView::Short(T.Is.Least); }
 	Words.Draw(S, State, Seconds);
 }
