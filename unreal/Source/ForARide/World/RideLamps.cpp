@@ -1,6 +1,7 @@
 #include "World/RideLamps.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Game/RideMood.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureLightProfile.h"
 #include "EngineUtils.h"
@@ -21,6 +22,7 @@ ARideLamps::ARideLamps()
 
 void ARideLamps::Open()
 {
+	for (TActorIterator<AActor> A(GetWorld()); A; ++A) if (ULightComponent* L = A->FindComponentByClass<ULightComponent>()) { const bool bTube = A->ActorHasTag(TEXT("RideTube")), bLot = A->ActorHasTag(TEXT("RideLot")); if (bTube || bLot || A->ActorHasTag(TEXT("RideStop"))) Fixed.Add({L, bTube ? EFixed::Tube : bLot ? EFixed::Lot : EFixed::Stop, L->Intensity}); }
 	for (TActorIterator<AActor> A(GetWorld()); A; ++A) for (UActorComponent* C : A->GetComponents()) if (const UInstancedStaticMeshComponent* M = Cast<UInstancedStaticMeshComponent>(C); M && M->GetStaticMesh())
 	{
 		const FString Name = M->GetStaticMesh()->GetName(); const bool bRoad = Name.EndsWith(TEXT("RoadLamp")); if (!bRoad && !Name.EndsWith(TEXT("StreetLamp"))) continue; const FVector Head = bRoad ? FVector(0, -297, 1135) : FVector(262, 0, 878); // where city_parts.py has the lamp on its arm
@@ -28,9 +30,16 @@ void ARideLamps::Open()
 	}
 }
 
+// A lamp that burns by day as it does at night is a glow-worm at noon and blinds the camera after dark: the camera spans thirteen stops and shows them as one. So these follow it a part of the way: a tunnel is dim at noon and bright at night, as it seems to be.
+void ARideLamps::Follow(float Bright)
+{
+	const float Ev = FMath::Log2(FMath::Max(.01f, RideMood::White() / 1.2f)); if (FMath::Abs(Ev - EvWas) < .06f && FMath::Abs(Bright - LampsWas) < .01f) return; EvWas = Ev; LampsWas = Bright;
+	for (const FFixed& F : Fixed) if (ULightComponent* L = F.Lamp.Get()) { const float K = F.Kind == EFixed::Tube ? FMath::Pow(2.f, (Ev - 11.15f) * .9f) : F.Kind == EFixed::Lot ? Bright : FMath::Clamp(FMath::Pow(2.f, (Ev - 4.85f) * .6f), .2f, 8.f); L->SetIntensity(F.Full * K); if (F.Kind == EFixed::Lot) L->SetVisibility(Bright > .004f); }
+}
+
 void ARideLamps::Show(float Seconds, const FVector& Eye, const FVector& Ahead, float Bright)
 {
-	if (Posts.IsEmpty()) return; Since += Seconds; if (Since > .15f)
+	Follow(Bright); if (Posts.IsEmpty()) return; Since += Seconds; if (Since > .15f)
 	{
 		Since = 0; Wanted.Reset(); TArray<TPair<double, int32>> Near; if (Bright > 0) for (int32 I = 0; I < Posts.Num(); I++) { const FVector D = Posts[I].At - Eye; const double Far = D.Size2D(); if (Far < Reach_) Near.Add({Far > 3500 && (D | Ahead) < 0 ? Far * 3 : Far, I}); } // those behind matter less
 		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; }); for (int32 I = 0; I < FMath::Min(Most, Near.Num()); I++) Wanted.Add(Near[I].Value);

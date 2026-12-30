@@ -14,7 +14,9 @@ namespace Ride
 		if (Land == Country::Forest) return Smooth(1.28, .95, Steep + .45 * (Noise(X / 90, Z / 90) - .5)) * Smooth(1.6, 3.5, H) * Smooth(830, 640, H + 180 * (Noise(X / 260, Z / 260) - .5)) * Smooth(.13, .22, Noise(X / 210 + 7, Z / 210));
 		// The canyon's cover() without its streams, which are not in the map file. The highway has no rules of its own yet and borrows them.
 		const double A = Noise(X / 420 + 50, Z / 420) * .6 + Noise(X / 110, Z / 110 + 30) * .4, Shade = Clamp(Gz / (Steep + .15), -1, 1), Plain = Land == Country::Canyon ? Smooth(130, 100, H) * Smooth(-2300, -2420, X * .447 + Z * .894) : 0;
-		return Smooth(1.25, .8, Steep) * Smooth(.42, .78, A * .62 + Shade * .22 + .075 + Smooth(80, 520, H) * .2 + .06) * (1 - Plain * .9) * (Land == Country::Canyon ? Smooth(1.5, 3, H) : 1);
+		const double Low = Smooth(1.25, .8, Steep) * Smooth(.42, .78, A * .62 + Shade * .22 + .075 + Smooth(80, 520, H) * .2 + .06) * (1 - Plain * .9) * (Land == Country::Canyon ? Smooth(1.5, 3, H) : 1); if (Land == Country::Canyon) return Low;
+		// The highway's mountains (tools/unreal/mountains.py) are wooded up to where only rock is left: on ridges, on ribs too steep to hold any earth, and high up.
+		return std::max(Low, Smooth(.16, .36, Steep) * Smooth(1.45, 1.0, Steep + .5 * (Noise(X / 60, Z / 60) - .5)) * Smooth(.22, .42, A) * Smooth(640, 470, H + 220 * (Noise(X / 230 + 3, Z / 230) - .5)));
 	}
 
 	// So that no two bends look alike, the forest changes its character every hundred or two hundred metres.

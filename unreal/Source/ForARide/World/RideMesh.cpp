@@ -297,7 +297,12 @@ namespace Ride
 				if (E.bOpen) Cap(Skin::Concrete, Q, J, false);
 			}
 			if (A.Kind == RoadKind::Bridge) Bridge(S, P, Q, B == S || Pts[size_t(B)].Kind != RoadKind::Bridge, E.Kind != RoadKind::Bridge || (!Rd.bLoop && N == Rd.From + Rd.Count - 1));
-			if (A.Kind == RoadKind::Tunnel) Tunnel(P, Q, B == S || Pts[size_t(B)].Kind != RoadKind::Tunnel, E.Kind != RoadKind::Tunnel);
+			if (A.Kind == RoadKind::Tunnel)
+			{
+				const bool bBegin = B == S || Pts[size_t(B)].Kind != RoadKind::Tunnel, bEnd = E.Kind != RoadKind::Tunnel; Tunnel(P, Q, bBegin, bEnd);
+				// A second shell round it, its joints between those of the first: the sun found its way in through the hair-thin gaps, and the sky's blue under the foot of the walls.
+				const Row A2 = Me.RowAt(S, bBegin ? 0 : .5), B2 = bEnd ? Q : Me.RowAt(N, .5); Shape Sa = Bore(A2, .35), Sb = Bore(B2, .35); for (Shape* K : {&Sa, &Sb}) { K->front()[1] = K->back()[1] = -1.8; std::reverse(K->begin(), K->end()); } Draw(Skin::Stone, A2, B2, Sa, Sb);
+			}
 		}
 		void Bridge(int S, const Row& P, const Row& Q, bool bBegin, bool bEnd)
 		{
@@ -321,13 +326,16 @@ namespace Ride
 		}
 		void Tunnel(const Row& P, const Row& Q, bool bBegin, bool bEnd)
 		{
-			const Shape A = Bore(P, 0), B = Bore(Q, 0); Draw(Skin::Lining, P, Q, A, B);
+			const Shape A = Bore(P, 0), B = Bore(Q, 0); // like Draw, but measured up from the nearer foot, so that both walls wear the same
+			double All = 0, U = 0; for (size_t K = 0; K + 1 < A.size(); K++) All += std::hypot(A[K + 1][0] - A[K][0], A[K + 1][1] - A[K][1]);
+			for (size_t K = 0; K + 1 < A.size(); K++) { const double W = U + std::hypot(A[K + 1][0] - A[K][0], A[K + 1][1] - A[K][1]), Ua = std::min(U, All - U), Wa = std::min(W, All - W); Quad(Skin::Lining, {From(P, A[K][0], A[K][1]), Ua, P.Along}, {From(P, A[K + 1][0], A[K + 1][1]), Wa, P.Along}, {From(Q, B[K + 1][0], B[K + 1][1]), Wa, Q.Along}, {From(Q, B[K][0], B[K][1]), Ua, Q.Along}); U = W; }
 			const auto Front = [&](const Row& R0, bool bFront) // a stone front, standing just outside the hill
 			{
 				Row R = R0, Back = R0; const double Z = bFront ? -1 : 1; R.X += R.Rz * Z * .5; R.Z -= R.Rx * Z * .5; Back.X -= R.Rz * Z * 1.9; Back.Z += R.Rx * Z * 1.9; R.Bank = Back.Bank = 0; const Shape In = Bore(R0, 0); const double W = std::max(R0.Left, R0.Right) + 5.4, H = Map.Divide() > 0 ? 15 : 10.9; Shape Rim; // the same number of points round the outside
 				for (const auto& K : In) { const double U = K[0] / (K[0] > 0 ? In.front()[0] : -In.back()[0]), V = K[1] / Apex(Map), M = std::max(std::abs(U), V); Rim.push_back(&K == &In.front() ? std::array{W, -2.} : &K == &In.back() ? std::array{-W, -2.} : std::array{U / M * W, std::max(0.0, V / M) * H}); }
-				const auto Face = [&](const Row& F, bool bTurn) { for (size_t K = 0; K + 1 < In.size(); K++) { const Spot A_{From(F, In[K][0], In[K][1]), In[K][0], In[K][1]}, B_{From(F, Rim[K][0], Rim[K][1]), Rim[K][0], Rim[K][1]}, C_{From(F, Rim[K + 1][0], Rim[K + 1][1]), Rim[K + 1][0], Rim[K + 1][1]}, D_{From(F, In[K + 1][0], In[K + 1][1]), In[K + 1][0], In[K + 1][1]}; if (bTurn) Quad(Skin::Stone, A_, B_, C_, D_); else Quad(Skin::Stone, D_, C_, B_, A_); } };
-				Face(R, bFront); Face(Back, !bFront); Row F = bFront ? R : Back, G = bFront ? Back : R; F.Along = 0; G.Along = 2.4; Draw(Skin::Stone, F, G, In, In); std::reverse(Rim.begin(), Rim.end()); Draw(Skin::Stone, F, G, Rim, Rim);
+				const bool bCast = Map.Divide() > 0; const Skin Made = bCast ? Skin::Concrete : Skin::Stone; const auto At_ = [&](const Row& F, const std::array<double, 2>& P) { return Spot{From(F, P[0], P[1]), H - P[1], P[0] + 64}; }; // measured down from its top, as the rain runs: stones lie flat, and joints in concrete stand upright
+				const auto Face = [&](const Row& F, bool bTurn) { for (size_t K = 0; K + 1 < In.size(); K++) { const Spot A_ = At_(F, In[K]), B_ = At_(F, Rim[K]), C_ = At_(F, Rim[K + 1]), D_ = At_(F, In[K + 1]); if (bTurn) Quad(Made, A_, B_, C_, D_); else Quad(Made, D_, C_, B_, A_); } };
+				Face(R, bFront); Face(Back, !bFront); Row F = bFront ? R : Back, G = bFront ? Back : R; F.Along = 0; G.Along = 2.4; Draw(Made, F, G, In, In); std::reverse(Rim.begin(), Rim.end()); Draw(Made, F, G, Rim, Rim);
 			};
 			if (bBegin) Front(P, true);
 			if (bEnd) Front(Q, false);

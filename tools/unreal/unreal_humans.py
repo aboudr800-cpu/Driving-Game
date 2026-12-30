@@ -170,6 +170,11 @@ def note():
                 if not hit: continue
                 m = unreal.load_asset(a); body_ = 'BodyMesh' in hit[2]
                 if isinstance(m, unreal.SkeletalMesh): k = f'{n} {hit[1]}'; out[f'body {k}' if body_ else f'clothes {k} {sum(o.startswith(f"clothes {k} ") for o in out)}'] = m.get_path_name(); body_ or colours(x.material_interface for x in m.materials)
+    for a in lib.list_assets('/Game/Outfits', True, False) if lib.does_directory_exist('/Game/Outfits') else ():  # jeans are painted blue, worn to yellow: any other colour needs a copy of that picture without its dye
+        if not re.search(r'btm_jeans\w*_(nrm|slm)_D\.', a): continue
+        n = a.split('/')[3] + '_' + a.split('.')[-1]; to = f'{INTO}/Undyed/{n}_Undyed'
+        if not lib.does_asset_exist(to): t = lib.duplicate_asset(a, to); t.set_editor_property('adjust_saturation', 0.); lib.save_loaded_asset(t)
+        out[f'undyed {a}'] = f'{to}.{n}_Undyed'
     for k, v in inks.items():
         if v: out['ink ' + k] = ','.join(sorted(v))
         else: warn('no material seems to have a colour for', k)

@@ -148,7 +148,7 @@ def houses():
     return H
 # ---- what stands on the pavements; the street is at +X of a lamp, and a traffic light looks at -X
 def street_lamp(s):
-    s.drum('Concrete', (0, 0, -.3), .22, .36, 16); s.drum('G_steel', (0, 0, .06), .17, .5, 16); s.drum('G_steel', (0, 0, .56), .095, 7.6, 16, r1=.055); q = [(.0, 8.1), (.25, 8.5), (.8, 8.78), (1.6, 8.9), (2.3, 8.92)]; [s.bar('G_steel', (a[0], 0, a[1]), (b[0], 0, b[1]), .07) for a, b in zip(q[:-1], q[1:])]; s.box('G_dark', (2.2, -.15, 8.84), (2.95, .15, 8.99)); s.box('G_warm', (2.35, -.12, 8.825), (2.9, .12, 8.842)); s.box('G_steel', (.13, -.09, .3), (.175, .09, .52))
+    s.drum('Concrete', (0, 0, -.3), .22, .36, 16); s.drum('G_steel', (0, 0, .06), .17, .5, 16); s.drum('G_steel', (0, 0, .56), .095, 7.6, 16, r1=.055); q = [(.0, 8.1), (.25, 8.5), (.8, 8.78), (1.6, 8.9), (2.3, 8.92)]; [s.bar('G_steel', (a[0], 0, a[1]), (b[0], 0, b[1]), .07) for a, b in zip(q[:-1], q[1:])]; s.box('G_dark', (2.2, -.15, 8.84), (2.95, .15, 8.99)); s.box('G_warm', (2.35, -.12, 8.755), (2.9, .12, 8.842)); s.box('G_steel', (.13, -.09, .3), (.175, .09, .52))
 def traffic_light(s, lit=0):
     s.drum('Concrete', (0, 0, -.3), .26, .38, 16); s.drum('G_dark', (0, 0, .08), .11, 6.2, 16, r1=.085); s.bar('G_dark', (0, 0, 5.9), (0, -5.2, 6.15), .11)
     def head(y, z, on):
@@ -163,7 +163,7 @@ def tunnel_lamp(s):
     s.box('G_alu', (-1.25, -.16, -.13), (1.25, .16, 0)); s.box('Tube', (-1.18, -.11, -.142), (1.18, .11, -.128)); [s.box('G_steel', (x - .03, -.05, 0), (x + .03, .05, .35)) for x in (-.9, .9)]
 def road_lamp(s):
     # stands outside the edge of a highway, its arm over the lanes at -Y
-    s.box('G_steel', (-.24, -.24, -.9), (.24, .24, .05)); s.drum('G_steel', (0, 0, .05), .13, 10.6, 16, r1=.075); q = [(0, 10.6), (-.35, 11.05), (-1.1, 11.35), (-2.7, 11.5)]; [s.bar('G_steel', (0, a[0], a[1]), (0, b[0], b[1]), .085) for a, b in zip(q[:-1], q[1:])]; s.box('G_dark', (-.17, -3.35, 11.42), (.17, -2.6, 11.56)); s.box('Tube', (-.13, -3.3, 11.408), (.13, -2.65, 11.422))
+    s.box('G_steel', (-.24, -.24, -.9), (.24, .24, .05)); s.drum('G_steel', (0, 0, .05), .13, 10.6, 16, r1=.075); q = [(0, 10.6), (-.35, 11.05), (-1.1, 11.35), (-2.7, 11.5)]; [s.bar('G_steel', (0, a[0], a[1]), (0, b[0], b[1]), .085) for a, b in zip(q[:-1], q[1:])]; s.box('G_dark', (-.17, -3.35, 11.42), (.17, -2.6, 11.56)); s.box('Tube', (-.12, -3.28, 11.335), (.12, -2.67, 11.422))  # the glass hangs a little out of the head, or nobody sees from afar that it is lit
 def rest_house(s):
     # the shop of a rest area: glass all along, a roof reaching far out with lamps under it, a lit name, and a paved terrace in front. It looks at -X; 36 wide, 14 deep.
     w, d, g = 36., 14., 4.6; f = -d / 2; s.box('Concrete', (f - .05, -w / 2 - .05, -3), (d / 2 + .05, w / 2 + .05, .15), 2.6, 'z'); s.box('Walk', (f - 6.4, -w / 2 - 5, -.6), (f, w / 2 + 5, .15), 2.6, 'z'); s.box('Kerb', (f - 6.55, -w / 2 - 5.15, -.6), (f - 6.4, w / 2 + 5.15, .15), 2.6, 'z')

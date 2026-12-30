@@ -61,6 +61,20 @@ void Ground(float Woods, float Up, float Edge, float High, float4 Macro, float H
 	float Sum = Needles + Straw + Moss + Soil + Rock; Needles = Needles / Sum; Straw = Straw / Sum; Moss = Moss / Sum; Soil = Soil / Sum; Rock = Rock / Sum;
 }
 
+// Woods on a mountain a mile away: only some of their trees are drawn there, so the ground between them has the colour of crowns, lit and shaded, and not that of needles and moss. Depth in metres.
+float3 Canopy(float3 Color, float Depth, float Woods, float4 Macro, float4 Near, INOUT(float) Rough, INOUT(float) Spec)
+{
+	float K = Step3(260.0, 900.0, Depth) * Step3(0.22, 0.55, Woods + (Near.y - 0.5) * 0.3); float3 Crowns = lerp(float3(0.016, 0.025, 0.012), float3(0.058, 0.070, 0.030), Step3(0.25, 0.8, Near.x)) * lerp(0.75, 1.3, Macro.y);
+	Rough = lerp(Rough, 1.0, K); Spec = Spec * (1.0 - K); return lerp(Color, Crowns, K);
+}
+
+// A rock face has its form from cracks and ledges metres wide, and its grain from the stone: the first over the second.
+void Craggy(float4 CragC, float4 CragM, float3 Mean, INOUT(float4) RockC, INOUT(float4) RockM)
+{
+	float Light = clamp((CragC.x + CragC.y + CragC.z) / max(0.03, Mean.x + Mean.y + Mean.z), 0.25, 1.9); float K = lerp(1.0, Light, 0.85); RockC = float4(RockC.x * K, RockC.y * K, RockC.z * K, saturate(RockC.w * 0.6 + CragC.w * 0.4));
+	RockM = float4(saturate(RockM.x + (CragM.x - 0.5) * 1.15), saturate(RockM.y + (CragM.y - 0.5) * 1.15), RockM.z, RockM.w * lerp(1.0, CragM.w, 0.9));
+}
+
 // The ground itself: C and M of each scan as for asphalt, and the average colour of each scan.
 float3 Land(float Woods, float Up, float Edge, float Height, float4 Macro, float4 NeedlesC, float4 NeedlesM, float4 StrawC, float4 StrawM, float4 MossC, float4 MossM, float4 SoilC, float4 SoilM, float4 RockC, float4 RockM, float3 MeanN, float3 MeanS, float3 MeanM, float3 MeanD, float3 MeanR, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
 {
@@ -82,10 +96,10 @@ void Afar(float Far, float3 Mean, float4 Big, float3 BigMean, INOUT(float4) C, I
 }
 
 // The canyon: layered sandstone where it is steep, broken stone at the foot of it, dirt and dry scrub where it is level. Up: 1 flat. Height in metres above the sea. Rock is Strata in some places and Crag in others.
-float3 Desert(float Woods, float Up, float Edge, float Height, float4 Macro, float4 Near, float4 DirtC, float4 DirtM, float4 GravelC, float4 GravelM, float4 ScrubC, float4 ScrubM, float4 StrataC, float4 StrataM, float4 CragC, float4 CragM, float3 MeanD, float3 MeanG, float3 MeanB, float3 MeanS, float3 MeanC, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
+float3 Desert(float Woods, float Up, float Edge, float Height, float4 Macro, float4 Near, float4 DirtC, float4 DirtM, float4 GravelC, float4 GravelM, float4 ScrubC, float4 ScrubM, float4 StrataC, float4 StrataM, float4 CragC, float4 CragM, float3 MeanD, float3 MeanG, float3 MeanB, float3 MeanS, float3 MeanC, float Far, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
 {
 	float Red = Step3(0.36, 0.56, Macro.x * 0.7 + Macro.w * 0.3); float4 RockC = lerp(CragC, StrataC, Red); float4 RockM = lerp(CragM, StrataM, Red);
-	float Lay = Height * 0.42 + Macro.y * 2.2; float Bands = (Bed(Lay * 0.083 + 5.1) - 0.5) * 1.6 + (Bed(Lay * 0.31) - 0.5) * 1.7 + (Bed(Lay * 0.93 + 7.3) - 0.5) * 0.9 + (Bed(Lay * 2.7 + 3.1) - 0.5) * 0.45; float Pale = Step3(0.62, 0.86, Bed(Lay * 0.17 + 31.0)); float Iron = Step3(0.66, 0.90, Bed(Lay * 0.23 + 57.0)); // cream and rust red beds among the others // beds of paler and darker stone, level over the whole land
+	float Lay = Height * 0.42 + Macro.y * 2.2; float Bands = (Bed(Lay * 0.083 + 5.1) - 0.5) * 1.6 + (Bed(Lay * 0.31) - 0.5) * 1.7 + (Bed(Lay * 0.93 + 7.3) - 0.5) * 0.9 * (1.0 - 0.6 * Far) + (Bed(Lay * 2.7 + 3.1) - 0.5) * 0.45 * (1.0 - Far); /* thin beds far away are lines, not rock */ float Pale = Step3(0.62, 0.86, Bed(Lay * 0.17 + 31.0)); float Iron = Step3(0.66, 0.90, Bed(Lay * 0.23 + 57.0)); // cream and rust red beds among the others // beds of paler and darker stone, level over the whole land
 	float3 Stone = lerp(Tone(CragC, MeanC, float3(0.235, 0.165, 0.112)), Tone(StrataC, MeanS, float3(0.300, 0.142, 0.072)), Red); Stone = Stone * lerp(float3(0.74, 0.66, 0.62), float3(1.26, 1.22, 1.18), saturate(Bands * 0.42 + 0.5)); Stone = Stone * lerp(float3(1, 1, 1), float3(1.22, 1.34, 1.46), Pale * 0.75) * lerp(float3(1, 1, 1), float3(1.04, 0.72, 0.60), Iron * 0.75); Stone = Stone * lerp(1.0, float3(0.52, 0.47, 0.46), Step3(0.60, 0.84, Near.y * 0.6 + Macro.z * 0.4) * 0.7); // desert varnish runs down in dark streaks
 	float Steep = Step3(0.86, 0.66, Up + (Macro.x - 0.5) * 0.14 + (0.5 - RockC.w) * 0.16); float Broken = Step3(0.97, 0.86, Up + (Near.x - 0.5) * 0.12) * (1.0 - Steep); float Rim = Step3(1.5, 0.1, Edge + (Near.z - 0.5) * 1.2); float Dry = Step3(0.40, 0.66, Macro.y * 0.45 + Near.w * 0.35 + Woods * 0.35) * (1.0 - Rim * 0.7);
 	float A = Steep * 1.3; float B = saturate(Broken + Rim * 0.8 + Step3(0.62, 0.8, Near.x) * 0.55) * (1.0 - Steep); float C = Dry * (1.0 - saturate(B)) * (1.0 - Steep); float D = saturate(1.0 - Steep - B - C);
@@ -121,10 +135,32 @@ float3 Built(float4 C, float4 M, float3 Mean, float3 Want, float4 Macro, float R
 	Normal = Slant(M, 1.0); Rough = lerp(0.62, 0.92, M.z); Shade = lerp(1.0, M.w, 0.9); Soak(Wet, Pores, saturate(C.w * 0.5 + 0.5), Color, Rough, Normal, Spec); Normal = normalize(Normal); return Color;
 }
 
+// Cast concrete, as of a highway's barrier: smooth and pale, a joint every 6.4 metres (all along the road has to repeat in 64), rain running down in streaks, and tires' black scuffs on its sloping foot. Along: metres along the road. Streak: noise long downwards, Scuff: noise long along the road. Up: 1 level.
+float3 Cast(float4 C, float4 M, float3 Mean, float3 Want, float4 Macro, float4 Streak, float4 Scuff, float Along, float Up, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
+{
+	float I = floor(Along / 6.4); float J = abs(frac(Along / 6.4) - 0.5) * 6.4; float Off = 3.2 - J; float Gap = Step3(0.016, 0.006, Off); float Near = Step3(0.55, 0.02, Off); float Lot = frac(sin((I - 10.0 * floor(I / 10.0)) * 91.7) * 4375.85); // every piece came from its own pour
+	float3 Color = lerp(Want, Tone(C, Mean, Want), 0.26) * lerp(0.90, 1.08, Lot) * lerp(0.86, 1.10, Macro.w); float Run = Step3(0.50, 1.02, Streak.x * 0.55 + Macro.z * 0.45 + Near * 0.22) * (0.35 + 0.9 * Macro.x); Color = Color * lerp(float3(1, 1, 1), float3(0.62, 0.60, 0.57), Run * 0.75);
+	float Foot = Step3(0.30, 0.48, Up) * Step3(0.85, 0.70, Up); float Black = Foot * Step3(0.50, 0.92, Scuff.y * 0.7 + Macro.x * 0.3); Color = lerp(Color, float3(0.030, 0.029, 0.028), Black * 0.70); Color = Color * lerp(1.0, 0.80, Foot * 0.6) * lerp(1.0, 0.12, Gap);
+	Normal = Slant(M, 0.55); Rough = lerp(lerp(0.70, 0.90, M.z), 0.55, Black * 0.6); Shade = lerp(1.0, M.w, 0.55) * lerp(1.0, 0.25, Gap); Soak(Wet, 0.75, saturate(C.w * 0.3 + 0.6), Color, Rough, Normal, Spec); Normal = normalize(Normal); return Color;
+}
+
+// A tunnel from inside. High: metres up from the nearer foot along the wall, Along: metres along the road. Tiled 1: cream panels up to three metres, as on a highway; above them, and everywhere with 0, concrete cast ring by ring, dark with soot towards the top.
+float3 Lining(float4 C, float4 M, float3 Mean, float4 Macro, float4 Streak, float High, float Along, float Tiled, float Wet, OUT(float3) Normal, OUT(float) Rough, OUT(float) Spec, OUT(float) Shade)
+{
+	float Ring = floor(Along / 4.0); Ring = Ring - 16.0 * floor(Ring / 16.0); float Col = floor(Along / 1.6); Col = Col - 40.0 * floor(Col / 40.0); float Lot = frac(sin(Ring * 47.3) * 9631.7); float Off = min(frac(Along / 4.0), 1.0 - frac(Along / 4.0)) * 4.0; float Joint = Step3(0.022, 0.008, Off); float Weep = Step3(0.48, 0.95, Streak.x * 0.5 + Macro.y * 0.5) * Step3(1.1, 0.0, Off);
+	float3 Grey0 = float3(0.300, 0.290, 0.270); float3 Color = lerp(Grey0, Tone(C, Mean, Grey0), 0.34) * lerp(0.88, 1.10, Lot) * lerp(0.84, 1.12, Macro.w); Color = Color * lerp(1.0, 0.62, Step3(3.5, 9.0, High) * (0.55 + 0.45 * Macro.x)); Color = Color * lerp(float3(1, 1, 1), float3(0.55, 0.52, 0.47), Weep * 0.8); Color = Color * lerp(1.0, 0.25, Joint);
+	Normal = Slant(M, 0.6); Rough = lerp(0.72, 0.92, M.z); Shade = lerp(1.0, M.w, 0.6) * lerp(1.0, 0.4, Joint);
+	float Py = frac(High / 0.98); float Px = frac(Along / 1.6); float Line = max(Step3(0.012, 0.005, min(Py, 1.0 - Py) * 0.98), Step3(0.012, 0.005, min(Px, 1.0 - Px) * 1.6)); float One = frac(sin(floor(High / 0.98) * 12.9 + Col * 78.2) * 43758.5);
+	float3 Cream = float3(0.560, 0.530, 0.450) * lerp(0.93, 1.05, One) * lerp(0.90, 1.06, Macro.w); float Low = Step3(1.9, 0.0, High); float Dirt = saturate(Low * Low * (0.55 + 0.45 * Macro.z) + 0.16 * Step3(0.35, 1.05, Streak.x) * (0.5 + Macro.y) + 0.10 * Step3(0.10, 0.0, min(Py, 1.0 - Py))); Cream = lerp(Cream, float3(0.085, 0.078, 0.068), Dirt * 0.80) * lerp(1.0, 0.18, Line);
+	float T = Tiled * Step3(2.95, 2.93, High); float Rail = Tiled * Step3(2.90, 2.93, High) * Step3(3.02, 2.99, High); // a dark strip closes them at the top
+	Color = lerp(Color, Cream, T); Color = lerp(Color, float3(0.05, 0.05, 0.05), Rail); Normal = lerp(Normal, float3((One - 0.5) * 0.012, (Lot - 0.5) * 0.012, 1.0), T); Rough = lerp(Rough, lerp(0.24, 0.62, Dirt), T); Shade = lerp(Shade, lerp(1.0, 0.5, Line), T);
+	Color = Color * lerp(1.0, 0.72, Step3(0.35, 0.0, High)); Soak(Wet, 0.4, 0.7, Color, Rough, Normal, Spec); Normal = normalize(Normal); return Color;
+}
+
 // Galvanised steel that has stood outside for years.
 float3 Steel(float4 Macro, float4 Wear, float Wet, OUT(float) Rough, OUT(float) Metal)
 {
-	float Dirt = saturate(Step3(0.45, 0.85, Macro.z) * 0.6 + Wear.w * 0.35); Metal = lerp(0.95, 0.35, Dirt); Rough = lerp(0.42, 0.72, Dirt) - 0.12 * Wet; return lerp(float3(0.46, 0.47, 0.48), float3(0.16, 0.145, 0.125), Dirt) * lerp(0.85, 1.05, Macro.w);
+	float Dirt = saturate(Step3(0.45, 0.85, Macro.z) * 0.6 + Wear.w * 0.35); Metal = lerp(0.80, 0.30, Dirt); Rough = lerp(0.56, 0.78, Dirt) - 0.14 * Wet; return lerp(float3(0.315, 0.32, 0.325), float3(0.13, 0.115, 0.095), Dirt) * lerp(0.80, 1.10, Macro.w); // zinc that has stood in the weather for years: grey and dull, not a mirror
 }
 
 // ---- snow. Snow: 0 none, 1 all the ground is white; at 0 nothing is changed at all, to the last digit. Called last, while the normal still counts from the surface itself.

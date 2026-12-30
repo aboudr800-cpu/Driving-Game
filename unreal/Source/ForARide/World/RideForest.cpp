@@ -83,7 +83,7 @@ void ARideForest::Tick(float Seconds)
 
 void ARideForest::Show(const FIntPoint& Block, size_t Kind, double Tight, const Ride::Vec& Eye)
 {
-	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(Kind).Meshes; if (!Meshes.Num()) return; const int32 B = BlockOf(Kind); const bool bLitter = Kind >= size_t(Ride::Plant::Needles), bTall = Kind <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low
+	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(Kind).Meshes; if (!Meshes.Num()) return; const int32 B = BlockOf(Kind); const bool bLitter = Kind >= size_t(Ride::Plant::Needles), bTall = Kind <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low; what grows higher than wide counts by its height, or a thin weed is as high as a man
 	TArray<TArray<FTransform>> Places; Places.SetNum(Meshes.Num());
 	for (int32 A = 0; A < B * B; A++)
 	{
@@ -91,7 +91,7 @@ void ARideForest::Show(const FIntPoint& Block, size_t Kind, double Tight, const 
 		const double D = FMath::Sqrt(FMath::Square((P.X + .5) * 64 - Eye.X) + FMath::Square((P.Y + .5) * 64 - Eye.Z)) - 45, Grow = Ride::RidePlants::Grow(Ride::Plant(Kind), FMath::Max(0.0, D) * Tight);
 		for (size_t N = 0; N < FMath::Min(size_t(S->Shown[Kind]), List.size()); N++)
 		{
-			const Ride::Standing& T = List[N]; const int32 M = FMath::Min(int32(T.Pick * Meshes.Num()), Meshes.Num() - 1); if (!Meshes[M]) continue; const FVector Is = Meshes[M]->GetBoundingBox().GetSize(); const double Scale = T.Size * 100 * Grow / FMath::Max(1.0, bTall ? Is.Z : FMath::Max(Is.X, Is.Y));
+			const Ride::Standing& T = List[N]; const int32 M = FMath::Min(int32(T.Pick * Meshes.Num()), Meshes.Num() - 1); if (!Meshes[M]) continue; const FVector Is = Meshes[M]->GetBoundingBox().GetSize(); const double Scale = T.Size * 100 * Grow / FMath::Max(1.0, bTall ? Is.Z : FMath::Max3(Is.X, Is.Y, Is.Z * .8));
 			Places[M].Add(FTransform(FRotationMatrix::MakeFromZX(Ride::WayToUnreal({T.Nx, 1, T.Nz}), Ride::WayToUnreal({FMath::Cos(T.Turn), 0, FMath::Sin(T.Turn)})).ToQuat(), Ride::ToUnreal({T.X, T.Y, T.Z}), FVector(Scale)));
 		}
 	}

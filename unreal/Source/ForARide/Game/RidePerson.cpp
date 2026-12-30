@@ -71,6 +71,9 @@ void FRidePerson::Wear(const Ride::Self& As)
 	{
 		UMaterialInterface* M = C->GetMaterial(K); if (!M) continue; UMaterialInstanceDynamic* I = Cast<UMaterialInstanceDynamic>(M); const FString Named_ = I && I->Parent ? I->Parent->GetName() : M->GetName(); /* "diffuse_color_1@Shirt": only of a material with that in its name */ const auto Set = [&](P::Part Part, const TCHAR* Word) { const FString* Named = Known().Find(FString(TEXT("ink ")) + Word); if (!Named) return; TArray<FString> Each; Named->ParseIntoArray(Each, TEXT(",")); for (FString N : Each) { FString Of_; if (N.Split(TEXT("@"), &N, &Of_) && !Named_.Contains(Of_)) continue; FLinearColor Now; if (!M->GetVectorParameterValue(FName(*N), Now)) continue; if (!I) { I = UMaterialInstanceDynamic::Create(M, C); C->SetMaterial(K, I); } I->SetVectorParameterValue(FName(*N), Ink(Part)); } };
 		if (Cast<UGroomComponent>(C)) Dye(C, K, M, I, Of[P::HairInk]); Set(P::Top, TEXT("top")); Set(P::Bottom, TEXT("bottom")); Set(P::Shoes, TEXT("shoes"));
+		// The picture of a pair of jeans is blue, worn to yellow, and that shows through any other colour: grey, tan, olive and white ones are made from a copy without its dye, whose light is the brightest of the three colours.
+		UTexture* Denim = nullptr; FLinearColor By; const UMaterialInterface* const Sewn = I ? I->Parent.Get() : nullptr; if (!Sewn || !Named_.Contains(TEXT("Jeans_")) || !Sewn->GetTextureParameterValue(TEXT("Diffuse"), Denim) || !Denim || !Sewn->GetVectorParameterValue(TEXT("div_fabric"), By)) continue;
+		const FLinearColor Now = Ink(P::Bottom); UTexture* const Plain = Now.B > Now.R * 1.35f && Now.B > Now.G * 1.1f ? nullptr : Asset<UTexture>(TEXT("undyed ") + Denim->GetPathName()); const float Top = FMath::Max3(By.R, By.G, By.B); I->SetTextureParameterValue(TEXT("Diffuse"), Plain ? Plain : Denim); I->SetVectorParameterValue(TEXT("div_fabric"), Plain ? FLinearColor(Top, Top, Top, By.A) : By);
 	}
 }
 

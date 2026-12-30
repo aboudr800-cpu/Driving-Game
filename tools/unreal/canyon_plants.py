@@ -3,7 +3,7 @@
 import gzip, io, json, os, struct, sys, numpy as np
 from PIL import Image
 SRC, OUT = sys.argv[1:3]; os.makedirs(OUT, exist_ok=True)
-KINDS = dict(Shrub=('shrub0', 'shrub4', 'shrub1', 'shrub5', 'shrub4b'), Fern=('shrub4', 'shrub2', 'shrub3'), Grass=('tuft0', 'tuft1', 'tuft2'), Rock=('stone0', 'stone1', 'stone2'), Log=('snag',))
+KINDS = dict(Shrub=('shrub4', 'shrub5'), Fern=('shrub4',), Grass=('tuft0', 'tuft1', 'tuft2'), Rock=('stone0', 'stone1', 'stone2'), Log=('snag',))
 # The dry colours of a desert: (share of red, green, blue) for what came from greener places
 TINT = dict(shrub_02=(1.06, .98, .80), shrub_03=(1.12, 1.0, .82), wild_rooibos_bush=(1.05, .98, .84), searsia_lucida=(.98, .96, .82), grass_medium_01=(1.55, 1.18, .74), namaqualand_boulder_02=(1.05, .92, .80), namaqualand_boulder_03=(1.05, .92, .80), namaqualand_boulder_06=(1.05, .92, .80), crag0=(1.04, .94, .84), crag1=(1.04, .94, .84))
 def unpack(path):

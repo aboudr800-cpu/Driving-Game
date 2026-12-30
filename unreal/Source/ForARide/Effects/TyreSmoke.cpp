@@ -53,7 +53,7 @@ namespace Ride
 		Seen = Eye; Out.clear(); double Sum = 0; for (const Bit& B : On)
 		{
 			const Vec To = B.At - Eye.At; const double Deep = To.Dot(Eye.Ahead), Far = To.Length(), U = B.Age / B.Life; if (Deep < -B.Size || Far > 320) continue; const double Near = Smooth(.4, 3, Far - B.Size * .25); if (Near <= 0) continue; // around the eye it thins out: one flies through it, not into it
-			SmokeCard C; C.At = B.At; C.Size = B.Size; C.Roll = B.Roll; C.Seed = B.Seed; C.bWisp = B.bWisp; C.bMirror = B.bMirror; C.Kind = B.Kind; C.Far = Far; C.Picture = B.Kind == SmokeKind::Spray ? .5 + .45 * U : .02 + .97 * std::pow(U, .72); C.Broken = Smooth(.15, 1, U) * (.55 + .35 * (1 - B.Hot));
+			SmokeCard C; C.At = B.At; C.Size = B.Size; C.Roll = B.Roll; C.Seed = B.Seed; C.bWisp = B.bWisp; C.bMirror = B.bMirror; C.Kind = B.Kind; C.Far = Far; C.Picture = B.Kind == SmokeKind::Spray ? .5 + .45 * U : .02 + .97 * std::pow(U, .72); C.Broken = (B.Kind == SmokeKind::Spray ? .15 : 1) * Smooth(.15, 1, U) * (.55 + .35 * (1 - B.Hot));
 			C.Thick = std::min(.92, B.Amount * std::min(1., B.Age / .07) * std::pow(1 - U, 1.25) * std::pow(B.Start / B.Size, .35) * 1.5) * Near; if (C.Thick < .006) continue; const double Wide = B.Size / (2 * std::max(.4, Deep) * Eye.Tan); C.Fills = std::min(1., Wide) * std::min(1., Wide * Eye.Aspect) * .6; Sum += C.Fills; Out.push_back(C); // about .6 of a card has smoke on it
 		}
 		Cover = Sum; const double Want = Clamp(Budget * .9 / std::max(Sum, .01), .15, 1); Ease += (Want - Ease) * .12; std::sort(Out.begin(), Out.end(), [](const SmokeCard& A, const SmokeCard& B) { return A.Far > B.Far; });
