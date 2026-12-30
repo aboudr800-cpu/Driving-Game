@@ -5,7 +5,8 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
-#include "Net/House.h"
+#include "Net/Crowd.h"
+#include "Net/Valet.h"
 #include "People/AtTable.h"
 using namespace Ride; using namespace Ride::Casino;
 
@@ -14,7 +15,7 @@ int main(int N, char** Of)
 {
 	if (N < 2) return 2; const auto Text = [](const char* F) { std::ifstream In(F, std::ios::binary); return std::string(std::istreambuf_iterator<char>(In), {}); }; const auto Plan = HousePlan::Read(Text(N > 2 ? Of[2] : "unreal/Data/casino.txt")); const std::string B = Text(Of[1]); RideMap World; const bool bMap = World.Read(reinterpret_cast<const uint8_t*>(B.data()), B.size()); const RideMap* const Map = &World;
 	if (!Plan || !bMap) { std::puts("no plan or no map"); return 2; }
-	House H(*Plan); std::vector<Game> Kinds; for (const auto& T : Plan->Tables) Kinds.push_back(T.Is); uint32_t Seed = 5; Tables T(Kinds, [&] { return Seed = Seed * 1664525u + 1013904223u; }); double Cash = 100000; T.Cash = [&] { return Cash; }; T.Purse = [&](double D) { Cash += D; };
+	House H(*Plan); { const Vec P = H.ToWorld({(Plan->GateX0 + Plan->GateX1) / 2, .36, Plan->GateZ + .2}); std::vector<Solid> By; H.Walls(P.X, P.Z, .3, By); const bool bShut = !By.empty(); H.bGate = true; By.clear(); H.Walls(P.X, P.Z, .3, By); Must(bShut && By.empty(), "the rope before the high-roller room"); } std::vector<Game> Kinds; for (const auto& T : Plan->Tables) Kinds.push_back(T.Is); uint32_t Seed = 5; Tables T(Kinds, [&] { return Seed = Seed * 1664525u + 1013904223u; }); double Cash = 100000; T.Cash = [&] { return Cash; }; T.Purse = [&](double D) { Cash += D; };
 	{ const Vec P{1.2, .3, -2.5}; Must((H.ToHouse(H.ToWorld(P)) - P).Length() < 1e-9 && (H.ToTable(5, H.ToWorld(5, P)) - P).Length() < 1e-9 && (H.ToTable(1, H.ToWorld(1, P)) - P).Length() < 1e-9, "there and back"); }
 
 	Walker W(*Map); W.Rooms = [&](double X, double Z, double F, std::vector<Solid>& Out) { H.Walls(X, Z, F, Out); }; W.Floors = [&](double X, double Z, double& Y) { return H.Under(X, Z, Y); };
@@ -47,5 +48,20 @@ int main(int N, char** Of)
 	// Bodies: hands on the table, not in it, feet on the chair's rail; the dealer's hand gets where it should.
 	{ const Body& Me = Man(); const auto At_ = [](const Poser& P, Joint J) { return P.S.At[size_t(J)]; }; for (int K = 0; K < 30; K++) { Poser P(Me); SitAt(P, K * .7); for (const bool R : {false, true}) { const Vec Hand = At_(P, On(Joint::HandL, R)), Elbow = At_(P, On(Joint::FarmL, R)), Foot = At_(P, On(Joint::FootL, R)); Must(Hand.Y > .94 && Hand.Y < 1.02 && Hand.Z < -.33, "a hand on the table", Hand.Y); Must(Elbow.Y > .84, "an elbow below the table's top", Elbow.Y); Must(Foot.Y > .30 && Foot.Y < .42, "feet on the rail", Foot.Y); } const Vec Head = At_(P, Joint::Head); if (!K) std::printf("seated: head %.2f %.2f, elbow %.2f %.2f, knee %.2f %.2f\n", Head.Y, Head.Z, At_(P, Joint::FarmR).Y, At_(P, Joint::FarmR).Z, At_(P, Joint::ShinR).Y, At_(P, Joint::ShinR).Z); Must(std::abs(Head.Y - 1.36) < .1, "the head where the eyes are", Head.Y); Must(At_(P, Joint::ShinR).Y < .84, "knees under the table", At_(P, Joint::ShinR).Y); }
 	  for (const Vec G : {Vec{.2, .93, -.55}, Vec{-.3, .93, -.5}, Vec{.6, .93, -.35}, Vec{0, .93, -1.3}}) { Croupier C; C.Go(G); double Close = 9; for (int K = 0; K < 60; K++) { C.Step(.02); Poser P(Me); C.Pose(P, K * .02, {0, 1.2, -1.5}); const Vec A = At_(P, Joint::HandR); if (!std::isfinite(A.X + A.Y + A.Z)) Must(false, "a broken arm"); Close = std::min(Close, std::hypot(A.X - G.X, A.Z - G.Z)); } Must(Close < (G.Z < -1 ? .75 : .20), "the dealer reaches", Close); } }
+	{ // The guests, half an hour of them: nobody walks through a wall, a table or somebody else, nobody jumps, whoever plays sits before the machine; and the same time gives the same picture.
+		H.bGate = false; H.Company({}, {}); const Crowd C(H); Must(C.Good() && C.Count() == 11, "every way was found", double(C.Count())); std::vector<Guest> Was(C.Count()); int Through = 0, Touch = 0, N_ = 0, Walks = 0, Seats = 0; double Jump = 0, Turn_ = 0; std::map<int, int> By_;
+		for (int Tt = 0; Tt < 1800 * 10; Tt++) { std::vector<Guest> G; for (size_t K = 0; K < C.Count(); K++) G.push_back(C.At(K, 5000 + Tt * .1)); for (size_t K = 0; K < G.size(); K++) { const Guest& A = G[K]; N_++; Walks += A.Speed > .3; Seats += A.Down > .99; const Vec P = H.ToWorld(A.At); if (A.Down <= 0) { std::vector<Solid> By; H.Walls(P.X, P.Z, .16, By); if (!By.empty()) { Through++; By_[int(K)]++; } } if (Tt) { Jump = std::max(Jump, (A.At - Was[K].At).Length()); Turn_ = std::max(Turn_, std::abs(std::remainder(A.Yaw - Was[K].Yaw, 2 * Pi))); } for (size_t J = 0; J < K; J++) if (std::hypot(A.At.X - G[J].At.X, A.At.Z - G[J].At.Z) < .34) Touch++; } Was = G; }
+		std::printf("guests: walking %.0f %%, seated %.0f %%, a step of %.2f m, a turn of %.2f, too close %d of %d\n", 100. * Walks / N_, 100. * Seats / N_, Jump, Turn_, Touch, N_); for (const auto& [K, V] : By_) std::printf("  guest %d in a wall %d times\n", K, V); Must(!Through, "a guest in a wall", Through); Must(Jump < .26, "a guest jumps", Jump); Must(Turn_ < .75, "a guest spins round", Turn_); Must(Touch * 400 < N_, "guests in each other", Touch); Must((C.At(3, 777).At - Crowd(H).At(3, 777).At).Length() == 0, "the same for all"); Stop3 A, B, X, Y; Crowd::Reels(5, 40, A, B); Crowd::Reels(5, 46.5, X, Y); Must(B == X, "their reels go on from where they stood");
+		H.Company({H.ToWorld({0, 0, 3})}, H.ToWorld({0, 0, 3.1})); std::vector<Solid> S; const Vec P = H.ToWorld({0, 0, 3}); H.Walls(P.X, P.Z, .2, S); Must(S.empty(), "nobody is shut in"); H.Company({P}, H.ToWorld({0, 0, 4})); H.Walls(P.X, P.Z, .2, S); Must(S.size() == 1, "a guest is in the way"); H.Company({}, {}); H.bGate = true;
+	}
+	{ // The valet: with every car, from either side, crooked, and with other cars there; he hits nothing, leaves it on a place and brings it back under the roof.
+		int Runs = 0; double Off = 0, Longest = 0; for (const char* Id : {"m4", "svj", "trackhawk", "mclaren", "gt2rs", "nismo", "rx7", "gtd"}) for (const auto& [X, Z, Yaw, bBlack] : {std::tuple{0., 15.5, Pi / 2, false}, std::tuple{-2., 16.4, -Pi / 2 + .3, false}, std::tuple{2.5, 14.7, -Pi / 2 - .15, true}, std::tuple{3., 16.8, Pi / 2 + .25, true}})
+		{
+			CarPhysics Mine(*FindCar(Id), *Map); const Vec P = H.ToWorld({X, 0, Z}); Mine.PutAt({P.X, P.Z, Plan->Yaw + Yaw}); for (int K = 0; K < 60; K++) Mine.Step({}); Valet V; const std::string Name = std::string(Id) + " " + std::to_string(X); std::vector<Vec> Others; if (!bBlack) Others.push_back(H.ToWorld({Yaw > 0 ? -15.5 : 15.5, 0, 28})); Must(!*Valet::May(H, Mine), Name + ": may he", 0); Must(V.Take(H, Mine, bBlack, Others), Name + ": takes it"); double Hit = 0, Fast = 0, T = 0;
+			const auto Go_ = [&](Valet::Now_ Until) { T = 0; for (; T < 90 && V.Now() != Until; T += StepTime) { Mine.Hit = 0; Mine.Step(V.Step(H, Mine, Others, StepTime)); Hit = std::max(Hit, Mine.Hit); Fast = std::max(Fast, Mine.Vel.Length()); } Longest = std::max(Longest, T); return V.Now() == Until; };
+			Must(Go_(Valet::Now_::Parked), Name + ": parks it", T); const Vec At_ = H.ToHouse(Mine.Pos); Must(At_.Z > (bBlack ? 13.5 : 25) && std::abs(At_.X) > 11 && std::abs(At_.X) < 34, Name + ": on a place", At_.X); for (int K = 0; K < 300; K++) Mine.Step(V.Step(H, Mine, Others, StepTime)); Must(Mine.Vel.Length() < .1, Name + ": stands", Mine.Vel.Length()); Must(V.Fetch(H, Mine), Name + ": fetches it"); Must(Go_(Valet::Now_::Back), Name + ": brings it", T); const Vec E = H.ToHouse(Mine.Pos); Off = std::max(Off, std::hypot(E.X, E.Z - Valet::RoofZ)); Must(std::abs(E.X) < 3 && std::abs(E.Z - Valet::RoofZ) < 1.2, Name + ": under the roof", E.X); Must(Hit == 0, Name + ": bumps into something", Hit); Must(Fast < 8, Name + ": hurries", Fast); Runs++;
+		}
+		std::printf("the valet: %d runs, at most %.0f s each way, %.1f m beside the door\n", Runs, Longest, Off);
+	}
 	std::printf("%d chairs; %d checks, %d wrong\n", Chairs, Checks, Wrong); return Wrong != 0;
 }
