@@ -17,7 +17,7 @@ namespace Ride
 		if (Count < 4 || !Lines || N < 4 || Sq < 1 || H[9] < 0 || H[10] < 0 || H[9] > 8192 || H[10] > 8192) return false;
 		const size_t Tw = size_t(H[9]), Th = size_t(H[10]); if (Size != 96 + Lines * 32 + Count * 40 + Sn * 24 + Pn * 36 + N * N * 2 + Tn * (12 + One * 2) + (Tw && Th ? 12 + Tw * Th : 0)) return false; // the last part: where a town stands
 		size_t At = 96; const auto Take = [&](void* To, size_t Much) { std::memcpy(To, Bytes + At, Much); At += Much; };
-		Wide = double(F[0]); Low = double(F[1]); Rise = double(F[2]); TileSize = double(F[3]); Middle = double(F[4]); CoarseN = int(N); Squares = int(Sq); Roads.clear(); Things.clear(); Yards.clear(); Tiles.clear(); Near.clear(); Of.assign(Count, 0);
+		Wide = double(F[0]); Low = double(F[1]); Rise = double(F[2]); TileSize = double(F[3]); Middle = double(F[4]); CoarseN = int(N); Squares = int(Sq); Roads.clear(); Things.clear(); Yards.clear(); Tiles.clear(); Near.clear(); Of.assign(Count, 0); Strip.reset(); Lap = -1; if (H[11] == 1) { if (!std::isfinite(F[5] + F[6] + F[7]) || H[12] < 0 || size_t(H[12]) >= Count) return false; Strip = Place{double(F[5]), double(F[6]), double(F[7])}; Lap = H[12]; }
 		for (size_t I = 0; I < Lines; I++) { int32_t A[3]; float Gap; std::array<float, 4> Lanes; Take(A, 12); Take(&Gap, 4); Take(Lanes.data(), 16); if (A[0] < 0 || A[1] < 2 || size_t(A[0]) + size_t(A[1]) > Count) return false; if (!(Lanes[0] > F[4] && Lanes[0] < 100)) return false; for (size_t K = 1; K < 4; K++) if (Lanes[K] != 0 && !(Lanes[K] > Lanes[K - 1] && Lanes[K - 1] > 0 && Lanes[K] < 100)) return false;
 			Roads.push_back({A[0], A[1], A[2] != 0, Gap, Lanes}); std::fill(Of.begin() + A[0], Of.begin() + A[0] + A[1], uint16_t(I)); }
 		Pts.resize(Count); Take(Pts.data(), Count * 40); for (const RoadPoint& P : Pts) if (P.Kind > RoadKind::Bridge || P.bOpen > (Middle > 0 ? 1 : 0)) return false;
@@ -28,6 +28,13 @@ namespace Ride
 		Walls.clear(); for (size_t I = 0; I < Things.size(); I++) { const Solid& S = Things[I]; const double A = std::abs(S.Ux) * S.A + std::abs(S.Uz) * S.B, B = std::abs(S.Uz) * S.A + std::abs(S.Ux) * S.B; for (int64_t U = Cell(S.X - A, 64), Ue = Cell(S.X + A, 64); U <= Ue; U++) for (int64_t V = Cell(S.Z - B, 64), Ve = Cell(S.Z + B, 64); V <= Ve; V++) Walls[Key(U, V)].push_back(int(I)); }
 		const int W = int(std::ceil(Reach / Square)); for (size_t I = 0; I < Count; I++) { const int64_t A = Cell(double(Pts[I].X), Square), B = Cell(double(Pts[I].Z), Square); for (int U = -W; U <= W; U++) for (int V = -W; V <= W; V++) Near[Key(A + U, B + V)].push_back(int(I)); }
 		return true;
+	}
+
+	// Rubber and glue: most in the first hundred metres, all the way to the finish, some of it in the burnout box.
+	double RideMap::Sticky(double X, double Z) const
+	{
+		if (!Strip) return 0;
+		const double Dx = X - Strip->X, Dz = Z - Strip->Z, On = Dx * -std::sin(Strip->Yaw) + Dz * -std::cos(Strip->Yaw), Out = std::abs(Dx * std::cos(Strip->Yaw) - Dz * std::sin(Strip->Yaw)); if (Out > 9 || On < -34 || On > 460) return 0; return On < -12 ? .55 : On < 100 ? 1 : On < 405 ? Mix(1, .72, (On - 100) / 305) : .72 * (1 - (On - 405) / 55);
 	}
 
 	int RideMap::StepAlong(int Point, int By) const { const RoadLine& R = Roads[Of[size_t(Point)]]; if (R.bLoop) return R.From + ((Point - R.From + By) % R.Count + R.Count) % R.Count; return std::clamp(Point + By, R.From, R.From + R.Count - 1); }

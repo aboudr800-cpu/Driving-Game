@@ -20,7 +20,7 @@ namespace Ride
 
 	const std::vector<std::string>& PictureNames()
 	{
-		static const std::vector<std::string> All = [] { std::vector<std::string> N; for (const CarCard& C : CarCards()) N.push_back("Card_" + C.Id); for (const char* P : {"Forest", "Canyon", "Highway", "Damp", "Evening", "Rain", "Dusk", "Living"}) N.push_back(std::string("Scene_") + P); for (const char* K : {"Orb_", "Shine_"}) for (int I = 0; I < 12; I++) N.push_back(K + std::to_string(I));
+		static const std::vector<std::string> All = [] { std::vector<std::string> N; for (const CarCard& C : CarCards()) N.push_back("Card_" + C.Id); for (const char* P : {"Forest", "Canyon", "Highway", "Racepark", "Damp", "Evening", "Rain", "Dusk", "Living"}) N.push_back(std::string("Scene_") + P); for (const char* K : {"Orb_", "Shine_"}) for (int I = 0; I < 12; I++) N.push_back(K + std::to_string(I));
 			for (const CarCard& C : CarCards()) N.push_back("Own_" + C.Id);
 			for (const RimStyle& R : RimStyles()) N.push_back("Rim_" + R.Id);
 			for (const RimFinish& F : RimFinishes()) N.push_back("Fin_" + F.Id);
@@ -391,7 +391,7 @@ namespace Ride
 		}
 		if (At == Drive) // a photograph, edge to edge
 		{
-			const std::string& Name = (Row ? Moods : Places)[size_t(Nr)]; const Ink L{Dim, Dim, Dim, 1}; const double Cut = .5 - .5 * (W / H) / (640. / 300); S.Picture(PictureOf("Scene_" + Name), X, Y, W, H, L, {std::max(0., Cut), 0}, {1 - std::max(0., Cut), 1}); const Ink None = Dark.Faded(0), Low = Dark.Faded(.86); S.Shade(X, Y + H * .45, W, H * .55, None, None, Low, Low); S.Text(Face::Strong, X + 2 * U, Foot - 1.9 * U + .5 * U * On, 3.4 * U, Name, Say);
+			const std::string& Name = (Row ? Moods : Places)[size_t(Nr)]; const Ink L{Dim, Dim, Dim, 1}; const double Cut = .5 - .5 * (W / H) / (640. / 300); S.Picture(PictureOf("Scene_" + Name), X, Y, W, H, L, {std::max(0., Cut), 0}, {1 - std::max(0., Cut), 1}); const Ink None = Dark.Faded(0), Low = Dark.Faded(.86); S.Shade(X, Y + H * .45, W, H * .55, None, None, Low, Low); S.Text(Face::Strong, X + 2 * U, Foot - 1.9 * U + .5 * U * On, 3.4 * U, Name == "Racepark" ? "Race Park" : Name, Say);
 		}
 		else
 		{

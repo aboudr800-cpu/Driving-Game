@@ -15,6 +15,7 @@ namespace Ride
 		using S = MapSort; std::vector<MapPlace> L; const auto& P = Map.Points(); const auto Put = [&](const char* N, S Sort, int Point, int Side) { if (Point < int(P.size())) L.push_back({N, Sort, double(P[size_t(Point)].X), double(P[size_t(Point)].Z), Point, Side}); };
 		if (MapName == "forest") { Put("Timberline Gas", S::Gas, 844, 1); Put("Northwoods Gas", S::Gas, 9469, -1); Put("Shoulder Gas", S::Gas, 4392, 1); Put("The Lookout", S::Photo, 23342, 1); Put("Lake Pier", S::Photo, 20650, 1); Put("Pass Summit", S::Photo, 15995, -1); Put("Cedar Grove", S::Photo, 23772, 1); Put("West Shore", S::Photo, 11360, -1); Put("Old Sawmill", S::Photo, 1879, 1); }
 		else if (MapName == "canyon") { Put("Coastline Gas", S::Gas, 3144, 1); Put("Summit Gas", S::Gas, 7441, 1); Put("Seaside Diner", S::Food, 2248, -1); Put("Bluff Point", S::Photo, 2520, 1); Put("Canyon Rim", S::Photo, 4744, 1); Put("Eagle Pass", S::Photo, 11938, 1); }
+		else if (MapName == "racepark") { Put("Drag strip", S::Photo, 118, 1); Put("Paddock and dyno", S::Food, 8, 1); Put("Start and finish", S::Photo, std::max(0, Map.LapLine()), 1); }
 		if (L.empty()) for (const Pad& Y : Map.Pads()) { const RoadSpot R = Map.Road(Y.X, Y.Z); int Best = std::max(0, R.Index); if (R.Index < 0) { double Far = 1e18; for (size_t K = 0; K < P.size(); K++) if (const double D = std::hypot(double(P[K].X) - Y.X, double(P[K].Z) - Y.Z); D < Far) { Far = D; Best = int(K); } } L.push_back({"Rest area", S::Gas, Y.X, Y.Z, Best, R.Lat < 0 ? -1 : 1}); }
 		return L;
 	}
@@ -22,7 +23,7 @@ namespace Ride
 	MapView::MapView(const RideMap& Of, const std::string& Called) : Map(Of), Name(Called), Places(PlacesOf(Called, Of))
 	{
 		X0 = Z0 = 1e9; X1 = Z1 = -1e9; for (const RoadPoint& P : Map.Points()) { X0 = std::min(X0, double(P.X)); X1 = std::max(X1, double(P.X)); Z0 = std::min(Z0, double(P.Z)); Z1 = std::max(Z1, double(P.Z)); } if (Map.Points().empty()) X0 = Z0 = X1 = Z1 = 0; X0 -= 450; Z0 -= 450; X1 += 450; Z1 += 450; Cx = Gx = (X0 + X1) / 2; Cz = Gz = (Z0 + Z1) / 2;
-		for (const RoadLine& R : Map.Lines()) Miles += (R.Count - 1) * double(R.Gap) / 1609.34; if (Name == "forest" && Map.Lines().size() == 5) for (const char* const N : {"Timber Loop", "Switchback Pass", "Lakeside Road", "Lookout Road", "Cedar Hollow"}) { const RoadLine& R = Map.Lines()[Names.size()]; Names.push_back({N, R.From + R.Count / (Names.empty() ? 5 : 2)}); }
+		for (const RoadLine& R : Map.Lines()) Miles += (R.Count - 1) * double(R.Gap) / 1609.34; if (Name == "forest" && Map.Lines().size() == 5) for (const char* const N : {"Timber Loop", "Switchback Pass", "Lakeside Road", "Lookout Road", "Cedar Hollow"}) { const RoadLine& R = Map.Lines()[Names.size()]; Names.push_back({N, R.From + R.Count / (Names.empty() ? 5 : 2)}); } if (Name == "racepark" && Map.Lines().size() == 6) for (const char* const N : {"Quarter Mile", "The Circuit", "Return Road", "Pit Lane", "Paddock Road", "Entrance"}) { const RoadLine& R = Map.Lines()[Names.size()]; Names.push_back({N, R.From + R.Count / 2}); }
 		const double Side = MapBase * MapN * 8; for (int J = int(std::floor((Z0 - 2500) / Side)); J * Side < Z1 + 2500; J++) for (int I = int(std::floor((X0 - 4500) / Side)); I * Side < X1 + 4500; I++) Ahead.push_back({3, I, J}); // what one sees first when it opens
 	}
 
