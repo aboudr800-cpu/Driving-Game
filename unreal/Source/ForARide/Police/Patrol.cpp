@@ -7,8 +7,9 @@ namespace Ride
 {
 	static std::string Clock(double S) { char B[32]; std::snprintf(B, sizeof B, "%d:%02d", int(S) / 60, int(S) % 60); return B; }
 	Patrol::Patrol(const RideMap& World, Traffic& Others, CarPhysics& Mine, const std::string& Level) : H(std::make_unique<Chase>(World, Others, Level == "off" ? "medium" : Level)), Car(&Mine) { bOff = Level == "off"; H->bRoam = true; H->Tell = [this](News What, int Id) { Told(What, Id); }; H->Join(Me, Mine); }
-	void Patrol::SetCar(CarPhysics& Mine) { if (Alone()) H->Clear(); H->Leave(Me); Car = &Mine; H->Join(Me, Mine); bRun = false; bWas = false; Arrest = 0; Wait = 12; }
+	void Patrol::SetCar(CarPhysics& Mine) { if (Alone()) H->Clear(); H->Leave(Me); Car = &Mine; if (!bSpared) H->Join(Me, Mine); bRun = false; bWas = false; Arrest = 0; Wait = 12; }
 	void Patrol::SetLevel(const std::string& Id) { bOff = Id == "off"; Arrest = 0; EndFor = 0; if (bOff) { H->Clear(); bRun = false; } else H->SetLevel(Id); }
+	void Patrol::Spare(bool bOn) { if (bSpared == bOn) return; bSpared = bOn; Arrest = 0; bRun = false; EndFor = 0; Wait = 12; if (bOn) H->Leave(Me); else H->Join(Me, *Car); }
 	void Patrol::Stop() { H->Clear(); Arrest = 0; bRun = false; EndFor = 0; Wait = 30; }
 
 	// ---- several players
@@ -38,8 +39,8 @@ namespace Ride
 		else if (bLed) { Dark = std::max(0., Dark - Dt * 1.1); H->Follow(Dt); if (Wanted* W = H->Find(Me); W && bRun && W->Active()) { if (W->State == Hunt::Search) W->Unseen += Dt; const double V = Car->Vel.Length(); Run.Time += Dt; Run.Way += V * Dt; Run.Top = std::max(Run.Top, V); } }
 		else
 		{
-			Dark = std::max(0., Dark - Dt * 1.1); const double Far = bWas ? std::hypot(Car->Pos.X - Was.X, Car->Pos.Z - Was.Z) : 0; Was = Car->Pos; bWas = true; if (Far > 25) { Over(); bRun = false; Wait = 12; } // put somewhere else, such as back at the start
-			const Wanted* W = H->Find(Me); if (!W || (W->State == Hunt::Off && H->Units.empty())) { if ((Wait -= Dt) <= 0) { Wait = 5; H->Patrol(); } }
+			Dark = std::max(0., Dark - Dt * 1.1); const double Far = bWas ? std::hypot(Car->Pos.X - Was.X, Car->Pos.Z - Was.Z) : 0; Was = Car->Pos; bWas = true; if (Far > 25 && !bSpared) { Over(); bRun = false; Wait = 12; } // put somewhere else, such as back at the start
+			const Wanted* W = H->Find(Me); if (H->Units.empty() && (!W || W->State == Hunt::Off)) { if ((Wait -= Dt) <= 0) { Wait = 5; H->Patrol(); } }
 			else { H->Reach = Reach; H->Step(Dt); if (bRun && H->Active(Me)) { const double V = Car->Vel.Length(); Run.Time += Dt; Run.Way += V * Dt; Run.Top = std::max(Run.Top, V); } }
 		}
 		for (const auto& U : H->Units) Bars[U->Id].Step(U->Kind, Time + U->Id * 1.37, Dt, U->bSiren); if (Bars.size() > H->Units.size()) std::erase_if(Bars, [this](const auto& B) { return std::none_of(H->Units.begin(), H->Units.end(), [&B](const auto& U) { return U->Id == B.first; }); }); return false;
