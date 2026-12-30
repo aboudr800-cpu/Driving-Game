@@ -5,7 +5,7 @@
 namespace Ride
 {
 	Party::Party(PeerId Mine, Carrier& Through, double Now, bool bMade) : I(Mine), Out(Through), Boss(Mine), Clock(Now), Began(Now) { if (bMade) Rank = 1; }
-	Party::~Party() { for (const auto& F : Crew) Post(F->Id, {uint8_t(Mail::Bye)}, true); Leave(); }
+	Party::~Party() { if (OnEnd) OnEnd(); for (const auto& F : Crew) Post(F->Id, {uint8_t(Mail::Bye)}, true); Leave(); }
 	Friend* Party::Find(PeerId Who) { for (const auto& F : Crew) if (F->Id == Who) return F.get(); return nullptr; }
 	Friend* Party::Nr(int N) { for (const auto& F : Crew) if (F->Nr == N) return F.get(); return nullptr; }
 	bool Party::Alone() const { return std::none_of(Crew.begin(), Crew.end(), [](const auto& F) { return F->bKnown; }); }
@@ -20,7 +20,7 @@ namespace Ride
 
 	// ---- who is here
 	void Party::Met(PeerId Who) { if (Who == I || Find(Who) || int(Crew.size()) >= Most - 1) return; auto F = std::make_unique<Friend>(); F->Id = Who; F->Seen = Clock; F->Nr = 1; while (Nr(F->Nr)) F->Nr++; Crew.push_back(std::move(F)); Hello(Who); }
-	void Party::Gone(Friend& F) { if (On.Police) On.Police->Leave(F.Nr); if (On.Road) std::erase(On.Road->Friends, F.Car.get()); std::erase(Theirs, F.Car.get()); if (F.bKnown && Tip) Tip(F.Name + " left"); std::erase_if(Crew, [&F](const auto& O) { return O.get() == &F; }); Elect(); }
+	void Party::Gone(Friend& F) { if (OnGone) OnGone(F); Wins.erase(F.Id); if (On.Police) On.Police->Leave(F.Nr); if (On.Road) std::erase(On.Road->Friends, F.Car.get()); std::erase(Theirs, F.Car.get()); if (F.bKnown && Tip) Tip(F.Name + " left"); std::erase_if(Crew, [&F](const auto& O) { return O.get() == &F; }); Elect(); }
 	void Party::Lost(PeerId Who) { if (Friend* F = Find(Who)) Gone(*F); }
 	void Party::Hello(PeerId To) { Packer P(Mail::Hello); P.Whole(uint64_t(Rules), 2); uint32_t Last = Rank; for (const auto& F : Crew) Last = std::max(Last, F->Rank); P.Whole(Rank, 4); P.Whole(Last, 4); P.Text(Name, 80); P.Text(Wears); Post(To, P.B, true); }
 	void Party::Greeted(Friend& F, Reader& R)
@@ -28,7 +28,7 @@ namespace Ride
 		const int Theirs_ = int(R.Whole(2)); if (Theirs_ != Rules) { Trouble = "A friend has a different version of the game. Bring both up to date."; return; } const uint32_t N = uint32_t(R.Whole(4)), Last = uint32_t(R.Whole(4)); const std::string Called = CleanName(R.Text(80)), Wore = R.Text(); if (!R.Done()) return;
 		const bool bFirst = !F.bKnown; F.bKnown = true; F.Rank = N; F.Name = Called.empty() ? "Driver" : Called; Trouble.clear(); if (bFirst || Wore != F.Wears) { F.Wears = Wore; Dress(F); }
 		if (!Rank && N) { Rank = std::min(Last, 1000000u); for (const auto& O : Crew) Rank = std::max(Rank, O->Rank); Rank++; for (const auto& O : Crew) Hello(O->Id); } // whoever comes later stands further back
-		Elect(); if (bFirst) { if (Tip) Tip(F.Name + " is here"); if (bHost) Worlds(F.Id); }
+		Elect(); if (bFirst) { if (Tip) Tip(F.Name + " is here"); if (bHost) Worlds(F.Id); if (OnMet) OnMet(F); }
 	}
 	void Party::Dress(Friend& F)
 	{
@@ -70,6 +70,7 @@ namespace Ride
 		else if (Kind == Mail::Say) { const Said S = Said(R.Whole(1)); const int More = int(R.Whole(1)); if (!R.Done()) return; if (S == Said::Theft) { if (bHost && On.Police && F->bHere) On.Police->Begin(F->Nr); } else if (OnSay && (S != Said::Strike || bBoss)) OnSay(*F, S, More); }
 		else if (Kind == Mail::Voice) { const double T = R.Exact(); const uint8_t How = uint8_t(R.Whole(1)); if (R.bGood && T > F->SaidT - 5) { F->SaidT = std::max(F->SaidT, T); F->How = How; if (OnVoice) OnVoice(*F, What.subspan(10)); } }
 		else if (Kind == Mail::Film) { const std::string Id = R.Text(16); const double At = R.Num(.1, 3); const bool bOn = R.Whole(1) != 0; const double Loud = R.Part() * 1.5; if (!R.Done()) return; for (const char C : Id) if (!std::isalnum(static_cast<unsigned char>(C)) && C != '-' && C != '_') return; F->Film = Id; F->FilmAt = At; F->FilmT = Clock; F->bFilm = bOn && Id.size() == 11; F->FilmLoud = Loud; }
+		else if (Kind == Mail::Race) { if (OnRace && F->bHere) OnRace(*F, What); }
 		else if (Kind == Mail::Music) { const double L = R.Part() * 1.5; if (R.bGood && What.size() < 400) { F->Loud = L; if (OnMusic) OnMusic(*F, What.subspan(2)); } }
 		else if (Kind == Mail::Car)
 		{
@@ -96,7 +97,7 @@ namespace Ride
 	{
 		Theirs.clear(); if (!On.Car) return; for (const auto& P : Crew)
 		{
-			Friend& F = *P; if (!F.Car || !F.bHere) { if (On.Police) On.Police->Leave(F.Nr); continue; } F.Pull.Step(*F.Car, Dt); F.DoorHold = std::max(0., F.DoorHold - Dt); F.Door.Step(Dt, F.Car->Vel.Length()); if (F.Pull.Quiet > 6) { if (On.Police) On.Police->Leave(F.Nr); continue; } Theirs.push_back(F.Car.get()); if (bHost && On.Police) On.Police->Join(F.Nr, *F.Car);
+			Friend& F = *P; if (!F.Car || !F.bHere) { if (On.Police) On.Police->Leave(F.Nr); continue; } F.Pull.Step(*F.Car, Dt); F.DoorHold = std::max(0., F.DoorHold - Dt); F.Door.Step(Dt, F.Car->Vel.Length()); if (F.Pull.Quiet > 6) { if (On.Police) On.Police->Leave(F.Nr); continue; } Theirs.push_back(F.Car.get()); if (bHost && On.Police) { if (F.Last.bRaces) On.Police->Leave(F.Nr); else On.Police->Join(F.Nr, *F.Car); } // nobody is chased during a race
 			if (!Is.bBumps || F.Pull.Quiet > 1.5) continue; const Vec D = F.Car->Pos - On.Car->Pos; if (std::abs(D.Y) > 1.6 || D.X * D.X + D.Z * D.Z > 64) { F.bApart = true; continue; } if (!F.bApart) { Shape A, B; A.Put(*On.Car); B.Put(*F.Car); F.bApart = !Overlap(A, B).bHit; continue; } // just put down on top of each other: no bang until they have come apart
 			const Vec At = F.Car->Pos; if (Collide(*On.Car, *F.Car) > 0) { F.Pull.Off += F.Car->Pos - At; F.Pull.Vel = F.Car->Vel; F.Pull.Ang = F.Car->Ang; } // everybody moves only their own car; until we hear from the other one it is taken to have been pushed as well
 		}
@@ -104,7 +105,7 @@ namespace Ride
 	}
 	void Party::After()
 	{
-		if (!On.Car) return; for (const auto& P : Crew) { Friend& F = *P; if (const uint8_t B = F.Door.Pack(); F.Car && B != F.DoorKnown) { F.DoorKnown = B; F.DoorHold = .6; Packer O(Mail::Door); O.Whole(B, 1); Post(F.Id, O.B, true); } } // somebody here opened a friend's door
+		if (!On.Car) return; if (On.Police) On.Police->Spare(bRaces); for (const auto& P : Crew) { Friend& F = *P; if (const uint8_t B = F.Door.Pack(); F.Car && B != F.DoorKnown) { F.DoorKnown = B; F.DoorHold = .6; Packer O(Mail::Door); O.Whole(B, 1); Post(F.Id, O.B, true); } } // somebody here opened a friend's door
 		if (!bHost || !On.Police) return; for (const auto& P : Crew) if (const Wanted* W = On.Police->H->Find(P->Nr)) { P->Pushed += W->Pushed; P->Moved += W->Moved; P->Spun += W->Spun; P->Hit = std::max(P->Hit, W->Hit); }
 	}
 
@@ -120,7 +121,7 @@ namespace Ride
 		if (bHost && Clock - WorldAt > 3) for (const auto& F : Crew) Worlds(F->Id);
 		if (!On.Car) return; const CarPhysics& C = *On.Car; if (bWas && std::hypot(C.Pos.X - Was.X, C.Pos.Z - Was.Z) > 10 + C.Vel.Length() * .5) { Jump++; for (const auto& F : Crew) F->bApart = false; } Was = C.Pos; bWas = true; if (Crew.empty()) return;
 		const auto Each = [this](const std::vector<uint8_t>& B) { for (const auto& F : Crew) if (F->bKnown) Post(F->Id, B, false); };
-		if (Clock - CarAt > .031) { CarAt = Clock; CarNow N = CarNow::Of(C); N.T = Clock; N.Trip = TripNow(); N.Jump = Jump; N.Doors = On.Door ? On.Door->Pack() : 0; N.bBrake = Me.bBrake; N.bLights = Me.bLights; N.bTalks = Me.bTalks; N.bHorn = Me.bHorn; N.Window = Me.Window; N.Lamps = Me.Lamps; Each(N.Pack()); }
+		if (Clock - CarAt > .031) { CarAt = Clock; CarNow N = CarNow::Of(C); N.T = Clock; N.Trip = TripNow(); N.Jump = Jump; N.Doors = On.Door ? On.Door->Pack() : 0; N.bBrake = Me.bBrake; N.bLights = Me.bLights; N.bTalks = Me.bTalks; N.bHorn = Me.bHorn; N.bRaces = bRaces; N.Window = Me.Window; N.Lamps = Me.Lamps; Each(N.Pack()); }
 		if (Clock - FeetAt > (Me.bWalks ? .05 : .4)) { FeetAt = Clock; Packer P(Mail::Foot); P.Exact(Clock); P.Whole(TripNow(), 1); P.Whole(Me.bWalks, 1); const Friend* In = Me.InCar ? Nr(Me.InCar) : nullptr; P.Whole(In ? In->Id : 0, 8); for (const uint8_t B : Pack(Me.Feet)) P.Whole(B, 1); Each(P.B); }
 		if (!Me.Hands.empty()) { const uint8_t Now_ = Me.Hands[0]; if (Now_) HandsOn = Clock; if (Clock - HandsOn < 1 && (Now_ != WasDoing || Clock - HandsAt > .2)) { HandsAt = Clock; Packer P(Mail::Hands); P.Whole(TripNow(), 1); P.B.insert(P.B.end(), Me.Hands.begin(), Me.Hands.end()); Each(P.B); } WasDoing = Now_; } // five times a second and with every new movement; a second longer than there is something in them, in case the last one is lost
 		if (!bHost) { if (On.Road && !On.Road->Blows.empty() && Boss != I) { auto& B = On.Road->Blows; Packer P(Mail::Blows); const size_t N = std::min(B.size(), size_t(20)); P.Whole(N, 1); for (size_t K = 0; K < N; K++) { P.Whole(uint64_t(B[K].Id), 2); P.Num(B[K].Jx, 1, 3); P.Num(B[K].Jz, 1, 3); P.Num(B[K].Ox, .01, 2); P.Num(B[K].Oz, .01, 2); } B.clear(); Post(Boss, P.B, true); } return; }

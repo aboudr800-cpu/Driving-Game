@@ -17,7 +17,7 @@ public:
 	ARideTraffic();
 	void Open(const Ride::RideMap& Map, double Amount);
 	bool Step(Ride::CarPhysics& Car, bool bTouch) { if (Drivers) Drivers->Step(Ride::StepTime, Car, bTouch); return Drivers != nullptr; } // with every step of the physics
-	void Clear(const Ride::Vec& At) { if (Drivers) Drivers->Leave(At.X, At.Z, 22); }
+	void Clear(const Ride::Vec& At, double Metres = 22) { if (Drivers) Drivers->Leave(At.X, At.Z, Metres); }
 	void Show(double Between, double Seconds, const FVector& Eye); // Between: how far the picture is between the last two steps
 	void SetAmount(double A) { if (Drivers) Drivers->Amount = A; }
 	void Around(const Ride::Vec& At, double Far, std::vector<Ride::CarShape>& Out) const { if (Drivers) Drivers->Around(At.X, At.Z, Far, Out); } void SetOnFoot(const std::vector<Ride::Vec>& Who) { if (Drivers) Drivers->OnFeet = Who; } // people on the road, whom everybody brakes for

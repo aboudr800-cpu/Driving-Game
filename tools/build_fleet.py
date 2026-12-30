@@ -13,7 +13,7 @@ from collections import defaultdict
 import numpy as np
 from PIL import Image
 
-A, B, OLD, OUT = sys.argv[1:5]; CHECK = sys.argv[5] if len(sys.argv) > 5 else None; N = 1024
+A, B, OLD, OUT = sys.argv[1:5]; CHECK = sys.argv[5] if len(sys.argv) > 5 else None; N = 2048
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 CARS = [('sedan', 'Sedan Body'), ('hatch', 'Hatchback Body'), ('compact', 'Compact Body'), ('coupe', 'Coupe Body'), ('wagon', 'Wagon Body'), ('minivan', 'minivan body'), ('sport', 'Sport body'), ('suv', 'SUV Body'), ('offroad', 'Offroad Body'), ('pickup', 'Pickup Body')]
 WORK = [('taxi', 'taxi'), ('van', 'postvan'), ('service', 'rdservtruck'), ('ambulance', 'Object_4'), ('tow', 'towtruck'), ('garbage', 'garbage_truck'), ('bus', 'citybus'), ('school', 'Object_38')]
@@ -48,7 +48,7 @@ class Glb:
 
 
 def plain(rgb, paint):
-    a = np.dstack([rgb, .5 + .5 * paint]); a[:14, :14] = [.012, .012, .014, 0]; return a  # a corner of plain glass
+    a = np.dstack([rgb, .5 + .5 * paint]); a[:14 * N // 1024, :14 * N // 1024] = [.012, .012, .014, 0]; return a  # a corner of plain glass
 
 def repaint(rgb, name):
     """Turns a car's own colour into white paint that keeps its shading, so the game can give it any colour."""
@@ -142,12 +142,13 @@ for pack, own, lampname in ((pa, CARS, 'lampsA'), (pb, WORK, 'lampsB')):
         R = pack.matrix(i); axes = R[:3, :3] / np.linalg.norm(R[:3, :3], axis=0); k = .001 / np.linalg.norm(R[:3, 0]); local = lambda P, o=R[:3, 3], a=axes, k=k: (P - o) @ a * k; surf = [(m, local(P), M @ axes, U) for m, P, M, U in pack.meshes(i)]
         big = np.concatenate([s[1].reshape(-1, 3) for s in surf]); lo, hi = big.min(0), big.max(0)
         about = lambda t: np.array([[np.cos(t), -np.sin(t), 0], [np.sin(t), np.cos(t), 0], [0, 0, 1.]])
-        if hi[0] - lo[0] > hi[1] - lo[1]:  # the coupe lies askew in its own file: turn it to where it is narrowest
-            spin = about(min(np.radians(np.arange(60, 120, .1)), key=lambda t: np.ptp((big @ about(t))[:, 0]))); surf = [(m, P @ spin, M @ spin, U) for m, P, M, U in surf]; axes = axes @ spin
+        if hi[0] - lo[0] > hi[1] - lo[1]:  # the coupe lies askew in its own file: turn it to where its left mirrors its right (where it is narrowest is 4.5 degrees off, and its wheels wobbled)
+            def uneven(t): q = (big @ about(t))[:, :2]; q = q - (q.min(0) + q.max(0)) / 2; a = np.linspace(0, np.pi, 90, endpoint=False); f = np.stack([np.cos(a), np.sin(a)]); return np.abs((q @ f).max(0) - (q @ (f * [[-1], [1]])).max(0)).sum()
+            spin = about(min(np.radians(np.arange(60, 120, .1)), key=uneven)); surf = [(m, P @ spin, M @ spin, U) for m, P, M, U in surf]; axes = axes @ spin
         big = np.concatenate([s[1].reshape(-1, 3) for s in surf]); lo, hi = big.min(0), big.max(0); parts = []; rolling = []
         lampy = [s for s in surf if 'optic' in pack.name(s[0])]; pic = layers[lampname]
         # The nose is the end with the white lamps.
-        r = np.concatenate([np.c_[P.mean(1)[:, 1], pic[((U.mean(1)[:, 1] % 1) * (N - 1)).astype(int), ((U.mean(1)[:, 0] % 1) * (N - 1)).astype(int), :3], np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)] for _, P, _, U in lampy]); red = (r[:, 1] > .35) & (r[:, 2] < .4 * r[:, 1]); flip = -1 if (r[red, 0] * r[red, 4]).sum() > 0 else 1; flip *= -1 if name in ('coupe', 'taxi', 'bus') else 1  # these three have red lamps in front too, or none where expected
+        r = np.concatenate([np.c_[P.mean(1)[:, 1], pic[((U.mean(1)[:, 1] % 1) * (N - 1)).astype(int), ((U.mean(1)[:, 0] % 1) * (N - 1)).astype(int), :3], np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)] for _, P, _, U in lampy]); red = (r[:, 1] > .35) & (r[:, 2] < .4 * r[:, 1]); flip = -1 if (r[red, 0] * r[red, 4]).sum() > 0 else 1; flip *= -1 if name in ('coupe', 'service', 'bus') else 1  # these three have red lamps in front too, or none where expected
         for w in wheels if pack is pa else []:
             q = pack.meshes(w); v = np.concatenate([s[1].reshape(-1, 3) for s in q]); c = ((v.min(0) + v.max(0)) / 2 - R[:3, 3]) @ axes * k
             if lo[0] - .1 < c[0] < hi[0] + .1 and lo[1] < c[1] < hi[1]: rolling.append([(m, (P - R[:3, 3]) @ axes * k, M @ axes, U) for m, P, M, U in q])
@@ -157,7 +158,7 @@ for pack, own, lampname in ((pa, CARS, 'lampsA'), (pb, WORK, 'lampsB')):
                 if name in LETTERS: q = LETTERS.index(name); parts.append((P, M, np.clip(U, .004, .996) * .5 + np.array([q % 2, q // 2]) * .5, 'letters', None)); words[name] = pack.image(m)
                 continue
             if 'optic' in what: parts.append((P, M, U, lampname, None))
-            elif 'glass' in what: parts.append((P, M, np.full_like(U, 6 / N), name, None))
+            elif 'glass' in what: parts.append((P, M, np.full_like(U, 6 / 1024), name, None))
             elif pack is pa: parts.append((P, M, U, name, None))
             else:  # wheels are loose round pieces of the body here
                 ids = loose(P); rounds = []; free = np.ones(len(P), bool); box = {k: (P[ids == k].reshape(-1, 3).min(0), P[ids == k].reshape(-1, 3).max(0)) for k in np.unique(ids)}
