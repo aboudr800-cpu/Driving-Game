@@ -6,7 +6,7 @@ namespace Ride::Casino
 {
 	struct Total { int Points = 0; bool bSoft = false; }; Total Count(const std::vector<Card>& C); // bSoft: an ace counts 11
 	enum class Move : uint8_t { Hit, Stand, Double, Split }; enum class Fate : uint8_t { None, Lost, Push, Won, Natural };
-	struct Hand { std::vector<Card> Cards; Chips Bet = 0, Got = 0; bool bDone = false, bDouble = false, bSplit = false; Fate Is = Fate::None; bool Natural() const { return !bSplit && Cards.size() == 2 && Count(Cards).Points == 21; } }; // Got: everything paid back, the bet among it
+	struct Hand { std::vector<Card> Cards; Chips Bet = 0, Got = 0; bool bDone = false, bDouble = false, bSplit = false; Fate Is = Fate::None; bool operator==(const Hand&) const = default; bool Natural() const { return !bSplit && Cards.size() == 2 && Count(Cards).Points == 21; } }; // Got: everything paid back, the bet among it
 
 	class Blackjack : public Table
 	{

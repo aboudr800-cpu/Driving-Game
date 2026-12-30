@@ -36,7 +36,7 @@ namespace Ride::Casino
 		Table(int Chairs, const Limits& L, Luck Dice) : Is(L), Asked(L), Roll(std::move(Dice)), Seats(size_t(Chairs)) {} virtual ~Table() = default;
 		Limits Is, Asked; Luck Roll; std::vector<Chair> Seats; std::vector<Payout> Paid; double Left = -1; // Paid: whoever runs the table empties it; Left: seconds until the table goes on by itself, less than 0 when it waits for somebody
 		bool Sit(int S, uint64_t Who, Chips Buys); bool More(int S, Chips Buys); int Find(uint64_t Who) const; bool Ask(int S, const Limits& To); // Ask: tell the dealer what to play for; Asked is what they have been told. More: buy more chips. Both take the money only when they say true
-		void Leave(int S, bool bLost = false); void Close(); // bLost: their line is gone, and their own computer has given them back stack and bets. Close: the table ends here and now, every bet of an unfinished hand goes back to whoever made it
+		void Leave(int S, bool bLost = false); void Close(); // bLost: their line is gone, and their own computer has given them back stack and bets, so the same is taken off the table here. Close: the table ends here and now, every bet of an unfinished hand goes back to whoever made it
 		virtual void Step(double Dt) = 0; virtual Chips Live(int S) const = 0; // Live: what of this seat's is on the felt and not decided yet
 		bool Even() const; Chips House() const { return Kept; } Chips Owed(int S) const { return Seats[size_t(S)].Stack + Live(S); } // Owed: what somebody gets back when the host is suddenly gone
 	protected:

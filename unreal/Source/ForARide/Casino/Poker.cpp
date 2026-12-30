@@ -36,7 +36,7 @@ namespace Ride::Casino
 	{
 		Pack.Shuffle(Roll); Board.clear(); for (int K = 0; K < int(Seats.size()); K++) { Place& P = Places[size_t(K)]; const bool bAway = P.bAway; const int Slept = P.Slept; P = {}; P.bAway = bAway; P.Slept = Slept; P.bIn = Wants(K); }
 		const auto Has = [this](int S) { return Places[size_t(S)].bIn; }; Button = After(Button, Has); int N = 0; for (const Place& P : Places) N += P.bIn; const int Small = N == 2 ? Button : After(Button, Has), Other = After(Small, Has); // with two of them the button is the small blind
-		Put(Small, Big() / 2); Put(Other, Big()); Places[size_t(Small)].Did = Places[size_t(Other)].Did = Act::Blind; High = Raise = Big(); Turn = Other; On = Stage::Deal; Left = ForCard * 2;
+		Put(Small, Big() / 2); Put(Other, Big()); Places[size_t(Small)].Did = Places[size_t(Other)].Did = Act::Blind; High = Raise = Big(); Turn = -1; On = Stage::Deal; Left = ForCard * 2;
 	}
 	Chips Poker::ToCall(int S) const { return std::min(High - Places[size_t(S)].Bet, Seats[size_t(S)].Stack); }
 	Chips Poker::MaxTo(int S) const { return Places[size_t(S)].Bet + Seats[size_t(S)].Stack; } Chips Poker::MinTo(int S) const { return std::min(High + Raise, MaxTo(S)); }
@@ -92,14 +92,16 @@ namespace Ride::Casino
 		switch (On)
 		{
 			case Stage::Wait: Begin(); break; case Stage::Street: Open(); break; case Stage::Show: Settle(); break;
-			case Stage::Deal: { const int From = Turn; for (size_t C = 0; C < 2; C++) for (int K = 1; K <= int(Places.size()); K++) if (Place& P = Places[size_t((Button + K) % int(Places.size()))]; P.bIn) P.Cards[C] = Pack.Draw(Roll); Next(From); break; }
+			case Stage::Deal: { const auto Has = [this](int S) { return Places[size_t(S)].bIn; }; int N = 0, From = After(Button, Has); for (const Place& P : Places) N += P.bIn; if (N > 2) From = After(From, Has); /* the big blind */ for (size_t C = 0; C < 2; C++) for (int K = 1; K <= int(Places.size()); K++) if (Place& P = Places[size_t((Button + K) % int(Places.size()))]; P.bIn) P.Cards[C] = Pack.Draw(Roll); Next(From); break; }
 			case Stage::Bets: { const int S = Turn; Place& P = Places[size_t(S)]; const int Was = P.Slept; if (ToCall(S) > 0) Fold(S); else Call(S); P.Slept = Was + 1; if (P.Slept > 1) P.bAway = true; break; } // nothing said twice in a row: they sit out until they are back
 			case Stage::Pay: for (Place& P : Places) { const bool bAway = P.bAway; const int Slept = P.Slept; P = {}; P.bAway = bAway; P.Slept = Slept; } Board.clear(); High = 0; On = Stage::Wait; Left = -1; Between(); Look(); break;
 		}
 	}
 	void Poker::Void(int S) { Place& P = Places[size_t(S)]; P.In = P.Bet = 0; P.bIn = false; for (const Place& Q : Places) if (Q.In) return; On = Stage::Wait; Turn = -1; Board.clear(); Left = -1; }
-	void Poker::Rise(int S, bool) // gets up in the middle: the hand is folded, unless they are all in and have nothing left to decide
+	// Gets up in the middle: the hand is folded, unless they are all in and have nothing left to decide. When their line is gone, what they had put in goes back to them.
+	void Poker::Rise(int S, bool bLost)
 	{
-		Place& P = Places[size_t(S)]; if (On == Stage::Wait || On == Stage::Pay) return; if (!Plays(S) || P.Did == Act::AllIn) return; P.bFolded = true; P.Did = Act::Fold; int Alive = 0; for (int K = 0; K < int(Places.size()); K++) Alive += Plays(K); if (Alive < 2) Settle(); else if (On == Stage::Bets && Turn == S) Next(S);
+		Place& P = Places[size_t(S)]; if (On == Stage::Wait || On == Stage::Pay) return; const bool bPlays = Plays(S); if (bLost) { const Chips Back = P.In; P.In = P.Bet = 0; Pay(S, Back); } else if (!bPlays || P.Did == Act::AllIn) return;
+		P.bFolded = true; P.Did = Act::Fold; int Alive = 0; for (int K = 0; K < int(Places.size()); K++) Alive += Plays(K); if (bPlays && Alive < 2) Settle(); else if (On == Stage::Bets && Turn == S) Next(S);
 	}
 }

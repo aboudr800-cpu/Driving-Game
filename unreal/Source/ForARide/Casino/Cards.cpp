@@ -21,7 +21,7 @@ namespace Ride::Casino
 	void Table::Between() { for (size_t K = 0; K < Seats.size(); K++) if (Live(int(K))) return; Is = Asked; } // never while a bet lies there
 	void Table::Pay(int S, Chips Sum) { Chair& C = Seats[size_t(S)]; if (!C.bGoing) { C.Stack += Sum; return; } if (Sum < 1) return; Out += Sum; for (Payout& P : Paid) if (P.Who == C.Who) { P.Sum += Sum; return; } Paid.push_back({C.Who, Sum}); }
 	void Table::Free(int S) { Seats[size_t(S)] = {}; Emptied(S); }
-	void Table::Leave(int S, bool bLost) { if (!Taken(S)) return; Chair& C = Seats[size_t(S)]; const Chips Had = C.Stack; C.Stack = 0; C.bGoing = true; Pay(S, Had); Rise(S, bLost); if (C.Who && !Live(S)) Free(S); }
+	void Table::Leave(int S, bool bLost) { if (!Taken(S) && !(bLost && S >= 0 && size_t(S) < Seats.size() && Seats[size_t(S)].Who)) return; Chair& C = Seats[size_t(S)]; const Chips Had = C.Stack; C.Stack = 0; C.bGoing = true; Pay(S, Had); Rise(S, bLost); if (C.Who && !Live(S)) Free(S); }
 	void Table::Close() { for (size_t K = 0; K < Seats.size(); K++) if (Seats[K].Who) { const int S = int(K); const Chips Back = Owed(S); Void(S); Seats[K].Stack = 0; Seats[K].bGoing = true; Pay(S, Back); Free(S); } Left = -1; }
 	bool Table::Even() const { Chips Sum = Kept + Out; for (size_t K = 0; K < Seats.size(); K++) { if (Seats[K].Stack < 0 || Live(int(K)) < 0) return false; Sum += Owed(int(K)); } return Sum == In; }
 }
