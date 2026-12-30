@@ -1,3 +1,7 @@
+# 2026-12-30-louder-youtube
+* Louder YouTube
+Videos play louder at the same volume setting, and the engine and wind step back while one is playing. The higher you turn the music, the more they do.
+
 # 2026-12-30-racepark
 * The race park
 A quarter-mile strip with real start lights, a 3.9 mile circuit with 16 corners, pits and a paddock. Choose Race Park on the Drive page. There is no traffic and no police there.

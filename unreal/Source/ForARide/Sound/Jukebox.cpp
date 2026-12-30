@@ -47,6 +47,7 @@ namespace Ride
 		if (By < 0 && Time > 4) { Seek(0); return; } const Track* L = Playlist(); if (!L) { if (Count()) Play(Source, Step(Index, By, Count())); } else if (!L->Songs.empty()) Play(From::Tube, Index, Step(Song, By, Count())); else Say(By < 0 ? Tell_::LastVideo : Tell_::NextVideo);
 	}
 	void Jukebox::Toggle() { if (bPlays) { bPlays = false; Say(Tell_::Pause); } else if (!bStarted) { Play(Source, Index, Song); return; } else { bPlays = true; Say(Tell_::Resume); } Touch(); }
+	double TubeLoud(double V) { return 1 - std::pow(1 - std::clamp(V / Loudest, 0., 1.), 4); } double BesideTube(double V) { return 1 - .65 * std::sqrt(std::clamp(V / Loudest, 0., 1.)); }
 	void Jukebox::Seek(double K) { Time = K * Length; Say(Tell_::Seek, {}, Time); Touch(); } void Jukebox::SetShuffle(bool bOn) { bShuffle = bOn; Order.clear(); Mix_(); Save(); } void Jukebox::SetVolume(double V) { Volume = std::round(std::clamp(V, 0., Loudest) * 200) / 200; Say(Tell_::Loud, {}, Volume); Save(); }
 	// What cannot be played is skipped, but it does not go round for ever.
 	void Jukebox::Fail() { const auto& L = Of(Source); if (size_t(Index) < L.size()) Broken.insert(L[size_t(Index)].File); if (std::all_of(L.begin(), L.end(), [this](const Track& T) { return Broken.contains(T.File); })) { bPlays = bStarted = false; Note = Source == From::Radio ? "The music files are missing" : "These files cannot be played"; Broken.clear(); Touch(); } else { Time = 0; Go(1); } }
