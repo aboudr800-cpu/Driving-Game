@@ -8,6 +8,7 @@
 #include "Force/WheelRig.h"
 #include "Wheels/Chassis.h"
 #include "Wheels/Handling.h"
+#include "Wheels/Rating.h"
 #include "Wheels/WheelShape.h"
 #include <optional>
 
@@ -32,7 +33,7 @@ namespace Ride
 	};
 	extern const std::array<double, 5> DayLengths; std::string WornText(const Choices& C); // DayLengths: real minutes for a whole day, 0: it stands still
  // only the chosen car and what it wears: that is what friends have to know, and Read takes it
-	struct CarCard { std::string Id, Name, Class; int Score = 0; double Power = 0, Weight = 0, Top = 0, Sixty = 0; std::array<double, 5> Bars{}; std::vector<uint32_t> Paints; }; // hp, kg, m/s, seconds
+	struct CarCard { std::string Id, Name; std::vector<uint32_t> Paints; }; // what it can do is never written on it: that comes from the car as it stands, Menu::RatedNow
 	const std::vector<CarCard>& CarCards();
 	const std::vector<std::string>& PictureNames(); // the pictures the menu draws with, by number: tools/unreal/pictures/T_<name>.png
 
@@ -65,7 +66,7 @@ namespace Ride
 		int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
 		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Channel, Nearby, Tags, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); Asks Mirror(int By, Choices& C); void Portrait(Sheet& S, const Choices& C); void Party_(Sheet& S, const Choices& C);
-		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; }; mutable Judged Seen; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
+		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; Rated Can_, Had; }; mutable Judged Seen; struct Weighed { bool bAny = false; Look Of; Chassis Under; Rated Is; }; mutable std::array<Weighed, 9> Scales; const Rated& RatedNow(const Choices& C, int Car) const; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
 		Asks Turned(int Which, int By, Choices& C); Asks Swap(int Nr, Choices& C); int Channel = 0; bool bMixes(const Choices& C) const; Asks Mix_(int Which, double To, Choices& C); void Mixer(Sheet& S, const Choices& C); void Worded(Sheet& S, const Choices& C, int Nr, double X, double Y, double W, double H, double Foot, double On) const; double RowsAt = 0; void Verdict(Sheet& S, const Choices& C, double Dt); void Title(Sheet& S, const Choices& C) const; void Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On);
 		struct Target { double X0, Y0, X1, Y1; int Page, Row, Card; }; std::vector<Target> Targets; double Eased = 0, Since = 9; int Was = -1; std::array<double, 5> Bars{}; double Tab = 0;
 		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C); Asks Sprung(int By, Choices& C); void Underneath(Sheet& S, const Choices& C, double Dt); struct Shape { std::vector<double> Force, Rise; }; std::array<Shape, 2> Eases; double Tips = 0;

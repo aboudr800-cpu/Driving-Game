@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-const src = path.resolve(process.argv[2] ?? 'unreal/Import/ride-cars', 'src'), use = f => import(pathToFileURL(path.join(src, f))), F = await use('wheelFit.js'), U = await use('setups.js'), { describe } = await use('tires.js'), { CARS } = await use('cars.js'), { KITS } = await use('kits/list.js'), list = JSON.parse(fs.readFileSync(path.join(src, 'rims/index.json'))), kinds = F.TIRES.map(t => t.id);
+const src = path.resolve(process.argv[2] ?? 'unreal/Import/ride-cars', 'src'), use = f => import(pathToFileURL(path.join(fs.existsSync('unreal/Reference/' + f) ? path.resolve('unreal/Reference') : src, f))), F = await use('wheelFit.js'), U = await use('setups.js'), { describe } = await use('tires.js'), { CARS } = await use('cars.js'), { KITS } = await use('kits/list.js'), list = JSON.parse(fs.readFileSync(path.join(src, 'rims/index.json'))), kinds = F.TIRES.map(t => t.id);
 let seed = +(process.argv[4] ?? 5); const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, sum = t => { let n = 0; for (const c of t ?? '') n = (n * 31 + c.charCodeAt(0)) % 1000003; return n; };
 const tries = +(process.argv[3] ?? 400), lines = [], want = [], ends = r => ['front', 'rear'].flatMap(e => [r[e].size, r[e].width, r[e].concave, r[e].spacing, r[e].camber, r[e].stretch, kinds.indexOf(r[e].tire)]);
 for (let k = 0; k < tries; k++) {

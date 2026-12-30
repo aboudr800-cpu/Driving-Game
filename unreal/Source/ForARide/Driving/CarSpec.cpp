@@ -27,7 +27,7 @@ namespace Ride
 		if (bBig) { S.Torque = Big->Torque; S.Pull = Big->Pull; S.Redline = Big->Redline; }
 		if (Parts.Engine > 2) { S.Mass -= 45; S.ShiftTime *= .75; } // race tune: stripped out, and quicker gears
 		// Power alone would only spin the tyres: each step also brings some that bite when pulling straight, a cleaner floor, and a top gear long enough for the new top speed.
-		const int Step = std::min(3, Parts.Engine); S.Grip *= 1 + .02 * Step; S.Bite = .07 * Step + (bBig ? .12 : 0); S.DragArea *= 1 - .05 * Step;
+		const int Step = std::min(3, Parts.Engine); S.Grip *= 1 + .02 * Step; S.Bite = .07 * Step; S.DragArea *= 1 - .05 * Step;
 		S.SoundWhistle *= 1 + std::min(2, Parts.Engine) * .5; S.SoundLoud += Parts.Engine * .06;
 		if (Parts.bExhaust) { S.Torque *= 1.03; S.SoundLoud *= 1.35; S.SoundBright *= 1.4; S.SoundPops = 1; }
 		if (Parts.bWing) { S.RearDownforce = 1.1; S.DragArea += .07; }
