@@ -82,6 +82,10 @@ Wednesday Night [Funk Fusion] (Pro Sensory), Funked Up (Joth), Down to Business 
 
 The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specimen/Michroma) (SIL Open Font License, `src/fonts/MICHROMA-LICENSE.txt`), after a drawing by the project owner. The menu uses [Barlow Condensed](https://github.com/jpt/barlow) (SIL Open Font License, `src/fonts/BARLOW-LICENSE.txt`).
 
+## Casino
+
+The playing cards are Chris Aguilar's [Vectorized Playing Cards 1.3](https://totalnonsense.com/open-source-vector-playing-cards/) (LGPL 3.0), through the npm package [cardsJS](https://www.npmjs.com/package/cardsJS). Everything else in the casino is made by `tools/unreal/casino_*`.
+
 ## Steering wheels
 
 The message formats in `src/force.js` were learned from the open Linux drivers for these wheels: hid-lg4ff, hid-logitech-hidpp and hid-pidff in the Linux kernel, [hid-fanatecff](https://github.com/gotzl/hid-fanatecff) and [hid-tmff2](https://github.com/Kimplul/hid-tmff2). No code was copied.

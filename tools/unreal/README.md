@@ -80,7 +80,7 @@ python tools/unreal/city_layout.py unreal/Import/canyon_stops.ride unreal/Data/c
 python tools/unreal/road_layout.py unreal/Import/canyon_stops.ride unreal/Import/City canyon                              # tunnel lights; on the highway signs and lamps as well
 ```
 
-The highway goes the same way from `highway_plain.ride`; its rest area comes out of `city_layout.py`. In Unreal: `unreal_plants.py canyon`, `unreal_scene.py evening canyon 3144 gt2rs`, `unreal_stops.py unreal/Import/StopParts/canyon_stops.json`, `unreal_city.py canyon`, then `Bake` on the level's `Land` with `Reach` 0. With `Patch` and `TownOnly` it makes only the land under a town again.
+The highway goes the same way from `highway_plain.ride`, with `casino_lot.py unreal/Import/highway_plain.ride unreal/Import/highway_casino.ride` before the rest, which then read `highway_casino.ride`; its rest area comes out of `city_layout.py`. In Unreal: `unreal_plants.py canyon`, `unreal_scene.py evening canyon 3144 gt2rs`, `unreal_stops.py unreal/Import/StopParts/canyon_stops.json`, `unreal_city.py canyon`, then `Bake` on the level's `Land` with `Reach` 0. With `Patch` and `TownOnly` it makes only the land under a town again.
 
 ### Traffic
 

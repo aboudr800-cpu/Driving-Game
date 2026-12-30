@@ -10,6 +10,24 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## The casino (30 December 2026)
+
+On its own branch, `claude/focused-archimedes-cjxkjy`, until it is merged. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
+
+1. ★ Build the C++. New: `Game/RideCasino`; small hooks in `RideFoot`, `RideCar`, `RideCrew`, `RideStore`.
+2. ★ `node tools/unreal/prepare.mjs --again casino` (textures and models, a minute). It needs Blender as a Python package (`pip install bpy`), tried with 5.3.1, which exists for Python 3.13 only. If this PC has another Python: `py -3.13 -m pip install bpy numpy pillow`, then `py -3.13 tools/unreal/casino_surfaces.py unreal/Import/Casino` and `py -3.13 tools/unreal/casino_parts.py write unreal/Import/Casino`.
+3. ★ The place, beside the rest area where everybody starts. From the map as it was before the city (`unreal/Import/highway_plain.ride`):
+   `python tools/unreal/casino_lot.py unreal/Import/highway_plain.ride unreal/Import/highway_casino.ride`, then `python tools/unreal/city_layout.py unreal/Import/highway_casino.ride unreal/Data/highway.ride unreal/Import/City highway`, then `road_layout.py` from `highway_casino.ride`. The first also writes `unreal/Data/casino.json` and `casino.txt`, without which the game has no casino. Friends need the same map file.
+4. ★ In the Output Log (Cmd), with the highway's level open: `unreal_city.py highway`, bake as before, then `unreal_casino.py`.
+5. Look at, in this order:
+   - Outside: does the forecourt lie on the land without a step or a gap, do cars stop at the house, do the doors slide as you come near, does the picture get used to the light inside.
+   - The room: are lamps too bright or too dim (`LEVEL` in `unreal_casino.py` is the one number for all of them), do wood, leather, marble and felt look like themselves, are cards sharp and the right way round. If a card shows the wrong face, look at `which` in `M_CasinoCardFace`.
+   - The frame rate at the poker table: `stat gpu`. Too slow: first let fewer lamps cast shadows, then `SetCullDistances` in `RideCasino.cpp`.
+   - Sit down with F: is the chair under you, are the eyes as high as somebody's who sits, does Space get you up again beside the chair.
+   - Do dealers face the table, do their hands go to the cards, do their arms go through the table.
+   - Cash: note it before, play, get up, compare. Then stop the game in the middle of a hand and start it again: nothing may be missing.
+   - Two windows, as for playing together: do both see the same cards on the table, does one see the other sit, and nobody else's own cards.
+
 ## New: the race park, the dyno, money (30 December 2026)
 
 1. ★ `git pull`, build the C++. New and never compiled in Unreal: `Game/RideDyno`, `Game/RideTrack`, and hooks in `Game/RideCar`.
