@@ -30,6 +30,7 @@ class Obj:
         if n=='get_component_by_class': return lambda k:Obj(k.c)
         if n=='static_mesh_component': return Obj('StaticMeshComponent')
         if n=='get_path_name': return lambda:'/Temp/X.X'
+        if n=='get_material' and s.c=='StaticMesh': return lambda *a: None
         if n=='get_editor_world': return lambda:Obj('World')
         if n=='get_all_level_actors': return lambda:[]
         if n=='spawn_actor_from_class': return lambda k,*a:Obj(k.c)
@@ -74,7 +75,7 @@ def ga(n):
     if n not in cls: bad.append('class '+n)
     return Cls(n)
 u.__getattr__=ga;sys.modules['unreal']=u;here=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,here)
-for script, more in [x for x in (('unreal_materials.py',[]),('unreal_effects.py',[]),('unreal_weather.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_phone.py',[]),('unreal_store.py',[]),('unreal_chassis.py',[]),('unreal_park.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])) if len(sys.argv) < 2 or x[0] in ('unreal_materials.py', *sys.argv[1:])]:
+for script, more in [x for x in (('unreal_materials.py',[]),('unreal_effects.py',[]),('unreal_weather.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_phone.py',[]),('unreal_store.py',[]),('unreal_chassis.py',[]),('unreal_park.py',[]),('unreal_casino.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])) if len(sys.argv) < 2 or x[0] in ('unreal_materials.py', *sys.argv[1:])]:
     sys.argv=[os.path.join(here,script),*more]; exec(compile(open(sys.argv[0],encoding='utf-8').read(),script,'exec'),{'__file__':sys.argv[0],'__name__':'x'})
 kind=lambda e,o:'float4' if o=='RGBA' else 'float' if o=='A' else e.p['output_type'].split('CMOT_')[1].lower().replace('float1','float') if e.c=='MaterialExpressionCustom' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionPerInstanceRandom':'float','MaterialExpressionLocalPosition':'float3','MaterialExpressionTransform':'float3','MaterialExpressionSceneColor':'float3','MaterialExpressionConstant3Vector':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
 for c in code:

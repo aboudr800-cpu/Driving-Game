@@ -72,7 +72,7 @@ void FRideStore::Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSo
 	Kept = FPaths::ProjectSavedDir() / TEXT("Pockets.txt"); if (FString Was; FFileHelper::LoadFileToString(Was, *Kept)) Habits.Has.Read(TCHAR_TO_UTF8(*Was));
 	if (!All.empty()) for (int32 K = 0; K < 2; K++) Welcome(K);
 }
-void FRideStore::Save() { FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Habits.Has.Text().c_str())), *Kept); Unsaved = 0; }
+void FRideStore::Save() { Ride::Pockets All_ = Habits.Has; All_.Cash += Aside; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(All_.Text().c_str())), *Kept); Unsaved = 0; }
 void FRideStore::Close()
 {
 	if (Mine.IsValid() && !Kept.IsEmpty()) Save(); Leave(); for (Person& P : People) { if (P.Actor) P.Actor->Destroy(); P = Person(); } const auto Gone = [](USceneComponent* C) { if (C) C->DestroyComponent(); };

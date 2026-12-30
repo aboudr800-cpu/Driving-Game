@@ -6,6 +6,7 @@
 #include "Game/RideBody.h"
 #include "Game/RideCar.h"
 #include "Game/RideParty.h"
+#include "People/AtTable.h"
 #include "Game/RideUnits.h"
 #include "GameFramework/PlayerController.h"
 #include "Sound/RideSound.h"
@@ -41,7 +42,7 @@ void FRideCrew::Walk(FMate& M, const Ride::Friend& F, URideParty& P, double Betw
 	const bool bRides = F.Rides != 0, bOut = F.bWalks && F.bHere; if (!bOut) { const bool bDrives = F.bHere && F.Visible() && M.Car && M.Car->Spec() && (M.Car->GetActorLocation() - Eye).Size() < 6000; if (bDrives) { if (!M.Person) M.Person = MakeUnique<FRidePerson>(); if (M.Looks != F.Dressed || !*M.Person) { M.Looks = F.Dressed; Ride::Choices Its; Its.Read(F.Wears); M.Person->Bring(Of->GetWorld(), Its.Me, F.Nr); } if (*M.Person) M.Car->AtWheel(*M.Person, M.Holds, Seconds, false); } else if (M.Person) M.Person->Show(false); if (M.Phone) M.Phone->SetVisibility(false); if (M.Hands) { M.Hands->Close(); M.Hands.Reset(); } return; } if (!M.Person) M.Person = MakeUnique<FRidePerson>(); if (M.Looks != F.Dressed || !*M.Person) { M.Looks = F.Dressed; Ride::Choices Its; Its.Read(F.Wears); if (!M.Person->Bring(Of->GetWorld(), Its.Me, F.Nr) && !bMissed) { bMissed = true; UE_LOG(LogTemp, Warning, TEXT("No people for friends on foot yet: tools/unreal/unreal_humans.py")); } } if (!*M.Person) return; M.Person->Show(true); M.Person->Headless(false);
 	const Ride::Afoot A = F.Shown(P.Now()); Ride::Poser Pose(*M.Person->Rest()); if (!bRides || A.What != Ride::Doing::Sitting)
 	{
-		if (A.Speed > .15f || A.Low > .05f) Ride::Walk(Pose, {A.Phase, A.Speed, A.Low, 0}, Time); else Ride::Stand(Pose, Time + F.Nr * 5); Ride::LookAt(Pose, {FMath::Sin(A.Body - A.Yaw) * 4, 1.6 + FMath::Tan(A.Pitch) * 4, -FMath::Cos(A.Body - A.Yaw) * 4}, .8); const double Cs = FMath::Cos(double(A.Body)), Sn = FMath::Sin(double(A.Body));
+		const bool bSits = A.What == Ride::Doing::AtTable; M.Sits = FMath::FInterpConstantTo(M.Sits, bSits ? 1. : 0., double(Seconds), 1.1); if (M.Sits > 0) Ride::SitAt(Pose, Time + F.Nr * 5, M.Sits); /* on a chair of the casino */ else if (A.Speed > .15f || A.Low > .05f) Ride::Walk(Pose, {A.Phase, A.Speed, A.Low, 0}, Time); else Ride::Stand(Pose, Time + F.Nr * 5); Ride::LookAt(Pose, {FMath::Sin(A.Body - A.Yaw) * 4, 1.6 + FMath::Tan(A.Pitch) * 4, -FMath::Cos(A.Body - A.Yaw) * 4}, .8); const double Cs = FMath::Cos(double(A.Body)), Sn = FMath::Sin(double(A.Body));
 		Ride::Frame3 B; B.At = {A.X, A.Y, A.Z}; B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; Hold(M, F, Pose, B, A, Seconds, Eye, Ears); M.Person->Move(Pose, B); return;
 	}
 	// Along in somebody's car, on the seat beside the driver: ours, or another friend's.

@@ -77,7 +77,7 @@ def tube(name, points, r, mat, n=10, group=None):
     o = mesh(name, P, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(pts) - 1) for j in range(n)] + [tuple(range(n))[::-1], tuple((len(pts) - 1) * n + j for j in range(n))], mat, group=group); b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(o.data); b.free(); o.modifiers.new('e', 'EDGE_SPLIT').split_angle = radians(50); return o
 def group(name): return bpy.data.collections.new(name)
 def put(g, x, z, turn=0, y=0, into=None): o = bpy.data.objects.new(g.name, None); o.instance_type = 'COLLECTION'; o.instance_collection = g; o.location = B(x, y, z); o.rotation_euler = (0, 0, turn); (into or SCENE.collection).objects.link(o); return o
-def stand(g, x, z, turn=0, y=0, tag=None): THINGS.append([g.name, x, y, z, turn, tag]); return put(g, x, z, turn, y) # a thing of the house, for the picture and for Unreal
+def stand(g, x, z, turn=0, y=0, tag=None): THINGS.append([g.name, x, y + LEVEL, z, turn, tag]); return put(g, x, z, turn, y) # a thing of the house, for the picture and for Unreal
 oval = lambda a, b, n=128, x=0, z=0: [(x + a * sin(2 * pi * i / n), z + b * cos(2 * pi * i / n)) for i in range(n)][::-1]
 def rounded(x0, x1, z0, z1, r, n=10): return [(cx + r * cos(radians(a0 + 90 * i / n)), cz + r * sin(radians(a0 + 90 * i / n))) for cx, cz, a0 in ((x1 - r, z1 - r, 0), (x0 + r, z1 - r, 90), (x0 + r, z0 + r, 180), (x1 - r, z0 + r, 270)) for i in range(n + 1)][::-1]
 PAD = [(.004, TOP - .004), (.012, TOP + .016), (.030, TOP + .031), (.056, TOP + .036), (.084, TOP + .030), (.106, TOP + .012), (.114, TOP - .012), (.106, TOP - .034), (.084, TOP - .046), (.010, TOP - .046)] # the soft edge one leans on
@@ -157,9 +157,12 @@ class bpy_mat: # a material that has been made already
 
 # ---- The house
 HX0, HX1, HZ0, HZ1 = ROOM['hall']; FX0, FX1, FZ0, FZ1 = ROOM['foyer']; HIGH = ROOM['high']; ARCH = ROOM['arch']; LEVEL = ROOM['floor']
+OUTSIDE = False # what is measured from the forecourt, not from the floor inside
+def outdoors(make):
+    global OUTSIDE; OUTSIDE = True; g = make(); OUTSIDE = False; return g
 def lamp(kind, x, y, z, power, size, color=(1., .80, .56), cone=0, aim=None, shadow=False, far=8., long=0):
     """kind: spot, area or point. power: watts, as Blender counts them; unreal_casino.py makes candela of them."""
-    LAMPS.append(dict(kind=kind, at=[x, y, z], power=power, size=size, color=color, cone=cone, aim=aim, shadow=shadow, far=far, long=long))
+    up = 0 if OUTSIDE else LEVEL; LAMPS.append(dict(kind=kind, out=OUTSIDE, at=[x, y + up, z], power=power, size=size, color=color, cone=cone, aim=[aim[0], aim[1] + up, aim[2]] if aim else None, shadow=shadow, far=far, long=long))
     if not PAINT: return
     d = bpy.data.lights.new('L', kind.upper()); d.energy = power; d.color = color
     if kind == 'spot': d.spot_size = radians(cone); d.spot_blend = .7; d.shadow_soft_size = size
@@ -167,8 +170,8 @@ def lamp(kind, x, y, z, power, size, color=(1., .80, .56), cone=0, aim=None, sha
     else:
         d.size = size
         if long: d.shape = 'RECTANGLE'; d.size_y = long
-    o = bpy.data.objects.new('L', d); o.location = B(x, y, z); SCENE.collection.objects.link(o); o.visible_camera = o.visible_glossy = kind != 'area'
-    if aim: o.rotation_euler = (Vector(B(*aim)) - Vector(o.location)).to_track_quat('-Z', 'Y').to_euler()
+    o = bpy.data.objects.new('L', d); o.location = B(x, y - (LEVEL if OUTSIDE else 0), z); SCENE.collection.objects.link(o); o.visible_camera = o.visible_glossy = kind != 'area'
+    if aim: o.rotation_euler = (Vector(B(aim[0], aim[1] - (LEVEL if OUTSIDE else 0), aim[2])) - Vector(o.location)).to_track_quat('-Z', 'Y').to_euler()
 def pendant(long): # a long lamp of brass and glass over a table
     g = group('Pendant%d' % round(long * 10)); n = 3 if long > 1.3 else 2; box('Bar', (0, 2.34, 0), (long, .022, .022), BRASS, .006, g); [box('Rod', (d * long * .36, (2.35 + HIGH - .02) / 2, 0), (.010, HIGH - 2.37, .010), BRASS, 0, g) for d in (-1, 1)]; [lathe('Rose', [(0, HIGH - .06), (.05, HIGH - .055), (.06, HIGH - .02), (.06, HIGH)], BRASS, (d * long * .36, 0, 0), 32, g) for d in (-1, 1)]
     for i in range(n): c = (i - (n - 1) / 2) * long / n; lathe('Hood', [(.185, 2.09), (.190, 2.092), (.172, 2.16), (.115, 2.245), (.045, 2.285), (.030, 2.33), (.0, 2.335)], BLACK, (c, 0, 0), 48, g); lathe('HoodRim', [(.184, 2.086), (.192, 2.088), (.192, 2.096), (.184, 2.098)], BRASS, (c, 0, 0), 48, g); lathe('Bulb', [(0, 2.135), (.05, 2.14), (.075, 2.165), (.06, 2.20), (0, 2.21)], SHADE, (c, 0, 0), 32, g); lathe('Within', [(.180, 2.098), (.166, 2.16), (.110, 2.238), (.04, 2.278)], BRASS, (c, 0, 0), 48, g)
@@ -334,16 +337,17 @@ def seats(game):
 TABLES = {'blackjack': blackjack(), 'poker': poker(), 'roulette': roulette()}; shoe(TABLES['blackjack'], .70, -.34, radians(-28)); discard(TABLES['blackjack'], -.66, -.30); ROTOR, CHAIR = rotor(), chair(); PLACES = {}; chips = [chip(i) for i in range(10)]
 for c in range(9): # the dealer's chips, on their sides in the tray
     for k in range(2 * 13): o = put(chips[[2, 3, 3, 4, 4, 5, 6, 7, 1][c]], 0, 0, into=TABLES['blackjack']); o.matrix_world = Matrix.Translation(B(-.26 + c * .065, TOP + .015, -.530 + k * .0034)) @ Matrix.Rotation(radians(90), 4, 'X') @ Matrix.Rotation(k * 1.7, 4, 'Z')
-for g in hall() + [ceiling('HallCeiling', HX0, HX1, HZ0, HZ1, *ROOM['coffers']), foyer(), ceiling('FoyerCeiling', FX0, FX1, HZ1 + .28, FZ1 + .4, 2, 1, power=14), *bar(), cage(), outside(), canopy()]: stand(g, 0, 0)
+for g in hall() + [ceiling('HallCeiling', HX0, HX1, HZ0, HZ1, *ROOM['coffers']), foyer(), ceiling('FoyerCeiling', FX0, FX1, HZ1 + .28, FZ1 + .4, 2, 1, power=14), *bar(), cage()]: stand(g, 0, 0)
+[stand(outdoors(k), 0, 0, 0, -LEVEL) for k in (outside, canopy)]
 frame, glass, leaf, leafglass = front(); stand(frame, 0, 0); stand(glass, 0, 0)
 for e in (-1, 1): [stand(q, e * ROOM['door'] / 2 - e * .0, ROOM['doors_z'] - .07, pi if e > 0 else 0, tag='CasinoDoor%d' % (e > 0)) for q in (leaf, leafglass)]
 for t in ROOM['tables']:
     x, z, turn, game = t['x'], t['z'], radians(t['turn']), t['game']; stand(TABLES[game], x, z, turn); long = {'blackjack': 1.2, 'poker': 1.5, 'roulette': 2.1}[game]; name = 'Pendant%d' % round(long * 10); c_ = .1 if game == 'roulette' else 0; px, pz = x + c_ * cos(turn), z - c_ * sin(turn); stand(pendant(long), px, pz, turn); n = 3 if long > 1.3 else 2
     for i in range(n): c = (i - (n - 1) / 2) * long / n; lamp('spot', px + c * cos(turn), 2.08, pz - c * sin(turn), {'blackjack': 30, 'poker': 17, 'roulette': 22}[game], .09, cone=128, aim=(px + c * cos(turn), 0, pz - c * sin(turn)), shadow=True, far=6.)
     world_of = lambda px, py, pz, x=x, z=z, turn=turn: (x + px * cos(turn) + pz * sin(turn), py, z - px * sin(turn) + pz * cos(turn)); PLACES[game] = world_of; stand(ROTOR, *world_of(-1.02, 0, 0)[::2], turn, tag='CasinoRotor') if game == 'roulette' and not PAINT else None
-    for i, (sx, sz, a) in enumerate(seats(game)): cx, _, cz = world_of(sx + sin(a) * .42, 0, sz + cos(a) * .42); THINGS.append([CHAIR.name, cx, 0, cz, turn + a, None]); PAINT and not (i == 2 and game in VIEWS) and put(CHAIR, cx, cz, turn + a + .10 * sin(i * 7.3))
+    for i, (sx, sz, a) in enumerate(seats(game)): cx, _, cz = world_of(sx + sin(a) * .42, 0, sz + cos(a) * .42); THINGS.append([CHAIR.name, cx, LEVEL, cz, turn + a, None]); PAINT and not (i == 2 and game in VIEWS) and put(CHAIR, cx, cz, turn + a + .10 * sin(i * 7.3))
 st = stool(); b_ = ROOM['bar']; [stand(st, b_['x'] - 3.3 + i * 1.1, b_['z'] + .82) for i in range(7)]; ac, lt = armchair(), low_table(); [stand(ac, x, z, radians(180 + t)) for x, z, t in ROOM['lounge']]; stand(lt, *ROOM['low']); stand(chandelier(), 0, (HZ1 + FZ1) / 2); lamp('point', 0, HIGH - 1.3, (HZ1 + FZ1) / 2, 46, .3, (1., .78, .52), far=7.)
-cone, hedge = topiary('Topiary', 'cone'), topiary('Hedge', 'hedge'); [stand(cone, e * 3.0, 12.0, e, LEVEL) for e in (-1, 1)]; [stand(hedge, e * x, 12.0, 0, LEVEL) for e in (-1, 1) for x in (4.9, 7.8)]; [stand(cone, x, z, x) for x, z in ROOM['plants']]
+cone, hedge = topiary('Topiary', 'cone'), topiary('Hedge', 'hedge'); [stand(cone, e * 3.0, 12.0, e) for e in (-1, 1)]; [stand(hedge, e * x, 12.0) for e in (-1, 1) for x in (4.9, 7.8)]; [stand(cone, x, z, x) for x, z in ROOM['plants']]
 
 # ---- For Unreal
 def write():
@@ -382,12 +386,9 @@ def things(game, x, z, turn):
 for t in ROOM['tables']: things(t['game'], t['x'], t['z'], radians(t['turn']))
 def camera(eye, at, lens): c = bpy.data.cameras.new('C'); c.sensor_width = 36; c.lens = lens; c.dof.use_dof = True; c.dof.aperture_fstop = 5.6; c.dof.focus_distance = (Vector(at) - Vector(eye)).length; o = bpy.data.objects.new('C', c); o.location = B(*eye); o.rotation_euler = (Vector(B(*at)) - Vector(B(*eye))).to_track_quat('-Z', 'Y').to_euler(); SCENE.collection.objects.link(o); return o
 world = bpy.data.worlds.new('W'); SCENE.world = world; world.use_nodes = True; nt = world.node_tree; back = nt.nodes['Background']; ramp = nt.nodes.new('ShaderNodeValToRGB'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs[2], ramp.inputs[0]); nt.links.new(ramp.outputs[0], back.inputs[0]); e = ramp.color_ramp.elements; e[0].color = (.30, .13, .075, 1); e[1].color = (.012, .022, .055, 1); e[1].position = .75; q = e.new(.16); q.color = (.085, .070, .105, 1) # an evening sky
-Mat('Lot', (.030, .030, .032), .34, surf='Plaster', size=(1.1, 1.1), bump=3., own=False); flat('Ground', [(-90, -60), (-90, 120), (90, 120), (90, -60)], -LEVEL * 0 - .001, bpy_mat('Lot')) if any(v in ('outside', 'door') for v in VIEWS) else None
-if any(v in ('outside', 'door') for v in VIEWS): # the hall lies as high above the forecourt as its step
-    for o in list(SCENE.collection.objects):
-        if o.type == 'EMPTY' and o.instance_collection.name in {g for g in ('HallFloor', 'HallWallBack', 'HallWallRight', 'HallWallFrontR', 'HallWallFrontL', 'HallWallLeft', 'Arch', 'HallCeiling', 'FoyerCeiling', 'Foyer', 'Bar', 'BackBar', 'Cage', 'FrontFrame', 'FrontGlass', 'Leaf', 'LeafGlass', 'Chandelier', 'Blackjack', 'Poker', 'Roulette', 'Chair', 'BarStool')}: o.location.z += LEVEL
+Mat('Lot', (.030, .030, .032), .34, surf='Plaster', size=(1.1, 1.1), bump=3., own=False); flat('Ground', [(-90, -60), (-90, 120), (90, 120), (90, -60)], -LEVEL - .001, bpy_mat('Lot')) if any(v in ('outside', 'door') for v in VIEWS) else None
 w, h = (int(v) for v in OPT.get('size', '1280x720').split('x')); R = SCENE.render; R.engine = 'CYCLES'; C = SCENE.cycles; C.device = 'CPU'; C.samples = int(OPT.get('rays', 64)); C.use_denoising = True; C.max_bounces = 6; C.use_adaptive_sampling = True; C.sample_clamp_indirect = 4; R.resolution_x, R.resolution_y = w, h; SCENE.view_settings.view_transform = 'AgX'; SCENE.view_settings.look = 'AgX - Medium High Contrast'; SCENE.view_settings.exposure = float(OPT.get('light', .35)); R.image_settings.file_format = 'JPEG'; R.image_settings.quality = 92
 for v in VIEWS:
-    if v in ROOM['views']: eye, at, lens = ROOM['views'][v]; SCENE.camera = camera(eye, at, lens)
+    if v in ROOM['views']: eye, at, lens = ROOM['views'][v]; eye, at = ([q[0], q[1] - (LEVEL if v in ('outside', 'door') else 0), q[2]] for q in (eye, at)); SCENE.camera = camera(eye, at, lens)
     else: px, pz, a = seats(v)[2]; f = PLACES[v]; to = {'blackjack': (.12, TOP, -.02), 'poker': (.22, TOP, .17), 'roulette': (-.05, TOP, .02)}[v]; SCENE.camera = camera(f(px + sin(a) * .22, TOP + .50, pz + cos(a) * .22), f(*to), 19 if v != 'roulette' else 16)
     R.filepath = os.path.join(OUT, f'casino_{v}.jpg'); bpy.ops.render.render(write_still=True)

@@ -25,7 +25,7 @@ public:
 	// Everything in its place for this picture. Phone: how it lies in the hand, in the eyes' measure, or nothing.
 	void Look(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide, float Seconds);
 	void Dazed(UCameraComponent* Camera); double Late(double Steer, double Seconds); // what beer and smoke do to the picture, and to hands on a steering wheel
-	void Says(Ride::FootState& F) const; Ride::Habits Habits; bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
+	void Says(Ride::FootState& F) const; Ride::Habits Habits; double Aside = 0; /* cash that lies on a table of the casino: kept with the rest, so that nothing is lost if the game stops there */ bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
 	bool Uses() const { return Now.bUse; } uint8 InHand() const { return Habits.InHand(); }
 
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideStore"); }
