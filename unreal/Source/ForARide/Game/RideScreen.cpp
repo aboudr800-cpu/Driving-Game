@@ -64,5 +64,5 @@ void FRideScreen::Draw(const Ride::HudState& Now, float Seconds)
 	if (Over) Over(*Sheet, bPad);
 	if (bPhoto) { Sheet->Finish(); return; }
 	Ride::HudState H = Now; H.bPad = bPad; if (Menu.Shown < 1 && !bOnFoot && !(Atlas && Atlas->Shown > 0)) { Sheet->Fade = 1; Hud.Draw(*Sheet, H, Kept, Roads.Get(), Menu.bOpen ? 0.0 : double(Seconds)); if (Menu.Shown > 0) for (Ride::Sheet::Corner& C : Sheet->Corners) C.A = uint8(C.A * (1 - Menu.Shown)); } // the gauge gives way to the menu
-	if (Atlas) { Around.bPad = bPad; Around.bMiles = Kept.Measure == Ride::Units::Miles; if (!Maps()) Atlas->Warm(2); if (Maps() || Atlas->Shown > 0) Atlas->Draw(*Sheet, Around, double(Seconds)); } Menu.Draw(*Sheet, Kept, double(Seconds)); Fresh.Draw(*Sheet, bPad, double(Seconds)); Sheet->Finish();
+	if (Atlas) { Around.bPad = bPad; Around.bMiles = Kept.Measure == Ride::Units::Miles; if (!Maps()) Atlas->Warm(2); if (Maps() || Atlas->Shown > 0) Atlas->Draw(*Sheet, Around, double(Seconds)); } if (Race) Race(*Sheet, bPad); Menu.Draw(*Sheet, Kept, double(Seconds)); Fresh.Draw(*Sheet, bPad, double(Seconds)); Sheet->Finish();
 }

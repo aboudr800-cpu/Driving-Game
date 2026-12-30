@@ -136,6 +136,8 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 ## 5. Traffic, weather and friends
 
+**After pulling (30 December 2026): the traffic's cars have to be brought in again.** The coupe was built 4.5 degrees askew, so it drove at an angle and its wheels wobbled; the taxi and the service truck drove backwards. `src/scenery/traffic.bin` is right now: run `python tools/unreal/traffic_parts.py src/scenery/traffic.bin unreal/Import/City`, then `unreal_traffic.py` in the editor for those that drive and `unreal_city.py` for those that stand parked. It also throws away the two axles the coupe no longer has; without that they would go on being drawn.
+
 - Traffic: `traffic.js`, `trafficModel.js`. Weather, time of day and clouds: `weather.js`, `scene.js`, `clouds.js`.
 - Rooms, voices and music are there, see Playing together and Music above. **The player's rule (29 December 2026): this is a multiplayer game at its core.** Everything new has to work with several players: the host decides about traffic and police, each computer works out its own wheel's forces. YouTube in the dash needs its own answer.
 
@@ -149,6 +151,14 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 Quarter miles as the game drives now, factory cars: M4 11.7 s, SVJ 10.1, Trackhawk 11.9, 765LT 9.7, GT2 RS 10.0, 400R 11.9, RX-7 12.0, NASCAR 9.7, GTD 10.4: close to what the real ones do. Over 1,500 hp two-wheel drives no longer get faster, for lack of tires: that is the next step (slicks, heat, a sticky strip, weight on the rear).
 
+## Street races
+
+`Net/Race` (plain C++, `unreal/Tests/Race.cpp`), `UI/RaceView`, `Game/RideRace` (words, beeps, the finish line on the road), hooked into `Game/RideCar`: `Races` once a picture, `Hands` while the cars line up, `Keep` after every step. The browser game's `src/race.js` line by line: Enter (or Y / Triangle held; RB / R1 in the Forza layout) asks everybody within 300 ft, the same button joins within ten seconds; dark for a second, side by side at 60 mph, 3, 2, 1, Go; a sprint of 2, 5 or 10 miles (5 as a rule) or 1,000 ft ahead, chosen with \ or on the page Friends (`Choices::Race`); results and a rematch with the same button. On the highway everybody stays in the three lanes (`Race::Keep`): the shoulder by the barrier is closed until the finish. Every computer judges its own car and tells the others its time by the room's clock, so nobody needs to be the host.
+
+The messages go as `Mail::Race`; older versions ignore them. `CarNow::bRaces` tells the host to leave a racer alone (`Patrol::Spare`, and `Leave` for friends); whoever is being chased cannot start or join a race.
+
+**Not compiled in Unreal yet.** The plain C++ is tested with up to five players over a slow line that loses messages. To look at on the PC: that it builds (`Game/RideRace.cpp` and the hooks in `RideCar.cpp` were only read and checked against stand-ins); the finish line and its banner by day and at night (`FRideRace::Show` says how bright, .45 and .03, a guess; the boards are `M_PoliceLed`); the beeps; two PCs through a whole race and a rematch.
+
 ## Wished for next: a race park (30 December 2026)
 
 The player and their friends want a map of its own with a drag strip and a circuit, races against computer drivers in random cars or against friends, and detailed drag builds. It is meant to be the main way to earn. Not started. A proposal:
@@ -158,7 +168,7 @@ The player and their friends want a map of its own with a drag strip and a circu
 - **Opponents.** The driver of the police (`Police/Driver`) already knows racing lines, traffic and how well somebody drives: it becomes the racer. Cars drawn by lot from all nine with random tunes, kits, wheels and paint, some far stronger than they look; what is shown before a race is what one would see: the car, how it sounds, its last times.
 - **Drag builds.** Street tire, drag radial, small tire, pro mod. Parts: slicks and narrow front wheels, wheelie bars, parachute, cage, stripped cabin, bigger engines, turbos, nitrous, transbrake, gearing. The driving model needs what makes a launch: heat in the tires, the sticky strip, side walls that wrinkle, front wheels in the air, power laid on by time or gear. All in plain C++ beside `Wheels/Rating`, held against real times slips.
 - **Money.** An entry fee and a purse, side bets between friends, higher classes with bigger purses.
-- **Street races are the friend's, and they are being brought over by them.** The browser game has them since 30 December 2026 (`src/race.js`, `src/raceDay.js` on `claude/brave-carson-oni6j4`). The Unreal side (`Net/Race`, `UI/RaceView`) is being written on the branch `claude/inspiring-curie-hqm68l`: do not make it twice. Bets in the game's cash can be added once it is there. The race park below it is ours: a place of its own, races against computer drivers, drag builds. What both need should be made once: the countdown, who has won, the card with the other car's figures, the purse.
+- **Street races are here** (30 December 2026, see "Street races" above). Bets in the game's cash can be added to them now. The race park below is ours: a place of its own, races against computer drivers, drag builds. What both need is made once: the countdown, who has won and the card with the other car's figures are in `Net/Race`; the purse is still to come.
 - **Order.** 1 the launch and the strip as rules and physics, with tests; 2 the map's shape; 3 opponents; 4 the parts to look at; 5 the circuit; 6 races against friends (the host starts the tree, every computer times its own car).
 
 ## Wished for next: a casino

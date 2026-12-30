@@ -1,3 +1,13 @@
+# 2026-12-30-races
+* Race your friends
+Press Enter near other players, or hold Y or Triangle. Everyone within 300 ft is asked and joins with the same button. You roll off side by side at 60 mph on 3, 2, 1.
+* Two kinds of race
+A sprint to a finish line 2, 5 or 10 miles down the road, or pull 1,000 ft ahead to win. Pick one on the Friends page or with the \ key while you drive.
+* Three lanes, no shoulder
+On the highway everyone in a race stays within the three lanes. The shoulder next to the barrier is closed until you finish.
+* Straight traffic
+The coupe no longer drives at an angle with its wheels shaking, and taxis no longer drive backwards.
+
 # 2026-12-29-first
 * For a Ride in Unreal Engine
 Three maps, nine cars, and everything from the browser game: friends, traffic, the police, music, and weather that changes by itself.

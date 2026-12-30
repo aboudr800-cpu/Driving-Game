@@ -37,6 +37,13 @@ namespace Ride
 		const RideMap& Map;
 	};
 
+	// The chequered line where a race ends, in square tiles, and over it a banner between two posts, which a tunnel has no room for. In metres.
+	struct RaceGate
+	{
+		struct Tile { Vec At, Along, Out; double Size = 1; bool bWhite = false; }; std::vector<Tile> Tiles; std::vector<std::array<Vec, 2>> Posts; // Along: one edge of it; Out: where its face looks; Posts: from foot to top
+		static RaceGate Of(const RideMap& Map, const Place& At);
+	};
+
 	// One race after another. Belongs to a map; the room it plays in may come and go.
 	class Race
 	{
@@ -44,7 +51,7 @@ namespace Ride
 		enum class Stage : uint8_t { Idle, Asking, Asked, Joined, Set, Run, Over }; enum class Ended : uint8_t { No, Done, Out, Quit };
 		struct Racer { PeerId Id = 0; std::string Name; double Lat = 0, Back = 0, S = 0, Was = 0, Time = 0; Course::Mark At; Ended State = Ended::No; }; // S: metres from the start line
 
-		explicit Race(const RideMap& Map) : Road(Map) {}
+		explicit Race(const RideMap& Map) : Road(Map) {} ~Race() { Enter(nullptr); } Race(const Race&) = delete; Race& operator=(const Race&) = delete;
 		// What the game gives: the room (Enter hooks itself in, nullptr goes out), the clock the room is told, the own car, whether the player is free to race now.
 		void Enter(Party* In); CarPhysics* Car = nullptr; bool bFree = false; std::function<double()> Clock; std::function<RaceCard()> Card;
 		// What the game has to do: the car has been put somewhere else, the road there has to be empty, a word for the player.

@@ -67,7 +67,7 @@ namespace Ride
 	// ---- who is here
 	void Race::Enter(Party* In)
 	{
-		if (Room == In) return; Stop(); if (Room) { Room->OnRace = nullptr; Room->OnGone = nullptr; Room->OnMet = nullptr; } Room = In; if (!Room) return;
+		if (Room == In) return; Stop(); if (Room) { Room->OnRace = nullptr; Room->OnGone = nullptr; Room->OnMet = nullptr; Room->OnEnd = nullptr; } Room = In; if (!Room) return; Room->OnEnd = [this] { Enter(nullptr); };
 		Room->OnRace = [this](Friend& F, std::span<const uint8_t> What) { Hear(F, What); }; Room->OnGone = [this](Friend& F) { Gone(F); }; Room->OnMet = [this](Friend& F) { Met(F); };
 	}
 	std::vector<Friend*> Race::Others() const { std::vector<Friend*> Out; if (Room) for (const auto& F : Room->All()) if (F->bKnown && F->bHere && F->Car) Out.push_back(F.get()); return Out; }
@@ -226,5 +226,14 @@ namespace Ride
 		W.bBig = Now - T0 < 1.2; W.Head = W.bBig ? "Go" : std::string(RaceOrdinal(Place_)) + " of " + Of_; const Racer* const Him = !Is.Kind.bAway ? nullptr : L[0] == R ? L.size() > 1 ? L[1] : nullptr : L[0];
 		if (Him) { const double D = Him->S - R->S; W.Line = RaceFar(std::abs(D), bMiles) + (D > 0 ? " behind, 1,000 ft wins" : " ahead, 1,000 ft wins"); W.Bar = Clamp(std::abs(D) / RaceLead, 0, 1); } else { W.Line = RaceFar(Metres - R->S, bMiles) + " to go"; W.Bar = Clamp(R->S / Metres, 0, 1); }
 		Rows([&](const Racer* O) -> std::string { const double D = O->S - R->S; return O == R ? "" : O->State != Ended::No ? Result(O) : RaceFar(std::abs(D), bMiles) + (D > 0 ? " ahead" : " behind"); }); W.Hint = Now < Sure ? Button + " again to leave the race" : Now < Edged ? "Stay in the three lanes" : ""; return W;
+	}
+
+	RaceGate RaceGate::Of(const RideMap& Map, const Place& At)
+	{
+		RaceGate G; const RoadSpot On = Map.Road(At.X, At.Z); if (On.Index < 0) return G; const RoadPoint& P = Map.Points()[size_t(On.Index)]; const Vec Fwd{-std::sin(At.Yaw), 0, -std::cos(At.Yaw)}, Right{std::cos(At.Yaw), 0, -std::sin(At.Yaw)}; const bool bTwo = Course(Map).Two(On.Index); const double Mid = On.Lat * (Right.X * -On.Dz + Right.Z * On.Dx > 0 ? 1 : -1), From = bTwo ? -double(P.Half) : 1.2, To = P.Half; // Mid: how far right of the middle of the road the line's own point is
+		const auto Put = [&](double A, double B, double Up) { const double X = At.X + Right.X * (A - Mid) + Fwd.X * B, Z = At.Z + Right.Z * (A - Mid) + Fwd.Z * B; const RoadSpot Q = Map.Road(X, Z); return Vec{X, Q.Height + Q.Lat * Q.Bank + Up, Z}; };
+		const int N = std::max(2, int(std::round((To - From) / 1.2))); const double Size = (To - From) / N; for (int I = 0; I < N; I++) for (int J = 0; J < 2; J++) { const Vec L = Put(From + I * Size, (J + .5) * Size, .03), R = Put(From + (I + 1) * Size, (J + .5) * Size, .03), Along = R - L; const double Long = Along.Length(); const Vec E = Along * (1 / Long); G.Tiles.push_back({(L + R) * .5, E, Vec{E.Y * -Right.X, 1, E.Y * -Right.Z}, Size, (I + J) % 2 == 0}); }
+		if (P.Kind == RoadKind::Tunnel) return G; const double A = From - (bTwo ? 1.2 : 0), B = To + 1.2; const Vec L = Put(A, Size, 0), R = Put(B, Size, 0); const double Top = std::max(L.Y, R.Y) + 6.6, Wide = B - A; const int M = std::max(4, int(std::round(Wide / .6))); const double S = Wide / M; G.Posts = {{L, Vec{L.X, Top + .15, L.Z}}, {R, Vec{R.X, Top + .15, R.Z}}};
+		for (int I = 0; I < M; I++) for (int J = 0; J < 2; J++) { const double T = (I + .5) / M; G.Tiles.push_back({Vec{L.X + (R.X - L.X) * T, Top - (J + .5) * S, L.Z + (R.Z - L.Z) * T}, Right, Fwd * -1., S, (I + J) % 2 == 0}); } return G;
 	}
 }
