@@ -23,7 +23,7 @@ if (!has('--packed')) {
   if (!win || !engine) stop('Unreal 5.8 was not found. If it is somewhere else, set UE_ROOT to its folder.');
   for (const f of ['Moods.json', 'News.txt']) fs.copyFileSync('unreal/Config/' + f, 'unreal/Data/' + f); // News.txt: what the pop-up tells players once after an update; put a new part on top of it before publishing
   const covers = ['unreal/Saved/cover.jpg']; for (const c of covers) if (fs.existsSync(c)) fs.copyFileSync(c, 'unreal/Data/cover.jpg'); // the launcher's picture: a screenshot of the game, put there by hand
-  run('cmd.exe', ['/d', '/s', '/c', `""${path.join(engine, 'Engine/Build/BatchFiles/RunUAT.bat')}" BuildCookRun -project="${path.join(root, 'unreal/ForARide.uproject')}" -noP4 -utf8output -platform=Win64 -clientconfig=Development -build -cook -stage -pak -iostore -compressed -prereqs -archive -archivedirectory="${out}""`], { windowsVerbatimArguments: true });
+  run('cmd.exe', ['/d', '/s', '/c', `""${path.join(engine, 'Engine/Build/BatchFiles/RunUAT.bat')}" BuildCookRun -project="${path.join(root, 'unreal/ForARide.uproject')}" -noP4 -utf8output -platform=Win64 -clientconfig=Development -build -cook -CookAll -stage -pak -iostore -compressed -prereqs -archive -archivedirectory="${out}""`], { windowsVerbatimArguments: true });
 }
 if (!fs.existsSync(path.join(game, 'ForARide.exe'))) stop(`There is no packed game in ${game}.`);
 for (const f of ['ForARide/Data/forest.ride', 'ForARide/Data/Moods.json', 'ForARide/Import/Sounds/sounds.json']) if (!fs.existsSync(path.join(game, f))) stop(`${f} did not get into the packed game: it would not run. See DirectoriesToAlwaysStageAsNonUFS in unreal/Config/DefaultGame.ini.`);
