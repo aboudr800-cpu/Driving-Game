@@ -39,12 +39,13 @@ namespace Ride
 		Steer += (Clamp(-(Aside * .05 + Slide * .06 + Off * 2.2 + C.Ang.Y * -.12), -.5, .5) - Steer) * std::min(1., Dt * 9); In.Steer = Steer; (void)Way;
 		if (R.Is == P::Staging)
 		{
-			if (C.S.Strip.Warm > 0 && !bBurnt) { if (Front < -14) { In.Throttle = .25; return In; } if (V > .5 && Burnt == 0) { In.Brake = .6; return In; } Burnt += Dt; In.Throttle = In.Brake = 1; In.Steer = 0; bBurnt = C.TireHeat > 88 || Burnt > 7; return In; }
+			if (Front > Rollout * .9) bBack = true; if (bBack) { if (Front < -1.2) { if (V < .3) bBack = false; else In.Throttle = .3; return In; } In.Brake = V < 1.4 || C.Speed() > 0 ? .35 : 0; return In; } // too far: back out, and in again
+			if (C.S.Strip.Warm > 0 && !bBurnt) { if (Front < -17) { In.Throttle = V < std::min(8., 1 + (-17 - Front) * .5) ? .25 : 0; return In; } if (V > .5 && Burnt == 0) { In.Brake = .6; return In; } Burnt += Dt; In.Throttle = In.Brake = 1; In.Steer = 0; bBurnt = C.TireHeat > 88 || Burnt > 7 || Front > -4; return In; }
 			const double To = .06 + .12 * (1 - Skill), Left = To - Front; if (Left > 0) { const double Fast = std::min(5., .25 + Left * .55); In.Throttle = V < Fast ? .12 + .10 * std::min(1., Left) : 0; In.Brake = V > Fast * 1.25 ? .35 : 0; if (Left < .12 && V > .5) { In.Throttle = 0; In.Brake = .5; } return In; }
 			In.bHandbrake = true; In.Steer = 0; if (V < .1 && C.S.Strip.Stall > 0 && R.Lanes[size_t(Nr)].StagedFor > .4) In.Throttle = 1; return In;
 		}
-		if (R.Is == P::Over) { In.Brake = .5; return In; } if (Reacts < 0) Reacts = std::max(-.06 * (1 - Skill), .03 + (1 - Skill) * .28 * Any() + .05 * Any() - .05 * Skill); if (!bGone && R.Since < Reacts) { In.bHandbrake = true; In.Throttle = C.S.Strip.Stall > 0 ? 1 : 0; In.Steer = 0; return In; }
-		bGone = true; if (R.Lanes[size_t(Nr)].Slip.bDone) { In.Brake = .45; return In; } In.Throttle = 1; return In;
+		if (R.Is == P::Over || (bGone && R.Lanes[size_t(Nr)].Slip.bDone)) { In.bHandbrake = V < 3; In.Brake = V < 3 ? 0 : .45; if (V < 3) In.Steer = 0; return In; } /* once it stands, the brake pedal would mean back up */ if (Reacts < 0) Reacts = std::max(-.06 * (1 - Skill), .03 + (1 - Skill) * .28 * Any() + .05 * Any() - .05 * Skill); if (!bGone && R.Since < Reacts) { In.bHandbrake = true; In.Throttle = C.S.Strip.Stall > 0 ? 1 : 0; In.Steer = 0; return In; }
+		bGone = true; In.Throttle = 1; return In;
 	}
 
 	struct Prepared : Ground { double Glue = 1; Surface Sample(double, double) const override { return {0, true}; } Vec Normal(double, double) const override { return {0, 1, 0}; } double Sticky(double, double) const override { return Glue; } bool Clear(const RoadSpot&, double, double) const override { return true; } };

@@ -30,7 +30,7 @@ namespace Ride
 	public:
 		explicit DragDriver(double Skill_ = .7, uint32_t Seed = 1) : Skill(Skill_), Dice(Seed | 1) {} Input Drive(double Dt, const CarPhysics& C, const Place& Line, const DragRace& R, int Lane); double Skill; // 0 has never done it, 1 does it for a living: reaction, how evenly it stages
 	private:
-		double Any() { Dice = Dice * 1664525u + 1013904223u; return Dice / 4294967296.; } uint32_t Dice; double Time = 0, Burnt = 0, Reacts = -1, Steer = 0; bool bBurnt = false, bGone = false;
+		double Any() { Dice = Dice * 1664525u + 1013904223u; return Dice / 4294967296.; } uint32_t Dice; double Time = 0, Burnt = 0, Reacts = -1, Steer = 0; bool bBurnt = false, bGone = false, bBack = false;
 	};
 
 	struct Rival { std::string Name, Car, Says; Bay::Build Engine; double Skill = .5, Runs = 11, Purse = 0; int Paint = 0; uint32_t Seed = 0; CarSpec Spec() const; }; // Runs: what it does over the quarter mile, seconds, which nobody is told. Says: what one would hear about it in the pits, true or not

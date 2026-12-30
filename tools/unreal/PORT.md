@@ -163,6 +163,14 @@ The messages go as `Mail::Race`; older versions ignore them. `CarNow::bRaces` te
 
 **Not compiled in Unreal yet.** The plain C++ is tested with up to five players over a slow line that loses messages. To look at on the PC: that it builds (`Game/RideRace.cpp` and the hooks in `RideCar.cpp` were only read and checked against stand-ins); the finish line and its banner by day and at night (`FRideRace::Show` says how bright, .45 and .03, a guess; the boards are `M_PoliceLed`); the beeps; two PCs through a whole race and a rematch.
 
+## The race park
+
+`tools/unreal/race_park.py` (15 seconds; `prepare.mjs racepark`) writes `unreal/Data/racepark.ride` and `racepark.json`, what stands there and where. A level quarter mile with a kilometre to stop, stands, tower, light masts and a return road; a circuit of 6.2 km with 16 corners and 44 m between its lowest and highest point: up through three fast sweepers, blind over an edge into a tight right and left, a banked bowl all the way round, a climb, flat out over a crest down to a hairpin, left-right-left and home; pits, a paddock and the road in from outside. `RideMap::DragLine`, `LaneOf`, `LapLine` and `Sticky` say where the races are. `unreal/Tests/Park.cpp` races on it and laps it: GT2 RS 2:17.7, 101 mph on average, 28 in the hairpin; careful Trackhawk 3:13. No traffic and no police there. The menu calls it Race Park and shows it once `/Game/Maps/Racepark` exists.
+
+At home: `node tools/unreal/prepare.mjs racepark`, then `unreal_scene.py evening racepark 118 m4`, and bake as the other maps. Not seen in Unreal yet. Look first at: the strip's walls, whether road paint runs down the middle of the strip where there should be two lanes, the bowl's banking, trees that stand too close to the circuit. `racepark.json` places everything that is not built yet.
+
+Still to build, in this order: the parts to look at (stands, tree, tower, boards, tire walls, pits); **the dyno in the paddock with the player's own car strapped on it, wheels turning, while the page Dyno is open** (the player asked for it: panels to the sides, so that one sees the car; the suspension's shaker in `Game/RideRig` shows how); racing the strip and the circuit in the game with opponents.
+
 ## Wished for next: a race park (30 December 2026)
 
 The player and their friends want a map of its own with a drag strip and a circuit, races against computer drivers in random cars or against friends, and detailed drag builds. It is meant to be the main way to earn. Not started. A proposal:
