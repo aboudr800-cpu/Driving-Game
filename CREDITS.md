@@ -84,7 +84,7 @@ The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specime
 
 ## Casino
 
-The playing cards are Chris Aguilar's [Vectorized Playing Cards 1.3](https://totalnonsense.com/open-source-vector-playing-cards/) (LGPL 3.0), through the npm package [cardsJS](https://www.npmjs.com/package/cardsJS). Everything else in the casino is made by `tools/unreal/casino_*`.
+The playing cards are Chris Aguilar's [Vectorized Playing Cards 1.3](https://totalnonsense.com/open-source-vector-playing-cards/) (LGPL 3.0), through the npm package [cardsJS](https://www.npmjs.com/package/cardsJS). The quiet music in the room is Cat Caffe by Snabisch (CC0), see Music. Everything else in the casino is made by `tools/unreal/casino_*`.
 
 ## Steering wheels
 
