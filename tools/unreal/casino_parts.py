@@ -201,5 +201,5 @@ for t in ROOM['tables']:
 w, h = (int(v) for v in OPT.get('size', '1280x720').split('x')); R = SCENE.render; R.engine = 'CYCLES'; SCENE.cycles.device = 'CPU'; SCENE.cycles.samples = int(OPT.get('rays', 64)); SCENE.cycles.use_denoising = True; SCENE.cycles.max_bounces = 6; SCENE.cycles.use_adaptive_sampling = True; SCENE.cycles.sample_clamp_indirect = 4; R.resolution_x, R.resolution_y = w, h; SCENE.view_settings.view_transform = 'AgX'; SCENE.view_settings.look = 'AgX - Medium High Contrast'; SCENE.view_settings.exposure = float(OPT.get('light', .35)); R.image_settings.file_format = 'JPEG'; R.image_settings.quality = 92
 for v in VIEWS:
     if v == 'room': SCENE.camera = camera(ROOM['eye'], ROOM['look'], 22)
-    else: px, pz, a = seats(v)[2]; f = PLACES[v]; to = {'blackjack': (.12, TOP, -.02), 'poker': (.05, TOP, .10), 'roulette': (-.05, TOP, .02)}[v]; SCENE.camera = camera(f(px + sin(a) * .22, TOP + .50, pz + cos(a) * .22), f(*to), 19 if v != 'roulette' else 16)
+    else: px, pz, a = seats(v)[2]; f = PLACES[v]; to = {'blackjack': (.12, TOP, -.02), 'poker': (.22, TOP, .17), 'roulette': (-.05, TOP, .02)}[v]; SCENE.camera = camera(f(px + sin(a) * .22, TOP + .50, pz + cos(a) * .22), f(*to), 19 if v != 'roulette' else 16)
     R.filepath = os.path.join(OUT, f'casino_{v}.jpg'); bpy.ops.render.render(write_still=True)

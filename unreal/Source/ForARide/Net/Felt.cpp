@@ -99,7 +99,7 @@ namespace Ride::Casino
 				if (W.Now.Is == ThingIs::Chip && (I->first >> 20 & 255) == 0) { I = All.erase(I); continue; } W.bGoes = true; W.From = W.Now.At; W.YawA = W.Now.Yaw; W.OverA = W.Now.Over; W.OverB = W.Now.Is == ThingIs::Card ? 1 : 0; W.To = W.Now.Is == ThingIs::Card ? Bin : Tray; W.T = 0; W.For = .4; W.Wait = 0; W.Arc = .02;
 			}
 			if (W.Wait > 0) W.Wait -= Dt; else W.T = std::min(1., W.T + Dt / W.For); if (W.bGoes && W.T >= 1) { I = All.erase(I); continue; } const double E = FeltEase(W.T); W.Now.At = W.From + (W.To - W.From) * E + Vec{0, std::sin(E * Pi) * W.Arc, 0}; W.Now.Yaw = Mix(W.YawA, W.YawB, E); W.Now.Over = Mix(W.OverA, W.OverB, E); W.Now.Tilt = 0;
-			if (Kind == Game::Poker && Me >= 0 && W.Now.Is == ThingIs::Card && (I->first >> 16) == (16u | uint32_t(Me)) && W.OverB > .5 && !W.bGoes) W.Now.Tilt = Peek * 1.05; // one's own two, bent up towards oneself
+			if (Kind == Game::Poker && Me >= 0 && W.Now.Is == ThingIs::Card && (I->first >> 16) == (16u | uint32_t(Me)) && W.OverB > .5 && !W.bGoes) W.Now.Tilt = Peek * 2.05; // one's own two, bent up towards oneself
 			if (W.Wait <= 0) Things.push_back(W.Now);
 			++I;
 		}
