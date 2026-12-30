@@ -84,6 +84,7 @@ namespace Ride
 		case Little::ReelRuns: for (int I = 0; I < 4; I++) Put(I * .025, .005, .0004, 1450 + 250 * Luck(), 1.8, .06); break; // a tenth of a second; told again as long as they run
 		case Little::Win: { constexpr double Of[] = {1046.5, 1318.5, 1568, 2093}; for (int I = 0; I < 4; I++) { Put(I * .095, .20, .002, Of[I], 1, .085, 0, true); Put(I * .095, .09, .001, Of[I] * 2, 1, .025, 0, true); } break; }
 		case Little::WinBig: { constexpr double Of[] = {1046.5, 1318.5, 1568, 2093, 1568, 2093, 2637, 3136}; for (int I = 0; I < 24; I++) { const double F = Of[I % 8] * (I > 15 ? 1.12246 : 1); Put(I * .10, .24, .002, F, 1, .09, (I % 2 - .5) * .5, true); Put(I * .10, .10, .001, F * 2, 1, .025, 0, true); } for (int I = 0; I < 40; I++) Put(.3 + 2.2 * Luck(), .05, .0004, 4100 + 3200 * Luck(), 1, .045, Luck() - .5, true); break; }
+		case Little::Clap: { const double F = 1050 + 500 * Luck(); Put(0, .012, .0005, F, .9, .55); Put(.001, .028, .0008, F * .62, 1.1, .30); Put(.0005, .006, .0003, 3400 + 900 * Luck(), .8, .22); Put(.012, .07, .004, F * 1.3, .6, .05); break; } // two hands, and a little of the room
 		case Little::Pin: Put(0, .007, .0004, 1250, 1.4, .30); Put(.001, .03, .0006, 410, 2, .12, 0, true); break; // leather over a brass pin
 		default: Put(0, .06, .025, 2600, .5, .05, .2); Put(.35, .004, .0005, 1500, 1.5, .06, .1); break; // cloth, and it sits in the hand
 		}

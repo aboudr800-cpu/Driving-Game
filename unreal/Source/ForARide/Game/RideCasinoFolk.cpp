@@ -9,7 +9,7 @@
 #include "HAL/IConsoleManager.h"
 
 static TAutoConsoleVariable<int32> GuestsWanted(TEXT("ride.Guests"), 11, TEXT("How many guests the casino may have, 0 to 11; the waiter is the first of them"));
-static double ClockOfGuests() { return double(FDateTime::UtcNow().GetTicks() % ETimespan::TicksPerDay) / double(ETimespan::TicksPerSecond); }
+static double ClockOfGuests() { return double(FDateTime::UtcNow().GetTicks() - FDateTime(2026, 1, 1).GetTicks()) / double(ETimespan::TicksPerSecond); }
 static double YawTo(const Ride::Vec& From, const Ride::Vec& To) { return FMath::Atan2(-(To.X - From.X), -(To.Z - From.Z)); }
 
 Ride::Casino::Level FRideCasino::Card() const { return Ride::Casino::LevelOf(Purse ? Purse->Habits.Has.Played : 0); }
@@ -23,7 +23,7 @@ bool FRideCasino::Playing(int Machine) const { for (const auto& G : There) if (G
 // Where the room looks: the machine, the table or the wheel of whoever has just won.
 Ride::Vec FRideCasino::CheersAt() const
 {
-	const auto& Is = House->Is; if (Hall->CheerAt >= 0 && size_t(Hall->CheerAt) < Is.Machines.size()) { const auto& M = Is.Machines[size_t(Hall->CheerAt)]; return {M.X, M.Y + 1.4, M.Z}; } if (CheerOn == Ride::Casino::OnWheel) return {Is.Fortune.X, Is.Fortune.Y, Is.Fortune.Z}; for (const auto& T : Is.Tables) if (uint8(T.Is) == CheerOn) return {T.X, T.Y + 1.3, T.Z}; return {Is.Stage.X, 1.5, Is.Stage.Z};
+	const auto& Is = House->Is; if (Hall->CheerAt >= 0 && size_t(Hall->CheerAt) < Is.Machines.size()) { const auto& M = Is.Machines[size_t(Hall->CheerAt)]; return {M.X, M.Y + 1.4, M.Z}; } if (const int T = Hall->CheerAt - int(Is.Machines.size()); T >= 0 && size_t(T) < Is.Tables.size()) { const auto& Q = Is.Tables[size_t(T)]; return {Q.X, Q.Y + 1.3, Q.Z}; } if (CheerOn == Ride::Casino::OnWheel) return {Is.Fortune.X, Is.Fortune.Y, Is.Fortune.Z}; return {Is.Stage.X, 1.5, Is.Stage.Z};
 }
 
 FRidePerson* FRideCasino::Bring(FSoul& S, int32 Nr, bool bGirl, int32 Suit)
@@ -50,8 +50,8 @@ void FRideCasino::Folk(float Seconds, const FVector& Eye)
 		const bool bStill = G.Speed < .05 && G.Down < .05 && !G.bWaiter; double Yaw = G.Yaw; S.Turns = FMath::FInterpTo(S.Turns, bStill && Cheer > 0 ? FMath::Clamp(FMath::UnwindRadians(YawTo(G.At, Won) - G.Yaw), -1.3, 1.3) : 0., Dt, 3.5); if (bStill) Yaw += S.Turns; // whoever stands turns towards it, the others turn their heads
 		Ride::Vec Look{.9 * FMath::Sin(Time * .21 + K * 2.1), 1.45, -3}; const auto Seen = [&](const Ride::Vec& P) { const Ride::Vec D = P - G.At; const double Cs = FMath::Cos(Yaw), Sn = FMath::Sin(Yaw); return Ride::Vec{D.X * Cs - D.Z * Sn, D.Y, D.X * Sn + D.Z * Cs}; }; if (G.Machine >= 0) Look = {0, 1.32, -1}; const Ride::Vec Mine_ = Seen(Eyes); if (G.Machine < 0 && G.Speed < .3 && Mine_.Z < -.3 && Mine_.Length() < 2.6 && FMath::Sin(Time * .5 + K) > -.3) Look = Mine_; if (Cheer > 0) { const Ride::Vec W = Seen(Won); Look = Look + (W - Look) * Cheer; }
 		Ride::Poser Pose(*Body->Rest()); const Ride::Frame3 Held = Ride::PoseIn(Pose, Ride::InRoom(uint8(G.Is)), {G.Phase, G.Speed, 0, 0}, G.Down, Hour + K * 7.3, G.bWaiter ? 0 : Cheer, Look); Place(*Body, Pose, At, House->Is.Yaw + Yaw); if (G.Is != Ride::Casino::Doing_::Glass && G.Is != Ride::Casino::Doing_::Tray) continue;
-		const double T = House->Is.Yaw + Yaw, Cs = FMath::Cos(T), Sn = FMath::Sin(T); const auto Out = [&](const Ride::Vec& V) { return Ride::Vec{V.X * Cs + V.Z * Sn, V.Y, V.Z * Cs - V.X * Sn}; }; const auto Lay_ = [&](FMany& M, const Ride::Vec& P, const Ride::Frame3& F) { M.At.Add(FTransform(FMatrix(-Ride::WayToUnreal(Out(F.Out)), Ride::WayToUnreal(Out(F.Right)), Ride::WayToUnreal(Out(F.Up)), FVector::ZeroVector).ToQuat(), Ride::ToUnreal(At + Out(P)))); M.Which.Add(0); };
-		if (G.Is == Ride::Casino::Doing_::Glass) Lay_(Glasses, Held.At, Held); else { Ride::Frame3 F; F.Right = {1, 0, 0}; F.Up = {0, 1, 0}; F.Out = {0, 0, 1}; Lay_(Trays, Held.At, F); for (int I = 0; I < 3; I++) Lay_(Glasses, Held.At + Ride::Vec{.095 * FMath::Cos(I * 2.1 + .4), .005, .095 * FMath::Sin(I * 2.1 + .4)}, F); }
+		const double T = House->Is.Yaw + Yaw, Cs = FMath::Cos(T), Sn = FMath::Sin(T); const auto Out = [&](const Ride::Vec& V) { return Ride::Vec{V.X * Cs + V.Z * Sn, V.Y, V.Z * Cs - V.X * Sn}; }; const auto Lay_ = [&](FMany& M, const Ride::Vec& P, const Ride::Frame3& F, double Size = 1) { M.At.Add(FTransform(FMatrix(-Ride::WayToUnreal(Out(F.Out)), Ride::WayToUnreal(Out(F.Right)), Ride::WayToUnreal(Out(F.Up)), FVector::ZeroVector).ToQuat(), Ride::ToUnreal(At + Out(P)), FVector(Size))); M.Which.Add(0); };
+		if (G.Is == Ride::Casino::Doing_::Glass) Lay_(Glasses, Held.At, Held, .88 /* as wide as the hand holds it */); else { Ride::Frame3 F; F.Right = {1, 0, 0}; F.Up = {0, 1, 0}; F.Out = {0, 0, 1}; Lay_(Trays, Held.At, F); for (int I = 0; I < 3; I++) Lay_(Glasses, Held.At + Ride::Vec{.095 * FMath::Cos(I * 2.1 + .4), .005, .095 * FMath::Sin(I * 2.1 + .4)}, F); }
 	}
 	for (size_t K = 0; K < Is.Guards.size() && K < 4; K++)
 	{
@@ -89,11 +89,11 @@ void FRideCasino::Feast(float Seconds, const FVector& Eye, const FVector& Right)
 	const double T = Hall->Cheer; const bool bOn = T < 6; if (bOn && !bGlows) { bGlows = true; const Ride::Vec W = House->ToWorld(CheersAt()); for (FGlow& G : Glows) G.bNear = (G.At - W).Length() < 8; if (Flash) { Flash->SetWorldLocation(Ride::ToUnreal(W + Ride::Vec{0, 1.1, 0})); Flash->SetVisibility(true); } }
 	if (!bGlows) return; const double Fades = FMath::Clamp(6 - T, 0., 1.), Beat = Fades * (.5 - .5 * FMath::Cos(T * 2 * Ride::Pi * 1.6)); for (FGlow& G : Glows) if (G.bNear) if (ULocalLightComponent* L = G.Lamp.Get()) L->SetIntensity(bOn ? G.Was * float(1 + .9 * Beat - .25 * Fades) : G.Was); // slower than three times a second, so that it hurts nobody
 	if (Flash) { Flash->SetIntensity(float(bOn ? 260 * Beat : 0)); if (!bOn) Flash->SetVisibility(false); } if (!bOn) bGlows = false;
-	if (bOn && T < 2.5 && Time - Claps > .11) { Claps = Time; const int32 K = FMath::RandRange(0, FMath::Max(0, int32(There.size()) - 1)); if (There.size() && !There[size_t(K)].bWaiter && There[size_t(K)].Speed < .3) Tell(Ride::Little::Tap, There[size_t(K)].At + Ride::Vec{0, 1.2, 0}, Eye, Right, .9); } // hands that clap, here and there
+	if (bOn && T < 2.5 && Time - Claps > .11) { Claps = Time; const int32 K = FMath::RandRange(0, FMath::Max(0, int32(There.size()) - 1)); if (There.size() && !There[size_t(K)].bWaiter && There[size_t(K)].Speed < .3) Tell(Ride::Little::Clap, There[size_t(K)].At + Ride::Vec{0, 1.2, 0}, Eye, Right, .9); } // hands that clap, here and there
 }
 void FRideCasino::Ropes(bool bFirst)
 {
-	const Ride::Vec P = !bWalks_ ? Ride::Vec{0, 0, 90} : House->ToHouse(Feet); const bool bOpen = Hall->Best() >= Ride::Casino::Level::Gold || (P.X > House->Is.GateX0 - 2 && P.Z < House->Is.GateZ + .4 && House->Inside(Feet)); if (!bFirst && bOpen == House->bGate) return; House->bGate = bOpen; for (const auto& A : Shut) if (AActor* O = A.Get()) O->SetActorHiddenInGame(bOpen); for (const auto& A : Loose) if (AActor* O = A.Get()) O->SetActorHiddenInGame(!bOpen); // a friend with a gold card who leaves shuts nobody in
+	const bool bOpen = Hall->Best() >= Ride::Casino::Level::Gold || (bWalks_ && House->Behind(Feet)); if (!bFirst && bOpen == House->bGate) return; House->bGate = bOpen; for (const auto& A : Shut) if (AActor* O = A.Get()) O->SetActorHiddenInGame(bOpen); for (const auto& A : Loose) if (AActor* O = A.Get()) O->SetActorHiddenInGame(!bOpen); // a friend with a gold card who leaves shuts nobody in
 }
 void FRideCasino::WinRows(double Far)
 {
@@ -105,7 +105,7 @@ void FRideCasino::OpenFolk(AActor* Owner)
 {
 	Crowd = std::make_unique<Ride::Casino::Crowd>(*House); Hall->Board.Read(Purse->Habits.Has.Wins); KnownWins = Hall->Board.Best; Hall->SetLevel(Card()); Souls.SetNum(int32(Crowd->Count())); // the guests keep their ways whether the rope is off or not
 	Hall->OnBig = [this](const Ride::Casino::BigWin& W, int M) { CheerOn = W.On; const bool bPot = M >= 0 && size_t(M) < Hall->Count() && Hall->At(size_t(M)).Pot > 0; Shout = (bOwn ? std::string("You") : W.Name) + (bPot ? " hit the jackpot, " : " won ") + Ride::CasinoView::Short(W.Sum) + (bPot ? "" : std::string(" ") + (W.On == Ride::Casino::OnWheel ? "on the big wheel" : W.On == Ride::Casino::OnSlots ? "on the slots" : "at " + std::string(Ride::Casino::WinName(W.On)))); Shouted = Time; if (!bOwn && Ears_ && House->Inside(Feet)) Ears_->Tell(W.Sum >= Ride::Casino::WinCheered ? Ride::Little::WinBig : Ride::Little::Win, .5); };
-	Hall->OnStop = [this](size_t K) { const auto& M = Hall->At(K); if (int(K) != Hall->Where()) return; Counts(double(M.Bet)); Wins(M.Won + M.Pot, Ride::Casino::OnSlots, int(K)); }; Tables->Played = [this](Ride::Casino::Chips Sum) { Counts(double(Sum)); }; Tables->Won = [this](size_t K, Ride::Casino::Chips Sum) { Wins(Sum, uint8(Tables->Kind(K)), -1); };
+	Hall->Decided = [this](size_t K, Ride::Casino::Chips Bet_, Ride::Casino::Chips Sum) { Counts(double(Bet_)); Wins(Sum, Ride::Casino::OnSlots, int(K)); }; Tables->Played = [this](Ride::Casino::Chips Sum) { Counts(double(Sum)); }; Tables->Won = [this](size_t K, Ride::Casino::Chips Sum) { Wins(Sum, uint8(Tables->Kind(K)), int(Hall->Count() + K)); };
 	for (TActorIterator<AActor> A(Owner->GetWorld()); A; ++A)
 	{
 		if (!A->ActorHasTag(TEXT("RideCasino"))) continue; if (A->ActorHasTag(TEXT("CasinoGateShut"))) Shut.Add(*A); if (A->ActorHasTag(TEXT("CasinoGateOpen"))) Loose.Add(*A); if (ULocalLightComponent* L = A->FindComponentByClass<ULocalLightComponent>()) { const Ride::Vec At = Ride::FromUnreal(A->GetActorLocation()); if (House->Inside(At)) Glows.Add({L, L->Intensity, At, false}); }

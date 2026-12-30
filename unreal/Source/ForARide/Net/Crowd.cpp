@@ -12,7 +12,7 @@ namespace Ride::Casino
 
 	double Crowd::Way::Keep(double D) const { if (Side.empty()) return 0; const double A = Clamp(D / .2, 0, double(Side.size() - 1)); const size_t K = size_t(A), N = std::min(K + 1, Side.size() - 1); return Mix(Side[K], Side[N], A - double(K)); }
 
-	Crowd::Crowd(const House& H)
+	Crowd::Crowd(const House& H) : In(&H)
 	{
 		std::vector<uint8_t> Free(size_t(Cw * Ch)); const auto Pos = [](int I) { return Vec{-16.4 + (I % Cw) * Cell, 0, -16 + (I / Cw) * Cell}; }; const auto Open = [&H](const Vec& P, double Wide) { const Vec W = H.ToWorld(P); std::vector<Solid> By; H.Walls(W.X, W.Z, Wide, By); return By.empty() && P.Z < 5.7; }; const auto Nr = [](const Vec& P) { return std::clamp(int(std::lround((P.Z + 16) / Cell)), 0, Ch - 1) * Cw + std::clamp(int(std::lround((P.X + 16.4) / Cell)), 0, Cw - 1); };
 		std::vector<Vec> Seats; for (size_t K = 0; K < H.Is.Tables.size(); K++) for (int C = 0; C < 6; C++) Seats.push_back(H.ToHouse(H.ToWorld(K, Felt::ChairAt(H.Is.Tables[K].Is, C).At))); for (size_t K = H.Is.Tables.size(); K < H.Is.Tables.size() + H.Is.Machines.size(); K++) Seats.push_back(H.ToHouse(H.ToWorld(K, {0, 0, .86}))); // nobody walks through a chair
@@ -37,7 +37,7 @@ namespace Ride::Casino
 		}
 	}
 
-	Guest Crowd::At(size_t K, double Time) const
+	Guest Crowd::Flat(size_t K, double Time) const
 	{
 		const One& O = All[K]; Guest G; G.bWaiter = O.bWaiter; if (O.Stops.empty() || O.Long <= 0) return G; const double T = std::fmod(Time + O.Off, O.Long); const Stop_* S = &O.Stops.back(); for (const Stop_& A : O.Stops) if (T >= A.From) S = &A; const size_t Nr = size_t(S - O.Stops.data());
 		const std::string& W = S->Is.What; if (T < S->Till)

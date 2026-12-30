@@ -12,7 +12,7 @@ namespace Ride
 		Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Fan,                                   // as HabitSound counts them (Foot/Habits.h)
 		Slide, Chime, Suction, Clunk, BottleOut, Beep, Drawer, Keys, Bills, Coins, Rustle,
 		Deal, Flip, Clack, Push, Knock, Roll, BallIn,
-		Reel, ReelRuns, Win, WinBig, Pin };                                                                         // a table of the casino, as Net/Felt counts them
+		Reel, ReelRuns, Win, WinBig, Pin, Clap };                                                                         // a table of the casino, as Net/Felt counts them
 	class StepSound
 	{
 	public:

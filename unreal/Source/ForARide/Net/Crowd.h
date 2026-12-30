@@ -11,9 +11,10 @@ namespace Ride::Casino
 	class Crowd
 	{
 	public:
-		explicit Crowd(const House& Of); size_t Count() const { return All.size(); } bool Good() const { return !bLost; } Guest At(size_t K, double Time) const; double Round(size_t K) const { return All[K].Long; } // Time: seconds, the same for everybody; Good: every way was found
+		explicit Crowd(const House& Of); size_t Count() const { return All.size(); } bool Good() const { return !bLost; } Guest At(size_t K, double Time) const { Guest G = Flat(K, Time); G.At.Y = In->FloorAt(G.At.X, G.At.Z); return G; } double Round(size_t K) const { return All[K].Long; } // Time: seconds, the same for everybody; Good: every way was found
 		static double Reels(int Machine, double For, Stop3& Was, Stop3& Stop); // what a guest's machine shows: a new spin every few seconds. Returns seconds since its button
 	private:
+		const House* In; Guest Flat(size_t K, double Time) const; /* as if there were no steps; the house stays as long as its guests */
 		struct Way { std::vector<Vec> P; std::vector<double> S, Side; double Long = 0; /* Side: every 20 cm, how far to the right there is room */ double Keep(double D) const; Vec Of(double D) const; }; struct Stop_ { HousePlan::Does Is; Vec Seat, Stand; double From = 0, Till = 0; Way Next; }; struct One { std::vector<Stop_> Stops; double Long = 0, Off = 0, Pace = 1.15; bool bWaiter = false; }; std::vector<One> All; bool bLost = false;
 	};
 }

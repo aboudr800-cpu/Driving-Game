@@ -33,6 +33,7 @@ namespace Ride::Casino
 		if (!bGate && Is.GateX1 > Is.GateX0) { const Vec M = ToWorld({(Is.GateX0 + Is.GateX1) / 2, 0, Is.GateZ}), U = Turned({1, 0, 0}, Is.Yaw); if (const Solid R{M.X, M.Z, U.X, U.Z, (Is.GateX1 - Is.GateX0) / 2, .06}; Near_(R)) Out.push_back(R); }
 		for (const double E : {-1., 1.}) { const Vec M = ToWorld({E * Is.Door * (.5 + .94 * Slid), 0, Is.DoorsZ - .05}), U = Turned({1, 0, 0}, Is.Yaw); const Solid D{M.X, M.Z, U.X, U.Z, Is.Door / 2, .05}; if (Near_(D)) Out.push_back(D); }
 	}
+	bool House::Behind(const Vec& W) const { const Vec P = ToHouse(W); return Is.GateX1 > Is.GateX0 && P.Z < Is.GateZ && P.X > Is.GateX0 - 1.4 && Inside(W); }
 	void House::Company(const std::vector<Vec>& Standing, const Vec& Me) { std::vector<Solid> New; for (const Vec& P : Standing) { bool bWas = false; for (const Solid& S : Folk) bWas |= std::hypot(S.X - P.X, S.Z - P.Z) < .05; if (bWas || std::hypot(P.X - Me.X, P.Z - Me.Z) > .62) New.push_back({P.X, P.Z, 1, 0, .17, .17}); } Folk = std::move(New); }
 	double House::FloorAt(double X, double Z) const { double Y = 0; for (const auto& F : Is.Floors) if (X > F.X0 && X < F.X1 && Z > F.Z0 && Z < F.Z1) Y = !F.Along ? F.Y : F.Y + (F.To - F.Y) * (F.Along == 1 ? (X - F.X0) / (F.X1 - F.X0) : (Z - F.Z0) / (F.Z1 - F.Z0)); return Y; }
 	bool House::Under(double X, double Z, double& H) const
