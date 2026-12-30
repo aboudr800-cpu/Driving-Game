@@ -143,6 +143,12 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 `Money/Skills` (plain C++, `unreal/Tests/Money.cpp`), `UI/MoneyView`; stepped and shown by `Game/RideCar`. Near misses, drifts and jumps fill a pot with a multiplier; three seconds without a new one pay it out, a crash loses it. Fast driving pays a little by itself. Getting away from the police pays 1,000, 2,500 or 6,000 dollars, an arrest costs 1,000 and a quarter of the rest of the cash; the bank is safe, and the cash machines take cash now. Every number stands in `Pays`. A robot that never crashes makes 5,000 to 11,000 dollars an hour, so that racing can pay more. Not compiled in Unreal yet. To look at there: is the pot readable at speed, does it stay clear of the names of friends, does a push by the police not cost it too easily.
 
+## The engine bay and the dyno
+
+`Tune/Engine` (plain C++, `unreal/Tests/Engine.cpp`), `UI/DynoView` (the menu's page Dyno), kept in `Choices::Bays`. Twelve kinds of parts and a map (ignition at four places, boost, mixture, rev limit). Power is worked out from air, fuel, heat, knock and losses, for any car: `MotorOf` holds the nine engines and guesses a new one from its note and torque. As it came, an engine makes exactly what `Cars.inc` says, so nothing changes until a part goes on; the garage's tunes stay for whoever wants one press. After a change of parts the shop puts a safe map in, on purpose far from the best; every mix of car and parts wants slightly different ignition and mixture, so one has to measure. The chart shows only what has been measured. In the test the same M4 with the same parts runs the quarter mile in 9.85 s instead of 10.50 after an evening of tuning. `Map::ByGear`, `Launch` and nitrous are in the map and kept, but the driving model does not use them yet: they come with the drag strip. Prices are shown, nothing is charged yet. Not compiled in Unreal yet.
+
+Quarter miles as the game drives now, factory cars: M4 11.7 s, SVJ 10.1, Trackhawk 11.9, 765LT 9.7, GT2 RS 10.0, 400R 11.9, RX-7 12.0, NASCAR 9.7, GTD 10.4: close to what the real ones do. Over 1,500 hp two-wheel drives no longer get faster, for lack of tires: that is the next step (slicks, heat, a sticky strip, weight on the rear).
+
 ## Wished for next: a race park (30 December 2026)
 
 The player and their friends want a map of its own with a drag strip and a circuit, races against computer drivers in random cars or against friends, and detailed drag builds. It is meant to be the main way to earn. Not started. A proposal:
