@@ -87,7 +87,7 @@ namespace Ride::Casino
 		{
 			case Do::More: return T.More(I, W.Sum); case Do::Rise: T.Leave(I); return true; case Do::Stakes: S.Fill = std::clamp(W.A, 0, 5); return T.Ask(I, W.L);
 			case Do::Bet: if (B) return B->Bet(I, W.Sum); if (R) { const auto& L = R->Places[size_t(I)].Bets; if (L.size() >= MostSpots && std::none_of(L.begin(), L.end(), [&W](const auto& O) { return O.Spot == W.A; })) return false; return R->Bet(I, W.A, W.Sum); } return false;
-			case Do::Clear: return B ? B->Bet(I, 0) : R && R->Clear(I); case Do::Again: return B ? B->Bet(I, B->Places[size_t(I)].Last) : R && R->Again(I); case Do::Go: return B ? B->Ready(I) : R && R->Ready(I);
+			case Do::Take: return R && R->Take(I, W.A); case Do::Clear: return B ? B->Bet(I, 0) : R && R->Clear(I); case Do::Again: return B ? B->Bet(I, B->Places[size_t(I)].Last) : R && R->Again(I); case Do::Go: return B ? B->Ready(I) : R && R->Ready(I);
 			case Do::Insure: return B && B->Insure(I, W.A != 0); case Do::Move: return B && W.A >= 0 && W.A < 4 && B->Do(I, Move(W.A));
 			case Do::Fold: return P && P->Fold(I); case Do::Call: return P && P->Call(I); case Do::To: return P && P->To(I, W.Sum); case Do::Away: if (P) P->Away(I, W.A != 0); return P != nullptr; default: return false;
 		}

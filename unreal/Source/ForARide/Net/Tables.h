@@ -27,12 +27,12 @@ namespace Ride::Casino
 		Chips Entry(size_t K) const; Chips Mine() const; uint32_t News(size_t K) const { return All[K].News; } // Entry: the least to sit down with; Mine: one's own money on the tables, to be saved with the cash; News: goes up whenever something has changed there
 
 		bool Sit(size_t K, int Chair, Chips Buys); bool Buy(Chips More); void Rise(); // false: not enough cash, or no such chair. Whether the host agreed shows in Seat()
-		void Bet(int Spot, Chips Sum) { Tell(Do::Bet, Spot, Sum); } void Clear() { Tell(Do::Clear); } void Again() { Tell(Do::Again); } void Go() { Tell(Do::Go); } void Insure(bool bYes) { Tell(Do::Insure, bYes); } void Play(Move M) { Tell(Do::Move, int(M)); } // Bet: roulette so much more on a spot, blackjack so much in all
+		void Bet(int Spot, Chips Sum) { Tell(Do::Bet, Spot, Sum); } void Take(int Spot) { Tell(Do::Take, Spot); } void Clear() { Tell(Do::Clear); } void Again() { Tell(Do::Again); } void Go() { Tell(Do::Go); } void Insure(bool bYes) { Tell(Do::Insure, bYes); } void Play(Move M) { Tell(Do::Move, int(M)); } // Bet: roulette so much more on a spot, blackjack so much in all
 		void Fold() { Tell(Do::Fold); } void Call() { Tell(Do::Call); } void To(Chips Sum) { Tell(Do::To, 0, Sum); } void Away(bool bYes) { Tell(Do::Away, bYes); } void Stakes(const Limits& L, int Fill); // Stakes: what one tells the dealer; Fill: with how many at the poker table computer players stop coming
 
 	private:
 		static constexpr uint64_t FirstBot = 0xB070000000000000ull; static constexpr size_t MostSpots = 30;
-		enum class Do : uint8_t { Hello, Sit, More, Rise, Bet, Clear, Again, Go, Insure, Move, Fold, Call, To, Away, Stakes, Gone }; enum class Says : uint8_t { Ask, Table, Closed };
+		enum class Do : uint8_t { Hello, Sit, More, Rise, Bet, Clear, Again, Go, Insure, Move, Fold, Call, To, Away, Stakes, Gone, Take }; enum class Says : uint8_t { Ask, Table, Closed };
 		struct Wish { Do What = Do::Hello; uint32_t Nr = 0; uint8_t K = 0; int A = 0; Chips Sum = 0; Limits L; };
 		struct Set { Game Kind; std::unique_ptr<Table> T, Shown; int Fill = 5; uint32_t News = 0; std::vector<uint8_t> Was; double Thinks = -1; int Seat = -1; }; struct Guest { uint32_t Done = 0; Chips Back = 0; bool bTold = false; std::vector<std::vector<uint8_t>> Was; }; // Done: the last of their wishes that has been heard; Back: money on its way to them
 		bool Hosts() const { return !Room || Room->Host(); } void Tell(Do What, int A = 0, Chips Sum = 0, const Limits& L = {}); bool Obey(uint64_t Who, const Wish& W); void Heard(Friend& F, std::span<const uint8_t> What); void Refund(); void Fresh(); void Shut(); void Lose(uint64_t Who); void Pays(); void Robots(Set& S, double Dt); void Send();

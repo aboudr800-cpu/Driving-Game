@@ -1,4 +1,4 @@
-//   g++ -std=c++20 -O2 -Iunreal/Source/ForARide unreal/Tests/Tables.cpp unreal/Source/ForARide/{Casino,Net,Police,Driving,Foot,People}/*.cpp -o tables && ./tables
+//   g++ -std=c++20 -O2 -Iunreal/Source/ForARide unreal/Tests/Tables.cpp unreal/Source/ForARide/{Casino,Net,Police,Driving,Foot,People,Money}/*.cpp -o tables && ./tables
 // Friends at the casino's tables, over lines that are slow and sometimes stick, every computer with its own copy: who sees which cards, money that never appears or disappears, friends who go in the middle, a host who goes in the middle, and computer players at the poker table.
 #include <algorithm>
 #include <cstdio>

@@ -46,6 +46,12 @@ namespace Ride::Casino
 		Place& P = Places[size_t(S)]; Stake* Has = nullptr; for (Stake& B : P.Bets) if (B.Spot == On_) Has = &B;
 		const Chips All = Sum + (Has ? Has->Sum : 0); if (!Is.Fits(All)) return false; Seats[size_t(S)].Stack -= Sum; if (Has) Has->Sum = All; else P.Bets.push_back({uint8_t(On_), Sum}); P.bReady = false; Check_(); return true;
 	}
+	bool Roulette::Take(int S, int On_)
+	{
+		if (On != Stage::Bets || !Taken(S)) return false;
+		auto& L = Places[size_t(S)].Bets; for (size_t K = 0; K < L.size(); K++) if (L[K].Spot == On_) { const Chips Back = L[K].Sum; L.erase(L.begin() + ptrdiff_t(K)); Places[size_t(S)].bReady = false; Pay(S, Back); Check_(); return true; }
+		return false;
+	}
 	bool Roulette::Clear(int S) { if (On != Stage::Bets || !Taken(S)) return false; const Chips Back = Live(S); Places[size_t(S)].Bets.clear(); Places[size_t(S)].bReady = false; Pay(S, Back); Check_(); return true; }
 	bool Roulette::Again(int S) { if (On != Stage::Bets || !Taken(S)) return false; Place& P = Places[size_t(S)]; Chips Sum = 0; for (const Stake& B : P.Last) { if (!Is.Fits(B.Sum)) return false; Sum += B.Sum; } if (!P.Bets.empty() || !Sum || Sum > Seats[size_t(S)].Stack) return false; P.Bets = P.Last; Seats[size_t(S)].Stack -= Sum; P.bReady = false; Check_(); return true; }
 	bool Roulette::Ready(int S) { if (On != Stage::Bets || !Taken(S) || Places[size_t(S)].Bets.empty()) return false; Places[size_t(S)].bReady = true; Check_(); return true; }

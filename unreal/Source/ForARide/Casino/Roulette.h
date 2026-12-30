@@ -15,7 +15,7 @@ namespace Ride::Casino
 		enum class Stage : uint8_t { Bets, Spin, Pay }; struct Stake { uint8_t Spot = 0; Chips Sum = 0; }; struct Place { std::vector<Stake> Bets, Last; Chips Won = 0; bool bReady = false; }; // Won: everything paid back in the last spin
 		explicit Roulette(const Limits& L, Luck Dice, int Chairs = 6) : Table(Chairs, L, std::move(Dice)), Places(size_t(Chairs)) {}
 		std::vector<Place> Places; Stage On = Stage::Bets; int Number = -1; uint32_t Spun = 0; std::vector<uint8_t> Before; // Number: where the ball lands, known from the moment nobody can bet any more; Spun: counts the spins; Before: the last numbers, the newest first.
-		bool Bet(int S, int On_, Chips Sum); bool Clear(int S); bool Again(int S); bool Ready(int S); // Bet: put so much more on a spot; Again: the same as last time
+		bool Bet(int S, int On_, Chips Sum); bool Take(int S, int On_); bool Clear(int S); bool Again(int S); bool Ready(int S); // Bet: put so much more on a spot; Take: everything back that lies on that spot; Again: the same as last time
 		void Step(double Dt) override; Chips Live(int S) const override;
 		static constexpr double ForBets = 25, ForSpin = 9, ForPay = 6;
 	private:
