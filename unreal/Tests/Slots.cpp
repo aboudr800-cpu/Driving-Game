@@ -1,0 +1,43 @@
+// g++ -std=c++20 -O2 -Iunreal/Source/ForARide unreal/Tests/Slots.cpp unreal/Source/ForARide/{Casino,Net,Police,Driving,Foot,People,Money}/*.cpp -o slots && ./slots
+// The slot machines and the big wheel: what they give back, counted over every way the reels can stop; that the picture ends where the draw says; and friends at them over slow lines, with money that never appears or disappears.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include "Foot/Habits.h"
+#include "Net/Floor.h"
+using namespace Ride; using namespace Ride::Casino;
+
+static int Checks = 0, Wrong = 0; static void Must(bool bGood, const char* What, double Is = 0) { Checks++; if (!bGood && Wrong++ < 24) std::printf("  WRONG %s: %g\n", What, Is); }
+static Luck Dice(uint64_t Seed) { return [S = Seed]() mutable { S += 0x9E3779B97F4A7C15ull; uint64_t Z = S; Z = (Z ^ (Z >> 30)) * 0xBF58476D1CE4E5B9ull; Z = (Z ^ (Z >> 27)) * 0x94D049BB133111EBull; return uint32_t((Z ^ (Z >> 31)) >> 32); }; }
+struct Hall; struct Wire_ : Carrier { Hall& R; PeerId I; Wire_(Hall& Of, PeerId Me) : R(Of), I(Me) {} void Send(PeerId To, std::span<const uint8_t> B, bool bSure) override; };
+struct Guest_ { Wire_ L; std::unique_ptr<Party> P; double Cash = 50000; GameFloor F; Guest_(Hall& R, PeerId I) : L(R, I), P(std::make_unique<Party>(I, L, 0, I == 1)), F(20, Dice(I * 31)) { P->Tell("P", "m4"); F.Cash = [this] { return Cash; }; F.Purse = [this](double D) { Cash += D; Must(Cash >= 0, "nobody owes", Cash); }; F.Enter(P.get()); } };
+struct Hall
+{
+	struct Letter { double At; PeerId From, To; std::vector<uint8_t> B; }; std::vector<Letter> Way; double Now = 0; std::map<PeerId, std::unique_ptr<Guest_>> All; Hall(int N) { for (int K = 1; K <= N; K++) All[PeerId(K)] = std::make_unique<Guest_>(*this, PeerId(K)); for (auto& A : All) for (auto& B : All) if (A.first != B.first) A.second->P->Met(B.first); Run(4); }
+	void Run(double For, const std::function<void()>& Do = {}) { for (const double End = Now + For; Now < End;) { Now += 1 / 30.; std::vector<Letter> Here; std::erase_if(Way, [&](Letter& L) { if (L.At > Now) return false; Here.push_back(std::move(L)); return true; }); for (const Letter& L : Here) if (const auto I = All.find(L.To); I != All.end()) I->second->P->Heard(L.From, L.B, Now); for (auto& [I, P] : All) { P->F.Tick(1 / 30.); P->P->Send(Now, {}); } if (Do) Do(); } }
+	GameFloor& F(PeerId I) { return All[I]->F; } double& Cash(PeerId I) { return All[I]->Cash; } void Drop(PeerId I) { std::erase_if(Way, [I](const Letter& L) { return L.From == I || L.To == I; }); All.erase(I); for (auto& [K, P] : All) P->P->Lost(I); }
+};
+void Wire_::Send(PeerId To, std::span<const uint8_t> B, bool) { R.Way.push_back({R.Now + .08, I, To, {B.begin(), B.end()}}); }
+
+int main()
+{
+	{ double Back = 0; int Hits = 0; for (int A = 0; A < Stops; A++) for (int B = 0; B < Stops; B++) for (int C = 0; C < Stops; C++) { const int P = Pays({uint8_t(A), uint8_t(B), uint8_t(C)}); Back += P; Hits += P > 0; } const double N = double(Stops * Stops * Stops); std::printf("the reels give back %.2f %%, one spin in %.1f wins\n", Back / N * 100, N / Hits); Must(Back / N > .90 && Back / N < .92, "pays back", Back / N); }
+	Must(Pays(Sign::Seven, Sign::Diamond, Sign::Seven) == 200 && Pays(Sign::Diamond, Sign::Diamond, Sign::Plum) == 40 && Pays(Sign::Bar1, Sign::Bar3, Sign::Bar2) == 5 && Pays(Sign::Bar1, Sign::Diamond, Sign::Bar2) == 10 && Pays(Sign::Cherry, Sign::None, Sign::Bell) == 2 && Pays(Sign::Diamond, Sign::Cherry, Sign::None) == 5 && Pays(Sign::Diamond, Sign::None, Sign::Diamond) == 0, "as printed");
+	{ const Luck L = Dice(4); double Pot = PotStart, In = 0, Out = 0; int Falls = 0; for (int K = 0; K < 3000000; K++) { const Spun S = Spin(100, Pot, L); In += 100; Out += double(S.Won + S.Pot); Falls += S.Pot > 0; } std::printf("with the pot %.1f %% at $100, it falls once in %d spins\n", Out / In * 100, 3000000 / std::max(1, Falls)); Must(Out / In > .93 && Out / In < 1, "with the pot", Out / In); double Small = PotStart; for (int K = 0; K < 20000; K++) Must(Spin(50, Small, L).Pot == 0 && Small == PotStart, "small bets have no pot"); }
+	Must(BetBy(25, 1) == 50 && BetBy(50, 1) == 100 && BetBy(100, -1) == 50 && BetBy(10, -1) == 10 && BetBy(25000, 1) == 50000 && BetBy(60, 1) == 100 && BetBy(1000000, 1) > 1000000, "the next bet");
+	for (int R = 0; R < 3; R++) for (int A = 0; A < Stops; A += 3) for (int B = 0; B < Stops; B++) { Must(std::abs(std::remainder(ReelAt(R, A, B, 9) - B, 22)) < 1e-6 && std::abs(std::remainder(ReelAt(R, A, B, 0) - A, 22)) < 1e-6, "a reel stops where it should", B); double Was = ReelAt(R, A, B, 0); for (double T = .01; T < StopsAt[size_t(R)]; T += .01) { const double N = ReelAt(R, A, B, T), D = std::remainder(Was - N, 22); if (D < -1e-6 || D > 1.6) Must(false, "a reel runs one way", D); Was = N; } }
+	for (int F = 0; F < Fields; F++) Must(std::abs(std::remainder(WheelAt(1.7, F, 99) + F * .2617993877991494, 6.283185307179586)) < 1e-9, "the wheel stops at its field", F);
+	{ const Luck L = Dice(8); double Days = 0, Money = 0; int Cars = 0, Most = 0; for (int P = 0; P < 20000; P++) for (int M = 0;; M++) { Days++; const int F = DrawField(M, L); if (!F) { Cars++; Most = std::max(Most, M + 1); break; } Money += double(Worth(F)); } std::printf("the car after %.0f days on average, %d at most; %.0f a day besides\n", Days / Cars, Most, Money / Days); Must(Most <= 100, "a hundred days at most", Most); }
+	{ Pockets A, B; A.Beer_.push_back({1, .5, true}); A.WheelDay = 20817; A.Misses = 12; A.Pot = 10333.25; B.Read(A.Text()); Must(B.WheelDay == 20817 && B.Misses == 12 && B.Pot == 10333.25 && B.Beer_.size() == 1, "kept"); B.Read("cash 60.00 bank 12000.00 cigarettes 0 joints 0 lighter 1 beers 1:0.5:0"); Must(B.Beer_.size() == 1, "an older one"); }
+	{ // Three friends.
+		Hall R(3); R.F(1).SetPot(12345); R.Run(3); Must(R.F(2).Ready() && R.F(3).Ready(), "the host has told"); Must(R.F(2).Sit(4) && R.F(3).Sit(4), "two at one machine"); R.Run(1); const PeerId Got = R.F(1).At(4).Who, Not = Got == 2 ? 3 : 2; Must(R.F(Got).Where() == 4 && R.F(Not).Where() < 0 && R.F(Not).Lost(), "one of them sits"); Must(R.F(Not).Sit(5) && R.F(1).Sit(6), "the next ones"); R.Run(1); Must(!R.F(2).Play(60000), "more than one has");
+		double Pot = 0, Won = 0, Bets = 0; std::array<uint32_t, 4> Nr{}; int Spins = 0, Off = 0; R.Run(1500, [&] { for (PeerId I = 1; I < 4; I++) { if (R.F(I).Play(100)) { Bets += 100; Spins++; } const auto& M = R.F(I).At(size_t(R.F(I).Where())); if (M.Nr != Nr[I]) { Nr[I] = M.Nr; Won += double(M.Won + M.Pot); Pot += double(M.Pot); } } for (size_t K = 4; K < 7; K++) for (PeerId I = 2; I < 4; I++) { const auto &A = R.F(1).At(K), &B = R.F(I).At(K); if (A.Nr == B.Nr && A.Nr && (A.Stop != B.Stop || A.Won != B.Won)) Off++; } }); R.Run(4);
+		Must(Spins > 1500, "they play", Spins); Must(!Off, "all see the same", Off); double All = 0; for (PeerId I = 1; I < 4; I++) { All += R.Cash(I); Must(R.F(I).Mine() == 0, "all paid"); } Must(std::abs(All - (150000 - Bets + Won)) < 1e-6, "every dollar", All - (150000 - Bets + Won)); Must(std::abs(R.F(2).Pot() - R.F(1).Pot()) < 1e-9 && std::abs(R.F(3).Pot() - R.F(1).Pot()) < 1e-9, "one pot"); std::printf("%d spins of three friends, pot %.0f\n", Spins, R.F(2).Pot());
+		// the big wheel
+		int Field = -1; Chips Sum = 0; R.F(2).Won = [&](int F, Chips S) { Field = F; Sum = S; }; const double Had = R.Cash(2); Must(R.F(2).Turn(0) && !R.F(2).Turn(0), "turned once"); R.Run(1); Must(R.F(1).Fortune().Runs() && R.F(3).Fortune().Field == R.F(2).Fortune().Field && !R.F(3).Turn(0), "friends see it turn"); Must(R.F(2).Mine() == Worth(R.F(2).Fortune().Field), "kept while it turns"); R.Run(9); Must(Field >= 0 && R.Cash(2) == Had + double(Sum) && Sum == Worth(Field), "paid"); Must(std::abs(std::remainder(R.F(1).Fortune().At() - R.F(2).Fortune().At(), 6.283185307)) < 1e-6, "stands alike");
+		// the host goes while a bet is on its way
+		const double Two = R.Cash(2), P = R.F(3).Pot(); Must(R.F(2).Play(500), "a last bet"); R.Drop(1); R.Run(6); Must(R.Cash(2) == Two || R.F(2).At(size_t(std::max(0, R.F(2).Where()))).Bet == 500, "the bet is back", R.Cash(2) - Two); Must(R.F(2).Ready() && R.F(3).Ready() && std::abs(R.F(3).Pot() - P) < 6 && R.F(2).Where() >= 0 && R.F(3).Where() >= 0, "it goes on with the next host", R.F(3).Pot() - P); R.Run(1); Must(R.F(2).Play(100) && R.F(3).Play(100), "and they play on"); R.Run(3); Must(R.F(3).Mine() == 0 && R.F(2).Mine() == 0, "no money hangs");
+		R.F(3).Rise(); R.Run(1); Must(!R.F(2).At(5).Who || !R.F(2).At(4).Who, "a free machine"); R.F(2).Enter(nullptr); R.Run(4); Must(R.F(3).Ready() || R.F(2).Ready(), "alone again");
+	}
+	std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong != 0;
+}

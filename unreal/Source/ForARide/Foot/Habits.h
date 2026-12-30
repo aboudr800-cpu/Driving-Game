@@ -16,7 +16,7 @@ namespace Ride
 	// What somebody carries.
 	struct Pockets
 	{
-		double Cash = 60, Bank = 12000; int Hundreds() const { return int(std::min(Cash / 100, 1e6)); } std::vector<Bottle> Beer_; int Cigarettes = 0, Joints = 0, Owed = 0; bool bLighter = true; // Owed: things taken off the shelves and not paid for yet
+		double Cash = 60, Bank = 12000; int Hundreds() const { return int(std::min(Cash / 100, 1e6)); } std::vector<Bottle> Beer_; int Cigarettes = 0, Joints = 0, Owed = 0; bool bLighter = true; int WheelDay = 0, Misses = 0; double Pot = 0; // WheelDay: the last day the casino's big wheel was turned, Misses: how often it was not the car, Pot: what was in the slot machines' pot. Owed: things taken off the shelves and not paid for yet
 		static constexpr int Room = 6, Pile = 150 /* the most notes one arm carries */; std::string Text() const; void Read(const std::string& From);
 	};
 

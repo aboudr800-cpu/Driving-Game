@@ -12,7 +12,7 @@ namespace Ride
 {
 	using PeerId = uint64_t; // who somebody is: a Steam account, or any number of one's own
 	constexpr int Rules = 1; // raise it when games of different versions can no longer play together
-	enum class Mail : uint8_t { Hello = 1, Ping, Pong, Car, Foot, World, Road, Blows, Police, Shoved, Door, Say, Voice, Bye, Hands, Music, Film, Race, Times, Meet, Casino };
+	enum class Mail : uint8_t { Hello = 1, Ping, Pong, Car, Foot, World, Road, Blows, Police, Shoved, Door, Say, Voice, Bye, Hands, Music, Film, Race, Times, Meet, Casino, Floor };
 
 	struct Packer
 	{

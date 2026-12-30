@@ -74,6 +74,7 @@ namespace Ride
 		else if (Kind == Mail::Meet) { if (OnMeet && F->bHere) OnMeet(*F, What); }
 		else if (Kind == Mail::Times) { if (OnTimes) OnTimes(*F, What); } // whichever map they are on
 		else if (Kind == Mail::Casino) { if (OnCasino) OnCasino(*F, What); }
+		else if (Kind == Mail::Floor) { if (OnFloor) OnFloor(*F, What); }
 		else if (Kind == Mail::Music) { const double L = R.Part() * 1.5; if (R.bGood && What.size() < 400) { F->Loud = L; if (OnMusic) OnMusic(*F, What.subspan(2)); } }
 		else if (Kind == Mail::Car)
 		{

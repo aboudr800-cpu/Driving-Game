@@ -393,7 +393,7 @@ def halo(): # the round ceiling over the stage: a gold bowl with light round its
     n = 28; [lathe('HaloBulb', [(0, H - .705), (.030, H - .690), (.040, H - .665)], BULB, ((R - .42) * sin(2 * pi * i / n), 0, (R - .42) * cos(2 * pi * i / n)), 12, g) for i in range(n)]; return g
 
 # ---- The wheel of fortune: turns about x = z = 0, y = the hub's height
-HUB = 2.42; WHEEL_R = 1.36
+HUB = ROOM['hub']; WHEEL_R = 1.36
 def fortune():
     g = group('Fortune'); box('Base', (0, .10, -.05), (1.9, .20, .80), NERO, .015, g); box('BaseLine', (0, .205, -.05), (1.86, .014, .76), BRASS, .004, g); [box('Upright', (e * .50, 1.27, -.18), (.16, 2.2, .14), WALNUT, .015, g, 0, 1) for e in (-1, 1)]; box('Cross', (0, HUB, -.18), (1.16, .26, .12), WALNUT, .015, g); lathe('Crown', [(.05, 0), (.05, .02), (0, .02)], BRASS, (0, HUB, 0), 32, g)
     P = [(0, HUB + WHEEL_R - .10, .075), (-.055, HUB + WHEEL_R + .16, .075), (.055, HUB + WHEEL_R + .16, .075), (0, HUB + WHEEL_R - .10, .035), (-.055, HUB + WHEEL_R + .16, .035), (.055, HUB + WHEEL_R + .16, .035)]; bevel(mesh('Pointer', P, [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], BRASS, None, True, g), .006); box('PointerArm', (0, HUB + WHEEL_R + .19, -.06), (.16, .10, .30), WALNUT, .012, g); box('Spine', (0, 2.13, -.26), (.24, 3.86, .10), WALNUT, .012, g, 0, 1); letters(g, 'WIN THE CAR', 0, HUB + WHEEL_R + .30, -.02, .34, .06, LETTER, BRASS, FONT, 1.12); box('SignFoot', (0, HUB + WHEEL_R + .27, -.03), (1.9, .035, .10), BRASS, .006, g)
