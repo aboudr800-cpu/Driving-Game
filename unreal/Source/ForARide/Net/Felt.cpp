@@ -15,12 +15,16 @@ namespace Ride::Casino
 	{
 		if (G == Game::Blackjack) { const double A = BjAt[size_t(S)] * Pi / 180; return {{std::sin(A) * BjR, Felt::Top, BjMidZ + std::cos(A) * BjR}, A}; }
 		if (G == Game::Poker) { const double A = PoAt[size_t(S)] * Pi / 180, X = std::sin(A) * PoA, Z = std::cos(A) * PoB; return {{X, Felt::Top, Z}, std::atan2(X / PoA / PoA, Z / PoB / PoB)}; }
+		if (G == Game::Craps) { static constexpr double Pit[6][3] = {{Felt::PitX, 0, 90}, {.9, Felt::PitZ, 0}, {.3, Felt::PitZ, 0}, {-.3, Felt::PitZ, 0}, {-.9, Felt::PitZ, 0}, {-Felt::PitX, 0, -90}}; return {{Pit[S][0], Felt::Top, Pit[S][1]}, Pit[S][2] * Pi / 180}; }
 		static constexpr double At[6][3] = {{1.05, .62, 0}, {.55, .62, 0}, {.05, .62, 0}, {-.45, .62, 0}, {1.42, .02, 90}, {.78, -.58, 180}}; return {{At[S][0], Felt::Top, At[S][1]}, At[S][2] * Pi / 180};
 	}
-	Chair_ Felt::ChairAt(Game G, int S) { const auto [E, Yaw] = FeltEdge(G, S); const Vec F = FeltFwd(Yaw); Vec At = E - F * .42; At.Y = 0; return {At, Yaw, E - F * .22 + Vec{0, .50, 0}}; }
-	Vec Felt::DealerAt(Game G) { return G == Game::Blackjack ? Vec{0, 0, -.86} : G == Game::Poker ? Vec{0, 0, -1.0} : Vec{-.25, 0, -.92}; }
+	Chair_ Felt::ChairAt(Game G, int S) { const auto [E, Yaw] = FeltEdge(G, S); const Vec F = FeltFwd(Yaw); Vec At = E - F * .42; At.Y = 0; return {At, Yaw, E - F * .22 + Vec{0, G == Game::Craps ? .72 : .50, 0}}; } // at the dice one stands
+	const Felt::Field_& Felt::DiceField(int B) { static constexpr std::array<Field_, size_t(DiceBets)> F{{{0, .145, 1.02, .075}, {-.90, -.19, .14, .22}, {0, .31, 1.02, .075}, {0, -.08, .72, .11}, {-.60, -.31, .12, .10}, {-.36, -.31, .12, .10}, {-.12, -.31, .12, .10}, {.12, -.31, .12, .10}, {.36, -.31, .12, .10}, {.60, -.31, .12, .10}, {.80, -.34, .08, .07}, {.80, -.20, .08, .07}, {.96, -.20, .08, .07}, {.96, -.34, .08, .07}, {.80, -.06, .08, .07}, {.96, -.06, .08, .07}}}; return F[size_t(B)]; }
+	int Felt::DiceBetAt(double X, double Z) { for (int B = 0; B < DiceBets; B++) if (const Field_& F = DiceField(B); std::abs(X - F.X) < F.A && std::abs(Z - F.Z) < F.B) return B; return -1; }
+	static Vec DiceSpot(int B, int S) { const Felt::Field_& F = Felt::DiceField(B); if (B == int(DiceBet::Pass) || B == int(DiceBet::Odds)) return {(2.5 - S) * .34, Felt::Top, F.Z}; return {F.X + (S % 3 - 1) * std::min(F.A * .62, .11), Felt::Top, F.Z + (S < 3 ? -1 : 1) * F.B * .36}; } // where in it the chips of this seat lie
+	Vec Felt::DealerAt(Game G) { return G == Game::Blackjack ? Vec{0, 0, -.86} : G == Game::Poker ? Vec{0, 0, -1.0} : G == Game::Craps ? Vec{0, 0, -1.08} : Vec{-.25, 0, -.92}; }
 	Vec Felt::SpotOn(double X, double Y) { return {-.27 + X * Fx, Top, -.07 - (Y - 1) * Fy}; }
-	bool Felt::OnTop(Game G, double X, double Z) { if (G == Game::Blackjack) return Z > -.56 && std::hypot(X, Z - BjMidZ) < BjR + .13; if (G == Game::Poker) return std::hypot(X / (PoA + .12), Z / (PoB + .12)) < 1; return std::abs(X) < 1.52 && std::abs(Z) < .72; }
+	bool Felt::OnTop(Game G, double X, double Z) { if (G == Game::Blackjack) return Z > -.56 && std::hypot(X, Z - BjMidZ) < BjR + .13; if (G == Game::Poker) return std::hypot(X / (PoA + .12), Z / (PoB + .12)) < 1; if (G == Game::Craps) return std::abs(X) < 1.50 && std::abs(Z) < .76; return std::abs(X) < 1.52 && std::abs(Z) < .72; }
 	Vec Felt::From_(int S, double Out, double Side) const { const auto [E, Yaw] = FeltEdge(Kind, S); return E + FeltFwd(Yaw) * Out + FeltRight(Yaw) * Side; } double Felt::YawOf(int S) const { return FeltEdge(Kind, S).second; }
 
 	// Something should lie there. If it does not exist yet it comes from Comes; if it lies elsewhere it moves.
@@ -72,6 +76,11 @@ namespace Ride::Casino
 				if (J.Button == S) Want(2u << 28, ThingIs::Button, 0, From_(S, .27, -.13), Yaw, 0, From_(S, .27, -.13), .6, 0, .02);
 			}
 		}
+		else if (Kind == Game::Craps)
+		{
+			const Craps& C = T.Dice(K); Tray = {0, Top, -.52}; for (int S = 0; S < int(C.Places.size()); S++) for (int W = 0; W < DiceBets; W++) if (const Chips Sum = C.Places[size_t(S)].On[size_t(W)]) Pile(16 + W, S, Sum, DiceSpot(W, S), YawOf(S), From_(S, .13, 0), false);
+			int Box = -1; for (int W = int(DiceBet::Place4); W <= int(DiceBet::Place10); W++) if (DiceNumber(DiceBet(W)) == C.Point) Box = W; const Vec At = Box < 0 ? Vec{-.90, Top, -.47} : Vec{DiceField(Box).X, Top, -.47}; Want(2u << 28, ThingIs::Puck, Box >= 0, At, 0, 0, At, .5, 0, .03);
+		}
 		else
 		{
 			const Roulette& W = T.Wheel(K); Tray = {-.35, Top, -.45}; std::map<int, int> On_; for (int S = 0; S < int(W.Places.size()); S++) for (const Roulette::Stake& O : W.On == Roulette::Stage::Pay ? W.Places[size_t(S)].Last : W.Places[size_t(S)].Bets) { const Spot& P = Spots()[O.Spot]; if (W.On == Roulette::Stage::Pay && (!W.Places[size_t(S)].Won || !P.Has(W.Number))) continue; const int N = On_[O.Spot]++; const Vec At = SpotOn(P.X, P.Y) + Vec{(N % 3) * .034 * (N % 2 ? 1 : -1), 0, (N / 3) * .034}; Pile(16 + O.Spot, S, O.Sum, At, YawOf(S), From_(S, .13, 0), false); }
@@ -89,6 +98,28 @@ namespace Ride::Casino
 		bRolls = Left > 0; Thing B; B.Is = ThingIs::Ball; B.Face = 0; B.At = {WheelX + std::sin(A) * R, Y, std::cos(A) * R}; Things.push_back(B);
 	}
 
+	// The dice: beside the shooter's chips until they are thrown; then through the air to the far wall, back off it, and rolling to where they lie. All of it follows from the number of the throw, so every friend sees the same.
+	Vec Felt::DiceHome(int S) const { return From_(S, .12, .155); }
+	void Felt::Throw(const Tables& T)
+	{
+		if (Kind != Game::Craps) return; const Craps& C = T.Dice(K); const bool bRolling = C.On == Craps::Stage::Roll, bHand = C.On == Craps::Stage::Bets; if (bHand && C.Shooter < 0) return; const int S = std::max(0, C.Shooter);
+		uint32_t H = C.Thrown * 2654435761u + 77; const auto Any = [&H] { H ^= H << 13; H ^= H >> 17; H ^= H << 5; return double(H >> 8) / 16777216.; }; const Vec Home = DiceHome(S); const double Way = Home.X > 0 || (Home.X == 0 && S < 3) ? -1 : 1, Mid = (Any() - .5) * .44, End = Way * (PitX - .34 - .42 * Any()), T_ = bRolling ? Craps::ForRoll - C.Left : 99; int Now_ = 0;
+		for (int D = 0; D < 2; D++)
+		{
+			Thing O; O.Is = ThingIs::Die; O.Face = C.Dice[size_t(D)]; const double Z = Mid + (D ? .5 : -.5) * (.07 + .13 * Any()), X = End + (D ? .5 : -.5) * .09 * Any(), Turn_ = Any() * 2 * Pi, Wall = Way * (PitX - DieA), Late = D * .045;
+			if (bHand) { O.At = Home + Vec{0, 0, 0} + (YawOf(S) == 0 ? Vec{D * .026, 0, 0} : Vec{0, 0, D * .026}); O.Yaw = .2 * D; }
+			else
+			{
+				constexpr double Shake = .55, Fly = .62, Back_ = 1.15; const double A = T_ - Shake - Late; const Vec Hand = Home + FeltFwd(YawOf(S)) * .10 + Vec{0, .24, 0}, Hit{Wall, Top + .055 + .03 * D, Z * 1.2 - Home.Z * .1}, Rest{X, Top, Z};
+				if (A <= 0) { O.At = Hand + Vec{std::sin(T_ * 34 + D * 2) * .012, std::sin(T_ * 41 + D) * .014, std::cos(T_ * 37 + D) * .012}; O.Yaw = T_ * 9 + D; O.Tilt = T_ * 14 + D; }
+				else if (A < Fly) { const double Q = A / Fly; O.At = Hand + (Hit - Hand) * Q; O.At.Y += .16 * 4 * Q * (1 - Q) * .5; O.Yaw = Turn_ - (1 - Q) * 3; O.Tilt = 14 + (1 - Q) * 11; }
+				else { const double Q = std::min(1., (A - Fly) / Back_), E = 1 - (1 - Q) * (1 - Q) * (1 - Q); O.At = Hit + (Rest - Hit) * E; const double Hop = Q < .30 ? 1 - Q / .30 : 0; O.At.Y = Top + (Hit.Y - Top) * Hop * Hop + (Q > .30 && Q < .62 ? .030 * std::sin((Q - .30) / .32 * Pi) : Q >= .62 && Q < .82 ? .008 * std::sin((Q - .62) / .20 * Pi) : 0); O.Yaw = Turn_; O.Tilt = 14 * (1 - E); O.At.Y += DieA * .2 * std::abs(std::sin(2 * O.Tilt)); if (!D) Now_ = Q < .30 ? 1 : Q < .62 ? 2 : Q < .82 ? 3 : 4; }
+			}
+			if (bRolling && !D && Now_ > Hits) { Hits = Now_; if (Now_ < 4) Heard.push_back({Heard_::Clack, O.At}); } Things.push_back(O);
+		}
+		if (!bRolling) Hits = 0;
+	}
+
 	void Felt::Step(const Tables& T, double Dt)
 	{
 		Time += Dt; Seen.clear(); if (Heard.size() > 60) Heard.clear(); if (!T.Ready()) { All.clear(); Things.clear(); bFresh = true; return; } Cards(T); bFresh = false;
@@ -103,7 +134,7 @@ namespace Ride::Casino
 			if (W.Wait <= 0) Things.push_back(W.Now);
 			++I;
 		}
-		Peek += ((On == Zone::Cards && Kind == Game::Poker ? 1 : 0) - Peek) * (1 - std::exp(-Dt * 9)); Ball(T, Dt); On = Me < 0 ? Zone::None : On; if (Me < 0) { Is = {}; Raise = 0; }
+		Peek += ((On == Zone::Cards && Kind == Game::Poker ? 1 : 0) - Peek) * (1 - std::exp(-Dt * 9)); Ball(T, Dt); Throw(T); On = Me < 0 ? Zone::None : On; if (Me < 0) { Is = {}; Raise = 0; }
 	}
 
 	Felt::Zone Felt::ZoneAt(const Tables& T, const Vec& P, const Vec& Eyes, const Vec& Way) const
@@ -111,6 +142,7 @@ namespace Ride::Casino
 		const int Me = T.Seat(); const auto Near = [&](const Vec& A, double Far) { return std::hypot(P.X - A.X, P.Z - A.Z) < Far; }; { Vec To = DealerAt(Kind) + Vec{0, 1.35, 0} - Eyes; const double L = To.Length(); if (To.Dot(Way) / L > .965 && Way.Y > -.22) return Zone::Dealer; } if (Way.Y > -.05) return Zone::None;
 		if (Near(From_(Me, Kind == Game::Poker ? .18 : .13, Kind == Game::Poker ? .17 : 0), .085)) return Zone::Mine;
 		if (Kind == Game::Roulette) return Near({WheelX, 0, 0}, WheelR) ? Zone::Bowl : SpotAt((P.X + .27) / Fx, 1 - (P.Z + .07) / Fy) >= 0 ? Zone::Felt_ : Zone::None;
+		if (Kind == Game::Craps) { const Craps& C = T.Dice(K); return C.Shooter == Me && C.On == Craps::Stage::Bets && Near(DiceHome(Me) + Vec{.01, 0, 0}, .055) ? Zone::Bowl : DiceBetAt(P.X, P.Z) >= 0 ? Zone::Felt_ : Zone::None; }
 		if (Kind == Game::Poker) return Near(From_(Me, .165, -.02), .085) ? Zone::Cards : std::hypot(P.X / .62, (P.Z - .02) / .30) < 1 ? Zone::Pot : Zone::None;
 		const Blackjack& J = T.Cards(K); if (J.On == Blackjack::Stage::Insure && Near(From_(Me, .58, 0), .15)) return Zone::Sure; return Near(From_(Me, .30, 0), .085) ? Zone::Bet : Near(From_(Me, .47, 0), .16) ? Zone::Cards : Zone::None;
 	}
@@ -130,6 +162,11 @@ namespace Ride::Casino
 			const Roulette& W = T.Wheel(K); const auto& Mine = W.Places[size_t(Me)]; if (W.On != Roulette::Stage::Bets) return Is; if (On == Zone::Mine) Is.Scroll = "Chip";
 			if (On == Zone::Bowl) { Is.At = {WheelX, Top + .12, .1}; if (!Mine.Bets.empty() && !Mine.bReady) Is.Main = "Spin"; else if (Mine.Bets.empty() && !Mine.Last.empty()) Is.Main = "Same again"; }
 			if (On == Zone::Felt_) { Is.Spot = SpotAt((P.X + .27) / Fx, 1 - (P.Z + .07) / Fy); const Spot& O = Spots()[size_t(Is.Spot)]; Is.At = SpotOn(O.X, O.Y); Chips Lies = 0; for (const auto& L : Mine.Bets) if (L.Spot == Is.Spot) Lies = L.Sum; if (Chip <= Has && B.Is.Fits(Lies + Chip)) Is.Main = Sum(Chip) + " on " + O.Name() + ", pays " + std::to_string(O.Pays()) + " to 1"; if (Lies) Is.Other = "Take " + Sum(Lies) + " back"; Is.Scroll = "Chip"; }
+		}
+		else if (Kind == Game::Craps)
+		{
+			const Craps& C = T.Dice(K); if (C.On != Craps::Stage::Bets) return Is; if (On == Zone::Mine) Is.Scroll = "Chip"; if (On == Zone::Bowl) { Is.At = DiceHome(Me); Is.Main = C.Live(Me) ? "Throw the dice" : ""; if (!C.Live(Me)) Is.Scroll = "Chip"; }
+			if (On == Zone::Felt_) { Is.Spot = DiceBetAt(P.X, P.Z); const DiceBet W = DiceBet(Is.Spot); Is.At = DiceSpot(Is.Spot, Me); const Chips Lies = C.Places[size_t(Me)].On[size_t(W)]; if (C.May(Me, W, Chip)) Is.Main = Sum(Chip) + " on " + DiceName(W) + ", pays " + DicePays(W, C.Point); if (Lies && !(W == DiceBet::Pass && C.Point)) Is.Other = "Take " + Sum(Lies) + " back"; Is.Scroll = "Chip"; }
 		}
 		else
 		{
@@ -152,6 +189,7 @@ namespace Ride::Casino
 		{
 			const Blackjack& J = T.Cards(K); const auto& Mine = J.Places[size_t(Me)]; using St = Blackjack::Stage; if (J.On == St::Bets) { if (!bMain) T.Clear(); else if (On == Zone::Cards) { if (Mine.Bet) T.Go(); else T.Again(); Say(Heard_::Tap); } else T.Bet(0, Mine.Bet + Chip); } else if (J.On == St::Insure) T.Insure(bMain); else if (On == Zone::Bet) { T.Play(Is.Main[0] == 'S' ? Move::Split : Move::Double); Split = 0; } else { T.Play(bMain ? Move::Hit : Move::Stand); Say(bMain ? Heard_::Tap : Heard_::Slide); }
 		}
+		else if (Kind == Game::Craps) { if (On == Zone::Bowl) T.Go(); else if (bMain) T.Bet(Is.Spot, Chip); else T.Take(Is.Spot); }
 		else if (Kind == Game::Roulette) { const auto& Mine = T.Wheel(K).Places[size_t(Me)]; if (On == Zone::Bowl) { if (Mine.Bets.empty()) T.Again(); else T.Go(); } else if (bMain) T.Bet(Is.Spot, Chip); else T.Take(Is.Spot); }
 		else { if (T.Holdem(K).Places[size_t(Me)].bAway) T.Away(false); else if (On == Zone::Cards) T.Fold(); else if (bMain && Raise) T.To(Raise); else { T.Call(); Say(Heard_::Tap); } Raise = 0; }
 		Is = {}; return Wants::Nothing; // one click does one thing, until the table has answered and they have looked again
@@ -169,6 +207,11 @@ namespace Ride::Casino
 		{
 			const Poker& J = T.Holdem(K); if (J.All()) L.push_back({Vec{0, Top, .10} + Up, "Pot " + Sum(J.All())}); for (int S = 0; S < int(J.Places.size()); S++) { const auto& P = J.Places[size_t(S)]; if (P.Won) L.push_back({From_(S, .24, 0) + Up * 1.4, "+" + Sum(P.Won) + (P.Hand ? "  " + WorthName(P.Hand) : ""), S == Me, true}); else if (P.bOpen && P.Hand) L.push_back({From_(S, .24, 0) + Up * 1.4, WorthName(P.Hand), S == Me}); else if (P.Bet) L.push_back({From_(S, .33, .02) + Up, Sum(P.Bet), S == Me}); }
 			if (Me >= 0 && Peek > .6 && J.Places[size_t(Me)].Cards[0].Known() && J.Places[size_t(Me)].bIn) { std::vector<Card> C = J.Board; C.insert(C.end(), J.Places[size_t(Me)].Cards.begin(), J.Places[size_t(Me)].Cards.end()); L.push_back({From_(Me, .165, -.02) + Up * 2.2, WorthName(Worth(C)), true}); }
+		}
+		else if (Kind == Game::Craps)
+		{
+			const Craps& C = T.Dice(K); const int N = C.Dice[0] + C.Dice[1]; if (C.On == Craps::Stage::Pay) for (const Thing& O : Things) if (O.Is == ThingIs::Die) { L.push_back({O.At + Up * 2, std::to_string(N) + (N == 7 && !C.Point ? "" : C.Dice[0] == C.Dice[1] && (N == 4 || N == 6 || N == 8 || N == 10) ? ", the hard way" : "")}); break; }
+			if (C.On == Craps::Stage::Bets && C.Shooter >= 0 && C.Shooter != Me) L.push_back({DiceHome(C.Shooter) + Up, "Throws"}); for (int S = 0; S < int(C.Places.size()); S++) if (C.On == Craps::Stage::Pay && C.Places[size_t(S)].Won) L.push_back({From_(S, .13, 0) + Up * 1.6, "+" + Sum(C.Places[size_t(S)].Won), S == Me, true});
 		}
 		else { const Roulette& W = T.Wheel(K); if (W.On == Roulette::Stage::Pay) L.push_back({{WheelX, Top + .22, 0}, std::to_string(W.Number) + (W.Number ? Red(W.Number) ? " red" : " black" : "")}); for (int S = 0; S < int(W.Places.size()); S++) if (W.On == Roulette::Stage::Pay && W.Places[size_t(S)].Won) L.push_back({From_(S, .13, 0) + Up * 1.6, "+" + Sum(W.Places[size_t(S)].Won), S == Me, true}); }
 		return L;

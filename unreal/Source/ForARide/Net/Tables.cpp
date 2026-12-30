@@ -3,8 +3,8 @@
 
 namespace Ride::Casino
 {
-	const char* GameName(Game G) { return G == Game::Blackjack ? "Blackjack" : G == Game::Roulette ? "Roulette" : "Texas Hold'em"; }
-	static std::unique_ptr<Table> MakeTable(Game G, const Limits& L, const Luck& Dice) { if (G == Game::Blackjack) return std::make_unique<Blackjack>(L, Dice); if (G == Game::Roulette) return std::make_unique<Roulette>(L, Dice); return std::make_unique<Poker>(L, Dice); }
+	const char* GameName(Game G) { return G == Game::Blackjack ? "Blackjack" : G == Game::Roulette ? "Roulette" : G == Game::Craps ? "Craps" : "Texas Hold'em"; }
+	static std::unique_ptr<Table> MakeTable(Game G, const Limits& L, const Luck& Dice) { if (G == Game::Blackjack) return std::make_unique<Blackjack>(L, Dice); if (G == Game::Roulette) return std::make_unique<Roulette>(L, Dice); if (G == Game::Craps) return std::make_unique<Craps>(L, Dice); return std::make_unique<Poker>(L, Dice); }
 
 	// The same words for writing and reading: small numbers take one byte.
 	struct TableOut
@@ -31,6 +31,11 @@ namespace Ride::Casino
 		{
 			Roulette& W = static_cast<Roulette&>(T); P.N(W.On); P.N(W.Number); P.N(W.Spun); P.Size(W.Before, 12); for (uint8_t& N : W.Before) P.N(N); if (A::bReads && (W.Number < -1 || W.Number > 36)) { W.Number = 0; P.bGood = false; }
 			for (size_t K = 0; K < W.Places.size(); K++) { Roulette::Place& Q = W.Places[K]; if (!T.Seats[K].Who) { if (A::bReads) Q = {}; continue; } P.N(Q.Won); P.N(Q.bReady); for (auto* L : {&Q.Bets, &Q.Last}) { P.Size(*L, MostSpots); for (Roulette::Stake& B : *L) { P.N(B.Spot); P.N(B.Sum); if (A::bReads && B.Spot >= Spots().size()) { B.Spot = 0; P.bGood = false; } } } }
+		}
+		else if (S.Kind == Game::Craps)
+		{
+			Craps& C = static_cast<Craps&>(T); P.N(C.On); P.N(C.Shooter); P.N(C.Point); P.N(C.Thrown); for (uint8_t& D : C.Dice) P.N(D); if (A::bReads && (C.Shooter < -1 || C.Shooter >= int(C.Places.size()) || C.Dice[0] < 1 || C.Dice[0] > 6 || C.Dice[1] < 1 || C.Dice[1] > 6)) { C.Shooter = -1; C.Dice = {3, 4}; P.bGood = false; }
+			for (size_t K = 0; K < C.Places.size(); K++) { Craps::Place& Q = C.Places[K]; if (!T.Seats[K].Who) { if (A::bReads) Q = {}; continue; } P.N(Q.Won); uint32_t Has = 0; for (int B = 0; B < DiceBets; B++) if (Q.On[size_t(B)]) Has |= 1u << B; P.N(Has); for (int B = 0; B < DiceBets; B++) if (Has >> B & 1) P.N(Q.On[size_t(B)]); }
 		}
 		else
 		{
@@ -82,12 +87,12 @@ namespace Ride::Casino
 	{
 		if (W.K >= All.size()) return false;
 		Set& S = All[W.K]; Table& T = *S.T; if (W.What == Do::Sit) { for (const Set& O : All) for (const Chair& C : O.T->Seats) if (C.Who == Who) return false; return W.Sum >= Entry(W.K) && T.Sit(W.A, Who, W.Sum); }
-		const int I = T.Find(Who); if (I < 0) return false; Blackjack* B = S.Kind == Game::Blackjack ? static_cast<Blackjack*>(&T) : nullptr; Roulette* R = S.Kind == Game::Roulette ? static_cast<Roulette*>(&T) : nullptr; Poker* P = S.Kind == Game::Poker ? static_cast<Poker*>(&T) : nullptr;
+		const int I = T.Find(Who); if (I < 0) return false; Blackjack* B = S.Kind == Game::Blackjack ? static_cast<Blackjack*>(&T) : nullptr; Roulette* R = S.Kind == Game::Roulette ? static_cast<Roulette*>(&T) : nullptr; Craps* C = S.Kind == Game::Craps ? static_cast<Craps*>(&T) : nullptr; Poker* P = S.Kind == Game::Poker ? static_cast<Poker*>(&T) : nullptr;
 		switch (W.What)
 		{
 			case Do::More: return T.More(I, W.Sum); case Do::Rise: T.Leave(I); return true; case Do::Stakes: { S.Fill = std::clamp(W.A, 0, 5); Limits L = W.L; if (S.House.Least > Limits{}.Least) { L.Least = std::max(L.Least, S.House.Least); if (L.Most && L.Most < L.Least) L.Most = L.Least; } return T.Ask(I, L); } // where one plays high the dealer goes no lower
-			case Do::Bet: if (B) return B->Bet(I, W.Sum); if (R) { const auto& L = R->Places[size_t(I)].Bets; if (L.size() >= MostSpots && std::none_of(L.begin(), L.end(), [&W](const auto& O) { return O.Spot == W.A; })) return false; return R->Bet(I, W.A, W.Sum); } return false;
-			case Do::Take: return R && R->Take(I, W.A); case Do::Clear: return B ? B->Bet(I, 0) : R && R->Clear(I); case Do::Again: return B ? B->Bet(I, B->Places[size_t(I)].Last) : R && R->Again(I); case Do::Go: return B ? B->Ready(I) : R && R->Ready(I);
+			case Do::Bet: if (B) return B->Bet(I, W.Sum); if (R) { const auto& L = R->Places[size_t(I)].Bets; if (L.size() >= MostSpots && std::none_of(L.begin(), L.end(), [&W](const auto& O) { return O.Spot == W.A; })) return false; return R->Bet(I, W.A, W.Sum); } return C && C->Bet(I, W.A, W.Sum);
+			case Do::Take: return C ? C->Take(I, W.A) : R && R->Take(I, W.A); case Do::Clear: return B ? B->Bet(I, 0) : C ? C->Clear(I) : R && R->Clear(I); case Do::Again: return B ? B->Bet(I, B->Places[size_t(I)].Last) : R && R->Again(I); case Do::Go: return B ? B->Ready(I) : C ? C->Throw(I) : R && R->Ready(I);
 			case Do::Insure: return B && B->Insure(I, W.A != 0); case Do::Move: return B && W.A >= 0 && W.A < 4 && B->Do(I, Move(W.A));
 			case Do::Fold: return P && P->Fold(I); case Do::Call: return P && P->Call(I); case Do::To: return P && P->To(I, W.Sum); case Do::Away: if (P) P->Away(I, W.A != 0); return P != nullptr; default: return false;
 		}
@@ -123,7 +128,20 @@ namespace Ride::Casino
 		if (Their < Want && P.On != Poker::Stage::Pay) for (size_t K = 0; K < P.Seats.size(); K++) if (!P.Seats[K].Who) { uint64_t Who; do Who = FirstBot + NextBot++ % 12; while (P.Find(Who) >= 0); P.Sit(int(K), Who, P.Big() * Chips(60 + Below(Roll, 60))); break; }
 		if (P.Turn < 0 || !Bot(P.Seats[size_t(P.Turn)].Who) || P.On != Poker::Stage::Bets) { S.Seat = -1; return; } if (S.Seat != P.Turn) { S.Seat = P.Turn; S.Thinks = 1 + double(Below(Roll, 220)) / 100; } if ((S.Thinks -= Dt) <= 0) { S.Seat = -1; Think(P, P.Turn, Roll); }
 	}
-	void Tables::Tick(double Dt)
+	// What becomes of one's own bets: read off the table as this player sees it, the same for the host and for a guest.
+	void Tables::Watch()
+	{
+		const int K = Where(), Me_ = K < 0 ? -1 : Seat(); if (Me_ < 0) { Sees = -1; Lay = 0; return; } const Table& T = At(size_t(K)); const size_t S = size_t(Me_); const Chips Now = T.Live(Me_); int On = 0; bool bPays = false; Chips Up = 0;
+		switch (Kind(size_t(K)))
+		{
+		case Game::Blackjack: { const Blackjack& B = Cards(size_t(K)); On = int(B.On); bPays = B.On == Blackjack::Stage::Pay; for (const Hand& H : B.Places[S].Hands) Up += H.Got - H.Bet; break; }
+		case Game::Roulette: { const Roulette& R = Wheel(size_t(K)); On = int(R.On); bPays = R.On == Roulette::Stage::Pay; Up = R.Places[S].Won; for (const auto& B : R.Places[S].Last) Up -= B.Sum; break; }
+		case Game::Craps: { const Craps& C = Dice(size_t(K)); On = int(C.On); bPays = C.On == Craps::Stage::Pay; Up = C.Places[S].Won; break; }
+		default: { const Poker& P = Holdem(size_t(K)); On = 1 + int(P.On); bPays = P.On == Poker::Stage::Pay; Up = P.Places[S].Won - P.Places[S].In; } }
+		const bool bNew = Sees != K; if (!bNew && Now < Lay && (On || Stage_) && Played) Played(Lay - Now); if (!bNew && bPays && On != Stage_ && Up > 0 && Won) Won(size_t(K), Up); Sees = K; Stage_ = On; Lay = Now; // taken back while bets are open: that does not count
+	}
+	void Tables::Tick(double Dt) { Run(Dt); Watch(); }
+	void Tables::Run(double Dt)
 	{
 		Clock += Dt; if (Room && (Room->Host() != bWasHost || Room->HostId() != Boss)) { if (bWasHost) Shut(); else Refund(); bWasHost = Room->Host(); Boss = Room->HostId(); } // somebody else runs the tables now, with new ones
 		if (!Hosts()) { for (Set& S : All) if (S.T->Left > 0) S.T->Left = std::max(0., S.T->Left - Dt); if (!bHeard && Boss && Clock - Asked > 2) { Asked = Clock; Tell(Do::Hello); } return; }

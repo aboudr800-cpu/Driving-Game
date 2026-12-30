@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <map>
 #include "../Source/ForARide/Casino/Blackjack.h"
+#include "../Source/ForARide/Casino/Craps.h"
 #include "../Source/ForARide/Casino/Poker.h"
 #include "../Source/ForARide/Casino/Roulette.h"
 using namespace Ride::Casino;
@@ -101,5 +102,14 @@ int main(int N, char** V)
 	Wild<Blackjack>(Blackjack({}, Dice(21), 5), 31, "blackjack, wild", [](Blackjack& T, int S, const Luck& L) { switch (Below(L, 5)) { case 0: T.Bet(S, Chips(Below(L, 600))); break; case 1: T.Ready(S); break; case 2: T.Insure(S, Below(L, 2)); break; default: T.Do(T.Turn, Move(Below(L, 4))); } });
 	Wild<Roulette>(Roulette({}, Dice(22), 5), 32, "roulette, wild", [](Roulette& T, int S, const Luck& L) { switch (Below(L, 6)) { case 0: T.Clear(S); break; case 1: T.Again(S); break; case 2: T.Ready(S); break; default: T.Bet(S, int(Below(L, 160)), Chips(Below(L, 300))); } });
 	Wild<Poker>(Poker({100, 0, 50}, Dice(23), 6), 33, "poker, wild", [](Poker& T, int S, const Luck& L) { const int M = T.Turn; switch (Below(L, 8)) { case 0: T.Fold(M); break; case 1: case 2: if (M >= 0) T.To(M, T.MinTo(M) + Below(L, 300)); break; case 3: if (M >= 0 && !Below(L, 4)) T.To(M, T.MaxTo(M)); break; case 4: T.Away(S, !Below(L, 5)); break; default: T.Call(M); } });
+	{ // Craps: what the house keeps, counted over all throws, and a long evening in which every dollar is accounted for.
+		const auto Edge = [](int B, bool bPoint) { double Sum = 0; Craps T({}, Dice(1)); (void)T.Sit(0, 7, 1000000000); int Ways = 0; for (int P : {4, 5, 6, 8, 9, 10}) { if (!bPoint) P = 0; for (int A = 1; A < 7; A++) for (int C = 1; C < 7; C++) { T.Places[0].On = {}; T.Point = P; T.Places[0].On[size_t(B)] = 420; const Chips Won = T.Decide(0, A, C, false); Sum += double(Won) - (T.Places[0].On[size_t(B)] == 0 && Won == 0 ? 420 : 0); Ways++; } if (!bPoint) break; } return Sum / 420 / Ways; };
+		Must(std::abs(Edge(int(DiceBet::Field), false) + 1 / 36.) < 1e-9, "the field keeps 2.8 %"); Must(std::abs(Edge(int(DiceBet::Seven), false) + 6 / 36.) < 1e-9, "any seven"); Must(std::abs(Edge(int(DiceBet::Any), false) + 4 / 36.) < 1e-9, "any craps");
+		Craps T({}, Dice(33)); Must(T.Sit(0, 1, 2000000) && T.Sit(3, 2, 2000000), "two at the dice"); int Rolls = 0, Outs = 0; uint32_t Was = 0; bool bEven = true; const Luck R = Dice(5);
+		for (int K = 0; K < 600000; K++) { if (T.On == Craps::Stage::Bets) { for (const int S : {0, 3}) { if (!T.Places[size_t(S)].On[0] && !T.Point) T.Bet(S, S ? 1 : 0, 100); if (T.Point && !S && !T.Places[0].On[2]) { T.Bet(0, 2, 300); } if (Below(R, 6) == 0) T.Bet(S, 3 + int(Below(R, 13)), 30); if (Below(R, 40) == 0) T.Clear(S); } if (T.Shooter >= 0) T.Throw(T.Shooter); } const int P = T.Point; T.Step(.5); bEven &= T.Even(); if (T.Thrown != Was) { Was = T.Thrown; Rolls++; } if (T.On == Craps::Stage::Pay && P && !T.Point && T.Dice[0] + T.Dice[1] == 7) Outs++; if (T.Seats[0].Stack < 1000) T.More(0, 100000); if (T.Seats[3].Stack < 1000) T.More(3, 100000); }
+		Must(bEven, "every dollar"); Must(Rolls > 20000 && Outs > 1000, "they throw", Rolls);
+		double Pass = 0, Dont = 0; int Lines = 0; { Craps L({}, Dice(8)); L.Sit(0, 1, 1000000000); L.Sit(1, 2, 1000000000); while (Lines < 400000) { if (!L.Point) { L.Bet(0, 0, 100); L.Bet(1, 1, 100); Lines++; } L.On = Craps::Stage::Roll; L.Dice = {uint8_t(1 + Below(R, 6)), uint8_t(1 + Below(R, 6))}; L.Left = .1; L.Step(1); L.Left = .1; L.Step(1); if (!L.Point && L.Live(0) + L.Live(1) > 0 && L.Places[1].On[1]) L.Take(1, 1); } Pass = double(L.Seats[0].Stack - 1000000000) / 100 / Lines; Dont = double(L.Seats[1].Stack - 1000000000) / 100 / Lines; } Must(std::abs(Pass + .01414) < .005, "the pass line keeps 1.4 %", Pass); Must(std::abs(Dont + .0136) < .005, "don't pass keeps 1.4 %", Dont);
+		T.Leave(0); for (int K = 0; K < 100; K++) T.Step(.5); Must(!T.Seats[0].Who && T.Even() && T.Shooter == 3, "gone, once the last bet is decided"); T.Close(); Must(T.Even() && !T.Live(3), "closed");
+	}
 	std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong ? 1 : 0;
 }

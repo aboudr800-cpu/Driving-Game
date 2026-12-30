@@ -12,7 +12,7 @@ static Luck Any = Dice(99);
 
 struct Room;
 struct Line_ : Carrier { Room& R; PeerId I; Line_(Room& Of, PeerId Me) : R(Of), I(Me) {} void Send(PeerId To, std::span<const uint8_t> B, bool bSure) override; };
-struct Player { Line_ L; std::unique_ptr<Party> P; double Cash = 50000; Tables T; Player(Room& R, PeerId I, bool bFirst) : L(R, I), P(std::make_unique<Party>(I, L, 0, bFirst)), T({Game::Blackjack, Game::Roulette, Game::Poker}, Dice(I * 77)) { P->Tell("Player " + std::to_string(I), "m4"); T.Cash = [this] { return Cash; }; T.Purse = [this](double D) { Cash += D; Must(Cash >= 0, "nobody owes anything", Cash); }; T.Enter(P.get()); } };
+struct Player { Line_ L; std::unique_ptr<Party> P; double Cash = 50000; Tables T; Player(Room& R, PeerId I, bool bFirst) : L(R, I), P(std::make_unique<Party>(I, L, 0, bFirst)), T({Game::Blackjack, Game::Roulette, Game::Poker, Game::Craps}, Dice(I * 77)) { P->Tell("Player " + std::to_string(I), "m4"); T.Cash = [this] { return Cash; }; T.Purse = [this](double D) { Cash += D; Must(Cash >= 0, "nobody owes anything", Cash); }; T.Enter(P.get()); } };
 struct Room
 {
 	struct Letter { double At; PeerId From, To; std::vector<uint8_t> B; }; std::vector<Letter> Way; std::map<std::pair<PeerId, PeerId>, double> Order; double Now = 0; std::map<PeerId, std::unique_ptr<Player>> All; size_t Biggest = 0; int Leaks = 0;
@@ -29,7 +29,7 @@ struct Room
 	}
 	void Drop(PeerId I) { std::erase_if(Way, [I](const Letter& L) { return L.From == I || L.To == I; }); All.erase(I); for (auto& [K, P] : All) P->P->Lost(I); } // the plug is pulled
 	double Sum() { double S = 0; for (auto& [I, P] : All) S += P->Cash + double(P->T.Mine()); return S; }
-	bool Same() { const PeerId H = All.begin()->second->P->HostId(); for (auto& [I, P] : All) for (size_t K = 0; K < 3; K++) for (size_t C = 0; C < 6; C++) { const Chair &A = P->T.At(K).Seats[C], &B = T(H).At(K).Seats[C]; if (A.Who != B.Who || A.Stack != B.Stack) return false; } return true; }
+	bool Same() { const PeerId H = All.begin()->second->P->HostId(); for (auto& [I, P] : All) for (size_t K = 0; K < 4; K++) for (size_t C = 0; C < 6; C++) { const Chair &A = P->T.At(K).Seats[C], &B = T(H).At(K).Seats[C]; if (A.Who != B.Who || A.Stack != B.Stack) return false; } return true; }
 };
 void Line_::Send(PeerId To, std::span<const uint8_t> B, bool bSure)
 {
@@ -63,16 +63,19 @@ int main()
 		{
 			for (PeerId I = 1; I < 6; I++) if (R.All.count(I) && Any() % 8 == 0)
 			{
-				Tables& T = R.T(I); const int K = T.Where(); const auto Some = [&](uint32_t N) { return Chips(Any() % N); }; if (K < 0) { const size_t W = Any() % 3; T.Sit(W, int(Any() % 6), W == 2 ? 1000 + Some(2000) : 100 + Some(2000)); continue; }
+				Tables& T = R.T(I); const int K = T.Where(); const auto Some = [&](uint32_t N) { return Chips(Any() % N); }; if (K < 0) { const size_t W = Any() % 4; T.Sit(W, int(Any() % 6), W == 2 ? 1000 + Some(2000) : 100 + Some(2000)); continue; }
 				if (K == 2 && T.Bots(2)) T.Stakes({}, 0);
-				switch (Any() % 60) { case 0: T.Rise(); break; case 1: T.Buy(1 + Some(500)); break; case 2: T.Away(false); break; default: if (K == 0) { T.Bet(0, 25 + Some(300)); T.Go(); T.Play(Move(Any() % 4)); T.Insure(Any() % 2); } else if (K == 1) { T.Bet(int(Any() % 157), 25 + Some(100)); if (Any() % 4 == 0) T.Go(); if (Any() % 20 == 0) T.Again(); } else if (T.Holdem(2).Turn == T.Seat()) { if (Any() % 4 == 0) T.To(T.Holdem(2).MinTo(T.Seat())); else if (Any() % 5) T.Call(); else T.Fold(); } }
+				switch (Any() % 60) { case 0: T.Rise(); break; case 1: T.Buy(1 + Some(500)); break; case 2: T.Away(false); break; default: if (K == 0) { T.Bet(0, 25 + Some(300)); T.Go(); T.Play(Move(Any() % 4)); T.Insure(Any() % 2); } else if (K == 1) { T.Bet(int(Any() % 157), 25 + Some(100)); if (Any() % 4 == 0) T.Go(); if (Any() % 20 == 0) T.Again(); } else if (K == 3) { T.Bet(int(Any() % 16), 25 + Some(100)); if (Any() % 6 == 0) T.Go(); if (Any() % 9 == 0) T.Take(int(Any() % 16)); if (Any() % 30 == 0) T.Clear(); } else if (T.Holdem(2).Turn == T.Seat()) { if (Any() % 4 == 0) T.To(T.Holdem(2).MinTo(T.Seat())); else if (Any() % 5) T.Call(); else T.Fold(); } }
 			}
 		});
 		for (auto& [I, P] : R.All) P->T.Rise();
-		R.Run(60); double House = 0; for (size_t K = 0; K < 3; K++) House += double(R.T(1).Real(K).House()); double Bots = 0; for (size_t K = 0; K < 6; K++) if (Tables::Bot(R.T(1).At(2).Seats[K].Who)) Bots++; Must(R.Same(), "everybody sees the same"); std::printf("after a wild quarter of an hour: players $%.0f, house $%.0f; the longest message %d bytes\n", R.Sum(), House, int(R.Biggest)); Must(Bots == 0 && R.Sum() + House == In, "every dollar is there", R.Sum() + House - In);
+		R.Run(60); double House = 0; for (size_t K = 0; K < 4; K++) House += double(R.T(1).Real(K).House()); double Bots = 0; for (size_t K = 0; K < 6; K++) if (Tables::Bot(R.T(1).At(2).Seats[K].Who)) Bots++; Must(R.Same(), "everybody sees the same"); std::printf("after a wild quarter of an hour: players $%.0f, house $%.0f; the longest message %d bytes\n", R.Sum(), House, int(R.Biggest)); Must(Bots == 0 && R.Sum() + House == In, "every dollar is there", R.Sum() + House - In);
 	}
 	{ // How well the computer plays, against somebody who calls everything, and against somebody who does anything.
 		for (const bool bCalls : {true, false}) { Poker P({}, Dice(5), 2); const Luck L = Dice(6); double Won = 0; int N = 0; for (; N < 3000; N++) { P.Sit(0, 7, 5000); P.Sit(1, 8, 5000); while (P.On != Poker::Stage::Pay) if (P.Turn == 0) Think(P, 0, L); else if (P.Turn == 1) { if (bCalls || Any() % 3) P.Call(1); else if (Any() % 2) P.Fold(1); else if (!P.To(1, P.MinTo(1))) P.Call(1); } else P.Step(99); P.Step(99); Won += double(P.Seats[0].Stack - 5000); P.Leave(0); P.Leave(1); } Won /= N * 50.; std::printf("a computer player wins %.2f big blinds a hand against somebody who %s\n", Won, bCalls ? "calls everything" : "does anything"); Must(Won > .1, "it can play", Won); }
+	}
+	{ // What one hears of one's own bets: all that was on the line once it is decided, and nothing for a bet that was taken back.
+		for (const PeerId I : {PeerId(1), PeerId(2)}) { Room R(2); Tables& T = R.T(I); Chips Played = 0, Won = 0; T.Played = [&](Chips C) { Played += C; }; T.Won = [&](size_t, Chips C) { Won += C; }; T.Sit(1, 0, 40000); R.Run(1); Chips Bets = 0; for (int K = 0; K < 12; K++) { T.Bet(5, 100); R.Run(.5); T.Clear(); R.Run(.5); T.Bet(150, 200); T.Bet(151, 200); R.Run(.5); T.Go(); Bets += 400; while (T.Wheel(1).On != Roulette::Stage::Pay) R.Run(.2); while (T.Wheel(1).On != Roulette::Stage::Bets) R.Run(.2); } Must(Played == Bets, "what was on the line", double(Played - Bets)); Must(Won >= 0 && Won % 100 == 0, "what came of it"); }
 	}
 	std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong ? 1 : 0;
 }

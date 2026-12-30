@@ -33,10 +33,27 @@ namespace Ride::Casino
 	bool GameFloor::Turn(int Misses) { if (Big.Runs()) return false; const int F = DrawField(Misses, Roll); BigDue = Worth(F); Start(Me(), F); Post(Says::Turn, 0, [&](Packer& P) { P.Whole(uint64_t(F), 1); }); return true; }
 	void GameFloor::Start(uint64_t Who, int Field) { Big.From = std::fmod(Big.At(), 6.283185307179586); Big.Who = Who; Big.Field = Field; Big.T = 0; Big.Nr++; }
 
+	// ---- the board, and the cards
+	void GameFloor::Note(BigWin W, int Which) { Board.Add(W); if (W.Sum < WinTold) return; if (W.Sum >= WinCheered) { Cheer = 0; CheerAt = Which; } if (OnBig) OnBig(W, Which); }
+	void GameFloor::Tell(Chips Sum, uint8_t On, int Day, int Which)
+	{
+		if (Sum < WinShown) return; const BigWin W{Room ? Room->Called() : "Driver", Sum, On, Day}; Note(W, Which); Post(Says::Big, 0, [&](Packer& P) { P.Whole(uint64_t(W.Sum), 8); P.Whole(W.On, 1); P.Whole(uint64_t(W.Day), 4); P.Whole(uint64_t(Which + 1), 1); });
+	}
+	void GameFloor::SetLevel(Level L) { if (L == Own) return; Own = L; Post(Says::Card, 0, [&](Packer& P) { P.Whole(uint64_t(L), 1); }); }
+	Level GameFloor::Best() const { Level L = Own; if (Room) for (const auto& [Who, C] : Cards) if (C > L && Room->Find(Who)) L = C; return L; }
+	void GameFloor::Meet() // whoever is new gets to know the card and the board, once
+	{
+		if (!Room) { Told.clear(); Cards.clear(); return; } for (const auto& F : Room->All()) if (F->bKnown && !Told[F->Id]) { Told[F->Id] = true; Post(Says::Card, F->Id, [&](Packer& P) { P.Whole(uint64_t(Own), 1); }); if (!Board.Best.empty()) Post(Says::Boards, F->Id, [&](Packer& P) { P.Whole(Board.Best.size(), 1); for (const BigWin& W : Board.Best) { P.Whole(uint64_t(W.Sum), 8); P.Whole(W.On, 1); P.Whole(uint64_t(W.Day), 4); P.Text(W.Name, 80); } }); }
+		std::erase_if(Told, [this](const auto& T) { return !Room->Find(T.first); });
+	}
+
 	void GameFloor::Lose(uint64_t Who) { for (size_t K = 0; K < All.size(); K++) if (All[K].Who == Who) Seat(K, 0); }
 	void GameFloor::Heard(Friend& F, std::span<const uint8_t> What)
 	{
 		Reader R(What); const Says Kind = Says(R.Whole(1)); if (!R.bGood) return; if (Kind == Says::Turn) { const int Field = int(R.Whole(1)); if (R.Done() && Field < Fields && !Big.Runs()) Start(F.Id, Field); return; }
+		if (Kind == Says::Card) { const uint64_t L = R.Whole(1); if (R.Done() && L < 4) Cards[F.Id] = Level(L); return; }
+		if (Kind == Says::Big) { BigWin W{F.Name, Chips(R.Whole(8)), uint8_t(R.Whole(1)), 0}; W.Day = int(R.Whole(4)); const int M = int(R.Whole(1)) - 1; if (R.Done() && W.Sum >= WinShown && W.Sum <= Chips(1e15) && M < int(All.size())) Note(W, M); return; }
+		if (Kind == Says::Boards) { std::vector<BigWin> L(std::min<size_t>(size_t(R.Whole(1)), WinBoard::Most)); for (BigWin& W : L) { W.Sum = Chips(R.Whole(8)); W.On = uint8_t(R.Whole(1)); W.Day = int(R.Whole(4)); W.Name = CleanName(R.Text(80)); } if (R.Done()) for (const BigWin& W : L) Board.Add(W); return; }
 		if (Hosts())
 		{
 			if (!bWasHost) return; if (Kind == Says::Hello) { Post(Says::All, F.Id, [&](Packer& P) { P.Exact(Pool); P.Whole(All.size(), 1); for (const Machine& M : All) { P.Whole(M.Who, 8); for (const uint8_t B : M.Stop) P.Whole(B, 1); } }); return; }
@@ -51,7 +68,7 @@ namespace Ride::Casino
 	}
 	void GameFloor::Tick(double Dt)
 	{
-		Clock += Dt; if (Room && (Room->Host() != bWasHost || Room->HostId() != Boss)) { Refund(); for (Machine& M : All) M.Who = 0; bWasHost = Room->Host(); Boss = Room->HostId(); bHeard = false; Asked = -9; if (Hosts() && Mine_ >= 0) All[size_t(Mine_)].Who = Me(); }
+		Clock += Dt; Cheer = std::min(99., Cheer + Dt); Meet(); if (Room && (Room->Host() != bWasHost || Room->HostId() != Boss)) { Refund(); for (Machine& M : All) M.Who = 0; bWasHost = Room->Host(); Boss = Room->HostId(); bHeard = false; Asked = -9; if (Hosts() && Mine_ >= 0) All[size_t(Mine_)].Who = Me(); }
 		if (Hosts()) { if (Room) for (const Machine& M : All) if (M.Who && M.Who != Me() && !Room->Find(M.Who)) { Lose(M.Who); break; } } else if (!bHeard && Boss && Clock - Asked > 2) { Asked = Clock; Post(Says::Hello, Boss); }
 		for (size_t K = 0; K < All.size(); K++) if (All[K].T < 90) { const bool bRan = All[K].Runs(); All[K].T += Dt; if (bRan && !All[K].Runs()) Pay(K); }
 		if (Big.T < 90) { const bool bRan = Big.Runs(); Big.T += Dt; if (bRan && !Big.Runs() && Big.Who == Me() && BigDue) { const Chips Sum = BigDue; BigDue = 0; if (Purse) Purse(double(Sum)); if (Won) Won(Big.Field, Sum); } else if (Big.T >= 90) Big.T = 90; }

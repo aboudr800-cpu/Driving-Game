@@ -8,8 +8,8 @@
 
 namespace Ride::Casino
 {
-	enum class ThingIs : uint8_t { Card, Chip, Button, Ball }; constexpr std::array<Chips, 10> ChipSorts{1, 5, 10, 25, 100, 500, 1000, 5000, 25000, 100000};
-	struct Thing { ThingIs Is = ThingIs::Card; int Face = 255; Vec At; double Yaw = 0, Over = 0, Tilt = 0; }; // Face: which card, 255 one that nobody may see, or which of ChipSorts; At: the middle of its underside; Yaw: its top looks that way, as a car's; Over: 0 lies face up, 1 face down; Tilt: how far its near edge is lifted, radians
+	enum class ThingIs : uint8_t { Card, Chip, Button, Ball, Die, Puck }; constexpr std::array<Chips, 10> ChipSorts{1, 5, 10, 25, 100, 500, 1000, 5000, 25000, 100000};
+	struct Thing { ThingIs Is = ThingIs::Card; int Face = 255; Vec At; double Yaw = 0, Over = 0, Tilt = 0; }; // Face: which card, 255 one that nobody may see, or which of ChipSorts, what a die shows, or whether the puck is on; At: the middle of its underside; Yaw: its top looks that way, as a car's; Over: 0 lies face up, 1 face down; Tilt: how far its near edge is lifted, radians; how far a die still has to roll
 	struct Heard_ { enum What_ : uint8_t { Deal, Flip, Clack, Slide, Tap, Roll, Drop } What = Deal; Vec At; };
 	struct Chair_ { Vec At; double Yaw = 0; Vec Eyes; }; // on the floor under its middle; where somebody's eyes are who sits on it
 
@@ -17,7 +17,7 @@ namespace Ride::Casino
 	{
 	public:
 		Felt(Game G, size_t Nr) : Kind(G), K(Nr) {} const Game Kind; const size_t K;
-		static constexpr double Top = .92, ChipR = .0195, ChipH = .0033, CardW = .0635, CardH = .0889, Fx = .104, Fy = .098, WheelX = -1.02, WheelR = .41; static Chair_ ChairAt(Game G, int Seat); static Vec DealerAt(Game G); static Vec SpotOn(double X, double Y); // DealerAt: between their feet; SpotOn: a place of Roulette's felt on this table
+		static constexpr double Top = .92, ChipR = .0195, ChipH = .0033, CardW = .0635, CardH = .0889, Fx = .104, Fy = .098, WheelX = -1.02, WheelR = .41; static Chair_ ChairAt(Game G, int Seat); static Vec DealerAt(Game G); static Vec SpotOn(double X, double Y); struct Field_ { double X, Z, A, B; }; static const Field_& DiceField(int Bet); static int DiceBetAt(double X, double Z); static constexpr double DieA = .019, PitX = 1.36, PitZ = .62; /* the fields of the craps table: middle and half as wide and deep; the edge of a die; the pit inside its walls */ // DealerAt: between their feet; SpotOn: a place of Roulette's felt on this table
 		static bool OnTop(Game G, double X, double Z);                       // over the table's top, its rail among it
 
 		void Step(const Tables& T, double Dt); std::vector<Thing> Things; double Rotor = 0; std::vector<Heard_> Heard; // once a picture. Rotor: how far the wheel has turned; Heard: for the ears, whoever plays them empties it
@@ -30,7 +30,7 @@ namespace Ride::Casino
 	private:
 		struct Way_ { Vec From, To; double YawA = 0, YawB = 0, OverA = 0, OverB = 0, T = 1, For = .3, Wait = 0, Arc = 0; bool bGoes = false; Thing Now; }; std::map<uint32_t, Way_> All;
 		enum class Zone : uint8_t { None, Cards, Bet, Mine, Pot, Felt_, Bowl, Dealer, Sure }; Zone ZoneAt(const Tables& T, const Vec& P, const Vec& Eyes, const Vec& Way) const; Vec From_(int Seat, double Out, double Side) const; double YawOf(int Seat) const;
-		void Want(uint32_t Key, ThingIs What, int Face, const Vec& At, double Yaw, double Over, const Vec& Comes, double For, double Wait, double Arc); void Pile(int Place, int Seat, Chips Sum, const Vec& At, double Yaw, const Vec& Comes, bool bRack); void Cards(const Tables& T); void Ball(const Tables& T, double Dt);
-		Offer Is; Zone On = Zone::None; std::map<uint32_t, bool> Seen; bool bFresh = true, bRolls = false; int Split = 0; double Time = 0; uint32_t LastTurn = 0; Vec Bin, Tray;
+		void Want(uint32_t Key, ThingIs What, int Face, const Vec& At, double Yaw, double Over, const Vec& Comes, double For, double Wait, double Arc); void Pile(int Place, int Seat, Chips Sum, const Vec& At, double Yaw, const Vec& Comes, bool bRack); void Cards(const Tables& T); void Ball(const Tables& T, double Dt); void Throw(const Tables& T); Vec DiceHome(int Seat) const;
+		Offer Is; Zone On = Zone::None; std::map<uint32_t, bool> Seen; bool bFresh = true, bRolls = false; int Hits = 0; int Split = 0; double Time = 0; uint32_t LastTurn = 0; Vec Bin, Tray;
 	};
 }
