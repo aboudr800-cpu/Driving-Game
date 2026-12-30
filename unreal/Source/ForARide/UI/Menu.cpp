@@ -71,6 +71,13 @@ namespace Ride
 		D.Kind = L[1] + 1; D.bSecond = L[5] > 0; if (D.bSecond) D.Second = Hex(ToneOf(C.Looks[size_t(Car)], 1, L[5] - 1).Color); D.SecondKind = L[6]; D.Stripes = L[7]; D.Stripe = Hex(ToneOf(C.Looks[size_t(Car)], 2, L[8]).Color); D.bHood = Has(C, Car, Extra::Hood); D.bRoof = Has(C, Car, Extra::Roof); D.bGlow = L[9] > 0; if (D.bGlow) D.Glow = Hex(GlowOf(C.Looks[size_t(Car)], L[9]).Color); D.bInside = L[10] > 0; if (D.bInside) D.Inside = Hex(ToneOf(C.Looks[size_t(Car)], 4, L[10] - 1).Color); return D;
 	}
 	std::optional<RimSet> RimsOf(const Choices& C, int Car) { const Look& L = C.Looks[size_t(Car)]; if (!L.Rims) return std::nullopt; RimSet R; R.Style = L.Rims - 1; R.End = L.End; return R; }
+	// Drag tires need wheels of their own: a small rim behind, so that there is a tall wall of rubber to wrinkle, as wide as goes under the car, and narrow ones in front where nothing drives. Radials stay closer to what was there. On a car with its own wheels they come on beadlocks, as most drag cars have them; the garage's rims are kept.
+	std::optional<RimSet> ShoesOf(const Choices& C, int Car)
+	{
+		const auto Own = RimsOf(C, Car); const int T = C.Bays[size_t(Car)].Has(Bay::Slot::Tires); if (T <= 0) return Own; const FitWith W = WithOf(C, Car); const CarSpec* const S = FindCar(CarCards()[size_t(Car)].Id); const bool bAll = S && S->FrontDrive > .12; /* all four drive: all four are drag tires */ RimSet R = Own ? *Own : Fresh(Car, StyleNamed("beadlock"), W); const std::array<RimEnd, 2> Was = R.End;
+		const auto Drag = [&](RimEnd& E, const RimEnd& Had) { E.Kind = T == 1 ? Tire::Drag : Tire::Slick; E.Stretch = 0; E.Camber = 0; E.Size = T == 1 ? std::min(Had.Size - 1, 18.) : T == 2 ? std::min(Had.Size, 16.) : 15; E.Width = T == 1 ? Had.Width + .5 : T == 2 ? std::max(10., Had.Width) : 14; E.Concave = T == 1 ? Had.Concave : .9; }; Drag(R.End[1], Was[1]);
+		if (bAll) { Drag(R.End[0], Was[0]); if (T == 3) R.End[0].Width = Was[0].Width + 1.5; } else if (T > 1) { RimEnd& E = R.End[0]; E.Kind = Tire::Drag; E.Stretch = 0; E.Camber = 0; E.Size = Was[0].Size - 1; E.Width = 7; } R = CleanRims(Car, R, W); if (T > 1) { R = Flush(Car, R, 1, T == 3 ? 6 : -4, W); if (!bAll) R = Flush(Car, R, 0, -16, W); R = CleanRims(Car, R, W); } return R;
+	}
 	FitWith WithOf(const Choices& C, int Car) { const auto L = KitsFor(Car); const size_t K = size_t(C.Looks[size_t(Car)].Kit); const CarSpec* S = FindCar(CarCards()[size_t(Car)].Id); const int Kit = K > 0 && K <= L.size() ? L[K - 1] : -1; return {Kit < 0 && (C.Looks[size_t(Car)].Parts >> int(Extra::Wide) & 1), S && S->Usual.bLowered, Kit}; }
 	WheelLook MetalOf(const Choices& C, int Car) { WheelLook W; W.Face = C.Looks[size_t(Car)].Of[2] - 1; return W; }
 	CarSpec SpecOf(const Choices& C, int Car)

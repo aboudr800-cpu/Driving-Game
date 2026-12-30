@@ -31,7 +31,7 @@ namespace Ride
 		enum class Why : uint8_t { Fine, Off, Pits, Moved }; struct Lap_ { double Time = 0; std::array<double, 3> Parts{}; Why Is = Why::Fine; double Mph = 0; };
 		std::optional<Lap_> Step(double Dt, const CarPhysics& C); // after every step of the car; a lap at the moment it ends, also one that does not count
 		void Forget() { bLap = false; On = false; Ghost.clear(); Fastest = 0; Last.reset(); Laps = 0; BestParts = {}; } // another car
-		bool bLap = false, On = false; double Time = 0; Why Is = Why::Fine; std::array<double, 3> Parts{}, BestParts{}; int Part = 0, Laps = 0; std::optional<Lap_> Last; double Fastest = 0; // On: on the circuit; bLap: a lap is being timed; Fastest: with this car, today
+		bool bRace = false; /* in a race a lap goes on whatever happens to the car: put back on the road, turned round, through the pits */ bool bLap = false, On = false; double Time = 0; Why Is = Why::Fine; std::array<double, 3> Parts{}, BestParts{}; int Part = 0, Laps = 0; std::optional<Lap_> Last; double Fastest = 0; // On: on the circuit; bLap: a lap is being timed; Fastest: with this car, today
 		double Metres() const { return bLap ? std::max(0., Gone) : 0; } std::optional<double> Ahead() const;                 // seconds behind the fastest lap so far, below 0 in front of it
 	private:
 		const RideMap& Road; int From = 0, Count = 0; double Long = 0, Was = 0, Gone = 0, Away = 0; int First = 0; std::vector<double> Run; std::vector<float> Ghost, Trace; static constexpr double Spacing = 5; // First: the line, counted from the ring's first point; Run: metres from the line to each point; Trace, Ghost: the time at every fifth metre, of this lap and of the fastest

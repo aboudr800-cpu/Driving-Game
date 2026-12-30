@@ -40,7 +40,7 @@ void FRideTrack::Show(Ride::Party* Room, bool bKm)
 	if (Room) for (const auto& F : Room->All()) if (F->bKnown && std::find(Told.begin(), Told.end(), F->Id) == Told.end()) { Told.push_back(F->Id); for (const auto& Piece : Board.Pack(true)) Room->SayRace(Piece, F->Id); }
 	for (const auto& [What, B] : News) if (Room) Room->SayRace(Ride::Records::Pack(What, B)); News.clear();
 	if (Board.Changes != Saved) { Saved = Board.Changes; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Board.Text().c_str())), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); }
-	if (!Day) return; const float Dark = FMath::Clamp(float(RideMood::Dark()), 0.f, 1.f);
+	if (Races) Races->Enter(Room); if (!Day) return; const float Dark = FMath::Clamp(float(RideMood::Dark()), 0.f, 1.f);
 	if (const bool bDark = Dark > (bNight ? .30f : .36f); bDark != bNight) { bNight = bDark; for (const TWeakObjectPtr<AActor>& M : Masts) if (AActor* A = M.Get()) A->SetActorHiddenInGame(!bDark); }
 	if (Lamps) if (const auto Now = Ride::TreeLit(Day->Run.get(), Day->Lane, Day->Run && Day->Run->Lanes[1].bIn); !bLit || Now != Lit) { bLit = true; Lit = Now; for (int32 K = 0; K < Ride::TreeLamps; K++) for (int32 I = 0; I < 3; I++) Lamps->SetCustomDataValue(K, I, Lit[size_t(K)][size_t(I)], false); Lamps->MarkRenderStateDirty(); }
 	if (const int32 Now = Races ? Races->Lights : 0; Reds && Now != RedsLit) { RedsLit = Now; for (int32 K = 0; K < 10; K++) for (int32 I = 0; I < 3; I++) Reds->SetCustomDataValue(K, I, K / 2 < Now && I == 0 ? 1.f : 0.f, false); Reds->MarkRenderStateDirty(); }
@@ -59,18 +59,18 @@ void FRideTrack::Draw(Ride::Sheet& S, bool bKm, double Seconds, URideSound* Ears
 void FRideTrack::Drop(FOther& O) { if (O.Car) { O.Car->LetGo(); O.Car->Destroy(); } O.Car = nullptr; O.Person.Reset(); O.As.Reset(); }
 void FRideTrack::Riders(double Between, float Seconds, const FVector& Eye, const FVector& Right, URideSound* Ears)
 {
-	UWorld* const World = Mine.IsValid() ? Mine->GetWorld() : nullptr; if (!Races || !World) return; const auto In = [this](uint32 Nr) -> Ride::Meet::Rider* { for (const auto& R : Races->Riders) if (R->Nr == Nr && !R->bOut) return R.get(); return nullptr; };
+	UWorld* const World = Mine.IsValid() ? Mine->GetWorld() : nullptr; if (!Races || !World) return; const std::vector<Ride::Meet::Rider*> All = Races->Shown(); /* also those that a friend's computer drives */ const auto In = [&All](uint32 Nr) { return std::any_of(All.begin(), All.end(), [Nr](const Ride::Meet::Rider* R) { return R->Nr == Nr; }); };
 	for (int32 K = Others.Num(); K-- > 0;) if (!In(Others[K].Nr)) { Drop(Others[K]); Others.RemoveAt(K); }
-	bool bMade = false; const float Dark = FMath::Clamp(float(RideMood::Dark()), 0.f, 1.f); for (const auto& R : Races->Riders)
+	bool bMade = false; const float Dark = FMath::Clamp(float(RideMood::Dark()), 0.f, 1.f); for (const Ride::Meet::Rider* const R : All)
 	{
-		if (R->bOut) continue; int32 At = Others.IndexOfByPredicate([&R](const FOther& O) { return O.Nr == R->Nr; });
+		int32 At = Others.IndexOfByPredicate([R](const FOther& O) { return O.Nr == R->Nr; });
 		if (At == INDEX_NONE)
 		{
 			if (bMade) continue; bMade = true; /* one in each picture: a car is a lot to load at once */ At = Others.AddDefaulted(); FOther& N = Others[At]; N.Nr = R->Nr; N.As = MakeUnique<Ride::Friend>(); N.As->Name = R->Who.Name; N.As->Wears = Ride::WornText(R->Who.Wears); N.As->Nr = 100 + int(R->Nr % 100); N.As->bKnown = N.As->bHere = true;
 			int32 Seen = 0; for (const FOther& O : Others) Seen += O.bPerson; const Ride::Vec To = R->Car->Pos - (Races->Car ? Races->Car->Pos : R->Car->Pos); N.bPerson = Seen < 3 && To.Length() < 60; // those one stands next to have somebody at the wheel
 			N.Car = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn); if (N.Car) { N.Car->bGhost = true; N.Car->AutoPossessPlayer = EAutoReceiveInput::Disabled; N.Car->MapName = TEXT("Racepark"); N.Car->FinishSpawning(FTransform::Identity); }
 		}
-		FOther& O = Others[At]; if (!O.Car) continue; O.As->Last.bBrake = R->bBrakes; O.As->Last.bLights = Dark > .3f; O.Car->Follow_(R->Car.get(), *O.As, O.bNew, Between, Seconds, Eye, Right, Ears);
+		FOther& O = Others[At]; if (!O.Car) continue; O.As->Last.bBrake = R->bBrakes; O.As->Last.bChute = R->Chute.Out() && R->Chute.Now != Ride::Parachute::Is::Falling; O.As->Last.bLights = Dark > .3f; O.Car->Follow_(R->Car.get(), *O.As, O.bNew, Between, Seconds, Eye, Right, Ears);
 		if (O.bPerson) { if (!O.Person) { O.Person = MakeUnique<FRidePerson>(); O.Person->Bring(World, R->Who.Wears.Me, O.As->Nr); } if (*O.Person) { if ((O.Car->GetActorLocation() - Eye).Size() < 6000) O.Car->AtWheel(*O.Person, O.Holds, Seconds, false); else O.Person->Show(false); } } O.bNew = false;
 	}
 }

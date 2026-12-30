@@ -55,16 +55,16 @@ namespace Ride
 	std::optional<LapClock::Lap_> LapClock::Step(double Dt, const CarPhysics& C)
 	{
 		if (!Count) return {}; const double Half = Long / 2; const RoadSpot Spot = Road.Road(C.Pos.X, C.Pos.Z); const int K = Spot.Index < From || Spot.Index >= From + Count ? -1 : (Spot.Index - From - First + Count) % Count;
-		if (K < 0) { if (bLap && Is == Why::Fine && On) Is = Why::Pits; if (bLap) { Time += Dt; Away += Dt; if (Away > 20) bLap = false; } On = false; return {}; } // in the pit lane, or gone: a lap that was begun is lost
+		if (K < 0) { if (bLap && Is == Why::Fine && On) Is = Why::Pits; if (bLap) { Time += Dt; Away += Dt; if (Away > 20 && !bRace) bLap = false; } On = false; return {}; } // in the pit lane, or gone: a lap that was begun is lost
 		const RoadPoint& P = Road.Points()[size_t(Spot.Index)]; double At = Run[size_t(K)] + (C.Pos.X - P.X) * P.Dx + (C.Pos.Z - P.Z) * P.Dz; const bool bWas = On; On = true; Away = 0; double Went = At - Was; Went -= std::floor(Went / Long + .5) * Long; const double Before = Was; Was = At;
-		if (!bWas && !bLap) { Gone = -1e9; return {}; } if (std::abs(Went) > (bWas ? 12 : 400)) { bLap = false; Gone = -1e9; return {}; } // put somewhere else by hand
+		if (!bWas && !bLap) { Gone = -1e9; return {}; } if (std::abs(Went) > (bRace ? 600 : bWas ? 12 : 400)) { bLap = false; Gone = -1e9; return {}; } // put somewhere else by hand
 		// Over the line: between two steps, by how far each side of it the car was.
 		const double Off = Before - std::floor(Before / Long + .5) * Long, Now = Off + Went; const bool bOver = Off < 0 && Now >= 0 && Off > -Half / 2; const double Late = bOver && Went > 1e-9 ? Dt * Clamp(Now / Went, 0, 1) : 0; std::optional<Lap_> Out;
 		if (bLap)
 		{
 			Gone += Went; Time += Dt; bool bAll = true; for (const WheelState& W : C.Wheels) bAll &= W.bGrounded && !W.bPaved; if (bAll && Is == Why::Fine) Is = Why::Off; // all four wheels beside the road
 			while (Part < 2 && Gone >= Long * (Part + 1) / 3) { double Had = 0; for (int I = 0; I < Part; I++) Had += Parts[size_t(I)]; const double Over = Went > 1e-9 ? Dt * Clamp((Gone - Long * (Part + 1) / 3) / Went, 0, 1) : 0; Parts[size_t(Part)] = Time - Over - Had; Part++; }
-			const size_t Mark = size_t(std::max(0., Gone) / Spacing); while (Trace.size() <= Mark && Trace.size() < 100000) Trace.push_back(float(Time)); if (Gone < -30) bLap = false; // turned round
+			const size_t Mark = size_t(std::max(0., Gone) / Spacing); while (Trace.size() <= Mark && Trace.size() < 100000) Trace.push_back(float(Time)); if (Gone < -30 && !bRace) bLap = false; // turned round
 			if (bLap && bOver && Gone > Half)
 			{
 				Lap_ L; L.Time = Time - Late; Parts[2] = L.Time - Parts[0] - Parts[1]; L.Parts = Parts; L.Is = Is; L.Mph = Long / L.Time * 2.23694; Laps++; Last = L; Out = L; if (L.Is == Why::Fine) { for (size_t I = 0; I < 3; I++) if (!BestParts[I] || Parts[I] < BestParts[I]) BestParts[I] = Parts[I]; if (!Fastest || L.Time < Fastest) { Fastest = L.Time; Ghost = Trace; } } bLap = false;

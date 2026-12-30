@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include "Race/Meet.h"
+#include "Wheels/WheelShape.h"
 using namespace Ride;
 static int Checks = 0, Wrong = 0; static void Must(bool bGood, const std::string& What, double Is = 0, double Of = 0) { Checks++; if (!bGood) { Wrong++; std::printf("  WRONG %s: %.3f %.3f\n", What.c_str(), Is, Of); } }
 static double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -26,6 +27,7 @@ static void People()
 	for (auto& [K, L] : Power) { std::sort(L.begin(), L.end()); auto& R = Runs[K]; std::sort(R.begin(), R.end()); std::printf("  %-9s %3d  %4.0f to %4.0f hp  %5.2f to %5.2f s\n", K.c_str(), Kinds[K], L.front(), L.back(), R.empty() ? 0 : R.front(), R.empty() ? 0 : R.back()); } for (const auto& [K, V] : Cars_) std::printf("  %s %d", K.c_str(), V); std::puts("");
 	std::printf("  %d of them have an engine that may not last\n", Gone); Must(Same == N, "a build arrives as it was sent to the drawing side", Same, N); Must(Kinds.size() == 12, "all sorts of people come", double(Kinds.size())); Must(Cars_.size() == CarCards().size(), "in every car", double(Cars_.size())); Must(Builds.size() > N * .7, "hardly two engines are the same", double(Builds.size())); Must(Looks_.size() == N, "no two look the same", double(Looks_.size())); Must(All.back() - All.front() > 4, "from very slow to very fast", All.back() - All.front());
 	Taste Low; Low.MostHp = 500; Taste High; High.LeastHp = 1000; Taste One; One.Car = 4; int Off = 0; for (uint32_t K = 0; K < 60; K++) { Off += Somebody(K, Low).Hp > 500; Off += Somebody(K, High).Hp < 1000; Off += Somebody(K, One).Wears.Car != 4; } Must(Off <= 3, "an evening's rules are kept", Off);
+	for (int Car = 0; Car < int(CarCards().size()); Car++) { double Was = 0; for (int T = 0; T < 4; T++) { Choices C; C.Car = Car; C.Bays[size_t(Car)].Parts[size_t(Bay::Slot::Tires)] = uint8_t(T); const auto R = ShoesOf(C, Car); if (!T) { Must(!R, "no drag tires, the car's own wheels"); continue; } const Corner K = CornerOf(Car, R ? &*R : nullptr, 1, WithOf(C, Car)), Came = CornerOf(Car, nullptr, 1, WithOf(C, Car)); Must(R && R->End[1].Kind == (T == 1 ? Tire::Drag : Tire::Slick) && K.TireWall >= Came.TireWall - .02 && K.TireWall >= Was - .02 && std::abs(K.R - Came.R) < 1e-9 && K.ClearInner > -.001, "drag tires that fit under the " + CarCards()[size_t(Car)].Id, K.TireWall, K.TireWidth); Was = K.TireWall; } }
 	const Stranger A = Somebody(7), B = Somebody(7); Must(A.Name == B.Name && WornText(A.Wears) == WornText(B.Wears), "the same number is the same person");
 	{ const Stranger W = Somebody(11); std::vector<double> T; for (uint32_t K = 0; K < 200; K++) { StripDriver D(W.Is, K); T.push_back(D.Reacts); } std::sort(T.begin(), T.end()); Must(T.back() - T.front() > .02, "and is never quite the same twice", T.front(), T.back()); }
 }

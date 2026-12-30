@@ -17,9 +17,9 @@ namespace Ride
 		double Pace = .85, Line = .7, Even = .7, Dare = 1; // on the circuit: share of the grip they use, how well they know the line, how rarely they make a mistake, how hard they push past
 		double Breaks = 0;                   // how likely the engine lets go in one run down the strip
 	};
-	struct Stranger { std::string Name, Kind, Says; Choices Wears; CarSpec Spec; Temper Is; double Hp = 0, Bold = .5; uint32_t Seed = 0; const std::string& CarId() const; const std::string& CarName() const; }; // Kind: what sort of person that is, for the tests and never shown. Hp: what the engine really makes. Bold: how much money they put on themselves
 	struct Taste { int Car = -1; double MostHp = 1e9, LeastHp = 0; bool bStrip = false; }; // an evening's rules: only this car, no more power than this; bStrip: for the strip, where more of them bring drag cars
-	double TopOf(const CarSpec& S); // the most horsepower its engine makes
+	struct Stranger { std::string Name, Kind, Says; Choices Wears; CarSpec Spec; Temper Is; double Hp = 0, Bold = .5; uint32_t Seed = 0; Taste Asked; /* Seed and Asked make the same person again, on any computer */ const std::string& CarId() const; const std::string& CarName() const; }; // Kind: what sort of person that is, for the tests and never shown. Hp: what the engine really makes. Bold: how much money they put on themselves
+	const std::string& CarNamed(const std::string& Id); double TopOf(const CarSpec& S); // the most horsepower its engine makes
 	Stranger Somebody(uint32_t Seed, const Taste& Rules = {});
 
 	// In the other lane: DragDriver's feet, with a person's reactions, shifts and nerves.
