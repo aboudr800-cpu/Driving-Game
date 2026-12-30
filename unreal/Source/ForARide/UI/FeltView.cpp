@@ -17,6 +17,10 @@ namespace Ride
 		std::vector<const FeltState::Word*> W; for (const auto& O : F.Words) W.push_back(&O); std::sort(W.begin(), W.end(), [](const auto* A, const auto* B) { return A->Far > B->Far; });
 		for (const auto* O : W) { const double Size = std::clamp(2.5 / std::max(.4, O->Far), 1.45, 2.3) * U, Wide = Sheet::Width(Face::Medium, Size, O->Text) + 1.2 * Size, X = O->X * S.Wide, Y = O->Y * S.High, A = std::clamp((7 - O->Far) / 2, 0., 1.) * (O->bMine || O->bGood ? 1 : .85); if (A <= 0) continue; S.Box(X - Wide / 2, Y - 1.02 * Size, Wide, 1.42 * Size, FvDark.Faded(.62 * A), .3 * Size); S.Text(Face::Medium, X, Y, Size, O->Text, (O->bGood ? FvGold : FvWhite).Faded(A), .5); }
 		const bool bAny = !F.Main.empty() || !F.Other.empty() || !F.Use.empty(); On += ((bAny ? 1 : 0) - On) * (1 - std::exp(-Dt * 18)); if (bAny) { const double Tx = F.X * S.Wide, Ty = F.Y * S.High; if (Was.empty() || std::hypot(Tx - Px, Ty - Py) > 40 * U) { Px = Tx; Py = Ty; } else { const double T = 1 - std::exp(-Dt * 16); Px += (Tx - Px) * T; Py += (Ty - Py) * T; } Was = F.Main + F.Other + F.Use; } else Was.clear();
+		if (!F.Shout.empty()) // over the middle of the picture, gliding in, for six seconds
+		{
+			const double In = std::clamp(F.ShoutAt / .35, 0., 1.), A = std::clamp((6.6 - F.ShoutAt) / .6, 0., 1.) * In * (2 - In), Wide = Sheet::Width(Face::Medium, 3.4 * U, F.Shout) + 6 * U, X = S.Wide / 2, Y = S.High * .15 - 2 * U * (1 - In) * (1 - In); if (A > 0) { S.Box(X - Wide / 2, Y - 3.9 * U, Wide, 6 * U, FvDark.Faded(.78 * A), .9 * U); S.Box(X - Wide / 2 + 2 * U, Y + 1.35 * U, Wide - 4 * U, .14 * U, FvGold.Faded(.85 * A)); S.Text(Face::Medium, X, Y, 3.4 * U, F.Shout, FvWhite.Faded(A), .5); }
+		}
 		if (F.bSits)
 		{
 			S.Band({S.Wide / 2, S.High / 2}, 0, 360, 0, .28 * U, FvWhite.Faded(bAny ? .95 : .45)); // where the eyes are
@@ -30,9 +34,10 @@ namespace Ride
 		}
 		else if (!F.Choices.empty())
 		{
-			const double Wide = 36 * U, X = S.Wide / 2 - Wide / 2, H = double(F.Choices.size()) * 3.8 * U + 2 * U; double Y = S.High * .60; S.Box(X, Y, Wide, H, FvDark.Faded(.76), .9 * U); Y += 1 * U; for (size_t I = 0; I < F.Choices.size(); I++, Y += 3.8 * U) { const bool bOn = int(I) == F.Chosen; if (bOn) S.Box(X + .8 * U, Y + .2 * U, Wide - 1.6 * U, 3.4 * U, FvWhite.Faded(.94), .5 * U); const Ink C = bOn ? FvDark : FvWhite; S.Text(Face::Medium, X + 2.2 * U, Y + 2.7 * U, 2.3 * U, F.Choices[I].first, C); S.Text(Face::Medium, X + Wide - 2.2 * U, Y + 2.7 * U, 2.3 * U, F.Choices[I].second, C.Faded(.75), 1); }
+			const double Wide = 36 * U, X = S.Wide / 2 - Wide / 2, H = double(F.Choices.size()) * 3.8 * U + 2 * U; double Y = S.High * .60; if (!F.Card.empty()) { const double T = Sheet::Width(Face::Medium, 2.1 * U, F.Card) + 2.8 * U; S.Box(S.Wide / 2 - T / 2, Y - 4.6 * U, T, 3.6 * U, FvDark.Faded(.66), .9 * U); S.Text(Face::Medium, S.Wide / 2, Y - 2.1 * U, 2.1 * U, F.Card, FvGold, .5); } S.Box(X, Y, Wide, H, FvDark.Faded(.76), .9 * U); Y += 1 * U; for (size_t I = 0; I < F.Choices.size(); I++, Y += 3.8 * U) { const bool bOn = int(I) == F.Chosen; if (bOn) S.Box(X + .8 * U, Y + .2 * U, Wide - 1.6 * U, 3.4 * U, FvWhite.Faded(.94), .5 * U); const Ink C = bOn ? FvDark : FvWhite; S.Text(Face::Medium, X + 2.2 * U, Y + 2.7 * U, 2.3 * U, F.Choices[I].first, C); S.Text(Face::Medium, X + Wide - 2.2 * U, Y + 2.7 * U, 2.3 * U, F.Choices[I].second, C.Faded(.75), 1); }
 			const std::string K = F.bPad ? "X" : "F"; KeyLine(S, S.Wide / 2 - KeyLine(S, 0, 0, U, K, F.Prompt, false, false) / 2, Y + 4.4 * U, U, K, F.Prompt, true, true);
 		}
+		else if (!F.Prompt.empty() && F.bTells) { const double Wide = Sheet::Width(Face::Medium, 2.2 * U, F.Prompt), Y = S.High * .72; S.Box(S.Wide / 2 - Wide / 2 - 1.4 * U, Y - 3.2 * U, Wide + 2.8 * U, 5 * U, FvDark.Faded(.66), .9 * U); S.Text(Face::Medium, S.Wide / 2, Y, 2.2 * U, F.Prompt, FvWhite, .5); }
 		else if (!F.Prompt.empty()) { const std::string K = F.bPad ? "X" : "F"; const double Wide = KeyLine(S, 0, 0, U, K, F.Prompt, false, false), X = S.Wide / 2 - Wide / 2, Y = S.High * .72; S.Box(X - 1.4 * U, Y - 3.2 * U, Wide + 2.8 * U, 5 * U, FvDark.Faded(.66), .9 * U); KeyLine(S, X, Y, U, K, F.Prompt, true, true); }
 	}
 }

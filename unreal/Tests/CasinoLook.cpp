@@ -1,5 +1,6 @@
 //   g++ -std=c++20 -O2 -Iunreal/Source/ForARide unreal/Tests/CasinoLook.cpp unreal/Source/ForARide/{Casino,Net,Police,Driving,Foot,People,Money,UI}/*.cpp ... -o look && ./look [folder: writes pictures there]
 // The casino's screens, on every shape of screen and through whole evenings at every table: nothing outside the picture, everything within reach by keys and by mouse, and pictures of it to look at without Unreal.
+#include "Foot/Habits.h"
 #include <cstdio>
 #include <fstream>
 #include "UI/CasinoView.h"
@@ -54,6 +55,7 @@ int main(int N, char** Names)
 		const auto Room = [&](const char* Name, FeltState F, double Wide = 1920, double High = 1080) { Sheet S; S.Clear(Wide, High, 1); S.Box(0, 0, Wide, High, {.20, .09, .09, 1}); FeltView V; for (int K = 0; K < 30; K++) { S.Clear(Wide, High, 1); S.Box(0, 0, Wide, High, {.20, .09, .09, 1}); V.Draw(S, F, .03); } S.Finish(); Paint(S, To + "/" + Name); };
 		{ FeltState F; F.bSits = true; F.Words = {{.30, .30, 1.9, "Marcus"}, {.62, .28, 2.3, "Aboud"}, {.46, .50, 1.2, "Pot $1,250"}, {.33, .46, 1.5, "$300"}, {.55, .74, .6, "Two pairs", true}, {.68, .42, 1.8, "+$2,400  Flush", false, true}}; F.X = .52; F.Y = .58; F.Main = "Call $200"; F.Other = "Fold"; F.Scroll = "Raise"; F.Stack = "$4,850"; F.Chip = "Raise"; F.Up = "Get up"; F.Left = "12 s"; Room("felt_play", F); F.bPad = true; Room("felt_pad", F, 1280, 1024); }
 		{ FeltState F; F.Prompt = "Sit down at blackjack"; Room("felt_sit", F); F.Prompt = "Take it"; F.Choices = {{"Take out $500", ""}, {"Take out $5,000", ""}, {"Take out everything", "$182,400"}, {"Put all your cash in the bank", "$2,150"}}; F.Chosen = 1; Room("felt_cage", F); }
+		{ FeltState F; F.Shout = "Cole hit the jackpot, $142,000"; F.ShoutAt = 1; F.Prompt = "Order, on the house"; for (const Beer& B : Beers()) F.Choices.push_back({std::string(B.Name) + " " + B.Kind, "$9"}); F.Chosen = 3; Room("felt_bar", F); Room("felt_bar_narrow", F, 1280, 1024); F.Choices.clear(); F.Prompt = "High-roller room: gold card, $45,000 more in bets"; F.bTells = true; Room("felt_gate", F); F.Prompt = "Cash machine"; F.bTells = false; F.Shout.clear(); F.Card = "Silver card, $45,000 more in bets to Gold"; F.Choices = {{"Take out $500", ""}, {"Take out $5,000", ""}, {"Take out everything", "$182,400"}, {"Put all your cash in the bank", "$2,310"}}; Room("felt_card", F); }
 	}
 	std::printf("at most %u triangles; %d checks, %d wrong\n", Most, Checks, Wrong); return Wrong ? 1 : 0;
 }
