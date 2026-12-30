@@ -2,6 +2,7 @@
 // Friends at the casino's tables, over lines that are slow and sometimes stick, every computer with its own copy: who sees which cards, money that never appears or disappears, friends who go in the middle, a host who goes in the middle, and computer players at the poker table.
 #include <algorithm>
 #include <cstdio>
+#include "Foot/Habits.h"
 #include "Net/Tables.h"
 using namespace Ride; using namespace Ride::Casino;
 
