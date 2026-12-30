@@ -7,7 +7,7 @@
 
 namespace Ride
 {
-	enum class Tire { Street, Semi, Track, Drift, Drag };
+	enum class Tire { Street, Semi, Track, Drift, Drag, Slick }; // Slick: only from the dyno's parts, never on a card of the garage
 	struct RimEnd { double Size = 20, Width = 10, Concave = .7, Spacing = 0, Camber = 0; Tire Kind = Tire::Street; double Stretch = 0; bool operator==(const RimEnd&) const = default; }; // inches, inches, 0 to 1, mm, degrees, 0 to 1
 	struct RimSet { int Style = -1; std::array<RimEnd, 2> End; bool operator==(const RimSet&) const = default; }; // Style: which of RimStyles(), -1 for none in particular; front and rear
 	struct FitWith { bool bWide = false, bLowered = false; int Kit = -1; }; // the parts fitted that matter here; Kit: which of Kits()

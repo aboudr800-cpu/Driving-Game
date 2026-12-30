@@ -13,7 +13,7 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 ## New: the race park, the dyno, money (30 December 2026)
 
 1. ★ `git pull`, build the C++. New and never compiled in Unreal: `Game/RideDyno`, `Game/RideTrack`, and hooks in `Game/RideCar`.
-2. ★ `node tools/unreal/prepare.mjs racepark`, then in the Output Log (Cmd) `unreal_park.py parts`. The dyno works on every map from here on: menu, Dyno, Enter.
+2. ★ `node tools/unreal/prepare.mjs --again racepark wheels`, then in the Output Log (Cmd) `unreal_wheels.py` (the slicks) and `unreal_park.py parts`. The dyno works on every map from here on: menu, Dyno, Enter.
 3. ★ `unreal_scene.py evening racepark 118 m4`, then `unreal_park.py`, then bake as the other maps.
 4. Try, in this order: the dyno with every car; a run alone down the strip; somebody who asks for a race; the circuit alone, then a race with others; the Times page. What to look at stands in [PORT.md](PORT.md) under "The race park".
 5. With a second PC and the same build: the strip against each other, then the circuit together.

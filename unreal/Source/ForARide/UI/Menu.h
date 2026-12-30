@@ -45,7 +45,7 @@ namespace Ride
 	struct Panel { std::vector<std::array<double, 2>> Edge; double Low = 0; }; struct Sheets { Vec Shell; Panel Hood, Roof; }; const Sheets& SheetsOf(int Car); // where a car's hood and roof are, seen from above: how far out from the middle at each distance along the car, and how high at least; Shell: where the model's own middle lies in the measure of its meshes
 	struct Dress { Ink Paint, Rim, Caliper; Coat Finish, Metal; bool bRim = false, bCaliper = false; double Tint = -1; int Kind = 1; bool bSecond = false; Ink Second; int SecondKind = 0; int Stripes = 0; Ink Stripe; bool bHood = false, bRoof = false, bGlow = false, bInside = false; Ink Glow, Inside; }; // bRim, bCaliper: other than built; Tint below 0: as built. Kind: the finish by its number in Shaders/RidePaint.ush, 1 gloss to 12 metal flake, 0 as built; Stripes: 0 none, 1 two, 2 one wide, 3 along the sills; bHood, bRoof: in bare carbon
 	Dress Worn(const Choices& C, int Car);
-	std::optional<RimSet> RimsOf(const Choices& C, int Car); FitWith WithOf(const Choices& C, int Car); WheelLook MetalOf(const Choices& C, int Car); // nothing: its own wheels
+	std::optional<RimSet> RimsOf(const Choices& C, int Car); std::optional<RimSet> ShoesOf(const Choices& C, int Car); /* RimsOf: the wheels from the garage; ShoesOf: what is on the car to look at, also drag tires from the page Dyno */ FitWith WithOf(const Choices& C, int Car); WheelLook MetalOf(const Choices& C, int Car); // nothing: its own wheels
 	CarSpec SpecOf(const Choices& C, int Car); // the figures it drives with, everything fitted
 
 	enum class Press : uint8_t { Up, Down, Left, Right, Accept, Back, NextPage, LastPage };

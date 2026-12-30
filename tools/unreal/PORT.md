@@ -149,6 +149,8 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 `Tune/Engine` (plain C++, `unreal/Tests/Engine.cpp`), `UI/DynoView` (the menu's page Dyno), kept in `Choices::Bays`. Twelve kinds of parts and a map (ignition at four places, boost, mixture, rev limit). Power is worked out from air, fuel, heat, knock and losses, for any car: `MotorOf` holds the nine engines and guesses a new one from its note and torque. As it came, an engine makes exactly what `Cars.inc` says, so nothing changes until a part goes on; the garage's tunes stay for whoever wants one press. After a change of parts the shop puts a safe map in, on purpose far from the best; every mix of car and parts wants slightly different ignition and mixture, so one has to measure. The chart shows only what has been measured. In the test the same M4 with the same parts runs the quarter mile in 9.85 s instead of 10.50 after an evening of tuning. Prices are shown, but everything is free for now, as the player decided on 30 December 2026. Not compiled in Unreal yet.
 
+**What one sees of it.** `ShoesOf` (UI/Menu) says what is on the wheels: drag radials keep a rim an inch smaller; slicks come on small rims, 16 or 15 inches, with a tall wall, narrow ones in front unless the car drives all four; on beadlocks if the car had its own wheels. They fit under all nine cars. The slick is a tire of its own (`ShapeOf(Tire::Slick)`, pictures `tools/unreal/pictures/slick_*.webp`), never a card of the garage. The four-link brings a wheelie bar, big slicks a parachute in its pack (`park_parts.py`, `ARideCar::Strap`). Strangers and friends wear them too. Seen in pictures of our own, not in Unreal yet: `prepare.mjs --again wheels`, then `unreal_wheels.py` and `unreal_park.py parts`. Look at: bar and pack at the tail of each car. The parachute does not open yet.
+
 ### Launch and drag strip
 
 `CarSpec::Strip`, filled by `Bay::Finish`; without those parts it is neutral and `match_driving.mjs` still agrees with the browser game. Revs held on the line and a converter that lets a big turbo wake up, boost by gear, nitrous that flows by itself in its window, rear tires that want 95 °C (a burnout: gas and brake together) and the right pressure, a nose that comes up as far as the wheelie bar allows, a road that can be sticky (`Ground::Sticky`). `Race/DragStrip`: beams, pro and full tree, red lights, clocks at 60, 330, 660, 1000 and 1320 feet, a driver for the other lane, and strangers with random cars and builds (`Challenger`), as quick as one asks for. `unreal/Tests/Strip.cpp` prints what each setting does: a pro mod RX-7 runs 7.07 s with 30 % boost in first gear and 7.78 with all of it. Factory cars: M4 11.7 s, SVJ 10.2, Trackhawk 11.9, GT2 RS 10.0, 400R 11.9. Quickest so far about 7.0 s at 215 mph.
@@ -185,7 +187,7 @@ At home, in this order: `git pull`, build, `node tools/unreal/prepare.mjs racepa
 
 Not compiled in Unreal yet. Look first at: how long the picture stops when somebody's car is loaded, and what eight cars on the grid cost in memory and frames; whether they stand on their places; whether their engines together are too loud; then a race with two PCs.
 
-Still to build: spectators in the stands, a parachute and visible slicks.
+Still to build: spectators in the stands, a parachute that opens.
 
 ## Wished for next: a race park (30 December 2026)
 

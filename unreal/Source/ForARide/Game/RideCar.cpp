@@ -80,8 +80,20 @@ void ARideCar::Enter(int32 Car)
 // The rims and tires of the workshop, or the car's own again.
 void ARideCar::Shoe()
 {
-	const int32 Car = Screen.Kept.Car; const auto R = Ride::RimsOf(Screen.Kept, Car); if (R) { Rims.Order(Car, *R, Ride::WithOf(Screen.Kept, Car), Ride::MetalOf(Screen.Kept, Car)); return; }
+	const int32 Car = Screen.Kept.Car; const auto R = Ride::ShoesOf(Screen.Kept, Car); ShodWith = Screen.Kept.Bays[size_t(Car)].Has(Ride::Bay::Slot::Tires); Strap(); if (R) { Rims.Order(Car, *R, Ride::WithOf(Screen.Kept, Car), Ride::MetalOf(Screen.Kept, Car)); return; }
 	if (Rims.bOn) { Rims.Take(); Dress(); Wear(); } else Rims.Take();
+}
+
+// The wheelie bar that comes with the four-link, and the pack of the parachute that comes with big slicks. Made by tools/unreal/park_parts.py to stand at the rear axle and at the tail; every car has its own overhang.
+void ARideCar::Strap()
+{
+	const Ride::Bay::Build& B = Screen.Kept.Bays[size_t(Screen.Kept.Car)]; if (!Physics) return; const Ride::CarSpec& S = Physics->S; double Tail = S.HalfOutline.empty() ? S.Length / 2 : 0; for (const auto& O : S.HalfOutline) Tail = FMath::Max(Tail, double(O[1])); const double Over = FMath::Max(.5, Tail - S.Wheelbase / 2);
+	const auto Hang = [this](TObjectPtr<UStaticMeshComponent>& C, const TCHAR* Name, bool bOn, const FVector& At, const FVector& Size)
+	{
+		if (!bOn) { if (C) C->SetVisibility(false); return; } if (!C) { UStaticMesh* const M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/World/Park/SM_%s.SM_%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!M) return; C = NewObject<UStaticMeshComponent>(this); C->SetupAttachment(Body); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->RegisterComponent(); }
+		C->SetRelativeLocation(At * 100); C->SetRelativeScale3D(Size); C->SetVisibility(true);
+	};
+	Hang(WheelieBar, TEXT("DragBar"), B.Has(Ride::Bay::Slot::Chassis) > 1, FVector(-S.Wheelbase / 2, 0, 0), FVector((Over + .45) / 1.45, 1, 1)); Hang(Chute, TEXT("DragChute"), B.Has(Ride::Bay::Slot::Tires) > 2, FVector(-S.Wheelbase / 2 - Over, 0, 0), FVector::OneVector);
 }
 
 // Paint, finish, rims, calipers and glass as the garage has them. unreal_cars.py puts what a material is for into its name.
@@ -116,7 +128,7 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 {
 	using Asks = Ride::Menu::Asks; const Ride::Choices& K = Screen.Kept; if (Asked == Asks::Car) Enter(K.Car); else if (Asked == Asks::Look) Wear();
 	else if (Asked == Asks::Wheels || Asked == Asks::Body) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (Asked == Asks::Body) { Dress(); Wear(); } Shoe(); } // it drives with what it wears from this moment on
-	else if (Asked == Asks::Springs) Physics->Refit(Ride::SpecOf(K, K.Car));
+	else if (Asked == Asks::Springs) { Physics->Refit(Ride::SpecOf(K, K.Car)); if (K.Bays[size_t(K.Car)].Has(Ride::Bay::Slot::Tires) != ShodWith) Shoe(); else Strap(); }
 	else if (Asked == Asks::Mood && Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()] == "Living") { if (!bLives) { bLives = true; SkyBy = -1; SetHour_ = -1; SetDay = SetSky = -1; Turned_(true); } }
 	else if (Asked == Asks::Mood) { bLives = false; Air = Ride::SkyNow(); SkyGrip = 1; const double Grip = RideMood::Apply(GetWorld(), UTF8_TO_TCHAR(Screen.Menu.Moods[size_t(K.Mood()) % Screen.Menu.Moods.size()].c_str())); GetWorld()->GetSubsystem<URideMapSubsystem>()->SetWetness(Grip); if (Others) Others->SetPace(Grip < .8 ? .86 : 1); }
 	else if (Asked == Asks::Force) Rig.bChanged = true;

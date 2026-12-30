@@ -19,6 +19,8 @@ namespace Ride
 #include "Fit.inc"
 #undef FIT_TIRES
 	}; return L; }
+	// The slick: bald, a square shoulder that gives, a wall as tall as the rim lets it be. Its pictures are tools/unreal/pictures/slick_*.webp.
+	const TireKind& ShapeOf(Tire Kind) { static const TireKind Slick{"slick", "HOLESHOT", {4., 15., 2.2, .55, 13.}, 290., 24., 64, 8, {{0., 0.}, {290., 0.}}, {}, {}, {.4, .1}, 130., {{4., 13., 1.8, 3.}, {117., 124., .9, 2.}}, {{13., 21.}, {100., 106.}}, {.855, 24., 9.}, 0xe6e3d8}; return Kind == Tire::Slick ? Slick : TireKinds()[size_t(Kind)]; }
 	void Linear(int Color, float Out[3]) { for (int K = 0; K < 3; K++) { const double C = ((Color >> (16 - K * 8)) & 255) / 255.; Out[K] = float(C <= .04045 ? C / 12.92 : std::pow((C + .055) / 1.055, 2.4)); } }
 
 	// ---- Reading the files.
@@ -155,7 +157,7 @@ namespace Ride
 	std::string TireSize(Tire Kind, double R, double RimR, double Width)
 	{
 		const auto Rn = [](double X) { return int(std::floor(X + .5)); }; const int W = std::max(145, Rn((Width * 1000 - 5) / 10) * 10 + 5), Rim = Rn(RimR * 2 / .0254), Aspect = std::max(20, Rn((R - RimR) * 1000 / W * 20) * 5); char T[64];
-		if (Kind == Tire::Track) { std::snprintf(T, sizeof T, "%d/%d-%d", Rn(W / 10.) * 10, Rn(R * 200) * 10, Rim); return T; } if (Kind == Tire::Drag) { const double Half = Rn(Width / .0254 * 2) / 2.; std::snprintf(T, sizeof T, Half == std::floor(Half) ? "%d/%d ZR%d %.1fx%.0f" : "%d/%d ZR%d %.1fx%.1f", W, Aspect, Rim, R * 2 / .0254, Half); return T; }
+		if (Kind == Tire::Track) { std::snprintf(T, sizeof T, "%d/%d-%d", Rn(W / 10.) * 10, Rn(R * 200) * 10, Rim); return T; } if (Kind == Tire::Slick) { std::snprintf(T, sizeof T, "%.1f/%.1f-%d", R * 2 / .0254, Rn(Width / .0254 * 2) / 2., Rim); return T; } if (Kind == Tire::Drag) { const double Half = Rn(Width / .0254 * 2) / 2.; std::snprintf(T, sizeof T, Half == std::floor(Half) ? "%d/%d ZR%d %.1fx%.0f" : "%d/%d ZR%d %.1fx%.1f", W, Aspect, Rim, R * 2 / .0254, Half); return T; }
 		std::snprintf(T, sizeof T, "%d/%d ZR%d (%dY) XL", W, Aspect, Rim, Rn(137.548 * std::log10(W) + 76.014 * std::log10(Aspect) + 61.13 * std::log10(Rim) - 430.631)); return T;
 	}
 
@@ -201,7 +203,7 @@ namespace Ride
 	static void Grid(WheelPiece& P, const std::vector<int32_t>& Rows, int32_t Cols, bool bFlip, int32_t Skip = 1) { for (size_t R = 0; R + 1 < Rows.size(); R++) for (int32_t C = 0; C < Cols - 1; C += Skip) { const int32_t A = Rows[R] * Cols + C, B = A + Skip, Q = Rows[R + 1] * Cols + C, S = Q + Skip; if (bFlip) P.Corners.insert(P.Corners.end(), {A, B, Q, B, S, Q}); else P.Corners.insert(P.Corners.end(), {A, Q, B, B, Q, S}); } }
 	static void BuildTire(Tire Kind, double R, double RimR, double Width, double RimWidth, double Stretch, WheelPiece& Side, WheelPiece& Tread, WheelPiece& Back)
 	{
-		const size_t Nr_ = size_t(Kind); static std::array<std::unique_ptr<Plan>, 5> Plans; const TireKind& K = TireKinds()[Nr_]; if (!Plans[Nr_]) Plans[Nr_] = std::make_unique<Plan>(MakePlan(K)); const Plan& P = *Plans[Nr_]; const Outline O = TireOutline(K, R, RimR, Width, RimWidth, Stretch);
+		const size_t Nr_ = size_t(Kind); static std::array<std::unique_ptr<Plan>, 6> Plans; const TireKind& K = ShapeOf(Kind); if (!Plans[Nr_]) Plans[Nr_] = std::make_unique<Plan>(MakePlan(K)); const Plan& P = *Plans[Nr_]; const Outline O = TireOutline(K, R, RimR, Width, RimWidth, Stretch);
 		// Tread: the curved shoulders keep their size, what lies between them widens with the tyre.
 		const double S = K.S, D = K.D, Curved = std::min((O.Total - O.Border) * .45, S / 1000 * std::min(1.15, (O.Total - O.Border) / .145)), Flat_ = 2 * (O.Total - O.Border - Curved); const auto Along = [&](double X) { return X < S ? X / S * Curved : X > D - S ? Curved + Flat_ + (X - D + S) / S * Curved : Curved + (X - S) / (D - 2 * S) * Flat_; };
 		const int Half = K.P / 2; const auto Turn = [&](double Q) { const double H = std::floor(Q / Half), X = Q - H * Half; const size_t I = size_t(std::min(Half - 1, int(std::floor(X)))); return (H + P.Half[I] + (P.Half[I + 1] - P.Half[I]) * (X - double(I))) / 2; };

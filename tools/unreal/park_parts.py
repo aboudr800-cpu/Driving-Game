@@ -80,6 +80,19 @@ def dyno_desk(k):  # whoever runs it stands behind this and looks along -X at th
     k.box('Black', (.10, .33, 1.056), (.045, .028, .014), None, .010); pipe(k, 'Red', (.02, -.38, 1.045), (.02, -.38, 1.09), .026, 20); disc(k, 'Yellow', [(.042, 0), (.042, .006), (0, .006)], Z1, V3(.02, -.38, 1.044), 24)
     pipe(k, 'Black', (-.28, .40, 1.03), (-.28, .40, 1.95), .014); k.box('Black', (-.28, .40, 2.0), (.045, .045, .07), None, .01); [disc(k, s, [(.032, 0), (.032, .036), (.026, .040), (0, .040)], Z1, V3(-.28, .40, 2.07 + i * .042), 20) for i, s in enumerate(('Orange', 'Red'))]
 
+def drag_bar(k):  # the wheelie bar: from under the rear axle, at 0, back to two small wheels; the game stretches it along X to the car
+    for s in (-1, 1):
+        lo, hi, end = V3(-.12, s * .33, .17), V3(-.10, s * .30, .25), V3(-1.45, s * .15, .085); pipe(k, 'Zinc', lo, end, .0135, 14); pipe(k, 'Zinc', hi, end + V3(.20, s * .021, .026), .0115, 14); [disc(k, 'Bright', [(.0, -.011), (.019, -.011), (.021, 0), (.019, .011), (0, .011)], Y1, p, 18) for p in (lo, hi)]
+        for t in (.3, .62): a = lo + (end - lo) * t; b = hi + (end + V3(.20, s * .021, .026) - hi) * t; pipe(k, 'Zinc', a, b, .008, 10)
+        w = V3(-1.45, s * .15, .062); disc(k, 'Rubber', [(.028, -.016), (.052, -.018), (.058, -.012), (.058, .012), (.052, .018), (.028, .016)], Y1, w, 36); disc(k, 'Red', [(.0, .019), (.012, .019), (.012, .013), (.028, .013), (.028, .016)][::-1], (0, s, 0), w, 28); bar(k, 'Bright', end + V3(0, -.024, 0), w + V3(0, -.024, -.004), .022, .005, X1); bar(k, 'Bright', end + V3(0, .024, 0), w + V3(0, .024, -.004), .022, .005, X1)
+    pipe(k, 'Zinc', (-1.45, -.15, .085), (-1.45, .15, .085), .0125, 14); pipe(k, 'Zinc', (-.75, -.235, .127), (-.75, .235, .127), .010, 12); pipe(k, 'Zinc', (-.75, -.235, .127), (-1.45, .15, .085), .008, 10); pipe(k, 'Zinc', (-.75, .235, .127), (-1.45, -.15, .085), .008, 10)
+def drag_chute(k):  # the parachute in its pack, on two arms that reach into the car; its tail is at 0
+    for s in (-1, 1): bar(k, 'Black', (.30, .34 + s * .055, .50), (-.06, .34 + s * .055, .50), .030, .006, Y1); bolts(k, [(-.03, .34 + s * .060, .50)], (0, s, 0), .006)
+    o = V3(-.06, .34, .505); disc(k, 'Black', [(0, 0), (.088, 0), (.092, .010), (.092, .020), (.080, .024)], -X1, o, 36); disc(k, 'Orange', [(.080, .022), (.095, .045), (.099, .10), (.097, .17), (.088, .215), (.066, .240), (.030, .246), (0, .246)], -X1, o, 40)
+    for a in np.linspace(0, 2 * np.pi, 9)[:-1]: d = V3(0, np.cos(a), np.sin(a)); [k.box('Black', o - X1 * x + d * (r + .0015), (.030, .011, .0014), (X1, np.cross(d, X1), d), .0006) for x, r in ((.075, .098), (.140, .0985))]  # webbing round the pack
+    [disc(k, 'Black', [(.0985, x - .009), (.1015, x - .009), (.1015, x + .009), (.0985, x + .009)], -X1, o, 40) for x in (.075, .150)]; k.box('Black', o - X1 * .249, (.004, .050, .050), None, .003); disc(k, 'Bright', [(.010, .252), (.012, .262), (.006, .270), (0, .270)], -X1, o, 16)
+    c = [o + V3(-.02 + .30 * t, .02 * np.sin(t * 6), .098 + .035 * np.sin(np.pi * t)) for t in np.linspace(0, 1, 9)]; [pipe(k, 'Red', a, b, .0045, 8) for a, b in zip(c, c[1:])]  # the cable to the lever inside
+
 # ---- the strip
 LAMPS = [2.36, 2.20, 1.95, 1.72, 1.49, 1.26, 1.03]  # pre-stage, stage, three ambers, green, red; the game lights them (UI: Race/ParkLights.h knows these numbers too), left lane at -Y
 def tree(k):
@@ -229,7 +242,7 @@ def hoarding(k):  # the board with the fastest laps and runs, towards Y; the gam
     for x in (-4.6, 4.6): k.box('Stonework', (x, 0, 0), (.6, .6, .6), None, .04); truss(k, (x, 0, .6), (x, 0, 8.4), .5)
     k.box('Black', (0, .34, 5.6), (5.35, .10, 3.05), None, .03); face(k, 'Screen', (0, .442, 5.6), Y1, 10.4, 5.85); [bar(k, 'Zinc', (-5.2, .15, z), (5.2, .15, z), .10, .12) for z in (3.2, 5.6, 8.0)]; k.box('Orange', (0, .34, 8.72), (5.35, .12, .05), None, .01)
 
-THINGS = dict(DynoUnit=dyno_unit, DynoDrum=dyno_drum, DynoPlate=dyno_plate, DynoRamp=dyno_ramp, DynoStrap=dyno_strap, DynoRatchet=dyno_ratchet, DynoHook=dyno_hook, DynoFan=dyno_fan, DynoDesk=dyno_desk, Tree=tree, Lens=lens, Beams=beams, Clock=clock, Board=timing_board, Arch=arch, Gantry=gantry, SandTrap=sandtrap, Water=water, Net=net, Stand14=stand(14), Stand18=stand(18), Tower=tower, Mast=mast, PitBay=pit_building, PitWall=pit_wall, TireWall=tire_wall, Marker150=marker('M150'), Marker100=marker('M100'), Marker50=marker('M50'), Marshal=marshal, Garage=garage, Gate=gate, Trailer=trailer, Hoarding=hoarding)
+THINGS = dict(DynoUnit=dyno_unit, DynoDrum=dyno_drum, DynoPlate=dyno_plate, DynoRamp=dyno_ramp, DynoStrap=dyno_strap, DynoRatchet=dyno_ratchet, DynoHook=dyno_hook, DynoFan=dyno_fan, DynoDesk=dyno_desk, DragBar=drag_bar, DragChute=drag_chute, Tree=tree, Lens=lens, Beams=beams, Clock=clock, Board=timing_board, Arch=arch, Gantry=gantry, SandTrap=sandtrap, Water=water, Net=net, Stand14=stand(14), Stand18=stand(18), Tower=tower, Mast=mast, PitBay=pit_building, PitWall=pit_wall, TireWall=tire_wall, Marker150=marker('M150'), Marker100=marker('M100'), Marker50=marker('M50'), Marshal=marshal, Garage=garage, Gate=gate, Trailer=trailer, Hoarding=hoarding)
 if __name__ == '__main__':
     import shutil
     SKINS.clear(); good = build(THINGS, {}, {}, 300); json.dump(LOOKS, open(f'{OUT}/looks.json', 'w'), indent=1); here = os.path.dirname(os.path.abspath(__file__)); [shutil.copy(f'{here}/pictures/T_Park_{s}.png', OUT) for s in SIGNS]
