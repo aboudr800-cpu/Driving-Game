@@ -155,15 +155,11 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 Still to do: the place itself, the tree and the slip on the screen, the parts to look at (slicks, wheelie bar, parachute), sound of the two-step, and everything in Unreal. Nothing of this has been compiled there yet.
 
-### Street races (the friend's, pushed on 30 December 2026: `src/race.js`, `src/raceDay.js` on `claude/brave-carson-oni6j4`)
-
-Not brought over yet. Use its rules as they are; `DragRace` has the countdown and slip that the strip needs, `Money/Skills` and `Pockets` the cash for bets.
-
 ## Street races
 
 `Net/Race` (plain C++, `unreal/Tests/Race.cpp`), `UI/RaceView`, `Game/RideRace` (words, beeps, the finish line on the road), hooked into `Game/RideCar`: `Races` once a picture, `Hands` while the cars line up, `Keep` after every step. The browser game's `src/race.js` line by line: Enter (or Y / Triangle held; RB / R1 in the Forza layout) asks everybody within 300 ft, the same button joins within ten seconds; dark for a second, side by side at 60 mph, 3, 2, 1, Go; a sprint of 2, 5 or 10 miles (5 as a rule) or 1,000 ft ahead, chosen with \ or on the page Friends (`Choices::Race`); results and a rematch with the same button. On the highway everybody stays in the three lanes (`Race::Keep`): the shoulder by the barrier is closed until the finish. Every computer judges its own car and tells the others its time by the room's clock, so nobody needs to be the host.
 
-The messages go as `Mail::Race`; older versions ignore them. `CarNow::bRaces` tells the host to leave a racer alone (`Patrol::Spare`, and `Leave` for friends); whoever is being chased cannot start or join a race.
+The messages go as `Mail::Race`; older versions ignore them. `CarNow::bRaces` tells the host to leave a racer alone (`Patrol::Spare`, and `Leave` for friends); whoever is being chased cannot start or join a race. Bets are not made: `Money/Skills` and `Pockets` have the cash for them.
 
 **Not compiled in Unreal yet.** The plain C++ is tested with up to five players over a slow line that loses messages. To look at on the PC: that it builds (`Game/RideRace.cpp` and the hooks in `RideCar.cpp` were only read and checked against stand-ins); the finish line and its banner by day and at night (`FRideRace::Show` says how bright, .45 and .03, a guess; the boards are `M_PoliceLed`); the beeps; two PCs through a whole race and a rematch.
 
