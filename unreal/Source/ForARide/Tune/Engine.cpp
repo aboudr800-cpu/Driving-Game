@@ -24,7 +24,7 @@ namespace Ride::Bay
 		if (M.Strong <= 0) M.Strong = TopNm(S) * (M.How == Breath::Plain ? 1.25 : 1.4); return M;
 	}
 
-	const char* NameOf(Slot S) { static const char* const N[] = {"Block and rods", "Pistons", "Cylinder head", "Camshafts", "Turbo or blower", "Intercooler", "Fuel", "Fuel pumps", "Exhaust", "Nitrous", "Gearbox", "Weight"}; return N[size_t(S)]; }
+	const char* NameOf(Slot S) { static const char* const N[] = {"Block and rods", "Pistons", "Cylinder head", "Camshafts", "Turbo or blower", "Intercooler", "Fuel", "Fuel pumps", "Exhaust", "Nitrous", "Gearbox", "Converter", "Drag tires", "Rear chassis", "Weight"}; return N[size_t(S)]; }
 	const std::vector<Part>& PartsFor(Slot S)
 	{
 		static const std::array<std::vector<Part>, size_t(Slot::Many)> All = {{
@@ -39,6 +39,9 @@ namespace Ride::Bay
 			{{"As it came", "", 0}, {"Sport exhaust", "Turbos wake a little sooner", 1800, -8}, {"Open headers", "The least in the way, and the loudest", 4400, -19}},
 			{{"None", "", 0}, {"75 hp shot", "", 1200, 9}, {"150 hp shot", "", 1900, 11}, {"300 hp shot", "Cool, short and violent", 3900, 16}},
 			{{"As it came", "", 0}, {"Quick shifts", "Changes in half the time", 5200, -4}, {"Drag gearbox", "Hardly lets go between two gears", 17500, -9}},
+			{{"As it came", "", 0}, {"Launch control", "Holds the revs on the line: up to 4,500 rpm", 2400}, {"Drag converter", "Up to 6,000 rpm, and big turbos awake at the start", 6800, 6}, {"Pro converter", "Up to 7,500 rpm", 12500, 4}},
+			{{"As fitted", "", 0}, {"Drag radials", "A good deal more off the line, and less in bends", 1600, 2}, {"Slicks", "Need a burnout. Not for rain, not for corners", 2900, 4}, {"Big slicks", "Fifteen inches wide: for thousands of horsepower on a sticky strip", 5400, 11}},
+			{{"As it came", "", 0}, {"Drag shocks", "Lets the weight go to the back", 3200}, {"Four-link and wheelie bar", "The nose may come up, but not over", 14500, 18}},
 			{{"As it came", "", 0}, {"Lighter", "Seats, carpets and glass", 3500, -90}, {"Stripped", "Nothing left that does not help", 9500, -180}, {"Drag chassis", "Tubes and carbon", 42000, -330}}}};
 		return All[size_t(S)];
 	}
@@ -59,7 +62,7 @@ namespace Ride::Bay
 	struct Blown { bool bTurbo = false; double Full = 0, Hp = 1e9, Turns = 0; int Kind = 0; }; // Full: rpm at which it is awake; Hp: how much air it can move. Kind 0 nothing, 1 turbo, 2 screw, 3 centrifugal
 	static Blown BlownOf(const CarSpec& S, const Motor& M, const Build& B)
 	{
-		const int C = B.Has(Slot::Charger); Blown O; const double Sooner = 1 - .035 * B.Has(Slot::Exhaust); if (C >= 1 && C <= 4) { O.Hp = std::array{750., 1100., 1700., 2800.}[size_t(C - 1)] * (.8 + .2 * std::min(1.6, M.Litres / 3)); O.Full = (1450 + 5.6 * O.Hp / M.Litres) * Sooner; O.Kind = 1; return O; } if (C == 5) { O.Kind = 2; O.Hp = 420 + 190 * M.Litres; return O; } if (C == 6) { O.Kind = 3; O.Hp = 480 + 210 * M.Litres; return O; }
+		const int C = B.Has(Slot::Charger); Blown O; const double Sooner = 1 - .035 * B.Has(Slot::Exhaust); if (C >= 1 && C <= 4) { O.Hp = std::array{750., 1100., 1700., 2800.}[size_t(C - 1)] * (.8 + .2 * std::min(1.6, M.Litres / 3)); O.Full = (1450 + 4.3 * O.Hp / M.Litres) * Sooner; O.Kind = 1; return O; } if (C == 5) { O.Kind = 2; O.Hp = 420 + 190 * M.Litres; return O; } if (C == 6) { O.Kind = 3; O.Hp = 480 + 210 * M.Litres; return O; }
 		O.Hp = TopHp(S) * 1.42; if (M.How == Breath::Blower) { O.Kind = 2; return O; } if (M.How == Breath::Plain) return O; O.Kind = 1; O.Full = 3000; for (const Pair& P : S.Pull.Points) if (P[1] >= .97) { O.Full = P[0]; break; } O.Full *= Sooner; return O;
 	}
 	static double Awake(const Blown& W, double Rpm, double Boost, double Limit) { if (W.Kind == 1) { const double Full = W.Full * (1 + .05 * std::max(0., Boost - 1.5)); return Clamp(Rise((Rpm - Full * .82) / (Full * .07)) * 1.0, 0, 1); } if (W.Kind == 2) return Clamp(.55 + Rpm / 5200, 0, 1); if (W.Kind == 3) return std::pow(Clamp(Rpm / Limit, 0, 1.1), 1.8); return 0; }
@@ -76,7 +79,7 @@ namespace Ride::Bay
 	static double Tame(const Blown& W, const Motor& M, const Build& B) { return W.Kind == 0 ? 0 : W.Kind > 1 ? (B.Has(Slot::Charger) ? .6 : M.Boost) : B.Has(Slot::Charger) ? std::max(M.Boost, .8 + .25 * B.Has(Slot::Charger)) : M.Boost; }
 	Map ShopMap(const CarSpec& S, const Build& B)
 	{
-		{ Build Bare = B; Bare.bMapped = false; if (Bare.Plain()) return FactoryMap(S); } const Motor M = MotorOf(S); const Blown W = BlownOf(S, M, B); const FuelIs& Fu = FuelOf(B.Has(Slot::Fuel)); Map O = FactoryMap(S); O.Boost = Tame(W, M, B); O.Limit = std::floor(std::min(RevsOf(S, B), S.Redline * (1 + .03 * B.Has(Slot::Cam))) / 50) * 50; O.Mix = W.Kind ? .80 : .85;
+		{ Build Bare = B; Bare.bMapped = false; if (Bare.Plain()) return FactoryMap(S); } const Motor M = MotorOf(S); const Blown W = BlownOf(S, M, B); const FuelIs& Fu = FuelOf(B.Has(Slot::Fuel)); Map O = FactoryMap(S); O.Launch = std::array{0., 3000., 3800., 4800.}[size_t(std::min(B.Has(Slot::Converter), 3))]; O.Pressure = std::array{26., 22., 16., 11.}[size_t(std::min(B.Has(Slot::Tires), 3))]; O.Bar = 7; O.Boost = Tame(W, M, B); O.Limit = std::floor(std::min(RevsOf(S, B), S.Redline * (1 + .03 * B.Has(Slot::Cam))) / 50) * 50; O.Mix = W.Kind ? .80 : .85;
 		for (int Try = 0; Try < 24; Try++)
 		{
 			for (size_t K = 0; K < size_t(Bands); K++) { const double Rpm = BandAt[K] * S.Redline, Bar = O.Boost * Awake(W, Rpm, O.Boost, O.Limit); const Fresh F = Timing({1 + Bar, Warm(Bar, B.Has(Slot::Cooler), W.Kind, 0) - Fu.Cools, SqueezeOf(M, B), Fu.Octane, Rpm}, O.Mix); O.Spark[K] = std::floor(std::min(F.Mbt, F.Knock) - 5); }
@@ -109,7 +112,7 @@ namespace Ride::Bay
 			const Row R = Pull(S, M, B, Rpm, bNitrous); O.Rows.push_back(R); if (R.Hp > O.Hp) { O.Hp = R.Hp; O.HpAt = Rpm; } if (R.Nm > O.Nm) { O.Nm = R.Nm; O.NmAt = Rpm; } O.Knock = std::max(O.Knock, R.Knock); O.Load = std::max(O.Load, R.Load); O.Fuel = std::max(O.Fuel, R.Fuel); O.Heat = std::max(O.Heat, R.Heat);
 		}
 		double From = 0, To = 0; for (const Row& R : O.Rows) if (R.Knock > .5) { if (From == 0) From = R.Rpm; To = R.Rpm; } char T[128]; const auto Say = [&](const char* How, auto... X) { std::snprintf(T, sizeof T, How, X...); O.Says.push_back(T); };
-		if (O.Knock > .5) Say("It knocks from %.0f to %.0f rpm: less ignition there, less boost, or better fuel", From, To); if (O.Fuel > 1) Say("The pumps give up at %.0f%%: it runs lean at the top", O.Fuel * 100); if (O.Load > 1) Say("%.0f%% of what the rods stand: this will not last", O.Load * 100); if (Is.Limit > RevsOf(S, B) + 1) Say("The valves cannot follow above %.0f rpm", RevsOf(S, B)); if (O.Heat > 85) Say("The air goes in at %.0f degrees: a better intercooler would help", O.Heat); if (O.Says.empty()) O.Says.push_back("Runs clean"); return O;
+		if (O.Knock > .5) Say("It knocks from %.0f to %.0f rpm: less ignition there, less boost, or better fuel", From, To); if (O.Fuel > 1) Say("The pumps give up at %.0f%%: it runs lean at the top", O.Fuel * 100); if (O.Load > 1) Say("%.0f%% of what the rods stand: this will not last", O.Load * 100); if (Is.Limit > RevsOf(S, B) + 1) Say("The valves cannot follow above %.0f rpm", RevsOf(S, B)); if (O.Heat > 85) Say("The air goes in at %.0f\xC2\xB0" "F: a better intercooler would help", O.Heat * 1.8 + 32); if (O.Says.empty()) O.Says.push_back("Runs clean"); return O;
 	}
 
 	CarSpec Fitted(const CarSpec& Stock, const Build& B, bool bNitrous)
@@ -120,16 +123,24 @@ namespace Ride::Bay
 	}
 	void Finish(CarSpec& S, const CarSpec& Stock, const Build& B)
 	{
-		if (B.Plain()) return; const double Watts = TopHp(S) * 745.7, Step = Clamp(std::log(TopHp(S) / std::max(1., TopHp(Stock))) / std::log(2.2) * 3, 0, 3); S.Grip *= 1 + .02 * Step; S.Bite = std::max(S.Bite, .07 * Step); S.DragArea *= 1 - .05 * Step; // as with the tunes of the garage, Driving/CarSpec.cpp
+		if (B.Plain()) return; const Map Set = B.bMapped ? B.Is : ShopMap(Stock, B); StripNow& Q = S.Strip; Q.Stall = std::min(Set.Launch, std::array{0., 4500., 6000., 7500.}[size_t(std::min(B.Has(Slot::Converter), 3))]); if (Q.Stall > 0) Q.Stall = Clamp(Q.Stall, S.Idle * 1.5, S.Redline * .92);
+		if (const Motor Of = MotorOf(Stock); Of.How != Breath::Plain || B.Has(Slot::Charger)) { Q.bByGear = true; for (size_t K = 0; K < Q.ByGear.size(); K++) Q.ByGear[K] = (1 + Set.Boost * Clamp(Set.ByGear[K], 0, 1)) / (1 + Set.Boost); } // less boost, less force
+		if (const int N = B.Has(Slot::Nitrous)) { Q.Nitrous = std::array{0., 75., 150., 300.}[size_t(std::min(N, 3))]; Q.NitrousFrom = Set.NitrousFrom; Q.NitrousTo = Set.NitrousTo; Q.NitrousAfter = Set.NitrousAfter; }
+		if (const int T = B.Has(Slot::Tires)) // the best pressure hangs on the weight on them, the size, and a little on the car
+		{
+			const double Best = std::array{0., 19., 13., 8.}[size_t(std::min(T, 3))] * std::sqrt(S.Mass * (1 - S.FrontWeight) / 760) * (1 + .09 * Quirk(Stock, B, 3)), Off = (Set.Pressure - Best) / Best; Q.Hold = std::array{1., 1.32, 1.75, 2.30}[size_t(std::min(T, 3))] * std::max(.72, 1 - .9 * Off * Off); Q.Hold = std::max(1.02, Q.Hold); Q.Warm = std::array{0., .12, .24, .30}[size_t(std::min(T, 3))]; for (size_t A = 0; A < 2; A++) { S.Tires[A].Lat *= std::array{1., .92, .80, .72}[size_t(std::min(T, 3))]; S.Tires[A].Wet = std::max(S.Tires[A].Wet, .08 * T); }
+		}
+		if (const int K = B.Has(Slot::Chassis)) { Q.Lifts = K == 1 ? .45 : 1; Q.Bar = (K == 1 ? 6 : Clamp(Set.Bar, 2, 25)) * Pi / 180; }
+ const double Watts = TopHp(S) * 745.7, Step = Clamp(std::log(TopHp(S) / std::max(1., TopHp(Stock))) / std::log(2.2) * 3, 0, 3); S.Grip *= 1 + .02 * Step; S.Bite = std::max(S.Bite, .07 * Step); S.DragArea *= 1 - .05 * Step; // as with the tunes of the garage, Driving/CarSpec.cpp
 		const double Top = std::cbrt(Watts * .94 / (.6 * S.DragArea)), Longer = std::min(1., S.Redline * .97 * Pi / 30 * S.WheelRadius / (Top * S.Gears.back() * S.Final)); const double N = double(S.Gears.size() - 1); for (size_t I = 0; I < S.Gears.size(); I++) S.Gears[I] *= std::pow(Longer, double(I) / N);
 	}
 
-	std::string Build::Text() const { std::string T = "parts"; for (const uint8_t P : Parts) T += " " + std::to_string(int(P)); if (!bMapped) return T; char L[96]; T += " map"; const auto Put = [&](double V) { std::snprintf(L, sizeof L, " %.6g", V); T += L; }; for (const double V : Is.Spark) Put(V); for (const double V : {Is.Mix, Is.Boost, Is.Limit, Is.Launch, Is.NitrousFrom, Is.NitrousTo, Is.NitrousAfter}) Put(V); for (const double V : Is.ByGear) Put(V); return T; }
+	std::string Build::Text() const { std::string T = "parts"; for (const uint8_t P : Parts) T += " " + std::to_string(int(P)); if (!bMapped) return T; char L[96]; T += " map"; const auto Put = [&](double V) { std::snprintf(L, sizeof L, " %.6g", V); T += L; }; for (const double V : Is.Spark) Put(V); for (const double V : {Is.Mix, Is.Boost, Is.Limit, Is.Pressure, Is.Bar, Is.Launch, Is.NitrousFrom, Is.NitrousTo, Is.NitrousAfter}) Put(V); for (const double V : Is.ByGear) Put(V); return T; }
 	void Build::Read(const std::string& From)
 	{
 		std::istringstream S(From); std::string W; Build N; if (!(S >> W) || W != "parts") return; for (size_t K = 0; K < N.Parts.size(); K++) { int P = 0; if (!(S >> P)) return; N.Parts[K] = uint8_t(std::clamp(P, 0, int(PartsFor(Slot(K)).size()) - 1)); } if (S >> W && W == "map") // from a file or a friend: anything may stand there
 		{
-			const auto Get = [&S](double& V, double Low, double High) { double X = 0; if (S >> X && std::isfinite(X)) { V = Clamp(X, Low, High); return true; } return false; }; bool bAll = true; for (double& V : N.Is.Spark) bAll &= Get(V, -10, 60); bAll = bAll && Get(N.Is.Mix, .6, 1.2) && Get(N.Is.Boost, 0, 6) && Get(N.Is.Limit, 3000, 14000) && Get(N.Is.Launch, 0, 14000) && Get(N.Is.NitrousFrom, 0, 14000) && Get(N.Is.NitrousTo, 0, 14000) && Get(N.Is.NitrousAfter, 0, 20); for (double& V : N.Is.ByGear) bAll = bAll && Get(V, 0, 1); N.bMapped = bAll;
+			const auto Get = [&S](double& V, double Low, double High) { double X = 0; if (S >> X && std::isfinite(X)) { V = Clamp(X, Low, High); return true; } return false; }; bool bAll = true; for (double& V : N.Is.Spark) bAll &= Get(V, -10, 60); bAll = bAll && Get(N.Is.Mix, .6, 1.2) && Get(N.Is.Boost, 0, 6) && Get(N.Is.Limit, 3000, 14000) && Get(N.Is.Pressure, 4, 45) && Get(N.Is.Bar, 1, 30) && Get(N.Is.Launch, 0, 14000) && Get(N.Is.NitrousFrom, 0, 14000) && Get(N.Is.NitrousTo, 0, 14000) && Get(N.Is.NitrousAfter, 0, 20); for (double& V : N.Is.ByGear) bAll = bAll && Get(V, 0, 1); N.bMapped = bAll;
 		} *this = N;
 	}
 }

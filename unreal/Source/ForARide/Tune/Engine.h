@@ -13,7 +13,7 @@ namespace Ride::Bay
 	struct Motor { double Litres = 3; double Squeeze = 9.5; Breath How = Breath::Plain; double Boost = 0; double Strong = 0; std::string Says; }; // Litres: a rotary counts twice, as racing rules do. Squeeze: compression. Boost: bar over the air outside. Strong: newton metres that block and rods stand for long
 	Motor MotorOf(const CarSpec& Stock);
 
-	enum class Slot : uint8_t { Block, Pistons, Head, Cam, Charger, Cooler, Fuel, Pump, Exhaust, Nitrous, Gearbox, Weight, Many };
+	enum class Slot : uint8_t { Block, Pistons, Head, Cam, Charger, Cooler, Fuel, Pump, Exhaust, Nitrous, Gearbox, Converter, Tires, Chassis, Weight, Many };
 	struct Part { const char* Name; const char* Does; double Price; double Mass = 0; }; // Mass: kg more or less than what it replaces
 	const std::vector<Part>& PartsFor(Slot S); const char* NameOf(Slot S);       // the first is always what the car came with
 
@@ -22,6 +22,7 @@ namespace Ride::Bay
 	{
 		std::array<double, Bands> Spark{}; double Mix = .85, Boost = 0, Limit = 7000; // Spark: degrees before the top at full throttle. Mix: lambda, 1 burns everything, less is richer. Boost: bar asked for. Limit: rpm
 		std::array<double, 10> ByGear{1, 1, 1, 1, 1, 1, 1, 1, 1, 1};                // how much of the boost each gear gets
+		double Pressure = 18, Bar = 12;                                              // of the rear drag tires, psi; degrees at which the wheelie bar touches
 		double Launch = 0, NitrousFrom = 4000, NitrousTo = 9000, NitrousAfter = 0;   // rpm on the line, 0 none; between which revs nitrous flows, and how many seconds after the start
 		bool operator==(const Map&) const = default;
 	};
@@ -30,7 +31,7 @@ namespace Ride::Bay
 
 	// One row of the dyno's paper.
 	struct Row { double Rpm = 0, Nm = 0, Hp = 0, Boost = 0, Spark = 0, Knock = 0, Mix = 0, Heat = 0, Fuel = 0, Load = 0; }; // Boost: really there. Knock: degrees over what the fuel stands; the computer takes them out again, and more. Mix: what it really runs, leaner when the pumps give up. Heat: of the air going in, degrees C. Fuel: share of what the pumps can do. Load: share of what block and rods stand
-	struct Sheet_ { std::vector<Row> Rows; double Hp = 0, HpAt = 0, Nm = 0, NmAt = 0, Knock = 0, Load = 0, Fuel = 0, Heat = 0; std::vector<std::string> Says; }; // the most of everything; Says: what the person at the dyno would shout
+	struct Sheet_ { std::vector<Row> Rows; double Hp = 0, HpAt = 0, Nm = 0, NmAt = 0, Knock = 0, Load = 0, Fuel = 0, Heat = -99; std::vector<std::string> Says; }; // the most of everything; Says: what the person at the dyno would shout
 	Row Pull(const CarSpec& Stock, const Motor& M, const Build& B, double Rpm, bool bNitrous = false); Sheet_ Dyno(const CarSpec& Stock, const Build& B, bool bNitrous = false);
 	void Finish(CarSpec& S, const CarSpec& Stock, const Build& B); // once everything else is fitted: tires that go with that much power, and gears long enough for it
 	CarSpec Fitted(const CarSpec& Stock, const Build& B, bool bNitrous = false); // the car with that engine in it: torque, curve, red line, weight, gears. Give it a car as Cars() has it, before anything else is fitted
