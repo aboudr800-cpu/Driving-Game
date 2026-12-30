@@ -34,7 +34,7 @@ void ARideLamps::Open()
 void ARideLamps::Follow(float Bright)
 {
 	const float Ev = FMath::Log2(FMath::Max(.01f, RideMood::White() / 1.2f)); if (FMath::Abs(Ev - EvWas) < .06f && FMath::Abs(Bright - LampsWas) < .01f) return; EvWas = Ev; LampsWas = Bright;
-	for (const FFixed& F : Fixed) if (ULightComponent* L = F.Lamp.Get()) { const float K = F.Kind == EFixed::Tube ? FMath::Pow(2.f, (Ev - 11.15f) * .9f) : F.Kind == EFixed::Lot ? Bright : FMath::Clamp(FMath::Pow(2.f, (Ev - 4.85f) * .6f), .2f, 8.f); L->SetIntensity(F.Full * K); if (F.Kind == EFixed::Lot) L->SetVisibility(Bright > .004f); }
+	for (const FFixed& F : Fixed) if (ULightComponent* L = F.Lamp.Get()) { const float K = F.Kind == EFixed::Tube ? FMath::Pow(2.f, (Ev - 11.15f) * .9f) : F.Kind == EFixed::Lot ? Bright : FMath::Clamp(FMath::Pow(2.f, (Ev - 4.85f) * .6f), .2f, 8.f); L->SetIntensity(F.Full * K); if (F.Kind == EFixed::Tube) L->SetIndirectLightingIntensity(1 + 2.4f * RideMood::Dark()); /* they shine down; at night only what comes back up from road and walls lights the ceiling */ if (F.Kind == EFixed::Lot) L->SetVisibility(Bright > .004f); }
 }
 
 void ARideLamps::Show(float Seconds, const FVector& Eye, const FVector& Ahead, float Bright)

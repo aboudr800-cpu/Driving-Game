@@ -24,6 +24,11 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "PipelineStateCache.h"
+#include "Camera/PlayerCameraManager.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 #include "Sound/RideSound.h"
 #include "World/RideLamps.h"
 #include "World/RidePolice.h"
@@ -210,9 +215,19 @@ void ARideCar::Lap(float Seconds, Ride::Input& In)
 	UE_LOG(LogTemp, Display, TEXT("%s"), *Says); if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 30, FColor::White, Says); FFileHelper::SaveStringToFile(FDateTime::Now().ToString() + TEXT("  ") + Says + LINE_TERMINATOR, *(FPaths::ProjectSavedDir() / TEXT("Laps.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append); Driver.Reset();
 }
 
+// While the card gets a map's materials ready, seconds after a start and longer after a change to them, it shows grey checkers in their place. Until then the picture stays dark, the menu apart; half a minute at most.
+void ARideCar::Unveil(float Seconds)
+{
+	if (Veil <= 0) return; const APlayerController* P = Cast<APlayerController>(GetController()); if (!P || !P->PlayerCameraManager) return; const float Dt = FMath::Min(Seconds, .1f); Waited += Dt; bool bBusy = PipelineStateCache::NumActivePrecacheRequests() > 0;
+#if WITH_EDITOR
+	bBusy |= GShaderCompilingManager && GShaderCompilingManager->IsCompiling();
+#endif
+	Calm = bBusy ? 0 : Calm + Dt; if ((Waited > 1.5f && Calm > .6f) || Waited > 30) Veil -= Dt * 1.3f; if (Veil > 0) P->PlayerCameraManager->SetManualCameraFade(FMath::Min(Veil, 1.f), FLinearColor::Black, false); else { P->PlayerCameraManager->StopCameraFade(); UE_LOG(LogTemp, Display, TEXT("The picture opened after %.1f s"), Waited); }
+}
+
 void ARideCar::Tick(float Seconds)
 {
-	Super::Tick(Seconds); if (!Physics || bGhost) return; Obey(Seconds); Together(Seconds); URideParty* const Room = Room_(); Ride::Party* All = Room ? Room->Room() : nullptr;
+	Super::Tick(Seconds); if (!Physics || bGhost) return; Unveil(Seconds); Obey(Seconds); Together(Seconds); URideParty* const Room = Room_(); Ride::Party* All = Room ? Room->Room() : nullptr;
 	APlayerController* P = Cast<APlayerController>(GetController()); std::vector<Ride::Press> Wheel; if (Screen.Menu.bOpen && !Rig.Learning()) { using Ride::Press; for (const Ride::Knob K : Rig.Hands.Pressed) { if (K == Ride::Knob::Accept) Wheel.push_back(Press::Accept); else if (K == Ride::Knob::Cancel || K == Ride::Knob::Menu) Wheel.push_back(Press::Back); else if (K == Ride::Knob::Up) Wheel.push_back(Press::NextPage); else if (K == Ride::Knob::Down) Wheel.push_back(Press::LastPage); } const auto Now = Rig.Hands.Cross; if (Now != Crossed) { if (Now[0]) Wheel.push_back(Now[0] > 0 ? Press::Right : Press::Left); else if (Now[1]) Wheel.push_back(Now[1] > 0 ? Press::Down : Press::Up); } Crossed = Now; }
 	if (P) { Answer(Screen.Keys(*P, Wheel)); Pointer(P); All = Room ? Room->Room() : nullptr; /* the menu may just have left one room for another */ }
 	if (Posts) Posts->Show(Seconds, Camera->GetComponentLocation(), Camera->GetForwardVector(), RideMood::Posts()); if (Rims.Arrived(this, WheelMeshes, Calipers, FLinearColor::White)) Wear();

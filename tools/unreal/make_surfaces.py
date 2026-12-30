@@ -30,6 +30,7 @@ def scan(job):
     c = out['diff'][..., :3]; h, w = c.shape[:2]; one = lambda a, v: np.full((h, w), v, 'f') if a is None else (a if a.ndim == 2 else a[..., 0]); hgt = one(out['disp'], .5); lo, hi = np.percentile(hgt, (1, 99)); hgt = np.clip((hgt - lo) / max(hi - lo, 1e-4), 0, 1)
     hgt = np.clip(hgt - slow(hgt, 8) + .5, 0, 1)  # only what is small: slow dips are the road's own
     lin = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); flat = lin / np.maximum(np.dstack([slow(lin[..., k], 6) for k in range(3)]), 1e-4) * lin.mean((0, 1)); lin = lin * .35 + flat * .65  # bright and dark corners would show as a pattern over a long road
+    if name == 'Asphalt': out['nor'] = np.dstack([out['nor'][..., k] - slow(out['nor'][..., k], 24) + .5 for k in (0, 1)])  # a road is flat: the scan leans three degrees, over and over, and headlights, which come in flatter than that, drew a stripe across the road every two metres
     save(f'T_{name}_C', np.dstack([srgb(lin), hgt])); save(f'T_{name}_M', np.dstack([out['nor'][..., :2], one(out['rough'], .8), one(out['ao'], 1.)])); return name, dict(size=size, mean=[round(float(v), 5) for v in np.clip(lin, 0, 1).mean((0, 1))], rough=round(float(one(out['rough'], .8).mean()), 3))
 srgb = lambda v: np.where(v <= .0031308, v * 12.92, 1.055 * np.clip(v, 0, 1) ** (1 / 2.4) - .055)
 def save(name, a): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1'), 'RGBA').save(f'{OUT}/{name}.png', compress_level=3)

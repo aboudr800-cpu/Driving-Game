@@ -61,11 +61,25 @@ void Ground(float Woods, float Up, float Edge, float High, float4 Macro, float H
 	float Sum = Needles + Straw + Moss + Soil + Rock; Needles = Needles / Sum; Straw = Straw / Sum; Moss = Moss / Sum; Soil = Soil / Sum; Rock = Rock / Sum;
 }
 
-// Woods on a mountain a mile away: only some of their trees are drawn there, so the ground between them has the colour of crowns, lit and shaded, and not that of needles and moss. Depth in metres.
-float3 Canopy(float3 Color, float Depth, float Woods, float4 Macro, float4 Near, INOUT(float) Rough, INOUT(float) Spec)
+// The tree one looks at from above: how far from its middle, in parts of its place, and a number of its own. Worked out, not painted, so that no two hillsides are alike.
+float3 Crown(float X, float Y)
 {
-	float K = Step3(260.0, 900.0, Depth) * Step3(0.22, 0.55, Woods + (Near.y - 0.5) * 0.3); float3 Crowns = lerp(float3(0.016, 0.025, 0.012), float3(0.058, 0.070, 0.030), Step3(0.25, 0.8, Near.x)) * lerp(0.75, 1.3, Macro.y);
-	Rough = lerp(Rough, 1.0, K); Spec = Spec * (1.0 - K); return lerp(Color, Crowns, K);
+	float Ix = floor(X); float Iy = floor(Y); float Best = 9.0; float3 Is = float3(0.0, 0.0, 0.0);
+	for (int I = -1; I <= 1; I++) for (int J = -1; J <= 1; J++)
+	{
+		float Cx = Ix + float(I); float Cy = Iy + float(J); float H = frac(sin(Cx * 12.9898 + Cy * 78.233) * 43758.547); float G = frac(H * 57.31 + 0.17);
+		float Dx = X - Cx - 0.15 - 0.7 * H; float Dy = Y - Cy - 0.15 - 0.7 * G; float D = (Dx * Dx + Dy * Dy) * (0.70 + 0.6 * frac(H * 91.7)); if (D < Best) { Best = D; Is = float3(Dx, Dy, frac(H * 23.7 + G)); }
+	}
+	return Is;
+}
+
+// Woods on a mountain a mile away: only some of their trees are drawn there, so the ground between them looks like crowns, each with a lit side and dark gaps around it, and not like needles and moss. Depth, X and Y in metres.
+float3 Canopy(float3 Color, float Depth, float Woods, float X, float Y, float4 Wide, INOUT(float3) Normal, INOUT(float) Rough, INOUT(float) Spec, INOUT(float) Shade)
+{
+	float K = Step3(260.0, 900.0, Depth) * Step3(0.22, 0.55, Woods + (Wide.y - 0.5) * 0.3); if (K <= 0.0) return Color;
+	float3 C = Crown(X / 6.5, Y / 6.5); float Fine = 1.0 - 0.8 * Step3(1400.0, 3600.0, Depth); float Gap = saturate((C.x * C.x + C.y * C.y) * 1.9) * Fine;
+	float3 Crowns = lerp(float3(0.018, 0.028, 0.013), float3(0.054, 0.066, 0.029), lerp(0.5, C.z, Fine)) * lerp(0.72, 1.28, Wide.x) * lerp(1.14, 0.45, Gap);
+	Normal = normalize(lerp(Normal, float3(C.x * 1.5 * Fine, C.y * 1.5 * Fine, 1.0), K)); Shade = lerp(Shade, lerp(1.0, 0.5, Gap), K); Rough = lerp(Rough, 1.0, K); Spec = Spec * (1.0 - K); return lerp(Color, Crowns, K);
 }
 
 // A rock face has its form from cracks and ledges metres wide, and its grain from the stone: the first over the second.
