@@ -5,12 +5,12 @@
 namespace Ride::Casino
 {
 	static constexpr uint8_t Strip[3][11] = {{1, 5, 7, 4, 6, 2, 5, 8, 3, 6, 7}, {6, 1, 5, 7, 3, 8, 5, 2, 6, 4, 7}, {5, 6, 7, 2, 5, 8, 4, 1, 7, 3, 6}};
-	Sign SignAt(int R, int S) { return S % 2 || R < 0 || R > 2 || S < 0 || S >= Stops ? Sign::None : Sign(Strip[R][S / 2]); }
-	bool Diamonds(const Stop3& S) { for (int R = 0; R < 3; R++) if (SignAt(R, S[size_t(R)]) != Sign::Diamond) return false; return true; }
-	int Pays(Sign A, Sign B, Sign C)
+	Symbol SymbolAt(int R, int S) { return S % 2 || R < 0 || R > 2 || S < 0 || S >= Stops ? Symbol::None : Symbol(Strip[R][S / 2]); }
+	bool Diamonds(const Stop3& S) { for (int R = 0; R < 3; R++) if (SymbolAt(R, S[size_t(R)]) != Symbol::Diamond) return false; return true; }
+	int Pays(Symbol A, Symbol B, Symbol C)
 	{
-		int Wild = 0, Cherries = 0, Bars = 0, None = 0; Sign One = Sign::None; bool bSame = true; for (const Sign S : {A, B, C}) { if (S == Sign::Diamond) { Wild++; continue; } if (S == Sign::None) None++; if (S == Sign::Cherry) Cherries++; if (S == Sign::Bar1 || S == Sign::Bar2 || S == Sign::Bar3) Bars++; if (One == Sign::None) One = S; else if (One != S) bSame = false; }
-		if (Wild == 3) return 400; const int Twice = 1 << Wild; if (!None && bSame) { switch (One) { case Sign::Seven: return 100 * Twice; case Sign::Bar3: return 40 * Twice; case Sign::Bar2: return 25 * Twice; case Sign::Cherry: return 20 * Twice; case Sign::Bar1: case Sign::Bell: return 12 * Twice; case Sign::Plum: return 10 * Twice; default: break; } }
+		int Wild = 0, Cherries = 0, Bars = 0, None = 0; Symbol One = Symbol::None; bool bSame = true; for (const Symbol S : {A, B, C}) { if (S == Symbol::Diamond) { Wild++; continue; } if (S == Symbol::None) None++; if (S == Symbol::Cherry) Cherries++; if (S == Symbol::Bar1 || S == Symbol::Bar2 || S == Symbol::Bar3) Bars++; if (One == Symbol::None) One = S; else if (One != S) bSame = false; }
+		if (Wild == 3) return 400; const int Twice = 1 << Wild; if (!None && bSame) { switch (One) { case Symbol::Seven: return 100 * Twice; case Symbol::Bar3: return 40 * Twice; case Symbol::Bar2: return 25 * Twice; case Symbol::Cherry: return 20 * Twice; case Symbol::Bar1: case Symbol::Bell: return 12 * Twice; case Symbol::Plum: return 10 * Twice; default: break; } }
 		if (!None && Bars + Wild == 3) return 5 * Twice; if (Cherries) return Cherries + Wild >= 2 ? 5 : 2; return 0;
 	}
 	Spun Spin(Chips Bet, double& Pot, const Luck& L)

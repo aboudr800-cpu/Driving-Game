@@ -7,8 +7,8 @@
 
 namespace Ride::Casino
 {
-	enum class Sign : uint8_t { None, Diamond, Seven, Bar3, Bar2, Bar1, Bell, Plum, Cherry }; constexpr int Stops = 22; // places on a reel: a sign, a gap, a sign ... Diamond stands for anything and doubles
-	using Stop3 = std::array<uint8_t, 3>; Sign SignAt(int Reel, int Stop); int Pays(Sign A, Sign B, Sign C); inline int Pays(const Stop3& S) { return Pays(SignAt(0, S[0]), SignAt(1, S[1]), SignAt(2, S[2])); } bool Diamonds(const Stop3& S); // Pays: how many times the bet
+	enum class Symbol : uint8_t { None, Diamond, Seven, Bar3, Bar2, Bar1, Bell, Plum, Cherry }; constexpr int Stops = 22; // places on a reel: a sign, a gap, a sign ... Diamond stands for anything and doubles
+	using Stop3 = std::array<uint8_t, 3>; Symbol SymbolAt(int Reel, int Stop); int Pays(Symbol A, Symbol B, Symbol C); inline int Pays(const Stop3& S) { return Pays(SymbolAt(0, S[0]), SymbolAt(1, S[1]), SymbolAt(2, S[2])); } bool Diamonds(const Stop3& S); // Pays: how many times the bet
 	constexpr Chips PotStart = 10000, PotFrom = 100; constexpr uint32_t PotOne = 2500; // what the pot begins with; the smallest bet that plays for it, and puts a hundredth of itself in; besides three diamonds it falls once in so many spins, whatever the reels show
 	struct Spun { Stop3 Stop{}; Chips Bet = 0, Won = 0, Pot = 0; }; Spun Spin(Chips Bet, double& Pot, const Luck& L); // Won: by what the reels show; Pot: what came out of the pot besides
 	Chips BetBy(Chips Bet, int Steps);                                          // the next bet up or down that the wheel of the mouse chooses. There is no largest one

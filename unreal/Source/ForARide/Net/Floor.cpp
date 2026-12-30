@@ -11,11 +11,11 @@ namespace Ride::Casino
 
 	void GameFloor::Refund() { const Chips Sum = Mine(); Out = Due = BigDue = 0; if (Sum > 0 && Purse) Purse(double(Sum)); }
 	void GameFloor::Shut() { if (Room) Post(bWasHost ? Says::Closed : Says::Gone, bWasHost ? 0 : Boss); Refund(); for (Machine& M : All) M.Who = 0; bHeard = false; Asked = -9; }
-	void GameFloor::Enter(Party* In) { if (Room == In) return; Shut(); if (Room) Room->OnFloor = nullptr; Room = In; bWasHost = Hosts(); Boss = Room ? Room->HostId() : 0; Mine_ = -1; if (Room) Room->OnFloor = [this](Friend& F, std::span<const uint8_t> What) { Heard(F, What); }; }
+	void GameFloor::Enter(Party* In) { if (Room == In) return; Shut(); if (Room) { Room->OnFloor = nullptr; Room->OnShutFloor = nullptr; } Room = In; bWasHost = Hosts(); Boss = Room ? Room->HostId() : 0; if (Mine_ >= 0) { Mine_ = -1; bLost = true; } if (Room) { Room->OnFloor = [this](Friend& F, std::span<const uint8_t> What) { Heard(F, What); }; Room->OnShutFloor = [this] { Enter(nullptr); }; } } // another room, another floor: whoever sits gets up
 
-	void GameFloor::Seat(size_t K, uint64_t Who) { All[K].Who = Who; if (bWasHost) Post(Says::Seat, 0, [&](Packer& P) { P.Whole(K, 1); P.Whole(Who, 8); }); if (Mine_ == int(K) && Who != Me()) { Mine_ = -1; bLost = true; } }
+	void GameFloor::Seat(size_t K, uint64_t Who) { All[K].Who = Who; if (bWasHost) Post(Says::Seat, 0, [&](Packer& P) { P.Whole(K, 1); P.Whole(Who, 8); }); if (Mine_ == int(K) && Who && Who != Me()) { Mine_ = -1; bLost = true; } }
 	bool GameFloor::Sit(size_t K) { if (K >= All.size() || !Ready() || Mine_ >= 0 || Out || (All[K].Who && All[K].Who != Me())) return false; Mine_ = int(K); bLost = false; if (Hosts()) Seat(K, Me()); else Post(Says::Sit, Boss, [&](Packer& P) { P.Whole(K, 1); }); return true; }
-	void GameFloor::Rise() { if (Mine_ < 0) return; const size_t K = size_t(Mine_); Mine_ = -1; if (Due) { const Chips D = Due; Due = 0; if (Purse) Purse(double(D)); } if (Hosts()) Seat(K, 0); else Post(Says::Rise, Boss); }
+	void GameFloor::Rise() { if (Mine_ < 0) return; const size_t K = size_t(Mine_); Mine_ = -1; if (!Hosts()) All[K].Who = 0; if (Due) { const Chips D = Due; Due = 0; if (Purse) Purse(double(D)); } if (Hosts()) Seat(K, 0); else Post(Says::Rise, Boss); }
 
 	bool GameFloor::Play(Chips Bet)
 	{
