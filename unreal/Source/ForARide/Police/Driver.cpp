@@ -118,7 +118,7 @@ namespace Ride
 					double Cost = C0 + Swerve * Swerve * .012 + (Rb - Line) * (Rb - Line) * (.0012 + std::abs(Bend) * 1.6 * L_.Line) * L / 20 + (Miss != 0 ? Aim.Pull * 3 / Gates * Miss / (1 + Miss / 20) : 0) + (Old.N ? .006 * std::min(16., (Rb - Before) * (Rb - Before)) : 0);
 					if (L_.Line < .3) Cost += .004 * (Rb - Lane) * (Rb - Lane);
 					if (Lane > 0 && Rb < 0 && !Roads.bHighway) Cost += (.05 + .25 * (1 - L_.Line)) * std::min(1., -Rb); // the other side of a two-way road
-					if (Roads.bHighway && Lane > 0) { const double Out = std::max(2.3 - std::abs(Rb), std::abs(Rb) - 11.3); if (Out > 0) Cost += std::min(1., Out) * (.55 + .5 * (1 - L_.Line)) * L / std::max(V0, 14.); } // the hard shoulder is for getting past when there is no other way, not for driving on
+					if (Roads.bHighway && Lane > 0 && !(Aim.R && (*Aim.R > 11.2 || *Aim.R < 2.4))) { const double Out = std::max(2.3 - std::abs(Rb), std::abs(Rb) - 11.3); if (Out > 0) Cost += std::min(1., Out) * (.55 + .5 * (1 - L_.Line)) * L / std::max(V0, 14.); } // the hard shoulder is for getting past when there is no other way, not for driving on; unless whoever they are after is on it
 					LegOf G{Sa, L, Ra, D, Ta, Va, Top, Bend, (D / L - Sl) * (K ? 1.25 : 1.6) / L, 0, 0, 0, false}; Leg(G, Near, false); double Vb = G.Vb, Tb = G.Tb; const double One = G.Cost; double Extra = One;
 					if (G.bCrash) { Leg(G, Near, true); if (G.Cost < One) { Extra = G.Cost; Vb = G.Vb; Tb = G.Tb; } } // no way through at full speed: perhaps on the brakes
 					Cost += Extra; Cost += Tb - Ta;
