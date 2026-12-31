@@ -1,4 +1,4 @@
-// Where the game comes from: the releases of a private GitHub repository, a plain web address, or a folder that friends share (OneDrive, a network drive, a USB stick).
+// Where the game comes from: the releases of a GitHub repository (private with a key, public without), a plain web address, or a folder that friends share (OneDrive, a network drive, a USB stick).
 package main
 
 import (
@@ -28,6 +28,9 @@ func open(where, key string) (Source, error) {
 		r := strings.TrimPrefix(where, "github:")
 		if strings.Count(r, "/") != 1 {
 			return nil, fmt.Errorf("%q is not a repository", r)
+		}
+		if key == "" {
+			return plain{"https://github.com/" + r + "/releases/"}, nil
 		}
 		return &hub{repo: r, key: key, api: "https://api.github.com", ids: map[string]string{}}, nil
 	case strings.HasPrefix(where, "https://"), strings.HasPrefix(where, "http://127.0.0.1:"):
@@ -103,7 +106,7 @@ func get(u, key, accept string, at, size int64) (*http.Response, error) {
 		return r, nil
 	}
 	r.Body.Close()
-	if r.StatusCode == 401 || r.StatusCode == 403 || r.StatusCode == 404 && strings.HasPrefix(u, "https://api.github.com/") || r.StatusCode == 404 && key != "" {
+	if r.StatusCode == 401 || r.StatusCode == 403 || r.StatusCode == 404 && strings.HasPrefix(u, "https://api.github.com/") || r.StatusCode == 404 && (key != "" || strings.Contains(u, "/releases/")) {
 		return nil, errKey // GitHub answers 404 to whoever may not see a private place
 	}
 	return nil, fmt.Errorf("%s answered %s", q.URL.Host, r.Status)
@@ -121,6 +124,29 @@ func (w web) Latest() (*Manifest, error) {
 }
 func (w web) Range(pack string, at, size int64) (io.ReadCloser, error) {
 	r, err := get(w.base+"/"+url.PathEscape(pack), "", "", at, size)
+	if err != nil {
+		return nil, err
+	}
+	return r.Body, nil
+}
+
+// A public repository, as anybody downloads from it. Not through GitHub's API: that answers somebody without a key sixty times an hour, and a game is hundreds of requests.
+type plain struct{ base string }
+
+func (p plain) Latest() (*Manifest, error) {
+	r, err := get(p.base+"latest/download/manifest.json", "", "", 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Body.Close()
+	return read(r.Body)
+}
+func (p plain) Range(pack string, at, size int64) (io.ReadCloser, error) {
+	i := strings.LastIndex(pack, "-")
+	if i < 0 {
+		return nil, fmt.Errorf("%s is not a pack", pack)
+	}
+	r, err := get(p.base+"download/"+url.PathEscape(pack[:i])+"/"+url.PathEscape(pack), "", "", at, size)
 	if err != nil {
 		return nil, err
 	}
