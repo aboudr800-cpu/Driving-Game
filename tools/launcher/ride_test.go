@@ -237,6 +237,29 @@ func TestWhole(t *testing.T) {
 			t.Errorf("%q was refused", p)
 		}
 	}
+	// A public place, without a key: plain links that lead on to another address.
+	files2 := http.FileServer(http.Dir(out))
+	far := httptest.NewServer(files2)
+	defer far.Close()
+	near := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := os.Stat(filepath.Join(out, filepath.Base(r.URL.Path))); err != nil || r.Header.Get("Authorization") != "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, far.URL+"/"+filepath.Base(r.URL.Path), http.StatusFound)
+	}))
+	defer near.Close()
+	open_, third := plain{near.URL + "/a/b/releases/"}, t.TempDir()
+	os.WriteFile(filepath.Join(out, "manifest.json"), j, 0o644)
+	if m, err := open_.Latest(); err != nil {
+		t.Error(err)
+	} else if err := bring(open_, m, third, &Progress{}, false); err != nil {
+		t.Error(err)
+	}
+	alikeDirs(t, filepath.Join(third, "game"), files)
+	if s, _ := open("github:a/b", ""); s != (Source)(plain{"https://github.com/a/b/releases/"}) {
+		t.Error("without a key it should take the plain links")
+	}
 	folder := folder{out}
 	os.WriteFile(filepath.Join(out, "manifest.json"), j, 0o644)
 	other := t.TempDir()
