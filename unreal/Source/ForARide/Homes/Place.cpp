@@ -48,12 +48,12 @@ namespace Ride::Homes
 		const Vec M = ToWorld({W.X, 0, W.Z}), D = U * W.Ux + V * W.Uz; Out.push_back({M.X, M.Z, D.X, D.Z, W.A, W.B});
 	}
 	double Site::GarageFloor(const Spot& S) const { double Y = 0; for (const auto& D : Is.Drives) if (D.In(S.X, S.Z) && !D.Along) Y = D.Y; return Y; }
-	bool Site::Stands(int Nr) const { return Has && Nr >= 0 && size_t(Nr) < Has->Garage.size() && size_t(Nr) < Is.Spots.size() && !Has->Garage[size_t(Nr)].Car.empty() && Has->Garage[size_t(Nr)].Car != Away; }
+	bool Site::Stands(int Nr) const { return Has && Nr >= 0 && size_t(Nr) < Has->Garage.size() && size_t(Nr) < Is.Spots.size() && !Has->Garage[size_t(Nr)].Car.empty() && !Out_(Has->Garage[size_t(Nr)].Car); }
 	std::vector<Plan::Wall> Site::Parked(bool bTight) const // the cars that stand there, the posts of the lifts and the car on them. bTight: for people, who may come close
 	{
 		std::vector<Plan::Wall> Out; if (!Has) return Out; for (size_t I = 0; I < Is.Spots.size() && I < Has->Garage.size(); I++)
 		{
-			const auto& S = Is.Spots[I]; const Homes::Parked& P = Has->Garage[I]; const double Y = GarageFloor(S), Look = S.bCanTurn && P.On == Stand::Turntable ? Turn[I] : S.Yaw; const Vec D = PlaceTurned({0, 0, 1}, Look), Side = PlaceTurned({1, 0, 0}, Look); const bool bUnder = !P.Under.empty() && P.Under != Away;
+			const auto& S = Is.Spots[I]; const Homes::Parked& P = Has->Garage[I]; const double Y = GarageFloor(S), Look = S.bCanTurn && P.On == Stand::Turntable ? Turn[I] : S.Yaw; const Vec D = PlaceTurned({0, 0, 1}, Look), Side = PlaceTurned({1, 0, 0}, Look); const bool bUnder = !P.Under.empty() && !Out_(P.Under);
 			const auto Box = [&](double Sx, double Sz, double A, double B, double Low, double High) { Plan::Wall W; W.X = S.X + Side.X * Sx + D.X * Sz; W.Z = S.Z + Side.Z * Sx + D.Z * Sz; W.Ux = D.X; W.Uz = D.Z; W.A = A; W.B = B; W.Low = Low; W.High = High; Out.push_back(W); };
 			if (P.On == Stand::Lift) for (const double Sx : {-1.38, 1.38}) for (const double Sz : {-1.5, 1.5}) Box(Sx, Sz, .09, .09, Y, Y + 2.4); // four posts
 			if (Stands(int(I))) Box(0, 0, bTight ? 2.2 : 2.35, bTight ? .93 : 1, Y + Up[I], Y + Up[I] + 1.25); if (bUnder) Box(0, 0, bTight ? 2.2 : 2.35, bTight ? .93 : 1, Y, Y + 1.25);
@@ -112,9 +112,10 @@ namespace Ride::Homes
 		}
 		for (size_t I = 0; I < Is.Spots.size(); I++)
 		{
-			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += Clamp(Goal - Was, -.16 * Dt, .16 * Dt); const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
+			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += bHad ? Clamp(Goal - Was, -.16 * Dt, .16 * Dt) : Goal - Was; /* whoever has just come finds it where it is */ const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
 			if (Is.Spots[I].bCanTurn) Turn[I] = Is.Spots[I].Yaw + (P && P->On == Stand::Turntable ? std::fmod(P->Turn / 60 * Clock, 1) * 2 * Pi : 0);
 		}
+		bHad = Has != nullptr;
 	}
 
 	// ---- what one can do

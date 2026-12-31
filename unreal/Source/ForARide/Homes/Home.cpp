@@ -96,7 +96,7 @@ namespace Ride::Homes
 
 	// ---- all of them
 	Home* Estate::Find(Kind K) { for (Home& H : Mine) if (H.Is == K) return &H; return nullptr; } const Home* Estate::Find(Kind K) const { for (const Home& H : Mine) if (H.Is == K) return &H; return nullptr; }
-	Home* Estate::Buy(Kind K) { if (K >= Kind::Count || Find(K)) return nullptr; Mine.push_back(Home::New(K)); return &Mine.back(); }
+	Home* Estate::Buy(Kind K) { if (K >= Kind::Count || Find(K)) return nullptr; Mine.reserve(size_t(Kind::Count)); Mine.push_back(Home::New(K)); return &Mine.back(); }
 	std::optional<Estate::Place> Estate::Where(const std::string& Car) const { if (!Car.empty()) for (const Home& H : Mine) for (size_t I = 0; I < H.Garage.size(); I++) { if (H.Garage[I].Car == Car) return Place{H.Is, int(I), false}; if (H.Garage[I].Under == Car) return Place{H.Is, int(I), true}; } return std::nullopt; }
 	static std::string* CarAt(Estate& E, const Estate::Place& P) { Home* const H = E.Find(P.Is); if (!H || P.Spot < 0 || P.Spot >= int(H->Garage.size())) return nullptr; Parked& G = H->Garage[size_t(P.Spot)]; return !P.bUnder ? &G.Car : G.On == Stand::Lift ? &G.Under : nullptr; }
 	static bool IsName(const std::string& S) { return !S.empty() && S.size() < 40 && std::all_of(S.begin(), S.end(), [](char C) { return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9') || C == '_' || C == '-'; }); }

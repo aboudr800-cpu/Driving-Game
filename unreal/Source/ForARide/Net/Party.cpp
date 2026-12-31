@@ -5,7 +5,7 @@
 namespace Ride
 {
 	Party::Party(PeerId Mine, Carrier& Through, double Now, bool bMade) : I(Mine), Out(Through), Boss(Mine), Clock(Now), Began(Now) { if (bMade) Rank = 1; }
-	Party::~Party() { if (OnEnd) OnEnd(); if (OnOver) OnOver(); if (OnShut) OnShut(); if (OnShutFloor) OnShutFloor(); for (const auto& F : Crew) Post(F->Id, {uint8_t(Mail::Bye)}, true); Leave(); }
+	Party::~Party() { if (OnEnd) OnEnd(); if (OnOver) OnOver(); if (OnShut) OnShut(); if (OnShutFloor) OnShutFloor(); if (OnShutHome) OnShutHome(); for (const auto& F : Crew) Post(F->Id, {uint8_t(Mail::Bye)}, true); Leave(); }
 	Friend* Party::Find(PeerId Who) { for (const auto& F : Crew) if (F->Id == Who) return F.get(); return nullptr; }
 	Friend* Party::Nr(int N) { for (const auto& F : Crew) if (F->Nr == N) return F.get(); return nullptr; }
 	bool Party::Alone() const { return std::none_of(Crew.begin(), Crew.end(), [](const auto& F) { return F->bKnown; }); }
@@ -74,7 +74,7 @@ namespace Ride
 		else if (Kind == Mail::Meet) { if (OnMeet && F->bHere) OnMeet(*F, What); }
 		else if (Kind == Mail::Times) { if (OnTimes) OnTimes(*F, What); } // whichever map they are on
 		else if (Kind == Mail::Casino) { if (OnCasino) OnCasino(*F, What); }
-		else if (Kind == Mail::Floor) { if (OnFloor) OnFloor(*F, What); }
+		else if (Kind == Mail::Floor) { if (OnFloor) OnFloor(*F, What); } else if (Kind == Mail::Home) { if (OnHome) OnHome(*F, What); }
 		else if (Kind == Mail::Music) { const double L = R.Part() * 1.5; if (R.bGood && What.size() < 400) { F->Loud = L; if (OnMusic) OnMusic(*F, What.subspan(2)); } }
 		else if (Kind == Mail::Car)
 		{

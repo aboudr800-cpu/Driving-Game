@@ -27,7 +27,7 @@ namespace Ride::Homes
 	{
 	public:
 		Site(const Plan& P, Kind K, int Lot, Vec At, double Yaw); const Plan& Is; const Kind Of; const int Lot; const Vec At; const double Yaw; const double Round; // Round: nothing of it is further from At
-		PeerId Owner = 0; const Home* Has = nullptr; uint8_t MayDo = uint8_t(May::Visit); std::string Away; // Owner: 0 for a house nobody has bought: a show house, open to all. Has: how it is done up, nothing for the usual look. MayDo: for the player here. Away: the car its owner is out with
+		PeerId Owner = 0; const Home* Has = nullptr; uint8_t MayDo = uint8_t(May::Visit); std::vector<std::string> Away; // Owner: 0 for a house nobody has bought: a show house, open to all. Has: how it is done up, nothing for the usual look. MayDo: for the player here. Away: the cars that are out on the road
 		Vec ToWorld(const Vec& P) const; Vec ToHouse(const Vec& P) const; double Far(double X, double Z) const { return std::hypot(X - At.X, Z - At.Z); }
 
 		bool Under(double X, double Z, double& H) const;                                         // for Walker::Floors: H comes in as how high the feet are
@@ -46,7 +46,7 @@ namespace Ride::Homes
 		static constexpr double LiftHigh = 1.95, DeckFast = 9; const Plan::Room* RoomAt(const Vec& World) const;
 
 	private:
-		double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
+		bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false, bHad = false; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
 	};
 
 	// All houses of one map, and the ground under them.
