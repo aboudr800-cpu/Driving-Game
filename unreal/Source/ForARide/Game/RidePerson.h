@@ -5,7 +5,7 @@
 #include "UObject/GCObject.h"
 #include "Foot/Habits.h"
 
-class AActor; class USceneComponent; class USkeletalMeshComponent; class URideAnim; class URideMouth; struct FRideBones;
+class UWorld; class AActor; class USceneComponent; class USkeletalMeshComponent; class URideAnim; class URideMouth; struct FRideBones;
 
 // Somebody's body: a MetaHuman of the kind the menu's page You asks for, with their hair, beard, clothes and colours. tools/unreal/unreal_humans.py builds them and writes down in Data/people.txt which mesh, hair and material each choice stands for; what is not there is left as it is.
 class FRidePerson : public FGCObject

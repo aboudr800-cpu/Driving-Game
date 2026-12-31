@@ -21,7 +21,7 @@ namespace Ride::Homes
 	struct Body { Vec At; double Speed = 0; bool bCar = false; uint8_t May = 7; };
 
 	// What the owner's computer says and the others follow, a few bytes: which garage doors shall be open, where the elevator goes.
-	struct Wanted { uint16_t Doors = 0; bool bUp = false; float Level = 0; bool operator==(const Wanted&) const = default; }; // Level: where the elevator is, 0 below to 1 above
+	struct Wanted { uint16_t Doors = 0; bool bUp = false; float Level = 0; bool bParty = false; bool operator==(const Wanted&) const = default; }; // Level: where the elevator is, 0 below to 1 above; bParty: its owner has one, everybody may come in, and the music plays here
 
 	// A garage door in Panels leaves that run up and back under the ceiling. Where the lower edge of leaf Nr is: Up from the floor, In from the door's own place, Tip: how far it has turned, 0 upright to 1 lying.
 	struct Leaf { double Up = 0, In = 0, Tip = 0; }; static constexpr int Panels = 6; Leaf LeafAt(double Open, int Nr, double High);
@@ -44,15 +44,17 @@ namespace Ride::Homes
 
 		// ---- what one can do where one stands
 		const Look& Wearing() const { return Has ? Has->Done : Usual; }
-		enum class Does : uint8_t { None, Buy, Lift, Garage, Call, Ride, Take, Count }; struct Offer { Does What = Does::None; int Nr = 0; bool bDown = false; }; // Lift: raise or lower (bDown) the one at place Nr; Garage: door Nr; Call: the elevator; Ride: up or down with it; Take: drive the car at place Nr
+		enum class Does : uint8_t { None, Buy, Lift, Garage, Call, Ride, Take, Party, Song, Count }; struct Offer { Does What = Does::None; int Nr = 0; bool bDown = false; }; // Lift: raise or lower (bDown) the one at place Nr; Garage: door Nr; Call: the elevator; Ride: up or down with it; Take: drive the car at place Nr; Party: begin one or end it (bDown); Song: the next one
+		Offer Second(const Vec& Feet, bool bMine) const;                                          // what else one could do there, during a party
 		Offer Near(const Vec& Feet, double Look, bool bMine) const; void Do(const Offer& O);       // Do: only where this computer decides; lifts are the owner's Home (Estate::Raise)
 		struct Work { int Nr = -1; bool bUnder = false, bHigh = false; std::string Car; Vec At; double Yaw = 0; }; Work WorkAt(const Vec& Feet, double Look) const; Work WorkOn(int Nr, bool bUnder) const; // the car one stands before, to paint and tune it. bUnder: the one below another on a lift; bHigh: up in the air, so that one is under it. At: the ground under its wheels
 		double Free(const Vec& From, const Vec& To) const; std::vector<int> Between(const Vec& From, const Vec& To, int Not) const;                                          // for a camera: how much of the way, 0 to 1, is free of walls; the places whose cars stand in it
 		int SpotAt(const Vec& Car) const; Vec SpotPlace(int Nr) const; double SpotYaw(int Nr) const; bool Stands(int Nr) const; // SpotAt: the free place a car stands on, -1 for none; Stands: a car is there now
+		struct Guest { Vec At; double Yaw = 0; bool bGlass = false; }; std::vector<Guest> Guests; std::vector<Guest> Invite(size_t Most) const; Vec Speakers() const; Look Festive() const; // Guests: strangers who stand about in twos and threes during a party, in the world's measure; Invite: where they would stand, the same for everybody; Speakers: where the music comes from; Festive: as it is done up, with the pool in colors
 		static constexpr double LiftHigh = 1.95, DeckFast = 9; const Plan::Room* RoomAt(const Vec& World) const;
 
 	private:
-		bool There(const Plan::Wall& W) const { return W.Stands(Has ? &Has->Done : nullptr, Usual); } const Look Usual; bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; int Before(const Vec& Feet, double Look) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; PeerId Had = 0; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
+		bool There(const Plan::Wall& W) const { return W.Stands(Has ? &Has->Done : nullptr, Usual); } const Look Usual; Look Dressed; bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; int Before(const Vec& Feet, double Look) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; PeerId Had = 0; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
 	};
 
 	// All houses of one map, and the ground under them.

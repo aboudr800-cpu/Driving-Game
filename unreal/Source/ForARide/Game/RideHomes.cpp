@@ -1,4 +1,5 @@
 #include "Game/RideHomes.h"
+#include "People/AtTable.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -9,6 +10,7 @@
 #include "Game/RideCar.h"
 #include "Game/RideUnits.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -28,7 +30,7 @@ void FRideHomes::Open(AActor* Owner, const FString& Map, H_::Estate& Mine, TShar
 }
 void FRideHomes::Close()
 {
-	Next.reset(); Here.reset(); At_ = Bench_ = nullptr; Mends = {}; Hides.clear(); Near = {}; Room_ = nullptr; for (FHouse& H : Houses) { for (auto& [K, C] : H.Cars) if (ARideCar* A = C.Get()) A->Destroy(); if (AActor* A = H.Root.Get()) A->Destroy(); } Houses.Reset(); if (Loading) Loading->CancelHandle(); Loading.Reset(); Models.Reset(); Glows.Reset(); bLoaded = false;
+	Next.reset(); Here.reset(); At_ = Bench_ = nullptr; Mends = {}; Hides.clear(); Near = Extra = {}; Room_ = nullptr; for (FHouse& H : Houses) { for (auto& [K, C] : H.Cars) if (ARideCar* A = C.Get()) A->Destroy(); if (AActor* A = H.Root.Get()) A->Destroy(); } Houses.Reset(); if (Loading) Loading->CancelHandle(); Loading.Reset(); Models.Reset(); Glows.Reset(); bLoaded = false;
 }
 void FRideHomes::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObjects(Models); C.AddReferencedObjects(Glows); }
 void FRideHomes::Room(Ride::Party* Now) { if (Next && Now != Room_) { Room_ = Now; Next->Enter(Now); } }
@@ -41,9 +43,10 @@ void FRideHomes::Hook(Ride::Walker& Who)
 // ---- keys and rules
 void FRideHomes::Read(const APlayerController& P, const Ride::Walker& Who, bool bBusy)
 {
-	bHeld = bBusy; if (!Here || bBusy || !Who.OnFoot() || Who.Riding()) { Near = {}; Mends = {}; At_ = nullptr; return; }
+	bHeld = bBusy; if (!Here || bBusy || !Who.OnFoot() || Who.Riding()) { Near = Extra = {}; Mends = {}; At_ = nullptr; return; }
 	At_ = Here->Nearest(Who.Pos, 90); Near = At_ ? At_->Near(Who.Pos, Who.Yaw, Next->Me() == At_->Owner) : Site::Offer(); if (Near.What != Site::Does::None && (P.WasInputKeyJustPressed(EKeys::F) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))) bUse = true;
 	Mends = At_ && Next->Me() == At_->Owner ? At_->WorkAt(Who.Pos, Who.Yaw) : Site::Work(); if (Mends.Nr >= 0 && Work && (P.WasInputKeyJustPressed(EKeys::E) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))) { Bench_ = At_; BenchNr = Mends.Nr; bBenchUnder = Mends.bUnder; Work(Mends.Car, Mends.bHigh); }
+	Extra = At_ && Mends.Nr < 0 ? At_->Second(Who.Pos, Next->Me() == At_->Owner) : Site::Offer(); if (Extra.What != Site::Does::None && !bHeld && (P.WasInputKeyJustPressed(EKeys::E) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))) Next->Do(*At_, Extra);
 }
 void FRideHomes::Step(double Dt, double Clock, Ride::Walker& Who, Ride::CarPhysics& Car, const std::vector<H_::Neighbors::Person>& Friends)
 {
@@ -78,7 +81,7 @@ void FRideHomes::Empty(FHouse& H, int32 Part)
 // Whatever makes a part of a house look as it does, in a few letters: when they change, that part is built anew.
 FString FRideHomes::KeyOf(const FHouse& H, int32 Part) const
 {
-	const H_::Look& L = H.Is->Wearing(); FString K = TEXT("x"); const auto Lit = [](const H_::Glow& G) { return FString::Printf(TEXT(" %.2f %.2f %d"), G.Warm, G.Bright, G.Tint); }; const auto Name = [&] { return H.Is->Has ? FString(UTF8_TO_TCHAR(H.Is->Has->Name.c_str())) : FString(UTF8_TO_TCHAR(H_::NameOf(H.Is->Of))); };
+	const H_::Look L = H.Is->Festive(); FString K = TEXT("x"); const auto Lit = [](const H_::Glow& G) { return FString::Printf(TEXT(" %.2f %.2f %d"), G.Warm, G.Bright, G.Tint); }; const auto Name = [&] { return H.Is->Has ? FString(UTF8_TO_TCHAR(H.Is->Has->Name.c_str())) : FString(UTF8_TO_TCHAR(H_::NameOf(H.Is->Of))); };
 	if (Part < int32(H_::Part::Count)) { for (const H_::Part W : {H_::Part::Walls, H_::Part::Wood, H_::Part::Counter, H_::Part::Sofa, H_::Part::Front, H_::Part::GarageFloor}) K += FString::Printf(TEXT("%d "), L.Of[size_t(W)]); K += FString::Printf(TEXT("%d"), L.Of[size_t(Part)]) + Lit(H_::InGarage(H_::Part(Part)) ? L.Garage : L.House); if (H_::Part(Part) == H_::Part::Sign) K += Name(); if (H_::Part(Part) == H_::Part::Lounge && H.Is->Has) K += UTF8_TO_TCHAR(H.Is->Has->Won.Text().c_str()); return K; }
 	for (const uint8_t C : L.Of) K += FString::Printf(TEXT("%d "), C); K += Lit(L.House) + Lit(L.Garage); if (Part == PartsOf - 1 && H.Is->Has) for (const H_::Parked& G : H.Is->Has->Garage) K += FString::Printf(TEXT("|%s %d %d"), UTF8_TO_TCHAR(G.Car.c_str()), int32(G.On), G.bPlate ? 1 : 0); return K;
 }
@@ -86,7 +89,7 @@ FString FRideHomes::KeyOf(const FHouse& H, int32 Part) const
 bool FRideHomes::Refresh(FHouse& H, int32 Part, bool bWant)
 {
 	FPart& P = H.Parts[Part]; if (!bWant) { if (P.Key.IsEmpty()) return false; Empty(H, Part); return true; } const FString Key = KeyOf(H, Part); if (P.Key == Key) return false; Empty(H, Part); P.Key = Key;
-	const H_::Look& L = H.Is->Wearing(); H_::Set S; const bool bGarage = Part == PartsOf - 1 || (Part < int32(H_::Part::Count) && H_::InGarage(H_::Part(Part)));
+	const H_::Look L = H.Is->Festive(); H_::Set S; const bool bGarage = Part == PartsOf - 1 || (Part < int32(H_::Part::Count) && H_::InGarage(H_::Part(Part)));
 	if (Part == PartsOf - 2) S = Parts.Bare(H.Is->Of); else if (Part < PartsOf - 2) S = Parts.Of(H.Is->Of, H_::Part(Part), L, H.Is->Has ? H.Is->Has->Name : H_::NameOf(H.Is->Of));
 	else for (size_t Nr = 0; Nr < H.Is->Is.Spots.size(); Nr++) { const H_::Parked G = H.Is->Has && Nr < H.Is->Has->Garage.size() ? H.Is->Has->Garage[Nr] : H_::Parked(); std::string Name, Under; if (!G.Car.empty() && G.bPlate && Card) { Name = TCHAR_TO_UTF8(*Card(G.Car).Key); if (const Ride::CarSpec* C = Ride::FindCar(G.Car)) Under = std::to_string(int(C->Mass * 2.20462 + .5)) + " lb"; } H_::Set One = Parts.Place(H.Is->Of, int(Nr), G, Name, Under); S.Things.insert(S.Things.end(), One.Things.begin(), One.Things.end()); }
 	if (Part == int32(H_::Part::Lounge) && H.Is->Has) { const H_::Set Cups = Parts.Cups(H.Is->Of, L, H.Is->Has->Won); S.Things.insert(S.Things.end(), Cups.Things.begin(), Cups.Things.end()); }
@@ -136,18 +139,46 @@ void FRideHomes::Show(double Clock, float Seconds, const FVector& Eye)
 	if (!Here || !Mine_.IsValid()) return; if (!bLoaded) { bLoaded = !Loading || Loading->HasLoadCompleted(); if (!bLoaded) return; for (const std::string& M : Parts.Meshes()) (void)Mesh(M); } // Loading stays: it keeps the materials in memory, so that nothing has to be fetched from the disk while one looks
 	UWorld* const World = Mine_->GetWorld(); const Ride::Vec Me = Ride::FromUnreal(Eye); bool bDone = false; // at most one thing is built for each picture
 	Houses.Sort([&](const FHouse& A, const FHouse& B) { return A.Is->Far(Me.X, Me.Z) < B.Is->Far(Me.X, Me.Z); }); const FHouse* const Best = Houses.Num() && Houses[0].Is->Far(Me.X, Me.Z) < HomeLit ? &Houses[0] : nullptr; // the nearest first
-	Picture++; int32 Turn = Houses.Num() ? Picture % 2 ? 0 : int32(Picture / 2) % Houses.Num() : 0; // whether something has been chosen anew is asked of one house for each picture: every other time the nearest
+	Beat = FMath::FInterpTo(Beat, Best && Best->Is->Want.bParty && Bass ? Bass(Best->Is->Owner) : 0., double(Seconds), 6.); Picture++; int32 Turn = Houses.Num() ? Picture % 2 ? 0 : int32(Picture / 2) % Houses.Num() : 0; // whether something has been chosen anew is asked of one house for each picture: every other time the nearest
 	for (FHouse& H : Houses)
 	{
 		const bool bAsk = Turn-- == 0; if (!H.Root.IsValid()) { AActor* const A = World->SpawnActor<AActor>(); if (!A) continue; USceneComponent* const C = NewObject<USceneComponent>(A); A->SetRootComponent(C); C->SetMobility(EComponentMobility::Movable); C->RegisterComponent(); A->SetActorLocationAndRotation(Ride::ToUnreal(H.Is->At), FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-FMath::Cos(H.Is->Yaw), -FMath::Sin(H.Is->Yaw))), 0)); H.Root = A; }
 		const double Far = H.Is->Far(Me.X, Me.Z); H.bNear = Far < HomeNear + (H.bNear ? 30 : 0); H.bLit = &H == Best; const bool bSeen = Far < (H.Is->Of == H_::Kind::Tower ? 6000 : 2500);
 		if (bAsk) bDone = Refresh(H, PartsOf - 2, bSeen); if (bAsk) for (int32 K = 0; K < PartsOf && !bDone; K++) if (K != PartsOf - 2) { const H_::Part P = H_::Part(K); bDone = Refresh(H, K, H.bNear || (bSeen && Far < 900 && (P == H_::Part::GarageLights || P == H_::Part::Front))); }
 		if (H.bNear) Move(H, Clock, Far); else if (H.Moves.Num()) { for (const auto& C : H.Moves) if (UStaticMeshComponent* Q = C.Get()) Q->DestroyComponent(); H.Moves.Reset(); H.MovesKey.Reset(); }
-		if (bAsk || !H.bLit) Burn(H, Eye); if (H.bNear || H.Cars.Num()) Cars(H, Eye, Seconds);
+		if (bAsk || !H.bLit) Burn(H, Eye); if (H.bNear || H.Cars.Num()) Cars(H, Eye, Seconds); Folk(H, Clock, Eye); if (H.bLit) Wash(H, Clock);
 		for (const Site::Noise& N : H.Is->Heard) if (Ears_ && N.What == Site::Hears::DoorSlides && (Ride::ToUnreal(N.Where) - Eye).Size() < 1200) Ears_->Tell(Ride::Little::Slide); H.Is->Heard.clear(); // garage doors and lifts are still without a sound: tools/unreal/sounds/list.txt has no good one yet
 	}
 }
-std::string FRideHomes::Also() const { return Mends.Nr < 0 || bHeld || !At_ ? std::string() : Mends.bHigh ? "Work under this car" : "Paint and tune this car"; }
+std::string FRideHomes::Also() const { if (Extra.What == Site::Does::Song && !bHeld && At_) return "Next song"; return Mends.Nr < 0 || bHeld || !At_ ? std::string() : Mends.bHigh ? "Work under this car" : "Paint and tune this car"; }
+bool FRideHomes::Booth(Ride::PeerId Of, Ride::Vec& At, bool& bIn, const FVector& Eye) const
+{
+	const Site* const S = Next ? Next->Party_(Of) : nullptr; if (!S) return false; At = S->Speakers(); const Ride::Vec Me = Ride::FromUnreal(Eye); const Ride::Homes::Plan::Room* const R = S->RoomAt(Me - Ride::Vec{0, 1.5, 0}); bIn = R && R->Name != "terrace" && R->Name != "garage"; return true;
+}
+// Strangers at somebody's party: in twos and threes, some with a glass, looking at each other and now and then at whoever comes close. Brought one after the other; the same people in the same places for everybody.
+static TAutoConsoleVariable<int32> PartyGuests(TEXT("ride.PartyGuests"), 9, TEXT("How many strangers may come to a party at somebody's house, 0 to 9"));
+void FRideHomes::Folk(FHouse& H, double Clock, const FVector& Eye)
+{
+	const auto& G = H.Is->Guests; const bool bAny = !G.empty() && H.Is->Far(Eye.X / 100, Eye.Y / 100) < 90; if (!bAny) { if (H.Folk.Num()) { H.Folk.Reset(); if (UInstancedStaticMeshComponent* C = H.Drinks.Get()) C->DestroyComponent(); H.Drinks = nullptr; } return; }
+	const int32 Many = FMath::Clamp(PartyGuests.GetValueOnGameThread(), 0, int32(G.size())); if (H.Folk.Num() != int32(G.size())) H.Folk.SetNum(int32(G.size())); TArray<FTransform> Glasses; const double Now = FPlatformTime::Seconds();
+	for (int32 K = 0; K < H.Folk.Num(); K++)
+	{
+		FHouse::FGuest& S = H.Folk[K]; const Site::Guest& Q = G[size_t(K)]; if (K >= Many || (Ride::ToUnreal(Q.At) - Eye).Size() > 4500) { if (S.Body) S.Body->Show(false); continue; }
+		if (!S.bTried) { if (Now - Brought < .35) continue; Brought = Now; S.bTried = true; S.Body = MakeUnique<FRidePerson>(); Ride::Self As; As.bGirl = K % 2 == 1; const auto Any = [&](int32 Of, int32 From) { uint32 N = uint32((K + H.Is->Lot * 13) * 7919 + Of * 104729 + 31); N ^= N << 13; N ^= N >> 17; N ^= N << 5; return int(N % uint32(From)); }; static const int Tops[] = {0, 1, 3, 4, 0, 2}; As.Is().Of = {Any(0, 6), Any(1, As.bGirl ? 6 : 4), Any(2, 6), As.bGirl ? 1 + Any(3, 2) : Any(3, 4), Any(4, 3) ? 3 : 4, Tops[Any(5, 6)], Any(6, 2), As.bGirl ? 0 : Any(7, 2) * 2, 3 + Any(8, 3)}; if (!S.Body->Bring(Mine_->GetWorld(), As, 70 + K)) S.Body.Reset(); }
+		if (!S.Body || !*S.Body) continue; const Ride::Vec To = Ride::FromUnreal(Eye) - Q.At; const double Cs = FMath::Cos(Q.Yaw), Sn = FMath::Sin(Q.Yaw); const Ride::Vec Me{To.X * Cs - To.Z * Sn, To.Y, To.X * Sn + To.Z * Cs}; Ride::Vec Look{.7 * FMath::Sin(Clock * .23 + K * 2.1), 1.5, -1.2}; if (Me.Z < -.2 && Me.Length() < 2.6 && FMath::Sin(Clock * .4 + K) > -.2) Look = Me;
+		Ride::Poser Pose(*S.Body->Rest()); const Ride::Frame3 Held = Ride::PoseIn(Pose, Q.bGlass ? Ride::InRoom::Glass : Ride::InRoom::Stands, {}, 0, Clock + K * 7.3, 0, Look); Ride::Frame3 B; B.At = Q.At; B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; S.Body->Show(true); S.Body->Headless(false); S.Body->Move(Pose, B); if (!Q.bGlass) continue;
+		const auto Out = [&](const Ride::Vec& V) { return Ride::Vec{V.X * Cs + V.Z * Sn, V.Y, V.Z * Cs - V.X * Sn}; }; Glasses.Add(FTransform(FMatrix(-Ride::WayToUnreal(Out(Held.Out)), Ride::WayToUnreal(Out(Held.Right)), Ride::WayToUnreal(Out(Held.Up)), FVector::ZeroVector).ToQuat(), Ride::ToUnreal(Q.At + Out(Held.At)), FVector(.88)));
+	}
+	UInstancedStaticMeshComponent* C = H.Drinks.Get(); if (!C) if (AActor* const A = H.Root.Get()) if (UStaticMesh* const M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/World/Casino/SM_CaGlassA.SM_CaGlassA"), nullptr, LOAD_NoWarn | LOAD_Quiet)) { C = NewObject<UInstancedStaticMeshComponent>(A); C->SetupAttachment(A->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetUsingAbsoluteLocation(true); C->SetUsingAbsoluteRotation(true); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->RegisterComponent(); H.Drinks = C; }
+	if (C) { if (C->GetInstanceCount() == Glasses.Num()) { if (Glasses.Num()) C->BatchUpdateInstancesTransforms(0, Glasses, true, true, true); } else { C->ClearInstances(); C->AddInstances(Glasses, false, true); } }
+}
+// The light during a party: every lamp drifts through deep colors by itself and breathes with the bass; no flashing. Afterwards they are as they were chosen.
+void FRideHomes::Wash(FHouse& H, double Clock)
+{
+	const bool bOn = H.Is->Want.bParty; if (!bOn && !H.bWash) return; if (bOn && Picture % 3) return; H.bWash = bOn;
+	for (int32 K = 0; K < PartsOf; K++) { const bool bGarage = K == PartsOf - 1 || (K < int32(H_::Part::Count) && H_::InGarage(H_::Part(K))), bOwn = K == int32(H_::Part::Pool) || K == int32(H_::Part::Garden) || K == int32(H_::Part::Fire) || K == int32(H_::Part::Sign); if (bOwn || bGarage) continue; const H_::Look Is = H.Is->Festive(); const H_::Tone T = H_::ToneOf(Is.House);
+		for (int32 N = 0; N < H.Parts[K].Lamps.Num(); N++) if (const FLamp& L = H.Parts[K].Lamps[N]; ULocalLightComponent* C = L.C.Get()) if (!bOn || C->GetVisibleFlag()) { const H_::Tone W = bOn ? H_::PartyTone(Clock, K * 5 + N, Beat) : T; const double Full = L.Is.Power * HomeLevel / (L.Is.bSpot ? 4 * Ride::Pi : Ride::Pi); C->SetIntensity(float(Full * W.Bright * (bOn ? FMath::Min(T.Bright, 1.0) : 1))); C->SetLightColor(FLinearColor(float(L.Is.Red * W.Red), float(L.Is.Green * W.Green), float(L.Is.Blue * W.Blue))); } }
+}
 bool FRideHomes::Bench(FTransform& At, FVector& Wheel) const
 {
 	if (!Bench_) return false; const Site::Work W = Bench_->WorkOn(BenchNr, bBenchUnder); if (W.Nr < 0) return false; At = FTransform(Ride::WayToUnreal({FMath::Sin(W.Yaw), 0, FMath::Cos(W.Yaw)}).ToOrientationQuat(), Ride::ToUnreal(W.At));
@@ -157,5 +188,5 @@ double FRideHomes::Free(const FVector& From, const FVector& To) { if (!Bench_) r
 void FRideHomes::Leave() { Bench_ = nullptr; BenchNr = -1; Hides.clear(); }
 std::string FRideHomes::Says() const
 {
-	if (!At_ || !Takes()) return {}; using D = Site::Does; switch (Near.What) { case D::Buy: return std::string("Move in: ") + H_::NameOf(At_->Of); case D::Lift: return Near.bDown ? "Lower the lift" : "Raise the lift"; case D::Garage: return Near.bDown ? "Close the garage" : "Open the garage"; case D::Call: return "Call the elevator"; case D::Ride: return Near.bDown ? "Ride down" : "Ride up"; case D::Take: return "Drive this car"; default: return {}; }
+	if (!At_ || !Takes()) return {}; using D = Site::Does; switch (Near.What) { case D::Buy: return std::string("Move in: ") + H_::NameOf(At_->Of); case D::Lift: return Near.bDown ? "Lower the lift" : "Raise the lift"; case D::Garage: return Near.bDown ? "Close the garage" : "Open the garage"; case D::Call: return "Call the elevator"; case D::Ride: return Near.bDown ? "Ride down" : "Ride up"; case D::Take: return "Drive this car"; case D::Party: return Near.bDown ? "End the party" : "Start a party"; default: return {}; }
 }

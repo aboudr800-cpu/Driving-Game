@@ -47,7 +47,7 @@ namespace Ride
 	void Party::Say(Said What, int More) { if (What == Said::Theft && bHost) { if (On.Police) On.Police->Begin(); return; } Packer P(Mail::Say); P.Whole(uint64_t(What), 1); P.Whole(uint64_t(More), 1); for (const auto& F : Crew) Post(F->Id, P.B, true); }
 	bool Party::Hears(const Friend& F) const // whoever sits in this car, or is not far from it
 	{
-		if (!On.Car || !F.bHere) return false; if (F.Rides == I) return true; const Friend* In = nullptr; if (F.Rides) for (const auto& O : Crew) if (O->Id == F.Rides) In = O.get(); if (!F.bWalks || F.Rides) { const Friend& At = In ? *In : F; return At.Visible() && (At.Car->Pos - On.Car->Pos).Length() < 130; } return (Vec{F.Feet.X, F.Feet.Y, F.Feet.Z} - On.Car->Pos).Length() < 130;
+		if (!On.Car || !F.bHere) return false; const Vec From = Booth.value_or(On.Car->Pos); if (F.Rides == I && !Booth) return true; const Friend* In = nullptr; if (F.Rides) for (const auto& O : Crew) if (O->Id == F.Rides) In = O.get(); if (!F.bWalks || F.Rides) { const Friend& At = In ? *In : F; return At.Visible() && (At.Car->Pos - From).Length() < 130; } return (Vec{F.Feet.X, F.Feet.Y, F.Feet.Z} - From).Length() < 130;
 	}
 	bool Party::Near() const { for (const auto& F : Crew) if (Hears(*F)) return true; return false; }
 	void Party::Play(double Loud, std::span<const uint8_t> Piece) { if (Piece.size() > 390) return; Packer P(Mail::Music); P.Part(Loud / 1.5); P.B.insert(P.B.end(), Piece.begin(), Piece.end()); for (const auto& F : Crew) if (Hears(*F)) Post(F->Id, P.B, false); }

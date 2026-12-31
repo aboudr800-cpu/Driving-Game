@@ -69,7 +69,7 @@ namespace Ride::Homes
 	void Site::Walls(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const
 	{
 		if (Far(X, Z) > Round + Reach) return; const Vec P = ToHouse({X, Feet, Z}); const auto Hits = [&P](const Plan::Wall& W) { return W.Low < P.Y + 1.72 && W.High > P.Y + .36; };
-		for (const auto& W : Is.Walls) if (There(W) && Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(true)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out);
+		for (const auto& W : Is.Walls) if (There(W) && Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(true)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const Guest& G : Guests) if (std::abs(G.At.Y - Feet) < 1 && std::hypot(G.At.X - X, G.At.Z - Z) < Reach + .2) Out.push_back({G.At.X, G.At.Z, 1, 0, .17, .17});
 		for (size_t I = 0; I < Is.Doors.size(); I++)
 		{
 			const auto& D = Is.Doors[I]; if (!Hits(D)) continue; if (D.Is != Plan::Slides) { if (Open[I] < .75) Put(D, P.X, P.Z, Reach, Out); continue; }
@@ -121,6 +121,7 @@ namespace Ride::Homes
 			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += Has && Had == Owner ? Clamp(Goal - Was, -.16 * Dt, .16 * Dt) : Goal - Was; /* whoever has just come finds it where it is */ const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
 			if (Is.Spots[I].bCanTurn) Turn[I] = Is.Spots[I].Yaw + (P && P->On == Stand::Turntable ? std::fmod(P->Turn / 60 * Clock, 1) * 2 * Pi : 0);
 		}
+		if (!Want.bParty) Guests.clear(); else if (const Look Now = Wearing(); Guests.empty() || Now.Of != Dressed.Of) { Dressed = Now; Guests = Invite(9); } // they make way when the furniture is changed
 		Had = Has ? Owner : 0;
 	}
 
@@ -166,7 +167,25 @@ namespace Ride::Homes
 			if (C.On == Stand::Lift && bTouch && C.Under.empty() && (Along > 1.2 || !bDrives)) return {Does::Lift, Best, C.Up > .5}; if (bDrives) return {Does::Take, Best, false}; // at its doors one gets in, at its ends one works the lift
 		}
 		if (bTouch) for (size_t I = 0; I < Is.Doors.size(); I++) if (const auto& D = Is.Doors[I]; D.Is == Plan::Rolls && Near_(D, P, 2.4, .2) && Sees(D.X, D.Z, D.A + 2.4, .3)) return {Does::Garage, int(I), Open[I] > .5};
+		if (bMine && Owner) if (const Plan::Room* const R = RoomAt(Feet); R && R->Name == "living") return {Does::Party, 0, Want.bParty};
 		if (!Owner && std::hypot(P.X - Is.Entry.X, P.Z - Is.Entry.Z) < 4) return {Does::Buy, 0, false}; return {};
+	}
+	Site::Offer Site::Second(const Vec& Feet, bool bMine) const { return Want.bParty && Owner && Far(Feet.X, Feet.Z) < Round && (bMine || (MayDo & uint8_t(May::Touch))) && RoomAt(Feet) ? Offer{Does::Song, 0, false} : Offer(); }
+
+	// ---- a party
+	Vec Site::Speakers() const { for (const auto& R : Is.Rooms) if (R.Name == "living") return ToWorld({(R.X0 + R.X1) / 2, R.Y + 1.6, (R.Z0 + R.Z1) / 2}); return At; }
+	Look Site::Festive() const { Look L = Wearing(); if (!Want.bParty || !Homes::Has(Of, Part::Pool)) return L; const auto& C = ChoicesOf(Part::Pool); for (size_t K = 0; K < C.size(); K++) if (std::string(C[K].Id) == "color") L.Of[size_t(Part::Pool)] = uint8_t(K); return L; }
+	std::vector<Site::Guest> Site::Invite(size_t Most) const
+	{
+		std::vector<Guest> All; std::vector<Vec> Rings; uint32_t Seed = uint32_t(Lot) * 7919u + uint32_t(Of) * 104729u + 5u; const auto Luck = [&Seed] { Seed = Seed * 1664525u + 1013904223u; return double(Seed >> 8) / 16777216.; };
+		const auto Fine = [this](const Vec& P, double Room) { const Vec W = ToWorld(P); double H = W.Y; if (!Under(W.X, W.Z, H) || std::abs(H - W.Y) > .12) return false; std::vector<Solid> Near; Walls(W.X, W.Z, Room, W.Y, Near); if (!Near.empty()) return false; for (const auto& D : Is.Doors) if (Near_(D, P, 1.5, .5)) return false; return std::hypot(P.X - Is.Entry.X, P.Z - Is.Entry.Z) > 1.5; };
+		for (const char* const Name : {"living", "terrace", "living"}) for (const auto& R : Is.Rooms) if (R.Name == Name) for (int Try = 0, Here = 0; Try < 260 && Here < 2 && All.size() < Most; Try++)
+		{
+			const Vec M{Mix(R.X0 + 1, R.X1 - 1, Luck()), R.Y, Mix(R.Z0 + 1, R.Z1 - 1, Luck())}; const int N = Luck() < .5 && Most - All.size() >= 3 ? 3 : 2; const double A0 = Luck() * 2 * Pi, Wide = N == 3 ? .62 : .48; if (std::any_of(Rings.begin(), Rings.end(), [&M](const Vec& Q) { return (Q - M).Length() < 2.3; }) || Most - All.size() < 2) continue;
+			std::vector<Guest> Ring; for (int K = 0; K < N; K++) { const double A = A0 + K * 2 * Pi / N + (Luck() - .5) * .3; const Vec P{M.X + std::sin(A) * Wide, R.Y, M.Z + std::cos(A) * Wide}; if (!Fine(P, .34) || Free(ToWorld(P + Vec{0, 1.5, 0}), ToWorld(M + Vec{0, 1.5, 0})) < 1) break; Guest G; G.At = ToWorld(P); G.Yaw = std::remainder(Yaw + A + (Luck() - .5) * .35, 2 * Pi); /* facing the middle */ G.bGlass = Luck() < .65; Ring.push_back(G); }
+			if (int(Ring.size()) == N) { Rings.push_back(M); All.insert(All.end(), Ring.begin(), Ring.end()); Here++; }
+		}
+		return All;
 	}
 	void Site::Do(const Offer& O) { if (O.What == Does::Garage && O.Nr >= 0 && O.Nr < 16) { const uint16_t Bit = uint16_t(1u << O.Nr); if (O.bDown) { Hand &= uint16_t(~Bit); Shuts[size_t(O.Nr) % Shuts.size()] = 0; } else Hand |= Bit; } else if ((O.What == Does::Call || O.What == Does::Ride) && !bGoing && Is.Platform) { Want.bUp = O.What == Does::Call ? O.Nr == Plan::Upper : !O.bDown; bFresh = false; } }
 

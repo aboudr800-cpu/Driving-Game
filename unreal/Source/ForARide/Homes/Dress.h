@@ -12,7 +12,7 @@ namespace Ride::Homes
 	Pose Standing(double X, double Z, double Y, double Turn); // from the plan's measure: Turn as a car's or a wall's in the plan, 0 looks along +z
 
 	struct Bulb { bool bSpot = false; Vec At, Way, Up; double Sx = 0, Sy = 0, Power = 0, Red = 1, Green = 1, Blue = 1, Angle = 170; }; // Up: along Sx
-	struct Tone { double Red = 1, Green = 1, Blue = 1, Bright = 1; }; Tone ToneOf(const Glow& G);                                          // what the light somebody has set does to every lamp and everything that glows
+	struct Tone { double Red = 1, Green = 1, Blue = 1, Bright = 1; }; Tone ToneOf(const Glow& G); Tone PartyTone(double Clock, int Lamp, double Beat);                                          // what the light somebody has set does to every lamp and everything that glows
 	struct Thing { std::string Mesh; Pose At; }; struct Set { std::vector<Thing> Things; std::vector<Bulb> Bulbs; };
 
 	class Parts

@@ -78,6 +78,10 @@ Nothing of it has been tried in Unreal. `Game/RideHomes` was only checked agains
    - **The frame rate** in the garage with twelve cars, in the living room with the aquarium, and in the penthouses' street. `stat unit`, `stat gpu`. `stat unit` says whether the processor (Game) or the graphics card (GPU) is the slow one. Too slow, in this order: `r.MegaLights.EnableForProject 1` in the console, to see whether it does the lamps for less; `LampsShade`, then `LampsLit` in `RideHomes.cpp`; the number of parked cars (`Most`); triangles (`MOST` in `houses/house_looks.py`, then `prepare.mjs --again houses`).
    - With a friend: do both see the same house, colors and cars, does the car one is lent wear its owner's paint, and does one's own look come back afterwards.
    - A change on the page House in the menu shows within a second or so while one stands in the house.
+   - Work on a car at home: E beside one of one's own. Does the camera go round it without a wall or a neighbor in the way, does new paint show at once.
+   - The trophy wall: win a race, or type nothing and just drive 180 mph; is the trophy on its shelf at home, does its plate read well from a step away.
+   - A party: F in the living room with music on. Is it clear inside and dull outside, do the guests stand on the floor with their glasses in their hands and not in the furniture, are faces still well lit, `stat unit` with nine guests (`ride.PartyGuests 4` for fewer). With a friend: do they hear it, may they come in.
+   - A car show with a friend: open it, vote, is the money there.
 
 ## The casino (30 December 2026)
 

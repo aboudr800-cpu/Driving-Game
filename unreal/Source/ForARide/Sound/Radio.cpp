@@ -119,6 +119,6 @@ namespace Ride
 	void Radios::Add(float* Out, int Frames)
 	{
 		Mine.Add(Out, Frames); std::vector<std::shared_ptr<Other>> Now; { const std::lock_guard<std::mutex> L(Door); for (const auto& [Id, O] : All) Now.push_back(O); } Mono.resize(size_t(Frames));
-		for (const auto& O : Now) { double To = 0; { const std::lock_guard<std::mutex> L(O->Door); To = O->In; if (O->bNew) { O->bNew = false; O->Car.Set(O->At); } } O->Line.Give(Mono.data(), Frames, Hz); if (O->Car.Heard()) O->Car.Add(Mono.data(), Frames, Out); if (To > 0 || O->WasIn > 1e-4) for (int I = 0; I < Frames; I++) { O->WasIn += (To - O->WasIn) * .0005; const float V = float(double(Mono[size_t(I)]) * O->WasIn); Out[I * 2] += V; Out[I * 2 + 1] += V; } }
+		for (const auto& O : Now) { double To = 0; { const std::lock_guard<std::mutex> L(O->Door); To = O->In; if (O->bNew) { O->bNew = false; O->Car.Set(O->At); } } O->Line.Give(Mono.data(), Frames, Hz); for (int I = 0; I < Frames; I++) { const double D = std::abs(O->Deep.Next(double(Mono[size_t(I)]))); O->LowNow += (D - O->LowNow) * (D > O->LowNow ? .01 : .0004); } O->Low = Clamp(O->LowNow * 3.2, 0, 1); if (O->Car.Heard()) O->Car.Add(Mono.data(), Frames, Out); if (To > 0 || O->WasIn > 1e-4) for (int I = 0; I < Frames; I++) { O->WasIn += (To - O->WasIn) * .0005; const float V = float(double(Mono[size_t(I)]) * O->WasIn); Out[I * 2] += V; Out[I * 2 + 1] += V; } }
 	}
 }

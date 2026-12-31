@@ -114,6 +114,10 @@ namespace Ride::Homes
 		}
 		return R;
 	}
+	Tone PartyTone(double Clock, int Lamp, double Beat) // from violet over magenta to amber and back within a minute and a half, neighbors a little apart; one in four stays warm, so that faces keep their color
+	{
+		if (Lamp % 4 == 0) return {1, .74, .5, .45 + .1 * Beat}; const double A = .5 + .5 * std::sin(Clock * 2 * Pi / 90 + Lamp * .9), B = .5 + .5 * std::sin(Clock * 2 * Pi / 61 + Lamp * 1.7); return {Mix(.30, 1., A), Mix(.08, .34, A * B), Mix(1., .22, A * A), .5 + .3 * B + .35 * Clamp(Beat, 0, 1)};
+	}
 	bool IsFish(const std::string& Mesh) { return Mesh.rfind("_Fish_", 0) == 0; }
 	Pose Swims(const Thing& F, int Nr, double Clock)
 	{

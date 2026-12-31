@@ -394,6 +394,7 @@ void ARideCar::Live()
 	Foot.Homes.Card = [NrOf](const std::string& Id) { const int32 Nr = NrOf(Id); return TPair<FString, int32>(Nr < 0 ? FString() : FString(UTF8_TO_TCHAR(Ride::CarCards()[size_t(Nr)].Name.c_str())), Nr); };
 	N->WearsOf = [this, NrOf](const std::string& Id) { const double Now = FPlatformTime::Seconds(); if (Now - WornAt > 1) { Worn_.clear(); WornAt = Now; } if (const auto I = Worn_.find(Id); I != Worn_.end()) return I->second; const int32 Nr = NrOf(Id); if (Nr < 0) return Id; Ride::Choices C = Screen.Mine(); C.Car = Nr; return Worn_[Id] = Ride::WornText(C); }; // asked for many times a second, worked out once
 	Foot.Homes.Work = [this, NrOf](const std::string& Id, bool bHigh) { if (const int32 Nr = NrOf(Id); Nr >= 0 && !Screen.Busy()) { Screen.Menu.Work(Nr, bHigh); bWorks = false; } };
+	Foot.Homes.Bass = [this](Ride::PeerId Of) { const TSharedPtr<Ride::Radios> All = Sound ? Sound->Music() : nullptr; const auto* const H = Foot.Homes.Rules(); return !All || !H ? 0. : Of == H->Me() ? All->Mine.Bass() : All->Of(Of)->Low.load(); }; Crew.Booth = [this](Ride::PeerId Of, Ride::Vec& At, bool& bIn, const FVector& Eye) { return Foot.Homes.Booth(Of, At, bIn, Eye); }; N->OnSong = [this] { Inside.Dance(true); };
 	N->Tip = [this](const std::string& T) { Racing.Tip = T; }; N->Changed = [this] { Screen.Save(); };
 	N->OnDrive = [this, NrOf](const Ride::Homes::Neighbors::Drive& D) { const int32 Nr = NrOf(D.Car); if (Nr < 0 || !Physics || Racing.Held()) return; bBorrows = D.Of != 0; if (bBorrows) Screen.Borrow(Nr, D.Wears); else { Screen.GiveBack(); Screen.Kept.Car = Nr; } Enter(Nr); bBorrows = false; Physics->PutAt({D.At.X, D.At.Z, D.Yaw + Ride::Pi}); bFreshView = true; Screen.Save(); };
 }
@@ -436,7 +437,7 @@ void ARideCar::Pointer(APlayerController* P)
 }
 FRideInside::FNow ARideCar::InsideNow(float Seconds, bool bBusy)
 {
-	FRideInside::FNow N; N.P = Cast<APlayerController>(GetController()); N.Camera = Camera; N.Seconds = Seconds; N.Car = Physics.Get(); N.Land = Road; N.Doors = &Foot.Doors; N.bFoot = Foot.OnFoot(); N.bSeat = View == Seat && !N.bFoot && !bBusy; N.bBusy = bBusy; N.bPhone = Foot.PhoneUp(); N.bHands = Foot.Store.Habits.Busy(); N.Fuel = Fuel; N.Rain = double(RideMood::Rain()); if (bLives) { N.Rain = Air.Rain; N.Snow = Air.Snow; N.Hour = Air.Hour; } N.Room = Room_(); N.Covered = Covered; N.Town = bBusy ? 0 : Town; N.bRocks = MapName.Equals(TEXT("canyon"), ESearchCase::IgnoreCase); return N;
+	FRideInside::FNow N; N.P = Cast<APlayerController>(GetController()); N.Camera = Camera; N.Seconds = Seconds; N.Car = Physics.Get(); N.Land = Road; N.Doors = &Foot.Doors; N.bFoot = Foot.OnFoot(); N.bSeat = View == Seat && !N.bFoot && !bBusy; N.bBusy = bBusy; N.bPhone = Foot.PhoneUp(); N.bHands = Foot.Store.Habits.Busy(); N.Fuel = Fuel; N.Rain = double(RideMood::Rain()); if (bLives) { N.Rain = Air.Rain; N.Snow = Air.Snow; N.Hour = Air.Hour; } N.Room = Room_(); if (const Ride::Homes::Neighbors* const H = Foot.Homes.Rules()) { N.bParty = Foot.Homes.Booth(H->Me(), N.Booth, N.bAtParty, Camera->GetComponentLocation()); if (N.bParty && !bDanced) Inside.Dance(false); bDanced = N.bParty; } N.Covered = Covered; N.Town = bBusy ? 0 : Town; N.bRocks = MapName.Equals(TEXT("canyon"), ESearchCase::IgnoreCase); return N;
 }
 void ARideCar::Jobs(bool bBusy)
 {
