@@ -8,7 +8,7 @@
 
 namespace Ride
 {
-	enum class Tells : uint8_t { Race = 1, Dare, Yes, No, Off, Set, End, Tree, Slip, Crowd, Moves }; static constexpr double Waits = 12; static constexpr int MostCars = 8;
+	enum class Tells : uint8_t { Race = 1, Dare, Yes, No, Off, Set, End, Tree, Slip, Crowd, Moves }; static constexpr double Waits = 12; static constexpr int MostCars = 10;
 	// Everything begins with what it is and the number of the race, which whoever asked has given it.
 	static Packer Begin_(Tells What, int N) { Packer P(Mail::Meet); P.Whole(uint64_t(What), 1); P.Whole(uint64_t(N), 4); return P; }
 	static double Sum_(double V) { return std::isfinite(V) ? Clamp(V, 0, 1e6) : 0; }

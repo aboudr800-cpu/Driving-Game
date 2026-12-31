@@ -15,7 +15,7 @@ namespace Ride
 	static std::string RaceFar(double M, bool bMiles) { char B[32]; if (bMiles && M / RaceMile < .1) std::snprintf(B, sizeof B, "%ld ft", std::max(0L, std::lround(M / RaceFoot / 10) * 10)); else if (bMiles) std::snprintf(B, sizeof B, "%.1f mi", M / RaceMile); else if (M < 950) std::snprintf(B, sizeof B, "%ld m", std::max(0L, std::lround(M / 5) * 5)); else std::snprintf(B, sizeof B, "%.1f km", M / 1000); return B; }
 	static std::string Thousands(int V) { std::string S = std::to_string(V); if (S.size() > 3) S.insert(S.size() - 3, ","); return S; }
 	static std::string CardLine(const RaceCard& C) { return C.Car + ", " + C.Class + ", " + Thousands(C.Power) + " hp"; }
-	static const char* RaceOrdinal(size_t N) { static const char* const Names[] = {"", "1st", "2nd", "3rd", "4th", "5th"}; return Names[std::min(N, size_t(5))]; }
+	static const char* RaceOrdinal(size_t N) { static const char* const Names[] = {"", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"}; return Names[std::min(N, size_t(10))]; }
 
 	// ---- the road
 	const RoadLine& Course::Line(int I) const { const auto& L = Map.Lines(); for (const RoadLine& R : L) if (I >= R.From && I < R.From + R.Count) return R; return L.front(); }

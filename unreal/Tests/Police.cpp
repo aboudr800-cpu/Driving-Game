@@ -119,7 +119,7 @@ static void Network()
 {
 	const auto Rnd = Dice(5); double Worst = 0, Angle = 0, Fast = 0; for (int K = 0; K < 20000; K++)
 	{
-		PoliceNow P; P.Id = int(Rnd() * 65535); P.Kind = PoliceKind(int(Rnd() * 3)); P.Job = PoliceJob(int(Rnd() * 5)); P.bSiren = Rnd() < .5; P.Of = int(Rnd() * 6) - 1; P.Pos = {(Rnd() - .5) * 24000, Rnd() * 1500 - 100, (Rnd() - .5) * 24000}; P.Vel = {(Rnd() - .5) * 240, (Rnd() - .5) * 20, (Rnd() - .5) * 240}; P.Rot = Quat{Rnd() - .5, Rnd() - .5, Rnd() - .5, Rnd() - .5}.Unit(); P.Steer = Rnd() * 1.2 - .6; P.Spin = Rnd() * 8 - 4;
+		PoliceNow P; P.Id = int(Rnd() * 65535); P.Kind = PoliceKind(int(Rnd() * 3)); P.Job = PoliceJob(int(Rnd() * 5)); P.bSiren = Rnd() < .5; P.Of = int(Rnd() * (MostPlayers + 1)) - 1; P.Pos = {(Rnd() - .5) * 24000, Rnd() * 1500 - 100, (Rnd() - .5) * 24000}; P.Vel = {(Rnd() - .5) * 240, (Rnd() - .5) * 20, (Rnd() - .5) * 240}; P.Rot = Quat{Rnd() - .5, Rnd() - .5, Rnd() - .5, Rnd() - .5}.Unit(); P.Steer = Rnd() * 1.2 - .6; P.Spin = Rnd() * 8 - 4;
 		uint8_t B[PoliceNow::Bytes]; P.Pack(B); PoliceNow Q; Q.Unpack(B); Check(Q.Id == P.Id && Q.Kind == P.Kind && Q.Job == P.Job && Q.bSiren == P.bSiren && Q.Of == P.Of, "what a police car is, over the network");
 		Worst = std::max(Worst, (P.Pos - Q.Pos).Length()); Fast = std::max(Fast, (P.Vel - Q.Vel).Length()); Angle = std::max(Angle, 2 * std::acos(std::min(1., std::abs(P.Rot.X * Q.Rot.X + P.Rot.Y * Q.Rot.Y + P.Rot.Z * Q.Rot.Z + P.Rot.W * Q.Rot.W)))); Check(std::abs(P.Steer - Q.Steer) < .0051 && std::abs(P.Spin - Q.Spin) < .00051, "steering and spin over the network"); if (Bad > 5) return;
 	}
@@ -128,7 +128,7 @@ static void Network()
 	std::vector<uint8_t> B; N.Pack(B); Check(Q.Unpack(B) && Q.Units.size() == 7 && Q.Players.size() == 5 && Q.Players[4].State == Hunt::Caught && Q.Units[6].Id == 7 && std::abs(Q.Players[2].Held - .4) < .003, "a whole message"); std::printf("network: %zu bytes for 5 players and 7 cars; off by %.2f mm, %.4f degrees, %.1f mm/s at most\n", B.size(), Worst * 1000, Angle * 57.3, Fast * 1000);
 	for (size_t L = 0; L < B.size(); L++) Check(!Q.Unpack(std::span<const uint8_t>(B.data(), L)), "a message that was cut off is refused");
 	Check(Q.Units.size() == 7, "a refused message changes nothing");
-	for (int K = 0; K < 20000; K++) { std::vector<uint8_t> R(size_t(Rnd() * 250)); for (uint8_t& X : R) X = uint8_t(Rnd() * 256); if (R.size() > 2) { R[0] = B[0]; R[1] %= 6; R[2] %= 9; R.resize(3 + size_t(R[1]) * 4 + size_t(R[2]) * PoliceNow::Bytes); } if (Q.Unpack(R)) for (const PoliceNow& P : Q.Units) Check(std::isfinite(P.Rot.X + P.Rot.W + P.Pos.X) && int(P.Kind) < 3 && int(P.Job) < 5 && P.Of < 5, "nonsense stays harmless"); }
+	for (int K = 0; K < 20000; K++) { std::vector<uint8_t> R(size_t(Rnd() * 250)); for (uint8_t& X : R) X = uint8_t(Rnd() * 256); if (R.size() > 2) { R[0] = B[0]; R[1] %= MostPlayers + 1; R[2] %= MostUnits + 2; R.resize(3 + size_t(R[1]) * 4 + size_t(R[2]) * PoliceNow::Bytes); } if (Q.Unpack(R)) for (const PoliceNow& P : Q.Units) Check(std::isfinite(P.Rot.X + P.Rot.W + P.Pos.X) && int(P.Kind) < 3 && int(P.Job) < 5 && P.Of < MostPlayers, "nonsense stays harmless"); }
 	PoliceNow P; P.Vel = {0, 0, -30}; P.Spin = .5; for (int I = 0; I < 10; I++) P.Drift(.01); PoliceNow R; R.Vel = {0, 0, -30}; R.Spin = .5; R.Drift(.1); Check((P.Pos - R.Pos).Length() < .01 && P.Pos.Z < -2.9 && P.Pos.X < 0, "carried on between two messages");
 }
 
@@ -184,30 +184,30 @@ static void Together(const RideMap& M, const char* Name)
 		Check(P.H.Find(1)->State == Hunt::Caught, "who stands still is caught"); Check(P.H.Active(2), "the other is still chased"); Check(P.H.Find(2)->Hold < 2, "nobody is held for somebody else"); const bool bSaid = std::find(Heard.begin(), Heard.end(), std::pair{News::Caught, 1}) != Heard.end() && std::find(Heard.begin(), Heard.end(), std::pair{News::Caught, 2}) == Heard.end(); Check(bSaid, "only the one who was caught hears of it");
 		P.Go(15); if (P.H.Active(2)) Check(P.CarsOf(2) > 0, "those who are done help with the other"); P.H.Leave(1); P.Riders.erase(1); Check(!P.H.Find(1), "gone"); P.Go(5); const size_t Were = P.H.Units.size(); P.H.Leave(2); P.Riders.erase(2); Check(P.H.Units.empty() && Were > 0, "no police without players"); P.Go(1);
 	}
-	{ // who is clearly closer to somebody else goes there, one always stays, and five wanted players have five cars
+	{ // who is clearly closer to somebody else goes there, one always stays, and ten wanted players have ten cars
 		Party P(M, "hard", 82, 0); P.Add(1, 0, 6000, V, "quick"); P.H.Begin(1); for (int S = 0; S < 60 && P.CarsOf(1) < 3; S++) P.Go(1);
 		const int Had = P.CarsOf(1); Check(Had >= 3, "several cars after one"); const auto Close = [&](int Id, double Far) { int N = 0; const size_t Seat = size_t(P.H.Find(Id) - P.H.Seats.data()); for (const auto& U : P.H.Units) N += !U->bOut && U->Of == int(Seat) && U->NearTo[Seat] < Far; return N; };
 		const auto& Last = *P.H.Units.back(); RoadNet N(M); Stop At; N.Spot(Last.Car.Pos.X, Last.Car.Pos.Z, At); Rider& B = P.Add(2, 1, M.StepAlong(At.I, 8), V, "quick"); P.H.Begin(2); P.Go(.5); Check(P.CarsOf(2) == 1 && P.CarsOf(1) == Had - 1 && Close(2, 260) == 1, "one that is there takes over"); (void)B;
-		for (int I = 3; I <= 5; I++) { P.Add(I, size_t(I), 6000 + I * 60, V, "quick"); P.H.Begin(I); } int Least = 0, Wants = 0; for (int S = 0; S < 60 && Least < 1; S++) { P.Go(1); Least = 9; Wants = 0; for (int I = 1; I <= 5; I++) if (P.H.Active(I)) { Wants++; Least = std::min(Least, P.CarsOf(I)); } } Check(Least >= 1 && Wants >= 3, "one for every wanted player");
-		std::printf("%s, 5 wanted: %d still chased, everyone with a car after %.0f s, %zu police cars, %.4f ms a step\n", Name, Wants, P.H.Time, P.H.Units.size(), P.Ms / P.Steps);
+		for (int I = 3; I <= MostPlayers; I++) { P.Add(I, size_t(I), 6000 + I * 60, V, "quick"); P.H.Begin(I); } int Least = 0, Wants = 0; for (int S = 0; S < 60 && Least < 1; S++) { P.Go(1); Least = 9; Wants = 0; for (int I = 1; I <= MostPlayers; I++) if (P.H.Active(I)) { Wants++; Least = std::min(Least, P.CarsOf(I)); } } Check(Least >= 1 && Wants >= 3, "one for every wanted player");
+		std::printf("%s, ten wanted: %d still chased, everyone with a car after %.0f s, %zu police cars, %.4f ms a step\n", Name, Wants, P.H.Time, P.H.Units.size(), P.Ms / P.Steps);
 	}
-	{ // five at once, coming and going all the time; the same numbers make the same chase
+	{ // ten at once, coming and going all the time; the same numbers make the same chase
 		double Sum[2] = {0, 0}; for (int Round = 0; Round < 2; Round++)
 		{
 			Party P(M, "hard", 79, .5); const auto Rnd = Dice(9); int Next = 1; size_t Most = 0; for (int S = 0; S < 24; S++)
 			{
-				if (P.Riders.size() < 5 && Rnd() < .8) { const int Id = Next++; P.Add(Id, size_t(Id), 2000 + int(Rnd() * 400), V, Rnd() < .5 ? "tricky" : "reckless"); if (Rnd() < .8) P.H.Begin(Id); } if (P.Riders.size() > 1 && Rnd() < .3) { auto It = P.Riders.begin(); std::advance(It, int(Rnd() * double(P.Riders.size()))); P.H.Leave(It->first); P.Riders.erase(It); }
+				if (P.Riders.size() < size_t(MostPlayers) && Rnd() < .8) { const int Id = Next++; P.Add(Id, size_t(Id), 2000 + int(Rnd() * 400), V, Rnd() < .5 ? "tricky" : "reckless"); if (Rnd() < .8) P.H.Begin(Id); } if (P.Riders.size() > 1 && Rnd() < .3) { auto It = P.Riders.begin(); std::advance(It, int(Rnd() * double(P.Riders.size()))); P.H.Leave(It->first); P.Riders.erase(It); }
 				P.Go(1.5); Most = std::max(Most, P.H.Units.size()); Check(P.H.Units.size() <= size_t(MostUnits), "never too many police cars"); std::vector<uint8_t> B; const PoliceNews N = P.H.Now(); N.Pack(B); PoliceNews Q; Check(Q.Unpack(B) && Q.Units.size() == P.H.Units.size() && Q.Players.size() == P.Riders.size(), "news of the chase");
 			}
 			for (const auto& U : P.H.Units) Sum[Round] += U->Car.Pos.X + U->Car.Pos.Z * 3;
-			if (Round) std::printf("%s, up to 5 players coming and going: %zu police cars at most, %d called in all, %.4f ms a step, slowest %.2f\n", Name, Most, P.H.Made, P.Ms / P.Steps, P.Slowest);
+			if (Round) std::printf("%s, up to ten players coming and going: %zu police cars at most, %d called in all, %.4f ms a step, slowest %.2f\n", Name, Most, P.H.Made, P.Ms / P.Steps, P.Slowest);
 		}
 		Check(Sum[0] == Sum[1], "the same numbers make the same chase");
 	}
-	{ // a sixth has no seat, and a patrol that sees only the second one
+	{ // an eleventh has no seat, and a patrol that sees only the second one
 		Party P(M, "medium", 80, 0); P.Add(1, 0, 5000, 5, "calm").bStop = true; P.Add(2, 1, 5000 + (bHighway ? 100 : 60), bHighway ? 55 : 32, "flat"); P.H.bRoam = true; P.H.Patrol(); Check(P.H.Find(1)->State == Hunt::Patrol && P.H.Find(2)->State == Hunt::Patrol && !P.H.Active(), "a patrol"); for (int S = 0; S < 90 && !P.H.Active(); S++) P.Go(1); Check(!P.H.Active(1), "nobody chases who stands"); std::printf("%s, patrol: the one who was too fast is %s after %.0f s\n", Name, P.H.Active(2) ? "chased" : "not seen", P.H.Time);
-		for (int I = 3; I <= 5; I++) P.Add(I, 0, 9000, 5, "calm");
-		CarPhysics C(Cars()[0], M); Check(!P.H.Join(6, C), "five seats"); Check(P.H.Join(5, C) && P.H.Find(5)->Car == &C, "another car for the same player"); P.H.Leave(5); P.H.Leave(77); P.H.Begin(77); P.H.Clear(); P.Go(1); Check(P.H.Units.empty(), "no more police");
+		for (int I = 3; I <= MostPlayers; I++) P.Add(I, 0, 9000, 5, "calm");
+		CarPhysics C(Cars()[0], M); Check(!P.H.Join(MostPlayers + 1, C), "ten seats"); Check(P.H.Join(5, C) && P.H.Find(5)->Car == &C, "another car for the same player"); P.H.Leave(5); P.H.Leave(77); P.H.Begin(77); P.H.Clear(); P.Go(1); Check(P.H.Units.empty(), "no more police");
 	}
 }
 

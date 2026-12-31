@@ -14,7 +14,7 @@ static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, dou
 static uint32_t Seed = 7; static double Luck() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; }
 static double Real = 0; // seconds, as nobody in the room knows them
 
-struct Net_ { struct Letter { double At; PeerId From, To; std::vector<uint8_t> B; }; std::vector<Letter> Way; std::map<std::pair<PeerId, PeerId>, double> Order; double Slow = .045, Jitter = .03, Loss = .06; bool bCut[9]{};
+struct Net_ { struct Letter { double At; PeerId From, To; std::vector<uint8_t> B; }; std::vector<Letter> Way; std::map<std::pair<PeerId, PeerId>, double> Order; double Slow = .045, Jitter = .03, Loss = .06; bool bCut[13]{};
 	void Send(PeerId From, PeerId To, std::span<const uint8_t> B, bool bSure) { if (bCut[From] || bCut[To]) return; double At = Real + Slow + Luck() * Jitter; if (bSure) { double& L = Order[{From, To}]; if (Luck() < Loss) At += .15; At = L = std::max(L + 1e-9, At); } else if (Luck() < Loss) return; Way.push_back({At, From, To, {B.begin(), B.end()}}); } };
 struct Wire_ : Carrier { Net_& N; PeerId Me; Wire_(Net_& Of, PeerId I) : N(Of), Me(I) {} void Send(PeerId To, std::span<const uint8_t> B, bool bSure) override { N.Send(Me, To, B, bSure); } };
 struct Player
@@ -33,6 +33,16 @@ struct Player
 		if (P) P->Send(Now(), Me);
 	}
 };
+// A full room: ten players and one more, who finds no place. Everybody sees everybody, and nobody is parked in somebody else.
+static void Ten(const RideMap& Map)
+{
+	Net_ N; std::vector<std::unique_ptr<Player>> All; const int Many = Party::Most + 1; const char* Use = FindCar("m4") ? "m4" : "gt2rs"; for (int I = 0; I < Many; I++) All.push_back(std::make_unique<Player>(PeerId(I + 1), N, Map, Use, 300 + I * 5));
+	const auto Run = [&](double Seconds) { for (const double End = Real + Seconds; Real < End;) { Real += 1 / 60.; std::vector<Net_::Letter> Now; for (size_t K = 0; K < N.Way.size();) if (N.Way[K].At <= Real) { Now.push_back(std::move(N.Way[K])); N.Way[K] = std::move(N.Way.back()); N.Way.pop_back(); } else K++; std::sort(Now.begin(), Now.end(), [](const auto& A, const auto& Z) { return A.At < Z.At; }); for (const auto& M : Now) if (Player& To = *All[M.To - 1]; To.P) To.P->Heard(M.From, M.B, To.Now()); for (const auto& P : All) if (P->P) P->Frame(P->Id == 2); } };
+	for (int A = 0; A < Many; A++) { All[size_t(A)]->Open(A == 0, Use); for (int O = 0; O < A; O++) { All[size_t(O)]->P->Met(PeerId(A + 1)); All[size_t(A)]->P->Met(PeerId(O + 1)); } Run(.3); } Run(2);
+	int Seen = 0; for (int A = 0; A < Party::Most; A++) { const auto& P = All[size_t(A)]->P; int Sees = 0; for (const auto& F : P->All()) Sees += F->Visible(); Seen += Sees == Party::Most - 1; Must(P->HostId() == 1 && int(P->All().size()) == Party::Most - 1 && !P->Find(PeerId(Many)), "ten in a room and no more", A); }
+	Must(Seen == Party::Most, "all ten see each other", Seen); const Place Free = All[3]->P->Slot({All[0]->Car.Pos.X, All[0]->Car.Pos.Z, 0}); double Near = 1e9; for (const auto& F : All[3]->P->All()) Near = std::min(Near, std::hypot(F->Car->Pos.X - Free.X, F->Car->Pos.Z - Free.Z)); Must(Near > 5.9, "a free place for a newcomer among ten", Near);
+	const double Bytes = All[0]->P->Sent; Run(5); std::printf("ten players: the host sends %.0f kB/s\n", (All[0]->P->Sent - Bytes) / 5000);
+}
 // Three computers over plain UDP that loses a fifth of everything: the third one only knows the address of the second.
 static void Meshes()
 {
@@ -102,6 +112,7 @@ int main(int C, char** V)
 	// Another map: nobody is seen until they have arrived.
 	{ WorldNow W = All[1]->P->World(); W.Map = "there"; const uint16_t Was = W.Trip; All[1]->P->SetWorld(W); Run(1 / Long, [] {}); Must(All[2]->P->World().Map == "there" && All[2]->P->World().Trip == uint16_t(Was + 1), "told of the journey"); }
 
+	Ten(Map);
 	// Rubbish and broken messages.
 	for (int K = 0; K < 200000; K++) { std::vector<uint8_t> X; if (K & 1) { X.resize(size_t(Luck() * 120)); for (uint8_t& b : X) b = uint8_t(Luck() * 256); if (!X.empty()) X[0] = uint8_t(Luck() * 16); } else { CarNow Q = CarNow::Of(All[1]->Car); Q.T = All[1]->Now(); X = Q.Pack(); X[size_t(Luck() * double(X.size()))] ^= uint8_t(1 << int(Luck() * 8)); if (K % 6 == 0) X.resize(size_t(Luck() * double(X.size()))); } if (!X.empty() && X[0] == uint8_t(Mail::Bye)) continue; All[2]->P->Heard(2, X, All[2]->Now()); } Run(1 / Long, [] {}); Must(std::isfinite(All[2]->Car.Pos.X + All[2]->P->Find(2)->Car->Pos.X), "still in one piece");
 	Must(CleanCode(" ab-c2o0 3xyz") == "ABC23X" && NewCode(12345).size() == 6 && CleanCode(NewCode(98765432)) == NewCode(98765432), "room codes"); Must(CleanName("  Jo\n  hn\x01  ") == "Jo hn", "names");

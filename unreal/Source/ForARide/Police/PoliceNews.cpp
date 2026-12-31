@@ -11,17 +11,17 @@ namespace Ride
 		constexpr double Metres = .002, Speeds = .005, Turns = .001, Steers = .01, Whole15 = 32767; // the smallest steps that are sent: 2 mm (up to 16 km from the middle), 5 mm/s, a thousandth and a hundredth of a radian
 		constexpr uint8_t Mark = 0xB7;
 	}
-	// Id 2 bytes; kind 2 bits, job 3, siren 1, player 3 (7 for nobody) in 2 bytes; place 3 x 3; turning 6: the three smaller parts of the quaternion in 15 bits each and which one is left out; speed 3 x 2; steering 1; spin 2.
+	// Id 2 bytes; kind 2 bits, job 3, siren 1, player 4 (15 for nobody) in 2 bytes; place 3 x 3; turning 6: the three smaller parts of the quaternion in 15 bits each and which one is left out; speed 3 x 2; steering 1; spin 2.
 	void PoliceNow::Pack(uint8_t* To) const
 	{
-		Writer W{To}; W.Put(Id, 2); W.Put(int(Kind) | int(Job) << 2 | int(bSiren) << 5 | (Of < 0 ? 7 : Of) << 6, 2); for (const double V : {Pos.X, Pos.Y, Pos.Z}) W.Num(V, Metres, 3);
+		Writer W{To}; W.Put(Id, 2); W.Put(int(Kind) | int(Job) << 2 | int(bSiren) << 5 | (Of < 0 ? 15 : Of) << 6, 2); for (const double V : {Pos.X, Pos.Y, Pos.Z}) W.Num(V, Metres, 3);
 		const Quat U = Rot.Unit(); const std::array<double, 4> Q{U.X, U.Y, U.Z, U.W}; size_t Big = 0; for (size_t I = 1; I < 4; I++) if (std::abs(Q[I]) > std::abs(Q[Big])) Big = I;
 		uint64_t Bits = Big; for (size_t I = 0, N = 0; I < 4; I++) if (I != Big) { const double V = Clamp((Q[Big] < 0 ? -Q[I] : Q[I]) * std::sqrt(2.) * .5 + .5, 0, 1); Bits |= uint64_t(std::round(V * Whole15)) << (2 + 15 * N++); }
 		W.Put(int64_t(Bits), 6); for (const double V : {Vel.X, Vel.Y, Vel.Z}) W.Num(V, Speeds, 2); W.Num(Steer, Steers, 1); W.Num(Spin, Turns, 2);
 	}
 	void PoliceNow::Unpack(const uint8_t* From)
 	{
-		Taker T{From}; Id = int(T.Get(2)); const int F = int(T.Get(2)); Kind = PoliceKind(std::min(F & 3, 2)); Job = PoliceJob(std::min(F >> 2 & 7, 4)); bSiren = F >> 5 & 1; Of = F >> 6 & 7; if (Of >= MostPlayers) Of = -1;
+		Taker T{From}; Id = int(T.Get(2)); const int F = int(T.Get(2)); Kind = PoliceKind(std::min(F & 3, 2)); Job = PoliceJob(std::min(F >> 2 & 7, 4)); bSiren = F >> 5 & 1; Of = F >> 6 & 15; if (Of >= MostPlayers) Of = -1;
 		Pos.X = T.Num(Metres, 3); Pos.Y = T.Num(Metres, 3); Pos.Z = T.Num(Metres, 3); const uint64_t Bits = uint64_t(T.Get(6)); const size_t Big = Bits & 3; std::array<double, 4> Q{}; double Sum = 0; for (size_t I = 0, N = 0; I < 4; I++) if (I != Big) { Q[I] = (double(Bits >> (2 + 15 * N++) & 0x7FFF) / Whole15 - .5) * std::sqrt(2.); Sum += Q[I] * Q[I]; }
 		Q[Big] = std::sqrt(std::max(0., 1 - Sum)); Rot = Quat{Q[0], Q[1], Q[2], Q[3]}.Unit(); Vel.X = T.Num(Speeds, 2); Vel.Y = T.Num(Speeds, 2); Vel.Z = T.Num(Speeds, 2); Steer = T.Num(Steers, 1); Spin = T.Num(Turns, 2);
 	}

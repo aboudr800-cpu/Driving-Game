@@ -29,7 +29,7 @@ namespace Ride
 	struct Moment { double T = 0; Vec Pos, Vel, Fwd; };
 	struct Knowledge { bool bAny = false; Stop Spot; double T = 0, X = 0, Y = 0, Z = 0, Vx = 0, Vz = 0, V = 0, Fx = 0, Fz = 0; int Way = 0; }; // Way 0: not known
 
-	constexpr int MostPlayers = 5, MostUnits = 7, FewUnits = 6; // police cars at once, wrecks and all: with several wanted players, and with one
+	constexpr int MostPlayers = 10, MostUnits = 11, FewUnits = 6; // police cars at once, wrecks and all: with several wanted players, and with one
 
 	// One player, as the police see them. Only the host has these.
 	struct Wanted
