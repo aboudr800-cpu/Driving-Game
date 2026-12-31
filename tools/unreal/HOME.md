@@ -10,6 +10,8 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+Taking over from another chat? [HANDOFF.md](HANDOFF.md) first.
+
 ## First: the casino is rough and the picture is grainy (31 December 2026)
 
 Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was changed and why: "Speed" in PORT.md.
