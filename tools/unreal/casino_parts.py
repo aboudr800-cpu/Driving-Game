@@ -40,6 +40,10 @@ DRINKS = [Mat('Drink%d' % i, c, .06, coat=1.) for i, c in enumerate(((.10, .030,
 
 # ---- Shapes. Points are given in the measure of the table or the house. Without a picture place of its own, a face takes it from its metres, the grain along the longest side
 def mesh(name, P, F, mat, uv=None, smooth=True, group=None, Q=None, grain=None):
+    # A level sheet that one looks down on (felt, a disc, an inlay) has to face up: Unreal leaves out what faces away, Blender's own pictures do not. Ceilings and undersides stay as they are.
+    if F and not name.startswith(('Under', 'Up', 'Ceil', 'Card', 'Back', 'Face')) and max(p[1] for p in P) < 4:
+        way = [sum(P[f[i]][2] * P[f[(i + 1) % len(f)]][0] - P[f[i]][0] * P[f[(i + 1) % len(f)]][2] for i in range(len(f))) / 2 for f in F]
+        if max(way) < 1e-12 and max(p[1] for p in P) - min(p[1] for p in P) < .02 and sum(way) < -1e-6: print('faces up now:', group.name if group else '', name, round(-sum(way), 4)); F = [tuple(f[::-1]) for f in F]
     me = bpy.data.meshes.new(name); me.from_pydata([B(*p) for p in P], [], F); me.materials.append(mat.m); l = me.uv_layers.new(name='UVMap')
     if uv: [setattr(l.data[i], 'uv', uv(me.loops[i].vertex_index, f.index)) for f in me.polygons for i in f.loop_indices]
     else:
@@ -169,7 +173,7 @@ def button(): g = group('Button'); lathe('Puck', [(0, 0), (.026, 0), (.0275, .00
 # ---- One card and one chip for Unreal, which say themselves which they are: slot Face, Back and Edge; the game gives each its number (the same squares as in casino/cards.jpg and chips.jpg)
 def one_card():
     g = group('OneCard'); w, d, r = .0635 / 2, .0889 / 2, .0035; path = rounded(-w, w, -d, d, r, 5); n = len(path); face = lambda s: lambda v, f: (.5 + s * path[v % n][0] / w * .492, .5 + path[v % n][1] / d * .494)
-    mesh('Face', [(x, .0002, z) for x, z in path], [tuple(range(n))[::-1]], Mat('CardFace', art='cards'), lambda v, f: (face(1)(v, f)[0], 1 - face(1)(v, f)[1]), False, g); mesh('Back', [(x, 0, z) for x, z in path], [tuple(range(n))], Mat('CardBack', art='cards'), lambda v, f: (face(-1)(v, f)[0], 1 - face(-1)(v, f)[1]), False, g); mesh('Edge', [(x, y, z) for y in (.0002, 0) for x, z in path], [(j, (j + 1) % n, n + (j + 1) % n, n + j) for j in range(n)], IVORY, None, False, g); return g
+    mesh('Face', [(x, .0002, z) for x, z in path], [tuple(range(n))], Mat('CardFace', art='cards'), lambda v, f: (face(1)(v, f)[0], 1 - face(1)(v, f)[1]), False, g); mesh('Back', [(x, 0, z) for x, z in path], [tuple(range(n))[::-1]], Mat('CardBack', art='cards'), lambda v, f: (face(-1)(v, f)[0], 1 - face(-1)(v, f)[1]), False, g); mesh('Edge', [(x, y, z) for y in (.0002, 0) for x, z in path], [(j, n + j, n + (j + 1) % n, (j + 1) % n) for j in range(n)], IVORY, None, False, g); return g
 def one_chip():
     g = group('OneChip'); r, h, n = .0195, .0033, 40; ring = lambda a, y: [(a * sin(2 * pi * j / n), y, a * cos(2 * pi * j / n)) for j in range(n)]
     for name, y, s in (('Top', h, 1), ('Under', 0, -1)): P = ring(r * .985, y); mesh(name, P, [tuple(range(n)) if s > 0 else tuple(range(n))[::-1]], Mat('ChipFace', art='chips') if s > 0 else bpy_mat('ChipFace'), lambda v, f, P=P, s=s: (.5 + s * P[v][0] / r * .497, 1 - (.5 + P[v][2] / r * .497)), False, g)

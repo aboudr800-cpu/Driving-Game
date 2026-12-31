@@ -66,7 +66,7 @@ namespace Ride
 	// Held up in the right hand a little below the eyes; for a picture of oneself at arm's length, higher, looking back and slightly down.
 	PhonePose Phone::Pose() const
 	{
-		const double Up_ = Eased(Raised), S = Eased(Turned), Swing = std::sin(Pi * S); PhonePose P; const Vec Rest{.26, -.62, .24}, Hold{Mix(.05, 0, Near), Mix(-.045, 0, Near), Mix(.36, .17, Near)}, Self{.13, .06, .60}; const Vec H = Hold + (Self - Hold) * S; P.At = Rest + (H - Rest) * Up_; P.At.X += .07 * Swing; P.At.Y -= .05 * Swing;
+		const double Up_ = Eased(Raised), S = Eased(Turned), Swing = std::sin(Pi * S); PhonePose P; const Vec Rest{.26, -.62, .24}, Hold{Mix(.05, 0, std::max(Near, Eased(Tilted))), Mix(-.045, 0, Near), Mix(.36, .17, Near)}, Self{.13, .06, .60}; const Vec H = Hold + (Self - Hold) * S; P.At = Rest + (H - Rest) * Up_; P.At.X += .07 * Swing; P.At.Y -= .05 * Swing;
 		const double Tip = Mix(-1.2, Mix(-.1, .16, S), Up_) * (1 - Near); P.Right = {1, 0, 0}; P.Up = {0, std::cos(Tip), std::sin(Tip)}; P.Out = {0, std::sin(Tip), -std::cos(Tip)}; const double Roll = Mix(.5, 0, Up_) + .3 * Swing + Eased(Tilted) * Up_ * Pi / 2; const Vec R = P.Right, U = P.Up; P.Right = R * std::cos(Roll) + U * std::sin(Roll); P.Up = U * std::cos(Roll) - R * std::sin(Roll); P.Lit = Clamp((Raised - .25) * 3, 0, 1); return P;
 	}
 	Shot Phone::Picture(const Walker& Who) const

@@ -16,7 +16,7 @@ namespace Ride
 	struct Stance { std::array<Vec, Joints> At; std::array<Quat, Joints> Turn; Vec Of(const Body& B, Joint J, const Vec& Rest) const { return Turn[size_t(J)].Turn(Rest - B.At[size_t(J)]) + At[size_t(J)]; } }; // Of: where a spot of the standing body has gone with this joint
 
 	// What a hand is round. All in the hand's own frame: X from the wrist towards the fingers, Y out of the palm, Z towards the thumb; from the wrist, metres, for a hand of .19.
-	enum class Holds : uint8_t { Nothing, Relaxed, Phone, Bottle, Cigarette, Lighter, Pack, Joint, Bill, Point, Flat, Handle, Tumbler, Count };
+	enum class Holds : uint8_t { Nothing, Relaxed, Phone, Bottle, Cigarette, Lighter, Pack, Joint, Bill, Point, Flat, Handle, Tumbler, PhoneSide, Count };
 	struct Curl { std::array<std::array<double, 3>, 5> Bend{}; std::array<double, 5> Spread{}; double Oppose = 0; };       // thumb, index, middle, ring, little finger; radians at each joint; Oppose: the thumb across the palm
 	const Curl& Grasp(Holds What); Curl Between(const Curl& A, const Curl& B, double T);
 	struct HandFrame { Vec X, Y, Z; }; HandFrame PalmOf(const Body& B, bool bRight);                                        // as the body stands with its arms out

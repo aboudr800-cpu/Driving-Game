@@ -41,7 +41,7 @@ namespace Ride
 		};
 		const size_t First = std::min<size_t>(N, 260); for (size_t K = 0; K < First && Left > Most / 4; K++) Look(Close[K]); if (N > First) for (size_t K = 0; K < std::min<size_t>(N - First, 500) && Left > 0; K++) { Next = (Next + 1) % (N - First); Look(Close[First + Next]); } // the nearest with every picture, the others in turn
 	}
-	bool Capped(int Nr) { return Nr % 16 % 3 == 0 || Nr % 16 == 7; }
+	bool Capped(int) { return true; } // everybody: the solid hair that comes with Epic's grooms sits on them like a huge wig
 	const Self& Watcher(int Nr)
 	{
 		static const std::array<Self, Watchers> All = []

@@ -33,6 +33,14 @@ namespace Ride
 		const double Sg = W ? 1 : -1; const Vec Lu = L.Up.Unit(), Lo = (L.Out - Lu * Lu.Dot(L.Out)).Unit(), Lr = Lu.Cross(Lo); const auto Back_ = [&](const Vec& V) { return Thing.Right * (Lr.Dot(V) * Sg) + Thing.Up * Lu.Dot(V) + Thing.Out * Lo.Dot(V); };
 		HandGoal G; G.bOn = true; G.F = {Back_({1, 0, 0}), Back_({0, 1, 0}), Back_({0, 0, 1})}; G.Wrist = Thing.At - G.F.X * L.At.X - G.F.Y * L.At.Y - G.F.Z * L.At.Z; G.Pole = {Sg * L.Pole.X, L.Pole.Y, L.Pole.Z}; G.Fingers = Grasp(What); return G;
 	}
+	std::array<double, 32> Trial = {.086, .098, .014, .72, .6, -1, .3, .05, .2, .2, .20, .45, .25, .55, 0, 0, 1, -1, .097, .036, .004, .45, -.30, .30, .45, .15, .35, .10, .5};
+	void HandsOnPhone(const Frame3& Phone, double Sideways, HandGoal& Left, HandGoal& Right)
+	{
+		// Sideways the top of the phone is to the left: the right hand has its lower end, the left one, a mirror image, its upper.
+		const auto& V = Trial; const Lies Side{{V[0], V[1], V[2]}, {0, 1, 0}, {-std::sin(V[3]), 0, std::cos(V[3])}, {V[4], V[5], V[6]}}; Frame3 Turned = Phone; Turned.Up = Phone.Up * -1.; Turned.Right = Phone.Right * -1.;
+		const double T = Clamp(Sideways, 0, 1); const Lies Upright{{V[18], V[19], V[20]}, {std::sin(V[21]), 0, std::cos(V[21])}, {0, 1, 0}, {.6, -1, .3}}; HandGoal One = HandBy(Phone, Upright, Holds::Phone, true); One.Fingers.Bend[0] = {V[25], V[26], V[27]}; for (size_t F = 1; F < 5; F++) One.Fingers.Bend[F] = {V[22] + .04 * double(F), V[23], V[24]}; One.Fingers.Oppose = V[28]; HandGoal R = HandBy(Phone, Side, Holds::PhoneSide, true), L = HandBy(Turned, Side, Holds::PhoneSide, false); for (HandGoal* G : {&R, &L}) { G->Fingers.Bend[0] = {V[7], V[8], V[9]}; for (size_t F = 1; F < 5; F++) G->Fingers.Bend[F] = {V[10] + .05 * double(F), V[11], V[12]}; G->Fingers.Oppose = V[13]; }
+		Right = T <= 0 ? One : Between(One, R, T, true); if (T > 0 && !Left.bOn) { Left = L; Left.Wrist += Vec{-.10, -.34, .06} * (1 - T); }
+	}
 	Vec EyesOf(const Body& B) { const Vec A = B.At[size_t(Joint::UarmL)], C = B.At[size_t(Joint::UarmR)]; return {(A.X + C.X) / 2, (A.Y + C.Y) / 2 + .25, (A.Z + C.Z) / 2 - .115}; }
 	Frame3 ToBody(const Body& B, double Pitch) { const double Q = Pitch * .72; Frame3 F; F.At = EyesOf(B); F.Up = {0, std::cos(Q), std::sin(Q)}; F.Out = {0, -std::sin(Q), std::cos(Q)}; return F; } // looking up or down the shoulders come along by a good quarter
 	double ArmsOf(Poser& P, const HandGoal& L, const HandGoal& R, double Pitch)

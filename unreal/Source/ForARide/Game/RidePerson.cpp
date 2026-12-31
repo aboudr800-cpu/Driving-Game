@@ -1,7 +1,11 @@
 #include "Game/RidePerson.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Game/RideBody.h"
 #include "Game/RideUnits.h"
 #include "GameFramework/Actor.h"
@@ -33,12 +37,27 @@ static void Dye(UMeshComponent* C, int32 Slot, UMaterialInterface* M, UMaterialI
 	if (!I) { I = UMaterialInstanceDynamic::Create(M, C); C->SetMaterial(Slot, I); } I->SetScalarParameterValue(TEXT("hairMelanin"), T.Dark); I->SetScalarParameterValue(TEXT("hairRedness"), T.Red); I->SetScalarParameterValue(TEXT("WhiteAmount"), T.White); I->SetVectorParameterValue(TEXT("DyeColor"), T.Dyed);
 }
 
+// Everything Bring and Wear are about to ask for, read from the disk in the background. Somebody else's body, face and clothes take a second or two, and the game stood still for as long.
+bool FRidePerson::Waits(const FString& Name, const Ride::Self& As)
+{
+	using P = Ride::Character; const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"); const auto& Of = As.Is().Of; const auto Nr = [&Of](P::Part Part) { return FString::FromInt(Of[size_t(Part)]); }; FString Set = Name + TEXT(" ") + Nr(P::Clothes) + TEXT(" "); if (!Known().Contains(TEXT("clothes ") + Set + TEXT("0"))) Set = Name + TEXT(" 0 ");
+	TArray<FString> Keys = {TEXT("person ") + Name, TEXT("body ") + Set.TrimEnd()}; for (int32 K = 0; K < 8; K++) Keys.Add(TEXT("clothes ") + Set + FString::FromInt(K)); for (const auto& [Part, Word] : {TPair<P::Part, const TCHAR*>{P::Hair, TEXT("hair")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("beard")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("mustache")}}) { Keys.Add(FString(Word) + TEXT(" ") + Kind + TEXT(" ") + Nr(Part)); Keys.Add(FString(Word) + TEXT(" on ") + Name + TEXT(" ") + Nr(Part)); }
+	TArray<FSoftObjectPath> Paths; FString All; for (const FString& Key : Keys) if (const FString* Path = Known().Find(Key)) { Paths.Emplace(*Path); All += *Path; } if (Paths.IsEmpty()) return false;
+	if (All != ComingAre) { ComingAre = All; Coming = UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths), FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority); } return Coming.IsValid() && Coming->IsLoadingInProgress();
+}
+
+int32 FRidePerson::Fines = 0;
+void FRidePerson::Fine(bool bOn)
+{
+	if (bOn != bFine) Fines += bOn ? 1 : -1; bFine = bOn; if (!Actor || !IsValid(Actor)) return; TArray<UGroomComponent*> Grooms; Actor->GetComponents(Grooms); for (UGroomComponent* G : Grooms) if (G->bUseCards == bOn) G->SetUseCards(!bOn);
+}
+
 bool FRidePerson::Bring(UWorld* World, const Ride::Self& As, int32 Nr)
 {
-	const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"), Name = Kind + FString::FromInt(As.Is().Of[Ride::Character::Face] + 1); if (Actor && (Who == Name || !bOurs)) { if (!(Worn == As)) Wear(As); return bool(*this); }
+	const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"), Name = Kind + FString::FromInt(As.Is().Of[Ride::Character::Face] + 1); if (*this && bOurs && (Who != Name || !(Worn == As)) && Waits(Name, As)) return true; /* whoever stands there stays until the next one is ready */ bSoon = !Actor && Nr != Own /* that one comes while the map opens */ && World && World->IsGameWorld() && Known().Contains(TEXT("person ") + Name) && Waits(Name, As); if (bSoon) return false; if (Actor && (Who == Name || !bOurs)) { if (!(Worn == As)) Wear(As); return bool(*this); }
 	Drop(); if (!World) return false; UClass* C = Asset<UClass>(TEXT("person ") + Name); bOurs = C != nullptr; Who = Name; if (!C) C = Asset<UClass>(TEXT("person ") + Kind + TEXT("1"));
 	for (const FString& N : {FString::Printf(TEXT("Friend%d"), Nr), FString(TEXT("Friend")), FString(Nr % 2 ? TEXT("Dealer") : TEXT("Clerk"))}) if (!C) C = LoadObject<UClass>(nullptr, *FString::Printf(TEXT("/Game/MetaHumans/%s/BP_%s.BP_%s_C"), *N, *N, *N), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!C) return false;
-	FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; Actor = World->SpawnActor<AActor>(C, FTransform::Identity, S); if (!Actor) return false; Actor->SetActorEnableCollision(false); TArray<USkeletalMeshComponent*> Skins; Actor->GetComponents(Skins); for (USkeletalMeshComponent* B : Skins) if (B->GetName().Equals(TEXT("Body"))) Skin = B; if (Skin) Anim = URideAnim::TakeOver(Skin); bShown = true; Wear(As); return bool(*this);
+	FActorSpawnParameters S; S.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; Actor = World->SpawnActor<AActor>(C, FTransform::Identity, S); if (!Actor) return false; Actor->SetActorEnableCollision(false); TArray<USkeletalMeshComponent*> Skins; Actor->GetComponents(Skins); for (USkeletalMeshComponent* B : Skins) if (B->GetName().Equals(TEXT("Body"))) Skin = B; if (Skin) Anim = URideAnim::TakeOver(Skin); bShown = true; Fine(false); Wear(As); return bool(*this);
 }
 
 void FRidePerson::Wear(const Ride::Self& As)
@@ -84,16 +103,20 @@ FTransform FRidePerson::HeadNow() const
 }
 void FRidePerson::Settle() { if (!*this) return; Skin->TickAnimation(0, false); Skin->RefreshBoneTransforms(); }
 const Ride::Body* FRidePerson::Rest() const { return Anim ? &Anim->Bones.Rest : nullptr; }
-void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T); }
+void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T);
+	const UWorld* const W = Actor->GetWorld(); const APlayerController* const P = W && W->IsGameWorld() ? W->GetFirstPlayerController() : nullptr; if (!P || !P->PlayerCameraManager || W->GetRealTimeSeconds() - Looked < .25) return; Looked = W->GetRealTimeSeconds();
+	const FVector To = T.GetLocation() + FVector(0, 0, 160 * Tall) - P->PlayerCameraManager->GetCameraLocation(); const double Far = To.Size() / 100 * FMath::Tan(FMath::DegreesToRadians(P->PlayerCameraManager->GetFOVAngle() / 2)); const bool bAhead = (To | P->PlayerCameraManager->GetCameraRotation().Vector()) > -30;
+	if (const bool bWant = !bNoHead && bShown && bAhead && Far < (bFine ? 2.6 : 2) && (bFine || Fines < 2); bWant != bFine) Fine(bWant); // Far: as if through a lens of ninety degrees
+}
 void FRidePerson::Show(bool bOn) { if (Actor && bOn != bShown) { bShown = bOn; Actor->SetActorHiddenInGame(!bOn); } }
 void FRidePerson::Headless(bool bOn)
 {
-	if (!Actor || bOn == bNoHead) return; bNoHead = bOn; TArray<UPrimitiveComponent*> All; Actor->GetComponents(All); for (UPrimitiveComponent* C : All) { const FString N = C->GetName(); if (C != Skin && (N.Contains(TEXT("Face")) || N.Contains(TEXT("Hair")) || N.Contains(TEXT("Beard")) || N.Contains(TEXT("Mustache")) || N.Contains(TEXT("Eyebrows")) || N.Contains(TEXT("Eyelashes")) || N.Contains(TEXT("Fuzz")) || N.Contains(TEXT("Head")))) { C->SetCastHiddenShadow(bOn); C->SetVisibility(!bOn); } }
+	if (!Actor || bOn == bNoHead) return; bNoHead = bOn; if (const APlayerController* P = Actor->GetWorld()->GetFirstPlayerController()) Actor->SetOwner(P->GetViewTarget()); TArray<UPrimitiveComponent*> All; Actor->GetComponents(All); for (UPrimitiveComponent* C : All) { const FString N = C->GetName(); if (C != Skin && (N.Contains(TEXT("Face")) || N.Contains(TEXT("Hair")) || N.Contains(TEXT("Beard")) || N.Contains(TEXT("Mustache")) || N.Contains(TEXT("Eyebrows")) || N.Contains(TEXT("Eyelashes")) || N.Contains(TEXT("Fuzz")) || N.Contains(TEXT("Head")))) { C->SetCastHiddenShadow(bOn); C->SetOwnerNoSee(bOn); /* not hidden: mirrors and the phone's camera do see it */ } }
 }
 void FRidePerson::Talk(double Open)
 {
 	if (!*this || (Open <= 0 && !Mouth) || bNoMouth) return; if (!Mouth) { TArray<USkeletalMeshComponent*> All; Actor->GetComponents(All); for (USkeletalMeshComponent* C : All) if (C->GetName().Equals(TEXT("Face"))) Mouth = URideMouth::TakeOver(C, Skin, Anim->Bones); if (!Mouth) { bNoMouth = true; UE_LOG(LogTemp, Warning, TEXT("%s has no jaw to speak with"), *Who); return; } }
 	const double Dt = Actor->GetWorld() ? double(Actor->GetWorld()->GetDeltaSeconds()) : .016; Opens += (Open - Opens) * (1 - FMath::Exp(-Dt * 26)); Mouth->Open = Opens; Quiet = Open > .02 ? 0 : Quiet + Dt; if (Quiet > 1.5) { Mouth->GiveBack(); Mouth = nullptr; Opens = Quiet = 0; }
 }
-void FRidePerson::Drop() { bNoHead = false; Mouth = nullptr; bNoMouth = false; Opens = Quiet = 0; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
+void FRidePerson::Drop() { if (bFine) Fine(false); bNoHead = false; Mouth = nullptr; bNoMouth = false; Opens = Quiet = 0; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
 void FRidePerson::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Actor); C.AddReferencedObject(Skin); C.AddReferencedObject(Anim); C.AddReferencedObject(Mouth); }

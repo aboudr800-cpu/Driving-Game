@@ -23,6 +23,10 @@ namespace Ride
 		Pts.resize(Count); Take(Pts.data(), Count * 40); for (const RoadPoint& P : Pts) if (P.Kind > RoadKind::Bridge || P.bOpen > (Middle > 0 ? 1 : 0)) return false;
 		for (size_t I = 0; I < Sn; I++) { float A[6]; Take(A, 24); Things.push_back({A[0], A[1], A[2], A[3], A[4], A[5]}); }
 		for (size_t I = 0; I < Pn; I++) { float A[9]; Take(A, 36); if (A[8] != 0 && A[8] != 1) return false; Yards.push_back({A[0], A[1], A[2], A[3], A[4], A[5], A[6], A[7], A[8] != 0}); }
+		for (RoadPoint& P : Pts) for (const Pad& Y : Yards) if (Y.bRound && P.Kind == RoadKind::Ground) for (const int S : {-1, 1}) // no rail across the way into a yard: RailAt lets a car through there
+		{
+			const double Out = double(S < 0 ? P.Left : P.Right) + .1, X = P.X - P.Dz * Out * S, Z = P.Z + P.Dx * Out * S; if (Joined(Yard(Y, X, Z), Out - P.Half) < 0) (S < 0 ? P.GuardLeft : P.GuardRight) = 0;
+		}
 		Coarse.resize(N * N); Take(Coarse.data(), N * N * 2); TileLow.resize(Tn); for (size_t I = 0; I < Tn; I++) { int32_t A[2]; Take(A, 8); Take(&TileLow[I], 4); Tiles[Key(A[0], A[1])] = int(I); } Fine.resize(Tn * One); Take(Fine.data(), Tn * One * 2);
 		Streets = {}; if (Tw && Th) { float A[3]; Take(A, 12); Streets.X = double(A[0]); Streets.Z = double(A[1]); Streets.Cell = double(A[2]); Streets.Wide = int(Tw); Streets.On.resize(Tw * Th); Take(Streets.On.data(), Tw * Th); }
 		Walls.clear(); for (size_t I = 0; I < Things.size(); I++) { const Solid& S = Things[I]; const double A = std::abs(S.Ux) * S.A + std::abs(S.Uz) * S.B, B = std::abs(S.Uz) * S.A + std::abs(S.Ux) * S.B; for (int64_t U = Cell(S.X - A, 64), Ue = Cell(S.X + A, 64); U <= Ue; U++) for (int64_t V = Cell(S.Z - B, 64), Ve = Cell(S.Z + B, 64); V <= Ve; V++) Walls[Key(U, V)].push_back(int(I)); }

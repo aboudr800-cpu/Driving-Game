@@ -44,6 +44,7 @@ void FRideStands::Put(int32 Fan)
 void FRideStands::Show(double Dt, const FVector& Eye, const std::vector<Ride::Stands::Car>& Cars)
 {
 	if (!Kinds.Num() || !Mine.IsValid()) return; Time += Dt; UWorld* const World = Mine->GetWorld();
+	if (Dt > 0) { Passing = FMath::Max(Passing * FMath::Exp(-1.5 * Dt), FMath::Min(60., (Eye - Seen).Size() / 100 / Dt)); Seen = Eye; } if (Passing > 6) Brought = Time; // a new person takes 30 ms to come: nobody racing past waits for that, the drawn ones do
 	// Too much for this computer: one living body fewer after a while below 57 pictures a second.
 	if (Dt > 0 && Dt < .2) Pace += (Dt - Pace) * .03; if (Pace > 1 / 57. && Crowd.Alive.size() > 0) Slow += Dt; else Slow = FMath::Max(0., Slow - Dt); const int32 Wanted = bNoBody ? 0 : FMath::Clamp(LivingWanted.GetValueOnGameThread(), 0, 16); if (Slow > 5) { Slow = 1.5; Crowd.Living = FMath::Max(2, Crowd.Living - 1); } Crowd.Living = FMath::Min(Crowd.Living, Wanted);
 	Crowd.Step(Dt, Ride::FromUnreal(Eye), Cars, [this](int K) { Put(K); });
@@ -52,9 +53,9 @@ void FRideStands::Show(double Dt, const FVector& Eye, const std::vector<Ride::St
 	{
 		FLive* L = Living.FindByPredicate([K](const FLive& Q) { return Q.Fan == K; }); const Ride::Stands::Fan& F = Crowd.All[size_t(K)];
 		if (!L) { L = Living.FindByPredicate([&F](const FLive& Q) { return Q.Fan == INDEX_NONE && Q.Who == F.Who; }); if (!L && Time - Brought > .4) { if (Living.Num() < Crowd.Living + 3) L = &Living.AddDefaulted_GetRef(); else { L = Living.FindByPredicate([](const FLive& Q) { return Q.Fan == INDEX_NONE; }); if (L) Leave(*L); } } if (!L) continue; L->Fan = K; L->Pose = F.Now; L->Since = 9; }
-		if (!L->Body)
+		if (!L->Body || L->Body->Soon())
 		{
-			if (L->bTried || Time - Brought < .4) continue; Brought = Time; L->bTried = true; L->Who = F.Who; L->Body = MakeUnique<FRidePerson>(); if (!L->Body->Bring(World, Ride::Watcher(F.Who), 60 + F.Who)) { bNoBody = true; continue; } // one after the other: a new person costs a moment
+			if (!L->Body) { if (L->bTried || Time - Brought < .4) continue; Brought = Time; L->bTried = true; L->Who = F.Who; L->Body = MakeUnique<FRidePerson>(); } if (!L->Body->Bring(World, Ride::Watcher(L->Who), 60 + L->Who)) { bNoBody |= !L->Body->Soon(); continue; } // one after the other: a new person costs a moment
 			if (UStaticMesh* M = Caps[F.Who]) { UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Mine.Get()); C->SetupAttachment(Mine->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetUsingAbsoluteLocation(true); C->SetUsingAbsoluteRotation(true); C->SetUsingAbsoluteScale(true); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->RegisterComponent(); L->Cap = C; }
 		}
 		if (!*L->Body) continue; const Ride::Vec To = Ride::FromUnreal(Eye) - F.At; const double Cs = FMath::Cos(F.Yaw), Sn = FMath::Sin(F.Yaw); Ride::Vec Look{(To.X * Cs - To.Z * Sn) * .4, .5, FMath::Min(-3., To.X * Sn + To.Z * Cs)}; // they look at whoever comes by

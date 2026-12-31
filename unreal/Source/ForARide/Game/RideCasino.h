@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "UObject/WeakObjectPtr.h"
 #include <memory>
 #include <vector>
 #include "Foot/Steps.h"
@@ -16,7 +17,9 @@
 #include "UObject/GCObject.h"
 #include "UObject/StrongObjectPtr.h"
 
-class AActor; class APlayerController; class ULocalLightComponent; class UPointLightComponent; class UInstancedStaticMeshComponent; class UStaticMesh; class FRideStore; class ARideCar;
+class AActor; class APlayerController; class ULocalLightComponent; class UPointLightComponent; class UInstancedStaticMeshComponent;
+class UPostProcessComponent;
+struct FPostProcessSettings; class UStaticMesh; class FRideStore; class ARideCar;
 
 // The casino for one player: hands Net/House, Net/Tables and Net/Felt (plain C++) the keys, the money in the wallet and the ears, and puts cards, chips, wheel, doors and the dealers where they say. The house itself is in the level (tools/unreal/unreal_casino.py). RideFoot owns one; on a map without a casino it does nothing.
 // Guests, waiter, guards and valet, what happens when somebody wins a lot, and the rope: RideCasinoFolk.cpp. ride.Guests says how many guests there may be; when the picture gets slower than 57 a second there are fewer by themselves.
@@ -29,6 +32,7 @@ public:
 	void Read(const APlayerController& P, const Ride::Walker& Who, bool bPhone, bool bBusy); // keys, once a picture. bPhone, bBusy: the hands hold a phone, or something else
 	bool Step(Ride::Walker& Who, Ride::WalkInput& In, const std::vector<Ride::Vec>& Others); // with every step of the driving model; true: they sit, so nobody walks
 	bool Seated() const { return House && House->Seated(); } bool Indoors() const { return bIn; } bool Offers() const { return !Seated() && Near.Any(); } Ride::Gaze Eyes() const { return House->Eyes(); } bool Dicing() const { return Seated() && House->Table() >= 0 && !House->Slot(House->Table()) && House->Is.Tables[size_t(House->Table())].Is == Ride::Casino::Game::Craps; } void Off(); // Off: out of the chair at once, when they are put somewhere else
+	void Adapt(const FVector& Eye); void Room(FPostProcessSettings& P) const; // the eye gets used to the lamps in the room: Adapt once a picture, Room for a photograph taken in it
 	void Show(Ride::Party* Room, const Ride::Walker& Who, float Seconds, const FVector& Eye, const FVector& Right); void Draw(Ride::Sheet& S, bool bPad, double Seconds); // once a picture
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideCasino"); }
 
@@ -38,8 +42,9 @@ private:
 	using Game = Ride::Casino::Game; using Felt = Ride::Casino::Felt; using Thing = Ride::Casino::Thing; using ThingIs = Ride::Casino::ThingIs; using Heard_ = Ride::Casino::Heard_; // here and not in the .cpp: Unreal compiles many files as one
 	struct FMany { TObjectPtr<UInstancedStaticMeshComponent> C; TArray<FTransform> At, Was; TArray<float> Which, WasWhich; }; void Lay(FMany& M); FMany Make(const TCHAR* Name, int32 Numbers); FTransform Placed(size_t Table, const Ride::Casino::Thing& T) const; FTransform Standing(const Ride::Vec& World, double Yaw) const;
 	struct FStaff { TUniquePtr<FRidePerson> Body; Ride::Croupier Hands; Ride::Vec At; double Yaw = 0; int32 Table = -1; double Look = 0; }; TArray<FStaff> Staff; void People(float Seconds, const FVector& Eye); void Hear(size_t Table, const FVector& Eye, const FVector& Right); void Cage(int Which); void Drink(int Which); void Machines(double Far, const FVector& Eye, const FVector& Right); void Turning(double Far, const FVector& Eye, const FVector& Right); int Slot() const { return House && House->Seated() && House->Slot(House->Table()) ? House->Table() - int(House->Is.Tables.size()) : -1; } void Tell(Ride::Little What, const Ride::Vec& House_, const FVector& Eye, const FVector& Right, double Loud = 1); void Put(FMany& M, const Ride::Vec& House_, double Yaw, double Wide, double Which); // Slot: the machine one sits at, or -1
-	std::unique_ptr<Ride::Casino::GameFloor> Hall; TSharedPtr<Ride::AirSound> Air_; Ride::Casino::Chips Bet = 25; FMany Reels, Tiles; TArray<TWeakObjectPtr<AActor>> Stage, Covers, Big; TWeakObjectPtr<ARideCar> Prize; /* the car on the stage today; Covers: the covered one that stands there as long as its model is missing */ std::vector<std::array<int, 3>> Stood; std::vector<double> Ran; std::vector<uint32_t> Nrs; int Pin = 0; double Said = -99, ShownPot = 0; std::string Note, Turned_; bool bNote = false, bGives = false; FString MapOf; static int32 Today(); // Stood: which reels have fallen already; Note: what the big wheel or a machine has just said
+	std::unique_ptr<Ride::Casino::GameFloor> Hall; TSharedPtr<Ride::AirSound> Air_; Ride::Casino::Chips Bet = 25; FMany Reels, Tiles; TArray<TWeakObjectPtr<AActor>> Stage, Covers, Big; TWeakObjectPtr<ARideCar> Prize; bool Fetch(double Far); TSharedPtr<struct FStreamableHandle> PrizeComes; FString PrizeOf; int32 PrizeNr = -1; /* read in the background while somebody is still on the way here */ /* the car on the stage today; Covers: the covered one that stands there as long as its model is missing */ std::vector<std::array<int, 3>> Stood; std::vector<double> Ran; std::vector<uint32_t> Nrs; int Pin = 0; double Said = -99, ShownPot = 0; std::string Note, Turned_; bool bNote = false, bGives = false; FString MapOf; static int32 Today(); // Stood: which reels have fallen already; Note: what the big wheel or a machine has just said
 	std::unique_ptr<Ride::Casino::House> House; std::unique_ptr<Ride::Casino::Tables> Tables; std::vector<std::unique_ptr<Ride::Casino::Felt>> Felts; Ride::CasinoView Pages; Ride::FeltView Words; Ride::FeltState State; Ride::Casino::House::Offer Near; std::vector<double> Rolling;
+	TWeakObjectPtr<UPostProcessComponent> Pupil; float Used = 0;
 	FMany Cards, Chips, Buttons, Balls, Dice, Pucks, Trays, Glasses; TArray<TWeakObjectPtr<AActor>> Leaves[2], Rotors; double Slid = -1, Turned = -99; TArray<TStrongObjectPtr<UStaticMesh>> Ready;
 	struct FSoul { TUniquePtr<FRidePerson> Body; bool bTried = false; double Turns = 0; }; TArray<FSoul> Souls; std::unique_ptr<Ride::Casino::Crowd> Crowd; int32 Fewer = 0; double Pace = 1 / 90., Slow = 0, Brought = 0; std::vector<Ride::Casino::Guest> There; // There: every guest who is shown, this picture
 	void Folk(float Seconds, const FVector& Eye); FRidePerson* Bring(FSoul& S, int32 Nr, bool bGirl, int32 Suit); void Place(FRidePerson& Body, const Ride::Poser& Pose, const Ride::Vec& World, double Yaw) const; void Feast(float Seconds, const FVector& Eye, const FVector& Right); void Ropes(bool bFirst); void WinRows(double Far); void Counts(double Bet_); Ride::Vec CheersAt() const; Ride::Casino::Level Card() const; bool Playing(int Machine) const; // Folk: guests, guards, valet; Feast: lights and shouts; Counts: so much more has been put on the line; Playing: a guest sits there

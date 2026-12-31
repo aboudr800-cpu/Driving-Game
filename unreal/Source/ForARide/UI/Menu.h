@@ -19,11 +19,14 @@
 namespace Ride
 {
 	enum class Units : uint8_t { Miles, Kilometres }; enum class MapWhen : uint8_t { Auto, Always, Never };
-	enum class Bench : uint8_t { Paint, Finish, Second, SecondFin, Stripes, StripeInk, Body, Parts, Engine, Rims, Metal, Tires, Stance, Fit, Calipers, Glass, Glow, Inside, Many }; // the rows of the garage
+	enum class Bench : uint8_t { Paint, Finish, Second, SecondFin, Stripes, StripeInk, Body, Parts, Engine, Rims, Metal, Tires, Stance, Fit, Calipers, Glass, Glow, Inside, Plate, Many }; // the rows of the garage
 	struct Look // what one car wears. Of: which card of paint, finish, rim finish, calipers, glass, second colour, its finish, stripes, their colour, underglow, colour of the cabin's accents. Parts: a bit for each Extra that is fitted. Mixed: colours the player mixed themselves for paint, second colour, stripes, underglow and cabin: hue in degrees, how full and how bright, 0 to 1. Engine: how far it is tuned. Rims: 0 its own wheels, else one more than its place in RimStyles(). Setup: the ready setup it stands on, -1 for the player's own. Ride: mm
 	{
-		std::array<int, 11> Of{0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0}; std::array<std::array<double, 3>, 5> Mixed{{{210, .85, .45}, {0, 0, .08}, {30, .9, .95}, {280, .85, 1}, {15, .7, .45}}}; int Engine = 0; unsigned Parts = 0; int Kit = 0, Rims = 0, Setup = -1; double Ride = 0; std::array<RimEnd, 2> End; bool operator==(const Look&) const = default;
+		std::array<int, 11> Of{0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0}; std::array<std::array<double, 3>, 5> Mixed{{{210, .85, .45}, {0, 0, .08}, {30, .9, .95}, {280, .85, 1}, {15, .7, .45}}}; int Engine = 0; unsigned Parts = 0; int Kit = 0, Rims = 0, Setup = -1; double Ride = 0; std::array<RimEnd, 2> End; int Plate = 0; std::string Says = "RIDE 911"; /* the number plate: which of PlateStyles, and what is on it */ bool operator==(const Look&) const = default;
 	};
+	struct PlateStyle { const char* Name; uint32_t Ground, Ink, Words, Strip; }; const std::vector<PlateStyle>& PlateStyles(); // colours as on a screen; Strip: the band at the left, 0 for none. The last one is no plate at all
+	std::string CleanPlate(const std::string& From); bool Plated(int Car); // what fits on a plate: eight of A to Z, 0 to 9, dash and space; and which cars have one
+	struct PlateSigns { std::array<float, 8> Sign{}, At{}; float Pitch = 35; }; PlateSigns SignsOf(const Look& L); // which letter stands where, in mm from the left: 0 none, 1 A, 27 0, 37 the dash, as in tools/unreal/make_plate.py
 	// The player as friends see them on foot and in their cars. Girl and guy each keep a look of their own, so that going back and forth loses nothing. What each number is called, and how many there are, is in PersonRows; which meshes and hair they stand for is in Game/RidePerson.
 	struct Character { std::array<int, 9> Of{}; bool operator==(const Character&) const = default; enum Part : uint8_t { Face, Hair, HairInk, Beard /* or make-up */, Clothes, Top, Bottom, Shoes, Tall }; }; // Tall: 0 to 8, 4 as made
 	struct Self { bool bGirl = false; std::array<Character, 2> Each; Self(); void Anybody(uint32_t Luck); /* somebody else for each number: nobody should meet their double because neither ever opened the page You */ const Character& Is() const { return Each[bGirl]; } Character& Is() { return Each[bGirl]; } bool operator==(const Self&) const = default; };
@@ -52,7 +55,7 @@ namespace Ride
 	CarSpec SpecOf(const Choices& C, int Car); // the figures it drives with, everything fitted
 
 	enum class Press : uint8_t { Up, Down, Left, Right, Accept, Back, NextPage, LastPage };
-	enum class Focus : uint8_t { Whole, Side, Wheel, Glass, Low, Person, Head, Rear }; // where the camera should look
+	enum class Focus : uint8_t { Whole, Side, Wheel, Glass, Low, Person, Head, Rear, Plate }; // where the camera should look
 	// The room one plays in, for the page Friends. Whoever connects the computers fills it in; Typed is what the player types: the code of somebody's room.
 	struct RoomView { struct Who { int Nr = 0; std::string Name, Far; uint32_t Paint = 0x888888; bool bHost = false, bTalks = false; uint64_t Id = 0; }; bool bOpen = false, bHost = true, bInvites = false; std::string Code, Says, Mine = "You"; uint32_t Paint = 0x888888; std::vector<Who> Friends; };
 	class Menu
@@ -66,7 +69,7 @@ namespace Ride
 		int Rows() const, Count(const Choices& C) const, Chosen(const Choices& C) const;
 		WheelTaste* Wheel = nullptr; bool bWheel = false; std::string WheelSays, WheelAsks; // the page of the steering wheel: its sliders, whether there is one, how it is, and what setting up asks for right now
 		const std::vector<std::array<float, 3>>* Trace = nullptr; std::string Doing; // the page of the suspension: what the shaker does to the car just now (Wheels/Chassis.h)
-		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bTypes() const { return bOpen && ((At == Crew && !Lobby.bOpen && Row == 1) || (At == House && Mine.bNames)); } void Type(char K, Choices& C); // bTypes: letters are part of a code now, not keys of the menu; 8 takes the last one back
+		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bPlate() const { return bOpen && At == Garage && On() == Bench::Plate; } bool bTypes() const { return bPlate() || (bOpen && ((At == Crew && !Lobby.bOpen && Row == 1) || (At == House && Mine.bNames))); } Asks Type(char K, Choices& C); // bTypes: letters are part of a code or of the number plate now, not keys of the menu; 8 takes the last one back
 		std::array<std::array<bool, 9>, 2> Without{}; bool Gone(int R, const Choices& C) const; // rows of the page You that nobody could be given anything for: left out, for guys and for girls (Game/RidePerson knows); and rows of the garage that do nothing for the car: the Porsche from the casino wears a picture all over, no paint
 		int Column = 0; bool bListens = false; bool Caught(const std::string& Key, Choices& C); // the page of the keys: key or controller button, and whether the next one pressed becomes the new one. Caught: this one was
 		std::function<bool(int Car)> Shut; bool IsShut(int Car) const { return Shut && Shut(Car); } // the prize cars of the casino, as long as the player has not won them: one sees them among the cars, but cannot take them
