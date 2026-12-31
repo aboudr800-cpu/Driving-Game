@@ -15,7 +15,7 @@ namespace Ride
 	enum class RoadKind : uint8_t { Ground, Tunnel, Bridge };
 
 	struct RoadPoint { float X, Y, Z, Dx, Dz, Bank, Half, Left, Right; RoadKind Kind; uint8_t GuardLeft, GuardRight, bOpen; }; // open: the barrier in the middle has a gap from here to the next point
-	struct RoadLine { int From, Count; bool bLoop; float Gap; std::array<float, 4> Lanes; }; // lanes: from the centre line to the middle of each, the inner one first, 0 for none
+	struct RoadLine { int From, Count; bool bLoop; float Gap; std::array<float, 4> Lanes; bool bDivided = false, bOneWay = false, bQuiet = false; }; // lanes: from the centre line to the middle of each, the inner one first, 0 for none. Divided: with a barrier down its middle; one-way: along its points, as a ramp; quiet: closed to traffic and patrols, as a race track
 	// A round yard and the road that runs into it meet in a curve, as real ones do. Metres outside both together, from the metres outside each.
 	constexpr double Flare = 7; inline double Joined(double Yard, double Road) { const double H = Flare - (Yard > Road ? Yard - Road : Road - Yard), Least = Yard < Road ? Yard : Road; return H > 0 ? Least - H * H / (4 * Flare) : Least; }
 	struct Pad { double X, Z, Dx, Dz, Height, Along, Deep, Side; bool bRound; }; // a round one has round ends: Deep to every side of a line along the road
@@ -41,15 +41,15 @@ namespace Ride
 		void SetBuilt(const BuiltHere* B) { Added = B; }
 		void SetHome(int PointIndex) { Home = PointIndex; }
 
-		Surface Sample(double X, double Z) const override;
-		Vec Normal(double X, double Z) const override;
+		Surface Sample(double X, double Z, double Y = Anywhere) const override;
+		Vec Normal(double X, double Z, double Y = Anywhere) const override;
 		double Slick() const override { return Wetness; }
-		RoadSpot Road(double X, double Z) const override;
-		std::optional<int> Side(double X, double Z) const override; // 0 where the middle is open
+		RoadSpot Road(double X, double Z, double Y = Anywhere) const override;
+		std::optional<int> Side(double X, double Z, double Y = Anywhere) const override; // 0 where the middle is open
 		bool Clear(const RoadSpot& On, double Out, double Reach) const override;
-		Barrier RailAt(double X, double Z, std::optional<int> Side) const override;
-		std::optional<Post> Stub(double X, double Z) const override;
-		bool Solids(double X, double Z, double Reach, std::vector<Solid>& Out) const override; bool OwnSolids(double X, double Z, double Reach, std::vector<Solid>& Out) const; // OwnSolids: without what was built since, whose walls people meet storey by storey
+		Barrier RailAt(double X, double Z, std::optional<int> Side, double Y = Anywhere) const override;
+		std::optional<Post> Stub(double X, double Z, double Y = Anywhere) const override;
+		bool Solids(double X, double Z, double Reach, std::vector<Solid>& Out, double Y = Anywhere) const override; bool OwnSolids(double X, double Z, double Reach, std::vector<Solid>& Out, double Y = Anywhere) const; // OwnSolids: without what was built since, whose walls people meet storey by storey
 		Place Spawn() const override { return OnRoad(Home, 1); }
 		Place Spawn(const RoadSpot& At) const override { return At.Index < 0 ? Spawn() : OnRoad(At.Index, At.Lat < 0 ? -2 : 2); }
 		Place OnRoad(int Point, int Lane) const; // 1 is the lane next to the middle, 2 the one outside it if there is one; below 0 drives the other way
@@ -67,15 +67,17 @@ namespace Ride
 		double Sticky(double X, double Z) const override;
 		// The circuit's own things: nothing on a map without one. Lay gives how much kerb (0 to 1) and gravel there is under a place beside the circuit, which must come from Road().
 		struct Laid { double Kerb = 0, Bed = 0, Along = 0; }; Laid Lay(const RoadSpot& Q) const; const TrackSpot* TrackAt(int Point) const { const int I = Lap < 0 ? -1 : Point - Roads[Of[size_t(Lap)]].From; return I < 0 || size_t(I) >= Track.size() ? nullptr : &Track[size_t(I)]; }
-		double Divide() const { return Middle; } // half the width of the barrier in the middle, 0 without one
+		double Divide() const { return bMixed ? 0 : Middle; } // half the width of the barrier in the middle, 0 without one or where only some of the roads have one
+		double DivideAt(int Point) const { return Point >= 0 && Roads[Of[size_t(Point)]].bDivided ? Middle : 0; } bool Mixed() const { return bMixed; } int LineOf(int Point) const { return int(Of[size_t(Point)]); } // a mixed map: a highway, ramps and small roads together
+		static bool Stands(uint8_t Guard) { return Guard >= 1 && Guard <= 5; } // a rail or a wall, not an open edge
 
 	private:
 		template <class F> void EachThing(double X, double Z, double Far, F&& Do) const;
-		void Fit(double X, double Z, int Nearest, RoadSpot& Out) const;
+		void Fit(double X, double Z, int Nearest, RoadSpot& Out) const; std::optional<RoadSpot> OnBridge(const std::vector<int>& List, double X, double Z, double Y) const;
 		const Pad* PadNear(double X, double Z) const;
 
 		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards; TownGround Streets; std::unordered_map<int64_t, std::vector<int>> Walls; // which things stand in each square of 64 m
 		std::vector<uint16_t> Coarse, Fine; std::vector<float> TileLow; std::unordered_map<int64_t, int> Tiles; std::unordered_map<int64_t, std::vector<int>> Near;
-		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; std::optional<Place> Strip; const BuiltHere* Added = nullptr;
+		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; bool bMixed = false; std::unordered_map<int64_t, bool> Bridged; /* squares where one road crosses another on a bridge */ std::optional<Place> Strip; const BuiltHere* Added = nullptr;
 	};
 }

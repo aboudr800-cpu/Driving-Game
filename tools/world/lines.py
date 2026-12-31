@@ -25,7 +25,7 @@ def bends(d, gap, loop=False):  # above 0 to the left
     if not loop: t[-1] = 0
     return t
 def climb(land, loop, weight, pins, limit, stiff, gap):  # as in forest_roads.py: near the land, never too steep, no sudden crests, and exactly at its pins
-    n = len(land); pad = 600 if loop else 0; idx = np.arange(-pad, n + pad) % n; g = np.where(np.isnan(pins), land, pins)[idx]; w = np.where(np.isnan(pins), weight, 1e4)[idx]; m = len(g); limit = np.broadcast_to(limit, n)[idx][:-1]; hold = np.zeros(m - 1); want = np.zeros(m - 1)
+    n = len(land); pad = min(4000, n) if loop else 0; idx = np.arange(-pad, n + pad) % n; g = np.where(np.isnan(pins), land, pins)[idx]; w = np.where(np.isnan(pins), weight, 1e4)[idx]; m = len(g); limit = np.broadcast_to(limit, n)[idx][:-1]; hold = np.zeros(m - 1); want = np.zeros(m - 1)
     for _ in range(90):
         D = np.zeros((3, m)); D[2] = w; D[2, :-2] += stiff; D[2, 1:-1] += 4 * stiff; D[2, 2:] += stiff; D[1, 1:-1] -= 2 * stiff; D[1, 2:] -= 2 * stiff; D[0, 2:] += stiff; D[2, :-1] += hold; D[2, 1:] += hold; D[1, 1:] -= hold; b = w * g; b[:-1] -= hold * want; b[1:] += hold * want; y = solveh_banded(D, b); s = np.diff(y); over = np.abs(s) > limit * gap * 1.01
         if not over.any(): break
@@ -135,10 +135,12 @@ def rails(L, ground, others, edges=True):
 
 def lay(name, p, gap, half, lanes, limit, tie, X, land):
     """A road's height: near the land, over the highway where it crosses it, and as high as the roads it touches (`tie`: their points and heights)."""
-    n = len(p); h = land(p); target = np.maximum(h, 2.2); pins = np.full(n, np.nan); weight = np.full(n, .02); cap = np.full(n, limit); far, i = cKDTree(tie[:, :2]).query(p); near = far < 4.6; pins[near] = tie[i[near], 2]; soft = (far >= 4.6) & (far < 26); target = np.where(soft, tie[i, 2], target); weight = np.where(soft, 60 * np.exp(-(far - 4.6) / 3.2) + .02, weight); away = nd.distance_transform_edt(far >= 14) * gap if (far < 14).any() else np.full(n, 1e3); cap = .03 + (limit - .03) * np.clip((away - 8) / 45, 0, 1); kind = np.zeros(n, int)
+    n = len(p); h = land(p); target = np.maximum(h, 2.2); pins = np.full(n, np.nan); weight = np.full(n, .02); cap = np.full(n, limit); far, i = cKDTree(tie[:, :2]).query(p); near = far < 4.6; off = p - tie[i, :2]; level = tie[i, 2] + np.clip(off[:, 1] * tie[i, 3] - off[:, 0] * tie[i, 4], -8, 8) * tie[i, 5]; pins[near] = level[near]; soft = (far >= 4.6) & (far < 26); target = np.where(soft, level, target); weight = np.where(soft, 60 * np.exp(-(far - 4.6) / 3.2) + .02, weight); away = nd.distance_transform_edt(far >= 14) * gap if (far < 14).any() else np.full(n, 1e3); cap = .03 + (limit - .03) * np.clip((away - 8) / 45, 0, 1); kind = np.zeros(n, int)
     for x in X:
         q = p - x.at; lat = q @ x.n; on = (np.abs(q @ x.d) < 25) & (np.abs(lat) < OUT + 14); pins[on & (np.abs(lat) < DECK + 4)] = x.y; a = np.abs(lat[on]); target[on] = x.y - .03 * np.maximum(a - DECK, 0); weight[on] = 3; cap[on] = np.minimum(cap[on], .045); kind[(np.abs(q @ x.d) < 25) & (np.abs(lat) < DECK)] = BRIDGE
-    y = climb(target, False, weight, pins, cap, 2e3 / gap, gap); deep = y - h; b = nd.binary_closing(np.pad(deep > 9, 30), iterations=int(15 / gap))[30:-30]
+    y = climb(target, False, weight, pins, cap, 2.4e4 / gap, gap); free = np.clip(nd.distance_transform_edt(np.isnan(pins)) / 4, 0, 1) if (~np.isnan(pins)).any() else np.ones(n)
+    for _ in range(90): a, b = np.r_[y[:1], y[:-1]], np.r_[y[1:], y[-1:]]; y = y + free * ((a + b) / 2 - y) * .5  # and short bumps go
+    deep = y - h; b = nd.binary_closing(np.pad(deep > 9, 30), iterations=int(15 / gap))[30:-30]
     for a, m in runs(b):  # over a gorge on a bridge
         if m * gap > 30 and np.nanmin(np.where(np.isnan(pins[a:a + m]), 1, 0) if m else 1) > 0: kind[max(0, a - 2):a + m + 2] = BRIDGE
     d = ways(p); bank = np.clip(nd.gaussian_filter1d(bends(d, gap), 12 / gap) * 5.2, -.065, .065) * np.clip((np.minimum(far, 1e3) - 8) / 25, 0, 1)
@@ -167,18 +169,18 @@ if __name__ == '__main__':
     tip = 0 if park.p[0, 0] < park.p[-1, 0] else -1; into = park.d[tip] * (-1 if tip == 0 else 1); start = park.p[tip]
     roads = [  # name, half its width, middle of a lane, tightest bend, steepest, the way: places, and crossings by their letter
         ('Coast Road West', 6., 2.1, 70, .07, [at(canyon, 10.2, 14.8), (12.3, 13.6), (13.6, 12.5), (15.6, 12.7), (17.4, 13.2), (19.4, 14.5), 'A']),
-        ('Summit Road', 4.6, 1.85, 40, .09, ['B', (17.3, 4.6), (16.6, 2.6), (19.8, 2.7), 'C']),
+        ('Summit Road', 4.6, 1.85, 40, .09, ['B', (17.3, 4.6), (16.85, 2.9), (19.8, 2.7), 'C']),
         ('Lake Road', 4.6, 1.85, 45, .08, ['D', (24.9, 5.2), (26.2, 6.9), (28.9, 6.65), 'E']),
         ('Coast Road East', 6., 2.1, 60, .08, ['G', (34.0, 12.2), (32.0, 14.0), (30.0, 13.6), (28.3, 14.6), (26.4, 14.6), (25.0, 13.6), 'F', (27.4, 8.2)]),
         ('Canyon Link', 5., 1.95, 50, .08, [at(canyon, 9.75, 11.4), 'H']), ('Forest Link', 5., 1.95, 50, .08, [at(forest, 10.2, 5.6), 'I']), ('Ridge Road', 4.6, 1.85, 40, .09, [at(forest, 6.5, 7.0), at(canyon, 6.6, 12.1)]),
         ('Oak Hills Drive', 5., 1.95, 50, .08, ['J', (11.9, 12.75), 'Coast Road West']), ('Eastridge Drive', 5., 1.95, 50, .08, ['K', (33.55, 8.1), (33.2, 6.2), 'L']), ('Speedway Drive', 5., 1.95, 60, .07, [('tip', start, start + into * 70), 'M']), ('Harbor Avenue', 6., 2.1, 90, .07, ['N', (18.1, 11.0), (18.3, 12.8), 'Coast Road West'])]
-    ends = {'Summit Road': 'Lake Road', 'Coast Road East': 'Lake Road'}; lines = {}; tie = np.concatenate([np.c_[l.p, l.y] for l in old]); [taken(l.p, 500., 1) for l in old]; taken(ring.p, 200., 4)
+    ends = {'Summit Road': 'Lake Road', 'Coast Road East': 'Lake Road'}; lines = {}; tie = np.concatenate([np.c_[l.p, l.y, l.d, l.bank] for l in old]); [taken(l.p, 500., 1) for l in old]; taken(ring.p, 200., 4)
     for x in X.values(): taken(np.array([x.out(-OUT - 60), x.out(OUT + 60)]), 90., 4)
     unit = lambda v: v / np.hypot(*v)
     for name, half, lane, wide, limit, way in sorted(roads, key=lambda r: r[0] in ends or r[0] in ('Oak Hills Drive', 'Harbor Avenue')):
-        p, held, now, into = [], [], None, None; way = way + ([ends[name]] if name in ends else []); grade = limit * .62
+        p, held, now, into, near = [], [], None, None, []; way = way + ([ends[name]] if name in ends else []); grade = limit * .62
         def go(b, last=None):
-            q, d = leg(now, b, into, last, grade, 25. if wide < 45 else 60.); ok = np.ones(len(q), bool); ok[[0, -1]] = False; ok &= (into is None) | (np.hypot(*(q - now).T) > 130); ok &= (last is None) | (np.hypot(*(q - b).T) > 130); p.extend(([] if into is None else [now + into * np.array([[0], [30]])]) + [q[ok]] + ([] if last is None else [b - last * np.array([[30], [0]])])); return d
+            q, d = leg(now, b, into, last, grade, 25. if wide < 45 else 60.); ok = np.ones(len(q), bool); ok[[0, -1]] = False; ok &= (into is None) | (np.hypot(*(q - now).T) > 130); ok &= (last is None) | (np.hypot(*(q - b).T) > 130); p.extend(([] if into is None else [now + into * np.array([[0], [30]])]) + [q[ok]] + ([] if last is None else [b - last * np.array([[30], [0]])])); far = np.hypot(*(q - b).T) > 150; [taken(x, 1200., 2) for x in near if len(x)]; near[:] = [q[~far]]; far.any() and taken(q[far], 1200., 2); return d
         for k, w in enumerate(way):  # the places in order, with a straight piece over the highway at every crossing and at every end
             if isinstance(w, str) and w in X:
                 x = X[w]; s = x.s or (1 if (now - x.at) @ x.n > 0 else -1); a, b = x.out(s * (OUT + 40)), x.out(-s * (OUT + (12 if x.s else 40)))
@@ -193,7 +195,7 @@ if __name__ == '__main__':
             else: into = go(km(*w)); p.append(km(*w)[None]); now = km(*w); continue
             p.append(q); held.append(q); into = unit(q[1] - q[0]); now = q[1] + into * 30
         p = soften(np.concatenate(p), 3., wide, held)
-        L = lay(name, p, float(long_(p)[-1] / (len(p) - 1)), half, lane, limit, tie, [X[w] for w in way if isinstance(w, str) and w in X], pick); shape(L.p[L.kind == GROUND], L.y[L.kind == GROUND], 260., .35, 14.); lines[name] = L; tie = np.r_[tie, np.c_[L.p, L.y]]; taken(L.p)
+        L = lay(name, p, float(long_(p)[-1] / (len(p) - 1)), half, lane, limit, tie, [X[w] for w in way if isinstance(w, str) and w in X], pick); shape(L.p[L.kind == GROUND], L.y[L.kind == GROUND], 260., .35, 14.); lines[name] = L; tie = np.r_[tie, np.c_[L.p, L.y, L.d, L.bank]]; taken(L.p)
         k = np.abs(bends(L.d, L.gap)); dig = pick(L.p) - L.y; print('%-16s %.1f mi, tightest bend %.0f m, steepest %.1f%%, bridges %d m, digs over 12 m on %.0f%%, most %.0f' % (name, len(p) * 3 / 1609, 1 / np.percentile(k, 99.8), np.abs(np.diff(L.y)).max() / L.gap * 100, (L.kind == BRIDGE).sum() * 3, 100 * (dig > 12).mean(), dig.max()))
     side = [r for x in X.values() for r in ramps(x, next(l for l in lines.values() if l.near(x.at)[1] < 5))]; everything = [ring] + old + list(lines.values()) + side
     # The ramps' ends on the crossing roads and the ends of roads on others: no rail stands in the way there.

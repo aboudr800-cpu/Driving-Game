@@ -57,7 +57,7 @@ namespace Ride
 		if (V > 3 && !bManual) while (Gear < int(S.Gears.size()) && WheelRpm(Gear) > S.Redline * .55) Gear++;
 	}
 
-	void CarPhysics::Reset() { PutAt(World->Spawn(World->Road(Pos.X, Pos.Z))); }
+	void CarPhysics::Reset() { PutAt(World->Spawn(World->Road(Pos.X, Pos.Z, Pos.Y))); }
 
 	// In an automatic it is a request, as in a real car: it takes the gear if the engine allows it, keeps it a while, and then goes back to choosing by itself.
 	void CarPhysics::ShiftBy(int Way)
@@ -156,7 +156,7 @@ namespace Ride
 		int Grounded = 0; double Deep = 0; const double Sag = Gravity / (Stiff * Stiff) / Set.Stiffness;
 		for (WheelState& W : Wheels)
 		{
-			const Vec P = Pos + Right * W.X + Fwd * -W.Z; Surface G = World->Sample(P.X, P.Z); W.Normal = World->Normal(P.X, P.Z);
+			const Vec P = Pos + Right * W.X + Fwd * -W.Z; Surface G = World->Sample(P.X, P.Z, P.Y); W.Normal = World->Normal(P.X, P.Z, P.Y);
 			const double Lean = std::max(.2, Up.Dot(W.Normal));
 			if (Real) { W.Bump = Bumps(P.X, P.Z) * (G.bPaved ? 1 : 2.2) * W.Tire.Harsh; G.Height += W.Bump; }
 			const double High = (P.Y - G.Height) * W.Normal.Y / Lean;
@@ -374,7 +374,7 @@ namespace Ride
 		for (int I = 0; I < 8; I++)
 		{
 			const Vec P = Pos + Right * ((I & 1 ? .5 : -.5) * S.Width * .9) + Fwd * ((I & 2 ? .5 : -.5) * S.Length * .92) + Up * (I & 4 ? S.Height - S.CgHeight : .16 - S.CgHeight);
-			const double Depth = World->Sample(P.X, P.Z).Height - P.Y; if (Depth <= 0) continue;
+			const double Depth = World->Sample(P.X, P.Z, Pos.Y).Height - P.Y; if (Depth <= 0) continue;
 			bTouching = true; Vec At = Ang.Cross(P - Pos) + Vel; const double N = Clamp(Depth * S.Mass * 350 - At.Y * S.Mass * 6, 0, S.Mass * 60);
 			At.Y = 0; const double L = At.Length(); At *= L > .01 ? -N * .35 / std::max(L, 1.0) : 0; At.Y = N; Apply(At, P);
 		}
@@ -411,15 +411,15 @@ namespace Ride
 
 	void CarPhysics::RailContact(const Input& In)
 	{
-		const std::optional<int> SideOf = World->Side(Pos.X, Pos.Z); const RoadSpot On = World->Road(Pos.X, Pos.Z); if (World->Clear(On, std::abs(On.Lat), S.Length * .6)) return; // nowhere near either barrier
+		const std::optional<int> SideOf = World->Side(Pos.X, Pos.Z, Pos.Y); const RoadSpot On = World->Road(Pos.X, Pos.Z, Pos.Y); if (World->Clear(On, std::abs(On.Lat), S.Length * .6)) return; // nowhere near either barrier
 		// The car's real outline, seen from above; of its front half and its back half, the point that is furthest in.
-		std::vector<Solid> Boxes; const std::optional<int> Way = World->Solids(Pos.X, Pos.Z, S.Length * .6, Boxes) ? std::nullopt : SideOf; double Deepest[2] = {0, 0}; const Pair* Furthest[2] = {nullptr, nullptr};
-		for (const Pair& H : Outline) { const Vec P = Pos + Right * H[0] + Fwd * -H[1]; const int K = H[1] < 0 ? 0 : 1; const double Depth = World->RailAt(P.X, P.Z, Way).Depth; if (Depth > Deepest[K]) { Deepest[K] = Depth; Furthest[K] = &H; } }
+		std::vector<Solid> Boxes; const std::optional<int> Way = World->Solids(Pos.X, Pos.Z, S.Length * .6, Boxes, Pos.Y) ? std::nullopt : SideOf; double Deepest[2] = {0, 0}; const Pair* Furthest[2] = {nullptr, nullptr};
+		for (const Pair& H : Outline) { const Vec P = Pos + Right * H[0] + Fwd * -H[1]; const int K = H[1] < 0 ? 0 : 1; const double Depth = World->RailAt(P.X, P.Z, Way, Pos.Y).Depth; if (Depth > Deepest[K]) { Deepest[K] = Depth; Furthest[K] = &H; } }
 		for (int I = 0; I < 3 + int(Boxes.size()); I++)
 		{
 			std::optional<Touch> C;
-			if (I < 2) { if (!Furthest[I]) continue; const Pair& H = *Furthest[I]; const Vec P = Pos + Right * H[0] + Fwd * -H[1]; const Barrier B = World->RailAt(P.X, P.Z, Way); C = Touch{B.Depth, B.Nx, B.Nz, P}; }
-			else C = I < 3 ? MeetPost(*this, World->Stub(Pos.X, Pos.Z)) : MeetBox(*this, Outline, Boxes[size_t(I - 3)]);
+			if (I < 2) { if (!Furthest[I]) continue; const Pair& H = *Furthest[I]; const Vec P = Pos + Right * H[0] + Fwd * -H[1]; const Barrier B = World->RailAt(P.X, P.Z, Way, Pos.Y); C = Touch{B.Depth, B.Nx, B.Nz, P}; }
+			else C = I < 3 ? MeetPost(*this, World->Stub(Pos.X, Pos.Z, Pos.Y)) : MeetBox(*this, Outline, Boxes[size_t(I - 3)]);
 			if (!C || C->Depth == 0) continue;
 			const Vec N{C->Nx, 0, C->Nz}, R = C->At - Pos, V = Ang.Cross(R) + Vel; const double Into = V.Dot(N);
 			Pos += N * (C->Depth * .5); if (Into >= 0) continue;

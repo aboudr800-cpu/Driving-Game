@@ -196,7 +196,7 @@ namespace Ride
 	// Keeps the car in its lane, level with the others, until the start.
 	Input Race::Hands()
 	{
-		Input Out; const Racer* R = Me(); if (!R || !Car) return Out; const double Should = Is.V * (T() - T0 + RaceHold) - R->Back, V = Car->Speed(); Course::Mark P{Is.I, double(Is.I)}; const RoadSpot Q = Road.Map.Road(Car->Pos.X, Car->Pos.Z); const double At = Q.Index >= 0 && std::isfinite(Q.Lat) ? Road.Along(P, Car->Pos.X, Car->Pos.Z) * Is.Side : Should;
+		Input Out; const Racer* R = Me(); if (!R || !Car) return Out; const double Should = Is.V * (T() - T0 + RaceHold) - R->Back, V = Car->Speed(); Course::Mark P{Is.I, double(Is.I)}; const RoadSpot Q = Road.Map.Road(Car->Pos.X, Car->Pos.Z, Car->Pos.Y); const double At = Q.Index >= 0 && std::isfinite(Q.Lat) ? Road.Along(P, Car->Pos.X, Car->Pos.Z) * Is.Side : Should;
 		const Place To = Road.Spot(Is.I, Is.Side, std::max(0., At) + 8 + V * .7, R->Lat); const double X = To.X - Car->Pos.X, Z = To.Z - Car->Pos.Z, Angle = std::atan2(X * -Car->Fwd.Z + Z * Car->Fwd.X, X * Car->Fwd.X + Z * Car->Fwd.Z), Push = (Is.V + Clamp((Should - At) * .8, -4, 4) - V) * .4;
 		Out.Steer = Clamp(Angle * (5 - std::min(3., V / 14)), -1, 1); Out.Throttle = Clamp(Push, 0, .9); Out.Brake = Push < -.15 ? Clamp(-Push, 0, .8) : 0; return Out;
 	}
@@ -205,7 +205,7 @@ namespace Ride
 	// The edge gives way to nobody, but takes speed as a barrier would, so that leaning on it through a bend is no way to win.
 	int Race::Keep(double Dt)
 	{
-		if (On != Stage::Run || !Car) return 0; if (const Racer* R = Me(); !R || R->State != Ended::No) return 0; CarPhysics& C = *Car; const RoadSpot Q = Road.Map.Road(C.Pos.X, C.Pos.Z); if (Q.Index < 0 || !std::isfinite(Q.Lat)) return 0; const auto B = Road.Band(Q.Index); const double Lat = Q.Lat * Is.Side; if (!B || Lat < 0) return 0;
+		if (On != Stage::Run || !Car) return 0; if (const Racer* R = Me(); !R || R->State != Ended::No) return 0; CarPhysics& C = *Car; const RoadSpot Q = Road.Map.Road(C.Pos.X, C.Pos.Z, C.Pos.Y); if (Q.Index < 0 || !std::isfinite(Q.Lat)) return 0; const auto B = Road.Band(Q.Index); const double Lat = Q.Lat * Is.Side; if (!B || Lat < 0) return 0;
 		const double Ax = Q.Dx * Is.Side, Az = Q.Dz * Is.Side, Straight = std::min(1., std::abs(C.Fwd.X * Ax + C.Fwd.Z * Az)), Half = C.S.Width / 2 * Straight + C.S.Length / 2 * std::sqrt(1 - Straight * Straight), Over = Lat + Half - (*B)[1], Under = (*B)[0] - Lat + Half; const int Out = Over > 0 ? 1 : Under > 0 ? -1 : 0; if (!Out) return 0;
 		const double Nx = -Az * Out, Nz = Ax * Out, By = std::min(Out > 0 ? Over : Under, 9 * Dt), Into = C.Vel.X * Nx + C.Vel.Z * Nz; C.Pos.X -= Nx * By; C.Pos.Z -= Nz * By; if (Out > 0) Edged = T() + 1.2;
 		if (Into > 0) { const double V = C.Vel.X * Ax + C.Vel.Z * Az, Lose = std::copysign(std::min(std::abs(V), Into * .4), V); C.Vel.X -= Nx * Into + Ax * Lose; C.Vel.Z -= Nz * Into + Az * Lose; const double Turn = HalfTurn(std::atan2(-Ax, -Az) - std::atan2(-C.Fwd.X, -C.Fwd.Z)); if (std::abs(Turn) < 1) C.Ang.Y += Turn * 6 * Dt; } return Out;

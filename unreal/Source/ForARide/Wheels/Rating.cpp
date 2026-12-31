@@ -7,14 +7,14 @@ namespace Ride
 	{
 		struct FlatRoad : Ground // dry, level and without end
 		{
-			Surface Sample(double, double) const override { return {0, true}; }
-			Vec Normal(double, double) const override { return {0, 1, 0}; }
+			Surface Sample(double, double, double) const override { return {0, true}; }
+			Vec Normal(double, double, double) const override { return {0, 1, 0}; }
 			double Slick() const override { return 1; }
-			RoadSpot Road(double, double) const override { return {}; }
-			std::optional<int> Side(double, double) const override { return std::nullopt; }
-			Barrier RailAt(double, double, std::optional<int>) const override { return {}; }
-			std::optional<Post> Stub(double, double) const override { return std::nullopt; }
-			bool Solids(double, double, double, std::vector<Solid>&) const override { return false; }
+			RoadSpot Road(double, double, double) const override { return {}; }
+			std::optional<int> Side(double, double, double) const override { return std::nullopt; }
+			Barrier RailAt(double, double, std::optional<int>, double) const override { return {}; }
+			std::optional<Post> Stub(double, double, double) const override { return std::nullopt; }
+			bool Solids(double, double, double, std::vector<Solid>&, double) const override { return false; }
 			bool Clear(const RoadSpot&, double, double) const override { return false; }
 		};
 	}

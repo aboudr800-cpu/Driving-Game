@@ -12,14 +12,14 @@ struct TestGround : Ground
 {
 	int Kind = 0;
 	double High(double X, double Z) const { return Kind == 1 ? 9 * Noise(X / 61, Z / 61) + .5 * Noise(X / 11, Z / 11) : 0; }
-	Surface Sample(double X, double Z) const override { return {High(X, Z), Kind != 1 || Noise(X / 40 + 9, Z / 40) < .56}; }
-	Vec Normal(double X, double Z) const override { if (Kind != 1) return {0, 1, 0}; const double E = .35; return Vec{-(High(X + E, Z) - High(X - E, Z)) / (2 * E), 1, -(High(X, Z + E) - High(X, Z - E)) / (2 * E)}.Unit(); }
+	Surface Sample(double X, double Z, double) const override { return {High(X, Z), Kind != 1 || Noise(X / 40 + 9, Z / 40) < .56}; }
+	Vec Normal(double X, double Z, double) const override { if (Kind != 1) return {0, 1, 0}; const double E = .35; return Vec{-(High(X + E, Z) - High(X - E, Z)) / (2 * E), 1, -(High(X, Z + E) - High(X, Z - E)) / (2 * E)}.Unit(); }
 	double Slick() const override { return Kind == 1 ? .9 : 1; }
-	RoadSpot Road(double X, double) const override { RoadSpot R; if (Kind == 2) R.Lat = X; return R; }
-	std::optional<int> Side(double X, double) const override { if (Kind != 2) return std::nullopt; return X < 0 ? -1 : 1; }
-	Barrier RailAt(double X, double, std::optional<int>) const override { if (Kind != 2 || std::abs(X) < 6) return {}; return {std::abs(X) - 6, X > 0 ? -1.0 : 1.0, 0}; }
-	std::optional<Post> Stub(double, double Z) const override { if (Kind != 2) return std::nullopt; return Post{2.5, std::floor(Z / 90 + .5) * 90 + 30, .3}; }
-	bool Solids(double, double Z, double, std::vector<Solid>& Out) const override { if (Kind != 2) return false; const double M = std::floor(Z / 90 + .5) * 90; Out.push_back({-3, M, .8, .6, 1.2, .5}); return true; }
+	RoadSpot Road(double X, double, double) const override { RoadSpot R; if (Kind == 2) R.Lat = X; return R; }
+	std::optional<int> Side(double X, double, double) const override { if (Kind != 2) return std::nullopt; return X < 0 ? -1 : 1; }
+	Barrier RailAt(double X, double, std::optional<int>, double) const override { if (Kind != 2 || std::abs(X) < 6) return {}; return {std::abs(X) - 6, X > 0 ? -1.0 : 1.0, 0}; }
+	std::optional<Post> Stub(double, double Z, double) const override { if (Kind != 2) return std::nullopt; return Post{2.5, std::floor(Z / 90 + .5) * 90 + 30, .3}; }
+	bool Solids(double, double Z, double, std::vector<Solid>& Out, double) const override { if (Kind != 2) return false; const double M = std::floor(Z / 90 + .5) * 90; Out.push_back({-3, M, .8, .6, 1.2, .5}); return true; }
 	bool Clear(const RoadSpot&, double Out, double) const override { return Kind == 2 ? false : Out > Median + 1e9; }
 };
 

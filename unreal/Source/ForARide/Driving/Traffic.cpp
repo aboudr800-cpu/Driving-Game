@@ -39,7 +39,7 @@ namespace Ride
 	double Traffic::Share(int Kind, int Lane, double) const { const TrafficKind& K = Kinds[size_t(Kind)]; return K.bSlow && Lane == 0 ? 0 : K.Share * (K.bSlow ? Lane == 2 ? 2.2 : .5 : 1); }
 	double Traffic::Wish(int Lane, double) const { return Lane == 0 ? 36 : Lane == 1 ? 32.5 : 29; } // about 80, 73 and 65 mph
 	bool Traffic::Crossing(const Seen& P) const { const auto& Pts = World.Points(); return std::abs(P.At) < 4.2 && Pts[size_t(std::floor(P.S / Gap)) % Pts.size()].bOpen; }
-	bool Traffic::Sane(double L) const { return L > Mid(0, 0) - 2 && L < Mid(0, 2) + 3.5; }
+	bool Traffic::Sane(double L, double) const { return L > Mid(0, 0) - 2 && L < Mid(0, 2) + 3.5; }
 	double Traffic::Spacing(const Span&) const { return 88 / std::max(Amount, .01); }
 
 	// A point on the road: S metres round the loop, L metres right of the middle.
@@ -65,7 +65,7 @@ namespace Ride
 	{
 		double Best = 1e9; const Seen* Who = nullptr; for (const Seen* O : Near[C.Side > 0 ? 1 : 0])
 		{
-			if (O == &C) continue; const double D = Far(O->S - C.S) * C.Side * Dir; if (D <= -1 || D > 180) continue;
+			if (O == &C) continue; const double D = Between(O->S, C.S) * C.Side * Dir; if (D <= -1 || D > 180) continue;
 			if (std::abs(O->Lat - L) > (O->Width + C.Width) / 2 + .25 && !(O->Move < 1 && std::abs(Mid(O->S, O->Lane) - L) < 1.6)) continue; const double G = D - (O->Length + C.Length) / 2; if (G < Best) { Best = G; Who = O; }
 		}
 		if (!Who) return std::nullopt; return Ahead{Best, Who->V, Who};
@@ -81,7 +81,7 @@ namespace Ride
 	{
 		for (const Seen& P : Seats)
 		{
-			if (P.Side != C.Side || std::abs(Far(P.S - C.S)) > (P.Length + C.Length) / 2 + 14) continue; const double By = C.Lat - C.Shy - P.Lat, G = std::abs(By) - (P.Width + C.Width) / 2;
+			if (P.Side != C.Side || std::abs(Between(P.S, C.S)) > (P.Length + C.Length) / 2 + 14) continue; const double By = C.Lat - C.Shy - P.Lat, G = std::abs(By) - (P.Width + C.Width) / 2;
 			if (G > -.35 && G < 1.2) return Sign(By) * std::min(Kinds[size_t(C.Kind)].bHeavy ? .3 : .5, 1.2 - G);
 		}
 		return 0;
@@ -98,7 +98,7 @@ namespace Ride
 		{
 			C.Wait = .8 + Rnd(); const double V = C.V; for (const int L : {C.Lane - 1, C.Lane + 1})
 			{
-				if (L < 0 || L >= Lanes() || (L == 0 && Kinds[size_t(C.Kind)].bSlow)) continue; const bool bOuter = L > C.Lane; if (!bHeld && !(bOuter && C.Lane == 0 && Rnd() < .12)) continue;
+				if (L < 0 || L >= Lanes(C.S) || (L == 0 && Kinds[size_t(C.Kind)].bSlow)) continue; const bool bOuter = L > C.Lane; if (!bHeld && !(bOuter && C.Lane == 0 && Rnd() < .12)) continue;
 				const auto F = Next(C, Mid(C.S, L), 1), B = Next(C, Mid(C.S, L), -1); if (F && F->Gap < 4 + V * .35 + std::max(0., V - F->V) * 2) continue; if (B && B->Gap < 5 + B->V * .35 + std::max(0., B->V - V) * 2.4) continue;
 				const double G = bHeld ? Follow(C, F) - C.Acc : 1; if (G > Gain) { Gain = G; Best = L; }
 			}
@@ -110,12 +110,12 @@ namespace Ride
 
 	double Traffic::Step(double Dt, CarPhysics& Car, bool bTouch)
 	{
-		const RoadSpot Q = World.Road(Car.Pos.X, Car.Pos.Z); if (Q.Lat < 1e9) { At = Along(Q); Lat = Q.Lat; } Hit = 0;
+		const RoadSpot Q = World.Road(Car.Pos.X, Car.Pos.Z, Car.Pos.Y); if (Q.Lat < 1e9) { At = Along(Q); Lat = Q.Lat; } Hit = 0;
 		Silence += Dt; if (!bLed && (Wait -= Dt) <= 0)
 		{
 			Wait += ThinkTime; if (Wait < -ThinkTime) Wait = 0; for (auto& N : Near) N.clear(); for (const auto& C : List) Near[C->Side > 0 ? 1 : 0].push_back(C.get());
 			Leaving.clear(); Leaving.reserve(List.size()); if (bCareful) for (const auto& C : List) if (C->Bend && C->Bend->Gone < C->Bend->Long * .75) { Seen O = *C; O.S = Norm(C->Bend->FromS + C->Bend->Gone * C->Bend->FromSide); O.Side = C->Bend->FromSide; O.Lat = Mid(O.S, 0); O.Width = 3; Leaving.push_back(O); Near[O.Side > 0 ? 1 : 0].push_back(&Leaving.back()); }
-			Seats.clear(); Crossers.clear(); if (const auto P = Seat(Car, At, Lat)) Seats.push_back(*P); for (const auto* These : {&Friends, &Company}) for (const CarPhysics* O : *These) if (O && O != &Car && World.Road(O->Pos.X, O->Pos.Z).Lat < 1e9) if (const auto P = Seat(*O, 0, 0)) Seats.push_back(*P); for (const Vec& W : OnFeet) if (const RoadSpot R = World.Road(W.X, W.Z); R.Index >= 0 && std::abs(R.Lat) < double(World.Points()[size_t(R.Index)].Half) + .4 && !(R.Past > 1)) { Seen P; P.bPlayer = true; P.Side = R.Lat < 0 ? -1 : 1; P.S = Along(R); P.At = R.Lat; P.Lat = std::abs(R.Lat); P.Length = 1; P.Width = 1.5; Seats.push_back(P); }
+			Seats.clear(); Crossers.clear(); if (const auto P = Seat(Car, At, Lat)) Seats.push_back(*P); for (const auto* These : {&Friends, &Company}) for (const CarPhysics* O : *These) if (O && O != &Car && World.Road(O->Pos.X, O->Pos.Z, O->Pos.Y).Lat < 1e9) if (const auto P = Seat(*O, 0, 0)) Seats.push_back(*P); for (const Vec& W : OnFeet) if (const RoadSpot R = World.Road(W.X, W.Z, W.Y); R.Index >= 0 && std::abs(R.Lat) < double(World.Points()[size_t(R.Index)].Half) + .4 && !(R.Past > 1)) { Seen P; P.bPlayer = true; P.Side = R.Lat < 0 ? -1 : 1; P.S = Along(R); P.At = R.Lat; P.Lat = std::abs(R.Lat); P.Length = 1; P.Width = 1.5; Seats.push_back(P); }
 			for (const Seen& P : Seats) if (std::abs(P.At) < Rail) Near[P.Side > 0 ? 1 : 0].push_back(&P); // everyone can see the player
 			Crossers.reserve(Seats.size()); for (const Seen& P : Seats) if (Crossing(P)) { Seen O = P; O.Side = -P.Side; O.Lat = -P.Lat; O.V = 0; Crossers.push_back(O); Near[P.Side > 0 ? 0 : 1].push_back(&Crossers.back()); } // someone crossing over is seen from both sides
 			for (const auto& C : List) if (!C->Off) Think(*C); Populate();
@@ -128,7 +128,7 @@ namespace Ride
 	// A player as other drivers see one.
 	std::optional<Seen> Traffic::Seat(const CarPhysics& Car, double KnownS, double KnownLat) const
 	{
-		const RoadSpot Q = World.Road(Car.Pos.X, Car.Pos.Z); Seen P; P.bPlayer = true; if (!(Q.Lat < 1e9)) { P.S = KnownS; P.At = KnownLat; P.Lat = 1e3; P.Side = KnownLat < 0 ? -1 : 1; return P; }
+		const RoadSpot Q = World.Road(Car.Pos.X, Car.Pos.Z, Car.Pos.Y); Seen P; P.bPlayer = true; if (!(Q.Lat < 1e9)) { P.S = KnownS; P.At = KnownLat; P.Lat = 1e3; P.Side = KnownLat < 0 ? -1 : 1; return P; }
 		const CarSpec& Spec = Car.S; P.Side = Q.Lat < 0 ? -1 : 1; const double Turn = std::abs(Car.Fwd.X * Q.Dz - Car.Fwd.Z * Q.Dx); P.S = Along(Q); P.At = Q.Lat; P.Lat = std::abs(Q.Lat); P.V = std::max(0., (Car.Vel.X * Q.Dx + Car.Vel.Z * Q.Dz) * P.Side); P.Length = Spec.Length * (1 - Turn) + Spec.Width * Turn; P.Width = Spec.Width * (1 - Turn) + Spec.Length * Turn; return P;
 	}
 
@@ -143,10 +143,10 @@ namespace Ride
 	// Knocked off course: slides on its tyres, then the driver steers back into a lane.
 	void Traffic::Slide(Driver& C, double Dt)
 	{
-		if (C.Off->T < 0) { Knocked& M = *C.Off; const double A = M.W * Dt, Sn = std::sin(A), Cs = std::cos(A); C.X += M.Vx * Dt; C.Z += M.Vz * Dt; C.Yaw += A; const double Vx = M.Vx * Cs + M.Vz * Sn; M.Vz = M.Vz * Cs - M.Vx * Sn; M.Vx = Vx; C.Roll += C.V * Dt; if (const RoadSpot Q = World.Road(C.X, C.Z); Q.Lat < 1e9) C.Y = Q.Height + Q.Lat * Q.Bank; return; } // another computer's, turning into another road
+		if (C.Off->T < 0) { Knocked& M = *C.Off; const double A = M.W * Dt, Sn = std::sin(A), Cs = std::cos(A); C.X += M.Vx * Dt; C.Z += M.Vz * Dt; C.Yaw += A; const double Vx = M.Vx * Cs + M.Vz * Sn; M.Vz = M.Vz * Cs - M.Vx * Sn; M.Vx = Vx; C.Roll += C.V * Dt; if (const RoadSpot Q = World.Road(C.X, C.Z, C.Y); Q.Lat < 1e9) C.Y = Q.Height + Q.Lat * Q.Bank; return; } // another computer's, turning into another road
 		const TrafficKind& K = Kinds[size_t(C.Kind)]; Knocked& M = *C.Off; M.T += Dt; const double Sn = std::sin(C.Yaw), Cs = std::cos(C.Yaw); double F = -(M.Vx * Sn + M.Vz * Cs), R = M.Vx * Cs - M.Vz * Sn; // forwards and to the right
-		const RoadSpot Q = World.Road(C.X, C.Z); const bool bRoad = Q.Lat < 1e9; const double Side = C.Side, L = bRoad ? Q.Lat * Side : 1e9, Head = std::atan2(-Q.Dx * Side, -Q.Dz * Side), Off = Wrap(C.Yaw - Head), Grip = 7.5 * Dt; if (bRoad) { C.S = Along(Q); C.Lat = Clamp(L, Median, Rail); }
-		const bool bAwake = M.T > .7, bCalm = std::abs(Off) < .9; int Lane = 0; for (int I = 1; I < Lanes(); I++) if (std::abs(Mid(C.S, I) - L) < std::abs(Mid(C.S, Lane) - L)) Lane = I; C.Lane = Lane;
+		const RoadSpot Q = World.Road(C.X, C.Z, C.Y); const bool bRoad = Q.Lat < 1e9; const double Side = C.Side, L = bRoad ? Q.Lat * Side : 1e9, Head = std::atan2(-Q.Dx * Side, -Q.Dz * Side), Off = Wrap(C.Yaw - Head), Grip = 7.5 * Dt; if (bRoad) { C.S = Along(Q); C.Lat = Clamp(L, Median, Rail); }
+		const bool bAwake = M.T > .7, bCalm = std::abs(Off) < .9; int Lane = 0; for (int I = 1; I < Lanes(C.S); I++) if (std::abs(Mid(C.S, I) - L) < std::abs(Mid(C.S, Lane) - L)) Lane = I; C.Lane = Lane;
 		// Braking while startled or facing the wrong way; otherwise back up to a steady pace.
 		const double Target = bAwake && bCalm ? std::min(C.Want, 22.) : 0, Push = Target > F ? K.Pull * 1.2 : -5; C.Brake = Push < 0 && std::abs(F) > .2 ? 1 : 0; F += Clamp(Target - F, -std::abs(Push) * Dt, std::abs(Push) * Dt); R -= Clamp(R, -Grip, Grip);
 		const double Aim = bAwake && bCalm ? Clamp(-Off * 1.4 + Clamp((L - Mid(C.S, Lane)) * .12, -.35, .35), -.6, .6) : 0, Tight = std::min(.6, 5 / std::max(F, 1.)), Bend = Clamp(Aim, -Tight, Tight) * std::min(1., std::abs(F) / 4);
@@ -154,12 +154,12 @@ namespace Ride
 		// Barriers.
 		const double Fs = std::sin(C.Yaw), Fc = std::cos(C.Yaw); for (int I = 0; I < 4; I++)
 		{
-			const double A = (I & 1 ? .5 : -.5) * C.Width, B = (I & 2 ? .5 : -.5) * C.Length, Ox = A * Fc - B * Fs, Oz = -A * Fs - B * Fc; Barrier H = World.RailAt(C.X + Ox, C.Z + Oz, C.Side); if (World.Divide() > 0) if (const RoadSpot O = World.Road(C.X + Ox, C.Z + Oz); O.Lat * Side <= Median) H = {Median - O.Lat * Side, -O.Dz * Side, O.Dx * Side}; // they never go through a gap in the middle
+			const double A = (I & 1 ? .5 : -.5) * C.Width, B = (I & 2 ? .5 : -.5) * C.Length, Ox = A * Fc - B * Fs, Oz = -A * Fs - B * Fc; Barrier H = World.RailAt(C.X + Ox, C.Z + Oz, C.Side, C.Y); if (World.DivideAt(Q.Index) > 0) if (const RoadSpot O = World.Road(C.X + Ox, C.Z + Oz, C.Y); O.Lat * Side <= Median) H = {Median - O.Lat * Side, -O.Dz * Side, O.Dx * Side}; // they never go through a gap in the middle
 			if (H.Depth <= 0) continue; C.X += H.Nx * H.Depth * .5; C.Z += H.Nz * H.Depth * .5; const double Vx = M.Vx + M.W * Oz, Vz = M.Vz - M.W * Ox, Into = Vx * H.Nx + Vz * H.Nz; if (Into >= 0) continue;
 			const double In = Turning(C), Arm = Oz * H.Nx - Ox * H.Nz, J = -Into * 1.1 / (1 / K.Mass + Arm * Arm / In); M.Vx += H.Nx * J / K.Mass; M.Vz += H.Nz * J / K.Mass; M.W += Arm * J / In;
 		}
 		if (bRoad && std::abs(Q.Lat) < Rail + 1) C.Y = Q.Height + Q.Lat * Q.Bank;
-		if (bAwake && std::abs(Off) < .1 && std::abs(R) < .8 && std::abs(M.W) < .2 && Sane(L)) { C.Off.reset(); C.bHazard = false; C.From = C.Lat; C.Move = 0; C.Slip = -Off; C.Wait = 6; }
+		if (bAwake && std::abs(Off) < .1 && std::abs(R) < .8 && std::abs(M.W) < .2 && Sane(L, C.S)) { C.Off.reset(); C.bHazard = false; C.From = C.Lat; C.Move = 0; C.Slip = -Off; C.Wait = 6; }
 	}
 
 	// The player's car against everyone close, and knocked vehicles against each other.
@@ -236,13 +236,13 @@ namespace Ride
 		{
 			if (N.Kind < 0 || N.Kind >= int(Kinds.size())) continue; const TrafficKind& K = Kinds[size_t(N.Kind)]; if (N.Off && !(World.Road(N.X, N.Z).Lat < 1e9)) continue; // nowhere near the road: a garbled message
 			auto Found = std::find_if(List.begin(), List.end(), [&N](const auto& O) { return O->Id == N.Id; }); Driver* C = Found == List.end() ? nullptr : Found->get(); if (N.bHonk && C && !C->bHeard) Honks.push_back(C->Id); if (C && C->Kind != N.Kind) { List.erase(Found); C = nullptr; }
-			const double V = std::max(0., N.V + N.Acc * Age), S = N.S + (N.V + V) / 2 * Age * N.Side; const int Lane = std::min(N.Lane, Lanes() - 1);
+			const double V = std::max(0., N.V + N.Acc * Age), S = N.S + (N.V + V) / 2 * Age * N.Side; const int Lane = std::min(N.Lane, Lanes(N.S) - 1);
 			if (!C) { auto Made = std::make_unique<Driver>(); C = Made.get(); List.push_back(std::move(Made)); C->Id = N.Id; C->Kind = N.Kind; C->Length = K.Length; C->Width = K.Width; C->Paint = N.Paint; C->Load = N.Load; C->Drift = N.Id % 6; C->Want = std::max(N.V, 26.); C->Wait = 3; C->Side = N.Side; C->Lane = Lane; C->S = Norm(S); C->Lat = N.Lat; C->From = N.From; C->Move = N.Move; C->Slip = N.Slip; Pose(*C); if (N.Off) Let(*C, N, Age); C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; }
 			C->bHeard = N.bHonk; C->Old = 0; if (C->Mine > 0) continue; // we have just hit it: our own picture is the newer one
 			C->Signal = N.Signal; C->bHazard = N.bHazard; C->V = V; C->Acc = N.Acc; C->Lane = Lane; C->From = N.From; C->Side = N.Side;
 			if (N.Off) { const double X = C->X, Z = C->Z, Yaw = C->Yaw; Let(*C, N, Age); if (std::pow(X - C->X, 2) + std::pow(Z - C->Z, 2) < 400) { C->Fx = C->X - X; C->Fz = C->Z - Z; C->Fy = Wrap(C->Yaw - Yaw); C->X = X; C->Z = Z; C->Yaw = Yaw; } C->S = Norm(N.S); C->Lat = N.Lat; continue; }
 			if (C->Off) { const double X = C->X, Z = C->Z, Yaw = C->Yaw; C->Off.reset(); C->S = Norm(S); C->Lat = N.Lat; C->Slip = N.Slip; Pose(*C); C->Fs = C->Fl = 0; C->Fx = X - C->X; C->Fz = Z - C->Z; C->Fy = Wrap(Yaw - C->Yaw); if (std::hypot(C->Fx, C->Fz) > 12) C->Fx = C->Fz = C->Fy = 0; } // back in its lane: what is left between the two pictures fades
-			const double E = Far(S - C->S); if (std::abs(E) > 25) { C->S = Norm(S); C->Lat = N.Lat; C->Fs = C->Fl = 0; Pose(*C); C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; } else C->Fs = E; C->Move = N.Move < 1 ? std::min(1., N.Move + Age / (K.bHeavy ? 5.5 : 3.6)) : 1; C->Fl = N.Move < 1 ? 0 : Clamp(N.Lat - C->Lat, -9, 9);
+			const double E = Between(S, C->S); if (std::abs(E) > 25) { C->S = Norm(S); C->Lat = N.Lat; C->Fs = C->Fl = 0; Pose(*C); C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; } else C->Fs = E; C->Move = N.Move < 1 ? std::min(1., N.Move + Age / (K.bHeavy ? 5.5 : 3.6)) : 1; C->Fl = N.Move < 1 ? 0 : Clamp(N.Lat - C->Lat, -9, 9);
 		}
 	}
 	// Glides to where the host has it, and forgets what the host no longer mentions. When the host goes silent everyone just drives on.
@@ -263,15 +263,15 @@ namespace Ride
 	// Keeps every lane near the player filled to the chosen amount, adding and removing vehicles out of sight.
 	void Traffic::Populate()
 	{
-		Spans = Stretches(); if (Amount <= 0) { std::erase_if(List, [&](const auto& C) { return std::none_of(Seats.begin(), Seats.end(), [&](const Seen& P) { return std::abs(Far(C->S - P.S)) < 260; }); }); return; }
-		std::erase_if(List, [&](const auto& C) { return std::none_of(Spans.begin(), Spans.end(), [&](const Span& P) { return std::abs(Far(C->S - P.Mid)) < P.Half + Fade; }) || (C->bHazard && std::all_of(Seats.begin(), Seats.end(), [&](const Seen& P) { return std::abs(Far(C->S - P.S)) > 160; })); });
+		Spans = Stretches(); if (Amount <= 0) { std::erase_if(List, [&](const auto& C) { return std::none_of(Seats.begin(), Seats.end(), [&](const Seen& P) { return std::abs(Between(C->S, P.S)) < 260; }); }); return; }
+		std::erase_if(List, [&](const auto& C) { return std::none_of(Spans.begin(), Spans.end(), [&](const Span& P) { return std::abs(Between(C->S, P.Mid)) < P.Half + Fade; }) || (C->bHazard && std::all_of(Seats.begin(), Seats.end(), [&](const Seen& P) { return std::abs(Between(C->S, P.S)) > 160; })); });
 		for (const Span& P : Spans) Fill(P, Spacing(P));
 	}
 	void Traffic::Fill(const Span& P, double Every)
 	{
-		const double Half = P.Half; const auto IsClear = [&](int Side, double R) { return Hidden(P.Mid + R) && std::none_of(Seats.begin(), Seats.end(), [&](const Seen& Q) { return Q.Side == Side && std::abs(Far(Q.S - P.Mid) - R) < 55; }); };
-		const auto Match = [&](Driver& C) { for (const auto& O : List) if (O.get() != &C && O->Side == C.Side && std::abs(Far(O->S - C.S)) < 90 && O->Lane == C.Lane) C.V = std::min(C.V, O->V + 2); };
-		for (const int Side : {1, -1}) for (int Lane = 0; Lane < Lanes(); Lane++)
+		if (Every > 1e8) return; const double Half = P.Half; const auto IsClear = [&](int Side, double R) { return Hidden(P.Mid + R) && std::none_of(Seats.begin(), Seats.end(), [&](const Seen& Q) { return Q.Side == Side && std::abs(Between(Q.S, P.Mid) - R) < 55; }); };
+		const auto Match = [&](Driver& C) { for (const auto& O : List) if (O.get() != &C && O->Side == C.Side && std::abs(Between(O->S, C.S)) < 90 && O->Lane == C.Lane) C.V = std::min(C.V, O->V + 2); };
+		for (const int Side : {1, -1}) for (int Lane = 0; Lane < Lanes(P.Mid); Lane++)
 		{
 			double Lo = 1e9, Hi = -1e9; for (const auto& C : List) if (C->Side == Side && (C->Lane == Lane || std::abs(C->Lat - Mid(C->S, Lane)) < 2.4)) { const double R = Away(C->S, P.Mid); if (std::abs(R) > Half + Fade) continue; Lo = std::min(Lo, R - C->Length / 2); Hi = std::max(Hi, R + C->Length / 2); }
 			const std::string Key = P.Key + "/" + std::to_string(Lane + Side * 4); auto Found = Edges.find(Key); if (Found == Edges.end()) { const double A = Space(Every), B = Space(Every); Found = Edges.emplace(Key, std::array<double, 2>{A, B}).first; } std::array<double, 2>& E = Found->second;
@@ -302,32 +302,42 @@ namespace Ride
 	// ---- two-lane roads
 	namespace { constexpr double Hold = 11, Out = 15; } // metres before a turn where drivers wait; metres past it where they are straight again
 
+	static bool Apart_(const RideMap& W, size_t I) { const RoadLine& L = W.Lines()[size_t(W.LineOf(int(I)))]; return L.bDivided || L.bOneWay || L.bQuiet; } // nobody turns off onto these where they happen to lie close
 	Backroad::Backroad(const RideMap& W, std::function<double()> Random) : Traffic(W, std::move(Random))
 	{
 		const auto& P = W.Points(); const auto& R = W.Lines(); Length = R[0].bLoop ? Long(0) : Apart; // where no road is a loop there is no other way round
 		// How fast a sensible driver takes each point of the road, slowing down in time for the bend.
-		Fast.resize(P.size()); for (const RoadLine& L : R) for (int I = L.From; I < L.From + L.Count; I++) { const RoadPoint &A = P[size_t(W.StepAlong(I, -4))], &B = P[size_t(W.StepAlong(I, 4))]; const double Bend = std::abs(std::atan2(double(A.Dx) * B.Dz - double(A.Dz) * B.Dx, double(A.Dx) * B.Dx + double(A.Dz) * B.Dz)) / (8 * double(L.Gap)); Fast[size_t(I)] = float(std::min(L.bLoop ? 24.5 : 17.5, std::sqrt(3.1 / std::max(Bend, 1e-4)))); }
+		Fast.resize(P.size()); for (const RoadLine& L : R) for (int I = L.From; I < L.From + L.Count; I++) { const RoadPoint &A = P[size_t(W.StepAlong(I, -4))], &B = P[size_t(W.StepAlong(I, 4))]; const double Bend = std::abs(std::atan2(double(A.Dx) * B.Dz - double(A.Dz) * B.Dx, double(A.Dx) * B.Dx + double(A.Dz) * B.Dz)) / (8 * double(L.Gap)); Fast[size_t(I)] = float(std::min(L.bDivided ? 99. : L.bOneWay ? 22. : W.Mixed() && !L.bLoop && P[size_t(I)].Half > 4.9f ? 22. : L.bLoop ? 24.5 : 17.5, std::sqrt(3.1 / std::max(Bend, 1e-4)))); }
 		for (const RoadLine& L : R) for (const int D : {1, -1}) for (int K = 0; K < L.Count * (L.bLoop ? 2 : 1); K++) { const int I = D > 0 ? L.From + K % L.Count : L.From + L.Count - 1 - K % L.Count, Q = W.StepAlong(I, -D); if (Q != I) Fast[size_t(I)] = std::min(Fast[size_t(I)], float(std::sqrt(double(Fast[size_t(Q)]) * Fast[size_t(Q)] + 2 * 1.7 * double(L.Gap)))); }
 		// Where a road ends against another one, they meet.
-		for (int K = 0; K < int(R.size()); K++) if (!R[size_t(K)].bLoop) for (const int End : {0, 1})
+		Tips.assign(R.size(), {false, false}); for (int K = 0; K < int(R.size()); K++) if (!R[size_t(K)].bLoop && !R[size_t(K)].bQuiet) for (const int End : {0, 1})
 		{
-			const RoadLine& L = R[size_t(K)]; const int Tip = End ? L.From + L.Count - 1 : L.From, Way_ = End ? -1 : 1; const RoadPoint& T = P[size_t(Tip)]; double Best = 9 * 9; int At_ = -1; for (size_t I = 0; I < P.size(); I++) { if (int(I) >= L.From && int(I) < L.From + L.Count) continue; const double D = std::pow(double(P[I].X) - T.X, 2) + std::pow(double(P[I].Z) - T.Z, 2); if (D < Best) { Best = D; At_ = int(I); } }
-			if (At_ < 0) continue; int Main = 0; while (At_ >= R[size_t(Main)].From + R[size_t(Main)].Count) Main++; const RoadPoint &M = P[size_t(At_)], &Q = P[size_t(W.StepAlong(Tip, 6 * Way_))]; const double Right = -(double(Q.X) - M.X) * M.Dz + (double(Q.Z) - M.Z) * M.Dx;
+			const RoadLine& L = R[size_t(K)]; const int Tip = End ? L.From + L.Count - 1 : L.From, Way_ = End ? -1 : 1; const RoadPoint& T = P[size_t(Tip)]; double Best = 9 * 9; int At_ = -1; for (size_t I = 0; I < P.size(); I++) { if ((int(I) >= L.From && int(I) < L.From + L.Count) || (W.Mixed() && Apart_(W, I))) continue; const double D = std::pow(double(P[I].X) - T.X, 2) + std::pow(double(P[I].Z) - T.Z, 2); if (D < Best) { Best = D; At_ = int(I); } }
+			if (At_ < 0 && L.bOneWay && !R[0].bOneWay) // it begins or ends beside the highway
+			{
+				double Least = 1e18; int Hw = 0; for (int I = 0; I < R[0].Count; I++) if (const double D = std::pow(double(P[size_t(I)].X) - T.X, 2) + std::pow(double(P[size_t(I)].Z) - T.Z, 2); D < Least) { Least = D; Hw = I; }
+				if (R[0].bDivided && Least < 900) Slips.push_back({K, Hw * double(R[0].Gap), T.Dx * P[size_t(Hw)].Dx + T.Dz * P[size_t(Hw)].Dz > 0 ? 1 : -1, End == 0}); continue;
+			}
+			if (At_ < 0) { if (W.Mixed()) Tips[size_t(K)][size_t(End)] = true; continue; } int Main = 0; while (At_ >= R[size_t(Main)].From + R[size_t(Main)].Count) Main++; const RoadPoint &M = P[size_t(At_)], &Q = P[size_t(W.StepAlong(Tip, 6 * Way_))]; const double Right = -(double(Q.X) - M.X) * M.Dz + (double(Q.Z) - M.Z) * M.Dx;
 			Meets.push_back({Main, K, Base(Main) + (At_ - R[size_t(Main)].From) * double(R[size_t(Main)].Gap), Base(K) + (End ? Long(K) : 0), Right > 0 ? 1 : -1, Way_});
 		}
 	}
 	double Backroad::Long(int K) const { const RoadLine& L = World.Lines()[size_t(K)]; return double(L.Gap) * (L.bLoop ? L.Count : L.Count - 1); }
 	int Backroad::Way(double S) const { return std::clamp(int(std::floor((S + 5000) / Apart)), 0, int(World.Lines().size()) - 1); }
 	Backroad::Where Backroad::Point(double S) const { const int K = Way(S); const RoadLine& L = World.Lines()[size_t(K)]; const double F = (S - Base(K)) / double(L.Gap); const int I = int(std::floor(F)); return {&L, K, F, L.bLoop ? L.From + ((I % L.Count) + L.Count) % L.Count : L.From + std::clamp(I, 0, L.Count - 2)}; }
-	double Backroad::Limit(const Driver& C) const { const double V = double(Fast[size_t(Point(C.S).I)]); return C.Bend ? std::min(V, 6.5) : V * (Kinds[size_t(C.Kind)].bHeavy ? .85 : 1); }
+	double Backroad::Limit(const Driver& C) const { const double V = double(Fast[size_t(Point(C.S).I)]); return C.Bend ? std::min(V, C.Bend->Top) : V * (Kinds[size_t(C.Kind)].bHeavy ? .85 : 1); }
 	double Backroad::Far(double D) const { if (std::abs(D) > Apart / 2) return Sign(D) * 1e6; return D > Length / 2 ? D - Length : D < -Length / 2 ? D + Length : D; } // other roads are out of sight
-	double Backroad::Away(double S, double M) const { const auto& R = World.Lines(); return Far(R[size_t(Way(S))].bLoop && R[size_t(Way(std::fmod(M, Apart)))].bLoop && M < Apart / 2 ? std::fmod(std::fmod(S - M, Length) + Length, Length) : S - M); }
+	double Backroad::Between(double A, double B) const { const int K = Way(A); if (K != Way(B)) return Sign(A - B) * 1e6; const double D = A - B; if (!World.Lines()[size_t(K)].bLoop) return D; const double L = Long(K); return D > L / 2 ? D - L : D < -L / 2 ? D + L : D; }
+	double Backroad::Away(double S, double M) const { if (World.Mixed()) return Between(Norm(S), Norm(M)); const auto& R = World.Lines(); return Far(R[size_t(Way(S))].bLoop && R[size_t(Way(std::fmod(M, Apart)))].bLoop && M < Apart / 2 ? std::fmod(std::fmod(S - M, Length) + Length, Length) : S - M); }
 	double Backroad::Norm(double S) const { const int K = Way(S); return World.Lines()[size_t(K)].bLoop ? std::fmod(std::fmod(S, Long(K)) + Long(K), Long(K)) : Clamp(S, Base(K), Base(K) + Long(K)); }
-	double Backroad::Along(const RoadSpot& Q) const { const auto& R = World.Lines(); int K = 0; while (K + 1 < int(R.size()) && Q.Index >= R[size_t(K)].From + R[size_t(K)].Count) K++; return Base(K) + (Q.Index - R[size_t(K)].From + Q.T) * double(R[size_t(K)].Gap); }
-	double Backroad::Mid(double S, int) const { return std::round(double(World.Lines()[size_t(Way(S))].Lanes[0]) * 1000) / 1000; }
-	double Backroad::Share(int Kind, int, double S) const { const TrafficKind& K = Kinds[size_t(Kind)]; const std::string N = K.Name; return K.bRig || (K.bHeavy && !World.Lines()[size_t(Way(S))].bLoop) ? 0 : K.Share * (K.bSlow ? .6 : N == "sport" || N == "coupe" || N == "offroad" || N == "pickup" ? 1.8 : 1); }
-	double Backroad::Wish(int, double S) const { return World.Lines()[size_t(Way(S))].bLoop ? 23.5 : 17; }
-	double Backroad::Spacing(const Span& P) const { return (P.bLoop ? 230 : 380) / std::max(Amount, .01); }
+	double Backroad::Along(const RoadSpot& Q) const { const auto& R = World.Lines(); const int K = Q.Index < 0 ? 0 : World.LineOf(Q.Index); return Base(K) + (Q.Index - R[size_t(K)].From + Q.T) * double(R[size_t(K)].Gap); }
+	double Backroad::Mid(double S, int Lane) const { const RoadLine& L = World.Lines()[size_t(Way(S))]; return std::round(double(L.Lanes[size_t(L.bDivided ? std::clamp(Lane, 0, 2) : 0)]) * 1000) / 1000; }
+	int Backroad::Lanes(double S) const { return Highway(S) ? 3 : 1; }
+	bool Backroad::Crossing(const Seen& P) const { return Highway(P.S) ? std::abs(P.At) < 4.2 && World.Points()[size_t(Point(P.S).I)].bOpen : std::abs(P.At) < 1.4; }
+	bool Backroad::Sane(double L, double S) const { return Highway(S) ? L > Mid(S, 0) - 2 && L < Mid(S, 2) + 3.5 : L > (World.Lines()[size_t(Way(S))].bOneWay ? -1.5 : .3) && L < 5.5; }
+	double Backroad::Share(int Kind, int Lane, double S) const { if (Highway(S)) return Traffic::Share(Kind, Lane, S); const TrafficKind& K = Kinds[size_t(Kind)]; const std::string N = K.Name; return K.bRig || (K.bHeavy && !World.Lines()[size_t(Way(S))].bLoop) ? 0 : K.Share * (K.bSlow ? .6 : N == "sport" || N == "coupe" || N == "offroad" || N == "pickup" ? 1.8 : 1); }
+	double Backroad::Wish(int Lane, double S) const { return Highway(S) ? Traffic::Wish(Lane, S) : World.Mixed() && double(World.Points()[size_t(World.Lines()[size_t(Way(S))].From)].Half) > 4.9 ? 21 : World.Lines()[size_t(Way(S))].bLoop ? 23.5 : 17; }
+	double Backroad::Spacing(const Span& P) const { return Highway(P.Mid) ? Traffic::Spacing(P) : World.Lines()[size_t(Way(P.Mid))].bOneWay ? 1e9 : (P.bLoop ? 230 : 380) / std::max(Amount, .01); }
 	bool Backroad::Hidden(double S) const { if (Fresh > 0) return true; const OnRoadSpot P = Spot(S, 0); return std::all_of(Seats.begin(), Seats.end(), [&](const Seen& O) { const OnRoadSpot Q = Spot(O.S, 0); return std::hypot(P.X - Q.X, P.Z - Q.Z) > 480; }); }
 
 	OnRoadSpot Backroad::Spot(double S, double L) const
@@ -345,23 +355,50 @@ namespace Ride
 	double Backroad::Close(double S, double D) const { const int K = Way(S); return World.Lines()[size_t(K)].bLoop ? S + D : Clamp(S + D, Base(K), Base(K) + Long(K)); }
 	void Backroad::Cruise(Driver& C, double Dt) { if (!C.Bend) { Traffic::Cruise(C, Dt); return; } C.Bend->Gone += C.V * Dt; const Swing B = *C.Bend; Traffic::Cruise(C, Dt); if (C.Bend) C.S = Norm(Close(B.S, -C.Side * (B.Long - B.Gone))); }
 	// Starts such a curve, ending at S on the other road, on side Side.
-	void Backroad::SwingTo(Driver& C, double S, int Side)
+	void Backroad::SwingTo(Driver& C, double S, int Side, int Lane, double Top)
 	{
-		const OnRoadSpot P = Spot(S, Mid(S, 0) * Side); const double L = std::hypot(P.X - C.X, P.Z - C.Z) * 1.12; C.Bend = Swing{C.X, C.Z, -std::sin(C.Yaw), -std::cos(C.Yaw), P.X, P.Z, P.Dx * Side, P.Dz * Side, L, S, 0, C.S, C.Side};
-		C.Side = Side; C.S = Norm(Close(S, -Side * L)); C.Lat = C.From = Mid(S, 0); C.Move = 1; C.Shy = 0; C.ForkAt = -1; C.Slip = 0; C.Want = Wish(0, S) + (Rnd() - .5) * 5;
+		const OnRoadSpot P = Spot(S, Mid(S, Lane) * Side); const double L = std::hypot(P.X - C.X, P.Z - C.Z) * 1.12; C.Bend = Swing{C.X, C.Z, -std::sin(C.Yaw), -std::cos(C.Yaw), P.X, P.Z, P.Dx * Side, P.Dz * Side, L, S, 0, C.S, C.Side, Top};
+		C.Side = Side; C.S = Norm(Close(S, -Side * L)); C.Lane = Lane; C.Lat = C.From = Mid(S, Lane); C.Move = 1; C.Shy = 0; C.ForkAt = C.SlipAt = -1; C.Slip = 0; C.Want = Wish(Lane, S) + (Rnd() - .5) * 5;
 	}
 	void Backroad::Shove(Driver& C, Knocked M, double Jx, double Jz, double Ox, double Oz, double I) { C.Bend.reset(); Traffic::Shove(C, M, Jx, Jz, Ox, Oz, I); }
 	// Is there time to pull out? Looks along the main road, towards whoever comes on side Side.
-	bool Backroad::Open(const Meet& M, int Side, double Room) const { for (const Seen* O : Near[Side > 0 ? 1 : 0]) { const double D = Far(O->S - M.SMain) * Side; if (D > 9 || D < -160) continue; if (D > -10 || -D / std::max(O->V, 1.) < Room) return false; } return true; }
+	bool Backroad::Open(const Meet& M, int Side, double Room) const { for (const Seen* O : Near[Side > 0 ? 1 : 0]) { const double D = Between(O->S, M.SMain) * Side; if (D > 9 || D < -160) continue; if (D > -10 || -D / std::max(O->V, 1.) < Room) return false; } return true; }
+	// Onto the highway and off it. A driver decides once for every way off whether to take it, and at the end of a ramp slips in where there is room.
+	bool Backroad::Slipping(Driver& C)
+	{
+		const int Road = Way(C.S); const RoadLine& L = World.Lines()[size_t(Road)];
+		if (L.bDivided)
+		{
+			if (C.Lane != 2 || C.Move < 1 || Kinds[size_t(C.Kind)].bRig) { C.SlipAt = -1; return true; } for (int I = 0; I < int(Slips.size()); I++)
+			{
+				const Slip_& M = Slips[size_t(I)]; if (!M.bOff || M.Dir != C.Side) continue; const double D = Between(M.S, C.S) * C.Side; if (D < -20 || D > 330) continue; if (C.SlipPast != I) { C.SlipPast = I; C.SlipAt = Rnd() < .2 ? I : -1; }
+				if (C.SlipAt == I) { C.Signal = 1; C.Wait = std::max(C.Wait, 1.); const double V = std::sqrt(22. * 22 + 2 * 1.5 * std::max(0., D)); if (C.V > V) C.Acc = std::min(C.Acc, -1.8); if (D < 4) SwingTo(C, Base(M.Ramp) + 62, 1, 0, 24); }
+			}
+			return true;
+		}
+		if (!L.bOneWay) return false;
+		for (const Slip_& M : Slips) if (M.Ramp == Road && !M.bOff)
+		{
+			const double D = Base(Road) + Long(Road) - C.S, To = Norm(M.S + M.Dir * 60.); if (D > 60) return true; C.Signal = -1; if (D > 14) return true; // it comes in from the right
+			bool bRoom = true; for (const Seen* O : Near[M.Dir > 0 ? 1 : 0]) { const double G = Between(O->S, To) * M.Dir; if (std::abs(O->Lat - Mid(To, 2)) < 2.6 && G > -14 - std::max(0., O->V - C.V) * 3.2 && G < 12 + std::max(0., C.V - O->V) * 2) { bRoom = false; break; } }
+			if (bRoom) SwingTo(C, To, M.Dir, 2, 32); else C.Acc = std::min(C.Acc, Follow(C, Ahead{std::max(.3, D), 0, nullptr})); return true;
+		}
+		return false;
+	}
+	bool Backroad::Forced(const Driver& C, int Road) const { for (const Meet& M : Meets) if (M.Main == Road && World.Lines()[size_t(M.Side)].bOneWay && M.Way > 0 && Tips[size_t(Road)][size_t(C.Side > 0)] && std::abs((C.Side > 0 ? Base(Road) + Long(Road) : Base(Road)) - M.SMain) < 40) { const double D = (M.SMain - C.S) * C.Side; if (D > -20 && D < 200) return true; } return false; } // the road ends at the highway: the ramp is the only way on
 	void Backroad::Think(Driver& C)
 	{
-		Traffic::Think(C); if (C.Bend || C.Off) return; const int Road = Way(C.S); const bool bHeavy = Kinds[size_t(C.Kind)].bHeavy;
+		Traffic::Think(C); if (C.Bend || C.Off) return; const int Road = Way(C.S); const bool bHeavy = Kinds[size_t(C.Kind)].bHeavy; if (World.Mixed())
+		{
+			if (Slipping(C)) return; const double End = C.Side > 0 ? Base(Road) + Long(Road) - C.S : C.S - Base(Road); // where a road simply ends one turns round
+			if (Tips[size_t(Road)][size_t(C.Side > 0)] && End < 34 && !Forced(C, Road)) { if (End > 20) C.Acc = std::min(C.Acc, C.V > 6 ? -2.4 : C.Acc); else SwingTo(C, C.S - C.Side * 5, -C.Side); return; }
+		}
 		if (C.ForkAt < 0) for (int I = 0; I < int(Meets.size()); I++) // a choice at every place where roads meet, made once
 		{
 			const Meet& M = Meets[size_t(I)]; if (M.Side == Road) { const double D = (M.SSide - C.S) * C.Side; if (D > 0 && D < 110) { C.ForkAt = I; C.bForkOut = true; C.ForkTurn = Rnd() < .5 ? 1 : -1; } } // 1 is right
-			else if (M.Main == Road && C.Passed != I) { const double D = Far(M.SMain - C.S) * C.Side; if (D > 20 && D < 95) { C.Passed = I; if (!bHeavy && Rnd() < .24) { C.ForkAt = I; C.bForkOut = false; } } }
+			else if (M.Main == Road && C.Passed != I) { const double D = Between(M.SMain, C.S) * C.Side; if (D > 20 && D < 95) { C.Passed = I; const RoadLine& To = World.Lines()[size_t(M.Side)]; const bool bAgainst = To.bOneWay && M.Way < 0; if (!bAgainst && ((!bHeavy && Rnd() < (To.bOneWay ? .4 : .24)) || (To.bOneWay && Forced(C, Road)))) { C.ForkAt = I; C.bForkOut = false; } } }
 		}
-		if (C.ForkAt < 0) return; const Meet& M = Meets[size_t(C.ForkAt)]; const bool bOut = C.bForkOut; const double D = (bOut ? (M.SSide - C.S) * C.Side : Far(M.SMain - C.S) * C.Side) - Hold - C.Length / 2 - (bOut ? 0 : -3); if (D < -14) { C.ForkAt = -1; return; }
+		if (C.ForkAt < 0) return; const Meet& M = Meets[size_t(C.ForkAt)]; const bool bOut = C.bForkOut; const double D = (bOut ? (M.SSide - C.S) * C.Side : Between(M.SMain, C.S) * C.Side) - Hold - C.Length / 2 - (bOut ? 0 : -3); if (D < -14) { C.ForkAt = -1; return; }
 		// Which side of the new road it will drive on, and whether that means crossing oncoming traffic.
 		const int Side = bOut ? C.ForkTurn * M.Hand : M.Way; const bool bLeft = bOut ? C.ForkTurn < 0 : M.Hand * C.Side < 0, bTaken = bCareful && std::any_of(List.begin(), List.end(), [&](const auto& O) { return O.get() != &C && O->Bend && std::hypot(O->X - C.X, O->Z - C.Z) < 30; }), bGo = !bTaken && (bOut ? Open(M, Side) && (!bLeft || Open(M, -Side)) : !bLeft || Open(M, -C.Side, 5)); C.Signal = bLeft ? -1 : 1;
 		if (D < 3.2 && bGo) { SwingTo(C, bOut ? M.SMain + Side * Out : M.SSide + M.Way * (Out + 2), Side); return; }
@@ -376,8 +413,8 @@ namespace Ride
 		{
 			const RoadLine& R = World.Lines()[size_t(K)]; const int N = (R.Count + 15) / 16; std::vector<bool> Hits(static_cast<size_t>(N)); bool bAny = false, bAll = true;
 			for (int I = 0; I < N; I++) { const RoadPoint& Q = P[size_t(std::min(R.From + I * 16, R.From + R.Count - 1))]; const bool b = std::any_of(At_.begin(), At_.end(), [&](const OnRoadSpot& O) { return std::pow(Q.X - O.X, 2) + std::pow(Q.Z - O.Z, 2) < Reach * Reach; }); Hits[size_t(I)] = b; bAny |= b; bAll &= b; }
-			if (!bAny) continue; if (R.bLoop && bAll) { All_.push_back({0, Long(K) / 2, true, "0/0"}); continue; } int From = 0, A = -1, B = -1; if (R.bLoop && Hits[0]) for (int I = 0; I < N; I++) if (!Hits[size_t(I)]) From = I + 1;
-			const auto End = [&] { if (A < 0) return; double Lo = A * 16 * double(R.Gap), Hi = B * 16 * double(R.Gap); if (!R.bLoop) { Lo = std::max(Lo, 30.); Hi = std::min(Hi, Long(K) - 30); } if (Hi - Lo > 40) All_.push_back({Base(K) + (Lo + Hi) / 2, (Hi - Lo) / 2, R.bLoop, std::to_string(K) + "/" + std::to_string(std::lround((Lo + Hi) / 2 / 4000))}); A = -1; };
+			if (!bAny || R.bQuiet) continue; if (R.bLoop && bAll) { All_.push_back({0, Long(K) / 2, true, "0/0"}); continue; } int From = 0, A = -1, B = -1; if (R.bLoop && Hits[0]) for (int I = 0; I < N; I++) if (!Hits[size_t(I)]) From = I + 1;
+			const auto End = [&] { if (A < 0) return; double Lo = A * 16 * double(R.Gap), Hi = B * 16 * double(R.Gap); if (!R.bLoop) { const double Edge = R.bOneWay ? 0. : 30.; Lo = std::max(Lo, Edge); Hi = std::min(Hi, Long(K) - Edge); } if (Hi - Lo > 40) All_.push_back({Base(K) + (Lo + Hi) / 2, (Hi - Lo) / 2, R.bLoop, std::to_string(K) + "/" + std::to_string(std::lround((Lo + Hi) / 2 / 4000))}); A = -1; };
 			for (int I = From; I < From + N; I++) { if (Hits[size_t(I % N)] && (R.bLoop || I < N)) { if (A < 0) A = I; B = I; } else End(); } End();
 		}
 		if (All_.empty()) All_.push_back({At, 10, true, "-"}); return All_;

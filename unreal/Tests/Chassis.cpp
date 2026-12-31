@@ -4,7 +4,7 @@
 #include "Wheels/Chassis.h"
 using namespace Ride;
 static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, double V = 0, double W = 0) { Checks++; if (!B) { Wrong++; std::printf("  WRONG %s: %.4g %.4g\n", What, V, W); } }
-struct Plain : Ground { double Rough = 0; Surface Sample(double X, double Z) const override { return {Rough * (std::sin(X * 1.7) + std::sin(Z * 2.3 + X)), true}; } Vec Normal(double, double) const override { return {0, 1, 0}; } };
+struct Plain : Ground { double Rough = 0; Surface Sample(double X, double Z, double) const override { return {Rough * (std::sin(X * 1.7) + std::sin(Z * 2.3 + X)), true}; } Vec Normal(double, double, double) const override { return {0, 1, 0}; } };
 struct Drove { double Yaw = 0, Lean = 0, Nose = 0, Skip = 0, High = 0; };
 // Round a wide bend at a steady speed: how quickly it turns, how far it leans; and over a rough plain, how often a wheel leaves it.
 static Drove Go(const CarSpec& S, double Speed, double Steer, double Rough)

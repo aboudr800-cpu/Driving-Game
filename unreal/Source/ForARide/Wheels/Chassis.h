@@ -28,7 +28,7 @@ namespace Ride
 	public:
 		enum Moves : int { Rest, Bump, Sweep, Lean, Twist, Many }; double Time = 0, X = 0, Z = 0, Base = 0; int Does = Bump; double Ahead = 1.2, Behind = 1.2; // the middle of the car
 		double Post(bool bFront, bool bRight) const; static double Lasts(int Move);
-		Surface Sample(double Px, double Pz) const override { return {Base + Post(Pz < Z, Px > X), true}; } Vec Normal(double, double) const override { return {0, 1, 0}; }
+		Surface Sample(double Px, double Pz, double) const override { return {Base + Post(Pz < Z, Px > X), true}; } Vec Normal(double, double, double) const override { return {0, 1, 0}; }
 	};
 	class ShakerRig // the car on them, driven by the same physics as on the road
 	{

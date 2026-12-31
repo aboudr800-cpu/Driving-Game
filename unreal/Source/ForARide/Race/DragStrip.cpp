@@ -48,7 +48,7 @@ namespace Ride
 		bGone = true; In.Throttle = 1; return In;
 	}
 
-	struct Prepared : Ground { double Glue = 1; Surface Sample(double, double) const override { return {0, true}; } Vec Normal(double, double) const override { return {0, 1, 0}; } double Sticky(double, double) const override { return Glue; } bool Clear(const RoadSpot&, double, double) const override { return true; } };
+	struct Prepared : Ground { double Glue = 1; Surface Sample(double, double, double) const override { return {0, true}; } Vec Normal(double, double, double) const override { return {0, 1, 0}; } double Sticky(double, double) const override { return Glue; } bool Clear(const RoadSpot&, double, double) const override { return true; } };
 	TimeSlip Practise(const CarSpec& S, double Skill, double Sticky)
 	{
 		Prepared G; G.Glue = Sticky; CarPhysics C(S, G); C.PutAt({0, 22, 0}); DragRace R(true, false, true); DragDriver D(Skill); const Place Line; for (int K = 0; K < 240 * 90 && R.Is != DragRace::Phase::Over; K++) { C.Step(D.Drive(StepTime, C, Line, R, 0)); R.Step(StepTime, FrontOf(C, Line), C.Vel.Length()); } return R.Lanes[0].Slip;

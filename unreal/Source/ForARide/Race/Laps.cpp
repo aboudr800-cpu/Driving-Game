@@ -54,7 +54,7 @@ namespace Ride
 	}
 	std::optional<LapClock::Lap_> LapClock::Step(double Dt, const CarPhysics& C)
 	{
-		if (!Count) return {}; const double Half = Long / 2; const RoadSpot Spot = Road.Road(C.Pos.X, C.Pos.Z); const int K = Spot.Index < From || Spot.Index >= From + Count ? -1 : (Spot.Index - From - First + Count) % Count;
+		if (!Count) return {}; const double Half = Long / 2; const RoadSpot Spot = Road.Road(C.Pos.X, C.Pos.Z, C.Pos.Y); const int K = Spot.Index < From || Spot.Index >= From + Count ? -1 : (Spot.Index - From - First + Count) % Count;
 		if (K < 0) { if (bLap && Is == Why::Fine && On) Is = Why::Pits; if (bLap) { Time += Dt; Away += Dt; if (Away > 20 && !bRace) bLap = false; } On = false; return {}; } // in the pit lane, or gone: a lap that was begun is lost
 		const RoadPoint& P = Road.Points()[size_t(Spot.Index)]; double At = Run[size_t(K)] + (C.Pos.X - P.X) * P.Dx + (C.Pos.Z - P.Z) * P.Dz; const bool bWas = On; On = true; Away = 0; double Went = At - Was; Went -= std::floor(Went / Long + .5) * Long; const double Before = Was; Was = At;
 		if (!bWas && !bLap) { Gone = -1e9; return {}; } if (std::abs(Went) > (bRace ? 600 : bWas ? 12 : 400)) { bLap = false; Gone = -1e9; return {}; } // put somewhere else by hand

@@ -40,7 +40,7 @@ void FRideFall::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedOb
 void FRideFall::Show(float Seconds, const FFrom& From, const Ride::SkyNow& Now, const Ride::RideMap& Map)
 {
 	if (!Of.IsValid()) return; const double Dt = FMath::Clamp(double(Seconds), 0., .1); const FVector Eye = From.Eye / 100; const Ride::Vec Here = Ride::FromUnreal(From.Eye); Clock = FMath::Fmod(Clock + Dt, 3600.);
-	const Ride::RoadSpot Road = Map.Road(Here.X, Here.Z); const bool bUnder = Road.Index >= 0 && Map.Points()[size_t(Road.Index)].Kind == Ride::RoadKind::Tunnel && FMath::Abs(Road.Lat) < double(Map.Points()[size_t(Road.Index)].Half) + 1.5 && Here.Y < Road.Height + 9; Under = bNew ? (bUnder ? 1. : 0.) : FMath::Clamp(Under + (bUnder ? Dt : -Dt) / .15, 0., 1.);
+	const Ride::RoadSpot Road = Map.Road(Here.X, Here.Z, Here.Y); const bool bUnder = Road.Index >= 0 && Map.Points()[size_t(Road.Index)].Kind == Ride::RoadKind::Tunnel && FMath::Abs(Road.Lat) < double(Map.Points()[size_t(Road.Index)].Half) + 1.5 && Here.Y < Road.Height + 9; Under = bNew ? (bUnder ? 1. : 0.) : FMath::Clamp(Under + (bUnder ? Dt : -Dt) / .15, 0., 1.);
 	FVector Moved = Dt > 0 && !bNew ? (Eye - Last) / Dt : FVector::ZeroVector; if (Moved.Size() > 140) Moved = FVector::ZeroVector; Last = Eye; bNew = false; Go += (Moved - Go) * .3; // how fast one goes through it; not when the camera jumps
 	const auto Part = [](double X) { return float(X - FMath::FloorToDouble(X)); }; const auto Three = [](const FVector& V) { return FLinearColor(float(V.X), float(V.Y), float(V.Z)); }; const FVector Cabin = (From.Car.TransformPositionNoScale(From.Mid) - From.Eye) / 100, Ahead = From.Car.GetUnitAxis(EAxis::X), Side = From.Car.GetUnitAxis(EAxis::Y);
 	for (int32 K = 0; K < Kinds; K++)

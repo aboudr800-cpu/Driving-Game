@@ -11,7 +11,7 @@
 #include "Effects/TyreSmoke.h"
 using namespace Ride;
 static int Wrong = 0, Checks = 0; static void Must(bool B, const char* What, double V = 0) { Checks++; std::printf("  %s %s: %.4g\n", B ? "ok   " : "WRONG", What, V); if (!B) Wrong++; }
-struct Yard : Ground { double Mu = 1; Surface Sample(double X, double) const override { return {0, X < 500}; } Vec Normal(double, double) const override { return {0, 1, 0}; } double Slick() const override { return Mu; } bool Solids(double, double, double, std::vector<Solid>&) const override { return false; } };
+struct Yard : Ground { double Mu = 1; Surface Sample(double X, double, double) const override { return {0, X < 500}; } Vec Normal(double, double, double) const override { return {0, 1, 0}; } double Slick() const override { return Mu; } bool Solids(double, double, double, std::vector<Solid>&, double) const override { return false; } };
 struct Ran { size_t Pieces = 0, Smoke = 0; double Dark = 0, Metres = 0, Screens = 0, Thick = 0, High = 0; int Bangs = 0; };
 
 static Ran Drive(const char* Id, double Wet, int Fps, double Seconds, const std::function<Input(double)>& How, double Start = 0, bool bClose = false)

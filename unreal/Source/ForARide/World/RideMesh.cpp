@@ -15,7 +15,7 @@ namespace Ride
 	double RideMesh::Paved(int I, double Side) const
 	{
 		const RoadPoint& P = Map.Points()[size_t(I)];
-		return Map.Divide() > 0 ? double(Side < 0 ? P.Left : P.Right) + .5 : P.Kind == RoadKind::Tunnel ? 7.75 : double(P.Half) + (P.Kind == RoadKind::Bridge ? .6 : 0);
+		return Map.DivideAt(I) > 0 ? double(Side < 0 ? P.Left : P.Right) + .5 : P.Kind == RoadKind::Tunnel ? 7.75 : double(P.Half) + (P.Kind == RoadKind::Bridge ? .6 : 0);
 	}
 
 	RideMesh::RideMesh(const RideMap& M) : Map(M)
@@ -25,7 +25,7 @@ namespace Ride
 		for (size_t L = 0; L < M.Lines().size(); L++) { const RoadLine& R = M.Lines()[L]; for (int I = R.From; I < R.From + R.Count; I++) { LineOf[size_t(I)] = int(L); if (R.bLoop || I < R.From + R.Count - 1) Segments.push_back(I); Broad = std::max(Broad, std::max(Paved(I, -1), Paved(I, 1))); } }
 		for (int S : Segments)
 		{
-			const RoadPoint &A = P[size_t(S)], &B = P[size_t(M.StepAlong(S, 1))]; const double R = Broad + (M.Divide() > 0 ? 14 : 3);
+			const RoadPoint &A = P[size_t(S)], &B = P[size_t(M.StepAlong(S, 1))]; const double R = Broad + (M.DivideAt(S) > 0 ? 14 : 3);
 			for (int64_t I = Floor(double(std::min(A.X, B.X)) - R, Bin); I <= Floor(double(std::max(A.X, B.X)) + R, Bin); I++) for (int64_t J = Floor(double(std::min(A.Z, B.Z)) - R, Bin); J <= Floor(double(std::max(A.Z, B.Z)) + R, Bin); J++) Close[Key(I, J)].push_back(S);
 			Starts[Key(Floor(A.X, Cell), Floor(A.Z, Cell))].push_back(S);
 		}
@@ -266,7 +266,7 @@ namespace Ride
 		struct Lane { double Lat; Skin Paint; }; // a strip from here to the next one
 		void Asphalt(int S)
 		{
-			const RoadPoint& A = Map.Points()[size_t(S)]; const int N = Map.StepAlong(S, 1), Line = Me.LineOf[size_t(S)]; const RoadLine& R = Map.Lines()[size_t(Line)]; const bool bHighway = Map.Divide() > 0; const double L = Me.Paved(S, -1), W = Me.Paved(S, 1), Half = double(A.Half);
+			const RoadPoint& A = Map.Points()[size_t(S)]; const int N = Map.StepAlong(S, 1), Line = Me.LineOf[size_t(S)]; const RoadLine& R = Map.Lines()[size_t(Line)]; const bool bHighway = Map.DivideAt(S) > 0; const double L = Me.Paved(S, -1), W = Me.Paved(S, 1), Half = double(A.Half);
 			const TrackSpot *Tr = Map.TrackAt(S), *Tn = Map.TrackAt(N); const bool bTrack = Tr != nullptr, bStrip = Line == Me.StripLine, bPit = Line == Me.PitLine, bKerb = bTrack && Tr->Kerb[0] + Tr->Kerb[1] + Tn->Kerb[0] + Tn->Kerb[1] > .05f;
 			const auto Darkness = [&](const Row& Rw) { std::array<double, 2> Rub{}; if (bTrack) { const double F = std::clamp(Rw.Along / double(R.Gap) - (S - R.From), 0.0, 1.0); Rub = {Mix(Tr->Line, Tn->Line, F), Mix(Tr->Rubber, Tn->Rubber, F)}; } else if (bStrip) { double Sum = 0; for (int K = -6; K <= 6; K++) Sum += Map.Sticky(Rw.X + Rw.Rz * K * 1.5, Rw.Z - Rw.Rx * K * 1.5) / 13; Rub = {104.6, std::min(1.0, Sum * 1.1)}; } /* no hard line where the burnout box ends */ return Rub; };
 			// Painted across the road: the start and the finish, and the places on the grid. From and To are metres along, Lat and Wide across.
@@ -278,7 +278,8 @@ namespace Ride
 			}
 			std::vector<Lane> C; const auto Strip = [&](double Mid, double Wide, Skin P) { C.push_back({Mid - Wide / 2, P}); C.push_back({Mid + Wide / 2, Skin::Asphalt}); };
 			C.push_back({-L, Skin::Asphalt}); C.push_back({-L + .24, Skin::Asphalt}); // the lines, from left to right, must not touch
-			if (bHighway) { const bool bDash = ((S - R.From) % 6) < 2; for (double Z : {-1., 1.}) for (int K = 0; K < 4; K++) { const double M = (Z < 0 ? std::array{-12.25, -8.6, -5., -1.35} : std::array{1.35, 5., 8.6, 12.25})[size_t(K)]; const bool bSolid = std::abs(M) < 2 || std::abs(M) > 12; Strip(M, bSolid ? .2 : .15, bSolid || bDash ? Skin::White : Skin::Asphalt); } }
+			if (bHighway) { const bool bDash = ((S - R.From) % 6) < 2; for (double Z : {-1., 1.}) for (int K = 0; K < 4; K++) { const double M = (Z < 0 ? std::array{-12.25, -8.6, -5., -1.35} : std::array{1.35, 5., 8.6, 12.25})[size_t(K)]; const double Room = (Z < 0 ? L : W) - 16.1; const bool bSolid = std::abs(M) < 2 || (std::abs(M) > 12 && Room < .8); if (Z < 0 && !K && Room > 1.8) Strip(-L + 1.5, .2, Skin::White); /* a lane more beside a ramp */ Strip(M, bSolid ? .2 : .15, bSolid || bDash ? Skin::White : Skin::Asphalt); if (Z > 0 && K == 3 && Room > 1.8) Strip(W - 1.5, .2, Skin::White); } }
+			else if (R.bOneWay) { Strip(-Half + .35, .12, Skin::Yellow); C.push_back({0, Skin::Asphalt}); Strip(Half - .35, .12, Skin::White); }
 			else if (bTrack || bStrip || bPit)
 			{
 				std::vector<double> Cuts{-Half + .06, -Half + .22, Half - .22, Half - .06}; if (bStrip) { Cuts.push_back(-.06); Cuts.push_back(.06); } for (double Q : {-.5, .5}) Cuts.push_back(Half * Q); for (const Bar& B : Bars) { Cuts.push_back(B.Lat - B.Wide / 2); Cuts.push_back(B.Lat + B.Wide / 2); }
@@ -353,9 +354,9 @@ namespace Ride
 				if (A.Kind == RoadKind::Ground && G == StoneWall && Next == StoneWall) { const Vec F = From(P, Z * (Ea + .5), 0), F2 = From(Q, Z * (Eb + .5), 0); const double Da = std::clamp(Me.Ground(F.X, F.Z) - F.Y - .4, -4.0, -.3), Db = std::clamp(Me.Ground(F2.X, F2.Z) - F2.Y - .4, -4.0, -.3); const auto Wall = [&](double Edge, double D) { return Flip({{.05, D}, {.05, .62}, {.10, .68}, {.45, .68}, {.50, .62}, {.50, D}}, Z, Edge); }; Draw(Skin::Stone, P, Q, Wall(Ea, Da), Wall(Eb, Db)); if (Last != StoneWall) Cap(Skin::Stone, P, Wall(Ea, Da), true); }
 				if (A.Kind == RoadKind::Ground && G == StoneWall && Next != StoneWall) { const Vec F = From(P, Z * (Ea + .5), 0); Cap(Skin::Stone, P, Flip({{.05, std::clamp(Me.Ground(F.X, F.Z) - F.Y - .4, -4.0, -.3)}, {.05, .62}, {.10, .68}, {.45, .68}, {.50, .62}, {.50, std::clamp(Me.Ground(F.X, F.Z) - F.Y - .4, -4.0, -.3)}}, Z, Ea), false); }
 			}
-			if (Map.Divide() > 0 && !A.bOpen)
+			if (Map.DivideAt(S) > 0 && !A.bOpen)
 			{
-				 const double M = Map.Divide(); const Shape J = {{-M, -.05}, {-M, .08}, {-M + .16, .33}, {-.08, .88}, {.08, .88}, {M - .16, .33}, {M, .08}, {M, -.05}}; Draw(Skin::Concrete, P, Q, J, J); if (Pts[size_t(B)].bOpen) Cap(Skin::Concrete, P, J, true);
+				 const double M = Map.DivideAt(S); const Shape J = {{-M, -.05}, {-M, .08}, {-M + .16, .33}, {-.08, .88}, {.08, .88}, {M - .16, .33}, {M, .08}, {M, -.05}}; Draw(Skin::Concrete, P, Q, J, J); if (Pts[size_t(B)].bOpen) Cap(Skin::Concrete, P, J, true);
 				if (E.bOpen) Cap(Skin::Concrete, Q, J, false);
 			}
 			if (A.Kind == RoadKind::Bridge) Bridge(S, P, Q, B == S || Pts[size_t(B)].Kind != RoadKind::Bridge, E.Kind != RoadKind::Bridge || (!Rd.bLoop && N == Rd.From + Rd.Count - 1));
@@ -380,7 +381,7 @@ namespace Ride
 			// A pier every 30 m, where there is room under it.
 			const int Every = std::max(2, int(std::lround(30 / double(Map.Lines()[size_t(Me.LineOf[size_t(S)])].Gap)))); int Run = 0; for (int I = S; Run < 4000 && Map.StepAlong(I, -1) != I && Map.Points()[size_t(Map.StepAlong(I, -1))].Kind == RoadKind::Bridge; I = Map.StepAlong(I, -1)) Run++; if (Run % Every != Every / 2) return;
 			const double Land = Map.Land(P.X, P.Z) - P.Y; if (Land > -6) return; if (const Beside O = Me.At(P.X, P.Z, Me.LineOf[size_t(S)]); O.Outside < 1.5) return;
-			const double W = Map.Divide() > 0 ? 9 : 0; for (double Z : {-1., 1.}) { if (!W && Z > 0) break; const Vec F = From(P, Z * W, 0); double Low = 0; for (double A_ : {-1., 1.}) for (double B_ : {-1., 1.}) Low = std::min(Low, Map.Land(F.X + A_ * 2, F.Z + B_ * 2) - F.Y); Row U = P; U.Bank = 0; U.Y = F.Y; Box(Skin::Concrete, U, Z * W, W ? 3.2 : 5.2, 1.4, Low - 1.5, -1.5); }
+			const double W = Map.DivideAt(S) > 0 ? 9 : 0; for (double Z : {-1., 1.}) { if (!W && Z > 0) break; const Vec F = From(P, Z * W, 0); double Low = 0; for (double A_ : {-1., 1.}) for (double B_ : {-1., 1.}) Low = std::min(Low, Map.Land(F.X + A_ * 2, F.Z + B_ * 2) - F.Y); Row U = P; U.Bank = 0; U.Y = F.Y; Box(Skin::Concrete, U, Z * W, W ? 3.2 : 5.2, 1.4, Low - 1.5, -1.5); }
 		}
 		Shape Bore(const Row& R, double Grow) const // from the foot on the right over the top to the left, looking along the road
 		{

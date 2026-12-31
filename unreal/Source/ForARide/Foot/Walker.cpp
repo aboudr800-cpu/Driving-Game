@@ -43,10 +43,10 @@ namespace Ride
 	// Guard rails, bridge railings, tunnel walls and the barrier in the middle of a highway, close by.
 	void Walker::Fences(double X, double Z, std::vector<Fence>& Out) const
 	{
-		Out.clear(); const RoadSpot Q = Map.Road(X, Z); if (Q.Index < 0 || !(std::abs(Q.Lat) < 60) || Q.Past > .5) return;
+		Out.clear(); const RoadSpot Q = Map.Road(X, Z, Pos.Y); if (Q.Index < 0 || !(std::abs(Q.Lat) < 60) || Q.Past > .5) return;
 		const RoadPoint& P = Map.Points()[size_t(Q.Index)]; const double Nx = -Q.Dz, Nz = Q.Dx; // to the right of the road's middle
-		for (const int S : {-1, 1}) if (const bool bWall = P.Kind != RoadKind::Ground; bWall || (S < 0 ? P.GuardLeft : P.GuardRight)) Out.push_back({Q.Lat * S - double(S < 0 ? P.Left : P.Right), Nx * S, Nz * S, .1, !bWall});
-		if (Map.Divide() > 0 && !P.bOpen) { const int S = Q.Lat < 0 ? 1 : -1; Out.push_back({Q.Lat * S, Nx * S, Nz * S, Map.Divide() - .05, true}); } // met from either side: beyond is always the other one
+		for (const int S : {-1, 1}) if (const bool bWall = P.Kind != RoadKind::Ground; bWall || RideMap::Stands(S < 0 ? P.GuardLeft : P.GuardRight) || (!Map.Mixed() && (S < 0 ? P.GuardLeft : P.GuardRight))) Out.push_back({Q.Lat * S - double(S < 0 ? P.Left : P.Right), Nx * S, Nz * S, .1, !bWall});
+		if (const double Half = Map.DivideAt(Q.Index); Half > 0 && !P.bOpen) { const int S = Q.Lat < 0 ? 1 : -1; Out.push_back({Q.Lat * S, Nx * S, Nz * S, Half - .05, true}); } // met from either side: beyond is always the other one
 	}
 
 	bool Walker::Free(const Vec& P, const std::vector<CarShape>& All, double Slack) const
@@ -172,9 +172,9 @@ namespace Ride
 
 	Sole Walker::Beneath() const
 	{
-		double H = Pos.Y; if (Floors && Floors(Pos.X, Pos.Z, H)) return H > Map.Sample(Pos.X, Pos.Z).Height + .155 ? Sole::Tile : Sole::Concrete;
-		if (!Map.Sample(Pos.X, Pos.Z).bPaved) return Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt;
-		const RoadSpot Q = Map.Road(Pos.X, Pos.Z); return Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt;
+		double H = Pos.Y; if (Floors && Floors(Pos.X, Pos.Z, H)) return H > Map.Sample(Pos.X, Pos.Z, Pos.Y).Height + .155 ? Sole::Tile : Sole::Concrete;
+		if (!Map.Sample(Pos.X, Pos.Z, Pos.Y).bPaved) return Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt;
+		const RoadSpot Q = Map.Road(Pos.X, Pos.Z, Pos.Y); return Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt;
 	}
 	// Over a guard rail: a hand on it, one leg after the other. Only where it is low and the ground beyond is about as high.
 	bool Walker::Over(const Vec& Along)
@@ -213,7 +213,7 @@ namespace Ride
 			{
 				// The hand to the handle, and as soon as the door has swung out of the way, the feet after it.
 				if (Go < 0) { if (Since > .22) OpenBy(true); if (Fast > Doors::Away) { State = Doing::Sitting; return; } if (Since > .3 && IsOpen()) Go = 0; else if (Since > 2.5) { State = Doing::Sitting; return; } }
-				if (Go >= 0) { const double Was = Go; Go += Dt; for (const double T : {.55, 1.12}) if (Was < T && Go >= T) { bLeftNext = !bLeftNext; Heard.push_back({Ground && !Map.Sample(To.X, To.Z).bPaved ? Ground(To.X, To.Z) : Sole::Asphalt, T < 1 ? .35 : .5, bLeftNext, false}); } }
+				if (Go >= 0) { const double Was = Go; Go += Dt; for (const double T : {.55, 1.12}) if (Was < T && Go >= T) { bLeftNext = !bLeftNext; Heard.push_back({Ground && !Map.Sample(To.X, To.Z, To.Y).bPaved ? Ground(To.X, To.Z) : Sole::Asphalt, T < 1 ? .35 : .5, bLeftNext, false}); } }
 				if (Go < .5) To = OfCar(*C, StandAt); // from then on the feet stand on the road
 				To.Y = Height(To.X, To.Z); Pos = To; const double T = std::max(0., Go), Look = Ease(Since / .3) * (1 - Ease(T / .5)); Body = Yaw = SeatYaw + FromYaw * (1 - Ease(Since / .4)) - Side * (.5 * Look + 1.05 * Ease(T / .8) * (1 - .5 * Ease((T - .7) / .7))); Pitch = FromPitch * (1 - Ease(Since / .4)) - .24 * Look;
 				if (Go >= 1.4) { State = Doing::Walking; Since = 0; Behind = bDoor ? C->Id : -1; BehindSide = Side; Seat = 0; Where = -1; } return;
@@ -235,7 +235,7 @@ namespace Ride
 			const double T = Since / .8, E = Ease(T); Pos = From + (To - From) * E; Pos.Y = Mix(From.Y, To.Y, E) + .62 * std::sin(Pi * Clamp(T, 0, 1)); if (T >= 1) { State = Doing::Walking; Since = 0; Pos = To; DipV -= 1.1; Heard.push_back({Beneath(), .9, bLeftNext, true}); } return;
 		}
 
-		const Vec Fwd = Facing(Yaw), Right{-Fwd.Z, 0, Fwd.X}; const Surface On = Map.Sample(Pos.X, Pos.Z);
+		const Vec Fwd = Facing(Yaw), Right{-Fwd.Z, 0, Fwd.X}; const Surface On = Map.Sample(Pos.X, Pos.Z, Pos.Y);
 		if (State == Doing::Fallen && Since > Fallen && !bAir) { State = Doing::Walking; Since = 0; }
 		const bool bUp = State == Doing::Walking; Low += ((In.bCrouch && bUp ? 1 : 0) - Low) * (1 - std::exp(-Dt * 9));
 

@@ -30,18 +30,18 @@ namespace Ride
 	};
 
 	struct Stop { int Strip = -1, I = -1; double T = 0, Lat = std::numeric_limits<double>::infinity(), Dx = 0, Dz = 0; bool bOn = false; }; // a place on the roads; bOn is false beside the road, such as in a car park
-	struct Junction { struct End { int Strip = 0, I = 0, Out = 0; }; End A, B; bool bBoth = false; }; // where two strips meet: a place on each. Out: the only way to go from there, 0 when there are two. The openings in the highway's middle barrier are the same thing
+	struct Junction { struct End { int Strip = 0, I = 0, Out = 0; }; End A, B; bool bBoth = false, bSlip = false; }; // where two strips meet: a place on each. Slip: where a ramp leaves the highway or joins it, which takes a longer way across. Out: the only way to go from there, 0 when there are two. The openings in the highway's middle barrier are the same thing
 	struct Trip { double D = std::numeric_limits<double>::infinity(); int Way = 1; const Junction* Meet = nullptr; };
 	using Chooser = std::function<int(const Junction&, const Junction::End&, int Strip, int Way)>; // what to do where roads meet when there is nowhere to go to: 0 straight on, or the way to go on the other strip
 
-	struct Ribbon { int From, N; bool bLoop; int Side; }; // one strip; Side: which way its traffic goes, 0 where it goes both ways
+	struct Ribbon { int From, N; bool bLoop; int Side; bool bBig = false; double Gap = 0, Median = 0; bool bQuiet = false; }; // one strip; Side: which way its traffic goes, 0 where it goes both ways. Big: one half of a divided highway; quiet: closed to patrols
 
 	class RoadNet
 	{
 	public:
 		explicit RoadNet(const RideMap& World);
 
-		void Spot(double X, double Z, Stop& Out) const;
+		void Spot(double X, double Z, Stop& Out, double Y = Anywhere) const;
 		int Heading(const Stop& At, double X, double Z) const { return X * At.Dx + Z * At.Dz >= 0 ? 1 : -1; } // which way along the road's points something moves or faces
 		double Lo(int Strip, int I, int Way) const { return Way > 0 ? Left(Strip, I) : -Right(Strip, I); } // how far one may go to the left and the right, out to whatever stands there. On soft ground beside the asphalt only a little
 		double Hi(int Strip, int I, int Way) const { return Way > 0 ? Right(Strip, I) : -Left(Strip, I); }
@@ -54,13 +54,15 @@ namespace Ride
 		void Lay(Route& Out, const Stop& A, int Way, const Stop* B, int BWay, double Far, double Taste, const Chooser& Choose);
 		void Retrace(Route& Out, const std::vector<Crumb>& Trail, int K) const; // along places a car has been, for where there is no road
 
-		const RideMap& World; bool bHighway; double Gap; std::vector<Junction> Meets; std::vector<Ribbon> Strips; std::vector<std::vector<float>> Lines; // Lines: the best line of every strip
+		bool Big(int Strip) const { return bHighway || (Strip >= 0 && Strips[size_t(Strip)].bBig); } double GapOf(int Strip) const { return bMixed && Strip >= 0 ? Strips[size_t(Strip)].Gap : Gap; }
+		int SideOf(int Strip) const { return Strip < 0 ? 0 : Strips[size_t(Strip)].Side; } const std::vector<int>& MeetsOn(int Strip) const { return Ends[size_t(Strip)]; } // twice the number of the meeting, and one more for its end B
+		const RideMap& World; bool bHighway, bMixed; /* highway: nothing else on the map; mixed: highway and small roads */ double Gap; std::vector<Junction> Meets; std::vector<Ribbon> Strips; std::vector<std::vector<float>> Lines; // Lines: the best line of every strip
 		static constexpr double NoLane = 1e9;
 
 	private:
-		double Left(int Strip, int I) const; double Right(int Strip, int I) const; int StripOf(int I) const { int K = 0; while (I >= Strips[size_t(K)].From + Strips[size_t(K)].N) K++; return K; }
+		double Left(int Strip, int I) const; double Right(int Strip, int I) const; int StripOf(int I) const { if (bMixed) return FirstOf[size_t(World.LineOf(I))]; int K = 0; while (I >= Strips[size_t(K)].From + Strips[size_t(K)].N) K++; return K; }
 		std::vector<float> Best(int Strip) const; bool Put(Route& Out, int Strip, int I, int Way, double Taste, double R) const;
 		struct Going { int Strip, I, Way; }; Going Across(Route& Out, const Junction& Meet, int Strip, int Way, int Then) const;
-		std::vector<double> Stand, LaneMid; std::vector<int> First, Head; std::vector<char> Done; int Most, Span_; // room for working out a trip
+		double Path(int Strip, int I, int J, int Way) const; void Join(); std::vector<std::vector<int>> Ends; std::vector<int> FirstOf; std::vector<double> Stand, LaneMid; std::vector<int> First, Head; std::vector<char> Done; int Most, Span_; // room for working out a trip
 	};
 }

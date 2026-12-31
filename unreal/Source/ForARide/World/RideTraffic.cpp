@@ -50,7 +50,7 @@ void ARideTraffic::Show(double K, double Seconds, const FVector& Eye)
 	for (const auto& P : Drivers->List)
 	{
 		const Driver& C = *P; if (FMath::Square(C.X - Me.X) + FMath::Square(C.Z - Me.Z) > Seen_ * Seen_) continue; const TrafficKind& Of = Table[size_t(C.Kind)];
-		const double X = FMath::Lerp(C.Px, C.X, K), Z = FMath::Lerp(C.Pz, C.Z, K), Yaw = C.Pyaw + FMath::FindDeltaAngleRadians(C.Pyaw, C.Yaw) * K, Way = C.Roll - C.V * StepTime * (1 - K); const RoadSpot Q = Road->Road(X, Z); if (Q.Index < 0 || FMath::Abs(Q.Lat) > 40) continue;
+		const double X = FMath::Lerp(C.Px, C.X, K), Z = FMath::Lerp(C.Pz, C.Z, K), Yaw = C.Pyaw + FMath::FindDeltaAngleRadians(C.Pyaw, C.Yaw) * K, Way = C.Roll - C.V * StepTime * (1 - K); const RoadSpot Q = Road->Road(X, Z, C.Y + .5); if (Q.Index < 0 || FMath::Abs(Q.Lat) > 40) continue;
 		if (Of.bRig) // the cab leads and its trailer follows the same road behind it
 		{
 			const auto [Cab, Behind] = Traffic::Rig(); for (const auto& [Off, Kind, Paint] : {std::tuple{Cab, size_t(C.Kind), C.Paint}, std::tuple{Behind, Table.size(), C.Load}})

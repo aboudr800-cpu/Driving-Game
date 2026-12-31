@@ -18,16 +18,16 @@ namespace Ride
 			static std::vector<Body> BodiesOf(const Traffic& T, const Ride::Driver& C) { return (T.*(&Inside::Bodies))(C); }
 			static void Push(Traffic& T, CarPhysics& Car, Ride::Driver& C, const Overlapping& H) { const double Was = T.*(&Inside::Hit); (T.*(&Inside::Bump))(Car, C, {H.Depth, H.Nx, H.Nz, H.X, H.Z}); T.*(&Inside::Hit) = Was; } // how hard a player was hit stays as it is
 			static double AlongOf(const Traffic& T, const RoadSpot& Q) { return (T.*(&Inside::Along))(Q); }
-			static double FarOf(const Traffic& T, double D) { return (T.*(&Inside::Far))(D); }
+			static double FarOf(const Traffic& T, double A, double B) { return (T.*(&Inside::Between))(A, B); }
 			static double MidOf(const Traffic& T, double S, int Lane) { return (T.*(&Inside::Mid))(S, Lane); }
-			static int LanesOf(const Traffic& T) { return (T.*(&Inside::Lanes))(); }
+			static int LanesOf(const Traffic& T, double S) { return (T.*(&Inside::Lanes))(S); }
 			// The closest one on the same side ahead of (Dir 1) or behind a stretch of lane: metres and speed. As Traffic::Next, but from the list itself, as someone may just have been taken off the road.
 			static std::optional<std::pair<double, double>> NextTo(const Traffic& T, const Ride::Driver& C, double L, int Dir)
 			{
 				double Best = 1e9, V = 0; bool bAny = false; const auto Try = [&](const Ride::Seen& O)
 				{
 					if (&O == &C) return;
-					const double D = FarOf(T, O.S - C.S) * C.Side * Dir; if (D <= -1 || D > 180) return;
+					const double D = FarOf(T, O.S, C.S) * C.Side * Dir; if (D <= -1 || D > 180) return;
 					if (std::abs(O.Lat - L) > (O.Width + C.Width) / 2 + .25 && !(O.Move < 1 && std::abs(MidOf(T, O.S, O.Lane) - L) < 1.6)) return;
 					const double G = D - (O.Length + C.Length) / 2; if (G < Best) { Best = G; V = O.V; bAny = true; }
 				};
@@ -58,7 +58,7 @@ namespace Ride
 	{
 		Wanted* W = Find(Id); if (!W) return;
 		const int Seat = SeatOf(*W); const CarPhysics* Car = W->Car; W->Id = -1; W->Car = nullptr; W->State = Hunt::Off; for (Person& P : People) if (P.Who == Car) P.Who = nullptr;
-		for (auto& U : Units) { U->NearTo[size_t(Seat)] = 1e9; U->SeesOf[size_t(Seat)] = false; if (U->Driver.Aim.Skip == Car) U->Driver.Aim.Skip = nullptr; if (U->Of == Seat) { Give(*U, -1); U->bSiren = false; Cruise(*U, Roads.bHighway ? 28 : 18); } } // they drive on, until somebody else needs them or nobody looks
+		for (auto& U : Units) { U->NearTo[size_t(Seat)] = 1e9; U->SeesOf[size_t(Seat)] = false; if (U->Driver.Aim.Skip == Car) U->Driver.Aim.Skip = nullptr; if (U->Of == Seat) { Give(*U, -1); U->bSiren = false; Cruise(*U, Roads.Big(U->Driver.Here.Strip) ? 28 : 18); } } // they drive on, until somebody else needs them or nobody looks
 		if (std::none_of(Seats.begin(), Seats.end(), [](const Wanted& O) { return O.Id >= 0; })) Units.clear();
 	}
 	Wanted* Chase::Find(int Id) { if (Id < 0) return nullptr; for (Wanted& W : Seats) if (W.Id == Id) return &W; return nullptr; }
@@ -72,7 +72,7 @@ namespace Ride
 	{
 		const auto& Fleet = Level->Fleet; const PoliceKind Kind = Fleet[size_t(W.Active() ? W.Came : 0) % Fleet.size()]; auto Fresh = std::make_unique<PoliceUnit>(++Made, Kind, Dispatch(PoliceCarOf(Kind), W.Car->S, W.Car->Set, *Level), Roads, *Level, Rnd); PoliceUnit& U = *Fresh; W.Came++;
 		const RoadPoint& P = World.Points()[size_t(At.I)]; const Place Where{double(P.X) - double(P.Dz) * At.Lat, double(P.Z) + double(P.Dx) * At.Lat, std::atan2(-double(P.Dx) * At.Way, -double(P.Dz) * At.Way)}; const auto Put = [&](double V) { U.Car.Launch(Where, V); U.Car.Step({}); }; Put(At.V); U.Car.Hit = 0;
-		U.Of = SeatOf(W); U.Seen = U.Took = Time; U.bSiren = W.Active(); U.NearTo.fill(1e9); Goal& G = U.Driver.Aim; G.Choose = [this](const Junction& M, const Junction::End& E, int, int) { return Rnd() < .3 ? &E == &M.A ? M.B.Out : Rnd() < .5 ? 1 : -1 : 0; };
+		U.Of = SeatOf(W); U.Seen = U.Took = Time; U.bSiren = W.Active(); U.NearTo.fill(1e9); Goal& G = U.Driver.Aim; G.Choose = [this](const Junction& M, const Junction::End& E, int, int Way) { if (Roads.bMixed) { const Junction::End& T = &E == &M.A ? M.B : M.A; const int Side = Roads.SideOf(T.Strip), Out = T.Out ? T.Out : Side ? Side : Rnd() < .5 ? 1 : -1; if ((Side && Out != Side) || (M.bSlip && Roads.SideOf(E.Strip) != Way) || Roads.Strips[size_t(T.Strip)].bQuiet) return 0; return Rnd() < (M.bBoth ? .05 : .3) ? Out : 0; } return Rnd() < .3 ? &E == &M.A ? M.B.Out : Rnd() < .5 ? 1 : -1 : 0; };
 		// No faster than the road allows right there.
 		G.Cap = At.V; G.Way = At.Way; U.Driver.Plan({}); const double Most = U.Driver.V[size_t(std::max(0, U.Driver.On.I))] * .92; if (Most > 4 && Most < At.V) Put(Most);
 		Units.push_back(std::move(Fresh)); Cars.Leave(U.Car.Pos.X, U.Car.Pos.Z, 9); return U;
@@ -84,11 +84,11 @@ namespace Ride
 	// A free place on the road some way from the player: metres along the road ahead (or behind, below 0), out of sight if there is one.
 	std::optional<Chase::SpotAt> Chase::SpotFor(const Wanted& W, double From, double To, bool bHidden)
 	{
-		const CarPhysics& P = *W.Car; Stop A; Roads.Spot(P.Pos.X, P.Pos.Z, A); if (A.I < 0) return std::nullopt;
-		const int Way = Roads.Heading(A, P.Vel.X + P.Fwd.X, P.Vel.Z + P.Fwd.Z); const Ribbon& S = Roads.Strips[size_t(A.Strip)]; std::optional<SpotAt> Any;
+		const CarPhysics& P = *W.Car; Stop A; Roads.Spot(P.Pos.X, P.Pos.Z, A, P.Pos.Y); if (A.I < 0) return std::nullopt;
+		const int Way = Roads.Heading(A, P.Vel.X + P.Fwd.X, P.Vel.Z + P.Fwd.Z); const Ribbon& S = Roads.Strips[size_t(A.Strip)]; std::optional<SpotAt> Any; if (S.bQuiet) return Any;
 		for (int K = 0; K < 24; K++)
 		{
-			const double M = From + (To - From) * K / 23, Lane = 3.2 + 3.6 * std::floor(Rnd() * 3); const int I = World.StepAlong(A.I, Whole(M / Roads.Gap) * Way), Legal = Roads.bHighway ? S.Side : Way; const RoadPoint& Q = World.Points()[size_t(I)]; const double Lat = Roads.Lane(A.Strip, I, Legal, Lane) * Legal; const Vec At{double(Q.X) - double(Q.Dz) * Lat, double(Q.Y) + 1, double(Q.Z) + double(Q.Dx) * Lat};
+			const double M = From + (To - From) * K / 23, Lane = 3.2 + 3.6 * std::floor(Rnd() * 3); const int I = World.StepAlong(A.I, Whole(M / Roads.GapOf(A.Strip)) * Way), Legal = S.Side ? S.Side : Way; const RoadPoint& Q = World.Points()[size_t(I)]; const double Lat = Roads.Lane(A.Strip, I, Legal, Lane) * Legal; const Vec At{double(Q.X) - double(Q.Dz) * Lat, double(Q.Y) + 1, double(Q.Z) + double(Q.Dx) * Lat};
 			if (Dist(At, P.Pos) < std::min(120., std::abs(M) * .5) || (!S.bLoop && (I <= S.From + 8 || I >= S.From + S.N - 9))) continue;
 			if (std::any_of(Cars.List.begin(), Cars.List.end(), [&](const auto& C) { return std::hypot(C->X - At.X, C->Z - At.Z) < 5 + C->Length; }) || std::any_of(Units.begin(), Units.end(), [&](const auto& U) { return Dist(U->Car.Pos, At) < 25; })) continue;
 			if (std::any_of(Seats.begin(), Seats.end(), [&](const Wanted& O) { return O.Id >= 0 && &O != &W && (Dist(O.Car->Pos, At) < 60 || (bHidden && Dist(O.Car->Pos, At) < 400 && ClearLine(World, O.Car->Pos + Vec{0, 1.2, 0}, At))); })) continue; // nor in front of another player's nose
@@ -114,7 +114,7 @@ namespace Ride
 		if (!bNear)
 		{
 			Drop(W); std::optional<SpotAt> P; if (!bOthers || int(Units.size()) < MostUnits) { P = Level->Ram > 0 ? SpotFor(W, -60, -160, false) : SpotFor(W, -110, -260, false); if (!P) P = SpotFor(W, 160, 420); } if (!P && !bOthers) return; // with others about, a car comes over or is called later
-			if (P) { const CarPhysics& C = *W.Car; Stop A; Roads.Spot(C.Pos.X, C.Pos.Z, A); if (P->Way == Roads.Heading(A, C.Vel.X + C.Fwd.X, C.Vel.Z + C.Fwd.Z)) P->V = Clamp(Flat(C.Vel), 15, Level->Arrive); Add(W, *P); }
+			if (P) { const CarPhysics& C = *W.Car; Stop A; Roads.Spot(C.Pos.X, C.Pos.Z, A, C.Pos.Y); if (P->Way == Roads.Heading(A, C.Vel.X + C.Fwd.X, C.Vel.Z + C.Fwd.Z)) P->V = Clamp(Flat(C.Vel), 15, Level->Arrive); Add(W, *P); }
 		}
 		W.Came = 1; Enter(W, Hunt::Seen); W.Calls = Level->Calls - 1; W.Next = Level->First; W.Unseen = 0; W.Hold = 0; W.Mood = 0; W.bProvoked = false; W.Trail.clear(); Look(W, true);
 	}
@@ -211,7 +211,7 @@ namespace Ride
 	void Chase::Think()
 	{
 		Share(); for (Wanted& W : Seats) if (W.Id >= 0) Think(W);
-		for (size_t I = Units.size(); I-- > 0;) if (Units[I]->Of < 0) { PoliceUnit& U = *Units[I]; if (U.bOut) U.Driver.Aim.Cap = 0; else Cruise(U, Roads.bHighway ? 28 : 18); if (Gone(U)) Remove(&U); } // whose player has left
+		for (size_t I = Units.size(); I-- > 0;) if (Units[I]->Of < 0) { PoliceUnit& U = *Units[I]; if (U.bOut) U.Driver.Aim.Cap = 0; else Cruise(U, Roads.Big(U.Driver.Here.Strip) ? 28 : 18); if (Gone(U)) Remove(&U); } // whose player has left
 	}
 	void Chase::Think(Wanted& W)
 	{
@@ -238,9 +238,9 @@ namespace Ride
 		{
 			bool bFront = Level->bAhead; for (int I = 0; I < F; I++) if (Fit[size_t(I)]->Job == PoliceJob::Front) bFront = false;
 			std::optional<SpotAt> S; if (bFront) S = SpotFor(W, 330, 800); if (!S) S = Level->Ram > 0 ? SpotFor(W, -130, -400) : SpotFor(W, -240, -520);
-			W.Next = 2; if (S) { const bool bRam = Level->Ram > 0; if (S->Way == (W.Know.Way ? W.Know.Way : 1)) S->V = bFront ? Roads.bHighway ? bRam ? Clamp(V * .7, 30, 70) : 30 : 17 : Clamp(V * (bRam ? 1.05 : 1), 15, Level->Arrive - 5); PoliceUnit& U = Add(W, *S); U.bSiren = !bFront; W.Calls--; W.Next = Level->Join; if (Tell) Tell(News::Call, W.Id); }
+			W.Next = 2; if (S) { const bool bRam = Level->Ram > 0; if (S->Way == (W.Know.Way ? W.Know.Way : 1)) S->V = bFront ? Roads.Big(W.Know.Spot.Strip) ? bRam ? Clamp(V * .7, 30, 70) : 30 : 17 : Clamp(V * (bRam ? 1.05 : 1), 15, Level->Arrive - 5); PoliceUnit& U = Add(W, *S); U.bSiren = !bFront; W.Calls--; W.Next = Level->Join; if (Tell) Tell(News::Call, W.Id); }
 		}
-		N = Mine(W, Own, false); if (Roads.bHighway) MakeWay(Own, N);
+		N = Mine(W, Own, false); if (Roads.Big(W.Know.Spot.Strip)) MakeWay(Own, N);
 		if (W.State == Hunt::Search) Seek(W); else { Jobs(W); for (int I = 0; I < F; I++) { PoliceUnit& U = *Fit[size_t(I)]; U.Car.Set.Power = 1 + Level->Lift * Clamp((U.Near - Level->Lag * .375) / (Level->Lag * .625), 0, 1); Pursue(W, U); } }
 		for (int I = 0; I < N; I++) if (Own[size_t(I)]->bOut) { Goal& G = Own[size_t(I)]->Driver.Aim; G.bTo = false; G.Trail = nullptr; G.Cap = 0; G.R.reset(); G.Skip = nullptr; G.Back = 0; } // a wreck rolls to a stop
 	}
@@ -248,11 +248,11 @@ namespace Ride
 	// Not wanted yet: whether someone in uniform sees them drive far too fast, or was hit by them.
 	void Chase::OnPatrol(Wanted& W)
 	{
-		const double Limit = Roads.bHighway ? 40 : 29, V = Flat(W.Car->Vel); const size_t Seat = size_t(SeatOf(W)); bool bFast = false, bPatrols = false; PoliceUnit* Car = nullptr;
+		Stop On; if (Roads.bMixed) Roads.Spot(W.Car->Pos.X, W.Car->Pos.Z, On, W.Car->Pos.Y); const double Limit = On.Strip >= 0 && Roads.Strips[size_t(On.Strip)].bQuiet ? 1e9 : Roads.Big(On.Strip) ? 40 : 29, V = Flat(W.Car->Vel); const size_t Seat = size_t(SeatOf(W)); bool bFast = false, bPatrols = false; PoliceUnit* Car = nullptr;
 		for (auto& U : Units)
 		{
 			const bool bPatrol = U->Of >= 0 && Seats[size_t(U->Of)].State == Hunt::Patrol, bChase = bNotice && U->Of >= 0 && U->Of != int(Seat) && Seats[size_t(U->Of)].Active(); bPatrols = bPatrols || bPatrol;
-			if (U->Of == int(Seat) && bPatrol) { Cruise(*U, Roads.bHighway ? 30 : 19); if (!Car) Car = U.get(); }
+			if (U->Of == int(Seat) && bPatrol) { Cruise(*U, Roads.Big(U->Driver.Here.Strip) ? 30 : 19); if (!Car) Car = U.get(); }
 			if ((bPatrol || bChase) && U->SeesOf[Seat] && U->NearTo[Seat] < 170 && V > Limit) bFast = true;
 		}
 		W.Mood = bFast ? W.Mood + Decide : std::max(0., W.Mood - Decide * .5);
@@ -274,7 +274,7 @@ namespace Ride
 	{
 		const double Over = Time - W.Since; Few Own; const int N = Mine(W, Own, false); int Left = N; for (int I = 0; I < N; I++)
 		{
-			PoliceUnit& U = *Own[size_t(I)]; U.bSiren = W.State == Hunt::Caught && Over < 6 && !U.bOut; if (U.bOut) U.Driver.Aim.Cap = 0; else if (W.State == Hunt::Lost || Over > 12) Cruise(U, Roads.bHighway ? 28 : 18); else Halt(W, U);
+			PoliceUnit& U = *Own[size_t(I)]; U.bSiren = W.State == Hunt::Caught && Over < 6 && !U.bOut; if (U.bOut) U.Driver.Aim.Cap = 0; else if (W.State == Hunt::Lost || Over > 12) Cruise(U, Roads.Big(U.Driver.Here.Strip) ? 28 : 18); else Halt(W, U);
 			const bool bFar = (Over > 5 && U.Near > 260 && Away(U, W)) || U.Near > 600; if (bFar && Gone(U)) { Remove(&U); Left--; }
 		}
 		if (bRoam && Over > 25 && (!Left || Over > 70)) { if (Active()) { if (!Left) Enter(W, Hunt::Patrol); } else if (std::any_of(Units.begin(), Units.end(), [&](const auto& U) { return U->Of >= 0 && Seats[size_t(U->Of)].State == Hunt::Patrol; })) { Drop(W); W.Mood = 0; Enter(W, Hunt::Patrol); } else Watch(W); }
@@ -322,10 +322,10 @@ namespace Ride
 			for (const auto& P : Cars.List)
 			{
 				Ride::Driver& C = *P; if ((C.Side > 0) != (Side > 0) || C.Off || C.Move < 1 || std::any_of(Moved.begin(), Moved.end(), [&](const auto& M) { return M.first == C.Id; })) continue;
-				const double D = Inside::FarOf(Cars, C.S - S) * Side; if (D < 14 || D > 95 || std::abs(C.Lat - Lat) > 1.9) continue;
+				const double D = Inside::FarOf(Cars, C.S, S) * Side; if (D < 14 || D > 95 || std::abs(C.Lat - Lat) > 1.9) continue;
 				for (const int L : {C.Lane + 1, C.Lane - 1})
 				{
-					if (L < 0 || L >= Inside::LanesOf(Cars) || (L == 0 && Traffic::All()[size_t(C.Kind)].bSlow)) continue;
+					if (L < 0 || L >= Inside::LanesOf(Cars, C.S) || (L == 0 && Traffic::All()[size_t(C.Kind)].bSlow)) continue;
 					const double Mid = Inside::MidOf(Cars, C.S, L); const auto A = Inside::NextTo(Cars, C, Mid, 1), B = Inside::NextTo(Cars, C, Mid, -1); if ((A && A->first < 5 + C.V * .3) || (B && B->first < 6 + B->second * .3 + std::max(0., B->second - C.V) * 2.4)) continue;
 					C.Signal = L < C.Lane ? -1 : 1; C.Lane = L; C.From = C.Lat; C.Move = -.18; C.Wait = 6; Moved.push_back({C.Id, Time + 4}); break;
 				}
@@ -333,7 +333,7 @@ namespace Ride
 		}
 	}
 
-	void Chase::Cruise(PoliceUnit& U, double Speed) { Goal& G = U.Driver.Aim; G.Back = 0; G.bTo = false; G.Trail = nullptr; G.Cap = Speed; G.R.reset(); G.Skip = nullptr; const int S = U.Driver.Here.Strip; G.Way = Roads.bHighway && S >= 0 ? Roads.Strips[size_t(S)].Side : 0; U.Driver.bCalm = true; }
+	void Chase::Cruise(PoliceUnit& U, double Speed) { Goal& G = U.Driver.Aim; G.Back = 0; G.bTo = false; G.Trail = nullptr; G.Cap = Speed; G.R.reset(); G.Skip = nullptr; const int S = U.Driver.Here.Strip; G.Way = Roads.SideOf(S); U.Driver.bCalm = true; }
 	void Chase::Halt(Wanted& W, PoliceUnit& U) { Goal& G = U.Driver.Aim; if (U.Near > 14) { Pursue(W, U, false); G.Cap = std::min(G.Cap, std::sqrt(std::max(0., U.Near - 10) * 6)); } else G.Cap = 0; }
 
 	// Who does what. Closest behind stays behind; one goes alongside; one gets in front and slows down.
@@ -352,7 +352,7 @@ namespace Ride
 		std::array<const PoliceUnit*, 2> Sides{}; for (int M = 0; M < 2; M++) { double Least = 1e9; for (int I = 0; I < N; I++) { const PoliceUnit* U = List[size_t(I)]; if (U == Front || U == Tail || U == Sides[0]) continue; const double D = U->Near - (U->Job == PoliceJob::Beside ? 5 : 0); if (D < Least) { Least = D; Sides[size_t(M)] = U; } } }
 		for (int I = 0; I < N; I++) { PoliceUnit& U = *List[size_t(I)]; const PoliceJob Job = &U == Front ? PoliceJob::Front : Level->bBeside && (&U == Sides[0] || &U == Sides[1]) ? PoliceJob::Beside : PoliceJob::Tail; if (Job != U.Job) { U.Job = Job; U.Plan = PoliceUnit::None; } }
 	}
-	double Chase::Short(int Strip, double I, double J) const { const Ribbon& S = Roads.Strips[size_t(Strip)]; double D = J - I; if (S.bLoop) { D = std::fmod(std::fmod(D, S.N) + S.N, S.N); if (D > S.N / 2.) D -= S.N; } return D * Roads.Gap; }
+	double Chase::Short(int Strip, double I, double J) const { const Ribbon& S = Roads.Strips[size_t(Strip)]; double D = J - I; if (S.bLoop) { D = std::fmod(std::fmod(D, S.N) + S.N, S.N); if (D > S.N / 2.) D -= S.N; } return D * Roads.GapOf(Strip); }
 
 	// After the player, and into place around them.
 	void Chase::Pursue(Wanted& W, PoliceUnit& U, bool bPlayer)
@@ -360,7 +360,7 @@ namespace Ride
 		const Knowledge& Know = W.Know; const Stop& K = Know.Spot; PoliceDriver& D = U.Driver; Goal& G = D.Aim; const Stop& H = D.Here; D.bCalm = false; U.bSiren = U.bSiren || U.Near < 220; const auto To = [&](bool bGo) { G.bTo = bGo; if (bGo) G.To = K; };
 		G.Cap = 1e3; G.R.reset(); G.Pull = 0; G.Skip = nullptr; G.Back = 0; G.Way = 0; G.Trail = nullptr; To(K.bOn); G.ToWay = Know.Way ? Know.Way : 1;
 		if (!K.bOn) { Track(W, U); if (!G.Trail) To(K.I >= 0); G.Cap = Clamp(Know.V + 4 + (U.Near - 14) * .35, 2.5, 60); return; }
-		if (!Level->bWrongWay && Roads.bHighway && Roads.Strips[size_t(K.Strip)].Side != Know.Way) { G.bTo = false; G.Way = H.Strip >= 0 ? Roads.Strips[size_t(H.Strip)].Side : 1; G.Cap = 24; return; } // not against the traffic
+		if (!Level->bWrongWay && Roads.SideOf(K.Strip) && Roads.SideOf(K.Strip) != Know.Way) { G.bTo = false; G.Way = H.Strip >= 0 ? Roads.SideOf(H.Strip) : 1; G.Cap = 24; return; } // not against the traffic
 		if (H.Strip != K.Strip || H.I < 0) { if (U.Near < 26) G.Cap = std::max(8., Know.V + 3); return; }
 		// In front of someone who is coming: there is no need to turn round, only to be in the right place when they arrive.
 		if (Know.V > 5 && (U.Along < -4 || (U.Along < 25 && U.Near < 40))) { G.bTo = false; G.Way = Know.Way; }
@@ -421,7 +421,7 @@ namespace Ride
 		const int Strip = K.Spot.Strip, I = K.Spot.I; const double V = std::max(K.V, 12.); const auto Think_ = [&](int S, int At, int Way, double Speed, double Likely, double Rest) { Idea O; O.Id = ++LastIdea; O.Strip = S; O.I = At; O.Way = Way; O.V = Speed; O.W = Likely; O.Rest = Rest; Ideas.push_back(O); };
 		if (Level->Guess < 1) { Think_(Strip, I, K.Way, 0, 1, 0); return; } Think_(Strip, I, K.Way, V * .97, 1, 0); if (Level->Guess < 2) return;
 		Think_(Strip, I, K.Way, V * .55, .45, 0); Think_(Strip, I, -K.Way, V * .7, .35, 0); Think_(Strip, I, K.Way, 0, .3, 0);
-		if (Roads.bHighway) for (const Junction& M : Roads.Meets) { const int At = (M.A.Strip == Strip ? M.A : M.B).I; const double D = Roads.Span(Strip, I, At, K.Way) * Roads.Gap; if (D < 300) Think_(1 - Strip, At, -K.Way, V * .8, .5, D / V); }
+		if (Roads.Big(Strip)) for (const int Nr : Roads.MeetsOn(Strip)) { const Junction& M = Roads.Meets[size_t(Nr >> 1)]; if (!M.bBoth) continue; const int At = M.A.I; const double D = Roads.Span(Strip, I, At, K.Way) * Roads.GapOf(Strip); if (D < 300) Think_((Nr & 1 ? M.A : M.B).Strip, At, -K.Way, V * .8, .5, D / V); }
 	}
 	void Chase::Seek(Wanted& W)
 	{
@@ -429,17 +429,17 @@ namespace Ride
 		for (size_t Nr = Ideas.size(); Nr-- > 0;)
 		{
 			Ideas[Nr].W *= 1 - .012 * Decide; if (Ideas[Nr].Rest > 0) { Ideas[Nr].Rest -= Decide; continue; }
-			Ideas[Nr].F += Ideas[Nr].V * Decide / Roads.Gap; while (Ideas[Nr].F >= 1)
+			Ideas[Nr].F += Ideas[Nr].V * Decide / Roads.GapOf(Ideas[Nr].Strip); while (Ideas[Nr].F >= 1)
 			{
 				Ideas[Nr].F--; const Idea O = Ideas[Nr]; const int Next = Roads.Next(O.I, O.Way); // a copy, as more ideas may come at the end of the list
-				if (Level->Guess > 1 && !Roads.bHighway && Ideas.size() < 14) for (const Junction& M : Roads.Meets) for (const auto* E : {&M.A, &M.B}) if (E->Strip == O.Strip && E->I == O.I) { const auto& T = E == &M.A ? M.B : M.A; for (const int Way : {1, -1}) { if (T.Out && T.Out != Way) continue; Idea S; S.Id = ++LastIdea; S.Strip = T.Strip; S.I = T.I; S.Way = Way; S.V = O.V * .85; S.W = O.W * .6; Ideas.push_back(S); } }
+				if (Level->Guess > 1 && !Roads.bHighway && Ideas.size() < 14) for (const int End : Roads.MeetsOn(O.Strip)) if (const Junction& M = Roads.Meets[size_t(End >> 1)]; !M.bBoth && (End & 1 ? M.B : M.A).I == O.I) { const auto* E = End & 1 ? &M.B : &M.A; const auto& T = E == &M.A ? M.B : M.A; for (const int Way : {1, -1}) { if (T.Out && T.Out != Way) continue; Idea S; S.Id = ++LastIdea; S.Strip = T.Strip; S.I = T.I; S.Way = Way; S.V = O.V * .85; S.W = O.W * .6; Ideas.push_back(S); } }
 				if (Next == O.I) { Ideas[Nr].V = 0; break; } Ideas[Nr].I = Next;
 			}
 			const RoadPoint& P = World.Points()[size_t(Ideas[Nr].I)]; const Vec At{P.X, P.Y, P.Z}; for (int I = 0; I < N; I++) if (Dist(At, Own[size_t(I)]->Car.Pos) < Sight && Sees(World, Own[size_t(I)]->Car, *Level, At)) { Ideas[Nr].Empty += Decide; if (Ideas[Nr].Empty > .5 && Level->Guess) { Ideas.erase(Ideas.begin() + std::ptrdiff_t(Nr)); break; } }
 		}
 		if (Ideas.empty() && W.Unseen > 3 && Level->Guess > 1 && !(W.Again > Time))
 		{
-			W.Again = Time + 6; const Knowledge& K = W.Know; const double Far = K.V * std::min(W.Unseen, 20.); for (const int Way : {1, -1}) for (const double E : {.35, .8}) if (K.Spot.I >= 0) { Idea O; O.Id = ++LastIdea; O.Strip = K.Spot.Strip; O.I = World.StepAlong(K.Spot.I, Whole(Far * E / Roads.Gap) * Way * K.Way); O.Way = Way * K.Way; O.V = K.V * .5; O.W = .4; Ideas.push_back(O); }
+			W.Again = Time + 6; const Knowledge& K = W.Know; const double Far = K.V * std::min(W.Unseen, 20.); for (const int Way : {1, -1}) for (const double E : {.35, .8}) if (K.Spot.I >= 0) { Idea O; O.Id = ++LastIdea; O.Strip = K.Spot.Strip; O.I = World.StepAlong(K.Spot.I, Whole(Far * E / Roads.GapOf(K.Spot.Strip)) * Way * K.Way); O.Way = Way * K.Way; O.V = K.V * .5; O.W = .4; Ideas.push_back(O); }
 		}
 		std::array<int, size_t(MostUnits + 1)> Taken{}; size_t Took = 0; for (int I = 0; I < N; I++)
 		{
@@ -448,8 +448,8 @@ namespace Ride
 			{
 				Stop To; To.Strip = O.Strip; To.I = O.I; const double D = Roads.Find(H, To, Roads.Heading(H, U.Car.Fwd.X, U.Car.Fwd.Z)).D, Q = O.W * (std::find(Taken.begin(), Taken.begin() + std::ptrdiff_t(Took), O.Id) != Taken.begin() + std::ptrdiff_t(Took) ? .25 : 1) * (U.Idea == O.Id ? 1.3 : 1) / (1 + D / 600); if (Q > Most) { Most = Q; Best = &O; }
 			}
-			G.Trail = nullptr; G.Skip = nullptr; G.Back = 0; G.R.reset(); G.Pull = 0; G.Way = 0; U.Driver.bCalm = false; U.Idea = Best ? Best->Id : 0; if (!Best) { Cruise(U, Roads.bHighway ? 34 : 20); continue; }
-			Taken[Took++] = Best->Id; G.bTo = true; G.To = {}; G.To.Strip = Best->Strip; G.To.I = Best->I; G.ToWay = Best->Way; const RoadPoint& P = World.Points()[size_t(Best->I)]; G.Cap = Best->V != 0 ? 1e3 : std::max(9., std::hypot(P.X - U.Car.Pos.X, P.Z - U.Car.Pos.Z) * .35); if (!Level->bWrongWay && Roads.bHighway) G.Way = H.Strip >= 0 ? Roads.Strips[size_t(H.Strip)].Side : 0;
+			G.Trail = nullptr; G.Skip = nullptr; G.Back = 0; G.R.reset(); G.Pull = 0; G.Way = 0; U.Driver.bCalm = false; U.Idea = Best ? Best->Id : 0; if (!Best) { Cruise(U, Roads.Big(U.Driver.Here.Strip) ? 34 : 20); continue; }
+			Taken[Took++] = Best->Id; G.bTo = true; G.To = {}; G.To.Strip = Best->Strip; G.To.I = Best->I; G.ToWay = Best->Way; const RoadPoint& P = World.Points()[size_t(Best->I)]; G.Cap = Best->V != 0 ? 1e3 : std::max(9., std::hypot(P.X - U.Car.Pos.X, P.Z - U.Car.Pos.Z) * .35); if (!Level->bWrongWay && (Roads.bHighway || Roads.SideOf(H.Strip))) G.Way = Roads.SideOf(H.Strip);
 		}
 	}
 }

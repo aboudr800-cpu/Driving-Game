@@ -6,7 +6,7 @@
 #include "Race/Chute.h"
 #include "UI/Menu.h"
 using namespace Ride; static int Checks = 0, Wrong = 0; static void Must(bool B, const std::string& W, double Is = 0, double Of = 0) { Checks++; if (!B) { Wrong++; std::printf("  WRONG %s: %.3f %.3f\n", W.c_str(), Is, Of); } }
-struct Flat : Ground { Surface Sample(double, double) const override { return {0, true}; } Vec Normal(double, double) const override { return {0, 1, 0}; } bool Clear(const RoadSpot&, double, double) const override { return true; } };
+struct Flat : Ground { Surface Sample(double, double, double) const override { return {0, true}; } Vec Normal(double, double, double) const override { return {0, 1, 0}; } bool Clear(const RoadSpot&, double, double) const override { return true; } };
 int main()
 {
 	Flat G; for (int Car = 0; Car < int(CarCards().size()); Car++)

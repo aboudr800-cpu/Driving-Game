@@ -33,11 +33,11 @@ namespace Ride
 
 	void PoliceDriver::Plan(const std::vector<Person>& List)
 	{
-		const double Speed = Car.Vel.Length(); const Vec& F = Car.Fwd; Reach = Clamp(Speed * Level->Look * 1.1 + (Roads.bHighway ? 55 : 130), 100, 440);
+		const double Speed = Car.Vel.Length(); const Vec& F = Car.Fwd; Reach = Clamp(Speed * Level->Look * 1.1 + (Roads.Big(Here.Strip) ? 55 : 130), 100, 440);
 		// Where the last plan wanted it to be right now. The new one goes on from there, not from where the car is: otherwise every small drift off the line would be taken for the line.
 		bool bOff = false; double Off = 0, Lean = 0; if (Ahead.N > 3 && !bTurning && !(Back > 0) && On.I >= 0) { Ahead.Find(Car.Pos.X, Car.Pos.Z, On, std::max(0, On.I - 3), std::min(Ahead.N - 1, On.I + 14)); const size_t I = size_t(std::min(On.I, Ahead.N - 2)); bOff = true; Off = On.R - Mix(R[I], R[I + 1], On.T); Lean = (R[I + 1] - R[I]) / std::max(.5, Ahead.S[I + 1] - Ahead.S[I]); }
 		const int Was = Ahead.Way[size_t(std::min(std::max(On.I, 0), MostPoints - 1))];
-		Roads.Spot(Car.Pos.X, Car.Pos.Z, Here); const Vec& Moving = Car.Speed() > 3 ? Car.Vel : F; const int Way = Here.bOn ? Roads.Heading(Here, Moving.X, Moving.Z) : 1;
+		Roads.Spot(Car.Pos.X, Car.Pos.Z, Here, Car.Pos.Y); const Vec& Moving = Car.Speed() > 3 ? Car.Vel : F; const int Way = Here.bOn ? Roads.Heading(Here, Moving.X, Moving.Z) : 1;
 		if (Aim.Trail) Roads.Retrace(Ahead, *Aim.Trail, Aim.From); else if (Here.I >= 0) SetOut(Way, Speed); else Ahead.Clear();
 		bLost = Ahead.N < 3; if (bLost) return;
 		Ahead.Find(Car.Pos.X, Car.Pos.Z, On); S0_ = On.S; Turn = std::atan2(On.Dx * F.Z - On.Dz * F.X, On.Dx * F.X + On.Dz * F.Z); bAimed = true;
@@ -117,8 +117,8 @@ namespace Ride
 					const double Ra = K ? Gr[A] : R0, Ta = K ? Gt[A] : 0, Va = K ? Gv[A] : V0, Sl = K ? Gslope[A] : Slope0, D = Rb - Ra, Swerve = (D / L - Sl) * Va, Miss = Aim.R ? (Rb - *Aim.R) * (Rb - *Aim.R) : 0;
 					double Cost = C0 + Swerve * Swerve * .012 + (Rb - Line) * (Rb - Line) * (.0012 + std::abs(Bend) * 1.6 * L_.Line) * L / 20 + (Miss != 0 ? Aim.Pull * 3 / Gates * Miss / (1 + Miss / 20) : 0) + (Old.N ? .006 * std::min(16., (Rb - Before) * (Rb - Before)) : 0);
 					if (L_.Line < .3) Cost += .004 * (Rb - Lane) * (Rb - Lane);
-					if (Lane > 0 && Rb < 0 && !Roads.bHighway) Cost += (.05 + .25 * (1 - L_.Line)) * std::min(1., -Rb); // the other side of a two-way road
-					if (Roads.bHighway && Lane > 0 && !(Aim.R && (*Aim.R > 11.2 || *Aim.R < 2.4))) { const double Out = std::max(2.3 - std::abs(Rb), std::abs(Rb) - 11.3); if (Out > 0) Cost += std::min(1., Out) * (.55 + .5 * (1 - L_.Line)) * L / std::max(V0, 14.); } // the hard shoulder is for getting past when there is no other way, not for driving on; unless whoever they are after is on it
+					if (Lane > 0 && Rb < 0 && !Roads.Big(Here.Strip)) Cost += (.05 + .25 * (1 - L_.Line)) * std::min(1., -Rb); // the other side of a two-way road
+					if (Roads.Big(Here.Strip) && Lane > 0 && !(Aim.R && (*Aim.R > 11.2 || *Aim.R < 2.4))) { const double Out = std::max(2.3 - std::abs(Rb), std::abs(Rb) - 11.3); if (Out > 0) Cost += std::min(1., Out) * (.55 + .5 * (1 - L_.Line)) * L / std::max(V0, 14.); } // the hard shoulder is for getting past when there is no other way, not for driving on; unless whoever they are after is on it
 					LegOf G{Sa, L, Ra, D, Ta, Va, Top, Bend, (D / L - Sl) * (K ? 1.25 : 1.6) / L, 0, 0, 0, false}; Leg(G, Near, false); double Vb = G.Vb, Tb = G.Tb; const double One = G.Cost; double Extra = One;
 					if (G.bCrash) { Leg(G, Near, true); if (G.Cost < One) { Extra = G.Cost; Vb = G.Vb; Tb = G.Tb; } } // no way through at full speed: perhaps on the brakes
 					Cost += Extra; Cost += Tb - Ta;

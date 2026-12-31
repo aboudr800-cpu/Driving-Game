@@ -32,7 +32,7 @@ struct Runaway
 	Runaway(CarPhysics& Car, RoadNet& Roads, const std::string& Kind, std::function<double()> Random) : K(MannerOf(Kind)), D(Car, Roads, K.S, Random), N(Roads), Rnd(Random), Next(14 + Random() * 8)
 	{
 		D.Level = &K.S; D.bFearless = K.bFearless; D.Aim.Cap = K.Fast[Roads.bHighway ? 0 : 1];
-		D.Aim.Choose = [this](const Junction& M, const Junction::End& E, int, int) { if (Rnd() > K.Turns) return &E == &M.B && E.Out ? Rnd() < .5 ? 1 : -1 : 0; const auto& O = &E == &M.A ? M.B : M.A; if (O.Out) return O.Out; if (N.bHighway) return D.Ahead.Way[size_t(std::max(0, D.Ahead.N - 1))] < 0 ? 1 : -1; return Rnd() < .5 ? 1 : -1; };
+		D.Aim.Choose = [this](const Junction& M, const Junction::End& E, int, int Way) { if (N.bMixed) { const Junction::End& T = &E == &M.A ? M.B : M.A; const int Side = N.SideOf(T.Strip), Go = T.Out ? T.Out : Side ? Side : Rnd() < .5 ? 1 : -1; return (Side && Go != Side) || (M.bSlip && N.SideOf(E.Strip) != Way) || N.Strips[size_t(T.Strip)].bQuiet || Rnd() > (M.bBoth ? .1 : .6) ? 0 : Go; } if (Rnd() > K.Turns) return &E == &M.B && E.Out ? Rnd() < .5 ? 1 : -1 : 0; const auto& O = &E == &M.A ? M.B : M.A; if (O.Out) return O.Out; if (N.bHighway) return D.Ahead.Way[size_t(std::max(0, D.Ahead.N - 1))] < 0 ? 1 : -1; return Rnd() < .5 ? 1 : -1; };
 	}
 	Runaway(const Runaway&) = delete;
 	const Input& Drive(double Dt, const std::vector<Person>& People, bool bChased)
@@ -169,6 +169,30 @@ static void Alone(const RideMap& M, const char* Name)
 	}
 }
 
+// The big map: highway, ramps and small roads in one net. Every trip between any two places, and chases that begin on each kind of road.
+static void World(const RideMap& M, int Part)
+{
+	const auto T0 = std::chrono::steady_clock::now(); RoadNet N(M); const double Made = std::chrono::duration<double>(std::chrono::steady_clock::now() - T0).count(); const auto& P = M.Points(); const auto& R = N.Strips; if (!Part)
+	{
+		int Slips = 0, Gaps = 0, Ends = 0; for (const Junction& J : N.Meets) { const RoadPoint &A = P[size_t(J.A.I)], &B = P[size_t(J.B.I)]; (J.bSlip ? Slips : J.bBoth ? Gaps : Ends)++; const double D = std::hypot(double(A.X) - B.X, double(A.Z) - B.Z); if (!(D < (J.bSlip ? 17 : 9)) || std::abs(A.Y - B.Y) > 1) { Bad++; std::printf("  WRONG: a meeting %.1f m apart, %.1f m in height at %.0f %.0f\n", D, A.Y - B.Y, A.X, A.Z); } }
+		std::printf("%zu strips, %zu meetings: %d ramps at the highway, %d openings in its middle, %d ends of roads; made in %.2f s\n", R.size(), N.Meets.size(), Slips, Gaps, Ends, Made); Check(Slips == 56 && Gaps > 20, "the meetings of the big map");
+		const auto Rnd = Dice(3); int None = 0, Turns = 0, Against = 0; double Ms = 0, Slow = 0, Jump = 0, Bend = 0, Step = 0; for (int K = 0; K < 3000; K++)
+		{
+			Stop A, B; for (Stop* S : {&A, &B}) { do S->Strip = int(Rnd() * double(R.size())); while (R[size_t(S->Strip)].bQuiet); const Ribbon& L = R[size_t(S->Strip)]; S->I = L.From + 30 + int(Rnd() * (L.N - 60)); S->Lat = (L.Side ? L.Side : 1) * (L.bBig ? 6.8 : 2); }
+			int Way = N.SideOf(A.Strip); if (!Way) Way = Rnd() < .5 ? 1 : -1; const auto T1 = std::chrono::steady_clock::now(); Route Q; N.Lay(Q, A, Way, &B, N.SideOf(B.Strip) ? N.SideOf(B.Strip) : 1, 440, .8, {}); const double T = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T1).count(); Ms += T; Slow = std::max(Slow, T); if (!std::isfinite(Q.D)) None++;
+			for (size_t I = 1; I < size_t(Q.N); I++) { const double D = Q.S[I] - Q.S[I - 1]; if (D > Jump) { Jump = D; if (D > 20) std::printf("  a jump of %.0f m at %.0f %.0f\n", D, Q.X[I], Q.Z[I]); } if (Q.I[I] >= 0 && Q.I[I - 1] >= 0) Step = std::max(Step, std::abs(double(P[size_t(Q.I[I])].Y) - P[size_t(Q.I[I - 1])].Y)); else Turns++; if (Q.I[I] >= 0) { const int St = M.LineOf(Q.I[I]); if (M.Lines()[size_t(St)].bOneWay && Q.Way[I] < 0) Against++; } Bend = std::max(Bend, std::abs(Q.K[I])); }
+		}
+		std::printf("3000 trips: %d without a way, longest step %.1f m, most height between points %.1f m, up ramps the wrong way %d of them; %.3f ms each, slowest %.2f\n", None, Jump, Step, Against, Ms / 3000, Slow); Check(!None, "a way from everywhere to everywhere"); Check(Jump < 20 && Step < 2, "no jumps in a route");
+	}
+	for (int K = 0; K < 8; K++) if (K % 4 == Part)
+	{
+		static constexpr int Where[] = {0, 17, 23, 0, 16, 24, 1, 21}; const RoadLine& L = M.Lines()[size_t(Where[K])]; const int At = L.From + L.Count * (K + 2) / 12; Party G(M, K % 3 == 2 ? "medium" : "hard", uint32_t(K * 977 + 13), 1); Rider& Me = G.Add(1, size_t(K), At, L.bDivided ? 38 : 18, K % 2 ? "quick" : "reckless"); G.H.Begin(1); Wanted& W = *G.H.Find(1); double Near = 0, All = 0, Off = 0; int Moves = 0, Was = -1; size_t Most = 0; double Fell = 0;
+		G.Go(80, [&] { Stop S; N.Spot(Me.Car.Pos.X, Me.Car.Pos.Z, S, Me.Car.Pos.Y); if (S.bOn && S.Strip != Was) { Moves += Was >= 0; Was = S.Strip; } if (!W.Active()) return; All++; double D = 1e4; for (const auto& U : G.H.Units) { D = std::min(D, U->Near); Off += U->Car.GroundedWheels > 2 && !U->Car.Wheels[2].bPaved; Fell = std::max(Fell, M.Sample(U->Car.Pos.X, U->Car.Pos.Z, U->Car.Pos.Y).Height - U->Car.Pos.Y); } Near += D < 60; Most = std::max(Most, G.H.Units.size()); });
+		std::printf("chase from road %d: %.0f s, police within 60 m %.0f%%, off the asphalt %.0f s, %zu cars at most, player changed roads %d times, %s; %.3f ms a step, slowest %.1f\n", Where[K], All / 10, 100 * Near / std::max(1., All), Off / 10, Most, Moves, W.State == Hunt::Caught ? "caught" : W.State == Hunt::Lost ? "lost" : "still on", G.Ms / G.Steps, G.Slowest); Check(!G.Jumps, "a police car is never put anywhere else"); Check(Fell < .5, "nobody falls through"); Check(Near > All * .3, "they stay with the player");
+	}
+	std::printf("%d wrong\n", Bad);
+}
+
 static void Together(const RideMap& M, const char* Name)
 {
 	const bool bHighway = M.Divide() > 0; const double V = bHighway ? 35 : 20; const int Gap = bHighway ? 10 : 14;
@@ -219,6 +243,7 @@ static void Cost(const RideMap& M, const char* Name)
 
 int main(int Count, char** Names)
 {
+	if (Count > 2 && std::string(Names[1]) == "world") { RideMap M; if (!Load(M, Names[2])) return 1; World(M, Count > 3 ? std::atoi(Names[3]) : 0); return Bad != 0; }
 	if (Count > 3) return Answer(Names[1], Names[2], Names[3]);
 	const std::string Folder = Count > 1 ? Names[1] : "unreal/Data", Only = Count > 2 ? Names[2] : ""; Network(); for (const char* Name : {"highway", "canyon", "forest"}) { if (!Only.empty() && Only != Name) continue; RideMap M; if (!Load(M, Folder + "/" + Name + ".ride")) { std::printf("%s cannot be read\n", Name); return 1; } Alone(M, Name); Together(M, Name); Cost(M, Name); }
 	std::printf(Bad ? "%d things are wrong\n" : "the police are all right\n", Bad); return Bad ? 1 : 0;

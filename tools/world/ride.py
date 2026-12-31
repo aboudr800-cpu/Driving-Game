@@ -1,4 +1,4 @@
-"""The big map as a file to drive on (tools/unreal/ride_map.mjs says what is in it; this one is version 3: a road's third number is 1 when it closes, +2 with a barrier down its middle, +4 one-way).
+"""The big map as a file to drive on (tools/unreal/ride_map.mjs says what is in it; this one is version 3: a road's third number is 1 when it closes, +2 with a barrier down its middle, +4 one-way, +8 closed to traffic).
 The canyon, the forest and the race park keep their own ground to the centimetre; everything between them is new, with every road cut into it.
     python tools/world/ride.py WORK CANYON.ride FOREST.ride RACEPARK.ride OUT.ride        After lines.py."""
 import pickle, struct, sys, numpy as np
@@ -77,7 +77,7 @@ if __name__ == '__main__':
     solids, pads = np.concatenate(solids).astype('<f4'), np.concatenate(pads).astype('<f4'); P = olds['racepark']; lap = P.head[12] + sum(len(l['p']) for l in lines[:next(i for i, l in enumerate(lines) if l['old'] == 'racepark')])
     with open(OUT, 'wb') as f:
         f.write(struct.pack('<16i', 0x45444952, 3, total, len(lines), N, len(keys), SQ, len(solids), len(pads), 0, 0, 1, lap, 0, 0, 0)); f.write(struct.pack('<8f', SIZE, low, st, TILE, .36, P.nums[5] + P.at[0], P.nums[6] + P.at[1], P.nums[7]))
-        for l in lines: f.write(struct.pack('<3i5f', first, len(l['p']), int(bool(l['loop'])) | 2 * bool(l['divided']) | 4 * bool(l['oneway']), l['gap'], *l['lanes'])); first += len(l['p'])
+        for l in lines: f.write(struct.pack('<3i5f', first, len(l['p']), int(bool(l['loop'])) | 2 * bool(l['divided']) | 4 * bool(l['oneway']) | 8 * (l['old'] == 'racepark'), l['gap'], *l['lanes'])); first += len(l['p'])
         for l in lines: a = np.zeros(len(l['p']), dtype=[('f', '<f4', 9), ('b', 'u1', 4)]); a['f'] = np.column_stack([l['p'][:, 0], l['y'], l['p'][:, 1], l['d'], l['bank'], l['half'], l['edge'][-1], l['edge'][1]]); a['b'] = np.column_stack([l['kind'], l['guard'][-1], l['guard'][1], l['open']]); f.write(a.tobytes())
         f.write(solids.tobytes()); f.write(pads.tobytes()); f.write(np.round((coarse - low) / st).astype('<u2').tobytes()); head = np.zeros(len(keys), dtype=[('k', '<i4', 2), ('l', '<f4')]); head['k'] = keys; head['l'] = lows; f.write(head.tobytes()); f.write(np.clip(np.round((tiles - base[:, None]) * 100), 0, 65535).astype('<u2').tobytes()); [f.write(olds[a].fine[n].tobytes()) for a, n in keep.values()]
     print('%.0f MB, land from %.0f to %.0f m' % (open(OUT, 'rb').seek(0, 2) / 1e6, coarse.min(), coarse.max()))

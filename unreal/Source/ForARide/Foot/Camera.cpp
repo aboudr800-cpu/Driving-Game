@@ -29,7 +29,7 @@ namespace Ride
 			if (Wy < -1e-6 && Y > C.Top) { const double T = (C.Top - Y) / Wy, Hx = X + Wx * T, Hz = Z + Wz * T; bool bIn = false; for (size_t I = 0, J = C.Hull.size() - 1; I < C.Hull.size(); J = I++) if ((C.Hull[I][1] > Hz) != (C.Hull[J][1] > Hz) && Hx < (C.Hull[J][0] - C.Hull[I][0]) * (Hz - C.Hull[I][1]) / (C.Hull[J][1] - C.Hull[I][1]) + C.Hull[I][0]) bIn = !bIn; if (bIn) Take(T); }
 		}
 		for (const Vec& P : Faces) { const Vec D = P - From; const double T = D.Dot(Dir); if (T > .2 && (D - Dir * T).Length() < .16 + T * .02) Take(T); } // people come first, a little off the middle too
-		double Last = 0; for (double T = .3; T < Best; T = T * 1.12 + .1) { const Vec P = From + Dir * T; if (P.Y < Map.Sample(P.X, P.Z).Height) { double A = Last, B = T; for (int I = 0; I < 12; I++) { const double M = (A + B) / 2; const Vec Q = From + Dir * M; (Q.Y < Map.Sample(Q.X, Q.Z).Height ? B : A) = M; } Take(B); break; } Last = T; }
+		double Last = 0; for (double T = .3; T < Best; T = T * 1.12 + .1) { const Vec P = From + Dir * T; if (P.Y < Map.Sample(P.X, P.Z, P.Y).Height) { double A = Last, B = T; for (int I = 0; I < 12; I++) { const double M = (A + B) / 2; const Vec Q = From + Dir * M; (Q.Y < Map.Sample(Q.X, Q.Z, Q.Y).Height ? B : A) = M; } Take(B); break; } Last = T; }
 		return Best;
 	}
 
@@ -89,8 +89,8 @@ namespace Ride
 		}
 		const Vec D = Now.At - Mid; if (const double L = D.Length(); L > 60) Now.At = Mid + D * (60 / L);
 		for (const CarShape& C : Cars) { const Vec O = Now.At - C.Pos; if (O.Y < C.Low || O.Y > C.Top + .1 || std::abs(O.X) + std::abs(O.Z) > 14) continue; double X = O.Dot(C.Right), Z = -O.Dot(C.Fwd), Hx = 0, Hz = 0; for (const Pair& P : C.Hull) { Hx = std::max(Hx, std::abs(P[0])); Hz = std::max(Hz, std::abs(P[1])); } if (std::abs(X) > Hx + .1 || std::abs(Z) > Hz + .1) continue; if (O.Y > C.Top - .15) { Now.At.Y = C.Pos.Y + C.Top + .1; continue; } if (Hx - std::abs(X) < Hz - std::abs(Z)) X = (X < 0 ? -1 : 1) * (Hx + .1); else Z = (Z < 0 ? -1 : 1) * (Hz + .1); const Vec N = C.Pos + C.Right * X - C.Fwd * Z; Now.At.X = N.X; Now.At.Z = N.Z; }
-		const RoadSpot Q = Map.Road(Now.At.X, Now.At.Z); const bool bTunnel = Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind == RoadKind::Tunnel && std::abs(Q.Lat) < 7.5; if (bTunnel) Now.At.Y = std::min(Now.At.Y, Q.Height + 4.2); // under its vault
-		Now.At.Y = std::max(Now.At.Y, Map.Sample(Now.At.X, Now.At.Z).Height + .08);
+		const RoadSpot Q = Map.Road(Now.At.X, Now.At.Z, Now.At.Y); const bool bTunnel = Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind == RoadKind::Tunnel && std::abs(Q.Lat) < 7.5; if (bTunnel) Now.At.Y = std::min(Now.At.Y, Q.Height + 4.2); // under its vault
+		Now.At.Y = std::max(Now.At.Y, Map.Sample(Now.At.X, Now.At.Z, Now.At.Y).Height + .08);
 		if (bAuto) { Found = Ahead(Map, Now.At, WayOf(Yaw, Pitch), Cars, Faces); Now.Focus = 1 / (1 / Now.Focus + (1 / std::max(.3, Found) - 1 / Now.Focus) * (1 - std::exp(-Dt * 8))); }
 		Shake.Update(Dt, bSteady ? 0 : .8 + (Now.At - Was).Length() / Dt * .2); Now.Yaw = Yaw; Now.Pitch = Pitch; Now.Crop = 1;
 	}

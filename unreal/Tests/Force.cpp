@@ -11,7 +11,7 @@
 #include "Force/WheelLoop.h"
 using namespace Ride;
 
-struct Flat : Ground { double Wet = 1; bool bSoft = false; Surface Sample(double, double) const override { return {0, !bSoft}; } Vec Normal(double, double) const override { return {0, 1, 0}; } double Slick() const override { return Wet; } RoadSpot Road(double, double) const override { return {0, 0}; } };
+struct Flat : Ground { double Wet = 1; bool bSoft = false; Surface Sample(double, double, double) const override { return {0, !bSoft}; } Vec Normal(double, double, double) const override { return {0, 1, 0}; } double Slick() const override { return Wet; } RoadSpot Road(double, double, double) const override { return {0, 0}; } };
 static int Bad = 0, Checks = 0; static void Must(bool bOk, const char* What, double A = 0, double B = 0) { Checks++; if (!bOk) { Bad++; std::printf("  WRONG %s: %.3f %.3f\n", What, A, B); } }
 
 struct Hands { double Stiff = 0, Slow = 0; double To = 0; }; // newton metres a radian and a radian a second; where they want the rim, degrees

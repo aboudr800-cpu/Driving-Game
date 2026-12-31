@@ -86,7 +86,7 @@ namespace Ride
 		if (Tick % 60 == 0) std::erase_if(Theirs, [this](const auto& R) { return !Pal(R->Of); });
 		for (const auto& R : Theirs)
 		{
-			if (!R->Pull.bHeard) continue; R->Pull.Step(*R->Car, Dt); R->Chute.Step(Dt, *R->Car, R->Chute.Out() ? Map.Sample(R->Car->Pos.X, R->Car->Pos.Z).Height : 0); if (R->Pull.Quiet > 1.5) continue; const Vec D = R->Car->Pos - Car->Pos; if (std::abs(D.Y) > 1.6 || D.X * D.X + D.Z * D.Z > 64) { R->Stuck = 1; continue; } if (R->Stuck <= 0) { Shape A, B; A.Put(*Car); B.Put(*R->Car); if (!Overlap(A, B).bHit) R->Stuck = 1; continue; } // Stuck: has once been apart from the own car, so that nothing bangs that was put there
+			if (!R->Pull.bHeard) continue; R->Pull.Step(*R->Car, Dt); R->Chute.Step(Dt, *R->Car, R->Chute.Out() ? Map.Sample(R->Car->Pos.X, R->Car->Pos.Z, R->Car->Pos.Y).Height : 0); if (R->Pull.Quiet > 1.5) continue; const Vec D = R->Car->Pos - Car->Pos; if (std::abs(D.Y) > 1.6 || D.X * D.X + D.Z * D.Z > 64) { R->Stuck = 1; continue; } if (R->Stuck <= 0) { Shape A, B; A.Put(*Car); B.Put(*R->Car); if (!Overlap(A, B).bHit) R->Stuck = 1; continue; } // Stuck: has once been apart from the own car, so that nothing bangs that was put there
 			const Vec At = R->Car->Pos; if (Collide(*Car, *R->Car) > 0) { R->Pull.Off += R->Car->Pos - At; R->Pull.Vel = R->Car->Vel; R->Pull.Ang = R->Car->Ang; }
 		}
 	}
