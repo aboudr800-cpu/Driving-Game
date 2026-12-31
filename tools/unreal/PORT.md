@@ -211,6 +211,15 @@ The player and their friends want a map of its own with a drag strip and a circu
 - **Street races are here** (30 December 2026, see "Street races" above). Bets in the game's cash can be added to them now. The race park below is ours: a place of its own, races against computer drivers, drag builds. What both need is made once: the countdown, who has won and the card with the other car's figures are in `Net/Race`; the purse is still to come.
 - **Order.** 1 the launch and the strip as rules and physics, with tests; 2 the map's shape; 3 opponents; 4 the parts to look at; 5 the circuit; 6 races against friends (the host starts the tree, every computer times its own car).
 
+## Wished for next: one big map, and houses (31 December 2026)
+
+Asked for by the player: all maps as one, and houses of one's own with large, modern, lit garages where the cars stand on show and on lifts. Proposed with a drawn map, not yet confirmed; nothing is built.
+
+- **Decided by the player:** three modern houses: the canyon glass house (first), the city penthouse, the track estate. All cars stay free for now. Friends may look; they drive a car only when its owner allows it.
+- **Places, in the highway's measure (x east, z south, metres):** the canyon's middle at (-17800, 7800), so that both coasts, which lie in the south, become one. The race park's own origin at about (5080, 3120), north of the city, which fills z 3540 to 6990 along the whole coast; the land there differs by 26 m (one standard deviation) and has to be graded. The glass house at the canyon's own (3311, 775), on a cliff of 40 m, 100 m south of the coast road.
+- **New roads, about 12 miles:** canyon to highway along the coast and through the mountains, city to race park, race park to estate. By road: glass house to casino 11 miles, casino to race park 4.
+- The separate maps stay until the big one is proven. The forest comes last, in the north-west.
+
 ## Wished for next: a casino
 
 Asked for by the player and their friends on 30 December 2026. Not started, nothing decided yet; the player wants the game packed for friends first.
