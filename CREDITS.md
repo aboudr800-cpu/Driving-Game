@@ -96,7 +96,7 @@ The voices of the dealers, the bartender, the cashier, the valet, the guards and
 
 ## Houses
 
-The houses are our own design, made by `tools/unreal/houses/`. Their furniture, plants, rocks, wood, concrete, cloth and skies are scans from [Poly Haven](https://polyhaven.com) (all CC0); the list of them is in `tools/unreal/houses/fetch.py`. The travertine slabs are drawn by our own script.
+The houses are our own design, made by `tools/unreal/houses/`. Their furniture, plants, rocks, wood, concrete, cloth and skies are scans from [Poly Haven](https://polyhaven.com) (all CC0); the list of them is in `tools/unreal/houses/fetch.py`. The travertine slabs are drawn by our own script. The aquarium (`aquarium.py`): stones, ferns and bark are Poly Haven scans, the big silver fish is [Barramundi Fish](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/BarramundiFish) by Microsoft from the Khronos sample models (CC0); the neon tetras, angelfish, discus, driftwood and water plants are made by our own script.
 
 ## Steering wheels
 

@@ -12,27 +12,54 @@ LAMPS = dict(warm=(1, .72, .44), soft=(1, .9, .78), day=(1, .96, .92))
 def M(kind, id):
     f = {
      'stone': lambda: slabs('Stone'), 'travertine': lambda: slabs('Stone'), 'limestone': lambda: mat('Limestone', (.55, .51, .45), .3, scan='marble_01', size=3., dull=.5, tint=(1, .98, .97), mix=(.14, .3), relief=.1),
-     'plaster': lambda: mat('Plaster', (.8, .78, .75), .85, scan='clay_plaster', size=2.6, dull=.15, tint=(1.5, 1.48, 1.45), relief=.35), 'white': lambda: mat('White', (.82, .81, .79), .6, bump=.04, bumpsize=60), 'greige': lambda: mat('Greige', (.42, .37, .31), .85, scan='clay_plaster', size=2.6, dull=.4, tint=(.85, .78, .7), relief=.5),
-     'concrete': lambda: mat('Concrete', (.5, .49, .47), .7, scan='concrete_wall_008', size=2.6, dull=.3, tint=(.95, .94, .93)), 'graphite': lambda: mat('Graphite', (.045, .048, .053), .55, bump=.05, bumpsize=80), 'olive': lambda: mat('Olive', (.075, .085, .045), .8, scan='clay_plaster', size=2.6, dull=.9, tint=(.17, .2, .1), relief=.4), 'navy': lambda: mat('Navy', (.014, .026, .062), .7, bump=.05, bumpsize=70),
-     'oak': lambda: mat('Oak', (.5, .36, .22), .45, scan='oak_veneer_01', size=1.6, dull=.8), 'walnut': lambda: mat('Walnut', (.2, .11, .06), .4, scan='american_walnut_veneer', size=1.6, dull=.85, tint=(.72, .66, .6)), 'smoked': lambda: mat('Smoked', (.13, .09, .06), .45, scan='oak_veneer_01', size=1.6, dull=.6, tint=(.3, .25, .21)), 'ash': lambda: mat('Ash', (.03, .028, .027), .5, scan='black_oak_veneer', size=1.4, tint=(.7, .7, .7)), 'cedar': lambda: mat('Cedar', (.35, .19, .1), .6, scan='teak_veneer', size=1.8, tint=(.95, .82, .7)),
-     'boards': lambda: mat('Boards', (.5, .36, .22), .35, scan='wood_floor_deck', size=2.4, dull=.6, tint=(1.15, 1.05, .95), relief=.2), 'walnutboards': lambda: mat('WalnutBoards', (.2, .11, .06), .3, scan='wood_floor_deck', size=2.4, dull=.75, tint=(.42, .33, .27), relief=.2), 'herringbone': lambda: mat('Herring', (.4, .27, .16), .32, scan='herringbone_parquet', size=2., dull=.75, tint=(.95, .88, .8), relief=.2),
-     'polished': lambda: mat('Polished', (.3, .3, .29), .12, coat=.4, scan='brushed_concrete', size=4, dull=.15, tint=(1., .99, .97), mix=(.06, .2), relief=.03), 'marble': lambda: veined('Marble', (.80, .79, .77), (.36, .36, .37)), 'calacatta': lambda: veined('Calacatta', (.84, .82, .79), (.42, .34, .25), .55), 'blackmarble': lambda: veined('BlackMarble', (.012, .012, .014), (.62, .6, .56), .35), 'nero': lambda: veined('BlackMarble', (.012, .012, .014), (.62, .6, .56), .35), 'green': lambda: veined('GreenMarble', (.012, .06, .038), (.42, .55, .46), .7),
+     'plaster': lambda: mat('Plaster', (.78, .755, .72), .9, bump=.10, bumpsize=9), 'white': lambda: mat('White', (.82, .81, .79), .6, bump=.04, bumpsize=60), 'greige': lambda: mat('Greige', (.40, .35, .295), .9, bump=.14, bumpsize=7),
+     'concrete': lambda: mat('Concrete', (.5, .49, .47), .7, scan='concrete_wall_008', size=2.6, dull=.3, tint=(.95, .94, .93)), 'graphite': lambda: mat('Graphite', (.045, .048, .053), .55, bump=.05, bumpsize=80), 'olive': lambda: mat('Olive', (.075, .085, .045), .85, bump=.12, bumpsize=8), 'navy': lambda: mat('Navy', (.014, .026, .062), .7, bump=.05, bumpsize=70),
+     'oak': lambda: mat('Oak', (.5, .36, .22), .45, scan='oak_veneer_01', size=1.6, dull=.8), 'walnut': lambda: mat('Walnut', (.2, .11, .06), .4, scan='american_walnut_veneer', size=1.6, dull=1.5, tint=(.80, .60, .46)), 'smoked': lambda: mat('Smoked', (.13, .09, .06), .45, scan='oak_veneer_01', size=1.6, dull=.6, tint=(.3, .25, .21)), 'ash': lambda: mat('Ash', (.03, .028, .027), .5, scan='black_oak_veneer', size=1.4, tint=(.7, .7, .7)), 'cedar': lambda: mat('Cedar', (.35, .19, .1), .6, scan='teak_veneer', size=1.8, tint=(.95, .82, .7)),
+     'boards': lambda: planks('Boards', 'oak_veneer_01', (1.05, .95, .84), .9), 'walnutboards': lambda: planks('WalnutBoards', 'american_walnut_veneer', (.72, .54, .42), 1.5), 'herringbone': lambda: mat('Herring', (.4, .27, .16), .32, scan='herringbone_parquet', size=2., dull=.75, tint=(.95, .88, .8), relief=.2),
+     'polished': lambda: mat('Polished', (.3, .3, .29), .12, coat=.4, scan='brushed_concrete', size=4, dull=.15, tint=(1., .99, .97), mix=(.06, .2), relief=.03), 'marble': lambda: veined('Marble', (.80, .79, .77), (.36, .36, .37)), 'calacatta': lambda: veined('Calacatta', (.84, .82, .79), (.42, .34, .25), .55), 'blackmarble': lambda: veined('BlackMarble', (.012, .012, .014), (.62, .6, .56), .35), 'nero': lambda: veined('BlackMarble', (.012, .012, .014), (.62, .6, .56), .35), 'green': lambda: veined('GreenMarble', (.012, .06, .038), (.30, .42, .34), .34),
      'terrazzo': terrazzo, 'steel': lambda: mat('Brushed', (.6, .6, .61), .28, 1., bump=.02, bumpsize=200), 'black': lambda: mat('Black', (.012, .012, .013), .4, .5), 'dark': lambda: mat('DarkPanel', (.022, .022, .024), .55),
      'epoxy': lambda: mat('Epoxy', (.16, .165, .17), .07, coat=.8, mix=(.04, .1)), 'glossblack': lambda: mat('GlossBlack', (.007, .007, .008), .05, coat=1.), 'glosswhite': lambda: mat('GlossWhite', (.78, .78, .78), .06, coat=1.), 'asphalt': lambda: mat('Asphalt', (.07, .07, .072), .7, scan='asphalt_02', size=2.2, tint=(.75, .75, .77)), 'checker': lambda: checks('Checker'), 'raw': lambda: mat('Raw', (.4, .37, .33), .95, scan='concrete_wall_008', size=1.6, dull=.6, tint=(.72, .67, .6), relief=1.2),
-     'linen': lambda: mat('Linen', (.6, .56, .5), .95, scan='poly_wool_herringbone', size=.5, tint=(1.7, 1.6, 1.46)), 'cognac': lambda: mat('Cognac', (.33, .14, .05), .45, scan='brown_leather', size=.7, tint=(1.7, 1.4, 1.15)), 'blackleather': lambda: mat('BlackLeather', (.02, .02, .021), .38, scan='brown_leather', size=.7, dull=0, tint=(.16, .16, .17)), 'cream': lambda: mat('Cream', (.74, .69, .6), 1, scan='curly_teddy_natural', size=.45, dull=.5, tint=(1.35, 1.28, 1.18), relief=1.1), 'gray': lambda: mat('Gray', (.2, .2, .21), 1, scan='poly_wool_herringbone', size=.4, dull=0, tint=(.62, .63, .66)), 'velvet': lambda: velvet('Velvet', (.012, .075, .04)), 'red': lambda: mat('RedLeather', (.4, .012, .012), .36, scan='brown_leather', size=.7, dull=0, tint=(2.4, .1, .08)),
+     'linen': lambda: mat('Linen', (.6, .56, .5), .95, scan='poly_wool_herringbone', size=.5, tint=(1.7, 1.6, 1.46)), 'cognac': lambda: mat('Cognac', (.33, .14, .05), .45, scan='brown_leather', size=.7, tint=(1.7, 1.4, 1.15)), 'blackleather': lambda: mat('BlackLeather', (.02, .02, .021), .38, scan='brown_leather', size=.7, dull=0, tint=(.16, .16, .17)), 'cream': lambda: mat('Cream', (.74, .69, .6), 1, scan='curly_teddy_natural', size=.45, dull=.5, tint=(1.35, 1.28, 1.18), relief=1.1), 'gray': lambda: mat('Gray', (.2, .2, .21), 1, scan='poly_wool_herringbone', size=.4, dull=0, tint=(.62, .63, .66)), 'velvet': lambda: velvet('Velvet', (.008, .045, .026)), 'red': lambda: mat('RedLeather', (.4, .012, .012), .36, scan='brown_leather', size=.7, dull=0, tint=(2.4, .1, .08)),
      'led': lambda: mat('Led', (0, 0, 0), glow=(1, .93, .84), power=12), 'warm': lambda: mat('Warm', (0, 0, 0), glow=(1, .62, .3), power=8), 'soft': lambda: mat('Soft', (0, 0, 0), glow=(1, .95, .9), power=5), 'grass': lambda: mat('Lawn', (.09, .15, .04), 1, scan='leafy_grass', size=1.6, dull=.8, tint=(.75, .95, .5)), 'gravel': lambda: mat('Gravel', (.55, .52, .47), 1, scan='gravel_floor', size=1.8, dull=.4, tint=(1.4, 1.36, 1.28)), 'sand': lambda: mat('Sand', (.55, .42, .28), 1, scan='coast_sand_rocks_02', size=2.6, dull=.7, tint=(1.15, 1.05, .9)), 'moss': lambda: mat('Moss', (.05, .12, .02), 1, scan='sparse_grass', size=1., dull=1.1, tint=(.7, 1.1, .4)),
     }; return f[kind if kind in f else id]()
 def nodes(name):
     m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; return m, t, t.nodes['Principled BSDF'], t.links.new, lambda k: t.nodes.new('ShaderNode' + k)
-def veined(name, ground, vein, much=.45, size=1.1):
+def planks(name, scan, tint, dull, wide=.19, long=2.2):
+    """Wide boards: every one its own piece of the veneer, a shade lighter or darker, with a thin shadow between them. They run away from the viewer."""
     if name in bpy.data.materials: return bpy.data.materials[name]
-    m, t, b, L, N = nodes(name); g = N('NewGeometry'); a = N('TexNoise'); a.inputs['Scale'].default_value = .9 * size; a.inputs['Detail'].default_value = 7; L(g.outputs['Position'], a.inputs['Vector']); v = N('VectorMath'); v.operation = 'MULTIPLY_ADD'; L(a.outputs[1], v.inputs[0]); v.inputs[1].default_value = (1.5,) * 3; L(g.outputs['Position'], v.inputs[2]); last = None
-    for s, w, p in ((.7 * size, .05, 1.), (1.9 * size, .03, .55)):
-        c = N('TexVoronoi'); c.feature = 'DISTANCE_TO_EDGE'; c.inputs['Scale'].default_value = s; L(v.outputs[0], c.inputs['Vector']); r = N('MapRange'); r.inputs['From Max'].default_value = w; r.inputs['To Min'].default_value = p * much * 1.5; r.inputs['To Max'].default_value = 0; r.interpolation_type = 'SMOOTHERSTEP'; L(c.outputs[0], r.inputs[0])
-        if last: k = N('Math'); k.operation = 'MAXIMUM'; L(last, k.inputs[0]); L(r.outputs[0], k.inputs[1]); last = k.outputs[0]
-        else: last = r.outputs[0]
-    h = N('TexNoise'); h.inputs['Scale'].default_value = 2.; h.inputs['Detail'].default_value = 5; L(g.outputs['Position'], h.inputs['Vector']); k = N('Math'); k.operation = 'MULTIPLY'; L(last, k.inputs[0]); L(h.outputs[0], k.inputs[1]); k2 = N('Math'); k2.operation = 'MULTIPLY'; k2.inputs[1].default_value = 1.7; k2.use_clamp = True; L(k.outputs[0], k2.inputs[0])
-    x = N('Mix'); x.data_type = 'RGBA'; L(k2.outputs[0], x.inputs[0]); x.inputs[6].default_value = (*ground, 1); x.inputs[7].default_value = (*vein, 1); L(x.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .09; b.inputs['Coat Weight'].default_value = .3; return m
+    m, t, b, L, N = nodes(name); g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0])
+    def F(op, *a):
+        q = N('Math'); q.operation = op
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    u = F('DIVIDE', p.outputs[0], wide); row = F('FLOOR', u); v = F('ADD', F('DIVIDE', p.outputs[1], long), F('MULTIPLY', row, .377)); d = N('TexWhiteNoise'); c = N('CombineXYZ'); L(row, c.inputs[0]); L(F('FLOOR', v), c.inputs[1]); L(c.outputs[0], d.inputs[0]); k = N('SeparateColor'); L(d.outputs[1], k.inputs[0]); fx, fy = F('FRACT', u), F('FRACT', v)
+    w = N('CombineXYZ'); L(F('ADD', F('MULTIPLY', p.outputs[0], .62), F('MULTIPLY', k.outputs[0], 7.)), w.inputs[0]); L(F('ADD', F('MULTIPLY', p.outputs[1], .62), F('MULTIPLY', k.outputs[1], 7.)), w.inputs[1]); i = N('TexImage'); folder = os.path.join(SCANS, 'tex', scan); i.image = bpy.data.images.load(next(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith('diff')), check_existing=True); L(w.outputs[0], i.inputs[0]); h = N('HueSaturation'); h.inputs['Saturation'].default_value = dull; L(F('ADD', .78, F('MULTIPLY', k.outputs[2], .42)), h.inputs['Value']); L(i.outputs[0], h.inputs['Color'])
+    gap = F('MAXIMUM', F('GREATER_THAN', F('ABSOLUTE', F('SUBTRACT', fx, .5)), .5 - .0016 / wide), F('GREATER_THAN', F('ABSOLUTE', F('SUBTRACT', fy, .5)), .5 - .0016 / long)); x = N('Mix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; L(h.outputs[0], x.inputs[6]); x.inputs[7].default_value = (*tint, 1); y = N('Mix'); y.data_type = 'RGBA'; L(gap, y.inputs[0]); L(x.outputs[2], y.inputs[6]); y.inputs[7].default_value = (.02, .014, .01, 1); L(y.outputs[2], b.inputs['Base Color']); L(F('ADD', .26, F('MULTIPLY', k.outputs[1], .1)), b.inputs['Roughness']); return m
+def veined(name, ground, vein, much=.45, size=1.1, lean=.7):
+    """Polished marble: veins that all run one way, swell, thin out and vanish, finer ones between them, in soft clouds."""
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m, t, b, L, N = nodes(name); g = N('NewGeometry')
+    def F(op, *a):
+        q = N('Math'); q.operation = op
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    def field(scale, detail, off, squash=1., rough=.55, bend=.0):
+        k = N('Mapping'); k.vector_type = 'TEXTURE'; k.inputs['Rotation'].default_value = (lean, lean * .8, lean); k.inputs['Location'].default_value = (off, off * .7, 0); k.inputs['Scale'].default_value = (squash, 1, 1); L(g.outputs['Position'], k.inputs[0]); n = N('TexNoise'); n.inputs['Scale'].default_value = scale * size; n.inputs['Detail'].default_value = detail; n.inputs['Roughness'].default_value = rough; n.inputs['Distortion'].default_value = bend; L(k.outputs[0], n.inputs['Vector']); return n.outputs[0]
+    all_ = 0
+    for scale, w, p, off, sq in ((.55, .022, 1., 3., 2.6), (.95, .010, .75, 11., 2.2), (2.1, .008, .42, 23., 1.8)):
+        ridge = F('ABSOLUTE', F('SUBTRACT', field(scale, 7, off, sq, .52, .5), .5)); wide = F('MULTIPLY', w, F('ADD', .25, F('MULTIPLY', F('MAXIMUM', F('SUBTRACT', field(1.3, 3, off + 40), .38), 0), 6))); r = N('MapRange'); r.interpolation_type = 'SMOOTHERSTEP'; L(ridge, r.inputs[0]); L(wide, r.inputs['From Max']); r.inputs['To Min'].default_value = 1; r.inputs['To Max'].default_value = 0; soft = N('MapRange'); soft.interpolation_type = 'SMOOTHERSTEP'; L(ridge, soft.inputs[0]); L(F('MULTIPLY', wide, 5), soft.inputs['From Max']); soft.inputs['To Min'].default_value = .34; soft.inputs['To Max'].default_value = 0
+        there = N('MapRange'); there.interpolation_type = 'SMOOTHSTEP'; L(field(.8, 2, off + 70), there.inputs[0]); there.inputs['From Min'].default_value = .40; there.inputs['From Max'].default_value = .58; all_ = F('MAXIMUM', all_, F('MULTIPLY', F('MULTIPLY', F('MAXIMUM', r.outputs[0], soft.outputs[0]), there.outputs[0]), p))
+    cloud = F('MULTIPLY', F('MAXIMUM', F('SUBTRACT', field(.8, 6, 5., 1.8), .47), 0), .9 if sum(ground) > 1 else .22); f = F('MINIMUM', F('MULTIPLY', F('ADD', F('MULTIPLY', all_, 2.1), cloud), much), 1); x = N('Mix'); x.data_type = 'RGBA'; L(f, x.inputs[0]); x.inputs[6].default_value = (*ground, 1); x.inputs[7].default_value = (*vein, 1); L(x.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .09; b.inputs['Coat Weight'].default_value = .3; return m
+def onyx():
+    """Honey onyx lit from behind: thin wavering layers, from cream over amber to dark honey, and milky clouds."""
+    if 'Onyx' in bpy.data.materials: return bpy.data.materials['Onyx']
+    m, t, b, L, N = nodes('Onyx'); g = N('NewGeometry'); k = N('Mapping'); k.inputs['Rotation'].default_value = (0, .5, 0); k.inputs['Scale'].default_value = (.35, 1, 1); L(g.outputs['Position'], k.inputs[0]); n = N('TexNoise'); n.inputs['Scale'].default_value = .95; n.inputs['Detail'].default_value = 5; n.inputs['Roughness'].default_value = .42; n.inputs['Distortion'].default_value = .6; L(k.outputs[0], n.inputs['Vector']); w = N('Math'); w.operation = 'MULTIPLY'; w.inputs[1].default_value = 5.2; L(n.outputs[0], w.inputs[0]); f = N('Math'); f.operation = 'PINGPONG'; f.inputs[1].default_value = 1; L(w.outputs[0], f.inputs[0]); r = N('ValToRGB'); e = r.color_ramp.elements; e[0].position = 0; e[0].color = (.30, .10, .022, 1); e[1].position = 1; e[1].color = (.80, .56, .30, 1)
+    for p, c in ((.10, (.62, .30, .09)), (.22, (.74, .44, .17)), (.27, (.40, .15, .035)), (.33, (.78, .50, .22)), (.55, (.70, .37, .12)), (.62, (.86, .68, .44)), (.68, (.60, .27, .07)), (.80, (.80, .52, .24))): q = e.new(p); q.color = (*c, 1)
+    L(f.outputs[0], r.inputs[0]); h = N('TexNoise'); h.inputs['Scale'].default_value = 1.7; h.inputs['Detail'].default_value = 6; L(g.outputs['Position'], h.inputs['Vector']); v = N('MapRange'); v.inputs['From Min'].default_value = .3; v.inputs['From Max'].default_value = .7; v.inputs['To Min'].default_value = .35; v.inputs['To Max'].default_value = 1.; L(h.outputs[0], v.inputs[0]); L(r.outputs[0], b.inputs['Base Color']); L(r.outputs[0], b.inputs['Emission Color']); L(v.outputs[0], b.inputs['Emission Strength']); b.inputs['Roughness'].default_value = .08; b.inputs['Coat Weight'].default_value = .4; return m
 def terrazzo():
     if 'Terrazzo' in bpy.data.materials: return bpy.data.materials['Terrazzo']
     m, t, b, L, N = nodes('Terrazzo'); g = N('NewGeometry'); v = N('TexVoronoi'); v.inputs['Scale'].default_value = 26; L(g.outputs['Position'], v.inputs['Vector']); r = N('ValToRGB'); e = r.color_ramp; e.interpolation = 'CONSTANT'; e.elements[0].color = (.70, .67, .62, 1); e.elements[1].position = .42; e.elements[1].color = (.33, .27, .22, 1)
@@ -41,7 +68,7 @@ def terrazzo():
 def checks(name, a=(.75, .74, .72), b_=(.012, .012, .013), size=.6):
     if name in bpy.data.materials: return bpy.data.materials[name]
     m, t, b, L, N = nodes(name); g = N('NewGeometry'); c = N('TexChecker'); c.inputs['Scale'].default_value = 1 / size; p = N('VectorMath'); p.operation = 'ADD'; p.inputs[1].default_value = (.01, .01, .33); L(g.outputs['Position'], p.inputs[0]); L(p.outputs[0], c.inputs['Vector']); c.inputs[1].default_value = (*a, 1); c.inputs[2].default_value = (*b_, 1); L(c.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .08; return m
-def velvet(name, c): m = mat(name, c, .8, bump=.05, bumpsize=40); b = m.node_tree.nodes['Principled BSDF']; b.inputs['Sheen Weight'].default_value = 1; b.inputs['Sheen Tint'].default_value = (c[0] * 5 + .1, c[1] * 5 + .1, c[2] * 5 + .1, 1); b.inputs['Sheen Roughness'].default_value = .35; return m
+def velvet(name, c): m = mat(name, c, .8, bump=.05, bumpsize=40); b = m.node_tree.nodes['Principled BSDF']; b.inputs['Sheen Weight'].default_value = .45; b.inputs['Sheen Tint'].default_value = (c[0] * 4 + .03, c[1] * 4 + .03, c[2] * 4 + .03, 1); b.inputs['Sheen Roughness'].default_value = .35; return m
 def image(name, make, rough=.7, glow=0., across=None):
     """A picture drawn by PIL, laid flat: `across`: (x0, y0, x1, y1) it covers, seen from above; or the object's own faces by UV."""
     if name in bpy.data.materials: return bpy.data.materials[name]
@@ -79,11 +106,11 @@ def top(name):
     L_ = kit.PROPS.get(name); return max(p[2] for _, _, b in L_ for p in b) - min(p[2] for _, _, b in L_ for p in b) if L_ else .6
 def floor(c):
     c = {'oak': 'boards', 'walnut': 'walnutboards', 'concrete': 'polished'}.get(c, c); air(power=.12); box(-5, 5, -6, 4, -.1, 0, M(c, c), 0); box(-5, 5, 4, 4.1, 0, 3, M('plaster', ''), 0); box(-5, 5, 3.97, 4, 0, .1, M('white', ''), .004); [box(x, x + .06, 3.8, 3.99, 0, 3, M('black', ''), 0) for x in ()]
-    box(-2.6, 2.6, 3.95, 3.99, .25, 2.7, mat('Window', (0, 0, 0), glow=(1, .93, .84), power=2.2), 0); [box(x - .03, x + .03, 3.9, 3.96, .2, 2.75, M('black', ''), 0) for x in (-2.6, -.87, .87, 2.6)]; lamp(0, 3.8, 1.5, 5, 2.3, 170, (1, .95, .88), (0, -1, -.35)); lamp(-3, -3, 2.6, 2, 2, 70, LAMPS['soft'], (.5, .5, -1)); prop('mid_century_lounge_chair', 1.35, 1.9, 0, -30); shoot((-1.2, -2.1, 1.0), (.25, 1.35, .15), 32, .1)
+    box(-2.6, 2.6, 3.95, 3.99, .25, 2.7, mat('Window', (0, 0, 0), glow=(1, .93, .84), power=1.2), 0); [box(x - .03, x + .03, 3.9, 3.96, .2, 2.75, M('black', ''), 0) for x in (-2.6, -.87, .87, 2.6)]; lamp(0, 3.8, 1.5, 5, 2.3, 170, (1, .95, .88), (0, -1, -.35)); lamp(-3, -3, 2.6, 2, 2, 70, LAMPS['soft'], (.5, .5, -1)); prop('mid_century_lounge_chair', 1.35, 1.9, 0, -30); shoot((-1.2, -2.1, 1.0), (.25, 1.35, .15), 32, .1)
 def ceiling(c):
     air(power=.2); h = 2.9; m = {'wood': lambda: mat('CeilWood', (.24, .13, .07), .5, scan='teak_veneer', size=2.2, dull=.66, tint=(.8, .72, .66)), 'white': lambda: M('white', ''), 'concrete': lambda: M('concrete', ''), 'black': lambda: M('dark', ''), 'slats': lambda: M('oak', ''), 'stars': lambda: mat('Night', (.004, .005, .012), .8)}[c](); box(-4, 4, -4, 4, h, h + .1, M('black', '') if c == 'slats' else m, 0); box(-4, 4, 4, 4.1, 0, h - .16, M('plaster', ''), 0); box(-4, -3.9, -4, 4, 0, h, M('plaster', ''), 0); lamp(0, 3.86, h - .1, 7.6, .08, 130, LAMPS['warm'], (0, -.7, 1)); lamp(-3.8, 0, h - .1, .08, 7, 90, LAMPS['warm'], (.7, 0, 1))
     if c == 'slats': [box(x, x + .045, -4, 3.9, h - .09, h, m, .003) for x in np.arange(-3.9, 4, .11)]
-    if c == 'stars': r = random.Random(2); g = mat('Star', (0, 0, 0), glow=(.85, .92, 1), power=26); [disc(-3.7 + 7.4 * r.random(), -3 + 6.7 * r.random(), h - .006, .004 + .009 * r.random() ** 3, .004, g, 8) for _ in range(900)]
+    if c == 'stars': r = random.Random(2); g = mat('Star', (0, 0, 0), glow=(.85, .92, 1), power=26); [disc(-3.7 + 7.4 * r.random(), -3 + 6.7 * r.random(), h - .006, 1.6e-3 + .0045 * r.random() ** 4, .004, g, 8) for _ in range(900)]
     if c == 'concrete': [box(-4, 4, y - .004, y + .004, h - .002, h + .01, M('black', ''), 0) for y in (-1.2, 0, 1.2, 2.4)]
     if c == 'wood': [box(x - .003, x + .003, -4, 4, h - .002, h + .01, M('black', ''), 0) for x in np.arange(-3.6, 4, .6)]
     if c != 'stars': [(disc(x, y, h - .5, .13, .2, mat('Brass', (.7, .45, .2), .25, 1.), 48), pipe([(x, y, h - .3), (x, y, h)], .006, M('black', '')), disc(x, y, h - .505, .11, .006, M('led', ''), 32), spot(x, y, h - .52, 60)) for x, y in ((-.5, 1.6), (.7, 1.6), (1.9, 1.6))]
@@ -93,23 +120,32 @@ def feature(c):
     if c == 'stone': box(-3.2, 3.2, y, 0, 0, 2.8, slabs('Rough', 1.6, .8), 0)
     elif c == 'slats': slats(-3.2, 3.2, -.02, 0, 2.8, M('walnut', ''), M('black', '')); [box(x, x + .02, -.09, -.07, 0, 2.8, M('warm', ''), 0) for x in (-1.6, 1.6)]; lamp(0, -.14, 2.76, 6, .05, 200, LAMPS['warm'], (0, .1, -1))
     elif c == 'onyx':
-        m = veined('Onyx', (.75, .42, .16), (.25, .09, .03), .8, .8); t = m.node_tree; b = t.nodes['Principled BSDF']; t.links.new(b.inputs['Base Color'].links[0].from_socket, b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1.25; box(-3.2, 3.2, y, 0, 0, 2.8, m, 0); [box(x - .003, x + .003, y - .003, y, 0, 2.8, M('black', ''), 0) for x in (-1.6, 0, 1.6)]
+        m = onyx(); box(-3.2, 3.2, y, 0, 0, 2.8, m, 0); [box(x - .003, x + .003, y - .003, y, 0, 2.8, M('black', ''), 0) for x in (-1.6, 0, 1.6)]
     elif c == 'marble': box(-3.2, 3.2, y, 0, 0, 2.8, M('calacatta', ''), 0); [box(x - .002, x + .002, y - .002, y, 0, 2.8, M('dark', ''), 0) for x in (-1.6, 0, 1.6)]
     elif c == 'bookshelf':
         r = random.Random(5); box(-3.2, 3.2, -.04, 0, 0, 2.8, M('walnut', ''), 0); [box(-3.2, 3.2, -.34, 0, z, z + .035, M('walnut', ''), .003) for z in np.arange(0, 2.9, .4)]; [box(x - .02, x + .02, -.34, 0, 0, 2.8, M('walnut', ''), .003) for x in np.arange(-3.2, 3.3, .8)]; ink = [(.35, .05, .04), (.05, .09, .16), (.62, .56, .45), (.06, .12, .08), (.03, .03, .03), (.45, .3, .15), (.7, .68, .64), (.3, .2, .12)]
         for z in np.arange(0, 2.7, .4):
             for x0 in np.arange(-3.2, 3.1, .8):
                 x = x0 + .03; end = x0 + .77 - (r.random() < .5) * .3 * r.random(); box(x0 + .02, x0 + .78, -.03, -.02, z + .37, z + .385, M('warm', ''), 0)
-                while x < end: t_ = .018 + .035 * r.random(); h_ = .2 + .11 * r.random(); q = r.randrange(8); box(x, x + t_, -.06 - .2 * (.8 + .2 * r.random()), -.05, z + .036, z + .036 + h_, mat(f'Book{q}', ink[q], .7), .002); x += t_ + .002
+                while x < end:  # sets that belong together, bands and titles on the spines, one that leans now and then
+                    q, h_, t_, n = r.randrange(8), .19 + .12 * r.random(), .018 + .03 * r.random(), r.choice((1, 1, 1, 2, 4, 6)); d = .16 + .07 * r.random(); gold = mat('Gilt', (.62, .42, .16), .35, 1.) if q not in (2, 6) else mat('Ink', (.03, .03, .03), .6)
+                    for _ in range(n):
+                        if x + t_ > end: break
+                        h = h_ + (0 if n > 2 else .01 * r.random()); z0 = z + .036; box(x, x + t_, -.06 - d, -.05, z0, z0 + h, mat(f'Book{q}', ink[q], .62, bump=.15, bumpsize=300), .003); y1 = -.06 - d; [box(x + .001, x + t_ - .001, y1 - .0006, y1 + .002, z0 + h * k, z0 + h * k + .0035, gold, 0) for k in ((.14, .82, .87) if q % 2 else (.10, .90))]
+                        if t_ > .024 and r.random() < .3: box(x + t_ * .3, x + t_ * .7, y1 - .0006, y1 + .002, z0 + h * .32, z0 + h * (.40 + .05 * (q % 3)), gold, 0)
+                        x += t_ + .0012
+                    x += .001
+                if x0 + .74 - end > .14 and r.random() < .8: prop(r.choice(('ceramic_vase_02', 'ceramic_vase_01', 'potted_plant_04')), (end + x0 + .77) / 2, -.2, z + .035, 360 * r.random(), .42)
     elif c == 'moss':
-        box(-3.2, 3.2, y, 0, 0, 2.8, M('moss', ''), 0); r = random.Random(3)
-        for _ in range(1500): prop(r.choice(('shrub_01', 'shrub_02', 'shrub_04')), -3.1 + 6.2 * r.random(), -.05, 2.75 * r.random(), 360 * r.random(), .05 + .07 * r.random(), None, (75 + 30 * r.random(), 0))
+        lamp(0, -3.2, 2.7, 5, .6, 260, LAMPS['warm'], (0, 1, -.35)); r = random.Random(3); nx, nz = 420, 190; lump = lambda x, z: .05 + .05 * mn.noise(Vector((x * 2.2, z * 2.2, 0))) + .055 * (1 - min(1, abs(mn.noise(Vector((x * 6, z * 6, 7))) * 2.2))) + .012 * mn.noise(Vector((x * 34, z * 34, 2))); V = [(x, -lump(x, z) * min(1, (2.86 - z) * 2.2) - .02, z) for z in np.linspace(0, 2.8, nz) for x in np.linspace(-3.2, 3.2, nx)]; mesh('moss', V, [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(nz - 1) for i in range(nx - 1)], mat('MossBed', (.07, .14, .02), 1, bump=1., bumpsize=170, scan='sparse_grass', size=.45, dull=1.1, tint=(1.0, 1.9, .45)), True)
+        for _ in range(2600):
+            x, z = -3.1 + 6.2 * r.random(), 2.78 * r.random(); w = mn.noise(Vector((x * .9, z * 1.2, 5)))
+            if w > .06: prop('fern_02', x, -.06, z, 360 * r.random(), .16 + .20 * r.random(), r.randrange(4), (62 + 30 * r.random(), 0))
+            elif w < -.16: prop('shrub_04', x, -.07, z, 360 * r.random(), .30 + .3 * r.random(), None, (55 + 40 * r.random(), 0))
+        [prop('calathea_orbifolia_01', -2.9 + 5.8 * r.random(), -.08, .3 + 2.2 * r.random(), 0, .35 + .2 * r.random(), None, (50, 0)) for _ in range(10)]
     else:
-        box(-2.1, 2.1, -.03, 0, .5, 2.2, mat('Sea', (0, .05, .09), .6, glow=(.01, .2, .32), power=1.1), 0); [box(*q, M('black', ''), .004) for q in ((-3.2, 3.2, -.5, 0, 0, .5), (-3.2, 3.2, -.5, 0, 2.2, 2.8), (-3.2, -2.1, -.5, 0, .5, 2.2), (2.1, 3.2, -.5, 0, .5, 2.2))]; box(-2.1, 2.1, -.5, 0, .5, .58, M('sand', ''), 0); r = random.Random(4); lamp(0, -.25, 2.18, 4, .3, 60, (.5, .85, 1)); mesh('pane', [(-2.1, -.5, .5), (2.1, -.5, .5), (2.1, -.5, 2.2), (-2.1, -.5, 2.2)], [(0, 1, 2, 3)], glass())
-        [prop('coast_rocks_0%d' % r.choice((1, 2, 3)), -1.9 + 3.8 * r.random(), -.2, .55, 360 * r.random(), .03 + .05 * r.random()) for _ in range(9)]; [prop('shrub_0%d' % r.choice((1, 3, 4)), -1.9 + 3.8 * r.random(), -.15 - .1 * r.random(), .56, 360 * r.random(), .25 + .3 * r.random()) for _ in range(26)]
-        for _ in range(34):
-            x, yy, z, l, s = -1.9 + 3.8 * r.random(), -.12 - .28 * r.random(), .9 + 1.15 * r.random(), .05 + .07 * r.random(), r.choice((-1, 1)); k = r.choice((0, 1, 2)); m = mat(f'Fish{k}', ((1, .32, .02), (.95, .75, .05), (.1, .35, .95))[k], .35, glow=((1, .32, .02), (.95, .75, .05), (.1, .35, .95))[k], power=.25); P = [(-1, 0), (-.5, .38), (.1, .45), (.7, .18), (.85, .02), (1.35, .42), (1.25, 0), (1.35, -.42), (.85, -.02), (.7, -.18), (.1, -.45), (-.5, -.38)]; mesh('fish', [(x + s * a * l, yy + w * .008 * (1 if abs(a) < .8 else 0), z + b * l) for w in (-1, 1) for a, b in P], [tuple(range(12)), tuple(range(23, 11, -1))] + [(i, (i + 1) % 12, 12 + (i + 1) % 12, 12 + i) for i in range(12)], m)
-    if c != 'aquarium': sofa(.5, -2.3 + .55, 0, 2.6, 0, M('linen', '')) if False else prop('modern_coffee_table_02', .7, -1.2, 0, 0)
+        import aquarium; [box(*q, M('black', ''), .004) for q in ((-3.2, 3.2, -.62, 0, 0, .5), (-3.2, 3.2, -.62, 0, 2.2, 2.8), (-3.2, -2.1, -.62, 0, .5, 2.2), (2.1, 3.2, -.62, 0, .5, 2.2))]; aquarium.tank(-2.1, 2.1, -.60, -.01, .5, 2.2); shoot((-.5, -4.0, 1.35), (0, 0, 1.33), 30, .35, rays=90); return
+    prop('modern_coffee_table_02', .7, -1.2, 0, 0)
     shoot((-.7, -4.1, 1.35), (0, 0, 1.3), 30, .25)
 def counter(c):
     room('greige', 'limestone', wash=70, fill=55); m = {'concrete': lambda: M('concrete', ''), 'steel': lambda: M('steel', '')}.get(c, lambda: M(c, c))(); box(-1.2, 1.3, -1.9, -.95, .0, .9, M('smoked', ''), .003); box(-1.28, 1.38, -1.98, -.88, .88, .95, m, .006); box(1.3, 1.38, -1.98, -.88, 0, .9, m, .006); box(-3.2, 3.2, -.05, 0, .0, 1.45, m, 0); box(-3.2, 3.2, -.62, -.0, 0, .88, M('smoked', ''), .004); box(-3.2, 3.2, -.64, 0, .88, .92, m, .004); box(-3.2, 3.2, -.35, 0, 1.45, 2.3, M('smoked', ''), .004); box(-3.2, 3.2, -.3, -.28, 1.43, 1.45, M('warm', ''), 0); lamp(0, -.25, 1.42, 6, .1, 60, LAMPS['warm'])
@@ -130,7 +166,7 @@ def shell_seat(x, y, z, turn, m, back, frame):
     T = Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'); O = []
     for off, q in ((0, back), (1, m)):
         o = mesh('seat', V, F, q, True); s = o.modifiers.new('s', 'SUBSURF'); s.levels = s.render_levels = 2; t_ = o.modifiers.new('t', 'SOLIDIFY'); t_.thickness = .02 if not off else .045; t_.offset = -1 if not off else 1; O.append(o)
-    for s in (-1, 1): O += [pipe([(s * .2, -.28, .22), (s * .2, .2, .16), (s * .22, .25, .02), (s * .22, -.3, .02)], .016, frame)]
+    for s in (-1, 1): O += [pipe([(s * .2, -.28, .22), (s * .2, .2, .16), (s * .2, .26, -.112), (s * .2, -.34, -.112), (s * .2, -.28, .22)], .016, frame)]
     [setattr(o, 'matrix_world', T @ Matrix.Translation((0, 0, .12))) for o in O]
 def chairs(c):
     room('greige', 'limestone', wash=100, fill=80); box(-1.7, 1.7, -2.4, -.5, .001, .02, M('linen', ''), .01)
@@ -160,7 +196,11 @@ def persian():
             for a, b in ((q, y), (W - q, y), (q, H - y), (W - q, H - y)): d.line([a - 28, b - 10, a, b, a + 26, b + 12], fill=(60, 50, 30), width=3); bloom(a, b, s, c, rust, 6)
     for k, c in ((1., navy), (.93, gold), (.88, navy), (.6, rust), (.55, cream), (.5, navy), (.28, gold)): a, b = 330 * k, 210 * k; P = [(W / 2 + a * math.cos(t) * (1 + .07 * math.cos(16 * t)), H / 2 + b * math.sin(t) * (1 + .07 * math.cos(16 * t))) for t in np.linspace(0, 2 * math.pi, 400)]; d.polygon(P, fill=c)
     for k in range(16): t = 2 * math.pi * k / 16; bloom(W / 2 + 245 * math.cos(t), H / 2 + 155 * math.sin(t), 21, cream, rust)
-    bloom(W / 2, H / 2, 44, cream, rust); return i
+    bloom(W / 2, H / 2, 44, cream, rust); return woven(i)
+def woven(i, much=1.):
+    """Wool, not print: knots, bands where the dye ran out, a little faded and worn."""
+    from PIL import ImageFilter
+    a = np.asarray(i.filter(ImageFilter.GaussianBlur(1.6)), 'f4') / 255; g = np.random.default_rng(4); h, w, _ = a.shape; l = a.mean(-1, keepdims=True); a = l + (a - l) * (1 - .32 * much); band = np.interp(np.arange(h), np.linspace(0, h, 40), g.random(40)); a *= (.62 + .22 * band[:, None, None]) ; k = g.random((h // 4, w // 4, 1)).repeat(4, 0).repeat(4, 1); a *= .72 + .5 * k; a = a * .93 + .035 * np.array([1, .82, .6]); from PIL import Image; return Image.fromarray((np.clip(a, 0, 1) * 255).astype('u1'))
 def trackrug():
     from PIL import Image, ImageDraw
     i = Image.new('RGB', (1200, 800), (26, 62, 34)); d = ImageDraw.Draw(i); P = [(200, 180), (520, 130), (700, 220), (640, 360), (760, 430), (980, 330), (1060, 470), (930, 650), (600, 640), (470, 520), (330, 560), (260, 680), (140, 590), (190, 430), (120, 300)]
@@ -184,7 +224,7 @@ def curtains(c):
     sky('qwantani_sunset_puresky.hdr', strength=.55 if c != 'dim' else .5, turn=100); box(-4, 4, -6, 0, -.1, 0, M('limestone', ''), 0); box(-4, 4, -6, .1, 2.8, 2.9, M('white', ''), 0); box(-4, -3.9, -6, 0, 0, 2.8, M('plaster', ''), 0); box(3.9, 4, -6, 0, 0, 2.8, M('plaster', ''), 0); box(-4, 4, -6.1, -6, 0, 2.8, M('plaster', ''), 0); box(-900, 900, .5, 1800, -14, -13.9, water('Sea', (.02, .05, .07), .5, 3.), 0); box(-6, 6, 0, 2.2, -.1, -.02, M('limestone', ''), 0); balustrade([(-6, 2.1), (6, 2.1)], 0, glass(), M('steel', ''))
     windows((-3.9, 0), (3.9, 0), 0, 2.8, 4, M('black', ''), glass() if c != 'dim' else glass('Dim', (.16, .19, .24)), .05, .09)
     if c in ('sheer', 'linen'):
-        m, t, b, L, N = nodes('Cur' + c); o = t.nodes['Material Output']; q = N('BsdfTranslucent'); q.inputs[0].default_value = (.9, .87, .8, 1) if c == 'sheer' else (.62, .54, .43, 1); d = N('BsdfDiffuse'); d.inputs[0].default_value = q.inputs[0].default_value; x = N('MixShader'); x.inputs[0].default_value = .5; L(q.outputs[0], x.inputs[1]); L(d.outputs[0], x.inputs[2]); y = N('MixShader'); y.inputs[0].default_value = .52 if c == 'sheer' else 1; p = N('BsdfTransparent'); L(p.outputs[0], y.inputs[1]); L(x.outputs[0], y.inputs[2]); L(y.outputs[0], o.inputs[0]); cloth_(-3.8, 3.8 if c == 'sheer' else -1.3, -.2, .01, 2.78, m); cloth_(1.7, 3.8, -.2, .01, 2.78, m) if c == 'linen' else None
+        m, t, b, L, N = nodes('Cur' + c); o = t.nodes['Material Output']; q = N('BsdfTranslucent'); q.inputs[0].default_value = (.9, .87, .8, 1) if c == 'sheer' else (.62, .54, .43, 1); d = N('BsdfDiffuse'); d.inputs[0].default_value = q.inputs[0].default_value; x = N('MixShader'); x.inputs[0].default_value = .5; L(q.outputs[0], x.inputs[1]); L(d.outputs[0], x.inputs[2]); y = N('MixShader'); y.inputs[0].default_value = 0.72 if c == 'sheer' else 1; p = N('BsdfTransparent'); L(p.outputs[0], y.inputs[1]); L(x.outputs[0], y.inputs[2]); L(y.outputs[0], o.inputs[0]); cloth_(-3.8, 3.8 if c == 'sheer' else -1.3, -.2, .01, 2.78, m); cloth_(1.7, 3.8, -.2, .01, 2.78, m) if c == 'linen' else None
     if c == 'blinds': [box(-3.8, 3.8, -.16, -.11, z, z + .006, M('oak', ''), .001).rotation_euler.__setitem__(0, 0) for z in np.arange(.06, 2.76, .055)]; [box(x - .012, x + .012, -.165, -.162, 0, 2.78, M('white', ''), 0) for x in (-2.8, -.9, .9, 2.8)]
     prop('modern_arm_chair_01', 1.1, -1.4, 0, -20); lamp(0, -4.8, 2.7, 5, 1, 60, LAMPS['soft'], (0, .5, -1)); shoot((-1.3, -4.6, 1.45), (.2, 0, 1.2), 28, .55 if c != 'dim' else .6)
 def framed(x0, x1, z0, z1, m): box(x0 - .03, x1 + .03, -.05, 0, z0 - .03, z1 + .03, M('black', ''), .003); box(x0, x1, -.056, -.045, z0, z1, m, 0)
@@ -195,7 +235,7 @@ def photo(name, src, A, gray=False, blue=False, crop=None):
         if blue: e = ImageOps.grayscale(i.filter(ImageFilter.GaussianBlur(1))).filter(ImageFilter.FIND_EDGES).point(lambda v: min(255, v * 5)); i = Image.composite(Image.new('RGB', i.size, (225, 236, 255)), Image.new('RGB', i.size, (14, 44, 98)), e)
         a = (A[2] - A[0]) / (A[3] - A[1]); w, h = i.size; i = ImageOps.pad(i, (900, int(900 / a)), color=(14, 44, 98)) if blue else ImageOps.fit(i, (900, int(900 / a))); return ImageOps.autocontrast(ImageOps.grayscale(i), 1).convert('RGB') if gray else i
     return image(name, make, .5, 0, (*A, 1))
-def neon(text, x, z, size, color, y=-.06, power=26):
+def neon(text, x, z, size, color, y=-.06, power=7):
     c = bpy.data.curves.new('n', 'FONT'); c.body = text; c.size = size; c.align_x = 'CENTER'; c.fill_mode = 'NONE'; c.bevel_depth = size * .028
     if FONT: c.font = bpy.data.fonts.load(FONT, check_existing=True)
     c.materials.append(mat('Neon' + text, (0, 0, 0), glow=color, power=power)); o = bpy.data.objects.new('n', c); bpy.context.scene.collection.objects.link(o); o.location = (x, y, z); o.rotation_euler = (R(90), 0, 0); lamp(x, -.35, z + size * .3, 1.6, .4, 26, color, (0, 1, 0)); lamp(x, -.35, z + size * .3, 1.6, .4, 16, color, (0, -1, -.4)); return o
@@ -210,13 +250,20 @@ def art(c):
     A = [(-2.05, 1.1, -.85, 2.1), (-.6, 1.1, .6, 2.1), (.85, 1.1, 2.05, 2.1)]
     if c in ('photos', 'black'): [framed(a[0], a[2], a[1], a[3], photo(f'Ph{c}{i}', OWN[i], a, c == 'black')) for i, a in enumerate(A)]
     if c == 'cars': [framed(a[0], a[2], a[1], a[3], photo(f'Ca{i}', PIC + f'T_Card_{n}.png', a, blue=True)) for i, (a, n) in enumerate(zip(A, ('sp3', 'gt2rs', 'svj')))]
-    if c == 'neon': neon('OPEN LATE', -.75, 1.55, .46, (1, .08, .2)); pipe([(1.05 + .42 * math.cos(t), -.06, 1.65 + .42 * math.sin(t)) for t in np.linspace(0, 6.283, 48)[:-1]], .013, mat('NeonB', (0, 0, 0), glow=(.05, .5, 1), power=24), loop=True); [pipe([(1.05 + .08 * math.cos(t), -.06, 1.65 + .08 * math.sin(t)), (1.05 + .40 * math.cos(t), -.06, 1.65 + .40 * math.sin(t))], .011, mat('NeonB')) for t in np.linspace(0, 6.283, 6)[:-1] + .3]; lamp(1.05, -.4, 1.65, .8, .8, 30, (.1, .5, 1), (0, 1, 0))
+    if c == 'neon': neon('OPEN LATE', -.75, 1.55, .46, (1, .08, .2)); pipe([(1.05 + .42 * math.cos(t), -.06, 1.65 + .42 * math.sin(t)) for t in np.linspace(0, 6.283, 48)[:-1]], .013, mat('NeonB', (0, 0, 0), glow=(.05, .5, 1), power=7), loop=True); [pipe([(1.05 + .08 * math.cos(t), -.06, 1.65 + .08 * math.sin(t)), (1.05 + .40 * math.cos(t), -.06, 1.65 + .40 * math.sin(t))], .011, mat('NeonB')) for t in np.linspace(0, 6.283, 6)[:-1] + .3]; lamp(1.05, -.4, 1.65, .8, .8, 30, (.1, .5, 1), (0, 1, 0))
     prop('modern_wooden_cabinet', 0, -.35, 0, 0); prop('ceramic_vase_01', -.5, -.35, top('modern_wooden_cabinet'), 0); shoot((-.35, -3.9, 1.4), (0, 0, 1.25), 32, .3 if c != 'neon' else .9)
 def flames(x0, x1, y, z, h, seed=1, n=None):
-    r = random.Random(seed); m = mat('Flame', (0, 0, 0), alpha=.75, glow=(1, .33, .05), power=16); c = mat('FlameC', (0, 0, 0), alpha=.85, glow=(1, .62, .22), power=30)
-    for _ in range(n or int((x1 - x0) * 26)):
-        x = x0 + (x1 - x0) * r.random(); H = h * (.45 + .75 * r.random()); w = H * (.13 + .07 * r.random()); p = 6.28 * r.random(); yy = y + (r.random() - .5) * .08
-        for k, q in ((1, m), (.5, c)): N = 14; L_ = [(w * k * math.sin(math.pi * t ** .62) * (1 - t * .4), math.sin(p + t * 4) * w * .7 * t, H * t * (1 if k == 1 else .6)) for t in np.linspace(0, 1, N)]; V = [(x + s * a + b, yy, z + cc) for s in (-1, 1) for a, b, cc in L_]; mesh('flame', V, [(i, i + 1, N + i + 1, N + i) for i in range(N - 1)], q)
+    """Three sheets of flame one behind the other: tongues that thin out upwards, from almost white over orange to nothing."""
+    for k in range(3):
+        m, t, b, L, N = nodes(f'Flames{seed}{k}{h}{x0}'); o = t.nodes['Material Output']; g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0])
+        def F(op, *a):
+            q = N('Math'); q.operation = op
+            for i, v in enumerate(a):
+                if isinstance(v, (int, float)): q.inputs[i].default_value = v
+                else: L(v, q.inputs[i])
+            return q.outputs[0]
+        up = F('DIVIDE', F('SUBTRACT', p.outputs[2], z), h); c = N('CombineXYZ'); L(F('MULTIPLY', p.outputs[0], 1 / h * 2.1), c.inputs[0]); L(F('MULTIPLY', up, .95), c.inputs[2]); c.inputs[1].default_value = seed * 3.1 + k * 7.7; w = N('TexNoise'); w.inputs['Scale'].default_value = 1.9; w.inputs['Detail'].default_value = 3; w.inputs['Distortion'].default_value = 1.1; L(c.outputs[0], w.inputs['Vector']); side = F('MINIMUM', F('DIVIDE', F('SUBTRACT', p.outputs[0], x0), .5 * h), F('DIVIDE', F('SUBTRACT', x1, p.outputs[0]), .5 * h)); hot = F('SUBTRACT', F('MULTIPLY', F('SUBTRACT', w.outputs[0], .30), 3.4), F('ADD', F('MULTIPLY', up, 1.25), F('MULTIPLY', F('MAXIMUM', F('SUBTRACT', 1, side), 0), .8)))
+        r = N('ValToRGB'); e = r.color_ramp.elements; e[0].position = 0; e[0].color = (.0, 0, 0, 1); e[1].position = 1; e[1].color = (1, .62, .24, 1); [setattr(e.new(q), 'color', v) for q, v in ((.12, (.55, .07, .005, 1)), (.45, (1, .26, .03, 1)))]; L(hot, r.inputs[0]); em = N('Emission'); L(r.outputs[0], em.inputs[0]); em.inputs[1].default_value = 5.5; tr = N('BsdfTransparent'); x = N('MixShader'); mr = N('MapRange'); mr.inputs['From Max'].default_value = .3; mr.inputs['To Max'].default_value = .85; mr.interpolation_type = 'SMOOTHSTEP'; L(hot, mr.inputs[0]); L(mr.outputs[0], x.inputs[0]); L(tr.outputs[0], x.inputs[1]); L(em.outputs[0], x.inputs[2]); L(x.outputs[0], o.inputs[0]); mesh('flames', [(x0, y + k * .035, z), (x1, y + k * .035, z), (x1, y + k * .035, z + h * 1.5), (x0, y + k * .035, z + h * 1.5)], [(0, 1, 2, 3)], m)
 def fire(c):
     room('concrete' if c != 'stone' else 'plaster', 'limestone', wash=70 if c != 'none' else 170, fill=26 if c != 'none' else 60); bk = M('black', '')
     if c == 'long': box(-1.9, 1.9, -.32, 0, 0, 2.8, slabs('Stone'), 0); box(-1.5, 1.5, -.33, -.31, .5, 1.0, mat('Soot', (.004, .004, .004), .9), 0); box(-1.52, 1.52, -.34, -.32, .46, .5, bk, .003); flames(-1.35, 1.35, -.36, .52, .3); lamp(0, -.42, .7, 2.8, .3, 34, (1, .42, .12), (0, -1, -.3))
@@ -231,12 +278,12 @@ def palm(x, y, z, high=2.2, n=15, l=1.3, r_=.06, seed=1, leaf=(.035, .10, .025))
     r = random.Random(seed); g = mat('Frond', leaf, .5, bump=.1, bumpsize=20); tk = mat('Trunk', (.2, .14, .09), .95, scan='rock_face_04', size=.7, dull=.6, tint=(.8, .65, .5)); b = .12 * high; T = lambda t: (x + b * t * t, y, z + high * t); pipe([T(t) for t in np.linspace(0, 1, 9)], r_, tk); [disc(*T(t)[:2], T(t)[2], r_ * 1.14, .02, tk, 20) for t in np.linspace(.05, 1, max(4, int(high / .11)))]; V, F = [], []; tx, ty, tz = T(1)
     for k in range(n):
         a = k * 2.399 + r.random() * .3; up = 1.15 - 1.35 * k / n; P = []; px, pz, e = 0, 0, up
-        for i in range(27): P.append((px, pz)); px += l / 26 * math.cos(e); pz += l / 26 * math.sin(e); e -= .062 + .02 * r.random()
+        for i in range(53): P.append((px, pz)); px += l / 52 * math.cos(e); pz += l / 52 * math.sin(e); e -= .031 + .01 * r.random()
         ca, sa = math.cos(a), math.sin(a)
-        for i in range(2, 27):
-            q = i / 26; wl = l * .30 * math.sin(math.pi * min(1, .12 + q * .93)) + .02; (ax, az), (bx, bz) = P[i - 1], P[i]
+        for i in range(4, 53):
+            q = i / 52; wl = l * .30 * math.sin(math.pi * min(1, .12 + q * .93)) + .02; (ax, az), (bx, bz) = P[i - 1], P[i]
             for s in (-1, 1):
-                j = len(V); fwd = .55 * wl; dr = .22 * wl; V += [(tx + ca * o_ - sa * w_, ty + sa * o_ + ca * w_, tz + z_) for o_, w_, z_ in ((ax, 0, az), (bx, 0, bz), (bx + fwd, s * wl, bz - dr), (ax + fwd * .55, s * wl * .55, az - dr * .1))]; F.append((j, j + 1, j + 2, j + 3))
+                j = len(V); fwd = .55 * wl; dr = .22 * wl; V += [(tx + ca * o_ - sa * w_, ty + sa * o_ + ca * w_, tz + z_) for o_, w_, z_ in ((ax, 0, az), (ax * .5 + bx * .5, 0, az * .5 + bz * .5), (ax * .4 + bx * .6 + fwd * .5, s * wl * .5, bz + dr * .15), (bx + fwd, s * wl, bz - dr), (ax + fwd * .5, s * wl * .48, az + dr * .1))]; F.append((j, j + 1, j + 2, j + 3, j + 4))
     mesh('fronds', V, F, g)
 def pot(x, y, r=.24, h=.42): disc(x, y, 0, r, h, M('graphite', '')); disc(x, y, h - .02, r * .92, .025, mat('Soil_', (.03, .02, .015), 1, bump=1, bumpsize=60))
 def plants(c):
@@ -381,7 +428,7 @@ def game(i):
     d.text((10, 6), 'SCORE 042860', fill=(255, 255, 255)); return im
 def sign(c):
     air((1, .97, .93), .05); box(-4, 4, -6, 0, -.1, 0, M('epoxy', ''), 0); box(-4, 4, 0, .1, 0, 3, slabs('Stone') if c == 'name' else M('graphite', '') if c == 'neon' else M('concrete', ''), 0); lamp(0, -2.5, 2.9, 5, 2, 70 if c in ('name', 'neon') else 190, LAMPS['soft'])
-    if c == 'name': o = lit('Cliffside', 0, 1.35, .75, -.1, M('steel', '')); lamp(0, -.05, 1.6, 2.9, .5, 60, LAMPS['warm'], (0, 1, 0)); lamp(0, -.14, 2.95, 7, .06, 60, LAMPS['warm'], (0, .1, -1))
+    if c == 'name': lit('Cliffside', 0, 1.35, .75, -.1, M('steel', '')); lit('Cliffside', 0, 1.35, .75, -.05, mat('Halo', (0, 0, 0), glow=(1, .72, .42), power=22)); lamp(0, -.14, 2.95, 7, .06, 60, LAMPS['warm'], (0, .1, -1))
     if c == 'neon': neon('Cliffside', 0, 1.35, .75, (1, .25, .05))
     if c == 'route':
         from PIL import Image, ImageDraw, ImageFont
