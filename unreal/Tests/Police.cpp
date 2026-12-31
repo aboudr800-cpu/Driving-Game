@@ -119,11 +119,11 @@ static void Network()
 {
 	const auto Rnd = Dice(5); double Worst = 0, Angle = 0, Fast = 0; for (int K = 0; K < 20000; K++)
 	{
-		PoliceNow P; P.Id = int(Rnd() * 65535); P.Kind = PoliceKind(int(Rnd() * 3)); P.Job = PoliceJob(int(Rnd() * 5)); P.bSiren = Rnd() < .5; P.Of = int(Rnd() * (MostPlayers + 1)) - 1; P.Pos = {(Rnd() - .5) * 24000, Rnd() * 1500 - 100, (Rnd() - .5) * 24000}; P.Vel = {(Rnd() - .5) * 240, (Rnd() - .5) * 20, (Rnd() - .5) * 240}; P.Rot = Quat{Rnd() - .5, Rnd() - .5, Rnd() - .5, Rnd() - .5}.Unit(); P.Steer = Rnd() * 1.2 - .6; P.Spin = Rnd() * 8 - 4;
+		PoliceNow P; P.Id = int(Rnd() * 65535); P.Kind = PoliceKind(int(Rnd() * 3)); P.Job = PoliceJob(int(Rnd() * 5)); P.bSiren = Rnd() < .5; P.Of = int(Rnd() * (MostPlayers + 1)) - 1; P.Pos = {(Rnd() - .5) * 48000, Rnd() * 1500 - 100, (Rnd() - .5) * 48000}; P.Vel = {(Rnd() - .5) * 240, (Rnd() - .5) * 20, (Rnd() - .5) * 240}; P.Rot = Quat{Rnd() - .5, Rnd() - .5, Rnd() - .5, Rnd() - .5}.Unit(); P.Steer = Rnd() * 1.2 - .6; P.Spin = Rnd() * 8 - 4;
 		uint8_t B[PoliceNow::Bytes]; P.Pack(B); PoliceNow Q; Q.Unpack(B); Check(Q.Id == P.Id && Q.Kind == P.Kind && Q.Job == P.Job && Q.bSiren == P.bSiren && Q.Of == P.Of, "what a police car is, over the network");
 		Worst = std::max(Worst, (P.Pos - Q.Pos).Length()); Fast = std::max(Fast, (P.Vel - Q.Vel).Length()); Angle = std::max(Angle, 2 * std::acos(std::min(1., std::abs(P.Rot.X * Q.Rot.X + P.Rot.Y * Q.Rot.Y + P.Rot.Z * Q.Rot.Z + P.Rot.W * Q.Rot.W)))); Check(std::abs(P.Steer - Q.Steer) < .0051 && std::abs(P.Spin - Q.Spin) < .00051, "steering and spin over the network"); if (Bad > 5) return;
 	}
-	Check(Worst < .002 && Fast < .005 && Angle < .0002, "place, speed and turning over the network");
+	Check(Worst < .003 && Fast < .005 && Angle < .0002, "place, speed and turning over the network");
 	PoliceNews N, Q; for (int I = 0; I < 5; I++) N.Players.push_back({I * 300, Hunt(I + 1), I / 5.}); for (int I = 0; I < 7; I++) { PoliceNow P; P.Id = I + 1; P.Of = I % 5; P.Pos = {I * 10., 3, 4}; N.Units.push_back(P); }
 	std::vector<uint8_t> B; N.Pack(B); Check(Q.Unpack(B) && Q.Units.size() == 7 && Q.Players.size() == 5 && Q.Players[4].State == Hunt::Caught && Q.Units[6].Id == 7 && std::abs(Q.Players[2].Held - .4) < .003, "a whole message"); std::printf("network: %zu bytes for 5 players and 7 cars; off by %.2f mm, %.4f degrees, %.1f mm/s at most\n", B.size(), Worst * 1000, Angle * 57.3, Fast * 1000);
 	for (size_t L = 0; L < B.size(); L++) Check(!Q.Unpack(std::span<const uint8_t>(B.data(), L)), "a message that was cut off is refused");

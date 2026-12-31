@@ -8,7 +8,7 @@ namespace Ride
 	{
 		struct Writer { uint8_t* At; void Put(int64_t V, int Bytes) { for (int I = 0; I < Bytes; I++) *At++ = uint8_t(uint64_t(V) >> (8 * I)); } void Num(double V, double Step, int Bytes) { const double Most = std::pow(2., 8 * Bytes - 1) - 1; Put(int64_t(std::isfinite(V) ? Clamp(std::round(V / Step), -Most, Most) : 0), Bytes); } };
 		struct Taker { const uint8_t* At; int64_t Get(int Bytes) { uint64_t V = 0; for (int I = 0; I < Bytes; I++) V |= uint64_t(*At++) << (8 * I); return int64_t(V); } double Num(double Step, int Bytes) { int64_t V = Get(Bytes); if (V >> (8 * Bytes - 1)) V -= int64_t(1) << (8 * Bytes); return double(V) * Step; } };
-		constexpr double Metres = .002, Speeds = .005, Turns = .001, Steers = .01, Whole15 = 32767; // the smallest steps that are sent: 2 mm (up to 16 km from the middle), 5 mm/s, a thousandth and a hundredth of a radian
+		constexpr double Metres = .003, Speeds = .005, Turns = .001, Steers = .01, Whole15 = 32767; // the smallest steps that are sent: 3 mm (up to 25 km from the middle: the big map is 36 km wide), 5 mm/s, a thousandth and a hundredth of a radian
 		constexpr uint8_t Mark = 0xB7;
 	}
 	// Id 2 bytes; kind 2 bits, job 3, siren 1, player 4 (15 for nobody) in 2 bytes; place 3 x 3; turning 6: the three smaller parts of the quaternion in 15 bits each and which one is left out; speed 3 x 2; steering 1; spin 2.
