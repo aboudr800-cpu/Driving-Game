@@ -14,7 +14,7 @@
 #include "Misc/Paths.h"
 
 namespace H_ = Ride::Homes;
-static constexpr double HomeLevel = 36, HomeNear = 170, HomeLit = 110; // HomeLevel: as LEVEL in tools/unreal/ride_rooms.py. Within so many metres everything stands in a house, and its lamps burn
+static constexpr double HomeLevel = 36, HomeNear = 170, HomeLit = 110; static constexpr int32 LampsLit = 48, LampsShade = 8; // HomeLevel: as LEVEL in tools/unreal/ride_rooms.py. Within so many metres everything stands in a house, and its lamps burn
 static FString HomeText(const TCHAR* Name) { FString T; FFileHelper::LoadFileToString(T, *(FPaths::ProjectDir() / TEXT("Data") / Name)); return T; }
 static FString HomePath(const FString& Name) { return FString::Printf(TEXT("/Game/World/Homes/SM_Ho%s.SM_Ho%s"), *Name, *Name); }
 FTransform FRideHomes::In(const H_::Pose& P) { return FTransform(FQuat(P.Qx, P.Qy, P.Qz, P.Qw), FVector(P.X, P.Y, P.Z) * 100, FVector(P.Sx, P.Sy, P.Sz)); }
@@ -24,7 +24,7 @@ void FRideHomes::Open(AActor* Owner, const FString& Map, H_::Estate& Mine, TShar
 	Close(); const FString Lots = HomeText(TEXT("homes.txt")); auto Fresh = std::make_unique<H_::Places>(); if (Lots.IsEmpty() || !Fresh->Read(TCHAR_TO_UTF8(*Lots), TCHAR_TO_UTF8(*Map.ToLower()), [](const char* Kind) { return std::string(TCHAR_TO_UTF8(*HomeText(*FString::Printf(TEXT("home_%s.txt"), UTF8_TO_TCHAR(Kind))))); }) || Fresh->All.empty()) return;
 	if (!Parts.Read(TCHAR_TO_UTF8(*HomeText(TEXT("home_parts.txt"))))) UE_LOG(LogTemp, Warning, TEXT("Data/home_parts.txt is missing: tools/unreal/houses/build_houses.py and unreal_homes.py make the houses; until then one walks into walls nobody sees"));
 	Mine_ = Owner; MapOf = Map; Ears_ = Ears; Here = std::move(Fresh); Next = std::make_unique<H_::Neighbors>(Mine); Next->SetPlaces(Here.get()); for (const auto& S : Here->All) { FHouse H; H.Is = S.get(); Houses.Add(MoveTemp(H)); }
-	TArray<FSoftObjectPath> Want; for (const std::string& M : Parts.Meshes()) Want.Add(FSoftObjectPath(HomePath(UTF8_TO_TCHAR(M.c_str())))); if (Want.Num()) Loading = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want, FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority); else bLoaded = true;
+	TArray<FSoftObjectPath> Want; for (const std::string& M : Parts.Meshes()) Want.Add(FSoftObjectPath(HomePath(UTF8_TO_TCHAR(M.c_str())))); for (const std::string& M : Parts.Every()) Want.Add(FSoftObjectPath(FString::Printf(TEXT("/Game/World/Homes/Materials/MI_Home_%s.MI_Home_%s"), UTF8_TO_TCHAR(M.c_str()), UTF8_TO_TCHAR(M.c_str())))); if (Want.Num()) Loading = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want, FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority); else bLoaded = true;
 }
 void FRideHomes::Close()
 {
@@ -67,7 +67,8 @@ UInstancedStaticMeshComponent* FRideHomes::Many(FHouse& H, const std::string& Na
 {
 	AActor* const A = H.Root.Get(); UStaticMesh* const M = Mesh(Name); if (!A || !M) return nullptr; UInstancedStaticMeshComponent* const C = NewObject<UInstancedStaticMeshComponent>(A); C->SetupAttachment(A->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	const auto& Slots = M->GetStaticMaterials(); for (int32 K = 0; K < Slots.Num(); K++) if (UMaterialInterface* I = Skin(Slots[K].MaterialSlotName.ToString(), L, bGarage); I && I != Slots[K].MaterialInterface) C->SetMaterial(K, I);
-	const bool bSmall = M->GetBounds().SphereRadius < 45, bBlade = Name == "_Turf" || Name.rfind("_Pebbles", 0) == 0; if (bBlade) { C->SetCullDistances(3500, 4500); C->SetCastShadow(false); } else if (bSmall) C->SetCullDistances(7000, 9000); C->RegisterComponent(); TArray<FTransform> T; T.Reserve(int32(At.size())); for (const H_::Pose& P : At) T.Add(In(P)); C->AddInstances(T, false, false); return C;
+	const double Wide = M->GetBounds().SphereRadius; const bool bBlade = Name == "_Turf" || Name.rfind("_Pebbles", 0) == 0; if (Name[0] == '_') { const double Far = bBlade ? 4500 : FMath::Clamp(Wide * 170, 2500.0, 90000.0); C->SetCullDistances(int32(Far * .8), int32(Far)); } if (bBlade || Wide < 9) C->SetCastShadow(false);
+	/* whatever would be a few dots on the screen is not drawn: a cup from 25 m on, a tree from half a kilometre */ C->RegisterComponent(); TArray<FTransform> T; T.Reserve(int32(At.size())); for (const H_::Pose& P : At) T.Add(In(P)); C->AddInstances(T, false, false); return C;
 }
 void FRideHomes::Empty(FHouse& H, int32 Part)
 {
@@ -94,22 +95,22 @@ bool FRideHomes::Refresh(FHouse& H, int32 Part, bool bWant)
 	{
 		ULocalLightComponent* C; const double Reach = FMath::Clamp(FMath::Sqrt(B.Power) * .75, 3.0, 16.0); if (B.bSpot) { USpotLightComponent* const Q = NewObject<USpotLightComponent>(A); Q->OuterConeAngle = float(FMath::Min(B.Angle / 2, 78.0)); Q->InnerConeAngle = float(B.Angle / 6); Q->SourceRadius = float(B.Sx * 100); C = Q; } else { URectLightComponent* const Q = NewObject<URectLightComponent>(A); Q->SourceWidth = float(B.Sx * 100); Q->SourceHeight = float(B.Sy * 100); Q->BarnDoorAngle = 88; Q->BarnDoorLength = 1; C = Q; }
 		C->SetupAttachment(A->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->IntensityUnits = ELightUnits::Candelas; C->Intensity = float(B.Power * HomeLevel / (B.bSpot ? 4 * Ride::Pi : Ride::Pi) * (bOwnLight ? 1 : T.Bright)); C->AttenuationRadius = float(Reach * 100); const FLinearColor Ink = bOwnLight ? FLinearColor(float(B.Red), float(B.Green), float(B.Blue)) : FLinearColor(float(B.Red * T.Red), float(B.Green * T.Green), float(B.Blue * T.Blue)); C->LightColor = Ink.ToFColor(true);
-		C->CastShadows = false; C->MaxDrawDistance = 6500; C->MaxDistanceFadeRange = 1500; C->VolumetricScatteringIntensity = .1f; const FVector Way(B.Way.X, B.Way.Y, B.Way.Z), Up(B.Up.X, B.Up.Y, B.Up.Z); C->SetRelativeLocationAndRotation(FVector(B.At.X, B.At.Y, B.At.Z) * 100, FRotationMatrix::MakeFromXY(Way, Up).ToQuat()); C->SetVisibility(H.bLit); C->RegisterComponent(); P.Lamps.Add({C, B});
+		C->CastShadows = false; C->MaxDrawDistance = 6500; C->MaxDistanceFadeRange = 1500; C->VolumetricScatteringIntensity = .1f; const FVector Way(B.Way.X, B.Way.Y, B.Way.Z), Up(B.Up.X, B.Up.Y, B.Up.Z); C->SetRelativeLocationAndRotation(FVector(B.At.X, B.At.Y, B.At.Z) * 100, FRotationMatrix::MakeFromXY(Way, Up).ToQuat()); C->SetVisibility(false); C->RegisterComponent(); P.Lamps.Add({C, B});
 	}
 	return true;
 }
-// The lamps of the house one is at; the dozen that matter most where one stands throw shadows, the others only light.
+// The lamps of the house one is at: the four dozen that matter most where one stands, and the strongest eight of them throw shadows.
 void FRideHomes::Burn(FHouse& H, const FVector& Eye)
 {
-	struct FBy { double Much; ULocalLightComponent* C; }; TArray<FBy> All; for (FPart& P : H.Parts) for (FLamp& L : P.Lamps) if (ULocalLightComponent* C = L.C.Get()) { if (C->GetVisibleFlag() != H.bLit) C->SetVisibility(H.bLit); if (H.bLit) All.Add({L.Is.Power / (4 + FVector::DistSquared(C->GetComponentLocation(), Eye) / 1e4), C}); }
-	All.Sort([](const FBy& A, const FBy& B) { return A.Much > B.Much; }); for (int32 K = 0; K < All.Num(); K++) if (const bool bWant = K < (All[K].C->CastShadows ? 15 : 10); bWant != bool(All[K].C->CastShadows)) All[K].C->SetCastShadows(bWant); // one that has its shadow keeps it a little longer, so that none flickers
+	struct FBy { double Much; ULocalLightComponent* C; }; TArray<FBy> All; for (FPart& P : H.Parts) for (FLamp& L : P.Lamps) if (ULocalLightComponent* C = L.C.Get()) { if (!H.bLit) { if (C->GetVisibleFlag()) C->SetVisibility(false); } else All.Add({L.Is.Power / (4 + FVector::DistSquared(C->GetComponentLocation(), Eye) / 1e4), C}); }
+	All.Sort([](const FBy& A, const FBy& B) { return A.Much > B.Much; }); for (int32 K = 0; K < All.Num(); K++) { ULocalLightComponent* const C = All[K].C; const bool bOn = K < (C->GetVisibleFlag() ? LampsLit + 6 : LampsLit), bShade = K < (C->CastShadows ? LampsShade + 3 : LampsShade); if (bOn != C->GetVisibleFlag()) C->SetVisibility(bOn); if (bShade != bool(C->CastShadows)) C->SetCastShadows(bShade); } // one that burns or has its shadow keeps it a little longer, so that none flickers
 }
 void FRideHomes::Move(FHouse& H, double Clock, double Far)
 {
-	AActor* const A = H.Root.Get(); if (!A) return; const auto M = Parts.Moving(*H.Is, H.Is->Has); FString Key = KeyOf(H, int32(H_::Part::GarageDoor)); for (const auto& T : M) Key += T.Mesh[0]; Key += FString::FromInt(int32(M.size()));
+	AActor* const A = H.Root.Get(); if (!A || (Far > 60 && (Picture + uint32(H.Is->Lot)) % 3)) return; const auto M = Parts.Moving(*H.Is, H.Is->Has); FString Key = KeyOf(H, int32(H_::Part::GarageDoor)); for (const auto& T : M) Key += T.Mesh[0]; Key += FString::FromInt(int32(M.size()));
 	if (Key != H.MovesKey) { for (const auto& C : H.Moves) if (UStaticMeshComponent* Q = C.Get()) Q->DestroyComponent(); H.Moves.Reset(); H.MovesKey = Key; for (const H_::Thing& T : M) { UStaticMesh* const S = Mesh(T.Mesh); UStaticMeshComponent* C = nullptr; if (S) { C = NewObject<UStaticMeshComponent>(A); C->SetupAttachment(A->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(S); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); const auto& Slots = S->GetStaticMaterials(); for (int32 K = 0; K < Slots.Num(); K++) if (UMaterialInterface* I = Skin(Slots[K].MaterialSlotName.ToString(), H.Is->Wearing(), true)) C->SetMaterial(K, I); C->RegisterComponent(); } H.Moves.Add(C); } }
 	for (int32 K = 0; K < H.Moves.Num(); K++) if (UStaticMeshComponent* C = H.Moves[K].Get()) if (const FTransform T = In(M[size_t(K)].At); !C->GetRelativeTransform().Equals(T, 1e-4)) C->SetRelativeTransform(T);
-	if (Far < 45) for (const FShoal& S : H.Shoals) if (UInstancedStaticMeshComponent* C = S.C.Get()) { TArray<FTransform> T; T.Reserve(int32(S.Fish.size())); for (size_t K = 0; K < S.Fish.size(); K++) T.Add(In(H_::Swims(S.Fish[K], S.First + int(K), Clock))); C->BatchUpdateInstancesTransforms(0, T, false, true, true); }
+	if (Far < 30) for (const FShoal& S : H.Shoals) if (UInstancedStaticMeshComponent* C = S.C.Get()) { TArray<FTransform> T; T.Reserve(int32(S.Fish.size())); for (size_t K = 0; K < S.Fish.size(); K++) T.Add(In(H_::Swims(S.Fish[K], S.First + int(K), Clock))); C->BatchUpdateInstancesTransforms(0, T, false, true, true); }
 }
 // The cars that are at home, dressed as their owner drives them. The nearest dozen of a house, brought one after the other.
 void FRideHomes::Cars(FHouse& H, const FVector& Eye, float Seconds)
@@ -120,7 +121,7 @@ void FRideHomes::Cars(FHouse& H, const FVector& Eye, float Seconds)
 		const H_::Parked& G = Has->Garage[Nr]; const std::string& Id = bUnder ? G.Under : G.Car; if (Id.empty() || std::find(H.Is->Away.begin(), H.Is->Away.end(), Id) != H.Is->Away.end()) continue; Ride::Vec P = H.Is->SpotPlace(int(Nr)); P.Y += bUnder ? 0 : G.On == H_::Stand::Lift ? H.Is->Up[Nr] + .012 : G.On == H_::Stand::Plinth ? .012 : H.Is->Is.Spots[Nr].bCanTurn ? .03 : 0;
 		const double Yaw = H.Is->SpotYaw(int(Nr)); const FVector Way = Ride::WayToUnreal({FMath::Sin(Yaw), 0, FMath::Cos(Yaw)}); const FVector At = Ride::ToUnreal(P); Want.Add({UTF8_TO_TCHAR(Id.c_str()), FTransform(Way.ToOrientationQuat(), At), FVector::Dist(At, Eye) / 100});
 	}
-	Want.Sort([](const FWant& A, const FWant& B) { return A.Far < B.Far; }); if (Want.Num() > 12) Want.SetNum(12); while (Want.Num() && Want.Last().Far > 90) Want.Pop();
+	Want.Sort([](const FWant& A, const FWant& B) { return A.Far < B.Far; }); const int32 Most = H.Is->RoomAt(Ride::FromUnreal(Eye)) ? 12 : 6; if (Want.Num() > Most) Want.SetNum(Most); while (Want.Num() && Want.Last().Far > 70) Want.Pop(); // through the garage door one sees a few of them, inside all
 	for (auto I = H.Cars.CreateIterator(); I; ++I) if (!Want.ContainsByPredicate([&](const FWant& W) { return W.Id == I.Key(); })) { if (ARideCar* C = I.Value().Get()) C->Destroy(); H.Wears.Remove(I.Key()); I.RemoveCurrent(); }
 	for (const FWant& W : Want)
 	{
@@ -130,16 +131,17 @@ void FRideHomes::Cars(FHouse& H, const FVector& Eye, float Seconds)
 }
 void FRideHomes::Show(double Clock, float Seconds, const FVector& Eye)
 {
-	if (!Here || !Mine_.IsValid()) return; if (!bLoaded) { bLoaded = !Loading || Loading->HasLoadCompleted(); if (!bLoaded) return; for (const std::string& M : Parts.Meshes()) (void)Mesh(M); /* held from now on */ Loading.Reset(); }
+	if (!Here || !Mine_.IsValid()) return; if (!bLoaded) { bLoaded = !Loading || Loading->HasLoadCompleted(); if (!bLoaded) return; for (const std::string& M : Parts.Meshes()) (void)Mesh(M); } // Loading stays: it keeps the materials in memory, so that nothing has to be fetched from the disk while one looks
 	UWorld* const World = Mine_->GetWorld(); const Ride::Vec Me = Ride::FromUnreal(Eye); bool bDone = false; // at most one thing is built for each picture
 	Houses.Sort([&](const FHouse& A, const FHouse& B) { return A.Is->Far(Me.X, Me.Z) < B.Is->Far(Me.X, Me.Z); }); const FHouse* const Best = Houses.Num() && Houses[0].Is->Far(Me.X, Me.Z) < HomeLit ? &Houses[0] : nullptr; // the nearest first
+	Picture++; int32 Turn = Houses.Num() ? Picture % 2 ? 0 : int32(Picture / 2) % Houses.Num() : 0; // whether something has been chosen anew is asked of one house for each picture: every other time the nearest
 	for (FHouse& H : Houses)
 	{
-		if (!H.Root.IsValid()) { AActor* const A = World->SpawnActor<AActor>(); if (!A) continue; USceneComponent* const C = NewObject<USceneComponent>(A); A->SetRootComponent(C); C->SetMobility(EComponentMobility::Movable); C->RegisterComponent(); A->SetActorLocationAndRotation(Ride::ToUnreal(H.Is->At), FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-FMath::Cos(H.Is->Yaw), -FMath::Sin(H.Is->Yaw))), 0)); H.Root = A; }
+		const bool bAsk = Turn-- == 0; if (!H.Root.IsValid()) { AActor* const A = World->SpawnActor<AActor>(); if (!A) continue; USceneComponent* const C = NewObject<USceneComponent>(A); A->SetRootComponent(C); C->SetMobility(EComponentMobility::Movable); C->RegisterComponent(); A->SetActorLocationAndRotation(Ride::ToUnreal(H.Is->At), FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-FMath::Cos(H.Is->Yaw), -FMath::Sin(H.Is->Yaw))), 0)); H.Root = A; }
 		const double Far = H.Is->Far(Me.X, Me.Z); H.bNear = Far < HomeNear + (H.bNear ? 30 : 0); H.bLit = &H == Best; const bool bSeen = Far < (H.Is->Of == H_::Kind::Tower ? 6000 : 2500);
-		if (!bDone) bDone = Refresh(H, PartsOf - 2, bSeen); for (int32 K = 0; K < PartsOf && !bDone; K++) if (K != PartsOf - 2) { const H_::Part P = H_::Part(K); bDone = Refresh(H, K, H.bNear || (bSeen && Far < 900 && (P == H_::Part::GarageLights || P == H_::Part::Front))); }
+		if (bAsk) bDone = Refresh(H, PartsOf - 2, bSeen); if (bAsk) for (int32 K = 0; K < PartsOf && !bDone; K++) if (K != PartsOf - 2) { const H_::Part P = H_::Part(K); bDone = Refresh(H, K, H.bNear || (bSeen && Far < 900 && (P == H_::Part::GarageLights || P == H_::Part::Front))); }
 		if (H.bNear) Move(H, Clock, Far); else if (H.Moves.Num()) { for (const auto& C : H.Moves) if (UStaticMeshComponent* Q = C.Get()) Q->DestroyComponent(); H.Moves.Reset(); H.MovesKey.Reset(); }
-		Burn(H, Eye); if (H.bNear || H.Cars.Num()) Cars(H, Eye, Seconds);
+		if (bAsk || !H.bLit) Burn(H, Eye); if (H.bNear || H.Cars.Num()) Cars(H, Eye, Seconds);
 		for (const Site::Noise& N : H.Is->Heard) if (Ears_ && N.What == Site::Hears::DoorSlides && (Ride::ToUnreal(N.Where) - Eye).Size() < 1200) Ears_->Tell(Ride::Little::Slide); H.Is->Heard.clear(); // garage doors and lifts are still without a sound: tools/unreal/sounds/list.txt has no good one yet
 	}
 }

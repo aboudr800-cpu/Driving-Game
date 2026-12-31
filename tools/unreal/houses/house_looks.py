@@ -55,10 +55,12 @@ def everything(B):
     for p in SLOTTED:
         for c in PARTS[p]: CHOSEN.setdefault(p, {})[c] = chosen(p, c).name
 def looks(out, B):
-    everything(B); a, b = map(int, OPT.get('part', '1/1').split('/')); names = sorted({s for s in slots(out) if s[0] != '@'} | {n for L_ in CHOSEN.values() for n in L_.values()} | {'PaneDim'}); L_ = {}
+    os.makedirs(out, exist_ok=True)
+    everything(B); [setattr(m, 'use_fake_user', True) for m in bpy.data.materials]; bpy.data.batch_remove([*bpy.data.objects, *bpy.data.meshes]); a, b = map(int, OPT.get('part', '1/1').split('/')); names = sorted({s for s in slots(out) if s[0] != '@'} | {n for L_ in CHOSEN.values() for n in L_.values()} | {'PaneDim'}); L_ = {}
     for n in names[a - 1::b]:
         t = time.time(); m = bpy.data.materials.get(n)
         if m is None: print('NO MATERIAL', n); continue
+        if 'only' in OPT and n not in OPT['only'].split(','): continue
         L_[nice(n)] = look(out, m); print('%-16s %.1f s' % (n, time.time() - t), {k: v for k, v in L_[nice(n)].items() if k in ('size', 'rough', 'glow', 'surf')}, flush=True) if time.time() - t > 6 else None
     json.dump(dict(looks=L_, chosen={p: {c: nice(n) for c, n in q.items()} for p, q in CHOSEN.items()}), open(f'{out}/looks{a if b > 1 else ""}.json', 'w')); print(len(L_), 'looks')
 
@@ -76,10 +78,20 @@ def scan_look(out, m, most):
         h, w = max((x.shape[:2] for x in (r, g) if x is not None)); fit = lambda x: x if x is None or x.shape[:2] == (h, w) else np.asarray(Image.fromarray((np.clip(x, 0, 1) * 255).astype('u1')).resize((w, h))) / 255.; r, g = fit(r), fit(g); keep(out, n, N=g[..., :3] if g is not None else None, Q=r[..., 1] if r is not None else None)
     green_ = cut or any(k in n for k in ('leaf', 'leaves', 'fern', 'grass', 'shrub', 'plant', 'foliage')); metal = I['Metallic']
     return dict(color=(1, 1, 1) if c is not None else tuple(I['Base Color'].default_value)[:3], rough=.5 if r is not None else I['Roughness'].default_value, metal=0. if metal.links else metal.default_value, coat=0., surf=n, size=(1, 1), bump=1. if g is not None else 0., glow=0., own=r is not None, picture=c is not None, more=more, leaf=bool(green_), cut=bool(cut), glass=False, sheen=0., water=False, fire=False, clear=1.)
+# How many triangles a scanned thing may have. They come with up to 1.6 million; there are hundreds of them in a house, and leaves are what costs a picture most
+MOST = dict(island_tree_01=230000, island_tree_02=170000, quiver_tree_01=45000, quiver_tree_02=40000, shrub_04=2600, shrub_01=26000, shrub_03=3600, potted_plant_01=36000, potted_plant_02=24000, anthurium_botany_01=20000, calathea_orbifolia_01=7000, horse_statue_01=16000, Pebbles=3200, Turf=3000, fern_02_1=1300, fern_02_2=1300)
+def lighter(P, k):
+    """Takes triangles away where they show least, evenly over the whole thing."""
+    has = sum(len(p.vertices) - 2 for o, _ in P for p in o.data.polygons); most = MOST.get(k, 12000)
+    if has <= most * 1.1: return
+    for o, _ in P:
+        if o.data.users > 1: o.data = o.data.copy()
+        d = o.modifiers.new('Lighter', 'DECIMATE'); d.ratio = most / has; bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.remove(d); o.data = me
+    print('%-26s %8d -> %d' % (k, has, sum(len(p.vertices) - 2 for o, _ in P for p in o.data.polygons)))
 def things(out, B):
     used = {}; [used.update(json.load(open(f))['props']) for f in glob.glob(f'{out}/home_*.json') if 'home_things' not in f and 'home_parts' not in f]; a, b = map(int, OPT.get('part', '1/1').split('/')); M_, L_, todo = [], {}, sorted(used.items(), key=lambda k: k[0])[a - 1::b]
     for k, (name, part_) in todo:
-        P = B.piece(name, part_); q = B.arrays(P); m = B.store(out, '_' + k, q) if q else None
+        P = B.piece(name, part_); lighter(P, k); q = B.arrays(P); m = B.store(out, '_' + k, q) if q else None
         if not m: print('nothing in', k); continue
         M_.append(m)
         for o, _ in P:

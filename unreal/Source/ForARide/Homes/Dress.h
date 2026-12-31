@@ -25,6 +25,7 @@ namespace Ride::Homes
 		std::vector<Thing> Moving(const Site& S, const Home* H) const;                                                         // the same things in the same order as long as nothing is chosen anew
 		std::vector<Thing> Write(const std::string& Text, const std::string& Style, double High, double Most) const;             // letters side by side, middle at 0, along Y, read from the front; Most: how wide they may get
 
+		std::set<std::string> Every() const { std::set<std::string> S; for (const auto& [K, V] : Skins) S.insert(V); return S; }     // Every: each material one can choose, to have them all in memory before they are asked for
 	private:
 		struct Group { bool bMesh = false; Set In; }; void Add(Set& To, const std::string& Group, const Pose& At) const; std::map<std::string, Group> Groups; std::map<std::string, std::string> Skins; struct Row { std::string Choice, Mesh; Pose At; }; std::map<std::pair<int, int>, std::vector<Row>> Rows; std::array<double, 128> Wide{}; std::set<std::string> All;
 	};
