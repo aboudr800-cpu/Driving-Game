@@ -2,9 +2,10 @@
     python tools/unreal/forest_stops.py <forest.ride without stops> <forest.ride to write> <forest_stops.json to write>
 The plain file comes from tools/forest_ride.py. Metres; x east, z south, y up, as in ride_map.mjs. Turns are degrees from east towards south."""
 import json, os, struct, sys, numpy as np
-FROM, TO, LIST = sys.argv[1:4]; b = open(FROM, 'rb').read(); H = list(struct.unpack('<16i', b[:64])); F = struct.unpack('<8f', b[64:96]); n, L, N, Tn, Sq = H[2:7]; DRY = 'canyon' in os.path.basename(FROM); assert DRY or H[7] == H[8] == 0, 'this file has stops already'; o = 96 + 32 * L; roads = b[96:o]
-P = np.frombuffer(b, dtype=[('f', '<f4', 9), ('b', 'u1', 4)], count=n, offset=o).copy(); o += n * 40 + H[7] * 24 + H[8] * 36; C = np.frombuffer(b, '<u2', N * N, o).reshape(N, N) * float(F[2]) + F[1]; o += 2 * N * N; head = np.frombuffer(b, dtype=[('k', '<i4', 2), ('l', '<f4')], count=Tn, offset=o).copy(); o += 12 * Tn; e = Sq + 1
-T = np.frombuffer(b, '<u2', Tn * e * e, o).reshape(Tn, e, e) / 100. + head['l'][:, None, None]; f = P['f']; pads, solids, things, clear, views, points = [], [], [], [], [], []; SIZE = F[0]; GAP = float(np.hypot(*(f[1, [0, 2]] - f[0, [0, 2]]))); done = np.zeros(Tn, bool)
+from scipy.spatial import cKDTree
+FROM, TO, LIST = sys.argv[1:4]; b = open(FROM, 'rb').read(); H = list(struct.unpack('<16i', b[:64])); F = struct.unpack('<8f', b[64:96]); n, L, N, Tn, Sq = H[2:7]; DRY = 'canyon' in os.path.basename(FROM); BIG = H[1] == 3; assert DRY or BIG or H[7] == H[8] == 0, 'this file has stops already'; o = 96 + 32 * L; roads = b[96:o]
+P = np.frombuffer(b, dtype=[('f', '<f4', 9), ('b', 'u1', 4)], count=n, offset=o).copy(); were = b[o + n * 40:o + n * 40 + H[7] * 24], b[o + n * 40 + H[7] * 24:o + n * 40 + H[7] * 24 + H[8] * 36]; o += n * 40 + H[7] * 24 + H[8] * 36; C = np.frombuffer(b, '<u2', N * N, o).reshape(N, N) * float(F[2]) + F[1]; o += 2 * N * N; head = np.frombuffer(b, dtype=[('k', '<i4', 2), ('l', '<f4')], count=Tn, offset=o).copy(); o += 12 * Tn; e = Sq + 1
+T = np.frombuffer(b, '<u2', Tn * e * e, o).reshape(Tn, e, e) / 100. + head['l'][:, None, None]; f = P['f']; pads, solids, things, clear, views, points = [], [], [], [], [], []; SIZE = F[0]; done = np.zeros(Tn, bool)
 def grade(x, z, h, r, cut, fill, own, reach=92.):
     """Digs into the land above and fills it up below, sloping away from a round place at height h. own: the road points that belong to it; near any other road the land stays as it is."""
     others = np.ones(n, bool); others[slice(*own) if own else slice(0)] = False; near = others & (np.hypot(f[:, 0] - x, f[:, 2] - z) < reach + 40); R = f[near][:, [0, 2]]; most = [0., 0.]
@@ -34,11 +35,11 @@ S = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0
 def shape(x, z, reach, new):
     """Gives the land round a place a form: new(X, Z, Y) returns the heights wanted, Y being the land there now with its small lumps smoothed away."""
     k0, k1 = ([int((v - reach) // F[3]) for v in (x, z)], [int((v + reach) // F[3]) for v in (x, z)]); W = Sq * (np.array(k1) - k0 + 1) + 1; g = F[3] / Sq; Y = np.full((W[1], W[0]), np.nan); at = {}
-    for i in range(Tn):
+    for i in np.nonzero((head['k'] >= k0).all(1) & (head['k'] <= k1).all(1))[0]:
         a, c = head['k'][i] - k0
         if (head['k'][i] >= k0).all() and (head['k'][i] <= k1).all(): at[i] = (slice(c * Sq, c * Sq + e), slice(a * Sq, a * Sq + e)); Y[at[i]] = T[i]
     X, Z = np.meshgrid(k0[0] * F[3] + np.arange(W[0]) * g, k0[1] * F[3] + np.arange(W[1]) * g)
-    for i, j in np.argwhere(np.isnan(Y)): Y[i, j] = land(X[i, j], Z[i, j])
+    m = np.isnan(Y); c = SIZE / N; Y[m] = C[((Z[m] + SIZE / 2) / c).astype(int), ((X[m] + SIZE / 2) / c).astype(int)]  # where there is no fine square
     q = np.exp(-np.linspace(-2, 2, 9) ** 2); q /= q.sum(); B = np.pad(Y, 4, mode='edge')
     for ax in (0, 1): B = np.apply_along_axis(lambda v: np.convolve(v, q, 'valid'), ax, B)
     R = new(X, Z, Y, B)
@@ -49,8 +50,8 @@ def shape(x, z, reach, new):
 photos, lamps = {}, []; ROCKS = ('SM_canyon_stone0', 'SM_canyon_stone1', 'SM_canyon_stone2') if DRY else ('SM_boulder_01', 'SM_rock_moss_set_01_rock01', 'SM_rock_moss_set_01_rock03', 'SM_rock_moss_set_01_rock05', 'SM_rock_moss_set_02_rock08', 'SM_rock_moss_set_02_rock13')
 class Stop:
     """Paved ground beside road point i, `along` metres each way and 2 * deep across. u runs along the road, v away from its middle. level: more flat places (u, v, half, half, how much higher); form: anything else done to the land."""
-    def __init__(s, name, i, side, along, deep, cut=.5, fill=.62, level=(), form=None, reach=85.):
-        q = f[i].astype(float); l = np.hypot(q[3], q[4]); s.name, s.side, s.h, s.along, s.deep, s.mid = name, side, float(q[1]), along, deep, float(q[6]) + .5 + deep; half = float(q[6]); s.o = q[[0, 2]]; s.d = q[[3, 4]] / l; s.n = np.array([-s.d[1], s.d[0]]) * side; s.way = np.degrees(np.arctan2(*s.n[::-1])); s.rng = np.random.default_rng(i); x, z = s.at(0, s.mid); pads.append((x, z, *s.d, s.h, along, deep, side, 1)); points.append(i)
+    def __init__(s, name, i, side, along, deep, cut=.5, fill=.62, level=(), form=None, reach=85., mid=None):
+        q = f[i].astype(float); l = np.hypot(q[3], q[4]); s.name, s.side, s.h, s.along, s.deep, s.mid = name, side, float(q[1]), along, deep, mid or float(q[6]) + .5 + deep; half = float(q[6]); s.o = q[[0, 2]]; s.d = q[[3, 4]] / l; s.n = np.array([-s.d[1], s.d[0]]) * side; s.way = np.degrees(np.arctan2(*s.n[::-1])); s.rng = np.random.default_rng(i); x, z = s.at(0, s.mid); pads.append((x, z, *s.d, s.h, along, deep, side, 1)); points.append(i); GAP = float(np.hypot(*(f[i + 1, [0, 2]] - f[i, [0, 2]])))
         k = int((along + 5) / GAP); w = round(140 / GAP); P['b'][i - k:i + k + 1, 1 if side < 0 else 2] = 0; own = slice(i - w, i + w + 1); A = f[own].astype(float); other = np.ones(n, bool); other[own] = False; other &= np.hypot(f[:, 0] - x, f[:, 2] - z) < reach + 40; O = f[other][:, [0, 2]]
         def new(X, Z, Y, B):
             U = (X - s.o[0]) * s.d[0] + (Z - s.o[1]) * s.d[1]; V = (X - s.o[0]) * s.n[0] + (Z - s.o[1]) * s.n[1]; D = np.hypot(X[..., None] - A[:, 0], Z[..., None] - A[:, 2]); j = D.argmin(-1); lat = ((X - A[j, 0]) * -A[j, 4] + (Z - A[j, 2]) * A[j, 3]) * side; road = A[j, 1]
@@ -59,7 +60,7 @@ class Stop:
             near = S(26, 12, d) * S(0, 2, d); G = Y + (B - Y) * near; d = np.maximum(d, 0); rough = (np.sin(X * .9 + Z * .37) + np.sin(Z * 1.3 - X * .51) + .6 * np.sin(X * 2.3 + Z * 1.9)) * .06 * np.clip((d - 1) / 5, 0, 1); G = np.clip(G, H - fill * d + rough, H + cut * d + rough)
             if form: G = form(U, V, G, d)
             keep = S(reach * .72, reach, np.hypot(X - x, Z - z)); keep = np.maximum(keep, S(half + 1.6, half + .1, lat))
-            if len(O): keep = np.maximum(keep, S(22, 12, np.min(np.hypot(X[..., None] - O[:, 0], Z[..., None] - O[:, 1]), -1)))
+            if len(O): keep = np.maximum(keep, S(22, 12, cKDTree(O).query(np.stack([X, Z], -1), distance_upper_bound=23)[0].clip(0, 1e3)))
             G = G * (1 - keep) + Y * keep; print(f'{name}: cut {(Y - G).max():.1f} m, filled {(G - Y).max():.1f} m'); return G
         shape(x, z, reach, new); views.append((*s.at(0, s.mid), deep + 3))
     def at(s, u, v): return s.o + s.d * u + s.n * v
@@ -72,8 +73,8 @@ class Stop:
     def photo(s, car, face, eye, look): a = np.radians(s.way - s.side * face); x, z = s.at(*car); ex, ez = s.at(*eye[:2]); lx, lz = s.at(*look[:2]); photos[s.name] = dict(park=[float(x), float(z), float(np.arctan2(-np.cos(a), -np.sin(a)))], eye=[float(q) for q in (ex, ez, s.h + eye[2], lx, lz, s.h + look[2])])
     def rocks(s, how, u, v, sizes=(.7, 1.5), sink=.18):
         for _ in range(how): a, b = s.rng.uniform(*u), s.rng.uniform(*v); s.put('canyon/' * DRY + 'Rock/' + str(s.rng.choice(ROCKS)), a, b, s.rng.uniform(0, 360), y=land(*s.at(a, b)) - sink, size=float(s.rng.uniform(*sizes)))
-def gas(name, i, side, kind, covers, mirror=1):
-    v0 = 32.7; s = Stop(name + ' Gas', i, side, 28, 14.5, .55, .66, [(0, 34, 15.5, 8.5, 0), (32.5 * mirror, 9, 2.5, 2.5, 0)]); half = 7.25 if name == 'Shoulder' else 11
+def gas(name, i, side, kind, covers, mirror=1, called=None):  # called: another station of the same chain
+    v0 = 32.7; s = Stop((called or name) + ' Gas', i, side, 28, 14.5, .55, .66, [(0, 34, 15.5, 8.5, 0), (32.5 * mirror, 9, 2.5, 2.5, 0)]); half = 7.25 if name == 'Shoulder' else 11
     s.put('Shop' + name, 0, v0, up=0, block=None); [clear.append((*s.at(u, v0 + w), 3.4)) for u in np.arange(-half + 2, half, 3) for w in (-3, 1.6)]; solids.append((*s.at(0, v0 - 1.2), *s.d, half + .7, 6.0)); s.put('Prices' + name, 32.5 * mirror, 9.2, 90, block=(.5, 1.6), room=5)
     for u in covers:
         s.put('Cover' + kind, u, 13.4, up=0); s.put('Pumps', u, 13.4, up=0, block=(3.1, .7)); [solids.append((*s.at(u + e, 13.4), *s.d, .4, 1.05)) for e in (-4.7, 4.7)]; [s.light(u + a, 13.4 + b, 4.25, 1.5, 12) for a, b in ((-3.4, 0), (3.4, 0))]
@@ -134,8 +135,8 @@ def write(air):
             if not t[0].startswith('Shop'): continue
             w.write(f"shop {t[0][4:]} {t[1]} {t[2]} {t[3]} {t[4]} {7.25 if t[0] == 'ShopShoulder' else 11}\n"); near = [q for q in things if np.hypot(q[1] - t[1], q[3] - t[3]) < 24]
             [w.write(f"round {q[1]} {q[3]} {wide[q[0]]}\n") for q in near if q[0] in wide]; [w.write(f"bin {q[1]} {q[2]} {q[3]}\n") for q in near if q[0] == 'Bin']
-    low = np.floor(C.min()); stepC = max(.002, (C.max() - low + 1) / 65535); base = np.where(done, T.reshape(Tn, -1).min(1) - .01, head['l']).astype('<f4'); head['l'] = base; H[7], H[8] = len(solids), len(pads); G = (*F[:1], low, stepC, *F[3:])
-    with open(TO, 'wb') as w: [w.write(v) for v in (struct.pack('<16i', *H), struct.pack('<8f', *G), roads, P.tobytes(), np.array(solids, '<f4').tobytes(), np.array(pads, '<f4').tobytes(), np.round((C - low) / stepC).astype('<u2').tobytes(), head.tobytes(), np.clip(np.round((T - base[:, None, None]) * 100), 0, 65535).astype('<u2').tobytes())]
+    low = np.floor(C.min()); stepC = max(.002, (C.max() - low + 1) / 65535); base = np.where(done, T.reshape(Tn, -1).min(1) - .01, head['l']).astype('<f4'); head['l'] = base; kept = were if BIG else (b'', b''); H[7], H[8] = len(solids) + len(kept[0]) // 24, len(pads) + len(kept[1]) // 36; G = (*F[:1], low, stepC, *F[3:])
+    with open(TO, 'wb') as w: [w.write(v) for v in (struct.pack('<16i', *H), struct.pack('<8f', *G), roads, P.tobytes(), np.array(solids, '<f4').tobytes() + kept[0], np.array(pads, '<f4').tobytes() + kept[1], np.round((C - low) / stepC).astype('<u2').tobytes(), head.tobytes(), np.clip(np.round((T - base[:, None, None]) * 100), 0, 65535).astype('<u2').tobytes())]
     print(len(pads), 'pads,', len(solids), 'solid things,', len(things), 'things,', int(done.sum()), 'tiles changed')
 if __name__ == '__main__':
     x, z, h, r, way, spot = lookout(); drop = [land(*spot(a, r + 12)) - h for a in range(360)]

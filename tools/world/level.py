@@ -1,0 +1,2 @@
+"""Where the big map's highway runs level: past its rest areas, the casino and the street of the towers. A place in kilometres, and from and to how many metres along the highway. For lines.py and stops.py."""
+LEVEL = {'Bayside': (21.88, 13.46, -130, 240), 'Race Park': (31.61, 11.03, -120, 120), 'West Hills': (15.14, 10.61, -120, 120), 'Lakeside': (31.05, 3.82, -120, 120), 'Mountain View': (20.21, 6.9, -120, 120), 'Tower Street': (20.25, 11.72, -320, 320)}

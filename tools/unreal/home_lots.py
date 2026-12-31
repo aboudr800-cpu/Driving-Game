@@ -1,9 +1,10 @@
 """Puts the players' houses on the maps: twelve lots of each kind. The glass houses stand on the cliffs along the canyon's coast road, the towers in a street of their own across the highway from the casino, the estates along the hill road at the race park. Grades the land, opens the rails where a drive leaves the road, and writes where every house stands.
-    python tools/unreal/home_lots.py <canyon|highway|racepark> <map.ride> <map.ride to write> [picture.png]
-Before city_layout.py, which keeps the town off the lots, and after casino_lot.py and race_park.py. A map that has them already is left as it is. unreal/Data/homes.txt: map, kind, lot, x, y, z and yaw of the house's own middle (its measure: houses/plan.py); the lines of the other maps stay. Lines that begin with street are paving: map, 'street', x, z, dx, dz, half along, half wide, height at its beginning and end."""
+    python tools/unreal/home_lots.py <canyon|highway|racepark|world> <map.ride> <map.ride to write> [picture.png]
+Before city_layout.py, which keeps the town off the lots, and after casino_lot.py and race_park.py. A map that has them already is left as it is. unreal/Data/homes.txt: map, kind, lot, x, y, z and yaw of the house's own middle (its measure: houses/plan.py); the lines of the other maps stay. The big map (world) has the canyon's glass houses and the race park's estates with their land already and gets the towers beside its own highway, on level ground that tools/world/level.py names; the lines of all three kinds are written for it too. Lines that begin with street are paving: map, 'street', x, z, dx, dz, half along, half wide, height at its beginning and end."""
 import os, struct, sys, numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'world'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'houses')); from plan import KINDS
-MAP, FROM, TO = sys.argv[1:4]; PICTURE = sys.argv[4] if len(sys.argv) > 4 else None; WHERE = 'unreal/Data/homes.txt'; KIND = dict(canyon='glass', highway='tower', racepark='estate')[MAP]; G = -5.4
+MAP, FROM, TO = sys.argv[1:4]; PICTURE = sys.argv[4] if len(sys.argv) > 4 else None; WHERE = 'unreal/Data/homes.txt'; KIND = dict(canyon='glass', highway='tower', racepark='estate', world='tower')[MAP]; G = -5.4
 b = open(FROM, 'rb').read(); H = list(struct.unpack('<16i', b[:64])); F = struct.unpack('<8f', b[64:96]); n, L, N, Tn, Sq = H[2:7]
 if H[13] == 12: print('the houses are there already'); (FROM != TO) and open(TO, 'wb').write(b); sys.exit()
 o = 96; roads = np.frombuffer(b, dtype=[('i', '<i4', 3), ('f', '<f4', 5)], count=L, offset=o); raw = b[o:o + 32 * L]; o += 32 * L; P = np.frombuffer(b, dtype=[('f', '<f4', 9), ('b', 'u1', 4)], count=n, offset=o).copy(); o += 40 * n; things = b[o:o + 24 * H[7] + 36 * H[8]]; o += len(things); C = np.frombuffer(b, '<u2', N * N, o).reshape(N, N) * float(F[2]) + F[1]; C0 = C.copy(); o += 2 * N * N
@@ -11,14 +12,14 @@ head = np.frombuffer(b, dtype=[('k', '<i4', 2), ('l', '<f4')], count=Tn, offset=
 def coarse(x, z, M=C0): u, v = np.clip((x + SIZE / 2) / cell - .5, 0, N - 1.001), np.clip((z + SIZE / 2) / cell - .5, 0, N - 1.001); i, j = u.astype(int), v.astype(int); u, v = u - i, v - j; return (M[j, i] * (1 - u) + M[j, i + 1] * u) * (1 - v) + (M[j + 1, i] * (1 - u) + M[j + 1, i + 1] * u) * v
 
 # ---- where. Each: x, y, z, yaw; the drive meets the road at road point `at`, on side s
-sites, streets, open_ = [], [], []
+sites, streets, open_, away = [], [], [], []
 if MAP == 'canyon':  # road point and side: found by going along the whole coast for level ground above the sea, with a hundred metres between two houses
     for i in (73, 235, 955, 1567, 1669, 1963, 2061, 2171, 2227, 2261 + 32, 2307 + 36, 2543): sites.append(i)
     found = []
     for i in sites:
         x, y, z, dx, dz = f[i, :5]; m = np.array([dz, -dx]); u = np.array([m[1], -m[0]]); at = np.array([x, z]) + m * (f[i, 6] + 14.6) + u * 62; found.append((*at, y, np.arctan2(m[0], m[1]))); open_.append((i, 2, -1))
-elif MAP == 'highway':  # a street 80 m beside the road, on the side the casino is not on; half the towers on either side of it
-    i = int(np.hypot(f[:, 0] - 240, f[:, 2] - 6006).argmin()); x, y, z, dx, dz = f[i, :5]; d = np.array([dx, dz]); m = np.array([dz, -dx]); c = np.array([x, z]); Q = lambda a, w: c + d * a + m * w; W = 85.; found = []
+elif MAP in ('highway', 'world'):  # a street 80 m beside the road, on the side the casino is not on; half the towers on either side of it
+    X_, Z_ = (240, 6006) if MAP == 'highway' else np.array(__import__('level').LEVEL['Tower Street'][:2]) * 1000 - (18048, 10496); n = n if MAP == 'highway' else int(roads['i'][0][1]); i = int(np.hypot(f[:n, 0] - X_, f[:n, 2] - Z_).argmin()); x, y, z, dx, dz = f[i, :5]; d = np.array([dx, dz]); m = np.array([dz, -dx]); c = np.array([x, z]); Q = lambda a, w: c + d * a + m * w; W = 85.; found = []
     streets.append((*Q(0, W), *d, 172, 7.2, y, y))
     for a0, a1, k in ((285, 160, 'in'), (-160, -285, 'out')):  # leaving and joining: the traffic on this side goes the other way, from + to -
         p, q = (Q(a0, 12.), Q(a1, W)) if k == 'in' else (Q(a0, W), Q(a1, 12.)); g = (q - p) / np.hypot(*(q - p)); streets.append((*((p + q) / 2), *g, np.hypot(*(q - p)) / 2 + 4, 5.2, y, y)); j = i + int(round((a0 if k == 'in' else a1) / 4)); open_.append((j % n, 11, -1))
@@ -47,7 +48,7 @@ def paved(X, Z, Y):
 from scipy.spatial import cKDTree
 tree = cKDTree(f[:, [0, 2]])
 def new(X, Z, Y):
-    D, k = tree.query(np.stack([X.ravel(), Z.ravel()], 1), distance_upper_bound=60); D = D.reshape(X.shape); k = np.minimum(k.reshape(X.shape), n - 1); shoulder = soft(f[k, 6] + 2.2, f[k, 6] + .8, D) if MAP != 'highway' else soft(19, 16.6, D); Y0 = Y; Y = paved(X, Z, Y); s_ = [out_of(keep, *(lambda dx, dz, c, s: (dx * c - dz * s, dx * s + dz * c))(X - s[0], Z - s[1], np.cos(s[3]), np.sin(s[3]))) for s in near_]; order = np.argsort([float(q.min()) for q in s_])[::-1] if s_ else []
+    D, k = tree.query(np.stack([X.ravel(), Z.ravel()], 1), distance_upper_bound=60); D = D.reshape(X.shape); k = np.minimum(k.reshape(X.shape), n - 1); shoulder = soft(f[k, 6] + 2.2, f[k, 6] + .8, D) if KIND != 'tower' else soft(19, 16.6, D); Y0 = Y; Y = paved(X, Z, Y); s_ = [out_of(keep, *(lambda dx, dz, c, s: (dx * c - dz * s, dx * s + dz * c))(X - s[0], Z - s[1], np.cos(s[3]), np.sin(s[3]))) for s in near_]; order = np.argsort([float(q.min()) for q in s_])[::-1] if s_ else []
     if len(s_):  # between two houses each has its half
         S = np.stack(s_); mine = S.argmin(0); G_ = np.stack([graded(X, Z, Y, s)[0] for s in near_]); w = 1 / (S + .15) ** 3; g_ = (G_ * w).sum(0) / w.sum(0); inside = S.min(0) <= 0; Y = np.where(inside, np.take_along_axis(G_, mine[None], 0)[0], g_)
     Y = Y * (1 - shoulder) + Y0 * shoulder; moved[0] = min(moved[0], float((Y - Y0).min())); moved[1] = max(moved[1], float((Y - Y0).max())); return Y
@@ -72,8 +73,10 @@ for i, w, s in open_:
 if MAP == 'racepark': r = roads['i'][-1]; P['f'][r[0] + 60:r[0] + r[1], 7:9] = 1e6
 H[13] = 12; H[5] = len(tiles); ks = sorted(tiles); T = np.stack([tiles[k] for k in ks]); low = (T.min((1, 2)) - .01).astype('<f4'); hd = np.zeros(len(ks), dtype=head.dtype); hd['k'] = ks; hd['l'] = low; C = np.clip(np.round((C - F[1]) / F[2]), 0, 65535).astype('<u2')
 open(TO, 'wb').write(struct.pack('<16i', *H) + b[64:96] + raw + P.tobytes() + things + C.tobytes() + hd.tobytes() + np.clip(np.round((T - low[:, None, None]) * 100), 0, 65535).astype('<u2').tobytes() + tail)
+if MAP == 'world':  # the houses that came with the land of the maps there were
+    for m, at, up in (('canyon', (5824, 15232), 0.), ('racepark', (31040, 9536), 20.)): away += [f'world {l[1]} {l[2]} {float(l[3]) + at[0] - 18048:.3f} {float(l[4]) + up:.3f} {float(l[5]) + at[1] - 10496:.3f} {l[6]}' for l in (l.split() for l in open(WHERE)) if l[0] == m and l[1] != 'street']
 old = [l for l in open(WHERE).read().splitlines() if l.split()[0] != MAP] if os.path.exists(WHERE) else []
-mine = [f'{MAP} {KIND} {k} {x:.3f} {y:.3f} {z:.3f} {np.remainder(yaw + np.pi, 2 * np.pi) - np.pi:.6f}' for k, (x, z, y, yaw) in enumerate(found)] + [f'{MAP} street ' + ' '.join('%.4f' % q for q in s) for s in streets]; open(WHERE, 'w').write('\n'.join(sorted(old + mine, key=lambda l: ['canyon', 'highway', 'racepark'].index(l.split()[0]))) + '\n')
+mine = [f'{MAP} {KIND} {k} {x:.3f} {y:.3f} {z:.3f} {np.remainder(yaw + np.pi, 2 * np.pi) - np.pi:.6f}' for k, (x, z, y, yaw) in enumerate(found)] + away + [f'{MAP} street ' + ' '.join('%.4f' % q for q in s) for s in streets]; open(WHERE, 'w').write('\n'.join(sorted(old + mine, key=lambda l: ['canyon', 'highway', 'racepark', 'world'].index(l.split()[0]))) + '\n')
 print(MAP, len(found), KIND, 'houses; dug %.1f m, filled %.1f m;' % (-moved[0], moved[1]), len(tiles) - len(first), 'new squares of land'); d_ = min(np.hypot(a[0] - c[0], a[1] - c[1]) for i, a in enumerate(found) for c in found[:i]); print('nearest two %.0f m apart' % d_)
 if PICTURE:
     from PIL import Image, ImageDraw; far = [s for s in found]; tw = 460; im = Image.new('RGB', (tw * 4, tw * 3))

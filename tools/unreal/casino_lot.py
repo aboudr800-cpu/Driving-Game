@@ -24,7 +24,8 @@ def plan(x, y, z, yaw): # casino.txt: the same for the game (Net/House), in the 
         if t['game'] == 'roulette': bx, bz = t['x'] - 1.55 * c(T) - .95 * s_(T), t['z'] + 1.55 * s_(T) - .95 * c(T); walls.append((bx, bz, 1, 0, .16, .16)); out.append('board %g %g %.6f 1.86' % (bx, bz, T))
         [tb(*q) for q in {'blackjack': ((0, -.32, 1.02, .22), (0, .0, .92, .12), (0, .2, .7, .12)), 'poker': ((0, 0, 1.18, .28), (0, 0, .92, .50), (0, 0, .60, .62)), 'roulette': ((0, 0, 1.5, .70),), 'craps': ((0, 0, 1.5, .76),)}[t['game']]]
     out += ['wall ' + ' '.join('%.5g' % q for q in w) for w in walls] + ['block %g %g 1 0 %g %g' % tuple(q) for q in r['blocks']] + ['cage %g %g %g' % (g['x'], g['z'] - .28, g['half']), 'floor %g %g %g %g 0' % (f0 - .1, f1 + .1, z1 - .1, dz + .1), 'floor %g %g %g %g 0' % (x0 - .1, x1 + .1, z0 - .1, z1 + .1), 'floor -9.2 9.2 %g 13.1 0' % (dz + .1), 'ground %g' % -r['floor']] + ['floor %g %g %g %g %g' % (*q, up) for q in r['raised']] + [('steps %g %g %g %g %g %g 2' % (X - w, X + w, Z - .08, Z + .42, up, 0)) if dz else ('steps %g %g %g %g %g %g 1' % (min(X - dx * .08, X + dx * .42), max(X - dx * .08, X + dx * .42), Z - w, Z + w, *((up, 0) if dx > 0 else (0, up)))) for X, Z, w, dx, dz in r['steps']]; open(os.path.splitext(WHERE)[0] + '.txt', 'w').write('\n'.join(out) + '\n')
-if H[8] > 1:
+there = [q for q in (struct.unpack('<9f', b[96 + 32 * L + 40 * n + 24 * H[7] + 36 * k:][:36]) for k in range(H[8])) if (q[5], q[6]) == (LOT['along'], LOT['deep'])]
+if there:
     w = json.load(open(WHERE)) if os.path.exists(WHERE) else None
     if w and w.get('house') != [LOT['house'], ROOM['blocks']]: sys.exit('this map has an older, smaller casino in it: start again from the map without one (highway_plain.ride)')
     if w: plan(w['x'], w['y'], w['z'], w['yaw'])

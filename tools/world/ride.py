@@ -5,6 +5,7 @@ import pickle, struct, sys, numpy as np
 from multiprocessing import Pool
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
+from level import LEVEL
 WORK, OUT = sys.argv[1], sys.argv[5]; SIZE, N, TILE, SQ, K = 36096., 3072, 64., 64, 14.; MID = np.array([18048., 10496.]); FILES = dict(zip(('canyon', 'forest', 'racepark'), sys.argv[2:5])); AT = {'canyon': ((5824, 15232), 0.), 'forest': ((5632, 4608), 20.), 'racepark': ((31040, 9536), 20.)}
 smooth = lambda v: v * v * (3 - 2 * v); step = lambda a, b, v: smooth(np.clip((v - a) / (b - a), 0, 1))
 
@@ -64,6 +65,8 @@ if __name__ == '__main__':
     for l in lines:
         if l['old']: continue
         far = 92. if l['divided'] else 70.; q = l['p'][::max(1, int(20 / l['gap']))]; want |= {(int(i), int(j)) for a in np.linspace(-far, far, 5) for b in np.linspace(-far, far, 5) for i, j in np.floor((q + (a, b)) / TILE)}
+    for x, z, a, e in LEVEL.values():  # rest areas, the casino, the street of the towers: they reach far from the road
+        l = lines[0]; i = int(np.hypot(*(l['p'] - (np.array([x, z]) * 1000 - MID)).T).argmin()); q = l['p'][np.arange(i + int(a / l['gap']), i + int(e / l['gap']) + 1, 5) % len(l['p'])]; want |= {(int(i), int(j)) for a in np.linspace(-230, 230, 9) for b in np.linspace(-230, 230, 9) for i, j in np.floor((q + (a, b)) / TILE)}
     for name, o in olds.items():  # the old maps' own tiles, as they are wherever nothing new comes near and the land around them is their own
         shift = np.round(o.at / TILE).astype(int); mid = (o.keys + shift + .5) * TILE; w = np.where(np.isfinite(T_park.query(mid, distance_upper_bound=390)[0]), 1, 0) if name == 'racepark' else nd.minimum_filter(own[name], 7)[((mid[:, 1] + MID[1]) / K).astype(int).clip(0, 1499), ((mid[:, 0] + MID[0]) / K).astype(int).clip(0, 2579)]; away = T_new.query(mid)[0] > 185
         for n in range(len(o.keys)):

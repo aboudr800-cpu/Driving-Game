@@ -7,6 +7,7 @@ from scipy import ndimage as nd
 from scipy.interpolate import splprep, splev
 from scipy.linalg import solveh_banded
 from scipy.spatial import cKDTree
+from level import LEVEL
 WORK = sys.argv[1]; MID = np.array([18048., 10496.]); K = 14.  # the middle of the map in the metres of land.py; metres between its heights
 OLD = {'canyon': ((5824, 15232), 0.), 'forest': ((5632, 4608), 20.), 'racepark': ((31040, 9536), 20.)}  # where the middle of each map there was comes to lie, a whole number of 64 m squares from the middle of this one, and how much higher
 GROUND, TUNNEL, BRIDGE = 0, 1, 2; BARE, STEEL, PARAPET, JOIN = 0, 1, 5, 7; OPEN = 1e6
@@ -55,7 +56,9 @@ def highway():
     land = h.copy(); weight = np.full(len(p), .004)
     for a, m in runs(wet, True):  # over the bay on a long bridge that rises for the ships
         i = np.arange(a, a + m) % len(p); land[i] = np.minimum(46, 9 + .034 * g * np.minimum(np.arange(m), np.arange(m)[::-1])); weight[i] = .02
-    y = climb(nd.gaussian_filter1d(land, 60, mode='wrap'), True, weight, np.full(len(p), np.nan), .042, 4e4, g); shape(p, y, 900., .1); h = pick(p); high = y - h > 11; high = nd.binary_closing(np.tile(high, 3), iterations=25)[len(p):2 * len(p)] | wet; kind = np.zeros(len(p), int)
+    land = nd.gaussian_filter1d(land, 60, mode='wrap')
+    for x, z_, a, e in LEVEL.values(): i = int(np.argmin(np.hypot(*(p - km(x, z_)).T))); j = np.arange(i + int(a / g), i + int(e / g) + 1) % len(p); land[j] = np.median(h[j]); weight[j] = 5.
+    y = climb(land, True, weight, np.full(len(p), np.nan), .042, 4e4, g); shape(p, y, 900., .1); h = pick(p); high = y - h > 11; high = nd.binary_closing(np.tile(high, 3), iterations=25)[len(p):2 * len(p)] | wet; kind = np.zeros(len(p), int)
     for a, m in runs(high, True):
         if m * g > 90: kind[np.arange(a - 6, a + m + 6) % len(p)] = BRIDGE
     d = ways(p, True); bank = nd.gaussian_filter1d(np.clip(nd.gaussian_filter1d(bends(d, g, True), 12, mode='wrap') * 40, -.04, .04), 10, mode='wrap'); L = Line('Ring Highway', p, y, g, True, HALF, (3.2, 6.8, 10.4, 0), kind, bank, divided=True); L.edge = {s: np.full(len(p), RAIL) for s in (-1, 1)}; L.guard = {s: np.where(kind == BRIDGE, PARAPET, STEEL) for s in (-1, 1)}; return L
