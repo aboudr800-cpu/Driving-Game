@@ -43,6 +43,7 @@ namespace Ride::Homes
 		enum class Hears : uint8_t { DoorSlides, GarageOpens, GarageShuts, LiftStarts, LiftStops, DeckStarts, DeckStops }; struct Noise { Hears What; Vec Where; }; std::vector<Noise> Heard; // since they were last taken away
 
 		// ---- what one can do where one stands
+		const Look& Wearing() const { return Has ? Has->Done : Usual; }
 		enum class Does : uint8_t { None, Buy, Lift, Garage, Call, Ride, Take, Count }; struct Offer { Does What = Does::None; int Nr = 0; bool bDown = false; }; // Lift: raise or lower (bDown) the one at place Nr; Garage: door Nr; Call: the elevator; Ride: up or down with it; Take: drive the car at place Nr
 		Offer Near(const Vec& Feet, double Look, bool bMine) const; void Do(const Offer& O);       // Do: only where this computer decides; lifts are the owner's Home (Estate::Raise)
 		int SpotAt(const Vec& Car) const; Vec SpotPlace(int Nr) const; double SpotYaw(int Nr) const; bool Stands(int Nr) const; // SpotAt: the free place a car stands on, -1 for none; Stands: a car is there now

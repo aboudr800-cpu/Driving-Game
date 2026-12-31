@@ -47,7 +47,8 @@ void FRideFoot::Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears)
 	}
 }
 void FRideFoot::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Capture); C.AddReferencedObject(Seen); C.AddReferencedObject(Lamp); C.AddReferencedObject(Glass); C.AddReferencedObject(Face); C.AddReferencedObject(Shows); C.AddReferencedObject(Glow); } // here, where every one of these classes is known in full
-void FRideFoot::Close() { Casino.Close(); /* first: it pays back what is on the tables */ Store.Close(); Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
+void FRideFoot::OpenHomes(AActor* Owner, const FString& Map, Ride::Homes::Estate& Has, URideSound* Ears) { Homes.Open(Owner, Map, Has, Ears ? Ears->Steps() : nullptr); if (Who) Homes.Hook(*Who); }
+void FRideFoot::Close() { Homes.Close(); Casino.Close(); /* first: it pays back what is on the tables */ Store.Close(); Who.Reset(); if (Capture) Capture->DestroyComponent(); if (Lamp) Lamp->DestroyComponent(); for (USceneComponent* C : {(USceneComponent*)Glass.Get(), (USceneComponent*)Glow.Get()}) if (C) C->DestroyComponent(); Capture = nullptr; Seen = nullptr; Lamp = nullptr; Glass = nullptr; Face = nullptr; Shows = nullptr; Glow = nullptr; }
 
 void FRideFoot::SetFriends(std::vector<Ride::NearCar> Now)
 {
@@ -66,7 +67,7 @@ void FRideFoot::Read(const APlayerController& P, float Seconds, bool bMenu)
 {
 	In = {}; Hand = {}; if (!Who || bMenu) return; const auto Down = [&P](const FKey& K) { return P.IsInputKeyDown(K); }; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
 	Casino.Read(P, *Who, Phone.Up(), Store.Habits.Busy()); Store.Read(P, Phone.Up(), Who->HandsFree()); In.bUse = Who->OnFoot() ? Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left) : bLeave; if (!Who->OnFoot()) { Knocks = (Hit(EKeys::LeftBracket) || Hit(EKeys::G) ? 1 : 0) | (Hit(EKeys::RightBracket) ? 2 : 0); return; }
-	In.bDoor = Hit(EKeys::G) || (!Phone.Up() && Hit(EKeys::Gamepad_DPad_Right));
+	Homes.Read(P, *Who, bAtCar || Phone.Up() || Casino.Seated() || Store.Habits.Busy()); if (Homes.Takes()) In.bUse = false; In.bDoor = Hit(EKeys::G) || (!Phone.Up() && Hit(EKeys::Gamepad_DPad_Right));
 	const auto Stick = [&P](const FKey& K) { const double V = double(P.GetInputAnalogKeyState(K)); return FMath::Abs(V) < .14 ? 0.0 : FMath::Sign(V) * (FMath::Abs(V) - .14) / .86; };
 	In.Along = FMath::Clamp(Stick(EKeys::Gamepad_LeftY) + (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0), -1.0, 1.0); In.Across = FMath::Clamp(Stick(EKeys::Gamepad_LeftX) + (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0), -1.0, 1.0);
 	float Dx = 0, Dy = 0; P.GetInputMouseDelta(Dx, Dy); const double Fine = Phone.Close() > .5 && !Phone.Selfie() ? FMath::Min(1.0, 24 / Ride::Phone::Lenses()[size_t(Phone.Lens())]) : 1; const double Rx = Stick(EKeys::Gamepad_RightX), Ry = Stick(EKeys::Gamepad_RightY); // with a long lens before the eyes, the hands go slowly
@@ -82,7 +83,7 @@ void FRideFoot::Step(const Ride::CarPhysics& Car, const ARideTraffic* Others)
 	const double Fast = Car.Vel.Length(); for (int32 K = 0; K < 2; K++) if (Knocks & (1 << K)) { const int Side = (Car.S.Eye[0] < 0 ? 0 : 1) ^ K; if (Doors.Wanted(Side)) Doors.Shut(Side); else if (Fast < Ride::Doors::Slow) Doors.Open(Side, true); }
 	Knocks = 0; Doors.Step(Ride::StepTime, Fast); if (Ears_) for (const auto& [What, Side] : Doors.Heard) { static constexpr Ride::Little Is[] = {Ride::Little::Handle, Ride::Little::DoorOpens, Ride::Little::DoorSwings, Ride::Little::DoorStops, Ride::Little::DoorShuts, Ride::Little::HandleBack}; Ears_->Tell(Is[size_t(What)]); }
 	Doors.Heard.clear(); if (!Who->OnFoot()) Who->Pos = Car.Pos; /* whoever drives is where the car is: a shop gets ready as they come */ if (Store.Step(*Who, In.bUse, Phone.Out(), Others_, bPolice)) In.bUse = false; Casino.CarIs(Car, Friends, Who->OnFoot()); if (Casino.Valeting()) for (int32 K = 0; K < 2; K++) if (Doors.Wanted(K)) Doors.Shut(K); if (Casino.Step(*Who, In, Others_)) { In.bJump = In.bDoor = In.bUse = false; In.Along = In.Across = 0; } /* on a chair of the casino nobody walks; its doors open for friends too while one drives */ if (!Who->OnFoot() && !In.bUse) return; // F in a shop is not F at a car's door
-	By = Cars(Car, Others, 9); const bool bWas = Who->OnFoot(); if (!Casino.Seated()) Who->Step(In, Near(Car), By); In.bUse = In.bJump = In.bDoor = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
+	By = Cars(Car, Others, 9); bAtCar = Who->Offers(Near(Car)) != Ride::Walker::Offer::None; const bool bWas = Who->OnFoot(); if (!Casino.Seated()) Who->Step(In, Near(Car), By); In.bUse = In.bJump = In.bDoor = false; In.TurnBy = In.LookBy = 0; // a press and a turn of the head count once
 	// The picture is taken with the phone before the eyes, so the hand brings it up for a moment by itself.
 	if (Phone.Paged()) bAsked = false; if (bAsked || (Phone.Countdown() > 0 && Phone.Countdown() < .7)) { Hold = .45; Hand.bClose = true; } else if (Hold > 0) { Hold -= Ride::StepTime; Hand.bClose = true; }
 	Hand.bShoot = bAsked && (Phone.bTimer || Phone.Close() > .985); if (Hand.bShoot) bAsked = false;
@@ -185,6 +186,6 @@ void FRideFoot::Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, b
 Ride::FootState FRideFoot::Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const
 {
 	Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (Car && !bPhoto && !Phone.Out() && Who->OnFoot() && !Casino.Seated() && !Casino.Offers()) switch (Who->Offers(Near(*Car))) { case Ride::Walker::Offer::GetIn: F.Prompt = "Get in"; break; case Ride::Walker::Offer::RideAlong: F.Prompt = "Ride along"; break; case Ride::Walker::Offer::GetOut: F.Prompt = "Get out"; break; default: break; }
-	if (!bPhoto && !Phone.Out() && Who->OnFoot()) Store.Says(F); if (!F.Choices.empty()) F.Key = bPad ? "X" : "F";
+	if (F.Prompt.empty() && !bPhoto) F.Prompt = Homes.Says(); if (!bPhoto && !Phone.Out() && Who->OnFoot()) Store.Says(F); if (!F.Choices.empty()) F.Key = bPad ? "X" : "F";
 	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; { const Ride::Pockets& Has = Store.Habits.Has; F.bCasino = Casino.Indoors() || Has.Played > 0; if (Phone.Paged()) F.Casino = Ride::PageOf(Has.Played, Has.Tally); } return F;
 }

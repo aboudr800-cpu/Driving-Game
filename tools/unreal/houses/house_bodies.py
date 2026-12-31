@@ -6,7 +6,7 @@ def place(house, p, wide=False):
     L_ = THINGS.setdefault(house, []); at = lambda k: T(*[p.anchor[k][i] for i in (0, 1, 2, 3)])
     for k in ('fire', 'art', 'bench', 'lounge', 'garden'):
         if k in p.anchor: L_ += [(k, c, f'{k}_{c}', at(k)) for c in PARTS[k] if c != 'none']
-    L_ += [('feature', c, f"feature{'wide' * wide}_{c}", at('feature')) for c in PARTS['feature']] + [('sign', 'route', 'sign_route', at('sign'))]; L_.append(('bench', 'engine', 'engine', at('bench') @ T(p.anchor['bench'][4], -1.75, 0, 0)))
+    L_ += [('feature', c, f"feature{'wide' * wide}_{c}", at('feature')) for c in PARTS['feature']] + [('sign', 'route', 'sign_route', at('sign')), ('sign', 'name', 'letters_steel', at('sign')), ('sign', 'neon', 'letters_neon', at('sign'))]; L_.append(('bench', 'engine', 'engine', at('bench') @ T(p.anchor['bench'][4], -1.75, 0, 0)))
     L_ += [('plants', c, f'plants_{c}{k}', T(*q)) for k, q in enumerate(p.few) for c, n in (('few', 2), ('many', 5), ('olive', 3), ('palms', 3)) if k < n]
 def seats(house, L_, rug):
     """L_: x y z turn of the chairs; rug: x0 x1 y0 y1 z, 3 to 2."""
@@ -54,7 +54,7 @@ def glass_house():
         sofa_(-11.4, -.2, F, 4.4, 0); sofa_(-13.95, -2.8, F, 2.4, 90, leather); prop('modern_coffee_table_02', -11.5, -2.2, F + .02, 0); kitchen(-5.4, 3.95, N - .03, F, 2.72); island(-5.4, -1.2, -2.2, -1.0, F, (-4.7, -3.8, -2.9, -2.0)); [pendant(q, -1.6, F + 1.75, Z) for q in (-4.7, -3.3, -1.9)]
         # the terrace: sofas round the fire, beds by the pool
         sofa_(-11, -12.35, F, 3.8, 180, pale); sofa_(-14.1, -10.6, F, 2.4, 90, pale); sofa_(-7.9, -10.6, F, 2.4, -90, pale); firepit(-11, -10.55, F); [lounger(x, -7.75, F) for x in (17.6, 19.8, 22)]; prop('quiver_tree_02', -19, -12.6, F, 40, .9)
-        for x, y, t, k, n in ((-23.5, 8.6, 20, 1.15, 'island_tree_01'), (-27, 13, 200, 1.35, 'island_tree_02'), (6.5, 9.4, 80, 1.4, 'island_tree_01'), (20, 9.2, 140, 1.25, 'island_tree_01'), (-36, 5.2, 0, 1.2, 'island_tree_02'), (-46, 5.2, 90, 1.3, 'island_tree_01')): prop(n, x, y, -.02, t, k); [r_spot(x + e, y - 1, .1, 60, (-e * .4, .4, 1.6), 70, (1, .8, .56)) for e in (-.7, .7)]
+        for x, y, t, k, n in ((-23.5, 8.6, 20, 1.15, 'island_tree_01'), (-27, 13, 200, 1.35, 'island_tree_02'), (6.5, 12.6, 80, 1.4, 'island_tree_01'), (20, 12.2, 140, 1.25, 'island_tree_01'), (-36, 5.2, 0, 1.2, 'island_tree_02'), (-46, 5.2, 90, 1.3, 'island_tree_01')): prop(n, x, y, -.02, t, k); [r_spot(x + e, y - 1, .1, 60, (-e * .4, .4, 1.6), 70, (1, .8, .56)) for e in (-.7, .7)]
         [(box(x - .04, x + .04, y - .04, y + .04, 0, .6, bk, .004), box(x - .042, x + .042, y - .042, y + .042, .48, .55, warm, 0), r_lamp(x, y, .46, .25, .25, 10, LAMPS['warm'])) for x, y in ((-20.0, 13), (-17.2, 12), (-17.2, 9.4), (-24, 9.3), (-29, 9.3))]
     pool_(H_, 6.4, 24.2, -13.74, -8.2, 12, -1.35, F, ((6.0, 6.4, -13.74, -7.8), (24.2, 24.6, -13.74, -7.8), (6.4, 24.2, -8.2, -7.8)))
     garage_walls(H_, [((-20, 7), (-20, 1.28)), ((-20, -5.28), (-20, -12)), ((10, 7), (-20, 7)), ((10, -12), (10, 7))], C - G_ - .06, G_)

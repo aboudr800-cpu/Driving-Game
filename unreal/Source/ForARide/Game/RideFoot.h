@@ -3,6 +3,7 @@
 #include "Foot/Camera.h"
 #include "Foot/Steps.h"
 #include "Game/RideCasino.h"
+#include "Game/RideHomes.h"
 #include "Game/RideStore.h"
 #include "UI/FootView.h"
 #include "UObject/GCObject.h"
@@ -21,7 +22,7 @@ public:
 	bool Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, float Seconds); // true when the view is from here and not from the car
 	void Photo(const APlayerController& P, UCameraComponent* Camera, const Ride::CarPhysics& Car, const ARideTraffic* Others, float Seconds, bool bFirst); // the big camera, while everything else stands still
 	void Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, bool bPad, float Seconds); UTextureRenderTarget2D* Live() const { return Seen; }
-	FRideStore Store; FRideCasino Casino; void ShowCasino(Ride::Party* Room, float Seconds, const FVector& Eye, const FVector& Right) { if (Who) Casino.Show(Room, *Who, Seconds, Eye, Right); } std::vector<Ride::Vec> Others_; bool bPolice = false, bLeave = false; // bLeave: the player wants to get out, by whatever key that is; shops, and what the hands are busy with; where friends stand; whether a police car is about
+	FRideStore Store; FRideHomes Homes; void OpenHomes(AActor* Owner, const FString& Map, Ride::Homes::Estate& Has, URideSound* Ears); void StepHomes(double Clock, Ride::CarPhysics& Car, const std::vector<Ride::Homes::Neighbors::Person>& All) { if (Who) Homes.Step(Ride::StepTime, Clock, *Who, Car, All); } FRideCasino Casino; void ShowCasino(Ride::Party* Room, float Seconds, const FVector& Eye, const FVector& Right) { if (Who) Casino.Show(Room, *Who, Seconds, Eye, Right); } std::vector<Ride::Vec> Others_; bool bPolice = false, bLeave = false; // bLeave: the player wants to get out, by whatever key that is; shops, and what the hands are busy with; where friends stand; whether a police car is about
 	Ride::Doors Doors; std::vector<Ride::NearCar> Friends; // the own car's doors, for RideCar to draw; and the cars of friends, once there are any (whoever draws them fills this every picture)
 	void Back() { Casino.Off(); if (Who) Who->Sit(); Phone = Ride::Phone(); } // straight into the seat, for a car that is put somewhere else
 	double FromCar(const Ride::CarPhysics& Car) const; // metres from the ears to the engine, 0 in the car
@@ -34,5 +35,5 @@ private:
 	void Lens(UCameraComponent* Camera, const Ride::Shot& S, const FPostProcessSettings& Base, double Screen) const; void Take(const Ride::Shot& S, const FString& Car); void Plain(UCameraComponent* Camera); void Held(const Ride::Gaze& G, bool bHide); void Screen_(); Ride::FootState Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const; std::vector<Ride::CarShape> Cars(const Ride::CarPhysics& Car, const ARideTraffic* Others, double Far) const; std::vector<Ride::NearCar> Near(const Ride::CarPhysics& Car) const;
 	TUniquePtr<Ride::Walker> Who; Ride::Phone Phone; Ride::PhotoCamera Big; Ride::FootView View; Ride::WalkInput In; Ride::PhoneInput Hand; TSharedPtr<Ride::StepSound> Ears_;
 	const Ride::RideMap* Road = nullptr; TWeakObjectPtr<AActor> Mine; TWeakObjectPtr<ARideForest> Forest; TObjectPtr<USceneCaptureComponent2D> Capture; TObjectPtr<UTextureRenderTarget2D> Seen; TObjectPtr<USpotLightComponent> Lamp; TObjectPtr<UStaticMeshComponent> Glass; TObjectPtr<UTextureRenderTarget2D> Face; TObjectPtr<UMaterialInstanceDynamic> Shows; TObjectPtr<URectLightComponent> Glow; Ride::Sheet Small; // the phone: its body, what its screen shows, the material that shows it, and the light it throws
-	FString Place, Saved; double SinceSaved = 9, Since = 0, Sharp = 5, Hold = 0; int32 Nr = 0, Knocks = 0; bool bPanel = true, bAsked = false, bRound = false, bTaken = false, bLensOn = false; Ride::CarShape Own; std::vector<Ride::CarShape> By;
+	FString Place, Saved; double SinceSaved = 9, Since = 0, Sharp = 5, Hold = 0; int32 Nr = 0, Knocks = 0; bool bAtCar = false, bPanel = true, bAsked = false, bRound = false, bTaken = false, bLensOn = false; Ride::CarShape Own; std::vector<Ride::CarShape> By;
 };

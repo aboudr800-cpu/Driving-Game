@@ -17,7 +17,7 @@ def flat(o): # a picture laid on by place: its own measure, before anything is m
 def moved(M_=Matrix(), keep=None):
     bpy.context.view_layer.update(); was = {o.as_pointer() for o in bpy.data.objects}; p, l = len(PROPS_), len(LAMPS_); out = {}; yield out; bpy.context.view_layer.update(); new = [o for o in bpy.data.objects if o.as_pointer() not in was and not o.hide_render]
     for o in list(new):
-        if o.type not in ('MESH', 'CURVE', 'FONT') or (keep and not keep(o)): new.remove(o); bpy.data.objects.remove(o, do_unlink=True); continue
+        if o.type not in ('MESH', 'CURVE', 'FONT') or any(m and m.name.startswith('WaterDepth') for m in o.data.materials) or (keep and not keep(o)): new.remove(o); bpy.data.objects.remove(o, do_unlink=True); continue
         flat(o); o.matrix_world = M_ @ o.matrix_world
     for q in PROPS_[p:]: q['M'] = M_ @ q['M']
     for q in LAMPS_[l:]: q['at'] = M_ @ q['at']; q['way'] = (M_.to_3x3() @ q['way']).normalized(); q['up'] = (M_.to_3x3() @ q['up']).normalized()
@@ -51,9 +51,14 @@ def r_pebbles(x0, x1, y0, y1, n, size, m, holes=()): patch('Pebbles' if n > 5000
 turf0, pebbles0 = G.turf, G.pebbles; G.turf, G.pebbles = r_turf, r_pebbles; hedge0, ball0 = G.hedge, G.ball
 G.hedge = lambda *q, **k: hedge0(*q, **{**k, 'many': 2300, 'size': .05}); G.ball = lambda x, y, r, z=None, many=4200, m=None, size=.042: ball0(x, y, r, z, many, m, size)
 OWN_PROPS = dict(Turf=lambda: turf0(-.27, .27, -.27, .27, 2600, .05), Pebbles=lambda: pebbles0(-.25, .25, -.25, .25, 230, .017, G.PEB()), PebblesFew=lambda: pebbles0(-.25, .25, -.25, .25, 34, .02, G.PEB()))
+def r_fish(kind, x, y, z, long, turn, pitch=0, bend=0): PROPS_.append(dict(name=f"Fish_{kind}_{str(bend).replace('-', 'm').replace('.', '')}", part=None, M=Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z') @ Matrix.Rotation(R(-pitch), 4, 'Y') @ Matrix.Scale(long / 1.5, 4))) # each a thing of its own, so that the game can let it swim
+A.fish = r_fish
+for k_ in ('neon', 'angel', 'discus', 'sun'):
+    for b_ in (-1, -.5, -.4, .4, .5, 1): OWN_PROPS[f"Fish_{k_}_{str(b_).replace('-', 'm').replace('.', '')}"] = lambda k_=k_, b_=b_: [setattr(o, 'hide_render', False) or o for o in A.fish_model(k_, b_)]
 def r_flames(x0, x1, y, z, h, seed=1, n=None): # three sheets one behind the other; the game's own material makes them burn
     for k in range(3): d = .035 * (k - 1); o = mesh('flames', [(x0, y + d, z), (x1, y + d, z), (x1, y + d, z + h * 1.25), (x0, y + d, z + h * 1.25)], [(0, 1, 2, 3)], mat('HomeFire', glow=(1, .34, .06), power=8)); u = o.data.uv_layers.new(name='Own').data; w = (x1 - x0) / h; [setattr(u[i], 'uv', q) for i, q in enumerate(((k * 3.7, 0), (k * 3.7 + w, 0), (k * 3.7 + w, 1), (k * 3.7, 1)))]
 if not PAINT: S.flames = r_flames
+land0 = G.land; G.land = lambda *q, n=(500, 300), **k: land0(*q[:6], **k, n=tuple(min(v, 750) for v in (q[6] if len(q) > 6 else n)))
 BIG = lambda o: max(o.dimensions) < 19 # not the ground and the walls of the little pictures
 
 # ---- materials that are chosen
@@ -228,37 +233,43 @@ def slider(name, half, H):
     with part(name): windows((-half / 2, 0), (half / 2, 0), .02, H - .03, 1, bk, glass('Pane'), .045, .05); s = half / 2 - .09; [pipe([(s, e * .05, .85), (s, e * .05, 1.35)], .011, brass) for e in (-1, 1)]
 
 # ---- things one chooses, the same in every house: the wall behind them at y = 0, the room towards -y
-def choices():
-    for c in PARTS['fire']:
+KINDS = ('fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'garden', 'sign', 'plants', 'rug', 'letters')
+def choices(only=None):
+    """only: some of KINDS, so that several can be built at the same time."""
+    on = lambda k: not only or k in only
+    for c in PARTS['fire'] if on('fire') else ():
         if c == 'none': continue
         with part(f'fire_{c}'):
             p0 = S.prop; S.prop = no; S.fire(c); S.prop = p0
-    for c in PARTS['chairs']:  # one chair, looking to -y
+    for c in PARTS['chairs'] if on('chairs') else ():  # one chair, looking to -y
         with part(f'chairs_{c}', T(.75 if c != 'bucket' else .62, 1.35, -.02) if c != 'wire' else T(-.72, 1.35, -.02), keep=lambda o: BIG(o) and o.dimensions.x < 3): S.chairs(c)
         GROUPS[f'chairs_{c}']['props'] = [q for q in GROUPS[f'chairs_{c}']['props'] if 'table' not in q['name']]; pick(f'chairs_{c}')
     for wide, name in ((3.2, 'feature'), (5.2, 'featurewide')):
+        if not on(name): continue
         for c in PARTS['feature']:
             if c == 'aquarium' and OPT.get('no') == 'aquarium': continue
             with part(f'{name}_{c}'):
                 p0 = S.prop; S.prop = lambda n, *a, **k: None if n == 'modern_coffee_table_02' else p0(n, *a, **k); S.feature(c, wide, 3.45); S.prop = p0; r_lamp(0, -.16, 3.42, wide * 1.9, .06, 26 * wide, LAMPS['warm'], (0, .1, -1)) if c not in ('slats', 'onyx', 'aquarium') else None
                 if c in ('stone', 'slats', 'marble'): h = .3; box(-2.4, 2.4, -.5, -.05, h, h + .34, WOOD, .008); box(-2.38, 2.38, -.48, -.1, h - .02, h, warm, 0); box(-1.45, 1.45, -.1, -.05, .95, 2.58, mat('Screen', (.004, .004, .005), .12), .006); prop('ceramic_vase_02', -2., -.28, h + .34, 0); prop('bronze_whale_statue', 1.9, -.28, h + .34, 30, .8)
-    for c in PARTS['art']:
+    for c in PARTS['art'] if on('art') else ():
         if c == 'none': continue
         with part(f'art_{c}'):
             p0 = S.prop; S.prop = no; S.art(c); S.prop = p0
             if c != 'neon': [r_spot(x, -1.1, 3.2, 26, (0, .9, -1.4), 50, (1, .92, .82)) for x in (-1.3, 0, 1.3)]
-    for c in ('steel', 'black', 'red', 'engine', 'wheels'):
+    for c in ('steel', 'black', 'red', 'engine', 'wheels') if on('bench') else ():
         with part(f'bench_{c}', keep=lambda o: BIG(o) and not (o.dimensions.x > 7)):
             e0 = S.engine; S.engine = no; S.bench(c); S.engine = e0
-    with part('engine'): S.engine(0, 0, 0)
-    for c in ('leather', 'simulator', 'pool', 'arcade', 'trophies'):
+    if on('bench'):
+        with part('engine'): S.engine(0, 0, 0)
+    for c in ('leather', 'simulator', 'pool', 'arcade', 'trophies') if on('lounge') else ():
         with part(f'lounge_{c}', keep=lambda o: BIG(o) and not (o.dimensions.x > 7)): S.lounge(c)
-    for c in PARTS['garden']:
+    for c in PARTS['garden'] if on('garden') else ():
         with part(f'garden_{c}', keep=lambda o: not (o.dimensions.x > 17.5)):
             S.garden(c); box(-8, 8, -5.9, 5., -.2, -.03, S.SOIL() if c in ('olive', 'desert') else S.UNDER() if c != 'japan' else M('gravel', ''), 0)
         g = GROUPS[f'garden_{c}']; g['props'] = [q for q in g['props'] if q['M'].translation.y < 5.05]
-    with part('sign_route', keep=lambda o: BIG(o) and not (o.dimensions.x > 7)): S.sign('route')
-    for k in range(5):  # few: two of them; many: all; olive and palms: three
+    if on('sign'):
+        with part('sign_route', keep=lambda o: BIG(o) and not (o.dimensions.x > 7)): S.sign('route')
+    for k in range(5) if on('plants') else ():  # few: two of them; many: all; olive and palms: three
         for c, L_ in dict(few=(('potted_plant_01', 0, 1.2), ('pachira_aquatica_01', .4, 1.6)), many=(('potted_plant_01', 0, 1.3), ('pachira_aquatica_01', .4, 1.7), ('calathea_orbifolia_01', .4, 1.4), ('potted_plant_02', 0, 1.25), ('fern_02', .4, 1.1)), olive=(('island_tree_02', .43, .34),) * 3, palms=(('palm', .38, 1),) * 3).items():
             if k >= len(L_): continue
             n, up, s = L_[k]
@@ -266,8 +277,20 @@ def choices():
                 if up: S.pot(0, 0, .24, .42)
                 S.palm(0, 0, .38, 1.2 + .25 * k, 13, .95, .045, k + 2) if n == 'palm' else prop(n, 0, 0, up, 70 * k, s, 0 if n in ('pachira_aquatica_01', 'calathea_orbifolia_01', 'fern_02') else None)
     A_ = (-1.5, -1., 1.5, 1.); rm = {'wool': lambda: mat('Wool', (.6, .55, .48), 1, scan='curly_teddy_natural', size=.55, dull=.4, tint=(1.05, 1, .93), relief=1.4), 'silk': lambda: S.velvet('Silk', (.3, .31, .33)), 'persian': lambda: r_image('Persian', S.persian, .95, 0, A_), 'lines': lambda: r_image('Lines', S.stripes, .95, 0, A_), 'track': lambda: r_image('TrackRug', S.trackrug, .95, 0, A_)}
-    for c, f in rm.items():
+    if on('letters'): letters()
+    for c, f in rm.items() if on('rug') else ():
         with part(f'rug_{c}'): box(-1.5, 1.5, -1, 1, .001, .025 if c == 'wool' else .012, f(), .005)
+WIDTHS = {}  # how far one letter pushes on the next, for letters one metre in size
+def letters(): # the name on the wall, in steel with a light behind it or as neon, and on the little plates: every sign one can type, an em of a metre high
+    def one(text, **k):
+        c = bpy.data.curves.new('n', 'FONT'); c.body = text; c.size = 1; c.font = bpy.data.fonts.load(S.FONT, check_existing=True); c.resolution_u = 5; [setattr(c, q, v) for q, v in k.items() if q != 'm']; k.get('m') and c.materials.append(k['m']); o = bpy.data.objects.new('n', c); bpy.context.scene.collection.objects.link(o); o.rotation_euler = (R(90), 0, 0); return o
+    def wide(text): o = one(text); bpy.context.view_layer.update(); w = o.dimensions.x; bpy.data.objects.remove(o); return w
+    h = wide('HH'); WIDTHS[32] = round(wide('H H') - h, 4); halo = mat('Halo', (0, 0, 0), glow=(1, .72, .42), power=22); tube = mat('NeonSign', (0, 0, 0), glow=(1, .25, .05), power=7); ink = M('white', '')
+    for n in range(33, 127):
+        c = chr(n); WIDTHS[n] = round(wide('H' + c + 'H') - h, 4)
+        with part(f'steel{n}'): one(c, extrude=.027, bevel_depth=.004, m=steel).location = (0, -.13, 0); one(c, m=halo).location = (0, -.07, 0)
+        with part(f'neon{n}'): one(c, fill_mode='NONE', bevel_depth=.028, m=tube).location = (0, -.08, 0)
+        with part(f'ink{n}'): one(c, m=ink)
 def pick(name): # of a pair of chairs the one that ended up at 0
     g = GROUPS[name]; far = [o for o in g['objs'] if math.hypot(*o.matrix_world.translation.xy) > .5]; [(g['objs'].remove(o), bpy.data.objects.remove(o, do_unlink=True)) for o in far]; g['props'] = [q for q in g['props'] if math.hypot(*q['M'].translation.xy) < .5]
     turn = {'wire': -25, 'lounge': 25, 'shell': 25, 'bucket': 22}[name.split('_')[1]]; X = T(0, 0, 0, turn); [setattr(o, 'matrix_world', X @ o.matrix_world) for o in g['objs']]; [q.__setitem__('M', X @ q['M']) for q in g['props']]
@@ -281,5 +304,6 @@ def movers():
     with part('Turntable'): disc(0, 0, 0, 2.95, .03, GFLOOR, 128); disc(0, 0, 0, 3.0, .034, steel, 128, 2.95); [box(-2.9, 2.9, q - .003, q + .003, .03, .0315, dark, 0) for q in (-.9, .9)]
     with part('TurntableRing'): disc(0, 0, 0, 3.08, .012, led, 128, 3.04); disc(0, 0, 0, 3.04, .02, dark, 128, 3.0)
     with part('Stage'): box(-1.15, 1.15, -2.55, 2.55, 0, .012, GFLOOR, .003); [box(*q, 0, .016, led, 0) for q in ((-1.19, -1.16, -2.59, 2.59), (1.16, 1.19, -2.59, 2.59), (-1.16, 1.16, -2.59, -2.56), (-1.16, 1.16, 2.56, 2.59))]
-    with part('PlateStand'): box(-.24, .24, -.16, .16, 0, .02, steel, .006); box(-.24, .24, -.05, -.03, .02, .17, bk, .004)
+    with part('PlateStand'): # the text lies on it, 0 in the middle of the plate's face
+        box(-.24, .24, -.13, .13, 0, .02, steel, .006); box(-.2, .2, -.03, -.01, .02, .12, bk, .004); o = box(-.27, .27, -.13, .13, -.012, 0, M('graphite', ''), .004); o.data.transform(Matrix.Translation((0, -.02, .16)) @ Matrix.Rotation(R(32), 4, 'X'))
 

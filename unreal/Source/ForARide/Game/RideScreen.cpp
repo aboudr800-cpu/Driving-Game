@@ -10,7 +10,10 @@
 #include "UI/RideOverlay.h"
 
 static FString KeptAt() { return FPaths::ProjectSavedDir() / TEXT("Ride.txt"); }
-void FRideScreen::Save() const { FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Kept.Text().c_str())), *KeptAt()); }
+void FRideScreen::Like(Ride::Choices& To, const Ride::Choices& From, int32 Car) { const size_t K = size_t(Car); To.Looks[K] = From.Looks[K]; To.Under[K] = From.Under[K]; To.Bays[K] = From.Bays[K]; To.Cabins[K] = From.Cabins[K]; }
+void FRideScreen::Borrow(int32 Car, const std::string& Wears) { GiveBack(); Own = Kept; Lent = Car; Ride::Choices Theirs; Theirs.Read(Wears); Like(Kept, Theirs, Car); Kept.Car = Car; }
+void FRideScreen::GiveBack() { if (Own) Like(Kept, *Own, Lent); Own.Reset(); }
+void FRideScreen::Save() const { Ride::Choices Now = Mine(); if (Own && Now.Car == Lent) Now.Car = Own->Car; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Now.Text().c_str())), *KeptAt()); }
 
 bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 {

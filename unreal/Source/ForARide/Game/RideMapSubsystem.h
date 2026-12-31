@@ -13,6 +13,7 @@ class FORARIDE_API URideMapSubsystem : public UWorldSubsystem
 public:
 	// "forest" or "canyon". Null when the file is missing: tools/unreal/PORT.md says how to make it.
 	const Ride::RideMap* Open(const FString& Name);
+	void SetBuilt(const Ride::BuiltHere* B) { if (Map) Map->SetBuilt(B); } // the ground of the houses, nothing before they go
 	void SetWetness(double Slick) { if (Map) Map->SetSlick(Slick); }
 
 private:

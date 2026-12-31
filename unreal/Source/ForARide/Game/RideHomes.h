@@ -1,0 +1,33 @@
+#pragma once
+#include "CoreMinimal.h"
+#include <memory>
+#include <vector>
+#include "Foot/Steps.h"
+#include "Foot/Walker.h"
+#include "Homes/Dress.h"
+#include "Homes/Neighbors.h"
+#include "UObject/GCObject.h"
+
+class AActor; class APlayerController; class ARideCar; class UInstancedStaticMeshComponent; class ULocalLightComponent; class UMaterialInstanceDynamic; class UMaterialInterface; class UStaticMesh; class UStaticMeshComponent; struct FStreamableHandle;
+
+// The houses for one player. What stands where, who lives there and what they may do is Homes/ (plain C++); this gives it the keys, puts the models of tools/unreal/unreal_homes.py on the lots, moves doors, lifts and fish, and lets the lamps burn. RideCar owns one; on a map without lots it does nothing.
+// A house far away is its bare self; close by everything is put in, a piece with every picture, so that nothing stutters. The cars in a garage are ARideCar as on the casino's stage, the nearest ones only.
+class FRideHomes : public FGCObject
+{
+public:
+	void Open(AActor* Owner, const FString& Map, Ride::Homes::Estate& Mine, TSharedPtr<Ride::StepSound> Ears); void Close(); void Hook(Ride::Walker& Who); const Ride::BuiltHere* Ground() const { return Here ? Here.get() : nullptr; }
+	Ride::Homes::Neighbors* Rules() { return Next.get(); } void Room(Ride::Party* Now);
+	void Read(const APlayerController& P, const Ride::Walker& Who, bool bBusy); bool Takes() const { return Near.What != Ride::Homes::Site::Does::None && !bHeld; } // once a picture; Takes: F is for the house and for nothing else
+	void Step(double Dt, double Clock, Ride::Walker& Who, Ride::CarPhysics& Car, const std::vector<Ride::Homes::Neighbors::Person>& Friends); // with every step of the driving model
+	void Show(double Clock, float Seconds, const FVector& Eye); std::string Says() const; // Says: what F does here
+	TFunction<TPair<FString, int32>(const std::string& Car)> Card; // a car's name, and its number among all cars
+	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideHomes"); }
+
+private:
+	using Site = Ride::Homes::Site; static constexpr int32 PartsOf = int32(Ride::Homes::Part::Count) + 2; // every part one can choose, then the bare house, then what stands with the cars
+	struct FLamp { TWeakObjectPtr<ULocalLightComponent> C; Ride::Homes::Bulb Is; }; struct FPart { FString Key; TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Meshes; TArray<FLamp> Lamps; }; struct FShoal { TWeakObjectPtr<UInstancedStaticMeshComponent> C; std::vector<Ride::Homes::Thing> Fish; int First = 0; };
+	struct FHouse { Site* Is = nullptr; TWeakObjectPtr<AActor> Root; FPart Parts[PartsOf]; TArray<TWeakObjectPtr<UStaticMeshComponent>> Moves; FString MovesKey; TArray<FShoal> Shoals; bool bNear = false, bLit = false; TMap<FString, TWeakObjectPtr<ARideCar>> Cars; TMap<FString, FString> Wears; }; TArray<FHouse> Houses;
+	bool Refresh(FHouse& H, int32 Part, bool bWant); void Empty(FHouse& H, int32 Part); void Burn(FHouse& H, const FVector& Eye); void Move(FHouse& H, double Clock, double Far); void Cars(FHouse& H, const FVector& Eye, float Seconds); UStaticMesh* Mesh(const std::string& Name); UMaterialInterface* Skin(const FString& Slot, const Ride::Homes::Look& L, bool bGarage); FString KeyOf(const FHouse& H, int32 Part) const; UInstancedStaticMeshComponent* Many(FHouse& H, const std::string& Name, const std::vector<Ride::Homes::Pose>& At, const Ride::Homes::Look& L, bool bGarage); static FTransform In(const Ride::Homes::Pose& P);
+	TMap<FString, TObjectPtr<UStaticMesh>> Models; TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> Glows; TSharedPtr<FStreamableHandle> Loading; bool bLoaded = false; TWeakObjectPtr<AActor> Mine_; TSharedPtr<Ride::StepSound> Ears_; FString MapOf;
+	std::unique_ptr<Ride::Homes::Places> Here; std::unique_ptr<Ride::Homes::Neighbors> Next; Ride::Homes::Parts Parts; Site::Offer Near; Site* At_ = nullptr; bool bUse = false, bHeld = false; double SinceCar = 0; Ride::Party* Room_ = nullptr;
+};

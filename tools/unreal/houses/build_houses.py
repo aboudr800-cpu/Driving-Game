@@ -1,15 +1,17 @@
 """The three houses as models to walk through, built from plan.py: the bare house, everything one can choose as a model of its own, doors, lifts and the elevator as parts that move.
     pip install bpy numpy pillow, or run it inside Blender 5; after fetch.py
     python build_houses.py write FOLDER [glass tower estate choices looks things gather] [part=1/3]     .rmesh files (see car_parts.py), T_Ho*.png, and one home_*.json for each; no names: all of it, in this order
-    python build_houses.py paint PICTURE.jpg glass|tower|estate VIEW [look=coast] [Part=choice ...] [width=1280 rays=48]
+    python build_houses.py paint PICTURE.jpg glass|tower|estate VIEW[,VIEW] [look=coast] [Part=choice ...] [width=1280 rays=48]
+Instead of choices: movers and any of KINDS, each on its own, to run several at a time.
 In the game a slot called @walls wears whatever the owner has chosen for the walls: home_things.json says which look that is. Game axes in the .rmesh: -z ahead is x there, right is y, up is z."""
 import re, shutil; from house_bodies import *; from PIL import Image
 C_ = Matrix(((0, 1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))  # Blender's axes to Unreal's
 nice = lambda n: re.sub(r'\W+', '_', n)
 
 # ================ pictures
-def paint(out, house, view):
-    theme = THEMES.get(OPT.get('look', 'coast'), {}); look = {p: theme.get(p, L_[0]) for p, L_ in PARTS.items()}; look.update({k: v for k, v in OPT.items() if k in PARTS}); HOUSES_ = HOUSES[house]; p = HOUSES_(); choices(); movers()
+def paint(out, house, views):
+    views = views.split(','); view = views[0]
+    theme = THEMES.get(OPT.get('look', 'coast'), {}); look = {p: theme.get(p, L_[0]) for p, L_ in PARTS.items()}; look.update({k: v for k, v in OPT.items() if k in PARTS}); [PARTS.__setitem__(k, [look[k]]) for k in PARTS]; p = HOUSES[house](); choices([k for k in KINDS if k != 'letters' and k != ('feature' if house == 'glass' else 'featurewide')]); movers()
     cars = ['sp3', 'gt3r']; show = [(f'{house}_body', Matrix(), None)] + [(g, Matrix(), None) for g in GROUPS if (m := re.match(rf'{house}_(\w+?)_(\w+)$', g)) and m[1] in look and look[m[1]] == m[2] and m[1] != 'gdoor'] + [(m, X, None) for part_, c, m, X in THINGS[house] if look[part_] == c]
     z = {'glass': -5.4, 'tower': 100., 'estate': 0.}[house]; mine = [q for q in p.spots]
     for i, (x, y, yaw, lift, turn) in enumerate(mine):
@@ -46,7 +48,8 @@ def paint(out, house, view):
     else: box(-600, 600, -600, 600, -.35, -.3, S.UNDER(), 0) if house == 'estate' else [box(*q, -40, -.12, mat('Rock', (.36, .27, .19), .95, scan='rock_face_03', size=7, dull=.42, tint=(.6, .59, .53)), 0) for q in ((-140, -57, -14, 200), (-57, 100, 7.4, 200), (27.3, 100, -14, 7.4), (-57, -20.4, -14, -6))]
     if house == 'glass': box(-900, 900, -1500, -14, -40.2, -40, water('Sea', (.01, .04, .055), .3, 3.), 0)
     sky(*dict(glass=('belfast_sunset_puresky.hdr',), tower=('qwantani_dusk_1_puresky.hdr',), estate=('belfast_sunset_puresky.hdr',))[house], strength=float(OPT.get('sky', .14 if house == 'tower' else .3)), turn=float(OPT.get('turn', dict(glass=114, tower=60, estate=-62)[house])))
-    w = int(OPT.get('width', 1280)); picture(out, at, to, lens, (w, w * 9 // 16), int(OPT.get('rays', 48)), float(OPT.get('expo', ex)), texture=1024)
+    w = int(OPT.get('width', 1280))
+    for view in views: at, to, lens, ex = VIEWS[house][view]; picture(out if len(views) == 1 else out.replace('.jpg', f'_{view}.jpg'), at, to, lens, (w, w * 9 // 16), int(OPT.get('rays', 48)), float(OPT.get('expo', ex)), texture=1024)
 F_, G5 = .07, -5.4
 VIEWS = dict(glass=dict(living=((3.2, -6.3, 1.65), (-10.5, 3.4, 1.35), 21, .75), wall=((-15.2, -6.2, 1.7), (3.2, 0., 1.4), 21, .75), hall=((9.6, -4.6, 1.75), (5.8, 5.5, 2.2), 19, .8), garage=((9.0, 5.6, -3.9), (-10, -4, -4.4), 19, .4), corner=((-6, 5.4, -3.8), (8.6, -8, -4.5), 21, .4), bedroom=((1.2, -3.9, 6.3), (13, 4.5, 5.2), 20, .8), terrace=((26, -13, 2.3), (0, -3, 2.2), 20, .9), garden=((18.6, -8, 1.8), (18.6, 3, 1.), 22, .9), outside=((-46, -10, 9), (0, 0, 1), 26, .9), drive=((-55.5, -2, .8), (-20, -2, -4.2), 24, .9)),
     tower=dict(living=((-.6, -8.2, 101.65), (-12.5, 4.5, 101.4), 20, .8), garage=((21.4, 4.8, 101.6), (3, -4, 100.9), 19, .4), corner=((1, 3, 101.7), (19, 7.6, 101), 20, .4), street=((-14, 48, 3), (8, 10, 34), 22, 1.)),
@@ -69,8 +72,8 @@ def arrays(objs, props_too=()):
     """All triangles of these, by material: place, normal and picture coordinates. Metres of the thing itself, seen from the side it faces, unless the picture has its own."""
     D = bpy.context.evaluated_depsgraph_get(); parts = {}
     for o, X in objs:
-        e = o.evaluated_get(D); me = bpy.data.meshes.new_from_object(e, depsgraph=D, preserve_all_data_layers=True); me.calc_loop_triangles(); n = len(me.loops); nt = len(me.loop_triangles)
-        if not nt: bpy.data.meshes.remove(me); continue
+        own_ = o.type != 'MESH' or len(o.modifiers) > 0; me = bpy.data.meshes.new_from_object(o.evaluated_get(D), depsgraph=D, preserve_all_data_layers=True) if own_ else o.data; me.calc_loop_triangles(); n = len(me.loops); nt = len(me.loop_triangles)
+        if not nt: continue
         X = np.array(X); V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3) @ X[:3, :3].T + X[:3, 3]; N = np.empty(n * 3); me.corner_normals.foreach_get('vector', N); N = N.reshape(-1, 3) @ np.linalg.inv(X[:3, :3]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
         L_ = np.empty(n, 'i4'); me.loops.foreach_get('vertex_index', L_); T_ = np.empty(nt * 3, 'i4'); me.loop_triangles.foreach_get('loops', T_); mi = np.empty(nt, 'i4'); me.loop_triangles.foreach_get('material_index', mi); P = V[L_][T_].reshape(-1, 3, 3); Q = N[T_].reshape(-1, 3, 3); f = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); size = np.linalg.norm(f, axis=1); ok = size > 1e-11; f = f / np.maximum(size, 1e-12)[:, None]; own = None
         if me.uv_layers: U = np.empty(n * 2); (me.uv_layers.get('Own') or me.uv_layers[0]).data.foreach_get('uv', U); own = U.reshape(-1, 2)[T_].reshape(-1, 3, 2)
@@ -78,32 +81,38 @@ def arrays(objs, props_too=()):
         for i, m in enumerate(me.materials):
             k = ok & (mi == i) if len(me.materials) > 1 else ok
             if not k.any() or m is None: continue
-            u = own if own is not None and OWN_UV(m) else flat_; parts.setdefault(m.name, []).append(np.concatenate([P[k], Q[k], u[k]], 2))
-        bpy.data.meshes.remove(me)
+            u = own if own is not None and OWN_UV(m) else flat_ + (0, 1); # (0, 1): save turns it upside down, and a floor's tiles shall begin at 0
+            parts.setdefault(m.name, []).append(np.concatenate([P[k], Q[k], u[k]], 2))
+        if own_: bpy.data.meshes.remove(me)
     return parts
 SLOTS_SEEN = set()
+def through(slot): m = bpy.data.materials.get(slot); return slot in ('@curtains', 'HomeWater', 'HomeFire', 'SheerCloth') or (slot[0] != '@' and m is not None and 'Principled BSDF' not in m.node_tree.nodes)
 def save(out, name, objs):
-    parts = arrays(objs); S_, Vs, Is, base = [], [], [], 0
-    if not parts: return None
+    """What one sees through goes into a mesh of its own, so that Unreal can take the rest as fine as it is (Nanite)."""
+    parts = arrays(objs); see = {k: v for k, v in parts.items() if through(k)}; rest = {k: v for k, v in parts.items() if k not in see}; return [m for n, q in ((name, rest), (name + '_see', see)) if q for m in [store(out, n, q)]]
+def store(out, name, parts):
+    S_, Vs, Is, base = [], [], [], 0
     for slot, q in sorted(parts.items()):
         q = np.concatenate(q); q = np.stack([q[..., 1], q[..., 0], q[..., 2], q[..., 4], q[..., 3], q[..., 5], q[..., 6], 1 - q[..., 7]], -1); f = np.cross(q[:, 1, :3] - q[:, 0, :3], q[:, 2, :3] - q[:, 0, :3]); w = (f * q[:, :, 3:6].sum(1)).sum(1) > 0; q[w] = q[w][:, ::-1]; v, i = np.unique(np.round(q.reshape(-1, 8), 5).astype('<f4'), axis=0, return_inverse=True); Vs.append(v); Is.append(i.reshape(-1) + base); base += len(v); S_.append((nice(slot) if slot[0] != '@' else slot, i.size)); SLOTS_SEEN.add(slot)
     V, I = np.concatenate(Vs).astype('<f4'), np.concatenate(Is).astype('<i4'); assert np.isfinite(V).all(), name
     with open(f'{out}/SM_Ho{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(S_))); [f.write(s.encode().ljust(64, b'\0') + struct.pack('<i', c)) for s, c in S_]; f.write(V.tobytes() + I.tobytes())
-    return dict(file='SM_Ho' + name, slots=[s for s, _ in S_], triangles=I.size // 3, low=V[:, :3].min(0).round(3).tolist(), high=V[:, :3].max(0).round(3).tolist())
+    return dict(file='SM_Ho' + name, slots=[s for s, _ in S_], triangles=I.size // 3, low=V[:, :3].min(0).round(3).tolist(), high=V[:, :3].max(0).round(3).tolist(), see=name.endswith('_see'))
 def where(X): # as Unreal has it, in metres: place, turn, scale
     Y = C_ @ X @ C_; p, q, s = Y.decompose(); return [round(v, 4) for v in (*p, q.x, q.y, q.z, q.w, *s)]
 def key(q): return nice(q['name']) + (f"_{q['part']}" if q['part'] is not None else '')
 def write(out, what):
     os.makedirs(out, exist_ok=True); t = time.time(); models, groups = [], {}
     if what in HOUSES: p = HOUSES[what](); names = [n for n in GROUPS]
-    else: choices(); movers(); names = list(GROUPS)
+    elif what == 'movers': movers(); names = list(GROUPS)
+    elif what == 'choices': choices(); movers(); names = list(GROUPS)
+    else: choices([what]); names = list(GROUPS)
     a, b = map(int, OPT.get('part', '1/1').split('/')); names = names[a - 1::b]; bpy.context.view_layer.update(); used = {}
     for n in names:
-        g = GROUPS[n]; m = save(out, n, [(o, o.matrix_world) for o in g['objs']]) if g['objs'] else None; m and models.append(m)
+        g = GROUPS[n]; m = save(out, n, [(o, o.matrix_world) for o in g['objs']]) if g['objs'] else []; models += m
         for q in g['props']: used[key(q)] = (q['name'], q['part'])
-        groups[n] = dict(mesh=bool(m), props=[[key(q), *where(q['M'])] for q in g['props']], lamps=[dict(kind=q['kind'], at=[round(v, 3) for v in (q['at'].y, q['at'].x, q['at'].z)], way=[round(v, 4) for v in (q['way'].y, q['way'].x, q['way'].z)], up=[round(v, 4) for v in (q['up'].y, q['up'].x, q['up'].z)], sx=q['sx'], sy=q['sy'], power=round(q['power'], 1), color=[round(v, 3) for v in q['color']], angle=q['angle']) for q in g['lamps']])
+        groups[n] = dict(mesh=[q['file'][5:] for q in m], props=[[key(q), *where(q['M'])] for q in g['props']], lamps=[dict(kind=q['kind'], at=[round(v, 3) for v in (q['at'].y, q['at'].x, q['at'].z)], way=[round(v, 4) for v in (q['way'].y, q['way'].x, q['way'].z)], up=[round(v, 4) for v in (q['up'].y, q['up'].x, q['up'].z)], sx=q['sx'], sy=q['sy'], power=round(q['power'], 1), color=[round(v, 3) for v in q['color']], angle=q['angle']) for q in g['lamps']])
     things = [[p_, c, m, *where(X)] for p_, c, m, X in THINGS.get(what, ())]
-    json.dump(dict(models=models, groups=groups, things=things, props=used, slots=sorted(SLOTS_SEEN)), open(f'{out}/home_{what}{a if b > 1 else ""}.json', 'w')); print(what, len(models), 'models,', sum(m['triangles'] for m in models), 'triangles, %d lamps, %d scanned things of %d kinds, %.0f s' % (sum(len(g['lamps']) for g in groups.values()), sum(len(g['props']) for g in groups.values()), len(used), time.time() - t)); [print('  %-26s %8d' % (m['file'][5:], m['triangles'])) for m in sorted(models, key=lambda m: -m['triangles'])[:7]]
+    json.dump(dict(models=models, groups=groups, things=things, props=used, slots=sorted(SLOTS_SEEN), widths=WIDTHS), open(f'{out}/home_{what}{a if b > 1 else ""}.json', 'w')); print(what, len(models), 'models,', sum(m['triangles'] for m in models), 'triangles, %d lamps, %d scanned things of %d kinds, %.0f s' % (sum(len(g['lamps']) for g in groups.values()), sum(len(g['props']) for g in groups.values()), len(used), time.time() - t)); [print('  %-26s %8d' % (m['file'][5:], m['triangles'])) for m in sorted(models, key=lambda m: -m['triangles'])[:7]]
 
 if __name__ == '__main__':
     WORDS = [a for a in ARGS if '=' not in a]

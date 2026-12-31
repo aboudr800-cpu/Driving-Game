@@ -34,7 +34,7 @@ def look(out, m):
     """What Unreal needs to know about one material, and its pictures."""
     t = m.node_tree; b = t.nodes.get('Principled BSDF'); n = nice(m.name); q = dict(color=(1, 1, 1), rough=.5, metal=0., coat=0., surf=None, size=(1, 1), bump=0., glow=0., own=False, picture=False, leaf=False, glass=False, sheen=0., water=False, fire=False, clear=1.)
     if b is None: k = next((x for x in t.nodes if x.type == 'BSDF_TRANSPARENT'), None); return q | dict(glass=True, color=tuple(k.inputs[0].default_value)[:3] if k else (.9, .95, .94), rough=.02)
-    I = b.inputs; v = lambda k: I[k].default_value; q.update(rough=round(v('Roughness'), 3), metal=round(v('Metallic'), 3), coat=round(v('Coat Weight'), 3), sheen=round(v('Sheen Weight'), 3), clear=round(v('Alpha'), 3), leaf=any(x.type == 'BSDF_TRANSLUCENT' for x in t.nodes)); g = v('Emission Strength') if any(v('Emission Color')[:3]) or I['Emission Color'].links else 0; g = .6 if I['Emission Strength'].links else g
+    I = b.inputs; v = lambda k: I[k].default_value; q.update(rough=round(v('Roughness'), 3), metal=round(v('Metallic'), 3), coat=round(v('Coat Weight'), 3), sheen=round(v('Sheen Weight'), 3), clear=round(v('Alpha'), 3), leaf=n != 'Pebble' and any(x.type == 'BSDF_TRANSLUCENT' for x in t.nodes)); g = v('Emission Strength') if any(v('Emission Color')[:3]) or I['Emission Color'].links else 0; g = .6 if I['Emission Strength'].links else g
     if n == 'HomeWater': return q | dict(water=True, color=tuple(v('Base Color'))[:3])
     if n == 'HomeFire': return q | dict(fire=True, color=(1, .34, .06), glow=8)
     source = 'Emission Color' if g > 0 and (I['Emission Color'].links or not I['Base Color'].links) else 'Base Color'; q['glow'] = round(g, 3); own = m.name in IMAGES or any(x.type == 'UVMAP' for x in t.nodes); drawn = [k for k in (source, 'Roughness', 'Normal') if I[k].links]
@@ -50,7 +50,8 @@ def look(out, m):
 def slots(out): return {s for f in glob.glob(f'{out}/home_*.json') if 'things' not in f and 'parts' not in f and 'looks' not in f for s in json.load(open(f))['slots']}
 CHOSEN = {}
 def everything(B):
-    [f() for f in B.HOUSES.values()]; choices(); movers()
+    def away(): [bpy.data.objects.remove(o, do_unlink=True) for g in GROUPS.values() for o in g['objs']]; GROUPS.clear(); PROPS_.clear(); LAMPS_.clear() # only the materials are wanted; with everything standing about, each new thing takes longer
+    for f in [*B.HOUSES.values(), *[(lambda k=k: choices([k])) for k in KINDS], movers]: f(); away()
     for p in SLOTTED:
         for c in PARTS[p]: CHOSEN.setdefault(p, {})[c] = chosen(p, c).name
 def looks(out, B):
@@ -78,7 +79,7 @@ def scan_look(out, m, most):
 def things(out, B):
     used = {}; [used.update(json.load(open(f))['props']) for f in glob.glob(f'{out}/home_*.json') if 'home_things' not in f and 'home_parts' not in f]; a, b = map(int, OPT.get('part', '1/1').split('/')); M_, L_, todo = [], {}, sorted(used.items(), key=lambda k: k[0])[a - 1::b]
     for k, (name, part_) in todo:
-        P = B.piece(name, part_); m = B.save(out, '_' + k, P)
+        P = B.piece(name, part_); q = B.arrays(P); m = B.store(out, '_' + k, q) if q else None
         if not m: print('nothing in', k); continue
         M_.append(m)
         for o, _ in P:
@@ -90,7 +91,8 @@ def gather(out, B):
     J = lambda k: [json.load(open(f)) for f in sorted(glob.glob(f'{out}/{k}*.json')) if 'home_parts' not in f]; H = J('home_'); L_ = J('looks'); O = J('things'); models = [m for q in H + O for m in q['models']]; looks_ = {}; [looks_.update(q['looks']) for q in L_ + O]; wears = L_[0]['chosen']; groups = {k: v for q in H for k, v in q['groups'].items()}; num = lambda v: ' '.join('%.5g' % x for x in v)
     need = {s for m in models for s in m['slots'] if s[0] != '@'} | {n for q in wears.values() for n in q.values()}; lost = need - set(looks_); assert not lost, lost; txt = ['# written by tools/unreal/houses/build_houses.py: what the houses are made of, in Unreal\'s axes and metres', *[f'wear {p} {c} {n}' for p, q in wears.items() for c, n in q.items()]]; files = {m['file'][5:] for m in models}
     for g, q in groups.items():
-        txt.append(f"group {g} {int(q['mesh'])}"); txt += ['prop _' + ' '.join((x[0], num(x[1:]))) for x in q['props'] if '_' + x[0] in files]; txt += [f"lamp {x['kind']} {num(x['at'])} {num(x['way'])} {num(x['up'])} {num((x['sx'], x['sy'], x['power'], *x['color'], x['angle']))}" for x in q['lamps']]
+        txt.append(f"group {g} {int(g in q['mesh'])}"); txt += [f'prop {n} 0 0 0 0 0 0 1 1 1 1' for n in q['mesh'] if n != g]; txt += ['prop _' + ' '.join((x[0], num(x[1:]))) for x in q['props'] if '_' + x[0] in files]; txt += [f"lamp {x['kind']} {num(x['at'])} {num(x['way'])} {num(x['up'])} {num((x['sx'], x['sy'], x['power'], *x['color'], x['angle']))}" for x in q['lamps']]
+    [txt.append(f'letter {c} {w}') for q in H for c, w in q.get('widths', {}).items()]
     for f in sorted(glob.glob(f'{out}/home_*.json')):
         h = os.path.basename(f)[5:-5].rstrip('0123456789')
         if h in B.HOUSES: txt += [f'thing {h} {p} {c} {m} {num(X)}' for p, c, m, *X in json.load(open(f))['things']]
