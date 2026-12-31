@@ -96,7 +96,7 @@ function leather() {
 }
 
 // The wheel openings: middle above the hub's height at rest, size, and how far out the tyre's side may sit; front then rear.
-const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]], nascar: [[0, .45, .985, 1], [0, .46, .985, 1]], gtd: [[0, .357, 1.02, 1], [0, .36, 1.025, 1]], viper: [[0, .33, .95, 1], [0, .376, .953, 1]], charger: [[0, .41, 1.034, 1], [0, .41, 1.034, 1]], explorer: [[0, .45, 1.0, 1], [0, .45, 1.0, 1]] };
+const ARCH = { m4: [[0, .338, 1.008, .88], [0, .34, 1.012, .88]], svj: [[-.02, .343, .982, 1], [-.02, .365, 1.002, 1]], huracan: [[-.007, .371, .95, 1], [-.016, .395, .957, 1]], trackhawk: [[0, .43, .965, 1], [0, .44, .965, 1]], mclaren: [[0, .35, .95, 1], [0, .361, .958, 1]], gt2rs: [[0, .362, .918, 1], [0, .384, .938, 1]], nismo: [[0, .345, .915, 1], [0, .345, .915, 1]], rx7: [[-.043, .324, .912, 1], [-.038, .335, .972, 1]], nascar: [[0, .45, .985, 1], [0, .46, .985, 1]], gtd: [[0, .357, 1.02, 1], [0, .36, 1.025, 1]], viper: [[0, .33, .95, 1], [0, .376, .953, 1]], charger: [[0, .41, 1.034, 1], [0, .41, 1.034, 1]], explorer: [[0, .45, 1.0, 1], [0, .45, 1.0, 1]] };
 // A tyre is only drawn inside its opening: whatever the springs or the steering push past the edge is behind the bodywork.
 function tucked(m, arch) {
   const own = m.onBeforeCompile; m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, arch); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 carAt, carUp, carBack, archF, archR; uniform vec2 lock;').replace('#include <project_vertex>', `#include <project_vertex>
@@ -172,12 +172,13 @@ function shaded(m, rough, roof, out) {
 export const loadModel = once('model', async id => { models[id] = swapMarks(await read(modelFile(id)), id); });
 
 // Which materials wear the second colour, and the calipers'. `where` keeps it to some of a material that is used all over the car.
-const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'], rx7: ['paint'], nascar: ['Blade'], gtd: ['Carbon'] };
-const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper', rx7: 'ext_ap_caliper', nascar: 'Calliper', gtd: 'Calliper' };
+const SECOND = { m4: ['Base_Material1.001'], svj: ['SVJLOGO_26', 'SVJLOGO_37'], huracan: ['Trim'], trackhawk: ['Coloured_Material'], mclaren: ['ext_black_39.001', 'ext_black_39.002'], gt2rs: ['Carbon1', 'Carbon1M'], nismo: ['Meshesbodytex1Mtl'], rx7: ['paint'], nascar: ['Blade'], gtd: ['Carbon'] };
+const WHERE = { trackhawk: 'vAt.z < -1.75 || vAt.z > 1.9 && vAt.y < .95', gt2rs: '!(vAt.y < 1.12 && abs(vAt.x) < .72 && vAt.z > -.75 && vAt.z < 1.15)' }, CALIPER = { m4: 'Material.002', svj: 'SVJLOGO_73', huracan: 'Calliper', trackhawk: 'CalliperGloss_Material', mclaren: 'ext_black_36', gt2rs: 'paint1Mtl', nismo: 'Calliper', rx7: 'ext_ap_caliper', nascar: 'Calliper', gtd: 'Calliper' };
 // The hood and the roof of each car seen from above: how far out from the middle the panel reaches at each distance along the car, then how high it lies at least.
 const PANELS = {
   m4: { hood: [[[-2.31, .33], [-2.13, .5], [-2, .68], [-1.9, .757], [-1.7, .782], [-1.35, .8], [-.72, .785]], .6] },
   svj: { hood: [[[-2.3, .02], [-2.297, .1], [-2.23, .37], [-2.17, .545], [-2.03, .6], [-1.9, .655], [-1.7, .715], [-1.55, .765], [-1.37, .81], [-1.28, .81]], .45] },
+  huracan: { hood: [[[-2.21, .02], [-2.2, .303], [-2.09, .477], [-1.99, .515], [-1.89, .549], [-1.79, .578], [-1.69, .629], [-1.59, .673], [-1.49, .73], [-1.39, .752], [-1.29, .77]], .5], roof: [[[-.6, .56], [-.4, .57], [.1, .55], [.47, .52]], 1.09] },
   trackhawk: { hood: [[[-2.215, .25], [-2.15, .5], [-2.05, .68], [-1.95, .79], [-1.85, .806], [-1.4, .845], [-1.15, .83], [-1.05, .77]], .9], roof: [[[-.38, .66], [-.2, .63], [0, .615], [.5, .6], [1.3, .58], [1.72, .56]], 1.4] },
   mclaren: { hood: [[[-2.34, .02], [-2.336, .12], [-2.32, .21], [-2.28, .29], [-2.2, .36], [-2, .475], [-1.8, .58], [-1.65, .66], [-1.55, .69], [-1.45, .7], [-1.38, .68], [-1.28, .63]], .45], roof: [[[-.52, .57], [.265, .54]], 1.03] },
   gt2rs: { hood: [[[-2.092, .1], [-2.07, .28], [-2, .4], [-1.9, .46], [-1.8, .5], [-1.5, .578], [-1.2, .652], [-1, .688], [-.7, .705]], .55], roof: [[[-.215, .555], [-.15, .54], [.895, .47]], 1.15] },
@@ -257,6 +258,7 @@ export class RealCar {
       let edge = 0; g.add(side); g.updateMatrixWorld(true); side.traverse(o => { if (o.isMesh && o.parent.parent === spin) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); edge = Math.max(edge, b.max.x, -b.min.x); } });
       Object.assign(g.userData, { spin, x: Math.min(w.x + (mods.wide ? .025 : 0), arch[i >> 1][2] - edge), radius: w.radius * size, ratio: m.rear.radius / w.radius }); root.add(g); return g;
     });
+    if (spec.id === 'huracan') fill(shell, mods.twin ? 'twin' : 'stock'); // the turbos hang where the bumper was
     if (mods.wing) fill(shell, 'wing'); if (mods.wide) fill(shell, 'kit');
 
     const carbon = this.mats.extra = new T.MeshPhysicalMaterial({ color: 0x15161a, roughness: .35, clearcoat: 1 });
@@ -266,6 +268,9 @@ export class RealCar {
     }
     if (mods.wing && spec.id === 'trackhawk') { // a blade over the roof's edge
       const a = box(1.24, .016, .2, 0, 1.7, 2.05); a.rotation.x = .1; for (const x of [-.45, .45]) box(.014, .09, .13, x, 1.665, 2.02);
+    }
+    if (mods.wing && spec.id === 'huracan') { // it comes without one: a carbon wing on two posts, standing on the tail
+      const a = box(1.56, .016, .27, 0, 1.13, 1.99), b = box(1.56, .03, .008, 0, 1.166, 2.118); a.rotation.x = .16; b.rotation.x = -.3; for (const x of [-.775, .775]) { box(.01, .13, .31, x, 1.125, 1.99); } for (const x of [-.42, .42]) { const p = box(.014, .33, .09, x, .98, 1.93); p.rotation.x = .24; }
     }
     // The SVJ's shift lights: ten lamps on each side of the wheel's top, filling from the ends towards the middle as the revs climb.
     if (spec.id === 'svj') { const x = this.rim.children.find(x => x.material === this.mats.SVJLOGO_67); if (x) {
@@ -358,14 +363,14 @@ export class RealCar {
       g.onBeforeCompile = s => { s.uniforms.roof = this.roof; rained(s, true); lit(s); }; g.customProgramCacheKey = () => 'glass' + spec.id; return g; }
     if (d.role === 'lens') return new T.MeshPhysicalMaterial({ color: 0x222222, roughness: .03, transparent: true, opacity: .16, depthWrite: false });
     if (d.role === 'cluster') {
-      const c = this.canvas = document.createElement('canvas'); c.width = ['nismo', 'rx7', 'nascar', 'gtd'].includes(spec.id) ? 1536 : 1024; c.height = { gt2rs: 335, nismo: 390, rx7: 648, nascar: 495, gtd: 624 }[spec.id] ?? 400;
+      const c = this.canvas = document.createElement('canvas'); c.width = ['nismo', 'rx7', 'nascar', 'gtd'].includes(spec.id) ? 1536 : 1024; c.height = { huracan: 365, gt2rs: 335, nismo: 390, rx7: 648, nascar: 495, gtd: 624 }[spec.id] ?? 400;
       this.tex = new T.CanvasTexture(c); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 8;
       return this.dials = new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(.55, .55, .55), side: T.DoubleSide });
     }
     if (d.role === 'screen') return this.screen(spec);
     const pic = (i, [x, y]) => { let t = this.model.textures[i]; if (x !== 1 || y !== 1) { t = t.clone(); t.repeat.set(x, y); } return t; };
     if (d.map !== undefined) o.map = pic(d.map, d.repeat);
-    if (d.bump !== undefined) { o.normalMap = pic(d.bump, d.bumpRepeat); o.normalScale = new T.Vector2(1, -1); }
+    if (d.bump !== undefined) { o.normalMap = pic(d.bump, d.bumpRepeat); o.normalScale = new T.Vector2(d.bumpBy ?? 1, -(d.bumpBy ?? 1)); }
     if (d.cut) o.alphaTest = .45;
     if (d.glow) { o.emissive = new T.Color(...d.glow); if (o.map) o.emissiveMap = o.map; }
     if (d.dull) { o.roughness = Math.max(.75, o.roughness); o.metalness *= .3; }
@@ -382,7 +387,7 @@ export class RealCar {
 
   // The centre screen, shaped like the real one. dash.js draws on it.
   screen(spec) {
-    const c = this.screenCanvas = document.createElement('canvas'); const k = this.screenScale = 1.2, [w, h] = { svj: [1280, 725], trackhawk: [1280, 965], mclaren: [800, 1221], gt2rs: [1280, 817], nismo: [1280, 750], rx7: [1280, 886], nascar: [1280, 806], gtd: [1280, 633] }[spec.id] ?? [1280, 489]; c.width = w * k; c.height = Math.round(h * k); this.screenPad = { svj: [65, 48], mclaren: [20, 12] }[spec.id] ?? [0, 0]; // how much of it the frame covers
+    const c = this.screenCanvas = document.createElement('canvas'); const k = this.screenScale = 1.2, [w, h] = { svj: [1280, 725], huracan: [800, 1182], trackhawk: [1280, 965], mclaren: [800, 1221], gt2rs: [1280, 817], nismo: [1280, 750], rx7: [1280, 886], nascar: [1280, 806], gtd: [1280, 633] }[spec.id] ?? [1280, 489]; c.width = w * k; c.height = Math.round(h * k); this.screenPad = { svj: [65, 48], mclaren: [20, 12] }[spec.id] ?? [0, 0]; // how much of it the frame covers
     this.screenTex = new T.CanvasTexture(c); this.screenTex.colorSpace = T.SRGBColorSpace; this.screenTex.anisotropy = 8;
     return this.display = proud(new T.MeshBasicMaterial({ map: this.screenTex, color: new T.Color(.45, .45, .45), side: T.DoubleSide }));
   }
@@ -428,7 +433,7 @@ export class RealCar {
   anew(x, ...shown) { const now = shown.map(v => typeof v === 'number' ? Math.floor(v * 4) : v).join(); if (now === this.shown) return false; this.shown = now; x.fillStyle = '#050608'; x.fillRect(0, 0, 1536, 648); return this.tex.needsUpdate = true; }
 
   drawCluster(car, mph, gear) {
-    const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
+    const x = this.canvas.getContext('2d'), { redline } = car.spec, r = Math.min(1, car.rpm / redline), one = { svj: [9, '#f2c21a', 'CORSA', 'V12'], huracan: [9, '#ff7a1a', 'CORSA', 'V10'], trackhawk: [7, '#e0322a', 'TRACK', 'V8'], mclaren: [9, '#ff7a1a', 'TRACK', 'V8'] }[car.spec.id]; // one big rev counter
     const text = (s, px, u, v, col = '#f4f3ee', w = 600) => { x.font = `${w} ${px}px system-ui`; x.fillStyle = col; x.fillText(s, u, v); };
     if (car.spec.id === 'gt2rs') return this.fiveDials(x, car, mph, gear, text); if (car.spec.id === 'nismo') return this.skylineDials(x, car, mph, gear, text); if (car.spec.id === 'rx7') return this.veilDials(x, car, mph, gear, text); if (car.spec.id === 'nascar') return this.raceDash(x, car, mph, gear, text); if (car.spec.id === 'gtd') return this.trackDash(x, car, mph, gear, text); if (!this.anew(x, car.rpm, mph, gear)) return; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineCap = 'butt';
     const dial = (cx, cy, R, from, to, n, value, label, hot, col) => {
@@ -439,7 +444,7 @@ export class RealCar {
       for (let i = 0; i <= n; i++) { const t = a(i / n), c = Math.cos(t), s = Math.sin(t); x.lineWidth = 4; x.strokeStyle = '#cfd3d6'; x.beginPath(); x.moveTo(cx + c * R * .84, cy + s * R * .84); x.lineTo(cx + c * R * .94, cy + s * R * .94); x.stroke(); text(label(i), R * .13, cx + c * R * .72, cy + s * R * .72, '#cfd3d6', 500); }
     };
     if (one) {
-      const [cy, R, side, low] = { svj: [244, 152, 408, 262], mclaren: [222, 164, 336, 190] }[car.spec.id] ?? [215, 180, 336, 190], big = R / 180; // the SVJ has a small window either side of the big one, and the McLaren's hood hangs over the top edge
+      const [cy, R, side, low] = { svj: [244, 152, 408, 262], huracan: [200, 162, 336, 172], mclaren: [222, 164, 336, 190] }[car.spec.id] ?? [215, 180, 336, 190], big = R / 180; // the SVJ has a small window either side of the big one, and the McLaren's hood hangs over the top edge
       dial(512, cy, R, Math.PI * .8, Math.PI * 2.2, one[0], Math.min(1, car.rpm / one[0] / 1000), i => i, redline / one[0] / 1000, one[1]);
       text(gear, 74 * big, 512, cy - 65 * big); text(mph, 104 * big, 512, cy + 21 * big); text('mph', 24 * big, 512, cy + 85 * big, '#9aa0a6', 500);
       text(one[2], 25, 512 - side, low, one[1]); text(one[3], 24, 512 - side, low + 38, '#9aa0a6', 500); text(Math.round(car.rpm / 10) * 10, 40, 512 + side, low + 10); text('rpm', 22, 512 + side, low + 48, '#9aa0a6', 500);

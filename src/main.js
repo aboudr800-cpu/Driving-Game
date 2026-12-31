@@ -121,7 +121,7 @@ async function setCar(id) {
   spec ??= fitted(id); if (!model && !isStock(spec.outfit)) next = await make(spec); const here = { x: car.pos.x, z: car.pos.z, yaw: 0 };
   const f = new T.Vector3(0, 0, -1).applyQuaternion(car.quat); here.yaw = Math.atan2(-f.x, -f.z);
   if (model) { keepShaders(renderer); scene.remove(model.group, model.light); model.dispose(); }
-  car.setSpec(spec); car.place(here); model = next ?? build(spec); scene.add(model.group, model.light); dash.fit(model); cabin.fit(model, spec); settleIn();
+  car.setSpec(spec); car.place(here, !playing); model = next ?? build(spec); scene.add(model.group, model.light); dash.fit(model); cabin.fit(model, spec); settleIn();
   sound.setCar(spec); prepare(voiceOf(spec)); party.changed(); set.car = spec.id; save(); rig.fresh = true; coming = null;
   drawGarage(); if (!(model instanceof RealCar)) rebody(id); else if (!sameOutfit(clad(id), spec.outfit)) refit(); else complete(); return true; // something else was chosen while it was on its way
 }
@@ -562,7 +562,7 @@ function paint(now) {
   { // glass, wipers and mirrors
     const inside = playing && rig.name === 'cockpit', now = weather.now, falls = Math.max(now.rain, now.snow * .7) * (1 - stage.covered), was = wipers.strokes; if (playing) wipers.update(dt, falls, now.snow > now.rain, car.vel.length());
     cabin.update(wipers, playing ? dt : 0, car.vel.length(), inside, stage.dark); if (inside && wipers.strokes !== was) sound.wipe(wipers.water, wipers.length);
-    if (inside) { camera.updateMatrixWorld(); stage.highway.plainly(() => cabin.reflect(scene, camera, seatOf(car.spec, set, seat).setZ(seat.z - (model.mid ?? 0)), stage.glows, set.quality === 'ultra')); }
+    if (inside) { camera.updateMatrixWorld(); stage.highway.plainly(() => effects.flames.mirrored(() => cabin.reflect(scene, camera, seatOf(car.spec, set, seat).setZ(seat.z - (model.mid ?? 0)), stage.glows, set.quality === 'ultra'))); }
   }
   // Street lamps, headlights and tunnel lamps light the smoke too.
   effects.smokiness = set.smoke; effects.light.value = Math.max(stage.haze, .3) * (1 - stage.covered) + .95 * stage.covered; effects.sun.value.copy(stage.sun.position).normalize().transformDirection(camera.matrixWorldInverse); post.begin(); if (rig.fresh) post.fresh = true;
@@ -580,7 +580,7 @@ function paint(now) {
 
 resize(); await (first = setCar(set.car)); while (!stage.follow(car.pos, 40)) await new Promise(r => setTimeout(r)); // finish the scenery around the start before showing it
 try { const code = sessionStorage.getItem('for-a-ride-room'); if (code) { sessionStorage.removeItem('for-a-ride-room'); party.join(code, false); } } catch { /* no storage, no joining again */ }
-await rehearse({ renderer, scene, camera, target: () => post.scene, highway: stage.highway, model, more: [...cabin.mirrors.map(m => [m.mesh.geometry, m.m]), [new T.BoxGeometry(), MASK], ...knobs?.mesh ? [[knobs.mesh.geometry, knobs.mat], [model.leds.strips.geometry, model.leds.tube]] : []], alone: [...post.later, cabin.copy.material, effects.flames.mesh, effects.flames.shine.points] }); // what is only seen later: tunnels, rain, fire, mirrors
+await rehearse({ renderer, scene, camera, target: () => post.scene, highway: stage.highway, model, more: [...cabin.mirrors.map(m => [m.mesh.geometry, m.m]), [new T.BoxGeometry(), MASK], ...knobs?.mesh ? [[knobs.mesh.geometry, knobs.mat], [model.leds.strips.geometry, model.leds.tube]] : []], alone: [...post.later, cabin.copy.material, ...effects.flames.all] }); // what is only seen later: tunnels, rain, fire, mirrors
 window.ride = { races, police, change, garage, show, menu, maps, ears, KINDS, party, gauge, autopilot, car, input, force, feel, rig, set, effects, renderer, stage, post, world, traffic, others, weather, music, dash, cabin, wipers, pane, sound, scene, camera, lights, get hand() { return knobs; }, get model() { return model; } }; // handy for testing from the console
 requestAnimationFrame(frame);
 if (__VERSION__) party.game.updates = watch(__VERSION__, changes);

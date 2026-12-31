@@ -1,5 +1,9 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
+  { id: '2026-12-30-huracan', items: [
+    ['Lamborghini Huracan EVO', 'A new car: the V10 with all-wheel drive, with its own recorded engine sound and a full cabin to sit in.'],
+    ['Twin-turbo kit', 'Two big chrome turbos take the place of its rear bumper, for 60% more power. Let go of the gas above 6000 rpm and both pipes throw long flames, longer the higher the revs. Take the kit off in the Garage and you get the ordinary back of the car.'],
+  ] },
   { id: '2026-12-30-louder-youtube', items: [
     ['Louder YouTube', 'Videos play louder at the same volume setting, and the engine, wind and traffic step back while one is playing. The higher you turn the music, the more they do.'],
   ] },

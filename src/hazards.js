@@ -3,7 +3,7 @@ import * as T from 'three';
 import { flash } from './cabinMotion.js';
 
 // The left side's lamps, front and rear, in the model's own coordinates; the right side's are their mirror image. The race car has none.
-export const CORNERS = { m4: [[-.8, .64, -1.85], [-.72, .84, 2.2]], svj: [[-.78, .5, -2.02], [-.7, .72, 2.05]], trackhawk: [[-.8, .89, -1.95], [-.72, .98, 2.25]], mclaren: [[-.8, .58, -1.9], [-.72, .75, 1.9]], gt2rs: [[-.76, .61, -1.75], [-.72, .77, 1.98]], nismo: [[-.76, .62, -2.02], [-.58, .77, 2.23]], rx7: [[-.75, .51, -1.68], [-.8, .69, 2.04]], gtd: [[-.82, .67, -1.95], [-.68, .85, 2.25]] };
+export const CORNERS = { m4: [[-.8, .64, -1.85], [-.72, .84, 2.2]], svj: [[-.78, .5, -2.02], [-.7, .72, 2.05]], huracan: [[-.74, .6, -1.86], [-.77, .75, 1.79]], trackhawk: [[-.8, .89, -1.95], [-.72, .98, 2.25]], mclaren: [[-.8, .58, -1.9], [-.72, .75, 1.9]], gt2rs: [[-.76, .61, -1.75], [-.72, .77, 1.98]], nismo: [[-.76, .62, -2.02], [-.58, .77, 2.23]], rx7: [[-.75, .51, -1.68], [-.8, .69, 2.04]], gtd: [[-.82, .67, -1.95], [-.68, .85, 2.25]] };
 const AMBER = [1, .4, .035], _p = new T.Vector3(), _f = new T.Vector3(), _e = new T.Vector3();
 // `cars`: [{ id, shell }] with their hazard lights on. `dark`: 0 to 1; `now` in seconds. A lamp is seen from its own end of the car and from the side, not through the body.
 export function hazards(glows, cars, eye, dark, now) {

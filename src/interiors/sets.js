@@ -26,8 +26,8 @@ export const MATERIALS = [
   { id: 'webbing', name: 'Webbing', zones: ['belts'], weave: 8, tile: .045, bump: .6, rough: .62, metal: 0, tone: 1, sheen: .1 },
   { id: 'thread', name: 'Thread', zones: ['stitch'], weave: 0, tile: .05, bump: .2, rough: .6, metal: 0, tone: 1, sheen: 0 },
 ];
-// What each car has. The others came with less: no belts in the Lamborghini's model, no inlays in the race car.
-const NONE = { svj: ['belts'], rx7: ['trim'], nascar: ['trim', 'stitch'] };
+// What each car has. The others came with less: no belts in the Lamborghinis' models, no inlays in the race car.
+const NONE = { svj: ['belts'], huracan: ['belts'], rx7: ['trim'], nascar: ['trim', 'stitch'] };
 // Some parts are something else in some cars.
 const NAMES = { nascar: { main: ['Seat', 'Cloth on the race seat'], insert: ['Steering column', 'The pad under the wheel'], dash: ['Dash', 'The panel around the screens'], roof: ['Cage and panels', 'Roll cage, roof and sides'], carpet: ['Floor', 'Bare floor of the car'], belts: ['Nets', 'The net beside the seat'] }, svj: { insert: ['Accents', 'Stripes on the seats and dash'], roof: ['Upper trim', 'Pillars, header and rear wall'] }, trackhawk: { insert: ['Inserts', 'Seat and door centers'] }, nismo: { main: ['Main leather', 'Headrests, doors and rear seats'] } };
 // Bare metal in the race car is painted, not carpeted.

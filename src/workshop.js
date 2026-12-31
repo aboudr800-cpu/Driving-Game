@@ -13,7 +13,7 @@ import { Studio } from './studio.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), urls = g => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.split('/').pop().replace('.webp', ''), v]));
 const PICS = urls(import.meta.glob('./rims/thumbs/*.webp', { query: '?url', import: 'default', eager: true })), CAR_PICS = urls(import.meta.glob('./thumbs/*.webp', { query: '?url', import: 'default', eager: true })), GROUPS = [...new Set(STYLES.map(s => s.group))], calm = matchMedia('(prefers-reduced-motion: reduce)');
-const SHORT = { m4: 'BMW M4', svj: 'Lamborghini SVJ', trackhawk: 'Jeep Trackhawk', mclaren: 'McLaren', gt2rs: 'Porsche GT2 RS', nismo: 'Nissan 400R', rx7: 'Mazda RX-7', nascar: 'NASCAR Camaro', gtd: 'Mustang GTD' }, COATS = [0xe9e9e6, 0x9a9da1, 0x2b2e33, 0x0b0c0e, 0xa81118, 0xd9531e, 0xe3b21c, 0x1f5c3a, 0x1b4f9c, 0x4b2a7b];
+const SHORT = { m4: 'BMW M4', svj: 'Lamborghini SVJ', huracan: 'Lamborghini Huracan', trackhawk: 'Jeep Trackhawk', mclaren: 'McLaren', gt2rs: 'Porsche GT2 RS', nismo: 'Nissan 400R', rx7: 'Mazda RX-7', nascar: 'NASCAR Camaro', gtd: 'Mustang GTD' }, COATS = [0xe9e9e6, 0x9a9da1, 0x2b2e33, 0x0b0c0e, 0xa81118, 0xd9531e, 0xe3b21c, 0x1f5c3a, 0x1b4f9c, 0x4b2a7b];
 const baseOf = id => CARS.find(c => c.id === id), styleOf = id => STYLES.find(s => s.id === id), hex = n => '#' + (n ?? 0).toString(16).padStart(6, '0');
 
 // ---- What the player has chosen, kept for each car on this computer.

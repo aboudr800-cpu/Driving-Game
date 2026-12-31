@@ -1,6 +1,6 @@
 // The Garage: everything that can be changed on a car, one section at a time, with the car itself in view beside it. Rims, tires, stance and cabin are an outfit (outfit.js); parts and paint are the player's `mods` and `looks`.
 // Whatever is touched goes on the car at once: while a slider moves only the picture follows, and a moment after it is let go the car is refitted, saved and shown to friends (`change` in main.js).
-import { CARS, enginesOf, FACTORY, FINISHES as COATS, fit, lightThrough, LOOK, lookOf, MODS, NO_ROOF, STOCK, STRIPES, VOICES } from './cars.js';
+import { CARS, enginesOf, FACTORY, FINISHES as COATS, fit, lightThrough, LOOK, lookOf, modsOf, STOCK, STRIPES, VOICES } from './cars.js';
 import { hasLights } from './cabinLights.js';
 import { COLORS, FITTED, MODES } from './cabinState.js';
 import { materialsOf, SETS, setFor, wornSet, zonesOf } from './interiors/sets.js';
@@ -28,7 +28,7 @@ const PARTS = [['face', 'Face'], ['lip', 'Lip'], ['barrel', 'Barrel'], ['bolts',
 const PAINTS = [0xe9e9e6, 0x9a9da1, 0x2b2e33, 0x0b0c0e, 0xa81118, 0xd9531e, 0xe3b21c, 0x1f5c3a, 0x1b4f9c, 0x4b2a7b], INK = [[0xf2f2ee, 'White'], [0xf2a516, 'Amber'], [0xc9202c, 'Red'], [0x2f7fe0, 'Blue'], [0x2f9d57, 'Green'], [0x8a4fd0, 'Purple'], [0xf07ab0, 'Pink']]; // INK: for the letters on the tires
 const RUBBER = { street: ['Good in the rain, easy to read', 'Less grip than the stickier kinds'], semi: ['More grip, quicker steering', 'Weaker in the rain, firmer ride'], track: ['Most grip, sharpest steering', 'Poor in rain and on grass, hard ride'], drift: ['Lets go gently, holds long slides', 'Brakes and corners with less grip'], drag: ['Launches hardest of all', 'Slow steering, weak in corners and rain'] };
 // Where the camera goes for each part, and for each part of the cabin.
-const CLOSE = ['driver', 'dash', 'three'], SEEN = { engine: 'three', exhaust: 'tail', wing: 'tail', wide: 'three', lowered: 'side', wheels: 'fwheel', splitter: 'front', skirts: 'side', hood: 'high', roof: 'high' }, ROOMS = { main: 'seats', insert: 'seats', belts: 'seats', stitch: 'seats', dash: 'dash', wheel: 'dash', trim: 'dash', carpet: 'floor', roof: 'roof' }, OUTSIDE = ['three', 'side', 'front', 'tail', 'fwheel', 'rwheel'], INSIDE = ['seats', 'dash', 'floor', 'roof', 'three'];
+const CLOSE = ['driver', 'dash', 'three'], SEEN = { twin: 'tail', engine: 'three', exhaust: 'tail', wing: 'tail', wide: 'three', lowered: 'side', wheels: 'fwheel', splitter: 'front', skirts: 'side', hood: 'high', roof: 'high' }, ROOMS = { main: 'seats', insert: 'seats', belts: 'seats', stitch: 'seats', dash: 'dash', wheel: 'dash', trim: 'dash', carpet: 'floor', roof: 'roof' }, OUTSIDE = ['three', 'side', 'front', 'tail', 'fwheel', 'rwheel'], INSIDE = ['seats', 'dash', 'floor', 'roof', 'three'];
 
 // ---- The card with the car's class and figures. In the Garage it lies along the bottom as a strip, and says how the car drives with everything that is on it, beside the car as it left the factory.
 // `quick`: while a slider moves. Timing a run to 60 mph takes a while, so until the hand rests it is reckoned from the last one that was timed.
@@ -125,7 +125,7 @@ export class GaragePage {
   get look() { return this.on.set.looks[this.id]; }
   get section() { return this.on.menu.sub; }
   get open() { return this.on.menu.tab === 'workshop' && !this.on.playing(); }
-  get fittable() { return MODS.filter(([k]) => k !== 'roof' || !NO_ROOF.includes(this.id)); }
+  get fittable() { return modsOf(this.id); }
   get ride() { const l = rideRange(this.id, this.o, this.mods); return clamp(this.o.ride, l.min, l.max); } // as it stands; what was asked for is kept, for when there is room again
   style(id = this.rims?.style) { return this.shelf?.STYLES.find(s => s.id === id); }
   pic(name) { const p = this.shelf?.PICS[name]; return p ? `<img src="${p}" alt="" loading="lazy" decoding="async">` : `<span class="none">${icon(ICONS.rims)}</span>`; }

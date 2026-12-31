@@ -66,8 +66,8 @@ export class Vehicle {
     this.travel = .2; this.dive = clamp(((s.nose ?? .1) - s.drop) * .32 - .006, .004, .04); this.squat = .07 - s.drop * .5;
   }
 
-  place({ x, z, yaw }) {
-    this.pos.set(x, this.world.sample(x, z).h + this.spec.cgHeight + .03, z);
+  place({ x, z, yaw }, settled = false) { // settled: right on its wheels, for a car that is only looked at and so has no time to drop onto its springs
+    this.pos.set(x, this.world.sample(x, z).h + this.spec.cgHeight + (settled ? 0 : .03), z);
     const n = this.world.normal(x, z, new Vector3());
     this.quat.setFromUnitVectors(new Vector3(0, 1, 0), n).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw));
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);

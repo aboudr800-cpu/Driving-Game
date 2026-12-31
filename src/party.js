@@ -1,6 +1,6 @@
 // Playing together: friends' cars, one shared road, voices and the "Play with friends" part of the menu.
 import * as T from 'three';
-import { CARS, cleanLook, DEFAULT_MODS, enginesOf, fit, MODS } from './cars.js';
+import { CARS, cleanLook, DEFAULT_MODS, enginesOf, fit, modsOf } from './cars.js';
 import { CarModel } from './carModel.js';
 import { Room } from './net.js';
 import { prepare, voiceOf } from './audio.js';
@@ -43,7 +43,7 @@ export class Party {
   // Who is here.
   friend(id, m, first) {
     if (typeof m.mark === 'string' && m.mark !== this.game.updates?.own) this.game.updates?.hint();
-    const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of MODS) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look, base.id), crew: openCrew(m.crew), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
+    const base = CARS.find(c => c.id === m.car) ?? CARS[0], mods = { engine: clamp(m.mods?.engine | 0, 0, enginesOf(base).length - 1) }; for (const [k] of modsOf(base.id)) mods[k] = !!m.mods?.[k]; const own = { ...DEFAULT_MODS[base.id], ...mods }, outfit = cleanOutfit(base.id, openOutfit(m.outfit), own), parts = partsOf(own, outfit, base.id), spec = { ...fit(base, parts, outfit.rims), stands: standsOf(base.id, outfit, parts), paint: num(m.paint, 0x888888) & 0xffffff, look: cleanLook(m.look, base.id), crew: openCrew(m.crew), outfit }, key = voiceOf(spec) + JSON.stringify([mods, outfit.kit]); // another kit is another body; everything else can be changed on the car that is there
     let f = this.crew.get(id); if (!f) { f = { id, car: new Remote(id), last: [null, null, null, null], sound: { x: 0, y: 0, z: 0, v: 0, length: 4.6, acc: 0 } }; this.crew.set(id, f); this.voice.add(id); } const name = cleanName(m.name) || 'Driver';
     f.want = spec; f.empty = !!m.empty; f.lamps = openLamps(m.lamps); f.doors = openDoors(Number.isInteger(m.lamps) ? m.lamps >> 4 & 3 : 0); // both in one number: a game that knows of no doors only looks at the lamps
     if (f.key !== key) { f.key = key; this.dress(f, spec); } else if (!f.busy) this.paint(f); f.name = name;

@@ -4,6 +4,7 @@
 export const SYSTEMS = {
   m4: { sub: 5, deep: 58, floor: 28, body: [170, 2.5, .9], top: -3.5, drive: .1, room: .34, airy: 0, trim: -1.7 },
   svj: { sub: 3, deep: 72, floor: 42, body: [210, 3, 1], top: -3, drive: .15, room: .28, airy: .6, trim: -0.7 },
+  huracan: { sub: 3, deep: 70, floor: 42, body: [205, 3, 1], top: -3, drive: .13, room: .37, airy: 0, trim: -1.3 },
   trackhawk: { sub: 8, deep: 50, floor: 24, body: [150, 2, .8], top: -4, drive: .12, room: .42, airy: 0, trim: -2.4 },
   mclaren: { sub: 3, deep: 70, floor: 42, body: [200, 3, 1], top: -3, drive: .12, room: .36, airy: 0, trim: -1.3 },
   gt2rs: { sub: 3.5, deep: 66, floor: 40, body: [190, 3, 1], top: -3.5, drive: .14, room: .38, airy: 0, trim: -1.4 },

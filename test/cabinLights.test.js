@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import { 
 import { FITTED, START } from '../src/cabinState.js';
 const PLACES = JSON.parse(readFileSync(new URL('../src/cabinLights.json', import.meta.url)));
 
-test("every car has its lights ", () => { for (const id in PLACES) assert.equal("doorL" in PLACES[id].strips, id !== "nascar"); assert.deepEqual(Object.keys(FITTED).sort(), Object.keys(PLACES).sort()); assert.deepEqual(Object.keys(START).sort(), Object.keys(PLACES).sort()); assert.deepEqual(Object.keys(PLACES).sort(), ["gt2rs", "gtd", "m4", "mclaren", "nascar", "nismo", "rx7", "svj", "trackhawk"]); });
+test("every car has its lights ", () => { for (const id in PLACES) assert.equal("doorL" in PLACES[id].strips, id !== "nascar"); assert.deepEqual(Object.keys(FITTED).sort(), Object.keys(PLACES).sort()); assert.deepEqual(Object.keys(START).sort(), Object.keys(PLACES).sort()); assert.deepEqual(Object.keys(PLACES).sort(), ["gt2rs", "gtd", "huracan", "m4", "mclaren", "nascar", "nismo", "rx7", "svj", "trackhawk"]); });
 test('every strip is one smooth line without jumps', () => {
   for (const [id, { strips }] of Object.entries(PLACES)) for (const [k, line] of Object.entries(strips)) { assert.ok(line.length > 12); for (let i = 1; i < line.length; i++) { const d = Math.hypot(...line[i].map((v, j) => v - line[i - 1][j])); assert.ok(d < .02, `${id} ${k} jumps ${d} at ${i}`);
     if (i > 2 && i < line.length - 2) { const to = (a, b) => line[b].map((v, j) => v - line[a][j]), p = to(i - 3 < 0 ? 0 : i - 3, i), q = to(i, i + 2), c = p.reduce((s, v, j) => s + v * q[j], 0) / Math.hypot(...p) / Math.hypot(...q); assert.ok(c > .8, `${id} ${k} bends sharply at ${i}: ${line[i]}`); } } }
