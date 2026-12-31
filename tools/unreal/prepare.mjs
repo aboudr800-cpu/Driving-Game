@@ -41,5 +41,10 @@ await part('chassis', ['unreal/Import/Chassis/chassis.json'], () => { run(`${pyt
 await part('casino', ['unreal/Import/Casino/casino_parts.json'], () => { // Blender as a Python package comes for one version of Python only; tried with bpy 5.3.1 on Python 3.13
   if (!works(`${python} -c "import bpy"`) && !works(`${python} -m pip install bpy`)) throw Error('casino: Blender for Python (bpy) does not come for this Python. Install Python 3.13 beside it and see HOME.md, "The casino"');
   run(`${python} tools/unreal/casino_surfaces.py unreal/Import/Casino`); run(`${python} tools/unreal/casino_parts.py write unreal/Import/Casino`); });
+await part('houses', ['unreal/Import/Homes/home_parts.txt'], () => { // the players' houses as models: scans from Poly Haven (1.8 GB), then every choice there is, a kind at a time, so that Blender starts empty each time. An hour or so
+  if (!works(`${python} -c "import bpy"`) && !works(`${python} -m pip install bpy`)) throw Error('houses: Blender for Python (bpy) does not come for this Python. Install Python 3.13 beside it and see HOME.md, "The houses"');
+  const make = what => run(`${python} tools/unreal/houses/build_houses.py write unreal/Import/Homes ${what}`);
+  run(`${python} tools/unreal/houses/plan.py unreal/Data`); run(`${python} tools/unreal/houses/fetch.py unreal/Import/HouseScans`);
+  for (const what of ['glass', 'tower', 'estate', 'movers', 'fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'garden', 'sign', 'plants', 'rug', 'letters', 'things', 'looks', 'gather']) make(what); });
 await part('plants', ['unreal/Import/PlantParts/parts.json'], () => run(`${python} tools/unreal/plant_parts.py unreal/Import/Plants unreal/Import/PlantParts`));
 console.log('Everything is there. Open unreal/ForARide.uproject, let it compile, and run in its Output Log (Cmd):\n  py "' + path.resolve('tools/unreal/unreal_all.py').replaceAll('\\', '/') + '"');

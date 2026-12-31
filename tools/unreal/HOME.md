@@ -62,6 +62,23 @@ For a PC on which nothing has been made yet; the player's own has the list above
 9. ★ The crowd: `unreal_crowd.py 3` first, which makes one person in eight poses; look at `/Game/World/Crowd`. If that is somebody in the right clothes, sitting and standing: `unreal_crowd.py` for all sixteen. The stands are full the next time one plays.
 10. Look at the park: do the signs read from left to right; does the wire of the fences look like wire up close and like a veil from afar; do the flags hang on their poles; do people sit on the benches and not in them; does a cap sit on the head; do people nearby change without a jump from model to living body. Frame rate at the start of the strip with `stat unit`: at least 60. Too slow: `ride.CrowdAlive 0`, then `ride.CrowdShadows 0` and open the map again; say which of the two helped.
 
+## The houses (31 December 2026)
+
+Nothing of it has been tried in Unreal. `Game/RideHomes` was only checked against stand-ins for Unreal's types, `unreal_homes.py` against the stand-in for its editor.
+
+1. ★ Build the C++. New: `Game/RideHomes`, `Homes/Place`, `Homes/Neighbors`, `Homes/Dress`; small hooks in `RideFoot`, `RideCar`, `RideScreen`, `RideMapSubsystem`.
+2. ★ `node tools/unreal/prepare.mjs houses`: fetches the scans (1.8 GB), then makes the models. Needs Blender as a Python package, as the casino does. Without this step the game has no houses to look at.
+3. ★ The lots, on each map's file before `city_layout.py`, from a map as it was before the town: `python tools/unreal/home_lots.py canyon unreal/Import/canyon_stops.ride unreal/Import/canyon_homes.ride` and `... highway unreal/Import/highway_casino.ride unreal/Import/highway_homes.ride`; then `city_layout.py` and `road_layout.py` read those instead. The race park has its lots from `prepare.mjs racepark`. All three write into `unreal/Data/homes.txt`; without it a map has no houses. Friends need the same map files.
+4. ★ Bake the ground of the three maps again, then in the Output Log (Cmd) `unreal_homes.py`, after `unreal_materials.py`. It also puts `home_parts.txt` into `unreal/Data`.
+5. Look at, in this order:
+   - Drive to a lot on the canyon's coast road, stop before the garage. Does the ground meet the house without a step or a gap, does the garage door open for you (once you have walked up and chosen "Move in"), do walls stand where one sees them.
+   - Which way round: is the front of the house towards the road, do doors and lifts move where their frames are. If everything is mirrored, `In` in `RideHomes.cpp` and `Standing` in `Homes/Dress.cpp` are the two places.
+   - Lamps too bright or too dim: `HomeLevel` in `RideHomes.cpp`, the same number as `LEVEL` in `ride_rooms.py`, by which materials glow; change both together.
+   - Stairs, the garden's paths, the elevator of the penthouse with a car on it, the lifts (F beside them), a second car below one.
+   - **The frame rate** in the garage with twelve cars, in the living room with the aquarium, and in the penthouses' street. `stat unit`, `stat gpu`. Too slow: fewer lamps with shadows (`Burn`), fewer cars (`Want.SetNum`), then the garden's turf (`SetCullDistances`).
+   - With a friend: do both see the same house, colors and cars, does the car one is lent wear its owner's paint, and does one's own look come back afterwards.
+   - A change on the page House in the menu shows within a second or so while one stands in the house.
+
 ## The casino (30 December 2026)
 
 Merged on 30 December 2026. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.

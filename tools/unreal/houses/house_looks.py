@@ -50,7 +50,7 @@ def look(out, m):
 def slots(out): return {s for f in glob.glob(f'{out}/home_*.json') if 'things' not in f and 'parts' not in f and 'looks' not in f for s in json.load(open(f))['slots']}
 CHOSEN = {}
 def everything(B):
-    def away(): [bpy.data.objects.remove(o, do_unlink=True) for g in GROUPS.values() for o in g['objs']]; GROUPS.clear(); PROPS_.clear(); LAMPS_.clear() # only the materials are wanted; with everything standing about, each new thing takes longer
+    def away(): bpy.data.batch_remove([o for g in GROUPS.values() for o in g['objs']]); GROUPS.clear(); PROPS_.clear(); LAMPS_.clear() # only the materials are wanted; with everything standing about, each new thing takes longer
     for f in [*B.HOUSES.values(), *[(lambda k=k: choices([k])) for k in KINDS], movers]: f(); away()
     for p in SLOTTED:
         for c in PARTS[p]: CHOSEN.setdefault(p, {})[c] = chosen(p, c).name
