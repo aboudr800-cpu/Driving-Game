@@ -26,7 +26,8 @@ namespace Ride
 	private:
 		double At(double X, double Z, size_t Of) const
 		{
-			if (!Any()) return 0; const double U = std::clamp((X - X0) / Cell - .5, 0., W - 1.001), V = std::clamp((Z - Z0) / Cell - .5, 0., D - 1.001); const int I = int(U), J = int(V); const double A = U - I, B = V - J;
+			if (!Any()) return 0;
+			const double U = std::clamp((X - X0) / Cell - .5, 0., W - 1.001), V = std::clamp((Z - Z0) / Cell - .5, 0., D - 1.001); const int I = int(U), J = int(V); const double A = U - I, B = V - J;
 			const auto C = [&](int P, int Q) { return double(Cells[size_t(Q * W + P) * 3 + Of]); }; return ((C(I, J) * (1 - A) + C(I + 1, J) * A) * (1 - B) + (C(I, J + 1) * (1 - A) + C(I + 1, J + 1) * A) * B) / 255;
 		}
 		int W = 0, D = 0; double X0 = 0, Z0 = 0, Cell = 64; std::vector<uint8_t> Cells;
