@@ -1,11 +1,12 @@
 // The houses as places: every plan is read, every room reached on foot, every place driven to, every lot standing on its map.
-//   g++ ... Tests/Places.cpp ... && ./Places unreal/Data <canyon.ride> <highway.ride> <racepark.ride>, the maps after home_lots.py
+//   g++ ... Tests/Places.cpp ... && ./Places unreal/Data <canyon.ride> <highway.ride> <racepark.ride>, the maps after home_lots.py; or: ./Places unreal/Data world <world.ride> <0..2: glass, tower, estate>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <queue>
 #include <set>
+#include <sstream>
 #include "Foot/Walker.h"
 #include "Homes/Place.h"
 using namespace Ride; using namespace Ride::Homes;
@@ -33,9 +34,11 @@ int main(int Count, char** Args)
 		}
 		Must(Some > 20, "things one can choose", K, Some);
 	}
-	for (int M = 0; M < 3; M++)
+	const bool bBig = std::string(Args[2]) == "world"; if (bBig) { Places Whole; Must(Whole.Read(All(Data + "homes.txt"), "world", PlanText) && Whole.All.size() == 36, "twelve lots of each kind on the big map", double(Whole.All.size())); }
+	for (int M = bBig ? std::atoi(Args[4]) : 0; M < (bBig ? std::atoi(Args[4]) + 1 : 3); M++)
 	{
-		const std::string Raw = All(Args[2 + M]); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(Raw.data()), Raw.size())) { std::printf("no map %s\n", Args[2 + M]); return 1; } Places Here; Must(Here.Read(All(Data + "homes.txt"), Maps[M], PlanText), "the lots cannot be read", M); Must(Here.All.size() == 12, "twelve lots", double(Here.All.size())); Map.SetBuilt(&Here);
+		const char* const File = Args[bBig ? 3 : 2 + M]; const std::string Raw = All(File); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(Raw.data()), Raw.size())) { std::printf("no map %s\n", File); return 1; } std::string Rows = All(Data + "homes.txt"); if (bBig) { std::istringstream In(Rows); Rows.clear(); for (std::string L; std::getline(In, L);) if (L.rfind(std::string("world ") + Kinds[M], 0) == 0 || (M == 1 && L.rfind("world street", 0) == 0)) Rows += L + "\n"; }
+		Places Here; Must(Here.Read(Rows, bBig ? "world" : Maps[M], PlanText), "the lots cannot be read", M); Must(Here.All.size() == 12, "twelve lots", double(Here.All.size())); Map.SetBuilt(&Here);
 		for (const auto& T : Here.Streets) for (double A = -T.Along + 1; A < T.Along - 1; A += .5) for (const double B : {-T.Wide + 1.2, 0., T.Wide - 1.2}) { const double X = T.X + T.Dx * A - T.Dz * B, Z = T.Z + T.Dz * A + T.Dx * B; const RoadSpot R = Map.Road(X, Z); const Surface Q = Map.Sample(X, Z), Q1 = Map.Sample(X + T.Dx * .5, Z + T.Dz * .5); Must(Q.bPaved && std::abs(Q.Height - Q1.Height) < .06, "a step in the street", A, B); std::vector<Solid> W; Map.Solids(X, Z, 1, W); Must(W.empty(), "something stands in the street", A, B); Must(Map.RailAt(X, Z, Map.Side(X, Z)).Depth <= 0, "a rail across the street", A, B, R.Lat); Must(Map.Land(X, Z) < Q.Height || std::abs(R.Lat) < 17, "land comes through the street", A, B); }
 		Home Mine = Home::New(Kind(M)); std::vector<Body> About; const auto Step = [&](Site& S, double Seconds) { static double Clock = 0; for (double T = 0; T < Seconds; T += .02) { Clock += .02; S.Step(About, Clock, .02, true); } };
 		for (auto& Sp : Here.All)

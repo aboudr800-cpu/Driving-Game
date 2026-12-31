@@ -22,7 +22,12 @@ elif MAP in ('highway', 'world'):  # a street 80 m beside the road, on the side 
     X_, Z_ = (240, 6006) if MAP == 'highway' else np.array(__import__('level').LEVEL['Tower Street'][:2]) * 1000 - (18048, 10496); n = n if MAP == 'highway' else int(roads['i'][0][1]); i = int(np.hypot(f[:n, 0] - X_, f[:n, 2] - Z_).argmin()); x, y, z, dx, dz = f[i, :5]; d = np.array([dx, dz]); m = np.array([dz, -dx]); c = np.array([x, z]); Q = lambda a, w: c + d * a + m * w; W = 85.; found = []
     streets.append((*Q(0, W), *d, 172, 7.2, y, y))
     for a0, a1, k in ((285, 160, 'in'), (-160, -285, 'out')):  # leaving and joining: the traffic on this side goes the other way, from + to -
-        p, q = (Q(a0, 12.), Q(a1, W)) if k == 'in' else (Q(a0, W), Q(a1, 12.)); g = (q - p) / np.hypot(*(q - p)); streets.append((*((p + q) / 2), *g, np.hypot(*(q - p)) / 2 + 4, 5.2, y, y)); j = i + int(round((a0 if k == 'in' else a1) / 4)); open_.append((j % n, 11, -1))
+        p, q = (Q(a0, 12.), Q(a1, W)) if k == 'in' else (Q(a0, W), Q(a1, 12.)); g = (q - p) / np.hypot(*(q - p)); j = i + int(round((a0 if k == 'in' else a1) / 4)); 
+        if MAP == 'highway': streets.append((*((p + q) / 2), *g, np.hypot(*(q - p)) / 2 + 4, 5.2, y, y))
+        else:  # the highway leans here: the first third of the way takes up the difference, so that all beside the houses is level
+            r = float(f[j, 1] - 17 * f[j, 5]); m_ = p + (q - p) * (.3 if k == 'in' else .7)
+            for u, v, yu, yv in ((p, m_, r, y), (m_, q, y, y)) if k == 'in' else ((p, m_, y, y), (m_, q, y, r)): u, v = (u - g * 4 if u is p else u), (v + g * 4 if v is q else v); streets.append((*((u + v) / 2), *g, np.hypot(*(v - u)) / 2, 5.2, yu, yv))
+        open_.append((j % n, 11, -1))
     for s in (-1, 1):
         for k in range(6): mm = m * s; at = Q(-125 + 50 * k + (3.5 * s), W + s * (7 + 25.2)); found.append((*at, y, np.arctan2(mm[0], mm[1])))
 else:
@@ -48,13 +53,14 @@ def paved(X, Z, Y):
 from scipy.spatial import cKDTree
 tree = cKDTree(f[:, [0, 2]])
 def new(X, Z, Y):
-    D, k = tree.query(np.stack([X.ravel(), Z.ravel()], 1), distance_upper_bound=60); D = D.reshape(X.shape); k = np.minimum(k.reshape(X.shape), n - 1); shoulder = soft(f[k, 6] + 2.2, f[k, 6] + .8, D) if KIND != 'tower' else soft(19, 16.6, D); Y0 = Y; Y = paved(X, Z, Y); s_ = [out_of(keep, *(lambda dx, dz, c, s: (dx * c - dz * s, dx * s + dz * c))(X - s[0], Z - s[1], np.cos(s[3]), np.sin(s[3]))) for s in near_]; order = np.argsort([float(q.min()) for q in s_])[::-1] if s_ else []
+    D, k = tree.query(np.stack([X.ravel(), Z.ravel()], 1), distance_upper_bound=60); D = D.reshape(X.shape); k = np.minimum(k.reshape(X.shape), n - 1); shoulder = soft(f[k, 6] + 2.2, f[k, 6] + .8, D) if KIND != 'tower' else soft(19, 16.6, D) if MAP == 'highway' else soft(16.9, 16.1, D); Y0 = Y; Y = paved(X, Z, Y); s_ = [out_of(keep, *(lambda dx, dz, c, s: (dx * c - dz * s, dx * s + dz * c))(X - s[0], Z - s[1], np.cos(s[3]), np.sin(s[3]))) for s in near_]; order = np.argsort([float(q.min()) for q in s_])[::-1] if s_ else []
     if len(s_):  # between two houses each has its half
         S = np.stack(s_); mine = S.argmin(0); G_ = np.stack([graded(X, Z, Y, s)[0] for s in near_]); w = 1 / (S + .15) ** 3; g_ = (G_ * w).sum(0) / w.sum(0); inside = S.min(0) <= 0; Y = np.where(inside, np.take_along_axis(G_, mine[None], 0)[0], g_)
     Y = Y * (1 - shoulder) + Y0 * shoulder; moved[0] = min(moved[0], float((Y - Y0).min())); moved[1] = max(moved[1], float((Y - Y0).max())); return Y
 R = max(np.hypot(a, c) for a in keep[:2] for c in keep[2:]) + 100; g = np.arange(e) * TILE / Sq; todo = set()
 for x, z, *_ in found:
     for i in range(int((x - R) // TILE), int((x + R) // TILE) + 1): todo |= {(i, j) for j in range(int((z - R) // TILE), int((z + R) // TILE) + 1)}
+for x, z, dx, dz, A, *_ in streets if MAP == 'world' else []: todo |= {(int((x + dx * t + a) // TILE), int((z + dz * t + c) // TILE)) for t in np.arange(-A, A + 1, 8) for a in (-30, 0, 30) for c in (-30, 0, 30)}
 inner = R - 100 + 12
 for k in sorted(todo):
     X, Z = np.meshgrid(k[0] * TILE + g, k[1] * TILE + g); near_ = [s for s in found if abs(s[0] - X.mean()) < R + 46 and abs(s[1] - Z.mean()) < R + 46]
@@ -69,7 +75,7 @@ for x, z, *_ in found:
     I, J = np.nonzero(np.abs(c_ - z) < R)[0], np.nonzero(np.abs(c_ - x) < R)[0]; X, Z = np.meshgrid(c_[J], c_[I]); near_ = [s for s in found if np.hypot(s[0] - x, s[1] - z) < 2 * R]; V = new(X, Z, C0[np.ix_(I, J)]); D = np.stack([np.hypot(X - s[0], Z - s[1]) for s in near_]); w = D.argmin(0) == [s[:2] for s in near_].index((x, z)); q = C[np.ix_(I, J)]; q[w] = V[w]; C[np.ix_(I, J)] = q
 # ---- the rails open where a drive leaves the road
 for i, w, s in open_:
-    for k in range(-w, w + 1): j = (i + k) % n; P['f'][j, 7 if s < 0 else 8] = 1e6; P['b'][j, 1 if s < 0 else 2] = 0
+    for k in range(-w, w + 1): j = (i + k) % n; P['b'][j, 1 if s < 0 else 2] = 0; P['f'][j, 7 if s < 0 else 8] = P['f'][j, 7 if s < 0 else 8] if MAP == 'world' else 1e6  # the big map's highway is paved as far as its edge says, and only a guard that stands stops a car
 if MAP == 'racepark': r = roads['i'][-1]; P['f'][r[0] + 60:r[0] + r[1], 7:9] = 1e6
 H[13] = 12; H[5] = len(tiles); ks = sorted(tiles); T = np.stack([tiles[k] for k in ks]); low = (T.min((1, 2)) - .01).astype('<f4'); hd = np.zeros(len(ks), dtype=head.dtype); hd['k'] = ks; hd['l'] = low; C = np.clip(np.round((C - F[1]) / F[2]), 0, 65535).astype('<u2')
 open(TO, 'wb').write(struct.pack('<16i', *H) + b[64:96] + raw + P.tobytes() + things + C.tobytes() + hd.tobytes() + np.clip(np.round((T - low[:, None, None]) * 100), 0, 65535).astype('<u2').tobytes() + tail)
