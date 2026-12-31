@@ -75,7 +75,7 @@ Nothing of it has been tried in Unreal. `Game/RideHomes` was only checked agains
    - Which way round: is the front of the house towards the road, do doors and lifts move where their frames are. If everything is mirrored, `In` in `RideHomes.cpp` and `Standing` in `Homes/Dress.cpp` are the two places.
    - Lamps too bright or too dim: `HomeLevel` in `RideHomes.cpp`, the same number as `LEVEL` in `ride_rooms.py`, by which materials glow; change both together.
    - Stairs, the garden's paths, the elevator of the penthouse with a car on it, the lifts (F beside them), a second car below one.
-   - **The frame rate** in the garage with twelve cars, in the living room with the aquarium, and in the penthouses' street. `stat unit`, `stat gpu`. Too slow: fewer lamps with shadows (`Burn`), fewer cars (`Want.SetNum`), then the garden's turf (`SetCullDistances`).
+   - **The frame rate** in the garage with twelve cars, in the living room with the aquarium, and in the penthouses' street. `stat unit`, `stat gpu`. `stat unit` says whether the processor (Game) or the graphics card (GPU) is the slow one. Too slow, in this order: `r.MegaLights.EnableForProject 1` in the console, to see whether it does the lamps for less; `LampsShade`, then `LampsLit` in `RideHomes.cpp`; the number of parked cars (`Most`); triangles (`MOST` in `houses/house_looks.py`, then `prepare.mjs --again houses`).
    - With a friend: do both see the same house, colors and cars, does the car one is lent wear its owner's paint, and does one's own look come back afterwards.
    - A change on the page House in the menu shows within a second or so while one stands in the house.
 

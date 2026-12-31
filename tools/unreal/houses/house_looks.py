@@ -43,7 +43,7 @@ def look(out, m):
     if m.name in IMAGES: # drawn already
         S_IM = next(x for x in t.nodes if x.type == 'TEX_IMAGE').image; w, h = S_IM.size; a = np.empty(w * h * 4, 'f4'); S_IM.pixels.foreach_get(a); a = a.reshape(h, w, 4)[::-1, :, :3]; Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1')).save(f'{out}/T_Ho{n}_C.png'); return q | dict(surf=n, picture=True, color=(1, 1, 1))
     x0 = y0 = 0.; w = h = 1.; W = H = 512; soft = False
-    if not own: w, h, o, soft = tile(m); x0 = y0 = o; r = 1024 if max(w, h) <= 1.05 else 2048; W, H = (r, int(round(r * h / w / 4)) * 4) if w >= h else (int(round(r * w / h / 4)) * 4, r)
+    if not own: w, h, o, soft = tile(m); x0 = y0 = o; r = (1024 if max(w, h) <= 1.05 else 2048) // int(OPT.get('small', 1)); W, H = (r, int(round(r * h / w / 4)) * 4) if w >= h else (int(round(r * w / h / 4)) * 4, r)
     f = 1 + BLEND if soft else 1; w_, h_, W_, H_ = w * f, h * f, int(W * f), int(H * f); get = lambda k: (lambda a: fade(a, W, H) if soft else a)(shot(m, k, W_, H_, x0, y0, w_, h_, own)); C = get(source) if source in drawn else None; Q = get('Roughness')[..., 0] if 'Roughness' in drawn else None; N = get('Normal') if 'Normal' in drawn else None
     if N is not None: d = np.abs(N[..., :2] - .5).mean(); N = N if d > .0025 else None
     keep(out, n, C, None, N, Q); more = N is not None or Q is not None; return q | dict(surf=n, picture=C is not None, more=more, size=(w, h) if not own else (1, 1), bump=1. if N is not None else 0., own=Q is not None, rough=.5 if Q is not None else q['rough'], color=(1, 1, 1) if C is not None else q['color'])
@@ -98,6 +98,15 @@ def things(out, B):
             for s in o.material_slots:
                 if s.material and nice(s.material.name) not in L_: L_[nice(s.material.name)] = look(out, s.material) if name in OWN_PROPS else scan_look(out, s.material, 2048 if 'tree' in name else 1024)
     json.dump(dict(models=M_, looks=L_), open(f'{out}/things{a if b > 1 else ""}.json', 'w')); print(len(M_), 'things', sum(m['triangles'] for m in M_), 'triangles'); [print('  %-30s %8d' % (m['file'][5:], m['triangles'])) for m in sorted(M_, key=lambda m: -m['triangles'])[:9]]
+def weigh(B, H, models):
+    """What the heaviest house of each kind costs, whatever its owner has chosen: what would be drawn if nothing of it were hidden or far away."""
+    tri = {m['file'][5:]: m['triangles'] for m in models}; G = {k: v for q in H for k, v in q['groups'].items()}; heavy = lambda g: (sum(tri[n] for n in g['mesh']) + sum(tri.get('_' + p[0], 0) for p in g['props']), len(g['props']), len(g['lamps']))
+    for h in B.HOUSES:
+        t, n, l = heavy(G[h + '_body']); at = {}
+        for g, q in G.items():
+            m = re.match(rf'{h}_(\w+?)_', g) or re.match(r'(fire|chairs|feature|art|bench|lounge|garden|sign|plants|rug)(?:wide)?_', g)
+            if m and m[1] not in ('body', 'gdoor') and not (h == 'tower' and m[1] == 'garden') and not (g.startswith('featurewide') and h != 'glass') and not (g.startswith('feature_') and h == 'glass'): w = heavy(q); at[m[1]] = max(at.get(m[1], (0, 0, 0, '')), (*w, g))
+        print('%s: at most %.1f million triangles, %d things, %d lamps; the heaviest: %s' % (h, (t + sum(a[0] for a in at.values())) / 1e6, n + sum(a[1] for a in at.values()), l + sum(a[2] for a in at.values()), ', '.join('%s %.1f' % (a[3], a[0] / 1e6) for a in sorted(at.values(), reverse=True)[:3])))
 def gather(out, B):
     """One file for the scripts inside Unreal (home_parts.json), one for the game (home_parts.txt)."""
     J = lambda k: [json.load(open(f)) for f in sorted(glob.glob(f'{out}/{k}*.json')) if 'home_parts' not in f]; H = J('home_'); L_ = J('looks'); O = J('things'); models = [m for q in H + O for m in q['models']]; looks_ = {}; [looks_.update(q['looks']) for q in L_ + O]; wears = L_[0]['chosen']; groups = {k: v for q in H for k, v in q['groups'].items()}; num = lambda v: ' '.join('%.5g' % x for x in v)
@@ -108,4 +117,4 @@ def gather(out, B):
     for f in sorted(glob.glob(f'{out}/home_*.json')):
         h = os.path.basename(f)[5:-5].rstrip('0123456789')
         if h in B.HOUSES: txt += [f'thing {h} {p} {c} {m} {num(X)}' for p, c, m, *X in json.load(open(f))['things']]
-    open(f'{out}/home_parts.txt', 'w').write('\n'.join(txt) + '\n'); json.dump(dict(models=models, looks=looks_, wears=wears), open(f'{out}/home_parts.json', 'w')); print(len(models), 'models', sum(m['triangles'] for m in models), 'triangles', len(looks_), 'looks', len(groups), 'groups', len(txt), 'lines')
+    open(f'{out}/home_parts.txt', 'w').write('\n'.join(txt) + '\n'); json.dump(dict(models=models, looks=looks_, wears=wears), open(f'{out}/home_parts.json', 'w')); print(len(models), 'models', sum(m['triangles'] for m in models), 'triangles', len(looks_), 'looks', len(groups), 'groups', len(txt), 'lines'); weigh(B, H, models)

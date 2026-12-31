@@ -67,7 +67,7 @@ UInstancedStaticMeshComponent* FRideHomes::Many(FHouse& H, const std::string& Na
 {
 	AActor* const A = H.Root.Get(); UStaticMesh* const M = Mesh(Name); if (!A || !M) return nullptr; UInstancedStaticMeshComponent* const C = NewObject<UInstancedStaticMeshComponent>(A); C->SetupAttachment(A->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	const auto& Slots = M->GetStaticMaterials(); for (int32 K = 0; K < Slots.Num(); K++) if (UMaterialInterface* I = Skin(Slots[K].MaterialSlotName.ToString(), L, bGarage); I && I != Slots[K].MaterialInterface) C->SetMaterial(K, I);
-	const double Wide = M->GetBounds().SphereRadius; const bool bBlade = Name == "_Turf" || Name.rfind("_Pebbles", 0) == 0; if (Name[0] == '_') { const double Far = bBlade ? 4500 : FMath::Clamp(Wide * 170, 2500.0, 90000.0); C->SetCullDistances(int32(Far * .8), int32(Far)); } if (bBlade || Wide < 9) C->SetCastShadow(false);
+	const double Wide = M->GetBounds().SphereRadius; const bool bBlade = Name == "_Turf" || Name.rfind("_Pebbles", 0) == 0; if (Name[0] == '_') { const double Far = bBlade ? 4500 : FMath::Clamp(Wide * 170, 2500.0, 90000.0); C->SetCullDistances(int32(Far * .8), int32(Far)); } if (bBlade || Wide < 9) C->SetCastShadow(false); if (bBlade || (Name[0] == '_' && Wide < 30)) C->bVisibleInRayTracing = false;
 	/* whatever would be a few dots on the screen is not drawn: a cup from 25 m on, a tree from half a kilometre */ C->RegisterComponent(); TArray<FTransform> T; T.Reserve(int32(At.size())); for (const H_::Pose& P : At) T.Add(In(P)); C->AddInstances(T, false, false); return C;
 }
 void FRideHomes::Empty(FHouse& H, int32 Part)

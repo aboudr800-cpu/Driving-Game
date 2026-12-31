@@ -1,6 +1,6 @@
 """The three houses as models to walk through, built from plan.py: the bare house, everything one can choose as a model of its own, doors, lifts and the elevator as parts that move.
     pip install bpy numpy pillow, or run it inside Blender 5; after fetch.py
-    python build_houses.py write FOLDER [glass tower estate choices looks things gather] [part=1/3]     .rmesh files (see car_parts.py), T_Ho*.png, and one home_*.json for each; no names: all of it, in this order
+    python build_houses.py write FOLDER [glass tower estate choices looks things gather] [part=1/3] [small=4: pictures a quarter as fine, for a quick try]     .rmesh files (see car_parts.py), T_Ho*.png, and one home_*.json for each; no names: all of it, in this order
     python build_houses.py paint PICTURE.jpg glass|tower|estate VIEW[,VIEW] [look=coast] [Part=choice ...] [width=1280 rays=48]
 Instead of choices: movers and any of KINDS, each on its own, to run several at a time.
 In the game a slot called @walls wears whatever the owner has chosen for the walls: home_things.json says which look that is. Game axes in the .rmesh: -z ahead is x there, right is y, up is z."""

@@ -55,7 +55,7 @@ namespace Ride::Homes
 		{
 			if (T.Mesh.rfind("letters_", 0) != 0) { Add(S, T.Mesh, T.At); continue; }
 			const bool bNeon = Id == "neon"; const double High = .75; const Pose At = T.At * DressAt(0, 0, 1.35); auto W = Write(Name, T.Mesh.substr(8), High, 5); if (W.empty()) continue; const double Half = std::abs(W.front().At.Y) + .2; for (Thing& Q : W) { Q.At = At * Q.At; S.Things.push_back(std::move(Q)); }
-			for (const double Up : {-.35, 1.}) { Bulb B; B.At = At.Point({-.35, 0, .28}); B.Way = DressTurned(At, {bNeon && Up < 0 ? -1. : 1., 0, bNeon && Up < 0 ? -.4 : 0.}); B.Up = DressTurned(At, {0, 1, 0}); B.Sx = Half * 2; B.Sy = .4; B.Power = bNeon ? 26 : 15; B.Red = 1; B.Green = bNeon ? .25 : .72; B.Blue = bNeon ? .05 : .42; if (bNeon || Up > 0) S.Bulbs.push_back(B); }
+			for (const double Up : {-.35, 1.}) { Bulb B; B.At = At.Point({-.35, 0, .28}); B.Way = DressTurned(At, {bNeon && Up < 0 ? -.9285 : 1., 0, bNeon && Up < 0 ? -.3714 : 0.}); B.Up = DressTurned(At, {0, 1, 0}); B.Sx = Half * 2; B.Sy = .4; B.Power = bNeon ? 26 : 15; B.Red = 1; B.Green = bNeon ? .25 : .72; B.Blue = bNeon ? .05 : .42; if (bNeon || Up > 0) S.Bulbs.push_back(B); }
 		}
 		return S;
 	}

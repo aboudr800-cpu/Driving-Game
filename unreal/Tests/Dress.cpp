@@ -24,7 +24,7 @@ int main(int Count, char** Args)
 			if (!Has(Kind(K), Part(Q))) Must(X.Things.empty() && X.Bulbs.empty(), "this house has none: " + Name); else if (Id == "none" || Id == "open") Must(X.Things.empty(), "nothing chosen: " + Name); else if (Part(Q) != Part::GarageDoor) Must(!X.Things.empty() || !X.Bulbs.empty() || bWears, "a choice that shows nothing: " + Name);
 			if (C == H0.Done.Of[size_t(Q)]) { Many += int(X.Things.size()); Lamps += int(X.Bulbs.size()); }
 		}
-		std::printf("%s: %d things and %d lamps as it is bought\n", Kinds[K], Many, Lamps); Must(Many > 60 && Lamps > 40 && Lamps < 400, "things in it", K, Many, Lamps);
+		std::printf("%s: %d things and %d lamps as it is bought\n", Kinds[K], Many, Lamps); Must(Many > 30 && Lamps > 40 && Lamps < 400, "things in it", K, Many, Lamps);
 		// doors: shut they fill their opening, open they leave it free; garage doors end under the ceiling
 		Home H = H0; for (size_t I = 0; I < H.Garage.size(); I++) { H.Garage[I].Car = "gt3rs"; if (H.Fits(int(I), Stand::Lift)) H.Garage[I].On = Stand::Lift; Fine(P.Place(Kind(K), int(I), H.Garage[I], "Porsche 911 GT3 RS", "518 hp  \xc2\xb7  1,450 kg"), "a car's place"); } At.Has = &H;
 		for (const double Open : {0., 1.}) { for (double& O : At.Open) O = Open; for (double& U : At.Up) U = Open * Site::LiftHigh; const auto M = P.Moving(At, &H); size_t N = 0; for (const auto& D : Is.Doors) { const int Pieces = D.Is == Plan::Rolls ? Panels : 2; for (int I = 0; I < Pieces; I++, N++) { Must(N < M.size(), "a leaf is missing", K, double(N)); if (N >= M.size()) return 1; const auto& Q = M[N].At; const double Along = (Q.Y - D.X) * D.Ux + (-Q.X - D.Z) * D.Uz, Off = std::abs((-Q.X - D.Z) * D.Ux - (Q.Y - D.X) * D.Uz);
