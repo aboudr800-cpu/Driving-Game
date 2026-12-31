@@ -112,10 +112,10 @@ namespace Ride::Homes
 		}
 		for (size_t I = 0; I < Is.Spots.size(); I++)
 		{
-			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += bHad ? Clamp(Goal - Was, -.16 * Dt, .16 * Dt) : Goal - Was; /* whoever has just come finds it where it is */ const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
+			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += Has && Had == Owner ? Clamp(Goal - Was, -.16 * Dt, .16 * Dt) : Goal - Was; /* whoever has just come finds it where it is */ const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
 			if (Is.Spots[I].bCanTurn) Turn[I] = Is.Spots[I].Yaw + (P && P->On == Stand::Turntable ? std::fmod(P->Turn / 60 * Clock, 1) * 2 * Pi : 0);
 		}
-		bHad = Has != nullptr;
+		Had = Has ? Owner : 0;
 	}
 
 	// ---- what one can do

@@ -46,7 +46,7 @@ namespace Ride::Homes
 		static constexpr double LiftHigh = 1.95, DeckFast = 9; const Plan::Room* RoomAt(const Vec& World) const;
 
 	private:
-		bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false, bHad = false; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
+		bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; PeerId Had = 0; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
 	};
 
 	// All houses of one map, and the ground under them.
