@@ -22,6 +22,10 @@ They are for private, non-commercial use only.
 
 ## Sounds
 
+Steps, cards, chips, coins, glass, paper, clicks, claps and crashes (`unreal/Sounds`; `tools/unreal/sounds/list.txt` says which file is which) come from the npm package
+[game-sound-effects](https://www.npmjs.com/package/game-sound-effects) 0.2.6, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/): recordings by [Kenney](https://kenney.nl)
+(casino, impact, RPG and UI audio) and by authors of [OpenGameArt](https://opengameart.org) and [Freesound](https://freesound.org) (through FSD50K).
+
 The engine loops in `src/engines` were rebuilt from these Freesound recordings: each engine tone is
 measured at a steady engine speed and played back without the background noise. Speeds with no clean
 recording are estimated from the nearest one.

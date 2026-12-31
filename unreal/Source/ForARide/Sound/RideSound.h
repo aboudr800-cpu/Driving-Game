@@ -8,6 +8,7 @@
 #include "Sound/Radio.h"
 #include "Sound/Siren.h"
 #include "Sound/Storm.h"
+#include "Sound/Foley.h"
 #include "Sound/Voices.h"
 #include <atomic>
 #include "RideSound.generated.h"

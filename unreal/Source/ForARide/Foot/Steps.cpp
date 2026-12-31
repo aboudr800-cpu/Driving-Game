@@ -1,8 +1,43 @@
 #include "Foot/Steps.h"
+#include <algorithm>
 #include <cmath>
 
 namespace Ride
 {
+	const char* NameOf(Little W)
+	{
+		static constexpr const char* Is[] = {"dooropens", "doorshuts", "shutter", "tick", "phoneout", "handle", "handleback", "doorswings", "doorstops",
+			"cap", "hiss", "gulp", "ahh", "glass", "smash", "lid", "lidshut", "spark", "flame", "draw", "blow", "cough", "paper", "tap", "drop", "stub", "burp", "fan",
+			"slide", "chime", "suction", "clunk", "bottleout", "beep", "drawer", "keys", "bills", "coins", "rustle", "deal", "flip", "clack", "push", "knock", "roll", "ballin",
+			"reel", "reelruns", "win", "winbig", "pin", "clap"}; static_assert(std::size(Is) == size_t(Little::Clap) + 1); return Is[size_t(W)];
+	}
+	const char* NameOf(Sole On) { static constexpr const char* Is[] = {"step_asphalt", "step_concrete", "step_needles", "step_dirt", "step_gravel", "step_metal", "step_tile"}; static_assert(std::size(Is) == size_t(Sole::Tile) + 1); return Is[size_t(On)]; }
+
+	// ---- recordings
+	bool StepSound::Fill(const std::string& Name, std::vector<float> D, double Rate, double Loud)
+	{
+		float Top = 0; for (const float X : D) Top = std::max(Top, std::abs(X)); if (!(Top > 1e-4f) || !(Rate > 1000)) return false;
+		// An MP3 begins with some hundredths of a second of nothing: a click has to come when it is told.
+		const auto Loud_ = [&](float Of) { return [Line = Top * Of](float X) { return std::abs(X) > Line; }; }; const auto A = std::find_if(D.begin(), D.end(), Loud_(.012f)); const auto B = std::find_if(D.rbegin(), D.rend(), Loud_(.002f)).base();
+		const auto From = A - std::min<std::ptrdiff_t>(A - D.begin(), std::ptrdiff_t(Rate * .001)); auto T = std::make_shared<Take>(); T->Data.assign(From, B); T->Rate = Rate; T->Loud = Loud; const size_t N = T->Data.size(), Out = std::min(N / 2, size_t(Rate * .004)); for (size_t I = 0; I < Out; I++) T->Data[N - 1 - I] *= float(I) / float(Out); // and ends without a click
+		const std::lock_guard<std::mutex> G(Door); Shelves[Name].All.push_back(std::move(T)); return true;
+	}
+	bool StepSound::Pick(const std::string& Name, double Loud, double Pan, double Pitch, double Top, double Wait) // the door is held
+	{
+		const auto I = Shelves.find(Name); if (I == Shelves.end()) return false; Shelf& S = I->second; const size_t N = S.All.size(); size_t K = std::min(N - 1, size_t(Luck() * double(N))); if (K == S.Last && N > 1) K = (K + 1 + std::min(N - 2, size_t(Luck() * double(N - 1)))) % N; S.Last = K;
+		const auto& T = S.All[K]; const double G = T->Loud * Loud * (.88 + .24 * Luck()), P = Clamp(Pan, -1, 1); Spin One; One.Is = T; One.Wait = Wait * Hz; One.Step = T->Rate / Hz * Pitch * (.96 + .08 * Luck()); One.L = G * std::sqrt(1 - P); One.R = G * std::sqrt(1 + P); One.Dull = Top > Hz * .4 ? 1 : 1 - std::exp(-2 * Pi * Top / Hz); if (Next.size() < 60) Next.push_back(std::move(One)); return true;
+	}
+	void StepSound::Bang(double V, double Pan, bool bInside)
+	{
+		if (V < .5) return; const int64_t T = Now.load(); const double Since = double(T - BangAt) / Hz; if (Since < .12 || (Since < .5 && V < BangWas * 1.6)) return; BangAt = T; BangWas = V;
+		const std::lock_guard<std::mutex> G(Door); const double Top = bInside ? 5200 : 20000, How = Clamp(V / 14, 0, 1); bool bReal = false;
+		if (V > 4.5) { bReal = Pick("crash", .35 + .65 * How, Pan, 1.04 - .14 * How, Top); if (V > 9) Pick("smash", .5 * How, Pan * .5, 1, Top, .05); } // metal folds; hard enough, and glass goes with it
+		bReal |= Pick("knock_metal", .30 + .70 * Clamp(V / 6, 0, 1), Pan, 1 - .25 * How, Top * .8); if (V > 2) Pick("knock_panel", .25 + .75 * Clamp(V / 9, 0, 1), Pan, .85, Top, .012); if (V > 6) Pick("bits", .3 + .5 * How, Pan, 1, Top, .16);
+		Put(0, .07 + .06 * How, .002, 62, .8, .5 + 1.3 * How, Pan * .3); if (!bReal) { Put(.002, .05, .001, 240, 1, .4 + .9 * How, Pan); Put(.004, .03, .001, 1300, .8, .3 + .6 * How, Pan); } // the body feels it: too low for most recordings
+	}
+	void StepSound::Cone(double V, double Pan) { const std::lock_guard<std::mutex> G(Door); const double L = Clamp(V / 12, .2, 1); if (!Pick("cone", L, Pan, 1.05 - .1 * L)) { Put(0, .05, .002, 190, 1, .5 * L, Pan); Put(.002, .03, .001, 620, 1.2, .3 * L, Pan); } }
+
+	// ---- made from noise and rings
 	void StepSound::Put(double Wait, double Lasts, double Rise, double Freq, double Q, double Gain, double Pan, bool bRing)
 	{
 		Burst B; B.Wait = Wait * Hz; B.Dies = std::exp(-1 / (Lasts * Hz)); B.Rise = 1 / std::max(1.0, Rise * Hz); B.Left = (Rise + Lasts * 7) * Hz; B.Gain = Gain; B.F = Freq; B.Q = Q; B.Pan = Pan; B.bRing = bRing; B.bOn = true;
@@ -13,6 +48,12 @@ namespace Ride
 	void StepSound::Tell(const Footfall& F, double Wet)
 	{
 		const std::lock_guard<std::mutex> G(Door); const double L = F.Loud * (.88 + .24 * Luck()), P = F.bLanding ? 0 : F.bLeft ? -.18 : .18, Roll = F.bLanding ? .012 : Mix(.095, .05, Clamp(F.Loud, 0, 1)); // from heel to toe
+		if (Takes(NameOf(F.On))) // a soft step is a duller one; a landing is both feet
+		{
+			const double How = Clamp(F.Loud, 0, 1); Pick(NameOf(F.On), .30 + .95 * How * L / std::max(F.Loud, .01), P, F.bLanding ? .88 : 1.02 - .04 * How, 2600 + 16000 * How * How); if (F.bLanding) Pick(NameOf(F.On), .8, .2, .92, 9000, .014); if (Luck() < .5) Pick("cloth", .10 + .15 * How, 0, 1, 20000, .02);
+			if (F.On == Sole::Metal) Pick("step_ring", .3 + .5 * How, P, .9); if (F.On == Sole::Needles && Luck() < .10) Pick("twig", .3 + .4 * How, P); if (Wet > .05 && !Pick("step_wet", Wet * (.4 + .5 * How), P)) for (int I = 0; I < int(16 * Wet); I++) { const double At = Luck() * Luck() * .16; Put(At, .003 * (.5 + Luck()), .0006, 1800 * std::pow(3.9, Luck()), 1.2 + 2 * Luck(), L * .16 * Wet, P); }
+			return;
+		}
 		const auto Grains = [&](int Many, double Over, double Low, double High, double Gain, double Lasts) { for (int I = 0; I < Many; I++) { const double At = Luck() * Luck() * Over; Put(At, Lasts * (.5 + Luck()), .0006, Low * std::pow(High / Low, Luck()), 1.2 + 2 * Luck(), Gain * (.35 + .65 * Luck()) * (1 - .6 * At / Over), P + (Luck() - .5) * .3); } };
 		const bool bHard = F.On == Sole::Asphalt || F.On == Sole::Concrete || F.On == Sole::Metal || F.On == Sole::Tile; Put(0, .030, .003, bHard ? 105 + 20 * Luck() : 70 + 15 * Luck(), .9, L * (bHard ? .55 : .8), P * .4); // the weight coming down
 		if (bHard)
@@ -29,7 +70,7 @@ namespace Ride
 	}
 	void StepSound::Tell(Little W, double Loud, double Aside)
 	{
-		const std::lock_guard<std::mutex> G(Door); const size_t First = New.size(); switch (W)
+		const std::lock_guard<std::mutex> G(Door); if (Pick(NameOf(W), Loud, Aside)) return; const size_t First = New.size(); switch (W)
 		{
 		case Little::Handle: Put(0, .010, .002, 900, 1, .06, -.2); Put(.05, .09, .04, 2600, .8, .025, -.2); break; // fingers on metal, and its spring
 		case Little::DoorOpens: Put(0, .006, .0005, 1900, 2, .5, -.2); Put(.022, .010, .0005, 1150, 2.5, .55, -.2); Put(.026, .050, .002, 210, 1.2, .35, -.2); break; // the lock lets go: two teeth, and the panel answers
@@ -93,7 +134,17 @@ namespace Ride
 
 	void StepSound::Add(float* Out, int Frames)
 	{
-		if (Door.try_lock()) { size_t At = 0; for (const Burst& B : New) { while (At < On.size() && On[At].bOn) At++; if (At == On.size()) break; On[At] = B; } New.clear(); Door.unlock(); } // never waits for the game
+		if (Door.try_lock()) { size_t At = 0; for (const Burst& B : New) { while (At < On.size() && On[At].bOn) At++; if (At == On.size()) break; On[At] = B; } New.clear();
+			for (Spin& N : Next) { auto P = std::find_if(Play.begin(), Play.end(), [](const Spin& S) { return !S.Is; }); if (P == Play.end()) P = std::max_element(Play.begin(), Play.end(), [](const Spin& A, const Spin& B) { return A.At / double(A.Is->Data.size()) < B.At / double(B.Is->Data.size()); }); *P = std::move(N); } Next.clear(); Door.unlock(); } // never waits for the game; the one that is nearest its end makes room
+		Now += Frames; for (Spin& S : Play) if (S.Is)
+		{
+			int I = 0; if (S.Wait > 0) { I = std::min(Frames, int(S.Wait) + 1); S.Wait -= I; } const std::vector<float>& D = S.Is->Data;
+			for (; I < Frames; I++)
+			{
+				const size_t K = size_t(S.At); if (K + 1 >= D.size()) { S.Is.reset(); break; } const double U = S.At - double(K), A = double(K ? D[K - 1] : 0.f), B = double(D[K]), C = double(D[K + 1]), E = double(K + 2 < D.size() ? D[K + 2] : 0.f);
+				const double X = B + .5 * U * (C - A + U * (2 * A - 5 * B + 4 * C - E + U * (3 * (B - C) + E - A))); S.Was += (X - S.Was) * S.Dull; Out[I * 2] += float(S.Was * S.L); Out[I * 2 + 1] += float(S.Was * S.R); S.At += S.Step;
+			}
+		}
 		for (Burst& B : On) if (B.bOn)
 		{
 			const double L = std::sqrt(.5 * (1 - B.Pan)), R = std::sqrt(.5 * (1 + B.Pan)); int I = 0; if (B.Wait > 0) { const int Skip = std::min(Frames, int(B.Wait)); B.Wait -= Skip; I = Skip; if (B.Wait < 1) B.Wait = 0; if (I == Frames) continue; }

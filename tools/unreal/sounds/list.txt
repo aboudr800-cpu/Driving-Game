@@ -1,0 +1,52 @@
+# Every real recording in the game that is not a car's own: name, how loud (its loudest 40 ms, 0 to 1), then the takes.
+# A take: file, or file@from-to in seconds. npm: game-sound-effects 0.2.6 (public/sounds). bsb: a number of BigSoundBank.com, wherever the downloaded file with that number or title lies.
+# A name that is not here, or whose files are missing, is still made from noise (Foot/Steps.cpp). Names: NameOf in Foot/Steps.cpp, and the crash's in StepSound::Bang.
+
+# ---- steps
+step_asphalt .080 npm:impact-sounds/footstep_concrete_00{0..4}
+step_concrete .095 npm:impact-sounds/footstep_concrete_00{0..4}
+step_tile .080 npm:rpg-audio/footstep0{0..9}
+step_metal .085 npm:rpg-audio/footstep0{0..9}
+step_ring .030 npm:impact-sounds/impactMetal_light_00{0..4}
+step_dirt .065 npm:impact-sounds/footstep_grass_00{0..4}
+step_needles .060 npm:impact-sounds/footstep_grass_00{0..4}
+twig .060 npm:opengameart/twig_snap-{1..2}
+cloth .030 npm:rpg-audio/cloth{1..4}
+
+# ---- phone, a drink, a smoke
+shutter .060 npm:opengameart/camera-{2..3}
+phoneout .035 npm:rpg-audio/cloth{1..4}
+tick .020 npm:ui-audio/click{1..5}
+tap .025 npm:ui-audio/switch{1..9}
+gulp .110 npm:opengameart/drink-2 npm:opengameart/drink-4
+glass .070 npm:impact-sounds/impactGlass_light_00{0..4}
+bottleout .040 npm:impact-sounds/impactGlass_light_00{0..4}
+spark .080 npm:freesound/lighter-3@0-.30
+paper .050 npm:opengameart/paper-{1..5}
+burp .090 npm:freesound/burp-{1..4}
+fan .055 npm:casino-audio/card-fan-{1..2}
+
+# ---- shop
+drawer .070 npm:opengameart/cash-1
+keys .035 npm:ui-audio/click{1..5}
+bills .050 npm:opengameart/page_turn-{1..5}
+coins .060 npm:rpg-audio/handleCoins npm:rpg-audio/handleCoins2
+rustle .045 npm:opengameart/plastic-{1..4}
+
+# ---- casino
+deal .050 npm:casino-audio/card-slide-{1..8}
+flip .055 npm:casino-audio/card-place-{1..4}
+clack .055 npm:casino-audio/chips-stack-{1..6} npm:casino-audio/chips-collide-{1..4}
+push .055 npm:casino-audio/chips-handle-{1..6}
+knock .050 npm:impact-sounds/impactSoft_medium_00{0..4}
+ballin .050 npm:casino-audio/die-throw-{1..4}
+reel .055 npm:opengameart/lever-{1..2}
+pin .040 npm:impact-sounds/impactWood_light_00{0..4}
+clap .060 npm:opengameart/clap-{1..2}
+
+# ---- the car hits something
+crash .300 npm:opengameart/car_crash-{1..2}
+knock_metal .160 npm:impact-sounds/impactMetal_heavy_00{0..4}
+knock_panel .200 npm:impact-sounds/impactPlate_heavy_00{0..4}
+bits .060 npm:impact-sounds/impactTin_medium_00{0..4}
+cone .100 npm:impact-sounds/impactGeneric_light_00{0..4}
