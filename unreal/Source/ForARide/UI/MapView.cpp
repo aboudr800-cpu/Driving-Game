@@ -88,10 +88,10 @@ namespace Ride
 	// ---- the roads, on a dark rim that keeps them apart from bright ground
 	void MapView::Roads(Sheet& S, double U)
 	{
-		const auto& P = Map.Points(); const double Wx = (Wide / 2 + 9 * U) / Scale, Wz = (High / 2 + 9 * U) / Scale, More = std::pow(Now_, .42); struct Piece { std::vector<Spot2> L; double Wide; RoadKind Kind; bool bLoop; }; std::vector<Piece> All;
+		const auto& P = Map.Points(); const double Wx = (Wide / 2 + 9 * U) / Scale, Wz = (High / 2 + 9 * U) / Scale, More = std::pow(Now_, .42); struct Piece { std::vector<Spot2> L; double Wide; RoadKind Kind; bool bLoop, bSplit; }; std::vector<Piece> All;
 		for (const RoadLine& R : Map.Lines())
 		{
-			const int Step = std::max(1, int(2.6 * S.Pixel / (Scale * double(R.Gap)))), Last = R.bLoop ? R.Count : R.Count - 1; const double Real = double(P[size_t(R.From)].Half) * 2 * Scale, Least = (R.bLoop ? .50 : .34) * U * More; Piece Is{{}, std::max(Real, Least), RoadKind::Ground, R.bLoop}; const auto Flush = [&] { if (Is.L.size() > 1) All.push_back(Is); Is.L.clear(); }; float Wx_ = 0, Wz_ = 0; // on a straight, one point here and there is enough
+			const int Step = std::max(1, int(2.6 * S.Pixel / (Scale * double(R.Gap)))), Last = R.bLoop ? R.Count : R.Count - 1; const double Real = double(P[size_t(R.From)].Half) * 2 * Scale, Least = (R.bOneWay ? .16 : R.bLoop ? .50 : .34) * U * More; Piece Is{{}, std::max(Real, Least), RoadKind::Ground, Map.Mixed() ? R.bDivided : R.bLoop, Map.Divide() > 0 || R.bDivided}; const auto Flush = [&] { if (Is.L.size() > 1) All.push_back(Is); Is.L.clear(); }; float Wx_ = 0, Wz_ = 0; // on a straight, one point here and there is enough
 			for (int K = 0;; K = std::min(Last, K + Step))
 			{
 				const RoadPoint& Q = P[size_t(R.From + K % R.Count)]; const bool bIn = std::abs(double(Q.X) - Cx) < Wx && std::abs(double(Q.Z) - Cz) < Wz; const Spot2 At = To(double(Q.X), double(Q.Z)); if (!bIn) Flush(); else { if (Q.Kind != Is.Kind && !Is.L.empty()) { Is.L.push_back(At); Flush(); } Is.Kind = Q.Kind; if (Is.L.empty() || K == Last || double(Q.Dx * Wx_ + Q.Dz * Wz_) < .9985 || std::hypot(At.X - Is.L.back().X, At.Y - Is.L.back().Y) > 24 * S.Pixel) { Is.L.push_back(At); Wx_ = Q.Dx; Wz_ = Q.Dz; } } if (K >= Last) break;
@@ -103,7 +103,7 @@ namespace Ride
 			if (R.Kind == RoadKind::Tunnel) { if (Pass) S.Line(R.L, R.Wide * .8, Under); else S.Line(R.L, R.Wide + .34 * U, MapDark.Faded(.55)); continue; } // through the mountain
 			if (Pass) S.Line(R.L, R.Wide, R.bLoop ? Main : Lane); else S.Line(R.L, R.Wide + (R.Kind == RoadKind::Bridge ? .62 : .42) * U, MapDark.Faded(R.Kind == RoadKind::Bridge ? .95 : .72));
 		}
-		if (Map.Divide() > 0 && Scale * 30 > .8 * U) for (const Piece& R : All) if (R.Kind != RoadKind::Tunnel) S.Line(R.L, .10 * U, MapDark.Faded(.6)); // two carriageways
+		if (Scale * 30 > .8 * U) for (const Piece& R : All) if (R.bSplit && R.Kind != RoadKind::Tunnel) S.Line(R.L, .10 * U, MapDark.Faded(.6)); // two carriageways
 	}
 
 	// ---- where one looks

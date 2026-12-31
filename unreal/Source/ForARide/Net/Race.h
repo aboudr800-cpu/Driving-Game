@@ -28,7 +28,7 @@ namespace Ride
 		explicit Course(const RideMap& On) : Map(On) {}
 		struct Way { int I = 0, Side = 1; }; struct Start_ { int I = 0, Side = 1; double V = 0; }; struct Mark { int I0 = 0; double At = 0; }; // Side: which way along the road, 1 or -1
 		const RoadLine& Line(int I) const; bool Two(int I) const { return Line(I).Lanes[1] == 0; }     // Two: one lane each way, used whole
-		std::optional<Way> Find(double X, double Z, const Vec& Fwd) const;                              // the nearest road, and which way along it somebody is going
+		std::optional<Way> Find(double X, double Z, const Vec& F, double Y = Anywhere) const;                              // the nearest road, and which way along it somebody is going
 		double Bend(int I, int Side, double Metres) const; double Left(int I, int Side) const;          // how sharply it turns, at its worst, 1 / radius; metres of road there still are
 		std::optional<Start_> Start(int I, int Side) const;                                            // the first place ahead that is straight enough to roll along at 60 mph, or the best one there is, more slowly
 		void Slot(int I, int Side, int N, double& Lat, double& Back) const;                            // the place of number N: as many next to each other as there are lanes, the rest a row behind

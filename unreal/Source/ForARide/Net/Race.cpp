@@ -19,9 +19,9 @@ namespace Ride
 
 	// ---- the road
 	const RoadLine& Course::Line(int I) const { const auto& L = Map.Lines(); for (const RoadLine& R : L) if (I >= R.From && I < R.From + R.Count) return R; return L.front(); }
-	std::optional<Course::Way> Course::Find(double X, double Z, const Vec& F) const
+	std::optional<Course::Way> Course::Find(double X, double Z, const Vec& F, double Y) const
 	{
-		const RoadSpot Q = Map.Road(X, Z); if (Q.Index < 0 || !std::isfinite(Q.Lat)) return std::nullopt; const double On = F.X * Q.Dx + F.Z * Q.Dz; return Way{Q.Index, Two(Q.Index) ? (On < 0 ? -1 : 1) : Q.Lat < 0 ? -1 : 1}; // with a barrier in the middle, only the side one is on will do
+		const RoadSpot Q = Map.Road(X, Z, Y); if (Q.Index < 0 || !std::isfinite(Q.Lat) || Line(Q.Index).bOneWay) return std::nullopt; /* no race begins on a ramp */ const double On = F.X * Q.Dx + F.Z * Q.Dz; return Way{Q.Index, Two(Q.Index) ? (On < 0 ? -1 : 1) : Q.Lat < 0 ? -1 : 1}; // with a barrier in the middle, only the side one is on will do
 	}
 	double Course::Bend(int I, int Side, double M) const
 	{
@@ -38,7 +38,7 @@ namespace Ride
 	}
 	std::optional<std::array<double, 2>> Course::Band(int I) const
 	{
-		std::vector<double> L; for (const float V : Line(I).Lanes) if (V != 0) L.push_back(double(V)); if (L.size() < 2) return std::nullopt; return std::array<double, 2>{Map.Divide() + .09, L.back() + (L.back() - L[L.size() - 2]) / 2};
+		std::vector<double> L; for (const float V : Line(I).Lanes) if (V != 0) L.push_back(double(V)); if (L.size() < 2) return std::nullopt; return std::array<double, 2>{Map.DivideAt(I) + .09, L.back() + (L.back() - L[L.size() - 2]) / 2};
 	}
 	Place Course::Spot(int I, int Side, double M, double Lat) const
 	{
@@ -103,7 +103,7 @@ namespace Ride
 	}
 	std::optional<Course::Start_> Race::Here() const // on a road that ends, the other way will do as well
 	{
-		const auto Q = Road.Find(Car->Pos.X, Car->Pos.Z, Car->Fwd); if (!Q) return std::nullopt; if (const auto S = Road.Start(Q->I, Q->Side)) return S; if (Road.Line(Q->I).bLoop || !Road.Two(Q->I)) return std::nullopt; return Road.Start(Q->I, -Q->Side);
+		const auto Q = Road.Find(Car->Pos.X, Car->Pos.Z, Car->Fwd, Car->Pos.Y); if (!Q) return std::nullopt; if (const auto S = Road.Start(Q->I, Q->Side)) return S; if (Road.Line(Q->I).bLoop || !Road.Two(Q->I)) return std::nullopt; return Road.Start(Q->I, -Q->Side);
 	}
 	// Everybody who wants to is in: off we go.
 	void Race::Go()

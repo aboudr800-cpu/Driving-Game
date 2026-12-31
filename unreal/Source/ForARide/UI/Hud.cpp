@@ -40,14 +40,14 @@ namespace Ride
 	void RoadMap::Draw(Sheet& S, Spot2 Mid, double Radius, double Metres, const HudState& H) const
 	{
 		const double K = Radius / Metres, C = std::cos(H.Yaw), Sn = std::sin(H.Yaw), In = Radius - S.Pixel * 3; const auto To = [&](const RoadPoint& P) { const double X = double(P.X) - H.X, Z = double(P.Z) - H.Z; return Spot2{(X * C - Z * Sn) * K, (X * Sn + Z * C) * K}; }; // the way the car points is up
-		S.Band(Mid, 0, 360, 0, Radius, Dark.Faded(.42)); S.Band(Mid, 0, 360, Radius - 2.2 * S.Pixel, Radius, White.Faded(.75)); std::vector<Spot2> Run; const double Width = Map.Divide() > 0 ? 30 : 9; const auto Flush = [&] { if (Run.size() > 1) S.Line(Run, std::max(Width * K, Radius * .028), White); Run.clear(); };
+		S.Band(Mid, 0, 360, 0, Radius, Dark.Faded(.42)); S.Band(Mid, 0, 360, Radius - 2.2 * S.Pixel, Radius, White.Faded(.75)); std::vector<Spot2> Run; double Width = 9; const auto Flush = [&] { if (Run.size() > 1) S.Line(Run, std::max(Width * K, Radius * .028), White); Run.clear(); };
 		for (const RoadLine& R : Map.Lines()) // only what lies within the circle, cut off exactly at its edge
 		{
-			const int Step = std::max(1, int(6 / double(R.Gap))); bool bHas = false; Spot2 Old; for (int I = 0; I <= R.Count - (R.bLoop ? 0 : 1); I += Step)
+			Width = Map.Divide() > 0 || R.bDivided ? 30 : 9; const int Step = std::max(1, int(6 / double(R.Gap))); bool bHas = false; Spot2 Old; for (int I = 0; I <= R.Count - (R.bLoop ? 0 : 1); I += Step)
 			{
 				const Spot2 Now = To(Map.Points()[size_t(R.From + I % R.Count)]); const bool bOn = std::hypot(Now.X, Now.Y) < In; if (bHas) { const bool bWas = std::hypot(Old.X, Old.Y) < In; if (bOn != bWas) { double A = 0, B = 1; for (int N = 0; N < 18; N++) { const double T = (A + B) / 2; if ((std::hypot(Mix(Old.X, Now.X, T), Mix(Old.Y, Now.Y, T)) < In) == bWas) A = T; else B = T; } const Spot2 E{Mid.X + Mix(Old.X, Now.X, A), Mid.Y + Mix(Old.Y, Now.Y, A)}; Run.push_back(E); if (!bOn) Flush(); } }
 				if (bOn) Run.push_back({Mid.X + Now.X, Mid.Y + Now.Y});
-				Old = Now; bHas = true;
+				Old = Now; bHas = true; if (const double Away = (std::hypot(Now.X, Now.Y) - Radius) / K - 30; Away > 60) { I = std::max(I, std::min(I + int(Away / (double(R.Gap) * 1.2) / Step) * Step, R.Count - 1 - Step)); bHas = false; } // nothing of it can be in the circle before that
 			}
 			Flush();
 		}
