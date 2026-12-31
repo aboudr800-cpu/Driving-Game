@@ -126,7 +126,7 @@ def gt3r():
     for k in ('FL', 'FR', 'RL', 'RR'): q = Q[((Q[:, 2] < 0) == (k[0] == 'F')) & ((Q[:, 0] < 0) == (k[1] == 'L'))]; hub[k] = (q.min(0) + q.max(0)) / 2
     mid = (hub['FL'][2] + hub['RL'][2]) / 2; o = np.array([0, ground, mid]); c = Car(M, 'gt3r', 'Porsche 911 GT3 R', mid, ground)
     for k in hub: c.at['wheel_' + k] = c.at['caliper_' + k] = hub[k] - o
-    c.at['doorL'], c.at['doorR'] = HINGE['gt3r']; line = np.array(DOOR); line = np.stack([-line[:, 0], line[:, 1]], 1)  # as the model has it, turned round
+    c.at['doorL'], c.at['doorR'] = c.at['mirror0'], c.at['mirror2'] = HINGE['gt3r']; line = np.array(DOOR); line = np.stack([-line[:, 0], line[:, 1]], 1)  # as the model has it, turned round
     T_ = lambda n: (G[n].get('pbrMetallicRoughness', {}).get('baseColorTexture') or {}).get('index'); W_ = lambda n: (G[n].get('pbrMetallicRoughness', {}).get('metallicRoughnessTexture') or {}).get('index'); N_ = lambda n: (G[n].get('normalTexture') or {}).get('index'); F_ = lambda n: G[n].get('pbrMetallicRoughness', {}).get('baseColorFactor', [1, 1, 1, 1])[:3]
     base = {n: dict(role='other', map=T_(n), worn=W_(n), normal=N_(n), colour=F_(n), metal=1, rough=1.) for n in ('Glass', 'Body', 'Chassis', 'Interior', 'Wheel', 'Tire')}
     c.mats.update(Body=dict(base['Body'], role='livery', coat=1), Body_cut=dict(base['Body'], cut=1), Chassis=base['Chassis'], Chassis_cut=dict(base['Chassis'], cut=1), Interior=dict(base['Interior'], role='interior'), Interior_cut=dict(base['Interior'], role='interior', cut=1), Rim=dict(base['Wheel'], role='rim'), Caliper=dict(base['Wheel'], role='caliper'), Tire=dict(role='tyre', map=T_('Tire'), normal=N_('Tire'), colour=(.75, .75, .75), metal=0, rough=.84),

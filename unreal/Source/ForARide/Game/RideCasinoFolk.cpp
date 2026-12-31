@@ -28,8 +28,8 @@ Ride::Vec FRideCasino::CheersAt() const
 
 FRidePerson* FRideCasino::Bring(FSoul& S, int32 Nr, bool bGirl, int32 Suit)
 {
-	if (S.bTried) return S.Body && *S.Body ? S.Body.Get() : nullptr; if (Time - Brought < .35) return nullptr; Brought = Time; S.bTried = true; // one after the other: a new person costs a moment
-	S.Body = MakeUnique<FRidePerson>(); Ride::Self As; As.bGirl = bGirl; auto& Of = As.Is().Of; const auto Any = [Nr](int Of_, int Many) { uint32 H = uint32(Nr * 7919 + Of_ * 104729 + 77); H ^= H << 13; H ^= H >> 17; H ^= H << 5; return int(H % uint32(Many)); };
+	const bool bSoon = S.Body && S.Body->Soon(); if (S.bTried && !bSoon) return S.Body && *S.Body ? S.Body.Get() : nullptr; if (!bSoon) { if (Time - Brought < .35) return nullptr; Brought = Time; S.bTried = true; } // one after the other: a new person costs a moment
+	if (!bSoon) S.Body = MakeUnique<FRidePerson>(); Ride::Self As; As.bGirl = bGirl; auto& Of = As.Is().Of; const auto Any = [Nr](int Of_, int Many) { uint32 H = uint32(Nr * 7919 + Of_ * 104729 + 77); H ^= H << 13; H ^= H >> 17; H ^= H << 5; return int(H % uint32(Many)); };
 	if (Suit == 0) { static const int Tops[] = {0, 1, 3, 4, 0, 2}; Of = {Any(0, 6), Any(1, bGirl ? 6 : 4), Any(2, 6), bGirl ? 1 + Any(3, 2) : Any(3, 4), Any(4, 3) ? 3 : 4 /* long sleeves or a sweater, as for an evening out */, Tops[Any(5, 6)], Any(6, 2), bGirl ? 0 : Any(7, 2) * 2, 3 + Any(8, 3)}; }
 	else Of = {Any(0, 6), bGirl ? 3 /* a bun */ : Any(1, 2), Any(2, 4), bGirl ? 1 : 0, 3, 0, 0, 0, Suit == 2 ? 7 : 4}; // the house wears black; its guards are tall
 	return S.Body->Bring(Mine->GetWorld(), As, 40 + Nr) && *S.Body ? S.Body.Get() : nullptr;

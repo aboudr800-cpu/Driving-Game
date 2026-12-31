@@ -21,9 +21,11 @@ if HIGH:
     free = kind != 1; near = np.zeros(n, bool); lots = np.array(json.load(open(f'{DIR}/{MAP}_lots.json'))['lots']); lots = lots[lots[:, 4] > .3]
     from scipy.spatial import cKDTree
     town = cKDTree(lots[:, :2]).query(f[:, [0, 2]])[0] < 330; lit = town & free
+    o_ = 96 + 32 * L + 40 * n + 24 * H[7]; yards = [struct.unpack('<9f', b[o_ + 36 * k:o_ + 36 * k + 36]) for k in range(H[8])]
+    def way_in(i): x, _, z, _ = spot(i, 16.15, 0); return any(np.hypot(max(0., abs((x - q[0]) * q[2] + (z - q[1]) * q[3]) - (q[5] - q[6])), (z - q[1]) * q[2] - (x - q[0]) * q[3]) - q[6] < 6. for q in yards if q[8])  # no lamp in the way into the rest area or the casino
     for i in range(4, n - 4, 10):  # lamps every forty metres where there is a city beside the road
         if not lit[i] or not free[max(0, i - 6):i + 7].all(): continue
-        if abs(i - 60) > 24: put('RoadLamp', i, 16.15, 0)
+        if not way_in(i): put('RoadLamp', i, 16.15, 0)
         put('RoadLamp', i, -16.15, 0, 180)
     # ---- signs: each its own mesh, all from one picture
     font = lambda name, z: ImageFont.truetype(next(p for p in (f'C:/Windows/Fonts/{name}', 'C:/Windows/Fonts/msgothic.ttc') if os.path.exists(p)), z); S = 4096; I = Image.new('RGB', (S, S), (10, 107, 67)); g = ImageDraw.Draw(I); cells = {}; row = [0, 0, 0]
