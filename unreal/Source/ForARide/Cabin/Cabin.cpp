@@ -52,10 +52,19 @@ namespace Ride
 		for (size_t K = 0; K < 3; K++) Lamps[K] = P->Lamps[K].Power > 0 ? std::max(Now[K] * Quiet, K ? 0 : Hi ? Hi->Dome * Clamp(Dark * 2, 0, 1) : 0) : 0; Stars = std::pow(L.StarBright, 1.6) * (Now[4] > 0 ? 1 : 0); StarsUp = Now[4]; bTwinkle = L.bTwinkle;
 	}
 
+	static constexpr double Aim[3][3] = {{-.13, -.045, 1}, {0, -.035, 1}, {.17, -.045, 1}};
 	MirrorSet SetMirror(const CabinPlaces& P, int I, const Vec& Eye)
 	{
-		static constexpr double Aim[3][3] = {{-.13, -.045, 1}, {0, -.035, 1}, {.17, -.045, 1}}, Wide[3] = {1.7, 1.15, 1.9}; const Vec To = Eye - P.Mirrors[size_t(I)].At, Out = Vec{Aim[I][0], Aim[I][1], Aim[I][2]}.Unit(); return {(To.Unit() + Out).Unit(), (Wide[I] - 1) / 2 / std::max(.2, To.Length())}; // a curved glass shows more than a flat one
+		const bool bFar = (I == 2) != (P.Eye.X > 0); const double Wide = I == 1 ? 1.15 : bFar ? 3.2 : 1.8; /* the one across the car is curved more, as real ones are */ const Vec To = Eye - P.Mirrors[size_t(I)].At, Out = Vec{Aim[I][0], Aim[I][1], Aim[I][2]}.Unit(); return {(To.Unit() + Out).Unit(), (Wide - 1) / 2 / std::max(.2, To.Length())}; // a curved glass shows more than a flat one
 	}
+	static Vec Bounced(const CabinPlaces& P, int I, const Vec& Eye, const Vec& On) { const MirrorSet M = SetMirror(P, I, P.Eye); const Vec N = (M.N + (On - P.Mirrors[size_t(I)].At) * M.Bend).Unit(), In = (On - Eye).Unit(); return In - N * (2 * In.Dot(N)); }
+	MirrorShot ShotOf(const CabinPlaces& P, int I)
+	{
+		const MirrorAt& M = P.Mirrors[size_t(I)]; MirrorShot S; S.Way = Vec{Aim[I][0], Aim[I][1], Aim[I][2]}.Unit(); S.Right = S.Way.Cross({0, 1, 0}).Unit(); S.Up = S.Right.Cross(S.Way); S.At = M.At + S.Way * .06; double A = 0, T = 0;
+		for (int K = 0; K < 32; K++) { const Vec Eye = P.Eye + Vec{K & 1 ? .1 : -.1, K & 2 ? .05 : -.05, K & 4 ? .04 : -.08}, On = M.At + Vec{(K & 8 ? .5 : -.5) * M.Size.X, (K & 16 ? .5 : -.5) * M.Size.Y, 0}, R = Bounced(P, I, Eye, On); const double F = std::max(.2, R.Dot(S.Way)); A = std::max(A, std::abs(R.Dot(S.Right)) / F); T = std::max(T, std::abs(R.Dot(S.Up)) / F); }
+		S.Across = Clamp(std::max(A, T) * 1.05, .25, 1.4); S.High = int(Clamp(std::ceil(S.Wide * T * 1.05 / S.Across / 32) * 32, 192, S.Wide)); S.Tall = S.Across * S.High / S.Wide; return S;
+	}
+	bool MirrorShows(const CabinPlaces& P, int I, const Vec& Eye, const Vec& On, double& U, double& V) { const MirrorShot S = ShotOf(P, I); const Vec R = Bounced(P, I, Eye, On); const double F = R.Dot(S.Way); if (F < .05) return false; U = .5 + .5 * R.Dot(S.Right) / F / S.Across; V = .5 - .5 * R.Dot(S.Up) / F / S.Tall; return U >= 0 && U <= 1 && V >= 0 && V <= 1; }
 	void PaddlePair::Step(double Dt, int Gear, bool bAsked, int Way)
 	{
 		const auto Tap_ = [this](int W) { Since[W > 0 ? 0 : 1] = 0; bClicked = true; }; if (Was != 99) { if (bAsked) Tap_(Way); else if (Gear != Was && Gear > 0 && Was > 0) Tap_(Gear - Was); } Was = Gear;

@@ -1,5 +1,7 @@
 #include "Game/RideCabin.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -8,16 +10,19 @@
 #include "Engine/World.h"
 #include "Game/RidePaint.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 void FRideCabin::Open(AActor* Owner, UStaticMeshComponent* InBody, UStaticMeshComponent* InGlass, UStaticMeshComponent* InWheel, UStaticMeshComponent* DoorL, UStaticMeshComponent* DoorR) { Of = Owner; Body = InBody; Glass = InGlass; Wheel = InWheel; Door[0] = DoorL; Door[1] = DoorR; }
-void FRideCabin::Strip() { for (UStaticMeshComponent* C : Made) if (C) C->DestroyComponent(); for (UPointLightComponent* L : Lamps) if (L) L->DestroyComponent(); Made.Reset(); Lamps.Reset(); Buttons.Reset(); Signs.Reset(); Strips = StarsC = Pane = nullptr; Paddle[0] = Paddle[1] = Arm[0] = Arm[1] = nullptr; for (int32 K = 0; K < 3; K++) { Mirror[K] = nullptr; MirrorM[K] = nullptr; } for (auto& M : LedM) M = nullptr; StarM = ScreenM = DialM = ShiftM = nullptr; if (bRains && Glass) Glass->SetOverlayMaterial(nullptr); bRains = bAimed = bPainted = false; Dials_ = Ride::Dials(); }
+static TAutoConsoleVariable<int32> Mirrors_(TEXT("Ride.Mirrors"), 45, TEXT("How many pictures a second the mirrors get between them, seen from the seat; 0: none, they reflect what the ray-traced scene holds, as from outside"));
+void FRideCabin::Strip() { for (int32 K = 0; K < 3; K++) { if (Back[K]) Back[K]->DestroyComponent(); Back[K] = nullptr; BackT[K] = nullptr; BackAt[K] = -9; } BackLast = BackHid = -9; for (UStaticMeshComponent* C : Made) if (C) C->DestroyComponent(); for (UPointLightComponent* L : Lamps) if (L) L->DestroyComponent(); Made.Reset(); Lamps.Reset(); Buttons.Reset(); Signs.Reset(); Strips = StarsC = Pane = nullptr; Paddle[0] = Paddle[1] = Arm[0] = Arm[1] = nullptr; for (int32 K = 0; K < 3; K++) { Mirror[K] = nullptr; MirrorM[K] = nullptr; } for (auto& M : LedM) M = nullptr; StarM = ScreenM = DialM = ShiftM = nullptr; if (bRains && Glass) Glass->SetOverlayMaterial(nullptr); bRains = bAimed = bPainted = false; Dials_ = Ride::Dials(); }
 void FRideCabin::Close() { Strip(); Body = Glass = Wheel = Door[0] = Door[1] = nullptr; ScreenT = DialT = FaceT = LitT = CoverT = nullptr; CoverOwn = nullptr; RainM = nullptr; Of = nullptr; At = nullptr; }
 void FRideCabin::AddReferencedObjects(FReferenceCollector& C)
 {
 	C.AddReferencedObject(Body); C.AddReferencedObject(Glass); C.AddReferencedObject(Wheel); C.AddReferencedObject(Strips); C.AddReferencedObject(StarsC); C.AddReferencedObject(Pane); C.AddReferencedObject(StarM); C.AddReferencedObject(ScreenM); C.AddReferencedObject(DialM); C.AddReferencedObject(ShiftM); C.AddReferencedObject(RainM); C.AddReferencedObject(ScreenT); C.AddReferencedObject(DialT); C.AddReferencedObject(FaceT); C.AddReferencedObject(LitT); C.AddReferencedObject(CoverT); C.AddReferencedObject(CoverOwn);
-	for (int32 K = 0; K < 2; K++) { C.AddReferencedObject(Door[K]); C.AddReferencedObject(Paddle[K]); C.AddReferencedObject(Arm[K]); } for (int32 K = 0; K < 3; K++) { C.AddReferencedObject(Mirror[K]); C.AddReferencedObject(MirrorM[K]); } for (auto& M : LedM) C.AddReferencedObject(M); for (auto& M : Made) C.AddReferencedObject(M); for (auto& L : Lamps) C.AddReferencedObject(L); for (FPiece& P : Buttons) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); } for (FPiece& P : Signs) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); }
+	for (int32 K = 0; K < 2; K++) { C.AddReferencedObject(Door[K]); C.AddReferencedObject(Paddle[K]); C.AddReferencedObject(Arm[K]); } for (int32 K = 0; K < 3; K++) { C.AddReferencedObject(Mirror[K]); C.AddReferencedObject(MirrorM[K]); C.AddReferencedObject(Back[K]); C.AddReferencedObject(BackT[K]); } for (auto& M : LedM) C.AddReferencedObject(M); for (auto& M : Made) C.AddReferencedObject(M); for (auto& L : Lamps) C.AddReferencedObject(L); for (FPiece& P : Buttons) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); } for (FPiece& P : Signs) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); }
 }
 
 UStaticMeshComponent* FRideCabin::Make(const FString& Name, USceneComponent* To, const FVector& Where, bool bShadow)
@@ -97,5 +102,28 @@ void FRideCabin::Show(const FNow& N)
 	{
 		bAimed = N.bSeat; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) { const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Mid = On(M.At) * 100 - (M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector); Ride::MirrorSet S{{0, 0, 1}, 0}; if (bAimed) S = Ride::SetMirror(*At, K, At->Eye); const FVector Way = On(S.N); MirrorM[K]->SetVectorParameterValue(TEXT("N"), FLinearColor(float(Way.X), float(Way.Y), float(Way.Z), 0)); MirrorM[K]->SetVectorParameterValue(TEXT("Mid"), FLinearColor(float(Mid.X), float(Mid.Y), float(Mid.Z), 0)); MirrorM[K]->SetScalarParameterValue(TEXT("Bend"), float(S.Bend)); }
 	}
-	if (bWholeOne) Pictures(N);
+	Behind(N); if (bWholeOne) Pictures(N);
+}
+
+// What the mirrors show the driver: the road behind, drawn a second time and small, one mirror a picture and only those in sight. Ray-traced reflections cannot do it: they know the world only roughly and near by, and the car's own cabin stands in the way.
+void FRideCabin::Behind(const FNow& N)
+{
+	const APlayerController* const P = Of->GetWorld()->GetFirstPlayerController(); const int32 Many = Mirrors_.GetValueOnGameThread(); const bool bLive = N.bSeat && bWholeOne && Many > 0 && P && P->PlayerCameraManager; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) MirrorM[K]->SetScalarParameterValue(TEXT("Live"), bLive && BackAt[K] > -1 ? 1.f : 0.f); if (!bLive) { BackHid = -9; return; }
+	const FVector Eye = P->PlayerCameraManager->GetCameraLocation(), Ahead = P->PlayerCameraManager->GetCameraRotation().Vector(); int32 Next = -1; const double Half = FMath::Cos(FMath::DegreesToRadians(FMath::Min(89.0, double(P->PlayerCameraManager->GetFOVAngle()) * .5 + 14)));
+	for (int32 K = 0; K < 3; K++) if (Mirror[K] && MirrorM[K]) { const bool bSeen = FVector::DotProduct((Mirror[K]->Bounds.Origin - Eye).GetSafeNormal(), Ahead) > Half; if ((bSeen || BackAt[K] < -1) && (Next < 0 || BackAt[K] < BackAt[Next])) Next = K; }
+	if (Next < 0 || N.Time - BackLast < 1.0 / Many) return; const int32 K = Next; const Ride::MirrorShot S = Ride::ShotOf(*At, K);
+	if (!Back[K])
+	{
+		UTextureRenderTarget2D* const T = NewObject<UTextureRenderTarget2D>(); T->ClearColor = FLinearColor::Black; T->bAutoGenerateMips = true; T->Filter = TF_Trilinear; T->AddressX = T->AddressY = TA_Clamp; T->InitCustomFormat(uint32(S.Wide), uint32(S.High), PF_FloatRGBA, true); BackT[K] = T; // light as it is, not as a picture of it: the eye's own exposure comes on top of it like on everything else, and the smaller sizes of the picture smooth its edges
+		USceneCaptureComponent2D* const C = NewObject<USceneCaptureComponent2D>(Of.Get()); C->SetupAttachment(Mirror[K]); C->bCaptureEveryFrame = C->bCaptureOnMovement = false; C->bAlwaysPersistRenderingState = true; C->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR; C->TextureTarget = T; C->FOVAngle = float(FMath::RadiansToDegrees(2 * FMath::Atan(S.Across)));
+		C->ShowFlags.SetLumenGlobalIllumination(false); C->ShowFlags.SetLumenReflections(false); C->ShowFlags.SetScreenSpaceReflections(false); C->ShowFlags.SetAmbientOcclusion(false); C->ShowFlags.SetContactShadows(false); C->ShowFlags.SetMotionBlur(false); C->ShowFlags.SetBloom(false); C->ShowFlags.SetEyeAdaptation(false);
+		FPostProcessSettings& Q = C->PostProcessSettings; Q.bOverride_DynamicGlobalIlluminationMethod = Q.bOverride_ReflectionMethod = true; Q.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None; Q.ReflectionMethod = EReflectionMethod::None; C->PostProcessBlendWeight = 1;
+		const FVector Way = On(S.Way), Up = On(S.Up); const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Hinge = M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector; C->SetRelativeLocationAndRotation(On(S.At) * 100 - Hinge, FRotationMatrix::MakeFromXZ(Way, Up).ToQuat()); C->RegisterComponent(); Back[K] = C; BackHid = -9;
+		const auto Tell = [&](const TCHAR* Name, const FVector& V, double Wide) { MirrorM[K]->SetVectorParameterValue(Name, FLinearColor(float(V.X), float(V.Y), float(V.Z), float(Wide))); }; Tell(TEXT("Across"), On(S.Right), S.Across); Tell(TEXT("Upward"), Up, S.Tall); Tell(TEXT("Back"), Way, 0); MirrorM[K]->SetTextureParameterValue(TEXT("Seen"), T);
+	}
+	if (N.Time - BackHid > 2) // the one in the middle looks through the car, or it would show seats, an engine cover or nothing; the outer ones have the car's own flank along their edge, as in real life
+	{
+		BackHid = N.Time; for (int32 I = 0; I < 3; I++) if (Back[I]) { Back[I]->ClearHiddenComponents(); if (I == 1) Back[I]->HideActorComponents(Of.Get(), true); else { for (int32 J = 0; J < 3; J++) if (Mirror[J]) Back[I]->HideComponent(Mirror[J]); if (Pane) Back[I]->HideComponent(Pane); if (Glass) Back[I]->HideComponent(Glass); } }
+	}
+	Back[K]->ShowFlags.SetSkyLighting(N.Covered < .5); Back[K]->CaptureSceneDeferred(); BackAt[K] = BackLast = N.Time;
 }

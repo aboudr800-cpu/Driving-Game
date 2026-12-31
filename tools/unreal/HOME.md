@@ -29,6 +29,15 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 3. ★ In the Output Log (Cmd): `unreal_wheels.py`, `unreal_cars.py`, `unreal_traffic.py`. No map has to be built again.
 4. Look, on a sunny day from the side and from behind, with a rim of the workshop, a car's own, police and traffic: from standing to 100 mph the spokes should run together without a jump and never stand still or turn backwards; the brakes should show through. A sheet that is not there: is it facing the wrong way (`FRideSheet::Mesh`, the order of the corners)? Too bright in the shade of the fender: `r.TranslucencyLightingVolumeDim`, or darken `Color` in `M_RimSpin`.
 
+## Mirrors, hair and motion blur (31 December 2026)
+
+Reported by the players in version 1, mended in the cloud, never tried in Unreal. Do it with the first compile, before the pack.
+
+1. Compile. ★ In the Output Log (Cmd): `py "<repository>/tools/unreal/unreal_cars.py"` (the mirrors' new glass; "Cars mended" below asks for the same script, once is enough) and `py "<repository>/tools/unreal/unreal_humans.py" finish Clerk`.
+2. Mirrors: sit in the SVJ on a road with traffic behind. All three show the road behind, upright, a car that comes up on the left is in the left one, as bright as the world around it; by day, at dusk, in a tunnel. Then every other car. `stat gpu` with `Ride.Mirrors 45` and `0`: if it costs more than 2 ms, lower the number.
+3. Hair: look for `Ride hair:` in the log; it must say `dye found`. Menu, page You: all eleven colours, on hair, eyebrows and beard, in daylight and in the casino. No orange eyebrows. The player's photo of a blond woman outdoors (sun from behind) also had the shaded half nearly black, with single white strands: look there again from the phone's camera. If it is still so, try one at a time in the console `r.HairStrands.SkyLighting.IntegrationType 1` (may be grainy: the player does not want grain) and `r.HairStrands.SkyLighting.ScreenTraceOcclusion 1`, look at hair by hair and at hair cards, and keep what helps in `DefaultEngine.ini`.
+4. Settings, "Motion blur": pull the slider while driving; 0 is quite sharp.
+
 ## The next pack: the big map and houses only, as small as it goes (31 December 2026)
 
 The player wants one map with the houses in the next version, not the single maps. Order:

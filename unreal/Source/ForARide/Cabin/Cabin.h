@@ -39,6 +39,8 @@ namespace Ride
 
 	// Which way a mirror's glass has to be thought to face so that it shows the road behind to an eye at this place, as if somebody had set it; and how much it is curved. For M_CarMirror.
 	struct MirrorSet { Vec N; double Bend = 0; }; MirrorSet SetMirror(const CabinPlaces& P, int Nr, const Vec& Eye);
+	// The picture that is taken for a mirror, looking back from it: from where, which way, and how far it reaches to the side and up (the tangent of half its angle), so that the driver can lean about and still find something in every corner of the glass. Wide, High: its pixels.
+	struct MirrorShot { Vec At, Way, Right, Up; double Across = 1, Tall = .5; int Wide = 768, High = 384; }; MirrorShot ShotOf(const CabinPlaces& P, int Nr); bool MirrorShows(const CabinPlaces& P, int Nr, const Vec& Eye, const Vec& On, double& U, double& V); // where in that picture this spot of the glass looks, 0 to 1, as M_CarMirror works it out
 	// The shift paddles: the left one for a higher gear, the right one for a lower one. Every change of gear is a click, whoever chose it.
 	class PaddlePair { public: std::array<double, 2> Pull{}, Since{9, 9}; bool bClicked = false; void Step(double Dt, int Gear, bool bAsked, int Way); private: int Was = 99; };
 }

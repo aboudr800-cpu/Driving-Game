@@ -1,3 +1,11 @@
+# 2026-12-31-mirrors
+* Mirrors you can see out of
+The mirrors show the real road behind you now, and the view shifts as you move your head.
+* Hair colors that look like hair
+No more orange eyebrows. Every color in the menu is what you get, from blond to blue.
+* Motion blur is up to you
+It is off, as the eye sees it. A slider in the settings brings back as much as you like.
+
 # 2026-12-31-drifts
 * Drifts that hold
 Every car keeps the angle you ask for: turn the stick further to go further out, ease it to come back. Less gas makes a smaller slide instead of ending it, and swinging from side to side no longer throws you too far.

@@ -147,7 +147,8 @@ void ARideCar::Answer(Ride::Menu::Asks Asked)
 	else if (Asked == Asks::Learn) Rig.Learn();
 	else if (Asked == Asks::Skip) { Rig.Skip(); Rig.bChanged = true; }
 	else if (Asked == Asks::Check) Rig.Check();
-	else if (Asked == Asks::Setting) { if (Physics) Physics->bManual = K.bManual; Effects.Smoke = K.Smoke; if (bLives) Turned_(false); Sound->SetTaste(K.Crackle, K.Bangs); if (URideParty* R = Room_(); R && R->Room() && !R->Room()->Host()) { Screen.Kept.Police = R->Room()->World().Police; Screen.Kept.bBumps = R->Room()->World().bBumps; } if (Police) Police->SetLevel(bRaces() ? 0 : K.Police); } // in somebody's room their word counts
+	else if (Asked == Asks::Blur) RideMood::Clean(GetWorld(), K.Blur);
+	else if (Asked == Asks::Setting) { RideMood::Clean(GetWorld(), K.Blur); if (Physics) Physics->bManual = K.bManual; Effects.Smoke = K.Smoke; if (bLives) Turned_(false); Sound->SetTaste(K.Crackle, K.Bangs); if (URideParty* R = Room_(); R && R->Room() && !R->Room()->Host()) { Screen.Kept.Police = R->Room()->World().Police; Screen.Kept.bBumps = R->Room()->World().bBumps; } if (Police) Police->SetLevel(bRaces() ? 0 : K.Police); } // in somebody's room their word counts
 	else if (Asked == Asks::Room || Asked == Asks::Join || Asked == Asks::Leave || Asked == Asks::Invite || Asked == Asks::Visit)
 	{
 		URideParty* R = Room_(); if (!R) return; if (Asked == Asks::Room) R->Host(); else if (Asked == Asks::Join) R->Join(UTF8_TO_TCHAR(Screen.Menu.Typed.c_str())); else if (Asked == Asks::Invite) R->Invite(); else if (Asked == Asks::Leave) { R->Quit(); Answer(Asks::Setting); Answer(Asks::Mood); if (Others) Others->SetAmount(Crowd()); }
