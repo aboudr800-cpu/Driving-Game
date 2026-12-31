@@ -23,11 +23,14 @@ const game = path.join(out, 'Windows'), engine = process.env.UE_ROOT ?? ['C:', '
 if (!has('--packed')) {
   if (!win || !engine) stop('Unreal 5.8 was not found. If it is somewhere else, set UE_ROOT to its folder.');
   for (const f of ['Moods.json', 'News.txt']) fs.copyFileSync('unreal/Config/' + f, 'unreal/Data/' + f); // News.txt: what the pop-up tells players once after an update; put a new part on top of it before publishing
+  const maps = 'unreal/Content/Maps/', ini = 'unreal/Config/DefaultEngine.ini', was = fs.readFileSync(ini, 'utf8'), now = was.replace(/^((?:Editor|Game)\w*Map=\/Game\/Maps\/)(\w+)\.\2/gm, (all, a, m) => fs.existsSync(maps + m + '.umap') || !fs.existsSync(maps + 'World.umap') ? all : a + 'World.World'); if (now !== was) { fs.writeFileSync(ini, now); say('The game now starts on the big map.'); } // when the old maps are no longer in the pack
   const covers = ['unreal/Saved/cover.jpg']; for (const c of covers) if (fs.existsSync(c)) fs.copyFileSync(c, 'unreal/Data/cover.jpg'); // the launcher's picture: a screenshot of the game, put there by hand
   run('cmd.exe', ['/d', '/s', '/c', `""${path.join(engine, 'Engine/Build/BatchFiles/RunUAT.bat')}" BuildCookRun -project="${path.join(root, 'unreal/ForARide.uproject')}" -noP4 -utf8output -platform=Win64 -clientconfig=Development -build -cook -CookAll -stage -pak -iostore -compressed -prereqs -archive -archivedirectory="${out}""`], { windowsVerbatimArguments: true });
 }
 if (!fs.existsSync(path.join(game, 'ForARide.exe'))) stop(`There is no packed game in ${game}.`);
-for (const f of ['ForARide/Data/forest.ride', 'ForARide/Data/Moods.json', 'ForARide/Import/Sounds/sounds.json']) if (!fs.existsSync(path.join(game, f))) stop(`${f} did not get into the packed game: it would not run. See DirectoriesToAlwaysStageAsNonUFS in unreal/Config/DefaultGame.ini.`);
+for (const f of fs.existsSync(path.join(game, 'ForARide/Data')) ? fs.readdirSync(path.join(game, 'ForARide/Data')) : []) if (f.endsWith('.ride') && fs.existsSync('unreal/Content/Maps') && !fs.readdirSync('unreal/Content/Maps').some(m => m.toLowerCase() === f.replace('.ride', '.umap'))) { fs.rmSync(path.join(game, 'ForARide/Data', f)); say(`${f} stays out: there is no such map in this version.`); } // out of the packed copy only
+if (!fs.readdirSync(path.join(game, 'ForARide/Data')).some(f => f.endsWith('.ride'))) stop('No map got into the packed game.');
+for (const f of ['ForARide/Data/Moods.json', 'ForARide/Import/Sounds/sounds.json']) if (!fs.existsSync(path.join(game, f))) stop(`${f} did not get into the packed game: it would not run. See DirectoriesToAlwaysStageAsNonUFS in unreal/Config/DefaultGame.ini.`);
 
 // ---- the launcher, and the parts that are new
 const tool = path.join(out, win ? 'launcher-tool.exe' : 'launcher-tool'), launcher = path.join(out, 'For a Ride.exe'), go = (to, flags, env) => run('go', ['build', '-trimpath', '-ldflags', flags, '-o', to, '.'], { cwd: path.join(root, 'tools/launcher'), env: { ...process.env, ...env } });

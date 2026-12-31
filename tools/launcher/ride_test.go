@@ -276,3 +276,71 @@ func must(b []byte, err error) []byte {
 	}
 	return b
 }
+
+// Maps and sounds go up pressed together, also on top of a version from before that was known.
+func TestPressed(t *testing.T) {
+	game, out, home := t.TempDir(), t.TempDir(), t.TempDir()
+	luck := rand.New(rand.NewSource(5))
+	soft := func(n int) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = byte(luck.Intn(6))
+		}
+		return b
+	}
+	hard := make([]byte, 3<<20)
+	luck.Read(hard)
+	files := map[string][]byte{"ForARide.exe": hard, "ForARide/Data/world.ride": soft(9 << 20)}
+	size := func(v int) (n int64) {
+		all, _ := filepath.Glob(filepath.Join(out, fmt.Sprintf("game-%d-*.pack", v)))
+		for _, f := range all {
+			s, _ := os.Stat(f)
+			n += s.Size()
+		}
+		return
+	}
+	step := func(before string, old bool) {
+		t.Helper()
+		loose = old
+		defer func() { loose = false }()
+		fill(t, game, files)
+		if _, err := publish(game, out, before, "ForARide.exe", "x", "abc", 20<<20); err != nil {
+			t.Fatal(err)
+		}
+		src := folder{out}
+		m, err := src.Latest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &Progress{}
+		if err := bring(src, m, home, p, false); err != nil {
+			t.Fatal(err)
+		}
+		if p.Done.Load() != p.Total.Load() {
+			t.Fatal("not counted right", p.Done.Load(), p.Total.Load())
+		}
+		alikeDirs(t, filepath.Join(home, "game"), files)
+	}
+	step("", true)
+	if size(1) != 12<<20 {
+		t.Fatal("version 1 is to be as it was", size(1))
+	}
+	files["ForARide/Data/more.ride"] = soft(8 << 20)
+	step(filepath.Join(out, "manifest.json"), false)
+	if n := size(2); n < 1<<20 || n > 4<<20 {
+		t.Fatal("eight megabytes of a map came to", n)
+	}
+	home = t.TempDir() // somebody new, who gets old and new parts
+	files["ForARide/Data/third.ride"] = soft(2 << 20)
+	step(filepath.Join(out, "manifest.json"), false)
+	b := soft(5000)
+	if _, err := loosen(press(b), 4999); err == nil {
+		t.Fatal("too long is not seen")
+	}
+	if _, err := loosen(press(b), 5001); err == nil {
+		t.Fatal("too short is not seen")
+	}
+	if press(hard[:1<<20]) != nil {
+		t.Fatal("what cannot be pressed should stay")
+	}
+}

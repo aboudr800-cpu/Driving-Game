@@ -10,6 +10,8 @@ import (
 	"strings"
 )
 
+var loose bool // for the test: packs as version 1 had them
+
 func publish(game, out, before, start, name, commit string, packMost int64) (*Manifest, error) {
 	m := &Manifest{Version: 1, Name: name, Commit: commit, Start: start}
 	was, known := "", map[string]int{}
@@ -67,7 +69,11 @@ func publish(game, out, before, start, name, commit string, packMost int64) (*Ma
 			}
 			q, ok := old[h]
 			if !ok {
-				if pack == nil || packed+int64(len(b)) > packMost {
+				z, small := b, int64(0)
+				if s := press(b); s != nil && !loose {
+					z, small = s, int64(len(s))
+				}
+				if pack == nil || packed+int64(len(z)) > packMost {
 					if pack != nil {
 						if err := pack.Close(); err != nil {
 							return err
@@ -80,12 +86,12 @@ func publish(game, out, before, start, name, commit string, packMost int64) (*Ma
 					nr++
 					packed = 0
 				}
-				q = Part{h, int64(len(b)), filepath.Base(pack.Name()), packed}
-				if _, err := pack.Write(b); err != nil {
+				q = Part{h, int64(len(b)), filepath.Base(pack.Name()), packed, small}
+				if _, err := pack.Write(z); err != nil {
 					return err
 				}
-				packed += q.Size
-				fresh += q.Size
+				packed += q.sent()
+				fresh += q.sent()
 			}
 			known[h] = len(m.Parts)
 			F.Parts = append(F.Parts, len(m.Parts))

@@ -29,6 +29,19 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 3. ★ In the Output Log (Cmd): `unreal_wheels.py`, `unreal_cars.py`, `unreal_traffic.py`. No map has to be built again.
 4. Look, on a sunny day from the side and from behind, with a rim of the workshop, a car's own, police and traffic: from standing to 100 mph the spokes should run together without a jump and never stand still or turn backwards; the brakes should show through. A sheet that is not there: is it facing the wrong way (`FRideSheet::Mesh`, the order of the corners)? Too bright in the shade of the fender: `r.TranslucencyLightingVolumeDim`, or darken `Color` in `M_RimSpin`.
 
+## The next pack: the big map and houses only, as small as it goes (31 December 2026)
+
+The player wants one map with the houses in the next version, not the single maps. Order:
+
+1. Everything new first: "Fast wheels", "Cars mended", the houses, "The big map". None of the last two has ever run in Unreal. Do not go on until the big map and the houses can be driven through and hold 60 frames.
+2. ★ Commit nothing, but copy `unreal/Content` somewhere safe (or at least `Maps` and `World`): the way back.
+3. ★ In the Output Log (Cmd): `py "<repository>/tools/unreal/pack_size.py" --world`. It only looks, and writes `tools/unreal/pack_size.txt`: what is big, and what the game never uses. Read the list with the player. If something is on it that the game does use, tell the script's `patterns`, do not go on.
+4. ★ With the player's yes: the same with `--world --move`. It moves the old maps and everything unused to `/Game/NotPacked`, which is left out; nothing is deleted. `--back` undoes it.
+5. ★ `node tools/unreal/release.mjs "What is new" --dry`. By itself it now starts the game on the big map, leaves out the `.ride` files of maps that are gone, packs at Oodle's highest level (slower to pack, same picture, same speed) and presses maps and sounds in the upload. Compare the size with version 1. Play the packed game: every car, shop, house, casino, race park, people. What is missing there was moved wrongly.
+6. ★ With the player's yes: the same with `--packed`. **Friends need the new "For a Ride.exe"** from `For friends`: the one that came with version 1 cannot read the pressed parts.
+
+Without `--world` the script only finds what nobody uses and keeps all maps.
+
 ## Cars mended, and new traffic (31 December 2026)
 
 1. ★ `python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`, then `node tools/unreal/prepare.mjs spins`, then in the Output Log (Cmd) `unreal_cars.py`. No export, no maps. If "Fast wheels" above is still to be done, do the first command before it and its steps cover the rest.

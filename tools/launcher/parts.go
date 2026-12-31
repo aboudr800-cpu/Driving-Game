@@ -3,6 +3,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"compress/flate"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,11 +18,45 @@ import (
 )
 
 type Part struct {
-	Hash string `json:"h"`
-	Size int64  `json:"s"`
-	Pack string `json:"p"` // which pack file it lies in, and where
-	At   int64  `json:"o"`
+	Hash  string `json:"h"`
+	Size  int64  `json:"s"`
+	Pack  string `json:"p"` // which pack file it lies in, and where
+	At    int64  `json:"o"`
+	Small int64  `json:"z,omitempty"` // how long it is there, when it lies there pressed together
 }
+
+// sent is how many bytes of the pack belong to a part.
+func (p Part) sent() int64 {
+	if p.Small > 0 {
+		return p.Small
+	}
+	return p.Size
+}
+
+// press makes a part smaller where that is worth it: maps and sounds, which lie in the game as they are. What Unreal has packed already stays.
+func press(b []byte) []byte {
+	var o bytes.Buffer
+	w, _ := flate.NewWriter(&o, flate.BestCompression)
+	w.Write(b)
+	w.Close()
+	if o.Len() > len(b)*97/100 {
+		return nil
+	}
+	return o.Bytes()
+}
+
+// loosen gives back what press took: exactly that many bytes, or it is damaged.
+func loosen(b []byte, size int64) ([]byte, error) {
+	r, out := flate.NewReader(bytes.NewReader(b)), make([]byte, size)
+	if _, err := io.ReadFull(r, out); err != nil {
+		return nil, err
+	}
+	if n, _ := r.Read(make([]byte, 1)); n != 0 {
+		return nil, errors.New("a part is longer than it should be")
+	}
+	return out, nil
+}
+
 type File struct {
 	Path  string `json:"path"`
 	Size  int64  `json:"size"`
@@ -93,7 +129,7 @@ func (m *Manifest) check() error {
 	}
 	seen, start := map[string]bool{}, false
 	for i, p := range m.Parts {
-		if len(p.Hash) != 64 || p.Size < 1 || p.Size > most || p.At < 0 || p.Pack == "" || strings.ContainsAny(p.Pack, "/\\:") {
+		if len(p.Hash) != 64 || p.Size < 1 || p.Size > most || p.At < 0 || p.Small < 0 || p.Small >= p.Size || p.Pack == "" || strings.ContainsAny(p.Pack, "/\\:") {
 			return fmt.Errorf("part %d makes no sense", i)
 		}
 	}

@@ -128,7 +128,7 @@ func update(src Source, m *Manifest, dir string, p *Progress, look bool) error {
 		}
 		if _, ok := have[q.Hash]; !ok {
 			miss = append(miss, i)
-			p.Total.Add(q.Size)
+			p.Total.Add(q.sent())
 		}
 	}
 	if err := fetch(src, m, miss, store, p); err != nil {
@@ -226,7 +226,7 @@ func fetch(src Source, m *Manifest, miss []int, store string, p *Progress) error
 		if n := len(runs); n > 0 {
 			r := runs[n-1]
 			a, z := m.Parts[r[0]], m.Parts[r[len(r)-1]]
-			if z.Pack == q.Pack && z.At+z.Size == q.At && q.At+q.Size-a.At <= together {
+			if z.Pack == q.Pack && z.At+z.sent() == q.At && q.At+q.sent()-a.At <= together {
 				runs[n-1] = append(r, i)
 				continue
 			}
@@ -269,7 +269,7 @@ feed:
 // run fetches parts that lie side by side, and gives back those still missing when the line breaks.
 func run(src Source, m *Manifest, r []int, store string, p *Progress) ([]int, error) {
 	a, z := m.Parts[r[0]], m.Parts[r[len(r)-1]]
-	in, err := src.Range(a.Pack, a.At, z.At+z.Size-a.At)
+	in, err := src.Range(a.Pack, a.At, z.At+z.sent()-a.At)
 	if err != nil {
 		return r, err
 	}
@@ -278,7 +278,7 @@ func run(src Source, m *Manifest, r []int, store string, p *Progress) ([]int, er
 	defer dog.Stop() // a line that has gone silent
 	for len(r) > 0 {
 		q := m.Parts[r[0]]
-		b := make([]byte, q.Size)
+		b := make([]byte, q.sent())
 		for n := 0; n < len(b); {
 			k, err := in.Read(b[n:])
 			n += k
@@ -294,8 +294,13 @@ func run(src Source, m *Manifest, r []int, store string, p *Progress) ([]int, er
 				return r, err
 			}
 		}
+		if q.Small > 0 {
+			if o, err := loosen(b, q.Size); err == nil {
+				b = o
+			}
+		}
 		if hashOf(b) != q.Hash {
-			p.Done.Add(-q.Size)
+			p.Done.Add(-q.sent())
 			return r, errors.New("a part arrived damaged")
 		}
 		tmp := filepath.Join(store, q.Hash+".tmp")
