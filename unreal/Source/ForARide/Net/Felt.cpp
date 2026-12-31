@@ -187,7 +187,7 @@ namespace Ride::Casino
 		const bool bMain = H == Hand_::Main; if ((bMain ? Is.Main : Is.Other).empty()) return Wants::Nothing;
 		if (Kind == Game::Blackjack)
 		{
-			const Blackjack& J = T.Cards(K); const auto& Mine = J.Places[size_t(Me)]; using St = Blackjack::Stage; if (J.On == St::Bets) { if (!bMain) T.Clear(); else if (On == Zone::Cards) { if (Mine.Bet) T.Go(); else T.Again(); Say(Heard_::Tap); } else T.Bet(0, Mine.Bet + Chip); } else if (J.On == St::Insure) T.Insure(bMain); else if (On == Zone::Bet) { T.Play(Is.Main[0] == 'S' ? Move::Split : Move::Double); Split = 0; } else { T.Play(bMain ? Move::Hit : Move::Stand); Say(bMain ? Heard_::Tap : Heard_::Slide); }
+			const Blackjack& J = T.Cards(K); const auto& Mine = J.Places[size_t(Me)]; using St = Blackjack::Stage; if (J.On == St::Bets) { if (!bMain) T.Clear(); else if (On == Zone::Cards) { if (Mine.Bet) T.Go(); else T.Again(); Say(Heard_::Tap); } else T.Bet(0, Mine.Bet + Chip); } else if (J.On == St::Insure) T.Insure(bMain); else if (On == Zone::Bet && Is.Other.empty()) { T.Play(Is.Main[0] == 'S' ? Move::Split : Move::Double); Split = 0; } else { T.Play(bMain ? Move::Hit : Move::Stand); Say(bMain ? Heard_::Tap : Heard_::Slide); }
 		}
 		else if (Kind == Game::Craps) { if (On == Zone::Bowl) T.Go(); else if (bMain) T.Bet(Is.Spot, Chip); else T.Take(Is.Spot); }
 		else if (Kind == Game::Roulette) { const auto& Mine = T.Wheel(K).Places[size_t(Me)]; if (On == Zone::Bowl) { if (Mine.Bets.empty()) T.Again(); else T.Go(); } else if (bMain) T.Bet(Is.Spot, Chip); else T.Take(Is.Spot); }
