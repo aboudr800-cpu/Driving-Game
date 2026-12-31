@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Game/RideSlot.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -33,7 +34,7 @@ UStaticMesh* FRideWheels::Build(UObject* Owner, const Ride::WheelMesh& M, bool b
 	FMeshDescription D; FStaticMeshAttributes A(D); A.Register(); auto At = A.GetVertexPositions(); auto Normals = A.GetVertexInstanceNormals(); auto Tangents = A.GetVertexInstanceTangents(); auto Signs = A.GetVertexInstanceBinormalSigns(); auto Uvs = A.GetVertexInstanceUVs(); Uvs.SetNumChannels(5); auto Slots = A.GetPolygonGroupMaterialSlotNames(); UStaticMesh* Mesh = NewObject<UStaticMesh>(Owner);
 	for (int32 K = 0; K < Parts; K++)
 	{
-		const Ride::WheelPiece& P = M.Of[size_t(K)]; if (P.Corners.empty() || (WheelPart(K) == WheelPart::Caliper) != bCaliper) continue; const FName Slot(*FString::Printf(TEXT("Part%d"), K)); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(FStaticMaterial(Wear[K], Slot, Slot));
+		const Ride::WheelPiece& P = M.Of[size_t(K)]; if (P.Corners.empty() || (WheelPart(K) == WheelPart::Caliper) != bCaliper) continue; const FName Slot(*FString::Printf(TEXT("Part%d"), K)); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(Ride::SlotOf(Wear[K], Slot));
 		const bool bTread = WheelPart(K) == WheelPart::Tread, bBack = WheelPart(K) == WheelPart::Back; const float Round = bRight && bTread ? -1.f : 1.f; TArray<FVertexInstanceID> Corner; Corner.Reserve(int32(P.Points.size()));
 		for (const Ride::WheelPoint& V : P.Points)
 		{

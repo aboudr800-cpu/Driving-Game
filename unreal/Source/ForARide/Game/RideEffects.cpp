@@ -5,6 +5,7 @@
 #include "Components/RectLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Game/RideUnits.h"
+#include "Game/RideSlot.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -15,7 +16,7 @@ struct FRideCorner { FVector3f At, Normal, Along; FVector2f Uv; float Part = 0, 
 static UStaticMesh* Shape(UObject* Owner, const TArray<FRideCorner>& Corners, const TArray<int32>& Threes)
 {
 	FMeshDescription D; FStaticMeshAttributes A(D); A.Register(); auto At = A.GetVertexPositions(); auto Normals = A.GetVertexInstanceNormals(); auto Tangents = A.GetVertexInstanceTangents(); auto Signs = A.GetVertexInstanceBinormalSigns(); auto Uvs = A.GetVertexInstanceUVs(); Uvs.SetNumChannels(2); auto Slots = A.GetPolygonGroupMaterialSlotNames(); UStaticMesh* Mesh = NewObject<UStaticMesh>(Owner);
-	const FName Slot(TEXT("All")); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, Slot, Slot)); TArray<FVertexInstanceID> Made;
+	const FName Slot(TEXT("All")); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(Ride::SlotOf(nullptr, Slot)); TArray<FVertexInstanceID> Made;
 	for (const FRideCorner& C : Corners) { const FVertexID Id = D.CreateVertex(); At[Id] = C.At; const FVertexInstanceID I = D.CreateVertexInstance(Id); Made.Add(I); Normals[I] = C.Normal; Tangents[I] = C.Along; Signs[I] = C.Side; Uvs.Set(I, 0, C.Uv); Uvs.Set(I, 1, FVector2f(C.Part, 0)); }
 	for (int32 I = 0; I + 2 < Threes.Num(); I += 3) { const FVertexInstanceID Three[] = {Made[Threes[I]], Made[Threes[I + 1]], Made[Threes[I + 2]]}; D.CreateTriangle(Group, Three); }
 	UStaticMesh::FBuildMeshDescriptionsParams How; How.bBuildSimpleCollision = false; How.bFastBuild = true; How.bUseHashAsGuid = false; How.bMarkPackageDirty = false; How.bCommitMeshDescription = false; TArray<const FMeshDescription*> All; All.Add(&D); Mesh->NeverStream = true; Mesh->BuildFromMeshDescriptions(All, How); return Mesh;

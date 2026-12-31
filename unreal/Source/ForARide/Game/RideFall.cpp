@@ -3,6 +3,7 @@
 #include "Driving/RideMap.h"
 #include "Engine/StaticMesh.h"
 #include "Game/RideUnits.h"
+#include "Game/RideSlot.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -15,7 +16,7 @@ static constexpr int32 FallMany = 9000; static const FVector FallBox(44, 44, 26)
 static UStaticMesh* FallCards(UObject* Owner)
 {
 	FMeshDescription D; FStaticMeshAttributes A(D); A.Register(); auto At = A.GetVertexPositions(); auto Normals = A.GetVertexInstanceNormals(); auto Tangents = A.GetVertexInstanceTangents(); auto Signs = A.GetVertexInstanceBinormalSigns(); auto Uvs = A.GetVertexInstanceUVs(); Uvs.SetNumChannels(3); auto Slots = A.GetPolygonGroupMaterialSlotNames(); UStaticMesh* Mesh = NewObject<UStaticMesh>(Owner);
-	const FName Slot(TEXT("All")); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, Slot, Slot)); uint32 Seed = 7; const auto Any = [&Seed] { Seed += 0x9E3779B9u; uint32 N = Seed; N = (N ^ (N >> 16)) * 0x21F0AAADu; N = (N ^ (N >> 15)) * 0x735A2D97u; return float((N ^ (N >> 15)) >> 8) / 16777216.f; };
+	const FName Slot(TEXT("All")); const FPolygonGroupID Group = D.CreatePolygonGroup(); Slots[Group] = Slot; Mesh->GetStaticMaterials().Add(Ride::SlotOf(nullptr, Slot)); uint32 Seed = 7; const auto Any = [&Seed] { Seed += 0x9E3779B9u; uint32 N = Seed; N = (N ^ (N >> 16)) * 0x21F0AAADu; N = (N ^ (N >> 15)) * 0x735A2D97u; return float((N ^ (N >> 15)) >> 8) / 16777216.f; };
 	for (int32 I = 0; I < FallMany; I++)
 	{
 		const FVector2f Ra(Any(), Any()), Rb(Any(), Any()); const FVector3f Mid((Ra.X - .5f) * 4400, (Ra.Y - .5f) * 4400, (Rb.X - .5f) * 2600); FVertexInstanceID C[4];
