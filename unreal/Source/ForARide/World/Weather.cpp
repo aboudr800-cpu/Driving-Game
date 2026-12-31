@@ -53,6 +53,20 @@ namespace Ride
 		N.Hour = Clamp(D[0], 0, 24); N.Minutes = Clamp(D[1], 0, 1e5); N.Left = Clamp(D[2], 0, 1e4); N.Wet = Clamp(D[3], 0, 1); N.White = Clamp(D[4], 0, 1); N.Time = Clamp(D[5], 0, 1e9); N.Began = Clamp(D[6], -1e12, 1e12); const auto Air = [&D](int I) { return WeatherAir{Clamp(D[I], 0, 1), Clamp(D[I + 1], 0, 1), Clamp(D[I + 2], 1e-5, .02), Clamp(D[I + 3], 0, 1), Clamp(D[I + 4], 0, 1), Clamp(D[I + 5], 0, 40)}; }; N.Now = Air(7); N.Seen = Air(13); N.Choice = C; N.Kind = WeatherKind(K & 127); N.bHurry = (K & 128) != 0; S = N; Rest = 0; return true;
 	}
 
+	std::string Weather::Keep() const { static constexpr char Hex[] = "0123456789abcdef"; std::string T; for (const uint8_t B : Pack()) { T += Hex[B >> 4]; T += Hex[B & 15]; } return T; }
+	bool Weather::Resume(const std::string& Kept)
+	{
+		if (Kept.empty() || Kept.size() % 2) return false; std::vector<uint8_t> B; const auto Of = [](char C) { return C >= '0' && C <= '9' ? C - '0' : C >= 'a' && C <= 'f' ? C - 'a' + 10 : -1; }; for (size_t I = 0; I < Kept.size(); I += 2) { const int H = Of(Kept[I]), L = Of(Kept[I + 1]); if (H < 0 || L < 0) return false; B.push_back(uint8_t(H * 16 + L)); } return Unpack(B);
+	}
+	std::vector<Weather::Spell> Weather::Ahead(int Many) const // chances are only taken when the weather changes, so the same dice tell what will come
+	{
+		std::vector<Spell> All; if (S.Choice || Random) return All; Weather W = *this; double In = S.Left; for (int I = 0; I < Many; I++) { const auto& N = NextOf(W.S.Kind); W.S.Kind = N[std::min(N.size() - 1, size_t(W.Chance() * double(N.size())))]; All.push_back({W.S.Kind, std::max(0., In)}); In += 150 + W.Chance() * 270; } return All;
+	}
+	std::string Weather::Soon() const
+	{
+		for (const Spell& N : Ahead(8)) if (N.Is != S.Kind) { const int Min = int(std::lround(N.In / 60)); const std::string What = N.Is == WeatherKind::Clear ? (S.Kind == WeatherKind::Cloudy ? "Sunny" : "Clearing up") : WeatherNames()[size_t(N.Is) + 1]; return What + (Min < 1 ? " soon" : " in " + std::to_string(Min) + " min"); } return {};
+	}
+
 	double Weather::Dark() const { return Smooth(.1, -.09, SunAt(S.Hour).Y); }
 	double Weather::LampsOn() const { const double Y = SunAt(S.Hour).Y; return std::max(Smooth(.13, .02, Y), Smooth(.75, 1, S.Now.Gloom) * Smooth(.45, .2, Y)); }
 	double Weather::BeamsOn() const { return std::max(LampsOn(), Smooth(.1, .4, std::max({S.Now.Rain, S.Now.Snow, S.Now.Fog * 120}))); }

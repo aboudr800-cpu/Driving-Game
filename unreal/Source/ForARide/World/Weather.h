@@ -40,6 +40,8 @@ namespace Ride
 		void Begin(double Clock) { S.Began = Clock - double(S.Ticks) * Tick; Rest = 0; } void To(double Clock); // the clock says this now, from here on; and: go on until then. Alone: seconds driven. In a room: its host's clock
 		void Step(double Dt);                                                                          // straight from weather.js; To does it in ticks
 		std::vector<uint8_t> Pack() const; bool Unpack(std::span<const uint8_t> From);                 // the host's state, 166 bytes, to go on from
+		std::string Keep() const; bool Resume(const std::string& Kept);                                // the same state as text, for the next evening or the next map; the clock is set with Begin
+		struct Spell { WeatherKind Is; double In; }; std::vector<Spell> Ahead(int Many) const; std::string Soon() const; // what comes next and in how many real seconds, exactly; nothing when somebody has chosen the weather. Soon: the next that is different, for the phone: "Rain in 4 min"
 		SkyNow Look() const;
 
 		double Hour() const { return S.Hour; } double Minutes() const { return S.Minutes; } int Choice() const { return S.Choice; } WeatherKind Kind() const { return S.Kind; } const WeatherAir& Now() const { return S.Now; } double Wet() const { return S.Wet; } double White() const { return S.White; } double Left() const { return S.Left; }

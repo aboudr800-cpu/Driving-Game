@@ -58,5 +58,15 @@ int main(int Count, char** Names)
 		}
 		Need(!Moved, "without snow something is different"); Need(!Out, "snow out of range"); Need(White > .55 && Wall < .35 && Middle > Track * 1.8, "where the snow lies"); std::printf("snow: level ground %.2f bright, walls %.2f; on the road %.2f between the wheels, %.2f in their tracks\n", White, Wall, Middle, Track);
 	}
+	// ---- what comes next is known, and a sky goes on where it was left
+	{
+		int Seen = 0; for (uint32_t Seed = 1; Seed <= 12; Seed++)
+		{
+			Weather W(Seed); W.SetMinutes(48); W.SetHour(9); W.Choose(0, true); W.Begin(0); W.To(700 + Seed * 37); const auto Next = W.Ahead(4); Need(Next.size() == 4, "a forecast"); const double T0 = 700 + Seed * 37; double T = T0; WeatherKind Was = W.Kind(); std::vector<Weather::Spell> Real; for (const auto& N : Next) if (N.Is != Was) { Real.push_back(N); Was = N.Is; } Was = W.Kind();
+			Weather B; Need(B.Resume(W.Keep()) && B.Keep() == W.Keep() && B.Hour() == W.Hour(), "kept as text"); B.Begin(50); B.To(150); Weather C = W; C.To(T0 + 100); Need(std::abs(B.Hour() - C.Hour()) < .01 && B.Kind() == C.Kind() && std::abs(B.Wet() - C.Wet()) < .01, "another evening goes on from there");
+			for (const auto& N : Real) { while (W.Kind() == Was && T < T0 + 3000) W.To(T += .5); Need(W.Kind() == N.Is && std::abs(T - T0 - N.In) < 2, "the forecast was wrong"); Was = W.Kind(); Seen++; } if (Seed < 4) std::printf("%s, then: %s\n", WeatherNames()[size_t(B.Kind()) + 1].c_str(), B.Soon().c_str());
+		}
+		Need(Seen > 20, "it changes"); Weather W; W.Choose(4, true); Need(W.Ahead(3).empty() && W.Soon().empty(), "no forecast for chosen weather"); Need(!W.Resume("") && !W.Resume("zz") && !W.Resume(std::string(332, 'f')), "nonsense is no sky");
+	}
 	std::printf("%d wrong\n", Bad); return Bad ? 1 : 0;
 }
