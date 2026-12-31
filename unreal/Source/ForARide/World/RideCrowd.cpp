@@ -42,7 +42,7 @@ namespace
 		void Thing(const UStaticMesh* Mesh, const FTransform& T, const FString& Name, bool bOwn) // bOwn: with its own materials, otherwise unreal_crowd.py gives this slot one
 		{
 			if (!Mesh || !Mesh->GetRenderData() || !Mesh->GetRenderData()->LODResources.Num()) return; const FStaticMeshLODResources& L = Mesh->GetRenderData()->LODResources[0]; const int32 From = Shape.At.Num(), N = int32(L.VertexBuffers.PositionVertexBuffer.GetNumVertices()); const FMatrix Turn = T.ToMatrixWithScale().InverseFast().GetTransposed();
-			for (int32 K = 0; K < N; K++) { Shape.At.Add(FVector3f(T.TransformPosition(FVector(L.VertexBuffers.PositionVertexBuffer.VertexPosition(K))))); Shape.Normal.Add(FVector3f(Turn.TransformVector(FVector(FVector3f(L.VertexBuffers.StaticMeshVertexBuffer.VertexTangentZ(K)))).GetSafeNormal())); Shape.Uvs[0].Add(L.VertexBuffers.StaticMeshVertexBuffer.GetVertexUV(K, 0)); }
+			for (int32 K = 0; K < N; K++) { Shape.At.Add(FVector3f(T.TransformPosition(FVector(L.VertexBuffers.PositionVertexBuffer.VertexPosition(K))))); Shape.Normal.Add(FVector3f(FVector(Turn.TransformVector(FVector(FVector3f(L.VertexBuffers.StaticMeshVertexBuffer.VertexTangentZ(K))))).GetSafeNormal())); Shape.Uvs[0].Add(L.VertexBuffers.StaticMeshVertexBuffer.GetVertexUV(K, 0)); }
 			const FIndexArrayView I = L.IndexBuffer.GetArrayView(); int32 Nr = 0; for (const FStaticMeshSection& Q : L.Sections) { FRideShape::FPart& P = Part(bOwn ? FName(*(Name + FString::FromInt(Nr++))) : FName(*Name), bOwn ? Lasting(Mesh->GetMaterial(Q.MaterialIndex), Name) : nullptr); for (uint32 K = 0; K < Q.NumTriangles * 3; K++) P.Corners.Add(From + int32(I[Q.FirstIndex + K])); }
 		}
 		void Skin(USkeletalMeshComponent* C, const FString& Name)

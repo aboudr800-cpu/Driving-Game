@@ -18,7 +18,7 @@ const commit = git('rev-parse', 'HEAD'), known = last.commit && spawnSync('git',
 const art = changed.filter(f => /^tools\/unreal\/(unreal_|make_|goods|export_)/.test(f)); if (art.length) say(`Scripts for models or materials have changed since the last version: ${art.slice(0, 6).map(f => path.basename(f)).join(', ')}${art.length > 6 ? ' and others' : ''}. If they have not been run in Unreal yet, friends will get the old ones.`);
 
 // ---- packing. Development rather than Shipping: the game's own checks and its log go on working.
-const game = path.join(out, 'Windows'), engine = process.env.UE_ROOT ?? ['C:', 'D:', 'E:'].flatMap(d => [`${d}/Program Files/Epic Games/UE_5.8`, `${d}/Epic Games/UE_5.8`, `${d}/UE_5.8`]).find(p => fs.existsSync(path.join(p, 'Engine/Build/BatchFiles/RunUAT.bat')));
+const game = path.join(out, 'Windows'), engine = process.env.UE_ROOT ?? ['C:', 'D:', 'E:'].flatMap(d => [`${process.env.USERPROFILE ?? d}/Epic Games/UE_5.8`, `${d}/Program Files/Epic Games/UE_5.8`, `${d}/Epic Games/UE_5.8`, `${d}/UE_5.8`]).find(p => fs.existsSync(path.join(p, 'Engine/Build/BatchFiles/RunUAT.bat')));
 if (!has('--packed')) {
   if (!win || !engine) stop('Unreal 5.8 was not found. If it is somewhere else, set UE_ROOT to its folder.');
   for (const f of ['Moods.json', 'News.txt']) fs.copyFileSync('unreal/Config/' + f, 'unreal/Data/' + f); // News.txt: what the pop-up tells players once after an update; put a new part on top of it before publishing
