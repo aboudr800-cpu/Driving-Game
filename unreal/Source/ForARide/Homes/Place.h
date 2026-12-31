@@ -11,7 +11,7 @@ namespace Ride::Homes
 	struct Plan
 	{
 		struct Floor { double X0 = 0, X1 = 0, Z0 = 0, Z1 = 0, Y = 0, To = 0; int Along = 0; bool In(double X, double Z, double Slack = .01) const { return X > X0 - Slack && X < X1 + Slack && Z > Z0 - Slack && Z < Z1 + Slack; } double At(double X, double Z, double Ends = 0) const; }; // To, Along: steps or a ramp, from Y where x (1) or z (2) begins to To where it ends; Ends: how much of it is a soft bend at either end
-		struct Wall : Solid { double Low = 0, High = 0; }; struct Door : Wall { int Is = 0; }; enum { Slides, Rolls, Upper, Lower }; // Door: B is how thick it is. Slides: for people; Rolls: a garage door; Upper, Lower: the car elevator's
+		struct Wall : Solid { double Low = 0, High = 0; int Part = -1; uint32_t Only = 0; bool Stands(const Look* L, const Look& Usual) const { return Part < 0 || Only >> (L ? *L : Usual).Of[size_t(Part)] & 1; } }; struct Door : Wall { int Is = 0; }; enum { Slides, Rolls, Upper, Lower }; // Part, Only: stands there only with one of these choices, a bit for each. Door: B is how thick it is. Slides: for people; Rolls: a garage door; Upper, Lower: the car elevator's
 		struct Room : Floor { std::string Name; }; struct Stood { double X = 0, Z = 0, Yaw = 0; };
 		int Front = -1; std::vector<Floor> Floors, Drives; std::vector<Wall> Walls; std::vector<Door> Doors; std::optional<Floor> Platform, Pool, Garden; std::vector<Spot> Spots; std::vector<Room> Rooms; std::vector<Stood> Guests; Stood Entry; Floor Lot; // Front: which way the road is, -1 or 1 along z. Platform: from Y to To. Guests: where their cars stand
 		static std::optional<Plan> Read(const std::string& Text);
@@ -22,6 +22,9 @@ namespace Ride::Homes
 
 	// What the owner's computer says and the others follow, a few bytes: which garage doors shall be open, where the elevator goes.
 	struct Wanted { uint16_t Doors = 0; bool bUp = false; float Level = 0; bool operator==(const Wanted&) const = default; }; // Level: where the elevator is, 0 below to 1 above
+
+	// A garage door in Panels leaves that run up and back under the ceiling. Where the lower edge of leaf Nr is: Up from the floor, In from the door's own place, Tip: how far it has turned, 0 upright to 1 lying.
+	struct Leaf { double Up = 0, In = 0, Tip = 0; }; static constexpr int Panels = 6; Leaf LeafAt(double Open, int Nr, double High);
 
 	class Site // one house that stands
 	{
@@ -46,7 +49,7 @@ namespace Ride::Homes
 		static constexpr double LiftHigh = 1.95, DeckFast = 9; const Plan::Room* RoomAt(const Vec& World) const;
 
 	private:
-		bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; PeerId Had = 0; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
+		bool There(const Plan::Wall& W) const { return W.Stands(Has ? &Has->Done : nullptr, Usual); } const Look Usual; bool Out_(const std::string& Car) const { return std::find(Away.begin(), Away.end(), Car) != Away.end(); } double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; PeerId Had = 0; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
 	};
 
 	// All houses of one map, and the ground under them.

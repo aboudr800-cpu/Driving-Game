@@ -12,11 +12,11 @@ namespace Ride::Homes
 	}
 	std::optional<Plan> Plan::Read(const std::string& Text)
 	{
-		Plan P; std::istringstream In(Text); std::string W; const auto Box = [&In](Floor& F) { In >> F.X0 >> F.X1 >> F.Z0 >> F.Z1; }; bool bLot = false;
+		Plan P; std::istringstream In(Text); std::string W; const auto Box = [&In](Floor& F) { In >> F.X0 >> F.X1 >> F.Z0 >> F.Z1; }; bool bLot = false; int Part = -1; uint32_t Only = 0;
 		while (In >> W)
 		{
 			Floor F; if (W == "front") In >> P.Front; else if (W == "floor") { Box(F); In >> F.Y; F.To = F.Y; P.Floors.push_back(F); } else if (W == "steps" || W == "drive") { Box(F); In >> F.Y >> F.To >> F.Along; (W == "steps" ? P.Floors : P.Drives).push_back(F); }
-			else if (W == "wall") { Wall A; In >> A.X >> A.Z >> A.Ux >> A.Uz >> A.A >> A.B >> A.Low >> A.High; P.Walls.push_back(A); } else if (W == "door") { Door D; In >> D.Is >> D.X >> D.Z >> D.Ux >> D.Uz >> D.A >> D.Low >> D.High; D.B = .05; if (D.Is < 0 || D.Is > Lower) return {}; P.Doors.push_back(D); }
+			else if (W == "wall") { Wall A; In >> A.X >> A.Z >> A.Ux >> A.Uz >> A.A >> A.B >> A.Low >> A.High; A.Part = Part; A.Only = Only; P.Walls.push_back(A); } else if (W == "when") { std::string Name, Rest; In >> Name; std::getline(In, Rest); Part = -1; Only = 0; for (int I = 0; I < int(Homes::Part::Count); I++) if (Name == IdOf(Homes::Part(I))) Part = I; if (Part >= 0) { std::istringstream C(Rest); for (std::string Q; C >> Q;) for (size_t I = 0; I < ChoicesOf(Homes::Part(Part)).size(); I++) if (Q == ChoicesOf(Homes::Part(Part))[I].Id) Only |= 1u << I; } else if (Name != "none") return {}; } else if (W == "door") { Door D; In >> D.Is >> D.X >> D.Z >> D.Ux >> D.Uz >> D.A >> D.Low >> D.High; D.B = .05; if (D.Is < 0 || D.Is > Lower) return {}; P.Doors.push_back(D); }
 			else if (W == "platform") { Box(F); In >> F.Y >> F.To; P.Platform = F; } else if (W == "pool") { Box(F); In >> F.Y; P.Pool = F; } else if (W == "garden") { Box(F); In >> F.Y; P.Garden = F; } else if (W == "spot") { Spot S; int L = 0, T = 0; In >> S.X >> S.Z >> S.Yaw >> L >> T; S.bCanLift = L != 0; S.bCanTurn = T != 0; P.Spots.push_back(S); }
 			else if (W == "room") { Room R; In >> R.Name; Box(R); In >> R.Y; P.Rooms.push_back(R); } else if (W == "entry" || W == "park") { Stood S; In >> S.X >> S.Z >> S.Yaw; S.Yaw *= Pi / 180; if (W == "entry") P.Entry = S; else P.Guests.push_back(S); } else if (W == "keep") { Box(P.Lot); bLot = true; } else if (W == "dig" || W == "tower") { double No; for (int I = 0; I < 5; I++) In >> No; } else return {}; // the last two are for the land and the models
 			if (!In) return {};
@@ -25,7 +25,13 @@ namespace Ride::Homes
 	}
 
 	static double PlaceRound(const Plan& P) { double R = 0; for (const double X : {P.Lot.X0, P.Lot.X1}) for (const double Z : {P.Lot.Z0, P.Lot.Z1}) R = std::max(R, std::hypot(X, Z)); for (const auto& D : P.Drives) for (const double X : {D.X0, D.X1}) for (const double Z : {D.Z0, D.Z1}) R = std::max(R, std::hypot(X, Z)); return R; }
-	Site::Site(const Plan& P, Kind K, int Nr, Vec Where, double Turned_) : Is(P), Of(K), Lot(Nr), At(Where), Yaw(Turned_), Round(PlaceRound(P)), Open(P.Doors.size()), Up(P.Spots.size()), Turn(P.Spots.size()), U(PlaceTurned({1, 0, 0}, Turned_)), V(PlaceTurned({0, 0, 1}, Turned_)), Moves(P.Spots.size()), Shuts(P.Doors.size()) { if (P.Platform) Deck = P.Platform->Y; for (size_t I = 0; I < Turn.size(); I++) if (P.Spots[I].bCanTurn) Turn[I] = P.Spots[I].Yaw; }
+	Leaf LeafAt(double Open, int Nr, double High)
+	{
+		static constexpr double Bend = .5; const double Tall = High / Panels; const auto On = [High](double S, double& Up, double& In) { const double A = (S - High) / Bend; if (A <= 0) { Up = S; In = 0; } else if (A < Pi / 2) { Up = High + Bend * std::sin(A); In = Bend * (1 - std::cos(A)); } else { Up = High + Bend; In = Bend + S - High - Bend * Pi / 2; } }; // straight up, round the bend, and back
+		Leaf L; const double S = Nr * Tall + Clamp(Open, 0, 1) * High; double Up, In; On(S, L.Up, L.In); On(S + Tall, Up, In); L.Tip = std::atan2(In - L.In, Up - L.Up) / (Pi / 2); return L;
+	}
+
+	Site::Site(const Plan& P, Kind K, int Nr, Vec Where, double Turned_) : Is(P), Of(K), Lot(Nr), At(Where), Yaw(Turned_), Round(PlaceRound(P)), Open(P.Doors.size()), Up(P.Spots.size()), Turn(P.Spots.size()), Usual(Home::New(K).Done), U(PlaceTurned({1, 0, 0}, Turned_)), V(PlaceTurned({0, 0, 1}, Turned_)), Moves(P.Spots.size()), Shuts(P.Doors.size()) { if (P.Platform) Deck = P.Platform->Y; for (size_t I = 0; I < Turn.size(); I++) if (P.Spots[I].bCanTurn) Turn[I] = P.Spots[I].Yaw; }
 	Vec Site::ToWorld(const Vec& P) const { return {At.X + U.X * P.X + V.X * P.Z, At.Y + P.Y, At.Z + U.Z * P.X + V.Z * P.Z}; }
 	Vec Site::ToHouse(const Vec& W) const { const double X = W.X - At.X, Z = W.Z - At.Z; return {X * U.X + Z * U.Z, W.Y - At.Y, X * V.X + Z * V.Z}; }
 
@@ -63,7 +69,7 @@ namespace Ride::Homes
 	void Site::Walls(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const
 	{
 		if (Far(X, Z) > Round + Reach) return; const Vec P = ToHouse({X, Feet, Z}); const auto Hits = [&P](const Plan::Wall& W) { return W.Low < P.Y + 1.72 && W.High > P.Y + .36; };
-		for (const auto& W : Is.Walls) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(true)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out);
+		for (const auto& W : Is.Walls) if (There(W) && Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(true)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out);
 		for (size_t I = 0; I < Is.Doors.size(); I++)
 		{
 			const auto& D = Is.Doors[I]; if (!Hits(D)) continue; if (D.Is != Plan::Slides) { if (Open[I] < .75) Put(D, P.X, P.Z, Reach, Out); continue; }
@@ -73,7 +79,7 @@ namespace Ride::Homes
 	void Site::CarWalls(double X, double Z, double Reach, std::vector<Solid>& Out) const
 	{
 		if (Far(X, Z) > Round + Reach) return; double H; const double Y = Level(X, Z, H) ? H - At.Y : 0; const Vec P = ToHouse({X, 0, Z}); const auto Hits = [Y](const Plan::Wall& W) { return W.Low < Y + 1.2 && W.High > Y + .3; };
-		for (const auto& W : Is.Walls) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(false)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (size_t I = 0; I < Is.Doors.size(); I++) if (Hits(Is.Doors[I]) && (Is.Doors[I].Is == Plan::Slides || Open[I] < .85)) Put(Is.Doors[I], P.X, P.Z, Reach, Out);
+		for (const auto& W : Is.Walls) if (There(W) && Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(false)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (size_t I = 0; I < Is.Doors.size(); I++) if (Hits(Is.Doors[I]) && (Is.Doors[I].Is == Plan::Slides || Open[I] < .85)) Put(Is.Doors[I], P.X, P.Z, Reach, Out);
 	}
 
 	// ---- what moves

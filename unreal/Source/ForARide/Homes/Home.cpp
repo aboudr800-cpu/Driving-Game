@@ -75,8 +75,8 @@ namespace Ride::Homes
 		static const auto Row = [](std::vector<Spot>& To, double X, double Z, double Step, int Many, double Yaw, bool bLift) { for (int I = 0; I < Many; I++) To.push_back({X + I * Step, Z, Yaw, bLift, false}); };
 		static const std::array<std::vector<Spot>, 3> All = [] {
 			std::array<std::vector<Spot>, 3> A; std::vector<Spot>& G = A[0]; G.push_back({3.4, 1.6, .6, false, true}); Row(G, -17.4, -3.9, 4, 3, 3.1416, true); Row(G, -17.4, 8.9, 4, 5, 0, true); // the glass house: the turntable first. As in tools/unreal/houses/plan.py, which Tests/Places holds against this
-			std::vector<Spot>& T = A[1]; T.push_back({18, -2.4, .6, false, true}); Row(T, 2.6, 6.1, 4, 5, 0, true); T.push_back({3.4, 1.2, -1.5708, false, false}); T.push_back({3.4, -6.2, -1.5708, false, false});
-			std::vector<Spot>& E = A[2]; const auto Bay = [](int I) { return -25.75 + (I + .5) * 5.9375; }; E.push_back({Bay(2), 5.2, .6, false, true}); E.push_back({Bay(6), 5.2, -.6, false, true}); for (const int I : {0, 1, 7, 5}) E.push_back({Bay(I), 5.7, 3.1416, false, false}); Row(E, -23.4, -5.6, 4.2, 7, 3.1416, true); Row(E, 9.4, -4.6, 5, 2, 3.1416, true); E.push_back({18.9, -4.4, 3.1416, false, false}); return A; }();
+			std::vector<Spot>& T = A[1]; T.push_back({18, -1.6, .6, false, true}); Row(T, 2.6, 6.1, 4, 5, 0, true); T.push_back({3.4, 1.2, -1.5708, false, false}); T.push_back({3.4, -5.6, -1.5708, false, false});
+			std::vector<Spot>& E = A[2]; const auto Bay = [](int I) { return -25.75 + (I + .5) * 5.9375; }; E.push_back({Bay(2), 5.2, .6, false, true}); E.push_back({Bay(6), 5.2, -.6, false, true}); for (const int I : {0, 1, 7, 5}) E.push_back({Bay(I), 5.7, 3.1416, false, false}); Row(E, -23.6, -5.6, 3.6, 7, 3.1416, true); Row(E, 9.4, -4.6, 5, 2, 3.1416, true); E.push_back({18.9, -4.4, 3.1416, false, false}); return A; }();
 		return All[size_t(K) % 3];
 	}
 	bool Home::Fits(int Nr, Stand S) const { const auto& A = SpotsOf(Is); return Nr >= 0 && Nr < int(A.size()) && (S == Stand::Lift ? A[size_t(Nr)].bCanLift : S == Stand::Turntable ? A[size_t(Nr)].bCanTurn : S < Stand::Count); }

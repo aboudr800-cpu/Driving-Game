@@ -20,6 +20,19 @@ int main(int Count, char** Args)
 		const std::string Text = PlanText(Kinds[K]); const auto P = Plan::Read(Text); Must(P.has_value(), "a plan cannot be read", K); if (!P) return 1; const auto& A = SpotsOf(Kind(K)); Must(A.size() == P->Spots.size(), "as many places", K); for (size_t I = 0; I < std::min(A.size(), P->Spots.size()); I++) { const auto &X = A[I], &Y = P->Spots[I]; Must(std::abs(X.X - Y.X) < .01 && std::abs(X.Z - Y.Z) < .01 && std::abs(X.Yaw - Y.Yaw) < .01 && X.bCanLift == Y.bCanLift && X.bCanTurn == Y.bCanTurn, "a place that is elsewhere in the plan", K, double(I)); }
 		for (size_t Cut = 7; Cut < Text.size(); Cut += 97) { std::string T = Text.substr(0, Cut); (void)Plan::Read(T); T = Text; T[Cut] = 'x'; (void)Plan::Read(T); }
 	}
+	// a garage door runs up and back without gaps; what one can choose stands clear of cars, doors, stairs and of each other
+	for (double O = 0; O <= 1.0001; O += .01) for (int I = 0; I < Panels; I++) { const Leaf L = LeafAt(O, I, 3.3); Must(L.Up >= -1e-9 && L.Up < 3.81 && L.In >= 0 && L.In < 3.4 && L.Tip > -1e-9 && L.Tip < 1.0001, "a leaf of the garage door", O, I); if (I) { const Leaf B = LeafAt(O, I - 1, 3.3); Must(std::hypot(B.Up + .55 * std::cos(B.Tip * Pi / 2) - L.Up, B.In + .55 * std::sin(B.Tip * Pi / 2) - L.In) < .04, "a gap in the garage door", O, I); } if (O == 0) Must(L.Tip == 0 && L.In == 0, "shut"); if (O > .999) Must(L.Up > 3.2, "open", L.Up); }
+	for (int K = 0; K < 3; K++)
+	{
+		const auto P = *Plan::Read(PlanText(Kinds[K])); int Some = 0; const auto Meet = [](const Plan::Wall& A, double X0, double X1, double Z0, double Z1, double Low, double High) { return A.X + A.A > X0 && A.X - A.A < X1 && A.Z + A.B > Z0 && A.Z - A.B < Z1 && A.High > Low && A.Low < High; };
+		for (const auto& W : P.Walls) if (W.Part >= 0)
+		{
+			Some++; Must(W.Only != 0, "a choice nobody can make", K, W.Part); for (size_t I = 0; I < P.Spots.size(); I++) { const auto& S = P.Spots[I]; const double Y = K == 1 ? 100 : K == 0 ? -5.4 : 0, C = std::abs(std::cos(S.Yaw)), N = std::abs(std::sin(S.Yaw)), Hx = S.bCanTurn ? 2.35 : 1.05 * C + 2.35 * N, Hz = S.bCanTurn ? 2.35 : 2.35 * C + 1.05 * N; Must(!Meet(W, S.X - Hx, S.X + Hx, S.Z - Hz, S.Z + Hz, Y, Y + 1.3), "it stands where a car stands", K, W.Part, double(I)); }
+			for (const auto& D : P.Doors) Must(!Meet(W, D.X - (D.Ux ? D.A : .9), D.X + (D.Ux ? D.A : .9), D.Z - (D.Uz ? D.A : .9), D.Z + (D.Uz ? D.A : .9), D.Low, D.High), "it stands in a door", K, W.Part, D.X); for (const auto& F : P.Floors) if (F.Along) Must(!Meet(W, F.X0 - (F.Along == 1 ? .8 : 0), F.X1 + (F.Along == 1 ? .8 : 0), F.Z0 - (F.Along == 2 ? .8 : 0), F.Z1 + (F.Along == 2 ? .8 : 0), std::min(F.Y, F.To) + .4, std::max(F.Y, F.To) + 1.8), "it stands on the stairs", K, W.Part, W.X);
+			for (const auto& O : P.Walls) if (&O != &W && O.Part != W.Part && O.High - O.Low < 2.6 && O.B > .06 && O.A > .06) Must(!Meet(W, O.X - O.A + .02, O.X + O.A - .02, O.Z - O.B + .02, O.Z + O.B - .02, O.Low + .05, O.High - .05) || O.High - O.Low > 2.4, "two things in one place", K, W.Part + O.Part * .01, W.X);
+		}
+		Must(Some > 25, "things one can choose", K, Some);
+	}
 	for (int M = 0; M < 3; M++)
 	{
 		const std::string Raw = All(Args[2 + M]); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(Raw.data()), Raw.size())) { std::printf("no map %s\n", Args[2 + M]); return 1; } Places Here; Must(Here.Read(All(Data + "homes.txt"), Maps[M], PlanText), "the lots cannot be read", M); Must(Here.All.size() == 12, "twelve lots", double(Here.All.size())); Map.SetBuilt(&Here);
@@ -56,7 +69,7 @@ int main(int Count, char** Args)
 			W.Drop({}); W.Pos = S.ToWorld({S.Is.Entry.X, 0, S.Is.Entry.Z}); W.Pos.Y = Map.Sample(W.Pos.X, W.Pos.Z).Height;
 			if (M == 0) Go({{-18.6, .07, -8}, {-18.6, .07, 1.2}, {-15, .07, 1.2}, {-8, .07, 2.4}, {-.6, .07, 2.6}, {-.4, .07, -3.1}, {7.5, .07, -3.1}, {7.5, .07, 4.8 - 10.6}, {9.25, .07, -5.8}, {9.25, -5.4, 4.6}, {8.5, -5.4, 5}, {7.4, -5.4, 0}, {-15, -5.4, 2}, {7.4, -5.4, 2.4}, {9.25, -5.4, 4.8}, {9.25, .07, -5.6}, {7.4, .07, -5.6}, {7.4, .07, 4.6}, {5.65, .07, 4.6}, {5.65, 4.63, -5.7}, {8.6, 4.63, -5.7}, {8.6, 4.63, 3}, {13.6, 4.63, 3}, {13.6, 4.63, 5.4}}, "stuck in the glass house");
 			if (M == 1) { S.Deck = 0; S.Want.bUp = false; Go({{11.5, 0, -16}, {11.5, 0, -11.5}}, "stuck before the tower"); const auto O = S.Near(W.Pos, W.Yaw, true); Must(O.What == Site::Does::Ride && !O.bDown, "no button in the elevator", double(O.What)); S.Do(O); double Most = 0; for (int I = 0; I < 4000; I++) { WalkInput In; W.Step(In, Cars, {}, 1. / 120); About = {{W.Pos, 0, false, 7}}; S.Step(About, 0, 1. / 120, true); const double Was = W.Pos.Y; W.Pos.Y += S.OnDeck(W.Pos) ? S.Rose : 0; Most = std::max(Most, std::abs(W.Pos.Y - Was)); } Must(std::abs(W.Pos.Y - S.At.Y - 100) < .05, "the elevator has not arrived", W.Pos.Y - S.At.Y); Go({{11.5, 100, -6}, {8, 100, -2.8}, {-1.5, 100, -2.8}, {-4, 100, 7}, {-1.6, 100, -2.8}, {8, 100, -2.8}, {11.5, 100, -11}}, "stuck in the penthouse"); }
-			if (M == 2) Go({{30.4, 0, 12.5}, {30.4, .05, 8.5}, {24, .05, 7}, {23.4, .05, 1.4}, {20.5, .02, 1.4}, {0, .02, 0}, {20.5, .02, 1.4}, {23.6, .05, 1.4}, {23.6, .05, -3.3}, {32.8, 3.95, -3.3}, {33, 3.95, 0}, {27, 3.95, 3}}, "stuck in the estate");
+			if (M == 2) Go({{30.4, 0, 12.5}, {30.4, .05, 8.5}, {24, .05, 7}, {23.4, .05, 1.4}, {20.5, .02, 1.4}, {0, .02, 0}, {20.5, .02, 1.4}, {23.6, .05, 1.4}, {23.6, .05, -3.3}, {32.8, 3.95, -3.3}, {33.6, 3.95, 0}, {27, 3.95, 3}}, "stuck in the estate");
 		}
 		// ---- a car: the garage door opens for the owner and not for a stranger; the elevator takes it up and lets it out
 		{
