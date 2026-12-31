@@ -118,7 +118,7 @@ namespace Ride
 	{
 		for (size_t K = 0; K < PlantKinds; K++)
 		{
-			auto& List = Out.Of[K]; List.clear(); const Plant P = Plant(K); if (!bSmall && !IsTree(P)) continue; const int N = Across[K]; std::vector<std::pair<double, Standing>> Found;
+			auto& List = Out.Of[K]; List.clear(); Out.Kept[K] = 0; const Plant P = Plant(K); if (!bSmall && !IsTree(P)) continue; const int N = Across[K]; std::vector<std::pair<double, Standing>> Found;
 			if ((P >= Plant::Needles || P == Plant::Grass) && Shapes.ToRoad((I + .5) * 64, (J + .5) * 64, 100) > 62) continue; // litter lies along the road only; elsewhere the ground's material shows it
 			for (int B = 0; B < N; B++) for (int A = 0; A < N; A++)
 			{
@@ -131,6 +131,11 @@ namespace Ride
 				const double Lean = IsTree(P) ? 0 : P == Plant::Young ? .15 : P == Plant::Fern || P == Plant::Grass ? .5 : P == Plant::Shrub ? .25 : 1, L = std::sqrt(1 + Lean * Lean * Slope * Slope), Down = IsTree(P) ? H - Low + .12 : P == Plant::Young ? H - Low + .04 : P == Plant::Fern ? .03 : P == Plant::Rock ? .12 + S.Want * .22 : P == Plant::Log ? .05 + Bend * .5 : P == Plant::Stump ? .06 + S.Want * .06 : P == Plant::Grass ? .02 : P == Plant::Shrub ? .05 : P == Plant::Pebbles ? .01 : P == Plant::Twig ? -.012 * Woods(S.X, S.Z) : 0; // twigs lie on the needles
 				Found.push_back({Luck(P, U, V, 6), {float(S.X), float(H - Down), float(S.Z), float(Luck(P, U, V, 7) * 2 * Pi), float(S.Want), float(-Hx * Lean / L), float(-Hz * Lean / L), float(P == Plant::Needles ? NeedlePick(S.X, S.Z, S.Want, Luck(P, U, V, 8)) : Luck(P, U, V, 8))}});
 			}
+			if (IsTree(P)) // what is seen from afar comes first
+			{
+				const bool bAll = Land == Country::Canyon || Found.size() <= 12, bRoad = !bAll && Shapes.ToRoad((I + .5) * 64, (J + .5) * 64, 100) < 76;
+				if (bAll || bRoad) for (auto& F : Found) if (bAll || Shapes.ToRoad(F.second.X, F.second.Z, 40) < 28) { F.first -= 1; Out.Kept[K]++; }
+			}
 			std::sort(Found.begin(), Found.end(), [](const auto& A, const auto& B) { return A.first < B.first; }); List.reserve(Found.size()); for (const auto& F : Found) List.push_back(F.second);
 		}
 	}
@@ -140,20 +145,21 @@ namespace Ride
 	{
 		const double Far = Reach(P); if (D >= Far) return 0;
 		if (!IsTree(P)) return Smooth(Far, Far * .5, D);
-		return D < 180 ? 1 : D < 450 ? Mix(1, .45, (D - 180) / 270) : D < 1100 ? Mix(.45, .12, (D - 450) / 650) : Mix(.12, .015, (D - 1100) / (Far - 1100)) * Smooth(Far, Far - 300, D);
+		return D < 350 ? 1 : D < 900 ? Mix(1, .45, (D - 350) / 550) : D < 1600 ? Mix(.45, .15, (D - 900) / 700) : Mix(.15, .015, (D - 1600) / (Far - 1600)) * Smooth(Far, Far - 300, D);
 	}
 	double RidePlants::Grow(Plant P, double D) { return IsTree(P) ? std::min(1.7, std::pow(std::max(Share(P, D), .02), -.22)) : 1; }
 
+	double RidePlants::Stays(double D, double Far) { return Smooth(Far, Far - 400, D); }
 	double RidePlants::Drawn(Plant P, double D) { const double S = Share(P, D); return S > 0 ? std::min(1.0, S * 1.15 + .005) : 0; }
 	double RidePlants::Stands(uint32_t N, uint32_t Count, double Luck, double Share)
 	{
 		if (Share <= 0) return 0;
 		const double Whole = (N + Luck) / std::max(1u, Count), From = std::max(0.0, (Whole - .005) / 1.15); return Share >= Whole ? 1 : Share <= From ? 0 : Smooth(From, Whole, Share); // the first is whole at the smallest share, the last when all are wanted
 	}
-	std::array<double, 3> RidePlants::Tight(const std::vector<Near>& Cells, std::array<double, 3> Last)
+	std::array<double, 3> RidePlants::Tight(const std::vector<Near>& Cells, std::array<double, 3> Last, double Trees)
 	{
 		// Too much of a group: everything counts as further away than it is. That thins what is far off and leaves what is close alone.
-		const std::array<size_t, 4> From = {0, size_t(Plant::Young), size_t(Plant::Needles), PlantKinds}; const std::array<double, 3> Most = {double(MostTrees), double(MostSmall), double(MostLitter)};
+		const std::array<size_t, 4> From = {0, size_t(Plant::Young), size_t(Plant::Needles), PlantKinds}; const std::array<double, 3> Most = {Trees, double(MostSmall), double(MostLitter)};
 		for (size_t G = 0; G < 3; G++)
 		{
 			const auto Sum = [&](double By) { double S = 0; for (const Near& C : Cells) for (size_t K = From[G]; K < From[G + 1]; K++) if (C.Count[K]) S += C.Count[K] * Drawn(Plant(K), C.Distance * By); return S; };

@@ -53,7 +53,7 @@ public:
 private:
 	struct FMaker; // the plain C++ parts, shared with the threads that use them
 	struct FStand { FPrimitiveInstanceId Id; float Size = 0; };
-	struct FSquare { TSharedPtr<Ride::CellPlants> Plants; bool bSmall = false, bAsked = false; std::array<TArray<FStand>, Ride::PlantKinds> Stand; std::array<float, Ride::PlantKinds> Share{}; }; // what stands now, in the order of the list, and the share that was wanted when that was last looked at
+	struct FSquare { TSharedPtr<Ride::CellPlants> Plants; bool bSmall = false, bAsked = false; std::array<TArray<FStand>, Ride::PlantKinds> Stand; std::array<float, Ride::PlantKinds> Share{}, Stays{}; }; // what stands now, in the order of the list, and the share that was wanted when that was last looked at
 	const FRideModels& Models(size_t Kind) const;
 	int32 Grow(const FIntPoint& P, FSquare& S, double Distance);
 

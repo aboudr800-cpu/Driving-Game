@@ -72,18 +72,18 @@ void ARideForest::Tick(float Seconds)
 	std::vector<Ride::RidePlants::Near> Near; TArray<TPair<double, FIntPoint>> All; for (auto It = Squares.CreateIterator(); It; ++It)
 	{
 		const double D = Away(It.Key()); if (D > Far + 300 && !It.Value().bAsked) { Grow(It.Key(), It.Value(), 1e9); It.RemoveCurrent(); continue; }
-		if (It.Value().Plants) { Ride::RidePlants::Near N{D, {}}; for (size_t K = 0; K < Ride::PlantKinds; K++) N.Count[K] = uint32_t(It.Value().Plants->Of[K].size()); Near.push_back(N); All.Add({D, It.Key()}); }
+		if (It.Value().Plants) { Ride::RidePlants::Near N{D, {}}; for (size_t K = 0; K < Ride::PlantKinds; K++) N.Count[K] = uint32_t(It.Value().Plants->Of[K].size()) - It.Value().Plants->Kept[K]; Near.push_back(N); All.Add({D, It.Key()}); }
 	}
-	Goal = Ride::RidePlants::Tight(Near, Goal); All.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; }); Order.Reset(); NearOnes = 0; for (const auto& [D, P] : All) { Order.Add(P); NearOnes += D < 600; }
+	Goal = Ride::RidePlants::Tight(Near, Goal, Maker->Plants.Room()); All.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; }); Order.Reset(); NearOnes = 0; for (const auto& [D, P] : All) { Order.Add(P); NearOnes += D < 600; }
 	for (auto It = Shown.CreateIterator(); It; ++It) // blocks far behind: their squares forget what stood there
 	{
 		const size_t K = size_t(It.Key().Z); const int32 B = BlockOf(K); if (Away(FIntPoint(It.Key().X * B + B / 2, It.Key().Y * B + B / 2)) <= Ride::RidePlants::Reach(Ride::Plant(K)) + 700) continue;
-		for (int32 A = 0; A < B * B; A++) if (FSquare* S = Squares.Find(FIntPoint(It.Key().X * B + A % B, It.Key().Y * B + A / B))) { S->Stand[K].Empty(); S->Share[K] = 0; }
+		for (int32 A = 0; A < B * B; A++) if (FSquare* S = Squares.Find(FIntPoint(It.Key().X * B + A % B, It.Key().Y * B + A / B))) { S->Stand[K].Empty(); S->Share[K] = S->Stays[K] = 0; }
 		for (UInstancedStaticMeshComponent* C : It.Value()) if (C) C->DestroyComponent(); It.RemoveCurrent();
 	}
 }
 
-static TAutoConsoleVariable<float> TreeStep(TEXT("Ride.TreeStep"), 1, TEXT("By how many dots of the screen a plant far off has to have grown before it is touched. Each touch has its shadow drawn again: with 0 driving through the forest costs a sixth of all frames"));
+static TAutoConsoleVariable<float> TreeStep(TEXT("Ride.TreeStep"), 2, TEXT("By how many dots of the screen a plant far off has to have grown before it is touched. Each touch has its shadow drawn again: with 0 driving through the forest costs a sixth of all frames"));
 // Every plant of a square as large as it is to be from this far: only what changes is touched, the rest stays as it stands. Says how many are new.
 int32 ARideForest::Grow(const FIntPoint& P, FSquare& S, double Distance)
 {
@@ -91,19 +91,20 @@ int32 ARideForest::Grow(const FIntPoint& P, FSquare& S, double Distance)
 	for (size_t K = 0; K < Ride::PlantKinds; K++)
 	{
 		const Ride::Plant Kind = Ride::Plant(K); const double At = Distance * Tightness[Ride::RidePlants::Group(K)], Share = Ride::RidePlants::Share(Kind, At); float& Last = S.Share[K]; TArray<FStand>& Up = S.Stand[K]; const auto& List = S.Plants->Of[K];
-		if (Share == double(Last) || (Share > 0 && Share < 1 && Last > 0 && FMath::Abs(Share - Last) < Last * .006)) continue;
-		const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(K).Meshes; Last = float(Share); if (!Meshes.Num() || !List.size()) continue;
-		const double Big = Ride::RidePlants::Grow(Kind, At); const uint32 Many = uint32(List.size()); const bool bLitter = K >= size_t(Ride::Plant::Needles), bTall = K <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low; what grows higher than wide counts by its height, or a thin weed is as high as a man
+		const double Stays = S.Plants->Kept[K] ? Ride::RidePlants::Stays(Distance, Maker->Plants.Stay()) : 0; float& Stayed = S.Stays[K]; const bool bSame = Stays == double(Stayed) || (Stays > 0 && Stays < 1 && Stayed > 0 && FMath::Abs(Stays - Stayed) < .02);
+		if (bSame && (Share == double(Last) || (Share > 0 && Share < 1 && Last > 0 && FMath::Abs(Share - Last) < Last * .006))) continue;
+		const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(K).Meshes; Last = float(Share); Stayed = float(Stays); if (!Meshes.Num() || !List.size()) continue;
+		const double Big = Ride::RidePlants::Grow(Kind, At); const uint32 All = uint32(List.size()), Kept = S.Plants->Kept[K], Many = All - Kept; const bool bLitter = K >= size_t(Ride::Plant::Needles), bTall = K <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low; what grows higher than wide counts by its height, or a thin weed is as high as a man
 		const int32 B = BlockOf(K); const FIntVector Block(FMath::FloorToInt32(double(P.X) / B), FMath::FloorToInt32(double(P.Y) / B), int32(K)); const double Luck = double((HashCombineFast(HashCombineFast(uint32(P.X) * 73856093u, uint32(P.Y) * 19349663u), uint32(K)) * 2654435761u) >> 8) / 16777216.;
 		TArray<UInstancedStaticMeshComponent*>* Mine = Shown.Find(Block); TArray<TArray<FTransform>, TInlineAllocator<16>> Places; TArray<TArray<int32>, TInlineAllocator<16>> Who; Places.SetNum(Meshes.Num()); Who.SetNum(Meshes.Num());
-		int32 Left = Up.Num(); // they stand in the order of the list, so what goes goes from the end
-		for (uint32 N = 0; N < Many; N++)
+		int32 Left = 0; // how far the list is in use; in between somebody may be missing
+		for (uint32 N = 0; N < All; N++)
 		{
-			const double Is = Ride::RidePlants::Stands(N, Many, Luck, Share); if (Is <= 0 && int32(N) >= Up.Num()) break;
-			const Ride::Standing& T = List[N]; const int32 M = FMath::Min(int32(T.Pick * Meshes.Num()), Meshes.Num() - 1); UStaticMesh* Mesh = Meshes[M]; const float Size = float(Is * Big);
-			if (Is <= 0) { if (Up[N].Id.IsValid() && Mine && (*Mine)[M]) (*Mine)[M]->RemoveInstanceById(Up[N].Id); Left = FMath::Min(Left, int32(N)); continue; }
-			const bool bNew = int32(N) >= Up.Num(); const float Step = FMath::Clamp(.01f + TreeStep.GetValueOnGameThread() * float(Distance * .0008 / FMath::Max(.05, double(T.Size))), .01f, .3f); /* about a dot of the screen */ if (!bNew && FMath::Abs(Up[N].Size - Size) < Step) continue;
-			if (bNew) Up.AddDefaulted(); Up[N].Size = Size; Left = FMath::Max(Left, int32(N) + 1); if (!Mesh) continue;
+			const double Is = N < Kept ? Stays : Ride::RidePlants::Stands(N - Kept, Many, Luck, Share); const bool bNew = int32(N) >= Up.Num() || !Up[N].Id.IsValid(); if (Is <= 0 && N >= Kept && int32(N) >= Up.Num()) break;
+			const Ride::Standing& T = List[N]; const int32 M = FMath::Min(int32(T.Pick * Meshes.Num()), Meshes.Num() - 1); UStaticMesh* Mesh = Meshes[M]; const float Size = float(N < Kept ? Is : Is * Big);
+			if (Is <= 0) { if (!bNew) { if (Mine && (*Mine)[M]) (*Mine)[M]->RemoveInstanceById(Up[N].Id); Up[N] = {}; } continue; } Left = int32(N) + 1;
+			const float Step = FMath::Clamp(.01f + TreeStep.GetValueOnGameThread() * float(Distance * .0008 / FMath::Max(.05, double(T.Size))), .01f, .3f); /* about a dot of the screen */ if (!bNew && FMath::Abs(Up[N].Size - Size) < Step) continue;
+			if (int32(N) >= Up.Num()) Up.SetNum(int32(N) + 1); Up[N].Size = Size; if (!Mesh) continue;
 			const FVector Box = Mesh->GetBoundingBox().GetSize(); const double Scale = FMath::Max(.02, double(Size)) * T.Size * 100 / FMath::Max(1.0, bTall ? Box.Z : FMath::Max3(Box.X, Box.Y, Box.Z * .8));
 			const FTransform Where(FRotationMatrix::MakeFromZX(Ride::WayToUnreal({T.Nx, 1, T.Nz}), Ride::WayToUnreal({FMath::Cos(T.Turn), 0, FMath::Sin(T.Turn)})).ToQuat(), Ride::ToUnreal({T.X, T.Y, T.Z}), FVector(Scale));
 			if (bNew) { Places[M].Add(Where); Who[M].Add(int32(N)); } else if (Up[N].Id.IsValid() && Mine && (*Mine)[M]) (*Mine)[M]->UpdateInstanceTransformById(Up[N].Id, Where, true, true);

@@ -10,7 +10,7 @@ namespace Ride
 
 	// Size in metres: the height of trees and ferns, the width of rocks, stumps and patches, the length of twigs and logs. Turn is about the upright. Nx and Nz lean its upright along the ground's own (all but trees). Pick chooses a model and a shade, 0 to 1; for needles, its first part is the thick patches of RideLitter and the rest the loose ones.
 	struct Standing { float X, Y, Z, Turn, Size, Nx, Nz, Pick; };
-	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; }; // each list in an order that thins evenly when only its beginning is drawn
+	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; std::array<uint32_t, PlantKinds> Kept{}; }; // Kept: so many at the beginning are seen from afar and always stand there, see Stay; each list in an order that thins evenly when only its beginning is drawn
 
 	enum class Country : uint8_t { Forest, Canyon, Highway };
 	struct Clearing { double X, Z, Radius; bool bTrees = false; }; // kept free, for places that are built
@@ -27,9 +27,10 @@ namespace Ride
 		struct Character { double Open, Thick, Gully, Stony; }; // what a stretch of forest is like, each 0 to 1: a glade, young trees close together, a ferny hollow, boulders. All 0: old trees and needles
 		static Character Like(double X, double Z);
 		static constexpr size_t MostTrees = 40000, MostSmall = 22000, MostLitter = 18000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
+		double Stay() const { return Land == Country::Canyon ? 3000 : Land == Country::Highway ? 2800 : 2200; } static double Stays(double Distance, double Stay); // Trees nobody can hide stand there all the way out to Stay metres and grow over its last 400, where they are a few dots high: all of the canyon's, and elsewhere those along a road or alone in a field. Only woods are thinned, behind their own first rows
 		struct Near { double Distance; std::array<uint32_t, PlantKinds> Count; };
 		static size_t Group(size_t Kind) { return Kind < size_t(Plant::Young) ? 0 : Kind < size_t(Plant::Needles) ? 1 : 2; }
-		static std::array<double, 3> Tight(const std::vector<Near>& Cells, std::array<double, 3> Last); // how much further away than it is everything of a group counts, so that no more than the limits is drawn; stays what it was as long as it does
+		static std::array<double, 3> Tight(const std::vector<Near>& Cells, std::array<double, 3> Last, double Trees = double(MostTrees)); double Room() const { return Land == Country::Forest ? 55000 : 75000; } // how much further away than it is everything of a group counts, so that no more than the limits is drawn; stays what it was as long as it does
 		static double Drawn(Plant P, double Distance); // the share that stands there at all, those that are still growing too
 		static double Stands(uint32_t N, uint32_t Count, double Luck, double Share); // how big the N-th of a square's plants is where Share of them is wanted: 0 not there, 1 whole. It hangs on nothing else, so nothing comes, goes or jumps because of its neighbours, and each grows slowly on the way there
 
