@@ -73,7 +73,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
     for (const w of this.wheels) { w.omega = 0; w.prevComp = null; w.sy = 0; } this.column = 0; this.air = 1;
-    this.gear = 1; this.chosen = 0; this.drifting = 0; this.held = 0; this.righting = this.tipped = 0; this.landing = this.aloft = 0; this.shift = 0; this.donut = this.burnout = this.neutral = 0; this.revs = .3;
+    this.gear = 1; this.chosen = 0; this.drifting = 0; this.held = 0; this.righting = this.tipped = 0; this.landing = this.aloft = 0; this.thrown = this.leant = this.flung = this.leaned = this.lifted = 0; this.crossed = 9; this.wasOut = 0; this.bend = 9; this.wasVx = this.wasVz = undefined; this.shift = 0; this.donut = this.burnout = this.neutral = 0; this.revs = .3;
   }
 
   // Already moving at `v`, along the slope of the road: a level push would drive it into a climb or launch it off a descent.
@@ -162,7 +162,14 @@ export class Vehicle {
 
     // Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
     const ab = Math.abs(this.beta), out = Math.abs(this.tail);
+    // A flick: the wheel held right over to one side, thrown right across to the other with the foot off the gas, and hard back on the gas while it is still there. The weight that swings over breaks the rear tyres loose.
+    // All of it has to be meant: somebody who swerves through the traffic, or a computer at the wheel, never asks for this.
+    const over = Math.abs(input.steer) > .9 ? Math.sign(input.steer) : 0; this.thrown = Math.max(0, (this.thrown ?? 0) - dt); this.crossed = (this.crossed ?? 9) + dt;
+    if (over && over === this.leant) this.leaned += dt; else if (over) { this.flung = over === -this.leant && this.leaned > .25 && this.crossed < .3 ? over : 0; this.leant = over; this.leaned = 0; this.lifted = 0; } if (over) this.crossed = 0; else if (this.crossed > .3) this.leant = this.flung = 0;
+    if (gas < .1) this.lifted = (this.lifted ?? 0) + dt; if (this.flung && this.leaned > .6) this.flung = 0;
+    if (this.flung && over === this.flung && gas > .8 && this.lifted > .15) { this.flung = 0; if (this.assists && !input.wheel && !hand && v > 13 && v < 50 && this.drifting < .3) this.thrown = .9; }
     if (this.assists && v > 6 && (hand && Math.abs(input.steer) > .2 || Math.min(ab, out) > .24 && gas > .3)) this.drifting = Math.min(1, this.drifting + dt * 6);
+    else if (this.thrown > 0 && gas > .5 && v > 6) this.drifting = Math.min(1, this.drifting + dt * 6);
     else if (ab < .1 || gas < .1 && !hand || v < 5) this.drifting = Math.max(0, this.drifting - dt * 2.5);
     // Donuts: a good push of gas with the wheel well turned, slow and in a low gear, breaks the rear tyres loose and swings the
     // car round its nose. From there the pedal sets how fast the rear wheels spin, and with that how fast and how wide the car
@@ -173,11 +180,15 @@ export class Vehicle {
     if (spinning) { this.donutTo = lock; this.donut = Math.min(1, this.donut + dt * 1.3); this.revs += (gas - this.revs) * Math.min(1, dt * 6); } else { this.donut = Math.max(0, this.donut - dt * (brake > .1 ? 4 : 1.8)); if (!this.donut) this.revs = .3; }
     // How far the wheel is turned sets the size of the circle: full lock spins the car almost on the spot, easing off opens it up into a wide ring.
     const lazy = clamp((.88 - Math.abs(input.steer)) / .6, 0, 1); this.ring = this.donut ? this.ring + (lazy - this.ring) * Math.min(1, dt * 2.5) : 0;
+    // How hard the car's way really bends towards the inside of its slide. Against a barrier it does not bend at all, and then no slide is held: it would only grind the car to a stop and swing it round.
+    const curls = -Math.sign(this.beta) * ((this.vel.z - (this.wasVz ?? this.vel.z)) * this.vel.x - (this.vel.x - (this.wasVx ?? this.vel.x)) * this.vel.z) / Math.max(v, 1) / dt; this.wasVx = this.vel.x; this.wasVz = this.vel.z;
+    this.bend = this.drifting > 0 ? this.bend + (clamp(curls, -20, 20) - this.bend) * Math.min(1, dt * 4) : 9;
     const donut = this.donut, ring = this.ring; if (donut) this.drifting = Math.max(this.drifting, donut);
     const drift = this.drifting, real = tune.realism; // 0 arcade, 1 realistic
 
     // Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
     const mu = s.grip * tune.grip * (this.world.slick ?? 1) * mix(1, .82, real), wet = clamp((1 - (this.world.slick ?? 1)) / .2, 0, 1.5), [ahead, behind] = [this.wheels[0].tire, this.wheels[2].tire].map(t => t.lat * t.outer * t.even * (1 - t.wet * wet)); // what each axle holds in a corner now, next to the car's own tyres: rain takes the most from those without grooves
+    const rounds = clamp(this.bend / (mu * G) * 5 - .5, 0, 1); // 1 in a slide that really goes round, 0 against a barrier
     const limit = mix(s.steerLock, clamp(Math.atan(s.wheelbase * (mu * ahead) * G * 1.05 / Math.max(v * v, 1)) + peak * this.wheels[0].tire.slip * mix(1.15, 1.5, real), 0, s.steerLock), held ? held.help : 1);
     // A real steering wheel is never argued with: what steers into the slide there is the pull of the front tyres on the rim.
     const counter = this.assists && (!held || donut) ? this.beta * (mix(.45, .25, real) + .4 * drift) * tune.drift * (1 - donut) * (held ? 0 : 1) + this.beta * 1.15 * donut : 0; // in a donut the front wheels follow the slide, so they do not drag the car to a stop
@@ -328,8 +339,8 @@ export class Vehicle {
         // A leaning tyre rolls round like a cone and pushes the way it leans; on both sides that evens out, until one of them carries more. Leaning and wide tyres also climb the grooves of the road, which a steering wheel feels as tramlining.
         const rolls = clamp(Math.abs(vl) / SLOW - .3, 0, 1), groove = held && T.tram ? T.tram * rolls * clamp((bumps(w.contact.x + _r.x * .12, w.contact.z + _r.z * .12) - bumps(w.contact.x - _r.x * .12, w.contact.z - _r.z * .12)) / .24, -.02, .02) : 0, own = T.thrust ? T.thrust * inward * rolls + groove : groove;
         const a = sl / PL, b = (sy + own) / PS, rho = Math.hypot(a, b);
-        let grip = mu * (w.paved ? 1 : .62 * T.dirt) * (1 - T.wet * wet) * (w.front ? 1 + (.25 + tail) * burn : held ? 1 + (s.rearGrip - 1) * (1 - .8 * clamp((Math.abs(b) - 1) / 1.2, 0, 1)) : s.rearGrip); // the held front wheels bite; and wide rear tyres are only better as long as they do not slide
-        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (.58 + tail) * burn) * (1 - (hand ? .24 * pull : .1 * drift * aid) * Math.min(1.3, tune.drift));
+        let grip = mu * (w.paved ? 1 : .62 * T.dirt) * (1 - T.wet * wet) * (w.front ? 1 + (.25 + tail) * burn : held ? 1 + (s.rearGrip - 1) * (1 - .8 * clamp((Math.abs(b) - 1) / 1.2, 0, 1))  : mix(s.rearGrip, Math.min(s.rearGrip, 1.04), drift * rounds * (1 - donut))); // the held front wheels bite; and wide rear tyres are only better as long as they do not slide
+        if (!w.front) grip *= (1 - DONUT_GRIP * donut) * (1 - (.58 + tail) * burn) * (1 - (hand ? .24 * pull : Math.max(.1 * drift * aid, this.thrown > 0 ? .3 * Math.min(1, this.thrown * 3) : 0)) * Math.min(1.3, tune.drift));
         if (!w.front && s.bite && !hand) grip *= 1 + s.bite * (held ? clamp(sl / .04, .5, 1) * clamp(1.4 - Math.abs(b), 0, 1) : clamp(1.2 - Math.abs(input.steer) * 4, 0, 1) * (1 - brake)) * (1 - drift) * (1 - donut) * (1 - burn);
         // The more weight a tyre carries, the less each kilogram of it holds. So weight that moves from one side of the car to the other costs grip, and where it moves decides which end lets go.
         const still = s.mass * G * (w.front ? s.frontWeight : 1 - s.frontWeight) / 2, full = w.load / still, sens = held ? clamp((1 - (s.loadSense ?? .1) * T.sense * (full - 1)) * 1.03, .6, 1.25) : T.even;
@@ -390,8 +401,14 @@ export class Vehicle {
       const asked = mix(.24 + .46 * Math.min(1, Math.abs(wheel)), .5, clamp((v - 20) / 10, 0, 1)) + (s.slide ?? 0) * Math.min(1, .35 + Math.abs(wheel));
       this.room = Math.max(asked, (this.room ?? asked) - dt * (.08 + .5 * snap * snap)); const past = Math.min(ab - this.room, .8);
       if (past > 0) help += (-Math.sign(this.beta) * past * mix(16, 11, real) * tune.drift - yawRate * 1.2 * Math.min(1, past / .12)) * mix(snap, Math.min(1, snap * 3), clamp(past / .3, 0, 1)) * aid;
+      // A slide goes to an angle and stays there: the stick says how far out, the gas keeps it alive, and what swings past is caught. It works on what the tyres do and never replaces them.
+      const going = drift * tune.drift * Math.min(1, mu); if (!held && going > 0) {
+        const side = -Math.sign(this.beta) || 1, lock = Math.max(0, wheel * side), goal = (.72 * Math.sqrt(lock) + (s.slide ?? 0) * Math.min(1, lock * 2)) * clamp(.3 + 1.1 * gas, 0, 1) * rounds, rate = (ab - (this.wasOut ?? ab)) / dt, push = clamp((goal - ab) * 16 - clamp(rate, -3, 3) * 5, -4, 4);
+        help += -side * (hand ? 0 : push > 0 ? push * clamp((gas - .12) / .25, 0, 1) * Math.min(1, lock * 5) : push * (gas > .2 ? 1 : .35)) * going;
+      }
       this.torque.addScaledVector(this.up, help * this.inertia.y);
     }
+    this.wasOut = ab;
     if (grounded === 0) { // level out gently in the air
       _v.crossVectors(this.up, _y); this.torque.addScaledVector(_v, this.inertia.x * 3);
       this.torque.addScaledVector(this.ang, -this.inertia.x * .8);

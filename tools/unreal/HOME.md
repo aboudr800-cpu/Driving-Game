@@ -187,7 +187,7 @@ About a hundred new or changed C++ files that no Unreal has seen. Build first, b
    - Garage: each of the twelve finishes close up, stripes that go on across an open door, a carbon hood that ends at its gaps, wing and splitter that sit on the car, underglow.
    - A burnout, a slide, lifting off at high revs: smoke that is lit and not flat, marks on the road and not over it (`M_TyreMark` is the riskiest), flames with their light.
    - Page Drive, card Living; Settings, Time of day and Weather. One day in 12 minutes: does the light change without jumps, is it dark enough to need headlights but not black, what do clouds cost (`Thick` in `M_Heaps`)?
-   - Tab: the map; Enter goes there. YouTube: copy a link, then +, on the page Music of the car's screen. If it stays black or says 153, the page's address in `Game/RideTube.cpp` is what YouTube does not like.
+   - Tab: the map; Enter goes there. YouTube: copy a link, then +, on the page Music of the car's screen. If it stays black or says 153, the page's address in `Game/RideTube.cpp` is what YouTube does not like. New on 31 December 2026, not compiled yet: the video is drawn onto the car's own screen (`FRideTube::Draw`, `UMG` in `ForARide.Build.cs`) and no longer over the whole picture. Look at: does it move and not stand still or stay black, do hands and wheel stand before it, are its colours right, does the sound go on when one looks away.
    - Headphones: a car that overtakes on the right has to go by the right ear; the canyon answers the exhaust; wind is a rush, not a hiss.
 5. The frame rate again with F9. What is new and costs most, first to be cut: mirrors, clouds, ray-traced smoke light, the number of lamps in the cabin.
 

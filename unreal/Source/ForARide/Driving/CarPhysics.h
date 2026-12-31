@@ -66,8 +66,8 @@ namespace Ride
 		const Ground* World; Vec Force, Torque, Inertia; std::vector<Pair> Outline;
 		double Driven = .33, Loose = 1, Beside = .012; // the driven wheels' radius, how much slip their tyres like, and how far beside its steering axis a front tyre stands
 		double WheelGoing = 0, Asking = 0; // how fast the front wheels, and the steering asked for, are moving
-		double Lazy = 0, Keen = 0, Bias = .6, Travel = .2, Dive = .02, Squat = .07, Chosen = 0, Demand = 0, LastGas = 0, Sport = 0, PedalMoving = 0, Clutch = 0, DonutTo = 0, Revs = .3, Air = 1, Neutral = 0, Held = 0, Asked = 0, Owned = 0, Floored = 0, Aloft = 0, Landing = 0, Righting = 0, Tipped = 0, Flare = 0;
-		bool bPushed = false, bRose = false; std::optional<double> Room;
+		double Lazy = 0, Keen = 0, Bias = .6, Travel = .2, Dive = .02, Squat = .07, Chosen = 0, Demand = 0, LastGas = 0, Sport = 0, PedalMoving = 0, Clutch = 0, DonutTo = 0, Revs = .3, Air = 1, Neutral = 0, Held = 0, Asked = 0, Owned = 0, Floored = 0, Aloft = 0, Landing = 0, Righting = 0, Tipped = 0, Flare = 0, Thrown = 0, Leant = 0, Leaned = 0, Flung = 0, Crossed = 9, Lifted = 0, WasOut = 0, Bend = 9;
+		bool bPushed = false, bRose = false; std::optional<double> Room; std::optional<Vec> Moved;
 	};
 
 	struct CarShape { Vec Pos, Right, Fwd, Vel; double Spin = 0, Low = -.6, Top = .9; std::vector<Pair> Hull; std::vector<std::array<Pair, 2>> Leaves{}; }; // any car, seen from above: x to its right, z back, from Pos. Low and Top from Pos. Leaves: its doors that stand open

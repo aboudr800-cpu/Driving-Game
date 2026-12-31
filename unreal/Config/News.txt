@@ -1,3 +1,13 @@
+# 2026-12-31-drifts
+* Drifts that hold
+Every car keeps the angle you ask for: turn the stick further to go further out, ease it to come back. Less gas makes a smaller slide instead of ending it, and swinging from side to side no longer throws you too far.
+* Flick into a drift
+Hold the stick right over one way, let go of the gas, throw it right across to the other and floor it. No handbrake needed.
+
+# 2026-12-31-video-behind-hands
+* Videos stay behind your hands
+A YouTube video is part of the car's screen now, so the wheel, hands and sleeves stand before it. It also plays while you drive, without leaning over.
+
 # 2026-12-30-casino
 * The casino
 Beside the rest area on the highway. Blackjack, roulette, poker, craps and slot machines, for your own cash, at the same tables as your friends.

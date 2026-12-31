@@ -2,14 +2,16 @@
 #include "Dom/JsonObject.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "RenderingThread.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "SWebBrowser.h"
-#include "Widgets/Layout/SConstraintCanvas.h"
+#include "Slate/WidgetRenderer.h"
+#include "Widgets/SWindow.h"
 
 void FRideTube::Open(UWorld* World) { In = World; }
-void FRideTube::Close() { Stop(); In = nullptr; }
-void FRideTube::Stop() { if (Canvas && In.IsValid()) if (UGameViewportClient* const V = In->GetGameViewport()) V->RemoveViewportWidgetContent(Canvas.ToSharedRef()); Page.Reset(); Canvas.Reset(); Now.clear(); Told.clear(); Whole.clear(); Time = Length = 0; bLive = false; Waits = 0; State = -1; }
+void FRideTube::Close() { Stop(); In = nullptr; Reel.Reset(); if (Lamp) { BeginCleanup(Lamp); Lamp = nullptr; } /* the graphics thread may still be drawing with it */ }
+void FRideTube::Stop() { Page.Reset(); Now.clear(); Told.clear(); Whole.clear(); Time = Length = 0; bLive = false; Waits = 0; State = -1; }
 void FRideTube::Do(const FString& Script) { if (Page) Page->ExecuteJavascript(Script); }
 
 void FRideTube::Play(const std::string& Id, const std::string& List, double From)
@@ -21,15 +23,20 @@ void FRideTube::Play(const std::string& Id, const std::string& List, double From
 		TEXT("function onYouTubeIframeAPIReady(){P=new YT.Player('p',{width:'100%%',height:'100%%',%splayerVars:{autoplay:1,controls:0,disablekb:1,playsinline:1,rel:0,start:%d%s},events:{onReady:()=>{ride.loud(V);P.playVideo()},onStateChange:e=>say({state:e.data}),onError:e=>say({error:e.data})}})}")
 		TEXT("setInterval(()=>{if(!P||!P.getPlayerState)return;const d=P.getVideoData?P.getVideoData()||{}:{},l=P.getPlaylist&&P.getPlaylist()||[],k=l.join(),o={state:P.getPlayerState(),t:P.getCurrentTime()||0,len:P.getDuration()||0,id:d.video_id||'',title:d.title||'',author:d.author||''};if(k!==ids){ids=k;w=l.slice(0,500);q=0}if(q<w.length){o.songs=w.slice(q,q+150);o.first=q;o.all=w.length;q+=150;o.at=P.getPlaylistIndex()|0}say(o)},400)</script><script src='https://www.youtube.com/iframe_api'></script></body></html>"),
 		FMath::RoundToInt32(Vol * 100), Id.empty() ? TEXT("") : *FString::Printf(TEXT("videoId:'%s',"), UTF8_TO_TCHAR(Id.c_str())), int32(From), List.empty() ? TEXT("") : *FString::Printf(TEXT(",listType:'playlist',list:'%s'"), UTF8_TO_TCHAR(List.c_str())));
-	SAssignNew(Page, SWebBrowser).InitialURL(TEXT("about:blank")).ShowControls(false).ShowAddressBar(false).ShowErrorMessage(false).SupportsTransparency(false).BrowserFrameRate(30).OnTitleChanged_Lambda([this](const FText& T) { Title(T); });
-	SAssignNew(Canvas, SConstraintCanvas).Visibility(EVisibility::HitTestInvisible) + SConstraintCanvas::Slot().Anchors(TAttribute<FAnchors>::CreateLambda([this] { return FAnchors(float(A.X), float(A.Y), float(B.X), float(B.Y)); })).Offset(FMargin(0)).Alignment(FVector2D::ZeroVector)[Page.ToSharedRef()]; V->AddViewportWidgetContent(Canvas.ToSharedRef(), 8); Page->LoadString(Html, TEXT("https://for-a-ride.invalid/")); // under the game's own lettering
+	SAssignNew(Page, SWebBrowser).ParentWindow(V->GetWindow()).InitialURL(TEXT("about:blank")).ShowControls(false).ShowAddressBar(false).ShowErrorMessage(false).SupportsTransparency(false).BrowserFrameRate(30).OnTitleChanged_Lambda([this](const FText& T) { Title(T); });
+	Page->LoadString(Html, TEXT("https://for-a-ride.invalid/"));
 }
 void FRideTube::Pause(bool bOn) { bPaused = bOn; Do(bOn ? TEXT("ride.hold(true)") : TEXT("ride.hold(false)")); }
 void FRideTube::Skip(int32 By) { Do(By < 0 ? TEXT("ride.skip(-1)") : TEXT("ride.skip(1)")); }
 void FRideTube::Seek(double S) { Time = S; Do(FString::Printf(TEXT("ride.to(%.2f)"), S)); }
 void FRideTube::Loud(double V_) { V_ = FMath::Clamp(V_, 0.0, 1.0); if (FMath::Abs(V_ - Vol) < .008 && Clock - Said < 1.5) return; if (Clock - Said < .06) return; Said = Clock; Vol = V_; if (bLive) Do(FString::Printf(TEXT("ride.loud(%d)"), FMath::RoundToInt32(Vol * 100))); } // said again now and then: the player drops what it hears before it is ready
-void FRideTube::Lay(const FVector2D& From, const FVector2D& To, bool bShown) { A = bShown ? From : FVector2D::ZeroVector; B = bShown ? To : FVector2D(.002, .002); } // out of sight it is two dots in a corner, so that the browser goes on
-void FRideTube::Tick(double Seconds) { Clock += Seconds; if (!Page || bLive || bBlocked) return; Waits += Seconds; if (Waits > 15) bBlocked = true; }
+void FRideTube::Tick(double Seconds) { Clock += Seconds; Draw(Seconds); if (!Page || bLive || bBlocked) return; Waits += Seconds; if (Waits > 15) bBlocked = true; }
+// Thirty pictures a second, seen or not: a browser that is never painted goes to sleep.
+void FRideTube::Draw(double Seconds)
+{
+	Drawn += Seconds; if (!Page || Drawn < 1 / 31.) return; if (!Reel) { Reel.Reset(NewObject<UTextureRenderTarget2D>()); Reel->ClearColor = FLinearColor::Black; Reel->InitCustomFormat(1280, 720, PF_B8G8R8A8, false); } if (!Lamp) Lamp = new FWidgetRenderer(false);
+	Lamp->DrawWidget(Reel.Get(), Page.ToSharedRef(), FVector2D(1280, 720), float(Drawn)); Drawn = 0;
+}
 
 void FRideTube::Title(const FText& Says)
 {
