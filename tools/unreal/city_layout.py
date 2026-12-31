@@ -125,7 +125,7 @@ def rest(q):
             for e in (-1, 1):
                 for k in range(3, 14): put_('Bay', cu + e * k * 3., cv + v0, 0, .004)
                 for k in range(4, 13):
-                    if g_.random() < (.12 if v0 > 0 else .26):  # the first row is left to friends
+                    if g_.random() < (.12 if v0 > 0 else .26) and not 6 <= k <= 9:  # the first row is left to friends; those four of every row to the valet (Net/Valet), who drives straight through
                         kind_ = str(g_.choice(['sport', 'coupe', 'sedan', 'suv'], p=[.45, .3, .15, .1])); px, pz = at(cu + e * (k * 3. + 1.5) + g_.normal(0, .08), cv + v0 + g_.normal(0, .15)); yaw = way + (180 if g_.random() < .5 else 0) + g_.normal(0, 1.); a = np.radians(yaw); L_, W_ = CARS[kind_]['length'], CARS[kind_]['width']; parked.append([kind_, round(px, 3), round(h, 3), round(pz, 3), round(yaw, 2), 0., 0.]); solids.append((px, pz, np.cos(a), np.sin(a), L_ / 2, W_ / 2))
         for v0 in (.8, -19.7):
             for u in (-33, -15, 15, 33): put_('LotLamp', cu + u, cv + v0, 90, 0, (.42, .42)); [lamp(cu + u, cv + v0 + e * 1.9, 9.7, 1., 26.) for e in (-1, 1)]
