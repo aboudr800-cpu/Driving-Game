@@ -19,9 +19,10 @@ def snow(m): m.give('Snow', m.node('CollectionParameter', collection=MPC, parame
 def asphalt(name, paint=None, edge=None, dust=.1, lane=1.85, plain=False):
     m = Mat(name); m.give('Uv', m.uv(1)); m.give('Beside', m.uv(1, pair=1)); m.picture('GrainC', 'T_Asphalt_C', m.uv(2)); m.picture('GrainM', 'T_Asphalt_M', m.uv(2)); m.picture('FarC', 'T_Asphalt_C', m.world('rg', 10.6)); m.picture('Wear', 'T_RoadWear', m.uv(8, 16)); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.wet(); snow(m)
     m.number('Age', .35); m.number('Lane', lane); m.number('Between', 0); m.number('Lanes', 1); at = 'Beside.x' if edge is None else f'{edge:.2f}'
-    code = f'Color = S.Asphalt({"100.0" if plain else "Uv.x"}, {at}, GrainC, GrainM, FarC, Wear, Macro, {mean("Asphalt")}, Lane, Between, Lanes, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
+    code = 'float Way = Beside.y; float Own = step(0.01, abs(Way)); float High_ = step(Way, -0.5); float L1 = lerp(Lane, lerp(Way, 3.2, High_), Own); float L2 = lerp(Between, 3.6 * High_, Own); float L3 = lerp(Lanes, lerp(1.0, 3.0, High_), Own);\n'  # on the big map every road says itself how it is driven
+    code += f'Color = S.Asphalt({"100.0" if plain else "Uv.x"}, {at}, GrainC, GrainM, FarC, Wear, Macro, {mean("Asphalt")}, L1, L2, L3, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
     if paint: code += f'\nColor = S.Paint(Color, float3({paint}), Beside.x, GrainC, Wear, Macro, {dust}, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
-    code += f'\nColor = S.Trodden(Color, Snow, {"100.0" if plain else "Uv.x"}, {at}, Lane, Between, Lanes, GrainC.w, Macro, Normal, Rough, Spec, Shade);'
+    code += f'\nColor = S.Trodden(Color, Snow, {"100.0" if plain else "Uv.x"}, {at}, L1, L2, L3, GrainC.w, Macro, Normal, Rough, Spec, Shade);'
     m.sums(code); return m.m
 road = [asphalt('M_Asphalt'), asphalt('M_White', '0.62, 0.60, 0.54', -.35, .5), asphalt('M_Yellow', '0.58, 0.30, 0.025', -3.)]; asphalt('M_Paving', plain=True)
 for of, numbers in dict(canyon=dict(Lane=2.35, Age=.5), highway=dict(Lane=3.2, Between=3.6, Lanes=3, Age=.25)).items():  # RideWorld takes MI_<skin>_<map> where there is one
@@ -30,30 +31,36 @@ for of, numbers in dict(canyon=dict(Lane=2.35, Age=.5), highway=dict(Lane=3.2, B
 
 # ---- the ground. Its normals are the world's own, so that rock can be laid on from three sides
 pictures(PICTURES, TEXS, ['T_Crag_C', 'T_Crag_M'])
-m = Mat('M_Land', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); m.picture('Wide', 'T_Macro', m.world('rg', (487, 431))); m.wet(); snow(m)  # Wide: for hills far away, where one would see the others repeat
-for s, size in (('Needles', 64 / 42), ('Straw', 2.), ('Moss', 2.), ('Soil', 3.2)):
-    at = m.uv(size); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
-[m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'CM']
-for side, at in (('A', m.world('gb', 4., True)), ('B', m.uv(4.)), ('D', m.world('rb', 4., True))): [m.picture(f'Rock{k}{side}', f'T_Rock_{k}', at) for k in 'CM']
-for side, at in (('A', m.world('gb', 14.6, True)), ('B', m.world('rg', 14.6)), ('D', m.world('rb', 14.6, True))): [m.picture(f'Crag{k}{side}', f'T_Crag_{k}', at) for k in 'CM']  # the big cracks and ledges of a rock face, over the grain of its stone
-[m.picture('Far' + side, 'T_Crag_C', m.world(axes, size, True)) for side, axes, size in (('A', 'gb', (97., 71.)), ('D', 'rb', (89., 67.)))]; m.give('Depth', m.node('PixelDepth'))  # and what is left of it on a mountain a mile away
-m.sums(f'''float Off = S.Step3(110.0, 420.0, Depth * 0.01); float4 MacroF = lerp(Macro, Wide, Off); float4 NearF = lerp(Near, Wide.yzwx, Off); float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); float4 RockC = RockCA * Q.x + RockCB * Q.z + RockCD * Q.y; float4 RockM = RockMA * Q.x + RockMB * Q.z + RockMD * Q.y; float4 CragC = CragCA * Q.x + CragCB * Q.z + CragCD * Q.y; float4 CragM = CragMA * Q.x + CragMB * Q.z + CragMD * Q.y; S.Craggy(CragC, CragM, {mean('Crag')}, RockC, RockM); S.Afar(S.Step3(60.0, 420.0, Depth * 0.01), {mean('Rock')}, FarA * (Q.x + Q.z) + FarD * Q.y, {mean('Crag')}, RockC, RockM);
+def woods(m):
+    m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 64)); m.picture('Near', 'T_Macro', m.world('rg', 13.7)); m.picture('Wide', 'T_Macro', m.world('rg', (487, 431))); m.wet(); snow(m)  # Wide: for hills far away, where one would see the others repeat
+    for s, size in (('Needles', 64 / 42), ('Straw', 2.), ('Moss', 2.), ('Soil', 3.2)):
+        at = m.uv(size); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
+    [m.picture(n + k, f'T_{s}_{k}', m.world('rg', size)) for n, s, size in (('Big', 'Soil', 8.3), ('Small', 'Moss', 4.7)) for k in 'CM']
+    for side, at in (('A', m.world('gb', 4., True)), ('B', m.uv(4.)), ('D', m.world('rb', 4., True))): [m.picture(f'Rock{k}{side}', f'T_Rock_{k}', at) for k in 'CM']
+    for side, at in (('A', m.world('gb', 14.6, True)), ('B', m.world('rg', 14.6)), ('D', m.world('rb', 14.6, True))): [m.picture(f'Crag{k}{side}', f'T_Crag_{k}', at) for k in 'CM']  # the big cracks and ledges of a rock face, over the grain of its stone
+    [m.picture('Far' + side, 'T_Crag_C', m.world(axes, size, True)) for side, axes, size in (('A', 'gb', (97., 71.)), ('D', 'rb', (89., 67.)))]; m.give('Depth', m.node('PixelDepth'))  # and what is left of it on a mountain a mile away
+    return f'''float Off = S.Step3(110.0, 420.0, Depth * 0.01); float4 MacroF = lerp(Macro, Wide, Off); float4 NearF = lerp(Near, Wide.yzwx, Off); float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); float4 RockC = RockCA * Q.x + RockCB * Q.z + RockCD * Q.y; float4 RockM = RockMA * Q.x + RockMB * Q.z + RockMD * Q.y; float4 CragC = CragCA * Q.x + CragCB * Q.z + CragCD * Q.y; float4 CragM = CragMA * Q.x + CragMB * Q.z + CragMD * Q.y; S.Craggy(CragC, CragM, {mean('Crag')}, RockC, RockM); S.Afar(S.Step3(60.0, 420.0, Depth * 0.01), {mean('Rock')}, FarA * (Q.x + Q.z) + FarD * Q.y, {mean('Crag')}, RockC, RockM);
 float Cliff = S.Step3(0.86, 0.64, G.z); Color = S.Land(Beside.y, G.z - 0.10 * S.Step3(0.94, 0.80, G.z), Beside.x, Place.z * 0.01, MacroF, NeedlesC, NeedlesM, StrawC, StrawM, MossC, MossM, SoilC, SoilM, RockC, RockM, {mean("Needles")}, {mean("Straw")}, {mean("Moss")}, {mean("Soil")}, {mean("Rock")}, Wet, Normal, Rough, Spec, Shade); float High = lerp(S.LumpsAt(BigC, SmallC), 0.5, Off); float High_ = lerp(High, 0.5 * RockC.w + 0.5 * CragC.w, Cliff); float3 Own = Color; float3 Bare = Normal; float Open = Shade; Color = S.Patches(Color, MacroF, NearF, High_); Color = S.Clumps(Color, High, BigM, SmallM, Normal, Shade); Color = lerp(Color, lerp(Own, Color / max(0.80, lerp(0.80, 1.34, High)), 0.35), Cliff); Normal = normalize(lerp(Normal, Bare, max(Cliff, Off))); Shade = lerp(Shade, Open, Cliff); /* all of that lies on the ground as seen from above: on a steep bank it would run down in streaks, and the rock there has its own */ Color = S.Canopy(Color, Depth * 0.01, Beside.y, Place.x * 0.01, Place.y * 0.01, Wide, Normal, Rough, Spec, Shade); Color = S.Lying(Color, Snow, G.z, High, MacroF, Normal, Rough, Spec, Shade);
-float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
+float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);'''
+m = Mat('M_Land', world_normal=True); m.sums(woods(m))
 
 # ---- the canyon's ground (canyon_surfaces.py makes its pictures)
 if 'Strata' in INFO:
     pictures(PICTURES, TEXS, [f'T_{s}_{k}' for s in ('Strata', 'Crag', 'Dirt', 'Gravel', 'Scrub', 'Masonry') for k in 'CM'])
-    m = Mat('MI_Land_canyon', world_normal=True); m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 97)); m.picture('Near', 'T_Macro', m.world('rg', 17.3)); m.picture('Wide', 'T_Macro', m.world('rg', (521, 463))); m.wet(); snow(m); each = lambda n: INFO[n]['size']
-    for s in ('Dirt', 'Gravel', 'Scrub'): at = m.world('rg', each(s)); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
-    for s, big in (('Strata', 11.), ('Crag', 9.)):
-        for side, axes in (('A', 'gb'), ('D', 'rb')): at = m.world(axes, big, True); [m.picture(f'{s}{k}{side}', f'T_{s}_{k}', at) for k in 'CM']
-        at = m.world('rg', big); [m.picture(f'{s}{k}B', f'T_Crag_{k}', at) for k in 'CM']
-    [m.picture('Far' + side, 'T_Strata_C', m.world(axes, size, True)) for side, axes, size in (('A', 'gb', (131., 47.)), ('D', 'rb', (113., 41.)))]; m.give('Depth', m.node('PixelDepth'))
-    mix = lambda s: ' '.join(f'float4 {s}{k} = {s}{k}A * Q.x + {s}{k}B * Q.z + {s}{k}D * Q.y;' for k in 'CM')
-    m.sums(f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); {mix('Strata')} {mix('Crag')} float Far = S.Step3(50.0, 330.0, Depth * 0.01); float Off = S.Step3(130.0, 520.0, Depth * 0.01); float4 MacroF = lerp(Macro, Wide, Off); float4 NearF = lerp(Near, Wide.yzwx, Off); float4 Big = FarA * (Q.x + Q.z) + FarD * Q.y; S.Afar(Far, {mean('Strata')}, Big, {mean('Strata')}, StrataC, StrataM); S.Afar(Far, {mean('Crag')}, Big, {mean('Strata')}, CragC, CragM);
+    def dry_land(m):
+        m.give('Beside', m.uv(1, pair=1)); m.give('Up', m.node('VertexNormalWS')); m.give('Place', m.node('WorldPosition')); m.picture('Macro', 'T_Macro', m.world('rg', 97)); m.picture('Near', 'T_Macro', m.world('rg', 17.3)); m.picture('Wide', 'T_Macro', m.world('rg', (521, 463))); m.wet(); snow(m); each = lambda n: INFO[n]['size']
+        for s in ('Dirt', 'Gravel', 'Scrub'): at = m.world('rg', each(s)); [m.picture(s + k, f'T_{s}_{k}', at) for k in 'CM']
+        for s, big in (('Strata', 11.), ('Crag', 9.)):
+            for side, axes in (('A', 'gb'), ('D', 'rb')): at = m.world(axes, big, True); [m.picture(f'{s}{k}{side}', f'T_{s}_{k}', at) for k in 'CM']
+            at = m.world('rg', big); [m.picture(f'{s}{k}B', f'T_Crag_{k}', at) for k in 'CM']
+        [m.picture('Far' + side, 'T_Strata_C', m.world(axes, size, True)) for side, axes, size in (('A', 'gb', (131., 47.)), ('D', 'rb', (113., 41.)))]; m.give('Depth', m.node('PixelDepth'))
+        mix = lambda s: ' '.join(f'float4 {s}{k} = {s}{k}A * Q.x + {s}{k}B * Q.z + {s}{k}D * Q.y;' for k in 'CM')
+        return f'''float3 G = normalize(Up); float3 Q = pow(abs(G), 4.0); Q = Q / (Q.x + Q.y + Q.z); {mix('Strata')} {mix('Crag')} float Far = S.Step3(50.0, 330.0, Depth * 0.01); float Off = S.Step3(130.0, 520.0, Depth * 0.01); float4 MacroF = lerp(Macro, Wide, Off); float4 NearF = lerp(Near, Wide.yzwx, Off); float4 Big = FarA * (Q.x + Q.z) + FarD * Q.y; S.Afar(Far, {mean('Strata')}, Big, {mean('Strata')}, StrataC, StrataM); S.Afar(Far, {mean('Crag')}, Big, {mean('Strata')}, CragC, CragM);
 Color = S.Desert(Beside.y, G.z, Beside.x, Place.z * 0.01, MacroF, NearF, DirtC, DirtM, GravelC, GravelM, ScrubC, ScrubM, StrataC, StrataM, CragC, CragM, {mean('Dirt')}, {mean('Gravel')}, {mean('Scrub')}, {mean('Strata')}, {mean('Crag')}, Far, Wet, Normal, Rough, Spec, Shade); Color = S.Lying(Color, Snow, G.z, 0.6 * Near.w, MacroF, Normal, Rough, Spec, Shade);
-float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);''')
+float3 Tx = normalize(float3(1, 0, 0) - G * G.x); float3 Ty = normalize(float3(0, 1, 0) - G * G.y); Normal = normalize(Tx * Normal.x + Ty * Normal.y + G * Normal.z);'''
+    m = Mat('MI_Land_canyon', world_normal=True); m.sums(dry_land(m))
+    # where the canyon passes into greener country on the big map: both grounds, and which of them shows is in the land itself, with a ragged edge of patches as wide as a car park and as small as a hand
+    m = Mat('MI_Land_between', world_normal=True); m.both(woods, dry_land, 'smoothstep(0.32, 0.68, Dry.x + 0.42 * (Macro.y - 0.5) + 0.20 * (Near.x - 0.5))', lambda m: (m.give('Dry', m.uv(1, pair=2)), m.picture('Macro', 'T_Macro', m.world('rg', 53)), m.picture('Near', 'T_Macro', m.world('rg', 6.1))))
 
 # ---- what stands along the road
 def built(name, scan, size, want, run, pores, outside=True):

@@ -10,11 +10,26 @@ namespace Ride
 
 	double RidePlants::Woods(double X, double Z) const
 	{
-		const double H = Map.Land(X, Z), Gx = (Map.Land(X + 9, Z) - Map.Land(X - 9, Z)) / 18, Gz = (Map.Land(X, Z + 9) - Map.Land(X, Z - 9)) / 18, Steep = std::hypot(Gx, Gz);
-		if (Land == Country::Forest) return Smooth(1.28, .95, Steep + .45 * (Noise(X / 90, Z / 90) - .5)) * Smooth(1.6, 3.5, H) * Smooth(830, 640, H + 180 * (Noise(X / 260, Z / 260) - .5)) * Smooth(.13, .22, Noise(X / 210 + 7, Z / 210));
+		const double H = Map.Land(X, Z), Gx = (Map.Land(X + 9, Z) - Map.Land(X - 9, Z)) / 18, Gz = (Map.Land(X, Z + 9) - Map.Land(X, Z - 9)) / 18; if (Land != Country::World) return WoodsOf(Land, X, Z, H, Gx, Gz);
+		// The old maps' woods grow where they grew, by their own places and heights; between countries one passes into the other.
+		const Lands& L = Map.Regions(); const double Dry = Smooth(.3, .7, L.Dry(X, Z)), Wood = Smooth(.3, .7, L.Wood(X, Z)); double W = Dry < 1 && Wood < 1 ? WoodsOf(Country::Highway, X, Z, H, Gx, Gz) : 0;
+		if (Wood > 0) W = Mix(W, WoodsOf(Country::Forest, X - L.Forest.X, Z - L.Forest.Z, H - L.Forest.Up, Gx, Gz), Wood);
+		if (Dry > 0) W = Mix(W, WoodsOf(Country::Canyon, X - L.Canyon.X, Z - L.Canyon.Z, H - L.Canyon.Up, Gx, Gz), Dry);
+		return W * Smooth(1, 2.5, H - L.Water(X, Z));
+	}
+
+	Country RidePlants::Here(double X, double Z) const
+	{
+		if (Land != Country::World) return Land; const Lands& L = Map.Regions(); const double By = .4 * (Noise(X / 60 + 11, Z / 60 + 77) - .5) + .2 * (Noise(X / 14, Z / 14 + 41) - .5); return L.Dry(X, Z) + By > .5 ? Country::Canyon : L.Wood(X, Z) + By > .5 ? Country::Forest : Country::Highway;
+	}
+
+	double RidePlants::WoodsOf(Country Land_, double X, double Z, double H, double Gx, double Gz) const
+	{
+		const double Steep = std::hypot(Gx, Gz);
+		if (Land_ == Country::Forest) return Smooth(1.28, .95, Steep + .45 * (Noise(X / 90, Z / 90) - .5)) * Smooth(1.6, 3.5, H) * Smooth(830, 640, H + 180 * (Noise(X / 260, Z / 260) - .5)) * Smooth(.13, .22, Noise(X / 210 + 7, Z / 210));
 		// The canyon's cover() without its streams, which are not in the map file. The highway has no rules of its own yet and borrows them.
-		const double A = Noise(X / 420 + 50, Z / 420) * .6 + Noise(X / 110, Z / 110 + 30) * .4, Shade = Clamp(Gz / (Steep + .15), -1, 1), Plain = Land == Country::Canyon ? Smooth(130, 100, H) * Smooth(-2300, -2420, X * .447 + Z * .894) : 0;
-		const double Low = Smooth(1.25, .8, Steep) * Smooth(.42, .78, A * .62 + Shade * .22 + .075 + Smooth(80, 520, H) * .2 + .06) * (1 - Plain * .9) * (Land == Country::Canyon ? Smooth(1.5, 3, H) : 1); if (Land == Country::Canyon) return Low;
+		const double A = Noise(X / 420 + 50, Z / 420) * .6 + Noise(X / 110, Z / 110 + 30) * .4, Shade = Clamp(Gz / (Steep + .15), -1, 1), Plain = Land_ == Country::Canyon ? Smooth(130, 100, H) * Smooth(-2300, -2420, X * .447 + Z * .894) : 0;
+		const double Low = Smooth(1.25, .8, Steep) * Smooth(.42, .78, A * .62 + Shade * .22 + .075 + Smooth(80, 520, H) * .2 + .06) * (1 - Plain * .9) * (Land_ == Country::Canyon ? Smooth(1.5, 3, H) : 1); if (Land_ == Country::Canyon) return Low;
 		// The highway's mountains (tools/unreal/mountains.py) are wooded up to where only rock is left: on ridges, on ribs too steep to hold any earth, and high up.
 		return std::max(Low, Smooth(.16, .36, Steep) * Smooth(1.45, 1.0, Steep + .5 * (Noise(X / 60, Z / 60) - .5)) * Smooth(.22, .42, A) * Smooth(640, 470, H + 220 * (Noise(X / 230 + 3, Z / 230) - .5)));
 	}
@@ -39,6 +54,7 @@ namespace Ride
 		{
 			const double A = X + (K == 1 ? Wide : K == 2 ? -Wide : 0), B = Z + (K == 3 ? Wide : K == 4 ? -Wide : 0); const Beside Up = Shapes.At(A, B, -1, RideMesh::Which::Bridges), On = Shapes.At(A, B, -1, RideMesh::Which::NoBridge); if (Up.Outside < 1.5 || (On.Kind == RoadKind::Tunnel && On.Outside < 2.5)) return true; if (Wide < 1) break;
 		}
+		if (Land == Country::World) return Map.Land(X, Z) < Map.Regions().Water(X, Z) + .35;
 		return Land != Country::Highway && Map.Land(X, Z) < .35;
 	}
 
@@ -47,14 +63,14 @@ namespace Ride
 		const double G = RideMesh::Cell / Across[size_t(P)]; const double Free_ = P == Plant::Needles ? .5 : .92; // the carpet is laid more evenly
 		Spot S{(double(I) + .5 + Free_ * (Luck(P, I, J, 0) - .5)) * G, (double(J) + .5 + Free_ * (Luck(P, I, J, 1) - .5)) * G, Luck(P, I, J, 2), 0, 0, false}; const double X = S.X, Z = S.Z, D = Clear(X, Z), Size = Luck(P, I, J, 3);
 		const bool bLitter = P >= Plant::Needles; if (D < (P == Plant::Needles ? -.3 : bLitter ? .03 : 1.2) || (bLitter && D > 14) || (P == Plant::Grass && D > 32)) return S;
-		const Character C = Like(X, Z); const double W = Woods(X, Z), Edge = Smooth(18, 7, D); // the forest is at its thickest where the road opens it to the light
+		const Character C = Like(X, Z); const Country Own = Here(X, Z); const double W = Woods(X, Z), Edge = Smooth(18, 7, D); // the forest is at its thickest where the road opens it to the light
 		double Chance = 0; switch (P)
 		{
 		case Plant::Old: S.Want = 27 + 15 * Size; S.Room = 4.4; if (D < 3 + 1.5 * Luck(P, I, J, 4)) return S; Chance = W * (.5 + .45 * Edge) * (1 - .88 * C.Open) * (1 - .55 * C.Thick); break;
 		case Plant::Tree: S.Want = 11 + 15 * Size; S.Room = 2.7; if (D < 1.6 + S.Want * .15) return S; Chance = W * (.62 + .3 * Edge) * (1 - .82 * C.Open) * (1 - .3 * C.Gully); break;
 		case Plant::Young: S.Want = 1 + 4.5 * Size * Size; S.Room = .6 + S.Want * .22; if (D < 1.8 + S.Want * .28) return S; Chance = W * (.14 + .46 * Edge) * (.45 + 1.5 * C.Thick + .35 * C.Open) + (1 - W) * .05 * Edge; break;
 		case Plant::Fern: S.Want = .35 + .75 * Size; S.Room = .5; Chance = W * Smooth(.5 - .22 * C.Gully, .68 - .22 * C.Gully, Noise(X / 7, Z / 7)) * (.16 + .5 * Edge * Smooth(1.2, 3.5, D)) * (.45 + 1.3 * C.Gully); break;
-		case Plant::Rock: { const double Big = std::pow(Size, 5 - 2.5 * C.Stony); S.Want = .15 + .3 * Luck(P, I, J, 5) + (1.7 + 1.5 * C.Stony) * Big; S.Room = S.Want * .6; if (D < 1.3 + S.Want) return S; const double Sl = std::hypot(Map.Land(X + 2, Z) - Map.Land(X - 2, Z), Map.Land(X, Z + 2) - Map.Land(X, Z - 2)) / 4; Chance = .025 + .10 * Smooth(.35, .8, Sl) + .05 * Smooth(9, 3, D) + .16 * C.Stony + (Land == Country::Forest ? 0 : .04); break; }
+		case Plant::Rock: { const double Big = std::pow(Size, 5 - 2.5 * C.Stony); S.Want = .15 + .3 * Luck(P, I, J, 5) + (1.7 + 1.5 * C.Stony) * Big; S.Room = S.Want * .6; if (D < 1.3 + S.Want) return S; const double Sl = std::hypot(Map.Land(X + 2, Z) - Map.Land(X - 2, Z), Map.Land(X, Z + 2) - Map.Land(X, Z - 2)) / 4; Chance = .025 + .10 * Smooth(.35, .8, Sl) + .05 * Smooth(9, 3, D) + .16 * C.Stony + (Own == Country::Forest ? 0 : .04); break; }
 		case Plant::Log: S.Want = 2.8 + 2 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.13 + .17 * Edge) * (.8 + 1.2 * C.Open); break;
 		case Plant::Stump: S.Want = 1.1 + .8 * Size; S.Room = S.Want; if (D < 2 + S.Want * .5) return S; Chance = W * (.04 + .06 * Edge) * (1 + 3 * C.Open); break;
 		case Plant::Grass: S.Want = .45 + .6 * Size; S.Room = .3; Chance = std::max({.62 * C.Open * Smooth(.25, .6, Noise(X / 5 + 40, Z / 5)), (.18 + .3 * C.Gully) * Smooth(.56, .8, Noise(X / 8 + 70, Z / 8 + 9)) * Smooth(12, 4, D), (1 - W) * .4 * Smooth(.4, .7, Noise(X / 6 + 40, Z / 6))}); break;
@@ -64,9 +80,9 @@ namespace Ride
 		case Plant::Pebbles: S.Want = .18 + .25 * Size; if (D < S.Want * .5) return S; Chance = (.42 - .22 * W) * Smooth(1.8, .5, D) * Clamp(Noise(X / 2.2, Z / 2.2 + 20) * 2.6 - .6, 0, 1) + .012; break;
 		default: break;
 		}
-		if (Land == Country::Canyon) // dry country: low bushes and grass in patches with bare earth between them, pines only where it is high or shaded, stones below every steep place
+		if (Own == Country::Canyon) // dry country: low bushes and grass in patches with bare earth between them, pines only where it is high or shaded, stones below every steep place
 		{
-			const double B = Noise(X / 230 + 9, Z / 230) * .55 + Noise(X / 47, Z / 47 + 90) * .45, Bush = Smooth(.28, .62, B) * Smooth(2, 6, Map.Land(X, Z)) * (1 - .6 * W), Spot_ = Smooth(.38, .66, Noise(X / 9 + 5, Z / 9 + 60));
+			const double B = Noise(X / 230 + 9, Z / 230) * .55 + Noise(X / 47, Z / 47 + 90) * .45, Bush = Smooth(.28, .62, B) * Smooth(2, 6, Map.Land(X, Z) - (Land == Country::World ? std::max(0., Map.Regions().Water(X, Z)) : 0)) * (1 - .6 * W), Spot_ = Smooth(.38, .66, Noise(X / 9 + 5, Z / 9 + 60));
 			switch (P)
 			{
 			case Plant::Old: Chance *= .45; break;
@@ -133,7 +149,7 @@ namespace Ride
 			}
 			if (IsTree(P)) // what is seen from afar comes first
 			{
-				const bool bAll = Land == Country::Canyon || Found.size() <= 12, bRoad = !bAll && Shapes.ToRoad((I + .5) * 64, (J + .5) * 64, 100) < 76;
+				const bool bAll = Land == Country::Canyon || (Land == Country::World && Map.Regions().Dry((I + .5) * 64, (J + .5) * 64) > .7) || Found.size() <= 12, bRoad = !bAll && Shapes.ToRoad((I + .5) * 64, (J + .5) * 64, 100) < 76;
 				if (bAll || bRoad) for (auto& F : Found) if (bAll || Shapes.ToRoad(F.second.X, F.second.Z, 40) < 28) { F.first -= 1; Out.Kept[K]++; }
 			}
 			std::sort(Found.begin(), Found.end(), [](const auto& A, const auto& B) { return A.first < B.first; }); List.reserve(Found.size()); for (const auto& F : Found) List.push_back(F.second);

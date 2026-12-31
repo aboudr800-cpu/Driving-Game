@@ -25,7 +25,7 @@ static UMaterialInterface* SkinMaterial(size_t Skin, const FString& Map)
 // One or more squares as one Nanite mesh, its middle at the corner of the first.
 static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& Cells, const Ride::Vec& Origin, const Ride::RidePlants& Plants, const FString& Map, bool bTrack)
 {
-	FRideShape Shape; Shape.Uvs.SetNum(bTrack ? 3 : 2); // the third: where the rubber lies on a race track
+	FRideShape Shape; Shape.Uvs.SetNum(bTrack ? 3 : 2); // the third: where the rubber lies on a race track, and how much of the land is canyon
 	for (size_t S = 0; S < size_t(Ride::Skin::Count); S++)
 	{
 		double Start = 1e18; for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) Start = FMath::Min(Start, double(P.V)); Start = FMath::FloorToDouble(Start / 64) * 64; // keeps the numbers small; patterns must repeat in 64 m
@@ -35,11 +35,15 @@ static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& 
 			const int32 First = Shape.At.Num(); for (const Ride::MeshPoint& P : C.Parts[S].Points)
 			{
 				Shape.At.Add(FVector3f(Ride::ToUnreal(Ride::Vec{P.X, P.Y, P.Z} - Origin))); Shape.Normal.Add(FVector3f(Ride::WayToUnreal({P.Nx, P.Ny, P.Nz})));
-				Shape.Uvs[0].Add(FVector2f(float(bGround ? P.U - Origin.X : P.U), float(bGround ? P.V - Origin.Z : P.V - Start))); Shape.Uvs[1].Add(FVector2f(P.Edge, bLand ? float(Plants.Woods(P.X, P.Z)) : 0.f)); if (bTrack) Shape.Uvs[2].Add(FVector2f(P.Line, P.Dark));
+				Shape.Uvs[0].Add(FVector2f(float(bGround ? P.U - Origin.X : P.U), float(bGround ? P.V - Origin.Z : P.V - Start))); Shape.Uvs[1].Add(FVector2f(P.Edge, bLand ? float(Plants.Woods(P.X, P.Z)) : P.Way)); if (bTrack) Shape.Uvs[2].Add(bLand ? FVector2f(float(Plants.Dry(P.X, P.Z)), 0.f) : FVector2f(P.Line, P.Dark));
 			}
 			for (uint32 K : C.Parts[S].Corners) Part.Corners.Add(First + int32(K));
 		}
-		if (Part.Corners.Num()) { Part.Material = SkinMaterial(S, Map); Shape.Parts.Add(MoveTemp(Part)); }
+		if (Part.Corners.Num())
+		{
+			// On the big map every square has the ground of its country, and between two of them a costlier one that is both.
+			FString Own = Map; if (bLand && Plants.Mixed()) { double Least = 1, Most = 0; for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) { const double D = Plants.Dry(P.X, P.Z); Least = FMath::Min(Least, D); Most = FMath::Max(Most, D); } Own = Least > .98 ? TEXT("canyon") : Most < .02 ? TEXT("forest") : TEXT("between"); }
+			Part.Material = SkinMaterial(S, Own); Shape.Parts.Add(MoveTemp(Part)); }
 	}
 	return URideEditor::Save(Path, Shape, 2);
 }
@@ -48,7 +52,7 @@ void ARideWorld::Bake()
 {
 	UWorld* World = GetWorld(); URideMapSubsystem* Maps = World ? World->GetSubsystem<URideMapSubsystem>() : nullptr; const Ride::RideMap* Map = Maps ? Maps->Open(MapName) : nullptr; if (!Map) return;
 	const FName Mine(TEXT("RideLand")); TArray<AActor*> Old; for (TActorIterator<AStaticMeshActor> I(World); I; ++I) if (I->Tags.Contains(Mine)) Old.Add(*I); TSet<UStaticMesh*> Kept; for (AActor* A : Old) if (bPatch) Kept.Add(CastChecked<AStaticMeshActor>(A)->GetStaticMeshComponent()->GetStaticMesh()); else World->DestroyActor(A);
-	const Ride::RideMesh Shapes(*Map); const Ride::RidePlants Plants(*Map, Shapes, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway); int From, To; Shapes.Range(From, To); const Ride::RoadPoint& Mid = Map->Points()[size_t(FMath::Clamp(AroundPoint, 0, int32(Map->Points().size()) - 1))]; constexpr int Few = 4;
+	const Ride::RideMesh Shapes(*Map); const Ride::RidePlants Plants(*Map, Shapes, Ride::CountryOf(TCHAR_TO_UTF8(*MapName.ToLower()))); int From, To; Shapes.Range(From, To); const Ride::RoadPoint& Mid = Map->Points()[size_t(FMath::Clamp(AroundPoint, 0, int32(Map->Points().size()) - 1))]; constexpr int Few = 4;
 	FScopedSlowTask Task(float((To - From) / Few), FText::FromString(TEXT("Making the road and the land"))); Task.MakeDialog(true);
 	for (int J = From; J < To && !Task.ShouldCancel(); J += Few)
 	{

@@ -13,7 +13,8 @@ int main(int Count, char** Names)
 {
 	if (Count < 2) return 2;
 	std::ifstream F(Names[1], std::ios::binary); const std::vector<char> Raw((std::istreambuf_iterator<char>(F)), {}); RideMap M; if (!M.Read(reinterpret_cast<const uint8_t*>(Raw.data()), Raw.size())) { std::puts("the map file cannot be read"); return 1; }
-	const Country Land = std::strstr(Names[1], "forest") ? Country::Forest : std::strstr(Names[1], "canyon") ? Country::Canyon : Country::Highway;
+	const Country Land = std::strstr(Names[1], "forest") ? Country::Forest : std::strstr(Names[1], "canyon") ? Country::Canyon : std::strstr(Names[1], "world") ? Country::World : Country::Highway;
+	if (Land == Country::World) { std::ifstream G("unreal/Data/world.lands", std::ios::binary); const std::vector<char> Own((std::istreambuf_iterator<char>(G)), {}); if (!M.ReadLands(reinterpret_cast<const uint8_t*>(Own.data()), Own.size())) { std::puts("the lands cannot be read"); return 1; } }
 	const RideMesh W(M); const RidePlants Grown(M, W, Land), Again(M, W, Land); std::mt19937 Rnd(Count > 3 ? uint32_t(std::atoi(Names[3])) : 7); const int Many = Count > 2 ? std::atoi(Names[2]) : 30; static const char* const Name[] = {"old", "tree", "young", "fern", "rock", "log", "stump", "grass", "shrub", "needles", "twig", "pebbles"};
 	const auto Now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
 	int Other = 0, OnRoad = 0, Air = 0, Deep = 0, Close = 0, NoLand = 0, Shown = 0, Pairs = 0; double Time = 0, FarTime = 0, Worst = 0; std::array<double, PlantKinds> Sum{}, Peak{}; std::array<double, 5> Area{}; std::array<std::array<int, 5>, PlantKinds> Band{}; double Covered = 0, Carpet = 0;

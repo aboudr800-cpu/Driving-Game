@@ -79,7 +79,7 @@ class Mat:
         f = self.node('Fresnel', exponent=1., base_reflect_fraction=0.); out = self.node('Multiply'); self.link(self.node('VertexNormalWS'), out, 'A'); self.link(self.node('TwoSidedSign'), out, 'B'); self.link(out, f, 'Normal'); self.give('Away', f)  # turned round when seen from behind, or a windshield is a black mirror from the seat
     def wet(self): self.give('Wet', self.node('CollectionParameter', collection=MPC, parameter_name='Wet'))
     def snowy(self): self.give('Snow', self.node('CollectionParameter', collection=MPC, parameter_name='Snow')); self.give('Up', self.node('VertexNormalWS'))  # snow lies on whatever faces up: see LIES
-    def sums(self, code, more=(), to=None):
+    def sums(self, code, more=(), to=None, done=True):
         """code sets Color, Normal, Rough, Spec, Shade and Metal, and whatever else is in more: {name: kind}. to says where outputs go that are not the usual ones."""
         c = self.node('Custom', description=self.name, output_type=F3, code='#define OUT(T) out T\n#define INOUT(T) inout T\nstruct FRideSurface\n{\n' + SUMS + '\n};\n#undef OUT\n#undef INOUT\nFRideSurface S; float3 Color; Normal = float3(0, 0, 1); Rough = 1; Spec = 0.5; Shade = 1; Metal = 0; float Spare;\n' + code + '\nreturn Color;'); ins = []; more = dict(more); goes = {**dict(Color=P.MP_BASE_COLOR, Normal=P.MP_NORMAL, Rough=P.MP_ROUGHNESS, Spec=P.MP_SPECULAR, Shade=P.MP_AMBIENT_OCCLUSION, Metal=P.MP_METALLIC), **(to or {})}
         for n, _, _ in self.ins: i = unreal.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
@@ -91,5 +91,18 @@ class Mat:
             if place is None: continue
             if not lib.connect_material_property(c, 'return' if out == 'Color' else out, place) and not (out == 'Color' and lib.connect_material_property(c, '', place)): raise RuntimeError(f'{self.name}: {out} has no place')
         self.block = c
+        if done: self.done()
+    def both(self, one, other, share, given):
+        """Two materials in one: `one` and `other` give this one their pictures and say their sums; share is a sum, 0 to 1, of what `given` gives, that says how much of the other shows."""
+        blocks = []
+        for make in (one, other): self.ins = []; code = make(self); self.sums(code, to=dict.fromkeys(('Color', 'Normal', 'Rough', 'Spec', 'Shade', 'Metal')), done=False); blocks.append(self.block)
+        self.ins = []; given(self); s = self.node('Custom', description='Share', output_type=F1, code=f'return {share};'); ins = []
+        for n, _, _ in self.ins: i = unreal.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+        s.set_editor_property('inputs', ins); [self.link(e, s, n, out) for n, e, out in self.ins]
+        for out, place in dict(Color=P.MP_BASE_COLOR, Normal=P.MP_NORMAL, Rough=P.MP_ROUGHNESS, Spec=P.MP_SPECULAR, Shade=P.MP_AMBIENT_OCCLUSION, Metal=P.MP_METALLIC).items():
+            mix = self.node('LinearInterpolate'); self.link(s, mix, 'Alpha')
+            for b, into in zip(blocks, 'AB'):
+                if not lib.connect_material_expressions(b, 'return' if out == 'Color' else out, mix, into) and not (out == 'Color' and lib.connect_material_expressions(b, '', mix, into)): raise RuntimeError(f'{self.name}: {out} cannot be mixed')
+            if not lib.connect_material_property(mix, '', place): raise RuntimeError(f'{self.name}: {out} has no place')
         self.done()
     def done(self): lib.recompile_material(self.m); assets.save_loaded_asset(self.m); unreal.log('made ' + self.name)

@@ -266,6 +266,12 @@ namespace Ride
 		struct Lane { double Lat; Skin Paint; }; // a strip from here to the next one
 		void Asphalt(int S)
 		{
+			if (!Map.Mixed()) return Strips(S); // where every road is of one sort its material knows how it is driven
+			static constexpr std::array Of = {Skin::Asphalt, Skin::White, Skin::Yellow}; std::array<size_t, Of.size()> From_; for (size_t K = 0; K < Of.size(); K++) From_[K] = Part(Of[K]).Points.size();
+			Strips(S); const RoadLine& R = Map.Lines()[size_t(Me.LineOf[size_t(S)])]; const float Way = Map.DivideAt(S) > 0 ? -1.f : R.bOneWay ? .02f : Map.Points()[size_t(S)].Half * .52f; for (size_t K = 0; K < Of.size(); K++) for (size_t I = From_[K]; I < Part(Of[K]).Points.size(); I++) Part(Of[K]).Points[I].Way = Way;
+		}
+		void Strips(int S)
+		{
 			const RoadPoint& A = Map.Points()[size_t(S)]; const int N = Map.StepAlong(S, 1), Line = Me.LineOf[size_t(S)]; const RoadLine& R = Map.Lines()[size_t(Line)]; const bool bHighway = Map.DivideAt(S) > 0; const double L = Me.Paved(S, -1), W = Me.Paved(S, 1), Half = double(A.Half);
 			const TrackSpot *Tr = Map.TrackAt(S), *Tn = Map.TrackAt(N); const bool bTrack = Tr != nullptr, bStrip = Line == Me.StripLine, bPit = Line == Me.PitLine, bKerb = bTrack && Tr->Kerb[0] + Tr->Kerb[1] + Tn->Kerb[0] + Tn->Kerb[1] > .05f;
 			const auto Darkness = [&](const Row& Rw) { std::array<double, 2> Rub{}; if (bTrack) { const double F = std::clamp(Rw.Along / double(R.Gap) - (S - R.From), 0.0, 1.0); Rub = {Mix(Tr->Line, Tn->Line, F), Mix(Tr->Rubber, Tn->Rubber, F)}; } else if (bStrip) { double Sum = 0; for (int K = -6; K <= 6; K++) Sum += Map.Sticky(Rw.X + Rw.Rz * K * 1.5, Rw.Z - Rw.Rx * K * 1.5) / 13; Rub = {104.6, std::min(1.0, Sum * 1.1)}; } /* no hard line where the burnout box ends */ return Rub; };

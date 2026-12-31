@@ -12,7 +12,8 @@ namespace Ride
 	struct Standing { float X, Y, Z, Turn, Size, Nx, Nz, Pick; };
 	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; std::array<uint32_t, PlantKinds> Kept{}; }; // Kept: so many at the beginning are seen from afar and always stand there, see Stay; each list in an order that thins evenly when only its beginning is drawn
 
-	enum class Country : uint8_t { Forest, Canyon, Highway };
+	enum class Country : uint8_t { Forest, Canyon, Highway, World }; // World: the big map, where every place has its own of the first three (Driving/Lands.h)
+	inline Country CountryOf(const std::string& Map) { return Map == "forest" ? Country::Forest : Map == "canyon" ? Country::Canyon : Map == "world" ? Country::World : Country::Highway; }
 	struct Clearing { double X, Z, Radius; bool bTrees = false; }; // kept free, for places that are built
 
 	class RidePlants
@@ -20,6 +21,8 @@ namespace Ride
 	public:
 		RidePlants(const RideMap& M, const RideMesh& S, Country C, std::vector<Clearing> Kept = {}) : Map(M), Shapes(S), Land(C), Free(std::move(Kept)) {}
 		void Build(int I, int J, bool bSmall, CellPlants& Out) const; // without bSmall only Old and Tree, for squares far away. Several threads may build at the same time.
+		bool Mixed() const { return Land == Country::World; } double Dry(double X, double Z) const { return Mixed() ? Map.Regions().Dry(X, Z) : 0; }
+		Country Here(double X, double Z) const;                       // the country of a place; where two meet they reach into each other
 		double Woods(double X, double Z) const;                       // how much of a forest this is, 0 to 1, whatever the road does
 
 		// How much is drawn. Reach: metres beyond which nothing of a kind is. Share: how much of a square's list, by its distance; Grow: how much larger the trees that are left are drawn to fill the gaps.
@@ -27,7 +30,7 @@ namespace Ride
 		struct Character { double Open, Thick, Gully, Stony; }; // what a stretch of forest is like, each 0 to 1: a glade, young trees close together, a ferny hollow, boulders. All 0: old trees and needles
 		static Character Like(double X, double Z);
 		static constexpr size_t MostTrees = 40000, MostSmall = 22000, MostLitter = 18000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
-		double Stay() const { return Land == Country::Canyon ? 3000 : Land == Country::Highway ? 2800 : 2200; } static double Stays(double Distance, double Stay); // Trees nobody can hide stand there all the way out to Stay metres and grow over its last 400, where they are a few dots high: all of the canyon's, and elsewhere those along a road or alone in a field. Only woods are thinned, behind their own first rows
+		double Stay() const { return Land == Country::Canyon ? 3000 : Land == Country::Highway || Land == Country::World ? 2800 : 2200; } static double Stays(double Distance, double Stay); // Trees nobody can hide stand there all the way out to Stay metres and grow over its last 400, where they are a few dots high: all of the canyon's, and elsewhere those along a road or alone in a field. Only woods are thinned, behind their own first rows
 		struct Near { double Distance; std::array<uint32_t, PlantKinds> Count; };
 		static size_t Group(size_t Kind) { return Kind < size_t(Plant::Young) ? 0 : Kind < size_t(Plant::Needles) ? 1 : 2; }
 		static std::array<double, 3> Tight(const std::vector<Near>& Cells, std::array<double, 3> Last, double Trees = double(MostTrees)); double Room() const { return Land == Country::Forest ? 55000 : 75000; } // how much further away than it is everything of a group counts, so that no more than the limits is drawn; stays what it was as long as it does
@@ -39,7 +42,7 @@ namespace Ride
 		Spot Try(Plant P, int64_t I, int64_t J) const; // the one place in this square of the kind's own grid where it may stand
 		bool Taken(Plant P, int64_t I, int64_t J, const Spot& S) const; bool OnLine(Plant Q, int64_t I, int64_t J, const Spot& S) const;
 		double NeedlePick(double X, double Z, double Wide, double Luck_) const;
-		bool Barred(double X, double Z, double Wide) const; double Clear(double X, double Z) const;
+		double WoodsOf(Country C, double X, double Z, double H, double Gx, double Gz) const; bool Barred(double X, double Z, double Wide) const; double Clear(double X, double Z) const;
 		const RideMap& Map; const RideMesh& Shapes; Country Land; std::vector<Clearing> Free;
 	};
 }

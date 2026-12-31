@@ -8,5 +8,6 @@ const Ride::RideMap* URideMapSubsystem::Open(const FString& Name)
 	const FString File = FPaths::ProjectDir() / TEXT("Data") / Name + TEXT(".ride"); TArray64<uint8> Bytes;
 	if (!FFileHelper::LoadFileToArray(Bytes, *File)) { UE_LOG(LogTemp, Error, TEXT("No map at %s"), *File); return nullptr; }
 	TUniquePtr<Ride::RideMap> Fresh = MakeUnique<Ride::RideMap>(); if (!Fresh->Read(Bytes.GetData(), size_t(Bytes.Num()))) { UE_LOG(LogTemp, Error, TEXT("%s is not a map this version can read"), *File); return nullptr; }
+	if (TArray64<uint8> Own; FPaths::FileExists(FPaths::ChangeExtension(File, TEXT("lands"))) && !(FFileHelper::LoadFileToArray(Own, *FPaths::ChangeExtension(File, TEXT("lands"))) && Fresh->ReadLands(Own.GetData(), size_t(Own.Num())))) UE_LOG(LogTemp, Error, TEXT("%s: its lands cannot be read"), *File);
 	Map = MoveTemp(Fresh); Opened = Name; return Map.Get();
 }

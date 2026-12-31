@@ -14,6 +14,7 @@ GROUND, TUNNEL, BRIDGE = 0, 1, 2; BARE, STEEL, PARAPET, JOIN = 0, 1, 5, 7; OPEN 
 RAIL, HALF, AUX = 15.6, 15.4, 2.6  # the highway: from the middle to the rail and to the end of the paving, and how much wider it is beside a ramp
 FROM, OUT, CLEAR, DECK = 330., 74., 6.7, 31.  # an interchange: where its ramps begin and end along the highway, how far out they reach the other road, how high that one crosses, how far out its bridge ends
 z = np.load(WORK + '/w2.npz'); H, sea, lake = z['H'].astype('f'), z['sea'], z['lake']; own = np.maximum(z['wc'], z['wf']); shore = nd.distance_transform_edt(~sea) * K; H = np.where((own < .01) & ~sea, np.minimum(H, 1.4 + .055 * shore + (shore / 80) ** 2.2), H)  # beaches, and land that rises gently behind them
+tarn = lake & (z['X'] > 20); t_ = nd.distance_transform_edt(~tarn) * K; H = np.where(tarn, 209 - np.minimum(.10 * nd.distance_transform_edt(tarn) * K, 17), np.where((t_ < 480) & ~sea, np.maximum(H, 211.2 + .05 * np.minimum(t_, 30) - .085 * np.maximum(t_ - 30, 0)), H)).astype('f')  # the mountain lake lies at 210: a bed under it, and a shore all round that holds it
 pick = lambda p: nd.map_coordinates(H, [(p[:, 1] + MID[1]) / K - .5, (p[:, 0] + MID[0]) / K - .5], order=1, mode='nearest'); km = lambda *p: np.array(p, float) * 1000 - MID
 long_ = lambda p: np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; smooth = lambda v: v * v * (3 - 2 * v)
 

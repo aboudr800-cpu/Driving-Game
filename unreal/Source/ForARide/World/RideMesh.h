@@ -9,7 +9,7 @@ namespace Ride
 
 	// U and V are metres: across and along the road on asphalt and paint (U is 0 in the middle), otherwise over the surface. Edge is how far outside the asphalt it is, at most 60, negative inside: for gravel, dirt and moss. On painted lines it goes from -1 on one side of the line to 1 on the other.
 	// Kerbs: U from 0 beside the asphalt outwards, Edge how much rubber is on it. Gravel beds: Edge is metres in from their rim. On a race track Line and Dark say where on asphalt and paint the rubber lies: metres right of the middle, plus 100 where there are two lanes that far to both sides, and how much, 0 to 1.
-	struct MeshPoint { float X, Y, Z, Nx, Ny, Nz, U, V, Edge, Line = 0, Dark = 0; };
+	struct MeshPoint { float X, Y, Z, Nx, Ny, Nz, U, V, Edge, Line = 0, Dark = 0, Way = 0; }; // Way, on the asphalt and paint of a map with several sorts of road: how far right of the middle one drives, -1 on the highway with its three lanes a side
 	struct MeshPart { std::vector<MeshPoint> Points; std::vector<uint32_t> Corners; }; // three corners a triangle, counter-clockwise seen from outside in the map's right-handed world
 	struct CellMesh { std::array<MeshPart, size_t(Skin::Count)> Parts; size_t Triangles() const { size_t N = 0; for (const MeshPart& P : Parts) N += P.Corners.size() / 3; return N; } };
 

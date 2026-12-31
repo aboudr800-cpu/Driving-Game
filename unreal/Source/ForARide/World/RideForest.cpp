@@ -33,7 +33,7 @@ void ARideForest::BeginPlay()
 {
 	Super::BeginPlay(); SetActorLocation(FVector::ZeroVector); URideMapSubsystem* Maps = GetWorld()->GetSubsystem<URideMapSubsystem>(); const Ride::RideMap* Map = Maps->Open(MapName); if (!Map) return;
 	std::vector<Ride::Clearing> Free; for (const FVector& C : Clearings) Free.push_back({C.X, C.Y, C.Z}); for (const FVector& C : Views) Free.push_back({C.X, C.Y, C.Z, true});
-	Maker = MakeShared<FMaker>(*Map, MapName == TEXT("forest") ? Ride::Country::Forest : MapName == TEXT("canyon") ? Ride::Country::Canyon : Ride::Country::Highway, std::move(Free));
+	Maker = MakeShared<FMaker>(*Map, Ride::CountryOf(TCHAR_TO_UTF8(*MapName.ToLower())), std::move(Free));
 }
 
 void ARideForest::EndPlay(const EEndPlayReason::Type Reason)
