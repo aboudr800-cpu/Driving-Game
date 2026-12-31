@@ -163,6 +163,25 @@ Only once the game runs well here. Friends need Windows, Steam and nothing else.
 6. Send friends the folder `For friends`. Windows warns about a program it does not know: More info, Run anyway.
 7. From then on: `release.mjs "What is new"`, and everybody has it the next time they start. By itself, whenever there is something new on GitHub and this PC is on: a task in Windows' Task Scheduler that runs `node tools/unreal/release.mjs --if-new` every hour. Models and materials still have to be brought into Unreal by hand first.
 
+## Building it together: two PCs that can both make an update
+
+The player wants this to be a group's project. Code goes through git as always. The finished maps, models and people (`unreal/Content`, `Data`, `Import`) are too large for git: `tools/unreal/share.mjs` puts them into the releases of a second project, `ride-files`, and only what is new travels. Tried with two pretended PCs and a pretended GitHub, not yet with the real one.
+
+**That project is private, and the script insists on it.** The game itself may be seen by everybody; single models of Epic's and the scans may not be handed out to everybody. Whoever builds along is invited and needs no key.
+
+On the PC that has the maps, once, after the game itself is up (24 GB and more: hours):
+
+1. `gh repo create ride-files --private --add-readme`, then invite the friend to both: `gh api -X PUT repos/<player>/ride-files/collaborators/<friend> -f permission=push`, the same for `ride-game`. They accept by mail or on GitHub.
+2. Close Unreal. `node tools/unreal/share.mjs push "Everything" --to <player>/ride-files`. If it stops, the same command goes on.
+
+On the friend's PC, once: step 1 and 2 at the top of this page, Go and `gh auth login`, then `node tools/unreal/share.mjs pull --to <player>/ride-files` instead of `prepare.mjs` and all scripts inside Unreal; then open the project and let it compile. `prepare.mjs cars` only when a script needs `unreal/Import/ride-cars`, which is not shared because it is in git.
+
+Every time, on either PC, Unreal closed:
+
+- Before work: `git pull` and `share.mjs pull`. After work on maps or models: `share.mjs push "What is new"`, and code by git. Both together, always: code and models belong to each other.
+- An update for players: both pulls first, then `release.mjs "What is new" --dry`, play, and `release.mjs "What is new" --packed` (the friend's first time with `--public --to github:<player>/ride-game`). Tell the other before.
+- Two versions of one map cannot be put together. `pull` stops and names files that both have changed: ask both people whose is to stay. Never choose `--theirs` or `--mine` for them.
+
 ## What to check first, in this order
 
 1. Does the car face forwards, do its wheels turn and steer the right way, and does the steering wheel follow?
