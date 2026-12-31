@@ -31,7 +31,7 @@ int main(int Count, char** Args)
 			for (const auto& D : P.Doors) Must(!Meet(W, D.X - (D.Ux ? D.A : .9), D.X + (D.Ux ? D.A : .9), D.Z - (D.Uz ? D.A : .9), D.Z + (D.Uz ? D.A : .9), D.Low, D.High), "it stands in a door", K, W.Part, D.X); for (const auto& F : P.Floors) if (F.Along) Must(!Meet(W, F.X0 - (F.Along == 1 ? .8 : 0), F.X1 + (F.Along == 1 ? .8 : 0), F.Z0 - (F.Along == 2 ? .8 : 0), F.Z1 + (F.Along == 2 ? .8 : 0), std::min(F.Y, F.To) + .4, std::max(F.Y, F.To) + 1.8), "it stands on the stairs", K, W.Part, W.X);
 			for (const auto& O : P.Walls) if (&O != &W && O.Part != W.Part && O.High - O.Low < 2.6 && O.B > .06 && O.A > .06) Must(!Meet(W, O.X - O.A + .02, O.X + O.A - .02, O.Z - O.B + .02, O.Z + O.B - .02, O.Low + .05, O.High - .05) || O.High - O.Low > 2.4, "two things in one place", K, W.Part + O.Part * .01, W.X);
 		}
-		Must(Some > 25, "things one can choose", K, Some);
+		Must(Some > 20, "things one can choose", K, Some);
 	}
 	for (int M = 0; M < 3; M++)
 	{

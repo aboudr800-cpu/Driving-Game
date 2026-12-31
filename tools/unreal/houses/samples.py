@@ -34,8 +34,8 @@ def planks(name, scan, tint, dull, wide=.19, long=2.2):
             if isinstance(v, (int, float)): q.inputs[i].default_value = v
             else: L(v, q.inputs[i])
         return q.outputs[0]
-    u = F('DIVIDE', p.outputs[0], wide); row = F('FLOOR', u); v = F('ADD', F('DIVIDE', p.outputs[1], long), F('MULTIPLY', row, .377)); d = N('TexWhiteNoise'); c = N('CombineXYZ'); L(row, c.inputs[0]); L(F('FLOOR', v), c.inputs[1]); L(c.outputs[0], d.inputs[0]); k = N('SeparateColor'); L(d.outputs[1], k.inputs[0]); fx, fy = F('FRACT', u), F('FRACT', v)
-    w = N('CombineXYZ'); L(F('ADD', F('MULTIPLY', p.outputs[0], .62), F('MULTIPLY', k.outputs[0], 7.)), w.inputs[0]); L(F('ADD', F('MULTIPLY', p.outputs[1], .62), F('MULTIPLY', k.outputs[1], 7.)), w.inputs[1]); i = N('TexImage'); folder = os.path.join(SCANS, 'tex', scan); i.image = bpy.data.images.load(next(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith('diff')), check_existing=True); L(w.outputs[0], i.inputs[0]); h = N('HueSaturation'); h.inputs['Saturation'].default_value = dull; L(F('ADD', .78, F('MULTIPLY', k.outputs[2], .42)), h.inputs['Value']); L(i.outputs[0], h.inputs['Color'])
+    u = F('DIVIDE', p.outputs[0], wide); row = F('FLOORED_MODULO', F('FLOOR', u), 12); v = F('FLOORED_MODULO', F('ADD', F('DIVIDE', p.outputs[1], long), F('MULTIPLY', row, .377)), 2); d = N('TexWhiteNoise'); c = N('CombineXYZ'); L(row, c.inputs[0]); L(F('FLOOR', v), c.inputs[1]); L(c.outputs[0], d.inputs[0]); k = N('SeparateColor'); L(d.outputs[1], k.inputs[0]); fx, fy = F('FRACT', u), F('FRACT', v)
+    w = N('CombineXYZ'); L(F('ADD', F('MULTIPLY', p.outputs[0], .62), F('MULTIPLY', k.outputs[0], 7.)), w.inputs[0]); L(F('ADD', F('MULTIPLY', p.outputs[1], 3 / (2 * long)), F('MULTIPLY', k.outputs[1], 7.)), w.inputs[1]); i = N('TexImage'); folder = os.path.join(SCANS, 'tex', scan); i.image = bpy.data.images.load(next(os.path.join(folder, f) for f in os.listdir(folder) if f.startswith('diff')), check_existing=True); L(w.outputs[0], i.inputs[0]); h = N('HueSaturation'); h.inputs['Saturation'].default_value = dull; L(F('ADD', .78, F('MULTIPLY', k.outputs[2], .42)), h.inputs['Value']); L(i.outputs[0], h.inputs['Color'])
     gap = F('MAXIMUM', F('GREATER_THAN', F('ABSOLUTE', F('SUBTRACT', fx, .5)), .5 - .0016 / wide), F('GREATER_THAN', F('ABSOLUTE', F('SUBTRACT', fy, .5)), .5 - .0016 / long)); x = N('Mix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; L(h.outputs[0], x.inputs[6]); x.inputs[7].default_value = (*tint, 1); y = N('Mix'); y.data_type = 'RGBA'; L(gap, y.inputs[0]); L(x.outputs[2], y.inputs[6]); y.inputs[7].default_value = (.02, .014, .01, 1); L(y.outputs[2], b.inputs['Base Color']); L(F('ADD', .26, F('MULTIPLY', k.outputs[1], .1)), b.inputs['Roughness']); return m
 def veined(name, ground, vein, much=.45, size=1.1, lean=.7):
     """Polished marble: veins that all run one way, swell, thin out and vanish, finer ones between them, in soft clouds."""
@@ -116,17 +116,17 @@ def ceiling(c):
     if c == 'wood': [box(x - .003, x + .003, -4, 4, h - .002, h + .01, M('black', ''), 0) for x in np.arange(-3.6, 4, .6)]
     if c != 'stars': [(disc(x, y, h - .5, .13, .2, mat('Brass', (.7, .45, .2), .25, 1.), 48), pipe([(x, y, h - .3), (x, y, h)], .006, M('black', '')), disc(x, y, h - .505, .11, .006, M('led', ''), 32), spot(x, y, h - .52, 60)) for x, y in ((-.5, 1.6), (.7, 1.6), (1.9, 1.6))]
     lamp(0, -3, .5, 6, 3, 110 if c != 'stars' else 20, LAMPS['soft'], (0, .4, 1)); shoot((-1.4, -2.6, 1.1), (.5, 2.4, 2.75), 26, .1 if c != 'stars' else 1.2)
-def feature(c):
-    room('plaster', 'limestone', w=3.2, wash=20 if c in ('onyx', 'aquarium', 'slats') else 170, fill=26); y = -.04
-    if c == 'stone': box(-3.2, 3.2, y, 0, 0, 2.8, slabs('Rough', 1.6, .8), 0)
-    elif c == 'slats': slats(-3.2, 3.2, -.02, 0, 2.8, M('walnut', ''), M('black', '')); [box(x, x + .02, -.09, -.07, 0, 2.8, M('warm', ''), 0) for x in (-1.6, 1.6)]; lamp(0, -.14, 2.76, 6, .05, 200, LAMPS['warm'], (0, .1, -1))
+def feature(c, W=3.2, H=2.8):
+    room('plaster', 'limestone', w=W, wash=20 if c in ('onyx', 'aquarium', 'slats') else 170, fill=26); y = -.04
+    if c == 'stone': box(-W, W, y, 0, 0, H, slabs('Rough', 1.6, .8), 0)
+    elif c == 'slats': slats(-W, W, -.02, 0, H, M('walnut', ''), M('black', '')); [box(x, x + .02, -.09, -.07, 0, H, M('warm', ''), 0) for x in (-W / 2, W / 2)]; lamp(0, -.14, H - .04, 2 * W - .4, .05, 62 * W, LAMPS['warm'], (0, .1, -1))
     elif c == 'onyx':
-        m = onyx(); box(-3.2, 3.2, y, 0, 0, 2.8, m, 0); [box(x - .003, x + .003, y - .003, y, 0, 2.8, M('black', ''), 0) for x in (-1.6, 0, 1.6)]
-    elif c == 'marble': box(-3.2, 3.2, y, 0, 0, 2.8, M('calacatta', ''), 0); [box(x - .002, x + .002, y - .002, y, 0, 2.8, M('dark', ''), 0) for x in (-1.6, 0, 1.6)]
+        m = onyx(); box(-W, W, y, 0, 0, H, m, 0); [box(x - .003, x + .003, y - .003, y, 0, H, M('black', ''), 0) for x in np.arange(-W + 1.6, W - .1, 1.6)]
+    elif c == 'marble': box(-W, W, y, 0, 0, H, M('calacatta', ''), 0); [box(x - .002, x + .002, y - .002, y, 0, H, M('dark', ''), 0) for x in np.arange(-W + 1.6, W - .1, 1.6)]
     elif c == 'bookshelf':
-        r = random.Random(5); box(-3.2, 3.2, -.04, 0, 0, 2.8, M('walnut', ''), 0); [box(-3.2, 3.2, -.34, 0, z, z + .035, M('walnut', ''), .003) for z in np.arange(0, 2.9, .4)]; [box(x - .02, x + .02, -.34, 0, 0, 2.8, M('walnut', ''), .003) for x in np.arange(-3.2, 3.3, .8)]; ink = [(.35, .05, .04), (.05, .09, .16), (.62, .56, .45), (.06, .12, .08), (.03, .03, .03), (.45, .3, .15), (.7, .68, .64), (.3, .2, .12)]
-        for z in np.arange(0, 2.7, .4):
-            for x0 in np.arange(-3.2, 3.1, .8):
+        r = random.Random(5); box(-W, W, -.04, 0, 0, H, M('walnut', ''), 0); [box(-W, W, -.34, 0, z, z + .035, M('walnut', ''), .003) for z in np.arange(0, H + .1, .4)]; [box(x - .02, x + .02, -.34, 0, 0, H, M('walnut', ''), .003) for x in np.arange(-W, W + .1, .8)]; ink = [(.35, .05, .04), (.05, .09, .16), (.62, .56, .45), (.06, .12, .08), (.03, .03, .03), (.45, .3, .15), (.7, .68, .64), (.3, .2, .12)]
+        for z in np.arange(0, H - .38, .4):
+            for x0 in np.arange(-W, W - .1, .8):
                 x = x0 + .03; end = x0 + .77 - (r.random() < .5) * .3 * r.random(); box(x0 + .02, x0 + .78, -.03, -.02, z + .37, z + .385, M('warm', ''), 0)
                 while x < end:  # sets that belong together, bands and titles on the spines, one that leans now and then
                     q, h_, t_, n = r.randrange(8), .19 + .12 * r.random(), .018 + .03 * r.random(), r.choice((1, 1, 1, 2, 4, 6)); d = .16 + .07 * r.random(); gold = mat('Gilt', (.62, .42, .16), .35, 1.) if q not in (2, 6) else mat('Ink', (.03, .03, .03), .6)
@@ -138,14 +138,14 @@ def feature(c):
                     x += .001
                 if x0 + .74 - end > .14 and r.random() < .8: prop(r.choice(('ceramic_vase_02', 'ceramic_vase_01', 'potted_plant_04')), (end + x0 + .77) / 2, -.2, z + .035, 360 * r.random(), .42)
     elif c == 'moss':
-        lamp(0, -3.2, 2.7, 5, .6, 230, (1, .92, .82), (0, 1, -.35)); r = random.Random(3); nx, nz = 420, 190; lump = lambda x, z: .05 + .05 * mn.noise(Vector((x * 2.2, z * 2.2, 0))) + .055 * (1 - min(1, abs(mn.noise(Vector((x * 6, z * 6, 7))) * 2.2))) + .012 * mn.noise(Vector((x * 34, z * 34, 2))); V = [(x, -lump(x, z) * min(1, (2.86 - z) * 2.2) - .02, z) for z in np.linspace(0, 2.8, nz) for x in np.linspace(-3.2, 3.2, nx)]; mesh('moss', V, [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(nz - 1) for i in range(nx - 1)], mat('MossBed', (.07, .14, .02), 1, bump=1., bumpsize=170, scan='sparse_grass', size=.45, dull=1.1, tint=(.42, 1.25, .30)), True)
-        for _ in range(2600):
-            x, z = -3.1 + 6.2 * r.random(), 2.78 * r.random(); w = mn.noise(Vector((x * .9, z * 1.2, 5)))
+        lamp(0, -3.2, H - .1, 5, .6, 230, (1, .92, .82), (0, 1, -.35)); r = random.Random(3); nx, nz = int(131 * W), int(68 * H); lump = lambda x, z: .05 + .05 * mn.noise(Vector((x * 2.2, z * 2.2, 0))) + .055 * (1 - min(1, abs(mn.noise(Vector((x * 6, z * 6, 7))) * 2.2))) + .012 * mn.noise(Vector((x * 34, z * 34, 2))); V = [(x, -lump(x, z) * min(1, (H + .06 - z) * 2.2) - .02, z) for z in np.linspace(0, H, nz) for x in np.linspace(-W, W, nx)]; mesh('moss', V, [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(nz - 1) for i in range(nx - 1)], mat('MossBed', (.07, .14, .02), 1, bump=1., bumpsize=170, scan='sparse_grass', size=.45, dull=1.1, tint=(.42, 1.25, .30)), True)
+        for _ in range(int(290 * W * H)):
+            x, z = -W + .1 + (2 * W - .2) * r.random(), (H - .02) * r.random(); w = mn.noise(Vector((x * .9, z * 1.2, 5)))
             if w > .06: prop('fern_02', x, -.06, z, 360 * r.random(), .16 + .20 * r.random(), r.randrange(4), (62 + 30 * r.random(), 0))
             elif w < -.16: prop('shrub_04', x, -.07, z, 360 * r.random(), .30 + .3 * r.random(), None, (55 + 40 * r.random(), 0))
-        [prop('calathea_orbifolia_01', -2.9 + 5.8 * r.random(), -.08, .3 + 2.2 * r.random(), 0, .35 + .2 * r.random(), None, (50, 0)) for _ in range(10)]
+        [prop('calathea_orbifolia_01', -W + .3 + (2 * W - .6) * r.random(), -.08, .3 + 2.2 * r.random(), 0, .35 + .2 * r.random(), None, (50, 0)) for _ in range(10)]
     else:
-        import aquarium; [box(*q, M('black', ''), .004) for q in ((-3.2, 3.2, -.62, 0, 0, .5), (-3.2, 3.2, -.62, 0, 2.2, 2.8), (-3.2, -2.1, -.62, 0, .5, 2.2), (2.1, 3.2, -.62, 0, .5, 2.2))]; aquarium.tank(-2.1, 2.1, -.60, -.01, .5, 2.2); shoot((-.5, -4.0, 1.35), (0, 0, 1.33), 30, .35, rays=90); return
+        import aquarium; [box(*q, M('black', ''), .004) for q in ((-W, W, -.62, 0, 0, .5), (-W, W, -.62, 0, H - .6, H), (-W, -W + 1.1, -.62, 0, .5, H - .6), (W - 1.1, W, -.62, 0, .5, H - .6))]; aquarium.tank(-W + 1.1, W - 1.1, -.60, -.01, .5, H - .6, full=(W - 1.1) / (H - 1.1) / 1.235); shoot((-.5, -4.0, 1.35), (0, 0, 1.33), 30, .35, rays=90); return
     prop('modern_coffee_table_02', .7, -1.2, 0, 0)
     shoot((-.7, -4.1, 1.35), (0, 0, 1.3), 30, .25)
 def counter(c):

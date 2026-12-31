@@ -39,7 +39,7 @@ def mat(name, color=(.5, .5, .5), rough=.5, metal=0., glow=None, power=0., scan=
             u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = bump; u.inputs['Distance'].default_value = .01; L.new(n.outputs[0], u.inputs['Height'])
             if last: L.new(last.outputs[0], u.inputs['Normal'])
             L.new(u.outputs[0], b.inputs['Normal'])
-    return m
+    m['tile'] = size if scan else 1.5; return m
 
 def slabs(name, wide=2.4, high=1.2, dark=(.33, .25, .17), mid=(.56, .47, .36), light=(.72, .65, .54), rough=.5, joint=.006):
     """Large honed travertine slabs with thin shadow joints. The stone runs in level bands with small open pores, and every slab is cut from another part of the block, so nothing repeats."""
@@ -65,7 +65,7 @@ def slabs(name, wide=2.4, high=1.2, dark=(.33, .25, .17), mid=(.56, .47, .36), l
     tone = M('ADD', M('ADD', M('MULTIPLY', broad, .62), M('MULTIPLY', fine, .3)), M('MULTIPLY', grain, .08)); ramp = N('ValToRGB'); e = ramp.color_ramp.elements; e[0].position = .36; e[0].color = (*dark, 1); e[1].position = .64; e[1].color = (*light, 1); k = e.new(.49); k.color = (*mid, 1); L(tone, ramp.inputs[0])
     hole = N('MapRange'); hole.inputs[1].default_value = .60; hole.inputs[2].default_value = .67; L(M('MULTIPLY', pore, M('ADD', .72, M('MULTIPLY', band, .56))), hole.inputs[0]); fa, fc = M('FRACT', a), M('FRACT', c); gap = M('MAXIMUM', M('LESS_THAN', M('MULTIPLY', M('MINIMUM', fa, M('SUBTRACT', 1, fa)), wide), joint / 2), M('LESS_THAN', M('MULTIPLY', M('MINIMUM', fc, M('SUBTRACT', 1, fc)), high), joint / 2))
     shade = M('MULTIPLY', M('MULTIPLY', M('ADD', .9, M('MULTIPLY', w.outputs[0], .2)), M('SUBTRACT', 1, M('MULTIPLY', hole.outputs[0], .42))), M('SUBTRACT', 1, M('MULTIPLY', gap, .86))); s = N('Vector' + 'Math'); s.operation = 'SCALE'; L(ramp.outputs[0], s.inputs[0]); L(shade, s.inputs['Scale']); L(s.outputs[0], b.inputs['Base Color'])
-    L(M('ADD', rough - .06, M('ADD', M('MULTIPLY', fine, .16), M('MULTIPLY', hole.outputs[0], .3))), b.inputs['Roughness']); h = M('SUBTRACT', M('ADD', M('MULTIPLY', fine, .12), M('MULTIPLY', grain, .05)), M('ADD', M('MULTIPLY', hole.outputs[0], .5), M('MULTIPLY', gap, 1.6))); q = N('Bump'); q.inputs['Strength'].default_value = .7; q.inputs['Distance'].default_value = .004; L(h, q.inputs['Height']); L(q.outputs[0], b.inputs['Normal']); return m
+    L(M('ADD', rough - .06, M('ADD', M('MULTIPLY', fine, .16), M('MULTIPLY', hole.outputs[0], .3))), b.inputs['Roughness']); h = M('SUBTRACT', M('ADD', M('MULTIPLY', fine, .12), M('MULTIPLY', grain, .05)), M('ADD', M('MULTIPLY', hole.outputs[0], .5), M('MULTIPLY', gap, 1.6))); q = N('Bump'); q.inputs['Strength'].default_value = .7; q.inputs['Distance'].default_value = .004; L(h, q.inputs['Height']); L(q.outputs[0], b.inputs['Normal']); m['tile'] = (wide * 3, high * 4); return m
 
 def glass(name='Glass', tint=(.93, .97, .96), rough=0.):
     """Window glass one can see and light through: a thin sheet, so it neither bends the view nor throws a black shadow."""
@@ -194,15 +194,17 @@ def picture(path, at, to, lens=24, size=(1600, 900), rays=128, exposure=0., look
 
 # ---- scanned things
 PROPS = {}
-def prop(name, x, y, z, turn=0, scale=1., part=None, tilt=(0, 0), sink=0.):
-    """A scanned model, stood on its foot. `part`: only one of its pieces (a number), for models that hold several plants side by side."""
+def scanned(name):
     if name not in PROPS:
         path = f'{SCANS}/models/{name}/{name}.gltf'
         if not os.path.exists(path): PROPS[name] = []; print('missing', name)
         else:
             was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=path); new = [o for o in bpy.data.objects if o not in was]; bpy.context.view_layer.update(); PROPS[name] = [(o, o.matrix_world.copy(), [o.matrix_world @ Vector(c) for c in o.bound_box]) for o in new if o.type == 'MESH' and 'Icosphere' not in o.name]
             for o in new: o.hide_render = True
-    L = PROPS[name]
+    return PROPS[name]
+def prop(name, x, y, z, turn=0, scale=1., part=None, tilt=(0, 0), sink=0.):
+    """A scanned model, stood on its foot. `part`: only one of its pieces (a number), for models that hold several plants side by side."""
+    L = scanned(name)
     if not L: return
     if part is not None: L = [L[part % len(L)]]
     B = [p for _, _, b in L for p in b]; a = [min(p[i] for p in B) for i in range(3)]; b = [max(p[i] for p in B) for i in range(3)]; M = Matrix.Translation((x, y, z - sink)) @ Matrix.Rotation(R(turn), 4, 'Z') @ Matrix.Rotation(R(tilt[0]), 4, 'X') @ Matrix.Rotation(R(tilt[1]), 4, 'Y') @ Matrix.Scale(scale, 4) @ Matrix.Translation((-(a[0] + b[0]) / 2, -(a[1] + b[1]) / 2, -a[2]))
