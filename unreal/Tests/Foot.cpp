@@ -79,7 +79,7 @@ int main(int Count, char** Names)
 	{
 		int Tried = 0, Leaked = 0, Got = 0, Low = 0; CarPhysics Car(Cars()[0].Fitted({}), M); for (int N = 0; N < 4000 && Tried < 60; N++)
 		{
-			const RoadPoint& P = M.Points()[Rnd() % M.Points().size()]; const int S = Rnd() % 2 ? 1 : -1; const bool bWall = P.Kind != RoadKind::Ground; if (!bWall && !(S > 0 ? P.GuardRight : P.GuardLeft)) continue;
+			const RoadPoint& P = M.Points()[Rnd() % M.Points().size()]; const int S = Rnd() % 2 ? 1 : -1; const bool bWall = P.Kind != RoadKind::Ground; if (!bWall && !RideMap::Stands(S > 0 ? P.GuardRight : P.GuardLeft)) continue;
 			const double E = double(S > 0 ? P.Right : P.Left), Nx = double(-P.Dz) * S, Nz = double(P.Dx) * S; Car.PutAt(M.OnRoad(0, 1)); Car.Pos.X += 5000; Tried++; Low += !bWall;
 			for (const bool bClimb : {false, true})
 			{
@@ -89,7 +89,7 @@ int main(int Count, char** Names)
 				W.Yaw = std::atan2(-Nx, -Nz); WalkInput In; In.Along = 1; In.bRun = true; bool bOver = false, bWasIn = false; for (int K = 0; K < 240 * 5 && !bOver; K++)
 				{
 					In.bJump = bClimb && K % 20 == 0; W.Step(In, Bus, {}); const RoadSpot Q = M.Road(W.Pos.X, W.Pos.Z); if (Q.Index < 0) break;
-					const RoadPoint& O = M.Points()[size_t(Q.Index)]; if ((O.Kind != RoadKind::Ground) != bWall || !(bWall || (S > 0 ? O.GuardRight : O.GuardLeft))) { bWasIn = false; continue; }
+					const RoadPoint& O = M.Points()[size_t(Q.Index)]; if ((O.Kind != RoadKind::Ground) != bWall || !(bWall || RideMap::Stands(S > 0 ? O.GuardRight : O.GuardLeft))) { bWasIn = false; continue; }
 					const double Beyond = Q.Lat * S - double(S > 0 ? O.Right : O.Left); if (Beyond > .3 && bWasIn) bOver = true; if (Beyond < 0) bWasIn = true;
 				}
 				if (bClimb && !bWall) Got += bOver; else if (bOver) { Leaked++; std::printf("  through at point %d side %d kind %d edge %.1f\n", int(&P - M.Points().data()), S, int(P.Kind), E); }
