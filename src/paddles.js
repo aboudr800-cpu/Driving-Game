@@ -10,20 +10,16 @@ export const hasPaddles = id => id in SETS;
 export const click = t => smooth(.09, .17, t) * (1 - smooth(.27, .4, t));
 export const stretch = t => smooth(0, .08, t) * (1 - smooth(.09, .16, t));
 const TRAVEL = 1.6; // the paddles swing this much further than paddles.json says, so that a click can be seen; a car with its own `travel` there goes by that. The fingers in seats.json are fitted to the whole swing (tools/driver/paddlefit.py)
-// `nearer` (out, towards the driver, from, to): the outer end of the paddle is that much closer to the hand, so that the fingers reach it; between the two places its arms are bent.
+// `nearer` (out, towards the driver, from, to): the outer end of the paddle is that much closer to the hand, so that the fingers reach it; between the two places its arms are bent. The Huracan's broad blades are drawn in instead (`out` below nought), so that the fingers get round their outer edge.
 
 // These models came with - on the left and + on the right. Left shifts up here, so the marks trade places: each side is mirrored onto the other's spot. Done once, when the model is loaded.
 // A box (as above) picks out a mark; without one the marks are part of the paddles, and those trade places whole.
-// The SVJ's hang loose in the body and stayed behind when the wheel turned: they first move over to the wheel.
+// The SVJ's hang loose in the body and stayed behind when the wheel turned: they first move over to the wheel. So do the Huracan's whole paddles, which its model has on the steering column (`loose`: the group they are in).
 export function swapMarks(model, id) {
-  const [mat, box, loose] = SETS[id]?.marks ?? []; if (!mat) return model;
+  const [mat, box, loose] = SETS[id]?.marks ?? [], whole = SETS[id]?.loose; if (!mat && !whole) return model;
   const ax = new T.Vector3().fromArray(model.steering.axis).normalize(), up = new T.Vector3(0, 1, 0).addScaledVector(ax, -ax.y).normalize(), side = new T.Vector3().crossVectors(up, ax), v = new T.Vector3();
-  if (loose) for (const part of model.parts.filter(p => p.group === loose && p.mat === mat)) {
-    const all = part.geo, geo = new T.BufferGeometry(), keep = [], take = [], kept = [], took = [], from = new T.Vector3().fromArray(model.steering.at); for (const k in all.attributes) geo.setAttribute(k, k === 'position' ? all.attributes[k].clone() : all.attributes[k]);
-    const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(from); p.setXYZ(i, v.x, v.y, v.z); }
-    const ix = all.index.array; for (let i = 0; i < ix.length; i += 3) { const t = [ix[i], ix[i + 1], ix[i + 2]], in_ = t.every(j => { v.fromBufferAttribute(p, j); return [Math.abs(v.dot(side)), v.dot(up), v.dot(ax)].every((k, j) => k > box[j * 2] && k < box[j * 2 + 1]); }); (in_ ? take : keep).push(...t); (in_ ? took : kept).push(i / 3); }
-    if (!take.length) continue; geo.setIndex(take); geo.userData.cut = remember(all, took); all.userData.cut = remember(all, kept); all.setIndex(keep); geo.computeBoundingBox(); geo.computeBoundingSphere(); model.parts.push({ group: 'steering', mat, geo });
-  }
+  for (const [from, mat_, box_] of whole ? SETS[id].parts.map(([m, b]) => [whole, m, b]) : loose ? [[loose, mat, box]] : []) hang(model, from, mat_, box_, { side, up, ax });
+  if (!mat) return model;
   for (const part of model.parts) { if (part.group !== 'steering' || part.mat !== mat) continue;
     const { position: p, normal: n } = part.geo.attributes, ix = part.geo.index, on = new Int8Array(p.count), at = i => { v.fromBufferAttribute(p, i); return [v.dot(side), v.dot(up), v.dot(ax)]; };
     for (let i = 0; i < p.count; i++) { const [x, y, z] = at(i); on[i] = !box || [Math.abs(x), y, z].every((k, j) => k > box[j * 2] && k < box[j * 2 + 1]) ? x > 0 ? 2 : 1 : 0; }
@@ -34,6 +30,16 @@ export function swapMarks(model, id) {
     for (let i = 0; i < ix.count; i += 3) if (on[ix.getX(i)] && on[ix.getX(i + 1)] && on[ix.getX(i + 2)]) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a); } // a mirrored triangle faces the other way
   }
   return model;
+}
+
+// Takes what lies in the box out of another group of the model and hangs it on the wheel.
+function hang(model, from, mat, box, { side, up, ax }) {
+  for (const part of model.parts.filter(p => p.group === from && p.mat === mat)) {
+    const v = new T.Vector3(), all = part.geo, geo = new T.BufferGeometry(), keep = [], take = [], kept = [], took = [], hub = new T.Vector3().fromArray(model.steering.at); for (const k in all.attributes) geo.setAttribute(k, k === 'position' ? all.attributes[k].clone() : all.attributes[k]);
+    const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(hub); p.setXYZ(i, v.x, v.y, v.z); }
+    const ix = all.index.array; for (let i = 0; i < ix.length; i += 3) { const t = [ix[i], ix[i + 1], ix[i + 2]], in_ = t.every(j => { v.fromBufferAttribute(p, j); return [Math.abs(v.dot(side)), v.dot(up), v.dot(ax)].every((k, j) => k > box[j * 2] && k < box[j * 2 + 1]); }); (in_ ? take : keep).push(...t); (in_ ? took : kept).push(i / 3); }
+    if (!take.length) continue; geo.setIndex(take); geo.userData.cut = remember(all, took); all.userData.cut = remember(all, kept); all.setIndex(keep); geo.computeBoundingBox(); geo.computeBoundingSphere(); model.parts.push({ group: 'steering', mat, geo });
+  }
 }
 
 export class Paddles {

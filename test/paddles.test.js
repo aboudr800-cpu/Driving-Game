@@ -8,7 +8,7 @@ import SETS from '../src/paddles.json' with { type: 'json' };
 
 function load(id) {
   const b = gunzipSync(readFileSync(new URL(`../src/models/${id}.bin`, import.meta.url))), n = b.readUInt32LE(0), head = JSON.parse(b.subarray(4, 4 + n).toString()), buf = b.buffer.slice(b.byteOffset + 4 + n, b.byteOffset + b.length);
-  const parts = head.parts.filter(p => p.group === 'steering' || p.mat === SETS[id].marks?.[0]).map(p => { const g = new T.BufferGeometry(), raw = new Uint16Array(buf, p.pos, p.verts * 4), pos = new Float32Array(p.verts * 3); for (let i = 0; i < p.verts; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p.lo[k] + raw[i * 4 + k] / 65535 * p.size[k];
+  const parts = head.parts.filter(p => p.group === 'steering' || p.mat === SETS[id].marks?.[0] || SETS[id].loose && p.mat === SETS[id].parts[0][0]).map(p => { const g = new T.BufferGeometry(), raw = new Uint16Array(buf, p.pos, p.verts * 4), pos = new Float32Array(p.verts * 3); for (let i = 0; i < p.verts; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p.lo[k] + raw[i * 4 + k] / 65535 * p.size[k];
     g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Int8Array(buf, p.nor, p.verts * 4), 4), 3, 0, true)); g.setIndex(new T.BufferAttribute(new (p.wide ? Uint32Array : Uint16Array)(buf, p.idx, p.tris * 3), 1)); return { group: p.group, mat: p.mat, geo: g }; });
   return { steering: head.steering, parts };
 }
@@ -24,10 +24,14 @@ function look({ steering, parts }, [mat, box], group = 'steering') {
 }
 
 test('the + sits on the paddle that shifts up, the left one', () => {
-  for (const id of ['m4', 'svj', 'trackhawk', 'gtd']) {
+  for (const id of ['m4', 'svj', 'trackhawk', 'gtd', 'huracan']) {
     const m = load(id), was = look(m, SETS[id].marks, SETS[id].marks[2]), now = look(swapMarks(m, id), SETS[id].marks);
     for (const s of [0, 1]) { const a = was[1 - s], b = now[s]; assert.ok(a.n > 0, `${id}: no mark found`); assert.equal(b.n, a.n, id); assert.equal(b.ids, a.ids, `${id}: the marks did not trade places`); assert.equal(b.wrong, a.wrong, `${id}: triangles turned inside out`); assert.ok(b.size.distanceTo(a.size) < 1e-5, `${id}: changed shape`); assert.ok(b.mid.distanceTo(was[s].mid) < 1e-4, `${id}: not where the other mark was`); }
-    if (['m4', 'trackhawk'].includes(id)) assert.ok(now[0].size.y > now[1].size.y * 1.5, `${id}: the taller mark, +, is on the right`);
+    if (['m4', 'trackhawk', 'huracan'].includes(id)) assert.ok(now[0].size.y > now[1].size.y * 1.5, `${id}: the taller mark, +, is on the right`);
   }
 });
 test('the other cars keep their marks', () => { const m = load('mclaren'), p = m.parts.map(p => p.geo.attributes.position.array.slice()); swapMarks(m, 'mclaren'); m.parts.forEach((q, i) => assert.deepEqual(q.geo.attributes.position.array, p[i])); });
+test('the Huracan’s paddles come off the steering column and turn with the wheel', () => {
+  const m = load('huracan'), [[mat, box]] = SETS.huracan.parts, tris = g => m.parts.filter(p => p.group === g && p.mat === mat).reduce((n, p) => n + p.geo.index.count / 3, 0), was = [tris('body'), tris('steering')]; swapMarks(m, 'huracan'); const now = [tris('body'), tris('steering')], moved = was[0] - now[0];
+  assert.ok(moved > 200, `${moved} triangles`); assert.equal(now[1] - was[1], moved, 'none is lost'); const both = look(m, [mat, box]); assert.ok(Math.abs(both[0].n - both[1].n) < 30 && both[0].n > 100, 'one on each side'); assert.ok(both[0].mid.x < -.1 && both[1].mid.x > .1);
+});
