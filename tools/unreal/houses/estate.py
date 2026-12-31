@@ -35,8 +35,19 @@ if VIEW == 'yard':
     for q in range(1700): x, y = -260 + 620 * r.random(), 13 + 330 * r.random() ** 1.25; prop(r.choice(('island_tree_01', 'island_tree_02')), x, y, high(x, y) - .2, 360 * r.random(), 1.3 + 1.3 * r.random())
     for x, y, k_ in ((-29.5, -6, 1.5), (-31, -13, 1.25), (41.5, -13, 1.6), (44, -5, 1.4), (-36, -22, 1.5)): prop('island_tree_01', x, y, -.05, 70 * k_, k_)
     for q in range(700): x = r.choice((-1, 1)) * (39 + 14 * r.random()) + 4; y = -36 + 46 * r.random(); prop('grass_medium_01', x, y, high(x, y), 360 * r.random(), 1.3, r.randrange(17))
-    for x in (-22, -10, 14): box(x, x + 7, -27.5 if x < 0 else -24, -25.7 if x < 0 else -21.8, 0, .42, white, .02) if x > 0 else None
-    for q in range(70): prop('grass_medium_02', 14.4 + 6.2 * r.random(), -23.7 + 1.6 * r.random(), .4, 360 * r.random(), 1.6, r.randrange(17))
-    prop('island_tree_02', 17.5, -22.9, .38, 40, 1.25)
+    # the long bed on the right, with olive trees lit from below and a line of light under its edge
+    box(2, 21, -27, -23, .1, .45, white, .02); box(2.08, 20.92, -26.92, -23.08, 0, .1, dark, 0); [box(*q, .085, .1, warm, 0) for q in ((2.03, 20.97, -23.07, -23.03), (2.03, 2.07, -26.97, -23.03))]; lamp(11.5, -23., .09, 18.8, .05, 60, (1, .76, .48), (0, .6, -1)); lamp(2., -25, .09, .05, 3.8, 14, (1, .76, .48), (-.6, 0, -1))
+    for q in range(1900): prop('grass_medium_0%d' % r.choice((1, 2)), 2.3 + 18.4 * r.random(), -26.7 + 3.4 * r.random(), .43, 360 * r.random(), .6 + .5 * r.random(), r.randrange(17))
+    for i, (x, y, k_) in enumerate(((5.6, -25.2, 1.0), (11.6, -24.8, 1.15), (17.6, -25.3, 1.05))): prop('island_tree_0%d' % (2 - i % 2), x, y, .42, 60 + 95 * i, k_); [(spot(x + a, y + b, .55, 170, (-a, -b, 2.2), 80, (1, .8, .56)), disc(x + a, y + b, .45, .07, .06, led, 20)) for a, b in ((-1.3, .9), (.9, 1.1), (-.5, -1.2))]
+    # the drive in from the right: dark asphalt between lawns, olive trees lit from below, low lamps, gate posts
+    asphalt = mat('Drive', (.05, .05, .052), .6, scan='asphalt_02', size=3, tint=(.55, .55, .57), mix=(.25, .6)); bed = mat('Bed', (.07, .09, .03), 1, scan='leafy_grass', size=1.6, dull=.4, tint=(.55, .7, .4)); box(21, 42, -20.4, -14.4, 0, .012, asphalt, 0); [box(20.9, 42, y - .07, y + .07, 0, .1, white, .01) for y in (-20.47, -14.33)]
+    for y0, y1 in ((-33.5, -20.6), (-14.2, -10.6)):
+        box(22.2 if y0 < -20 else 24.5, 42, y0, y1, 0, .1, bed, .02)
+        for q in range(2600 if y0 < -20 else 900): x, y = (22.4 if y0 < -20 else 24.7) + (19.4 if y0 < -20 else 17) * r.random(), y1 - .15 - (y1 - y0 - .3) * r.random() ** (1.6 if y0 < -20 else 1); prop('grass_medium_01', x, y, .08, 360 * r.random(), .55 + .4 * r.random(), r.randrange(17))
+    for i, (x, y) in enumerate([(23.8 + 4.6 * i, -22.3 - .5 * (i % 2)) for i in range(4)] + [(28 + 5 * i, -12.3) for i in range(3)]): prop('island_tree_0%d' % (1 + i % 2), x, y, .05, 77 * i, .95 + .12 * (i % 3)); [(spot(x + a, y + b, .15, 120, (-a, -b, 2.4), 75, (1, .8, .56)), disc(x + a, y + b, .1, .07, .05, led, 20)) for a, b in ((-1.1, -.7), (.8, .9))]
+    for i in range(6):
+        for y in (-20.9, -13.9): x = 22.6 + 3.6 * i; box(x - .05, x + .05, y - .05, y + .05, .05, .75, black, .01); box(x - .052, x + .052, y - .052, y + .052, .6, .68, warm, 0); lamp(x, y, .59, .3, .3, 14, (1, .76, .48))
+    for y in (-21.4, -13.4): box(41, 42.2, y - .6, y + .6, 0, 2.5, stone, .01); box(41, 42.2, y - .62, y - .6, 1.9, 1.94, warm, 0); lamp(41, y, 2.3, .3, .3, 40, (1, .76, .48), (-1, 0, -.6))
+    car('gt3r', 14.6, -17.6, 0, -84, (.6, .6, .58))
     for i_ in range(12): x = -25 + i_ * 5.95; disc(x, Y0 - 3.8, 0, .06, .02, led, 20) if i_ < 8 else None
-V = dict(yard=((-19.5, -27.5, 1.25), (3, -9, 2.5), 24, 1.05), hall=((-25.0, -.9, 1.6), (8, 1.4, 1.1), 19, .3)); at, to, lens, ex = V[VIEW]; sky(*{'yard': ('belfast_sunset_puresky.hdr',), 'hall': ('kloppenheim_06_puresky.hdr',)}[VIEW], strength=opt.get('sky', .5 if VIEW == 'hall' else .22), turn=opt.get('turn', -100 if VIEW == 'hall' else -62)); w = int(opt['width']); picture(OUT, at, to, lens, (w, w * 9 // 16), int(opt['rays']), ex if opt['expo'] == 999 else opt['expo'], texture=1024)
+V = dict(yard=((-19.5, -27.5, 1.25), (5, -12, 2.6), 24, 1.15), hall=((-25.0, -.9, 1.6), (8, 1.4, 1.1), 19, .3)); at, to, lens, ex = V[VIEW]; sky(*{'yard': ('belfast_sunset_puresky.hdr',), 'hall': ('kloppenheim_06_puresky.hdr',)}[VIEW], strength=opt.get('sky', .5 if VIEW == 'hall' else .22), turn=opt.get('turn', -100 if VIEW == 'hall' else -62), seen=1. if VIEW == 'hall' else .6, rich=1. if VIEW == 'hall' else 1.25); w = int(opt['width']); picture(OUT, at, to, lens, (w, w * 9 // 16), int(opt['rays']), ex if opt['expo'] == 999 else opt['expo'], texture=1024)

@@ -74,6 +74,25 @@ def glass(name='Glass', tint=(.93, .97, .96), rough=0.):
     p = t.nodes.new('ShaderNodeLightPath'); k = t.nodes.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; q = t.nodes.new('ShaderNodeMath'); q.operation = 'SUBTRACT'; q.inputs[0].default_value = 1; t.links.new(p.outputs['Is Shadow Ray'], q.inputs[1]); t.links.new(f.outputs[0], k.inputs[0]); t.links.new(q.outputs[0], k.inputs[1])
     t.links.new(k.outputs[0], x.inputs[0]); t.links.new(a.outputs[0], x.inputs[1]); t.links.new(g.outputs[0], x.inputs[2]); t.links.new(x.outputs[0], o.inputs[0]); return m
 
+def poolside(name, base=(.1, .42, .5), power=1., back=(-13.6, -8.3)):
+    """The walls of a lit pool seen through the water: small tiles, the net of light that waves throw, and blue that deepens with the distance."""
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; L = t.links.new; N = lambda k: t.nodes.new('ShaderNode' + k)
+    def M(op, *a):
+        q = N('Math'); q.operation = op
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0]); w = N('TexNoise'); w.inputs['Scale'].default_value = 1.3; L(g.outputs['Position'], w.inputs['Vector']); v = N('VectorMath'); v.operation = 'MULTIPLY_ADD'; L(w.outputs[1], v.inputs[0]); v.inputs[1].default_value = (.9, .9, .9); L(g.outputs['Position'], v.inputs[2]); net = 0
+    for size in (1.7, 3.1): c = N('TexVoronoi'); c.feature = 'DISTANCE_TO_EDGE'; c.inputs['Scale'].default_value = size; L(v.outputs[0], c.inputs['Vector']); net = M('ADD', M('EXPONENT', M('MULTIPLY', c.outputs[0], -16.)), net)
+    line = M('MAXIMUM', M('LESS_THAN', M('FRACT', M('MULTIPLY', p.outputs[0], 6.)), .05), M('LESS_THAN', M('FRACT', M('MULTIPLY', p.outputs[2], 6.)), .05)); deep = M('DIVIDE', M('SUBTRACT', p.outputs[1], back[0]), back[1] - back[0]); s = M('MULTIPLY', M('MULTIPLY', M('ADD', .3, M('MULTIPLY', net, .55)), M('SUBTRACT', 1, M('MULTIPLY', line, .3))), M('MULTIPLY', M('SUBTRACT', 1.1, M('MULTIPLY', deep, .7)), M('ADD', 1.15, M('MULTIPLY', p.outputs[2], .32)))); b.inputs['Base Color'].default_value = (*base, 1); b.inputs['Emission Color'].default_value = (*base, 1); L(M('MULTIPLY', s, power), b.inputs['Emission Strength']); return m
+
+def picture_on_wall(x0, x1, y, z0, z1, frame, colors, seed=0):
+    """A large painting in a thin frame: broad washes of paint."""
+    m = bpy.data.materials.new('Painting'); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; c = t.nodes.new('ShaderNodeTexCoord'); a = t.nodes.new('ShaderNodeMapping'); a.inputs['Scale'].default_value = (.42, 1, 1.25); a.inputs['Location'].default_value = (seed, seed * 2, 0); a.inputs['Rotation'].default_value = (0, .35, 0); n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = .8; n.inputs['Detail'].default_value = 7; n.inputs['Distortion'].default_value = 1.6; r = t.nodes.new('ShaderNodeValToRGB'); e = r.color_ramp.elements; e[0].position = .33; e[1].position = .67; e[0].color = (*colors[0], 1); e[1].color = (*colors[-1], 1)
+    for i, q in enumerate(colors[1:-1]): k = e.new(.33 + .34 * (i + 1) / (len(colors) - 1)); k.color = (*q, 1)
+    t.links.new(c.outputs['Object'], a.inputs[0]); t.links.new(a.outputs[0], n.inputs['Vector']); t.links.new(n.outputs[0], r.inputs[0]); t.links.new(r.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .75; box(x0, x1, y - .05, y, z0, z1, frame, .004); box(x0 + .025, x1 - .025, y - .056, y - .045, z0 + .025, z1 - .025, m, 0)
+
 def water(name='Pool', deep=(.02, .16, .2), wave=.12, size=1.6, rough=.0, glow=None, power=0):
     if name in bpy.data.materials: return bpy.data.materials[name]
     m = mat(name, deep, rough, spec=.5, glow=glow, power=power); t = m.node_tree; b = t.nodes['Principled BSDF']; g = t.nodes.new('ShaderNodeNewGeometry'); last = None
@@ -157,9 +176,13 @@ def two_post(x, y, z, turn, dark, accent, up=1.2, w=3.1):
     for o in O: o.data.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'))
 
 # ---- light, camera, picture
-def sky(hdri=None, sun=(4, 200), strength=1., turn=0, sunpower=1., haze=1.):
+def sky(hdri=None, sun=(4, 200), strength=1., turn=0, sunpower=1., haze=1., seen=1., rich=1.):
+    """seen: how bright the sky itself looks in the picture, apart from the light it gives, as a photographer's graded filter does; rich: how strong its colors are there."""
     w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; t = w.node_tree; g = t.nodes['Background']; g.inputs[1].default_value = strength; path = hdri and os.path.join(SCANS, 'hdri', hdri)
-    if path and os.path.exists(path): e = t.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(path); c = t.nodes.new('ShaderNodeTexCoord'); m = t.nodes.new('ShaderNodeMapping'); m.inputs['Rotation'].default_value = (0, 0, R(turn)); t.links.new(c.outputs['Generated'], m.inputs[0]); t.links.new(m.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], g.inputs[0]); return
+    if path and os.path.exists(path): e = t.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(path); c = t.nodes.new('ShaderNodeTexCoord'); m = t.nodes.new('ShaderNodeMapping'); m.inputs['Rotation'].default_value = (0, 0, R(turn)); t.links.new(c.outputs['Generated'], m.inputs[0]); t.links.new(m.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], g.inputs[0])
+    if path and os.path.exists(path):
+        if seen != 1 or rich != 1: h = t.nodes.new('ShaderNodeHueSaturation'); h.inputs['Saturation'].default_value = rich; t.links.new(e.outputs[0], h.inputs['Color']); b = t.nodes.new('ShaderNodeBackground'); b.inputs[1].default_value = strength * seen; t.links.new(h.outputs[0], b.inputs[0]); p = t.nodes.new('ShaderNodeLightPath'); x = t.nodes.new('ShaderNodeMixShader'); t.links.new(p.outputs['Is Camera Ray'], x.inputs[0]); t.links.new(g.outputs[0], x.inputs[1]); t.links.new(b.outputs[0], x.inputs[2]); t.links.new(x.outputs[0], t.nodes['World Output'].inputs[0])
+        return
     s = t.nodes.new('ShaderNodeTexSky'); s.sky_type = next(k for k in ('MULTIPLE_SCATTERING', 'NISHITA') if k in s.bl_rna.properties['sky_type'].enum_items.keys()); s.sun_elevation = R(sun[0]); s.sun_rotation = R(sun[1]); s.sun_intensity = sunpower; s.sun_disc = sun[0] > 0
     if hasattr(s, 'aerosol_density'): s.aerosol_density = haze
     t.links.new(s.outputs[0], g.inputs[0])
@@ -190,28 +213,63 @@ def sofa(x, y, z, l, turn, m, base=None, deep=.95):
     O = [box(-l / 2, l / 2, 0, deep, .1, .16, base, .01), cushion(-l / 2, l / 2, deep - .22, deep, .16, .74, m, .09)] + [cushion(-l / 2 + i * l / round(l / .95), -l / 2 + (i + 1) * l / round(l / .95) - .012, .0, deep - .2, .16, .43, m, .07) for i in range(round(l / .95))] + [cushion(-l / 2 + i * l / round(l / .95) + .05, -l / 2 + (i + 1) * l / round(l / .95) - .06, deep - .42, deep - .2, .42, .82, m, .1) for i in range(round(l / .95))]
     for o in O: o.data.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'))
 
-def city(low=-170., near=170, far=2600, n=900, keep=None, seed=5):
-    """A city by night to look out on: towers whose windows are lit one by one, and streets that glow."""
-    r = random.Random(seed); m = bpy.data.materials.new('Tower'); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.07, .085, .11, 1); b.inputs['Roughness'].default_value = .22; N = lambda k, **p: (lambda q: ([setattr(q, a, v) for a, v in p.items()], q)[1])(t.nodes.new('ShaderNode' + k)); L = t.links.new
-    def M(op, a, b_=None):
-        q = N('Math', operation=op)
-        for i, v in enumerate((a, b_)):
-            if v is None: continue
+def facade(name, wide, high, rib, sill, lit, floors, frame, pane, lights, power=.85, band=0):
+    """A tower's skin by night: frames and dark glass that mirrors the sky, rooms lit one by one or a floor at a time, brighter under their ceilings, and the haze of the city growing with the distance."""
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; L = t.links.new; N = lambda k: t.nodes.new('ShaderNode' + k)
+    def M(op, *a):
+        q = N('Math'); q.operation = op
+        for i, v in enumerate(a):
             if isinstance(v, (int, float)): q.inputs[i].default_value = v
             else: L(v, q.inputs[i])
         return q.outputs[0]
-    g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0]); q = N('SeparateXYZ'); L(g.outputs['True Normal'], q.inputs[0]); o = N('ObjectInfo'); side = M('ADD', M('MULTIPLY', p.outputs[0], M('ABSOLUTE', q.outputs[1])), M('MULTIPLY', p.outputs[1], M('ABSOLUTE', q.outputs[0]))); u = M('DIVIDE', side, 1.55); v = M('DIVIDE', p.outputs[2], 3.4); c = N('CombineXYZ'); L(M('FLOOR', u), c.inputs[0]); L(M('FLOOR', v), c.inputs[1]); L(M('MULTIPLY', o.outputs['Random'], 999), c.inputs[2])
-    w = N('TexWhiteNoise'); L(c.outputs[0], w.inputs[0]); c2 = N('CombineXYZ'); L(M('FLOOR', M('DIVIDE', u, 5)), c2.inputs[0]); L(M('FLOOR', v), c2.inputs[1]); L(M('MULTIPLY', o.outputs['Random'], 77), c2.inputs[2]); w2 = N('TexWhiteNoise'); L(c2.outputs[0], w2.inputs[0]); lit = M('MULTIPLY', M('GREATER_THAN', w.outputs[0], .6), M('GREATER_THAN', w2.outputs[0], .38)); fu, fv = M('FRACT', u), M('FRACT', v)
-    for a in (M('GREATER_THAN', fu, .1), M('LESS_THAN', fu, .9), M('GREATER_THAN', fv, .3), M('LESS_THAN', fv, .86), M('LESS_THAN', M('ABSOLUTE', q.outputs[2]), .5)): lit = M('MULTIPLY', lit, a)
-    ramp = N('ValToRGB'); ramp.color_ramp.elements[0].color = (1, .55, .24, 1); ramp.color_ramp.elements[1].color = (.75, .88, 1, 1); e = ramp.color_ramp.elements.new(.7); e.color = (1, .8, .55, 1); s_ = N('SeparateColor'); L(w.outputs[1], s_.inputs[0]); L(s_.outputs[1], ramp.inputs[0]); L(ramp.outputs[0], b.inputs['Emission Color']); L(M('MULTIPLY', lit, M('ADD', M('MULTIPLY', s_.outputs[2], .8), .08)), b.inputs['Emission Strength'])
-    red = mat('Beacon', glow=(1, .05, .02), power=30); crown = mat('Crown', glow=(1, .8, .55), power=3.5); put = 0; block = 74
+    def V(*a):
+        q = N('CombineXYZ')
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    def dice(*a): q = N('TexWhiteNoise'); L(V(*a), q.inputs[0]); s = N('SeparateColor'); L(q.outputs[1], s.inputs[0]); return q.outputs[0], s.outputs[1], s.outputs[2]
+    g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0]); n = N('SeparateXYZ'); L(g.outputs['True Normal'], n.inputs[0]); o = M('MULTIPLY', N('ObjectInfo').outputs['Random'], 999); face = M('FLOOR', M('ADD', M('MULTIPLY', M('ADD', n.outputs[0], M('MULTIPLY', n.outputs[1], 2.3)), 9), .5))
+    u = M('DIVIDE', M('SUBTRACT', M('MULTIPLY', p.outputs[1], n.outputs[0]), M('MULTIPLY', p.outputs[0], n.outputs[1])), wide); v = M('DIVIDE', p.outputs[2], high); fu, fv, iu, iv = M('FRACT', u), M('FRACT', v), M('FLOOR', u), M('FLOOR', v); wall = M('LESS_THAN', M('ABSOLUTE', n.outputs[2]), .5)
+    hole = M('MULTIPLY', M('MULTIPLY', M('GREATER_THAN', M('MINIMUM', fu, M('SUBTRACT', 1, fu)), rib), M('GREATER_THAN', fv, sill)), M('MULTIPLY', M('LESS_THAN', fv, .93), wall)); plant = M('GREATER_THAN', M('MODULO', M('ADD', iv, M('FLOOR', M('MULTIPLY', o, .031))), 19), 1.5) if band == 0 else 1
+    a, a1, a2 = dice(iu, iv, M('ADD', o, face)); c, c1, c2 = dice(M('FLOOR', M('DIVIDE', u, 6)), iv, M('ADD', o, face)); f, f1, f2 = dice(iv, o, 7); on = M('MAXIMUM', M('MULTIPLY', M('LESS_THAN', a, lit), M('LESS_THAN', c, .62)), M('MULTIPLY', M('LESS_THAN', f, floors), M('LESS_THAN', a, .86))); room = M('MULTIPLY', M('ADD', .35, M('MULTIPLY', M('POWER', fv, 2), .9)), M('ADD', .12, M('MULTIPLY', a2, M('ADD', .35, M('MULTIPLY', c2, .8)))))
+    ramp = N('ValToRGB'); e = ramp.color_ramp.elements; e[0].color = (*lights[0], 1); e[1].color = (*lights[2], 1); k = e.new(.6); k.color = (*lights[1], 1); L(M('ADD', M('MULTIPLY', c1, .7), M('MULTIPLY', a1, .3)), ramp.inputs[0]); q = N('Mix'); q.data_type = 'RGBA'; q.inputs[6].default_value = (*frame, 1); q.inputs[7].default_value = (*pane, 1); L(hole, q.inputs[0]); L(q.outputs[2], b.inputs['Base Color']); L(M('SUBTRACT', .55, M('MULTIPLY', hole, .47)), b.inputs['Roughness']); b.inputs['Specular IOR Level'].default_value = .8
+    L(ramp.outputs[0], b.inputs['Emission Color']); L(M('MULTIPLY', M('MULTIPLY', M('MULTIPLY', on, hole), plant), M('MULTIPLY', room, power * 2)), b.inputs['Emission Strength'])
+    d = N('CameraData'); h = N('Emission'); h.inputs[0].default_value = (.125, .15, .22, 1); L(M('ADD', .1, M('MULTIPLY', M('EXPONENT', M('MULTIPLY', M('ADD', p.outputs[2], 170), -.016)), .3)), h.inputs[1]); x = N('MixShader'); L(M('SUBTRACT', 1, M('EXPONENT', M('DIVIDE', d.outputs[2], -2300.))), x.inputs[0]); L(b.outputs[0], x.inputs[1]); L(h.outputs[0], x.inputs[2]); L(x.outputs[0], t.nodes['Material Output'].inputs[0]); return m
+
+def city(low=-170., near=170, far=2600, keep=None, seed=5):
+    """A city by night to look out on: glass towers, stone towers with steps, round and cut-off ones, homes with balconies, streets that glow."""
+    r = random.Random(seed); W, C, O = (1, .62, .32), (1, .82, .6), (.8, .9, 1); S = [facade('Curtain', 1.5, 3.9, .045, .16, .2, .14, (.05, .06, .075), (.02, .03, .042), (W, C, O)), facade('Bands', 3., 3.8, .02, .42, .24, .16, (.13, .14, .15), (.02, .026, .034), (C, O, O)), facade('Stone', 2.7, 3.7, .27, .3, .36, .03, (.25, .21, .17), (.02, .022, .028), (W, C, O)), facade('Ribs', 1.9, 3.8, .2, .1, .26, .08, (.2, .2, .2), (.015, .02, .03), (W, C, O)), facade('Homes', 4.4, 3.2, .1, .3, .4, .0, (.17, .165, .16), (.02, .026, .034), (W, W, C), .6, 1)]
+    red = mat('Beacon', glow=(1, .05, .02), power=24); crown = mat('Crown', glow=(1, .78, .52), power=2.2); cold = mat('CrownCold', glow=(.6, .8, 1), power=1.8); roof = mat('Roof', (.05, .05, .055), .8); slab = mat('Slab', (.2, .195, .19), .7); black = mat('Black', (.012, .012, .013), .38, .6); block = 74
+    def ring(kind, a, b):
+        if kind == 'round': return [(a * math.cos(q * math.pi / 14), b * math.sin(q * math.pi / 14)) for q in range(28)]
+        if kind == 'cut': c = min(a, b) * .32; return [(a, -b + c), (a, b - c), (a - c, b), (-a + c, b), (-a, b - c), (-a, -b + c), (-a + c, -b), (a - c, -b)]
+        if kind == 'notch': c = min(a, b) * .2; return [(a, -b + c), (a, b - c), (a - c, b - c), (a - c, b), (-a + c, b), (-a + c, b - c), (-a, b - c), (-a, -b + c), (-a + c, -b + c), (-a + c, -b), (a - c, -b), (a - c, -b + c)]
+        return [(a, -b), (a, b), (-a, b), (-a, -b)]
+    def part(x, y, P, z0, z1, m, top=1., slope=0.): n = len(P); a = max(abs(p[0]) for p in P); return mesh('tower', [(x + px, y + py, z0) for px, py in P] + [(x + px * top, y + py * top, z1 + slope * px / a) for px, py in P], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n, 2 * n))], m)
+    def tower(x, y, a, b, h, close):
+        q = r.random(); tall = h > 105; z = low + h; m = S[r.choice((0, 0, 1, 3, 2)) if tall else r.choice((1, 2, 2, 4, 4, 0))]; kind = r.choice(('box', 'box', 'cut', 'notch', 'round')) if tall else r.choice(('box', 'box', 'box', 'notch')); P = ring(kind, a, b); part(x, y, ring('box', a * 1.12, b * 1.12), low, low + 14 + 8 * r.random(), S[1])
+        if tall and q < .36:  # steps
+            f, k = 0, 1.
+            for u, w in ((.5 + .15 * r.random(), .82), (.82, .62), (1., .4)): Q = [(p * k, s * k) for p, s in P]; part(x, y, Q, low + h * f, low + h * u, m); part(x, y, [(p * 1.015, s * 1.015) for p, s in Q], low + h * u - .9, low + h * u + .9, slab); f = u; k = w
+            tip = k / .4 * .5
+        elif tall and q < .56: part(x, y, P, low, z, m, .72 + .16 * r.random()); tip = .4
+        elif tall and q < .72: e = a * (.7 + r.random()); part(x, y, P, low, z - e, m, 1, e); tip = 0
+        else: part(x, y, P, low, z, m); part(x, y, [(p * 1.02, s * 1.02) for p, s in P], z - .4, z + 1.1, slab); tip = .55
+        if m is S[4] and close: [part(x, y, [(p * 1.07, s * 1.07) for p, s in P], low + f * 3.2 + 1.0, low + f * 3.2 + 1.25, slab) for f in range(5, int(h / 3.2))]
+        if tip: part(x, y, ring('box', a * tip, b * tip), z, z + 4 + 5 * r.random(), roof)
+        if close and tip: [part(x + a * (r.random() - .5), y + b * (r.random() - .5), ring('box', 1.2 + r.random(), 1.2 + r.random()), z, z + 2 + 2 * r.random(), slab) for _ in range(4)]
+        if tall and r.random() < .33: part(x, y, [(p * (.42 if tip == .5 else .9 if q < .56 else 1.02), s * (.42 if tip == .5 else .9 if q < .56 else 1.02)) for p, s in P], z - (3.4 if tip else 2 * a + 4), z - (2.6 if tip else 2 * a + 3.2), r.choice((crown, cold)))
+        if h > 170 and tip: part(x, y, ring('round', .7, .7), z + 4, z + 26 + 20 * r.random(), black, .2); part(x, y, ring('round', .5, .5), z + 26, z + 27, red)
+        elif tall: part(x, y, ring('round', .35, .35), z + 9, z + 9.7, red) if tip else None
     for i in range(-36, 37):
         for j in range(-36, 37):
-            for a, c_ in ((-17, -17), (17, -17), (-17, 17), (17, 17)):
+            one = r.random() < .3
+            for a, c_ in (((0, 0),) if one else ((-17, -17), (17, -17), (-17, 17), (17, 17))):
                 x, y = i * block + a, j * block + c_; d = math.hypot(x, y)
-                if d < near or d > far or (keep and not keep(x, y)) or r.random() < .1: continue
-                core = math.exp(-((x - 130) ** 2 + (y + 520) ** 2) / 420 ** 2) + .5 * math.exp(-((x + 700) ** 2 + (y + 900) ** 2) / 300 ** 2); h = 18 + 40 * r.random() + core * (40 + 210 * r.random() ** 1.6); h = min(h, -low * .72) if d < 420 else h; k = 11 + 4.5 * r.random(); k2 = 11 + 4.5 * r.random(); box(x - k, x + k, y - k2, y + k2, low, low + h, m, 0, name='tower')
-                if h > 130: box(x - k * .7, x + k * .7, y - k2 * .7, y + k2 * .7, low + h, low + h * 1.1, m, 0); box(x - k * 1.01, x + k * 1.01, y - k2 * 1.01, y + k2 * 1.01, low + h - 1.6, low + h - .8, crown, 0); box(x - .3, x + .3, y - .3, y + .3, low + h * 1.1, low + h * 1.1 + 14, mat('Black', (.012, .012, .013), .38, .6), 0); box(x - .5, x + .5, y - .5, y + .5, low + h * 1.1 + 14, low + h * 1.1 + 15, red, 0)
+                if d < near or d > far or (keep and not keep(x, y)) or r.random() < .08: continue
+                core = math.exp(-((x - 130) ** 2 + (y + 620) ** 2) / 400 ** 2) + .5 * math.exp(-((x + 700) ** 2 + (y + 900) ** 2) / 300 ** 2); h = 16 + 38 * r.random() ** 1.4 + core * (30 + 235 * r.random() ** 1.9) * (1.15 if one else .85); h = min(h, -low * (.5 + .3 * r.random())) if d < 420 else h; k = (17 + 5 * r.random()) if one else 10.5 + 4 * r.random(); tower(x, y, k, k * (.7 + .4 * r.random()) if one else 10.5 + 4 * r.random(), h, d < 900)
     st = mat('Street', (.02, .02, .022), .6, glow=(1, .56, .25), power=.35); mesh('ground', [(-far, -far, low), (far, -far, low), (far, far, low), (-far, far, low)], [(0, 1, 2, 3)], mat('Ground', (.02, .02, .022), .7)); warm = mat('Tail', glow=(1, .08, .03), power=16); head = mat('Head', glow=(1, .9, .75), power=22)
     for i in range(-22, 23):
         c_ = i * block + block / 2

@@ -20,7 +20,7 @@ def edge(x):
 def land(rock, low=-40., shelf=None, x0=-420, x1=520, fine=1., soil=None):
     """shelf(x, y) -> height of the ground, or None for the open country."""
     X = np.unique(np.concatenate([np.linspace(-60, 60, int(520 * fine)), np.linspace(x0, -60, int(330 * fine)), np.linspace(60, x1, int(330 * fine))])); top = np.r_[np.geomspace(420, .02, int(210 * fine)), 0.]; face = np.linspace(0, 1, int(230 * fine))[1:]; n, a, b = len(X), len(top), len(face)
-    E = edge(X)[:, None]; Yt = E + top[None]; Xt = np.repeat(X[:, None], a, 1); hill = np.clip(Yt - 40, 0, 400) * .055 + 9 * clouds(Xt, Yt, 0 * Xt, 60, 4, 3) * np.clip((np.abs(Xt - 2) - 30) / 50 + np.clip((Yt - 20) / 60, 0, 1), 0, 1); Zt = hill + .25 * clouds(Xt, Yt, 0 * Xt, 3, 4, 5)
+    E = edge(X)[:, None]; Yt = E + top[None]; Xt = np.repeat(X[:, None], a, 1); hill = np.clip(Yt - 40, 0, 400) * .055 + np.clip((Yt - 60) / 200, 0, 1) * (14 + 30 * clouds(Xt, Yt, 0 * Xt, 170, 4, 21, True)) + 9 * clouds(Xt, Yt, 0 * Xt, 60, 4, 3) * np.clip((np.abs(Xt - 2) - 30) / 50 + np.clip((Yt - 20) / 60, 0, 1), 0, 1); Zt = hill + .25 * clouds(Xt, Yt, 0 * Xt, 3, 4, 5)
     if shelf is not None: Zt = shelf(Xt, Yt, Zt)
     z1 = Zt[:, -1:]; Zf = z1 + (low - 3 - z1) * face[None]; Xf = np.repeat(X[:, None], b, 1); drop = -(Zf - z1); Yf = E - drop * .28 - 9 * np.clip((drop - 26) / 14, 0, 1) ** 2
     big = clouds(Xf, Yf, Zf * .55, 19, 5, 7, True); layer = clouds(Xf * .18, Yf * .18, Zf, 2.6, 4, 9); small = clouds(Xf, Yf, Zf, 4.2, 6, 11, True); push = np.clip(drop / 5, 0, 1); Yf = Yf - push * (2.6 * big + 1.3 * layer + 1.7 * small); Zf = Zf + push * (.8 * small)
