@@ -2,7 +2,9 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Game/RideCar.h"
@@ -12,6 +14,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 
 // The meshes of casino_parts.py: their X is the way ahead (-z of the house), Y right, Z up.
@@ -63,7 +66,7 @@ void FRideCasino::Open(AActor* Owner, const FString& Map, FRideStore& Money, TSh
 }
 void FRideCasino::Close()
 {
-	ShutFolk(); Banter.reset(); if (Mouths) Mouths->Hush(); Mouths.Reset(); Lines_.Reset(); Words_.clear(); if (House) House->Off(); Tables.reset(); Hall.reset(); /* both pay back what is still out there */ if (Air_) Air_->Hall(0); Air_.Reset(); if (Purse) Purse->Aside = 0; Felts.clear(); House.reset(); for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Dice, &Pucks, &Trays, &Glasses, &Reels, &Tiles}) { if (M->C) M->C->DestroyComponent(); *M = FMany(); } Staff.Reset(); Leaves[0].Reset(); Leaves[1].Reset(); Rotors.Reset(); Stage.Reset(); Covers.Reset(); if (ARideCar* C = Prize.Get()) C->Destroy(); Prize.Reset(); Big.Reset(); Ready.Reset(); Note.clear(); Purse = nullptr; bIn = false; Near = {}; Pages.Close(); Slid = -1; Turned = -99;
+	ShutFolk(); Banter.reset(); if (Mouths) Mouths->Hush(); Mouths.Reset(); Lines_.Reset(); Words_.clear(); if (House) House->Off(); Tables.reset(); Hall.reset(); /* both pay back what is still out there */ if (Air_) Air_->Hall(0); Air_.Reset(); if (Purse) Purse->Aside = 0; Felts.clear(); House.reset(); for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Dice, &Pucks, &Trays, &Glasses, &Reels, &Tiles}) { if (M->C) M->C->DestroyComponent(); *M = FMany(); } Staff.Reset(); Leaves[0].Reset(); Leaves[1].Reset(); Rotors.Reset(); Stage.Reset(); Covers.Reset(); if (ARideCar* C = Prize.Get()) C->Destroy(); Prize.Reset(); PrizeComes.Reset(); PrizeOf.Reset(); PrizeNr = -1; Big.Reset(); Ready.Reset(); Note.clear(); Purse = nullptr; bIn = false; Near = {}; Pages.Close(); Slid = -1; Turned = -99;
 }
 void FRideCasino::AddReferencedObjects(FReferenceCollector& C) { for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Dice, &Pucks, &Trays, &Glasses, &Reels, &Tiles}) C.AddReferencedObject(M->C); C.AddReferencedObject(Flash); }
 void FRideCasino::Hook(Ride::Walker& Who)
@@ -135,13 +138,27 @@ void FRideCasino::Machines(double Far, const FVector& Eye, const FVector& Right)
 	if (Is.Board.Y > 0 && Far < 32) for (size_t K = 0; K < Tables->Count(); K++) if (Tables->Kind(K) == Game::Roulette) { const auto& L = Tables->Wheel(K).Before; const double Cs = FMath::Cos(Is.BoardTurn), Sn = FMath::Sin(Is.BoardTurn); for (size_t I = 0; I < L.size() && I < 10; I++) { const double X = I % 2 ? .082 : -.082, Z = .043; Put(Tiles, {Is.Board.X + X * Cs + Z * Sn, Is.Board.Y + .32 - double(I / 2) * .212, Is.Board.Z - X * Sn + Z * Cs}, Is.BoardTurn, .152, L[I]); } break; }
 }
 
+// Today's car, from the disk in the background: all at once it takes seconds. False until it is there.
+bool FRideCasino::Fetch(double Far)
+{
+	const FString Id = Ride::Casino::CarOfDay(Today()); if (PrizeOf != Id)
+	{
+		if (Far > 400) return false; PrizeOf = Id; TArray<FSoftObjectPath> Paths; for (const TCHAR* const Part : {TEXT("body"), TEXT("glass"), TEXT("doorL"), TEXT("doorR"), TEXT("doorL_glass"), TEXT("doorR_glass"), TEXT("window"), TEXT("steering_wheel"), TEXT("mirror0"), TEXT("mirror1"), TEXT("mirror2"), TEXT("wiper0"), TEXT("wheel_FL"), TEXT("wheel_FR"), TEXT("wheel_RL"), TEXT("wheel_RR"), TEXT("caliper_FL"), TEXT("caliper_FR"), TEXT("caliper_RL"), TEXT("caliper_RR")})
+		{
+			const FString Name = FString::Printf(TEXT("SM_%s_%s"), *Id, Part), Package = FString::Printf(TEXT("/Game/Cars/%s/%s"), *Id, *Name); if (FPackageName::DoesPackageExist(Package)) Paths.Emplace(Package + TEXT(".") + Name);
+		}
+		PrizeComes = Paths.IsEmpty() ? nullptr : UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths), FStreamableDelegate());
+	}
+	if (PrizeComes.IsValid() && PrizeComes->IsLoadingInProgress()) return PrizeNr >= 0; /* until then yesterday's stays */ for (size_t K = 0; K < Ride::Cars().size(); K++) if (Id == Ride::Cars()[K].Id.c_str()) PrizeNr = int32(K); return PrizeNr >= 0;
+}
+
 // The stage goes round once in a minute and a half, for all friends alike; the big wheel when somebody has pushed it.
 void FRideCasino::Turning(double Far, const FVector& Eye, const FVector& Right)
 {
 	const auto& Is = House->Is; if (Is.Stage.Half > 0 && Far < 70) { const double A = 2 * Ride::Pi * FMath::Frac(double(FDateTime::UtcNow().GetTicks() % (90ll * ETimespan::TicksPerSecond)) / double(90ll * ETimespan::TicksPerSecond)); const FTransform T = Standing(House->ToWorld({Is.Stage.X, 0, Is.Stage.Z}), Is.Yaw + A); for (const auto& W : Stage) if (AActor* O = W.Get()) O->SetActorTransform(T);
 		// Today's car, the same for all friends: it is drawn like a friend's, and only loaded once somebody comes to the casino.
-		if (UWorld* const World = Mine.IsValid() ? Mine->GetWorld() : nullptr; World && !Prize.IsValid() && Far < 60) if (ARideCar* const C = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn)) { C->bGhost = true; C->AutoPossessPlayer = EAutoReceiveInput::Disabled; C->MapName = MapOf; C->FinishSpawning(FTransform::Identity); Prize = C; }
-		if (ARideCar* const C = Prize.Get()) { const std::string Id = Ride::Casino::CarOfDay(Today()); int32 Nr = 0; for (size_t K = 0; K < Ride::Cars().size(); K++) if (Ride::Cars()[K].Id == Id) Nr = int32(K); const bool bIs = C->Stand_(Nr, FTransform(FVector(0, 0, Is.Stage.Y * 100)) * T, 1 / 60.f, Far < 30); C->SetActorHiddenInGame(!bIs); for (const auto& W : Covers) if (AActor* O = W.Get()) O->SetActorHiddenInGame(bIs); }
+		if (UWorld* const World = Mine.IsValid() ? Mine->GetWorld() : nullptr; World && !Prize.IsValid() && PrizeNr >= 0 && Far < 60) if (ARideCar* const C = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn)) { C->bGhost = true; C->AutoPossessPlayer = EAutoReceiveInput::Disabled; C->MapName = MapOf; C->FinishSpawning(FTransform::Identity); Prize = C; }
+		if (ARideCar* const C = Prize.Get()) { const bool bIs = C->Stand_(PrizeNr, FTransform(FVector(0, 0, Is.Stage.Y * 100)) * T, 1 / 60.f, Far < 30); C->SetActorHiddenInGame(!bIs); for (const auto& W : Covers) if (AActor* O = W.Get()) O->SetActorHiddenInGame(bIs); }
 	} else if (ARideCar* const C = Prize.Get()) C->SetActorHiddenInGame(true);
 	const auto& F = Hall->Fortune(); if (Is.Fortune.Half <= 0 || Far > 45) return; const double A = F.At(); const FTransform T = FTransform(FRotator(0, 0, FMath::RadiansToDegrees(FMath::Fmod(A, 2 * Ride::Pi)))) * Standing(House->ToWorld({Is.Fortune.X, Is.Fortune.Y, Is.Fortune.Z}), Is.Yaw); for (const auto& W : Big) if (AActor* O = W.Get(); O && !O->GetActorTransform().Equals(T, 1e-4)) O->SetActorTransform(T);
 	const int Now = FMath::FloorToInt(A / (2 * Ride::Pi) * Ride::Casino::Fields + .5); if (Now != Pin && F.Runs()) Tell(Ride::Little::Pin, {Is.Fortune.X, Is.Fortune.Y + 1.3, Is.Fortune.Z}, Eye, Right, .8); Pin = Now;
@@ -206,7 +223,7 @@ void FRideCasino::Show(Ride::Party* Room, const Ride::Walker& Who, float Seconds
 		Felt& F = *Felts[I]; F.Step(*Tables, double(Seconds)); Hear(I, Eye, Right); if (Far < 25) for (const Thing& T : F.Things) { FMany& M = T.Is == ThingIs::Card ? Cards : T.Is == ThingIs::Chip ? Chips : T.Is == ThingIs::Button ? Buttons : T.Is == ThingIs::Die ? Dice : T.Is == ThingIs::Puck ? Pucks : Balls; M.At.Add(Placed(I, T)); M.Which.Add(float(T.Is == ThingIs::Card ? FMath::Min(T.Face, 52) : T.Face)); }
 		if (F.Kind == Game::Roulette && F.Rotor != Turned) { Turned = F.Rotor; for (const auto& A : Rotors) if (AActor* R = A.Get()) R->SetActorTransform(Standing(House->ToWorld(I, {Felt::WheelX, 0, 0}), House->YawOf(I) + F.Rotor)); }
 	}
-	if (Far < 70) { Machines(Far, Eye, Right); Turning(Far, Eye, Right); } ShowFolk(Seconds, Eye, Right, Far); if (Far < 60) Chat(Seconds, Eye, Right);
+	Fetch(Far); if (Far < 70) { Machines(Far, Eye, Right); Turning(Far, Eye, Right); } ShowFolk(Seconds, Eye, Right, Far); if (Far < 60) Chat(Seconds, Eye, Right);
 	for (FMany* M : {&Cards, &Chips, &Buttons, &Balls, &Dice, &Pucks, &Trays, &Glasses, &Reels, &Tiles}) Lay(*M);
 	if (Slid != House->Slid) { Slid = House->Slid; for (int32 I = 0; I < 2; I++) { const double E = I ? 1 : -1; const FTransform T = Standing(House->ToWorld({E * House->Is.Door * (.5 + .94 * Slid), 0, House->Is.DoorsZ - .07}), House->Is.Yaw + (I ? Ride::Pi : 0)); for (const auto& A : Leaves[I]) if (AActor* L = A.Get()) L->SetActorTransform(T); } } if (House->bSlides) { House->bSlides = false; if (Ears_ && Far < 20) Ears_->Tell(Ride::Little::Slide, .7); }
 }
