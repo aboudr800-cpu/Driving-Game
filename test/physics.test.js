@@ -51,6 +51,21 @@ for (const spec of CARS) test(spec.name, async t => {
     t.diagnostic(`max ${max.toFixed(0)} deg, sliding ${(held * 100).toFixed(0)}% of 3 s, ${speed.toFixed(0)} mph, after release ${deg(Math.abs(c.beta)).toFixed(1)} deg`);
     assert.ok(max > 15 && max < 75); assert.ok(held > .5); assert.ok(deg(Math.abs(c.beta)) < 6); assert.ok(c.speed > 5);
   });
+  await t.test('a drift goes to the angle asked for and stays there, and the gas does not end it', () => {
+    const slide = (steer, throttle) => { const c = new Vehicle(spec, flat()); c.launch({ x: 0, z: 0, yaw: 0 }, 60 / MPH); run(c, .6, { steer: 1, handbrake: true, throttle: .5 }); const a = []; run(c, 4, { steer, throttle }, at => { if (at > 2.5) a.push(-deg(c.beta)); }); return [Math.min(...a), Math.max(...a)]; };
+    const [full, most, little, eased] = [slide(1, 1), slide(.6, 1), slide(.3, 1), slide(.6, .6)]; t.diagnostic(`full lock ${full[0].toFixed(0)}, 60% ${most[0].toFixed(0)}, 30% ${little[0].toFixed(0)}, on less gas ${eased[0].toFixed(0)} deg`);
+    for (const [lo, hi] of [full, most, little, eased]) assert.ok(hi - lo < 5 && lo > 15 && hi < 50, `${lo} to ${hi}`); assert.ok(full[0] > most[0] + 4 && most[0] > little[0] + 3);
+    const s = new Vehicle(spec, flat()); s.launch({ x: 0, z: 0, yaw: 0 }, 60 / MPH); run(s, .6, { steer: 1, handbrake: true, throttle: .5 }); run(s, 1.2, { steer: .7, throttle: 1 }); let far = 0; run(s, 3, { steer: -.8, throttle: 1 }, () => { far = Math.max(far, deg(s.beta)); }); assert.ok(far > 25 && far < 46, `across to ${far}`);
+  });
+  await t.test('a flick starts a drift, a quick lane change does not', () => {
+    const go = lift => { const c = new Vehicle(spec, flat()); c.launch({ x: 0, z: 0, yaw: 0 }, 70 / MPH); run(c, .45, { steer: -1, throttle: .6 }); run(c, .35, { steer: 1, throttle: lift ? 0 : .6 }); let far = 0; run(c, 1.5, { steer: lift ? 1 : 0, throttle: lift ? 1 : .6 }, () => { far = Math.max(far, Math.abs(deg(c.beta))); }); return far; };
+    assert.ok(go(true) > 25, `flick ${go(true)}`); assert.ok(go(false) < 16, `lane change ${go(false)}`);
+    const c = new Vehicle(spec, flat()); c.launch({ x: 0, z: 0, yaw: 0 }, 70 / MPH); for (let k = 0; k < 6; k++) { const s = k % 2 ? .8 : -.8; run(c, .3, { steer: s, throttle: .9 }); run(c, .15, { steer: s }); run(c, .3, { steer: -s }); run(c, .2, { steer: -s, throttle: 1 }); assert.ok(!c.thrown, 'swerving through traffic is no flick'); }
+  });
+  await t.test('a slide that ends against the barrier straightens out along it instead of grinding to a stop', () => {
+    const w = new World(), c = new Vehicle(spec, w); c.launch(w.spawn(400, 6.8), 65 / MPH); run(c, .5, { steer: 1, handbrake: true, throttle: .5 }); run(c, 6, { steer: .6, throttle: 1 });
+    t.diagnostic(`${(c.vel.length() * MPH).toFixed(0)} mph at ${deg(c.beta).toFixed(0)} deg`); assert.ok(c.vel.length() * MPH > 40 && Math.abs(deg(c.beta)) < 12, `${c.vel.length() * MPH} mph at ${deg(c.beta)} deg`);
+  });
   await t.test('brake becomes reverse, and manual gears work', () => {
     const c = new Vehicle(spec, flat()); run(c, 3, { brake: 1 });
     assert.ok(c.speed < -3 && c.gear === -1);

@@ -6,6 +6,8 @@ export const changes = [
     ['NASCAR wiper', 'Its single wiper swings further, so rain no longer stays just left of straight ahead.'],
     ['Car screen on the canyon map', 'The touchscreen is back in every car. On the canyon map it was not drawn at all.'],
     ['Canyon hillsides', 'Beside eleven stretches of bridge the hillside was cut away, with rocks and bushes left in the air. The land is whole again.'],
+    ['Drifts that hold', 'Every car keeps the angle you ask for: turn the stick further to go further out, ease it to come back. Less gas makes a smaller slide instead of ending it, and swinging from side to side no longer throws you too far. The GT2 RS can finally hold a drift.'],
+    ['Flick into a drift', 'Hold the stick right over one way, let go of the gas, throw it right across to the other and floor it. No handbrake needed.'],
   ] },
   { id: '2026-12-30-huracan', items: [
     ['Lamborghini Huracan EVO', 'A new car: the V10 with all-wheel drive, with its own recorded engine sound and a full cabin to sit in.'],
