@@ -236,7 +236,13 @@ namespace Ride
 		Mine.Autos.clear(); for (size_t K = 0; K < CarCards().size(); K++) if (!IsShut(int(K))) Mine.Autos.push_back({CarCards()[K].Id, CarCards()[K].Name, PaintOf(C, int(K), C.Looks[K].Of[0]).Color}); Mine.People.clear(); if (Lobby.bOpen) for (const RoomView::Who& W : Lobby.Friends) Mine.People.push_back({W.Id, W.Name, W.Paint}); Mine.List(C.Houses);
 	}
 	Menu::Asks Menu::Home_(int By, Choices& C) { Tell(C); if (!Dice) Dice = uint32_t(std::chrono::steady_clock::now().time_since_epoch().count()) | 1; const bool bIs = Mine.Change(Row, By, C.Houses, [this] { Dice = Dice * 1664525u + 1013904223u; return Dice >> 8; }); Row = std::min(Row, Rows() - 1); return bIs ? Asks::Home : Asks::Nothing; }
-	Menu::Asks Menu::Take(Press P, Choices& C)
+	// A car at home: the pages see it as the one that is driven, for as long as one key takes. What they answer belongs to that car and not to the one outside.
+	template<class F> Menu::Asks Menu::Lend(Choices& C, const F& Do) { if (OnBench < 0) return Do(); const int Mine_ = C.Car; C.Car = OnBench; const Asks A = Do(); C.Car = Mine_; if (!bOpen || A == Asks::Nothing) return Asks::Nothing; Did = A; return Asks::Bench; }
+	void Menu::Work(int Car, bool bHigh) { OnBench = Car; bOpen = true; Go(bHigh ? Suspension : Garage); }
+	Menu::Asks Menu::Take(Press P, Choices& C) { return Lend(C, [&] { return Take_(P, C); }); }
+	Menu::Asks Menu::Point(double X, double Y, bool bClick, Choices& C) { return Lend(C, [&] { return Point_(X, Y, bClick, C); }); }
+	void Menu::Draw(Sheet& S, const Choices& C, double Dt) { if (OnBench < 0 || OnBench == C.Car) Draw_(S, C, Dt); else { Choices T = C; T.Car = OnBench; Draw_(S, T, Dt); } if (!bOpen && Shown <= 0) OnBench = -1; }
+	Menu::Asks Menu::Take_(Press P, Choices& C)
 	{
 		if (At == House) { Tell(C); Row = std::min(Row, Rows() - 1); if (Mine.bNames && P != Press::Left && P != Press::Right) { const Asks A = Home_(HomeView::Enter, C); if (P == Press::Accept || P == Press::Back) return A; } switch (P) { case Press::Left: return Home_(-1, C); case Press::Right: return Home_(1, C); case Press::Accept: return Home_(HomeView::Enter, C); default: break; } }
 		while (Gone(Row, C)) Row++;
@@ -251,20 +257,20 @@ namespace Ride
 		if (At == Binding) switch (P) { case Press::Accept: if (Row) { bListens = !bListens; return Asks::Nothing; } [[fallthrough]]; case Press::Left: case Press::Right: if (Row) { Column = 1 - Column; return Asks::Nothing; } C.Hands.Take((C.Hands.Preset + (P == Press::Left ? 1 : 1)) % 2); return Asks::Control; case Press::Back: if (bListens) { bListens = false; return Asks::Nothing; } break; default: bListens = false; }
 		switch (P)
 		{
-		case Press::Up: do Row = (Row + Rows() - 1) % Rows(); while (Gone(Row, C)); return Asks::Nothing; case Press::Down: do Row = (Row + 1) % Rows(); while (Gone(Row, C)); return Asks::Nothing; case Press::NextPage: Go(At + 1); return Asks::Nothing; case Press::LastPage: Go(At - 1); return Asks::Nothing; case Press::Back: bOpen = false; return Asks::Go;
+		case Press::Up: do Row = (Row + Rows() - 1) % Rows(); while (Gone(Row, C)); return Asks::Nothing; case Press::Down: do Row = (Row + 1) % Rows(); while (Gone(Row, C)); return Asks::Nothing; case Press::NextPage: case Press::LastPage: { int To = At; do To = (To + (P == Press::NextPage ? 1 : Pages - 1)) % Pages; while (!Shows(To)); Go(To); return Asks::Nothing; } case Press::Back: bOpen = false; return Asks::Go;
 		case Press::Accept: if (At == Settings) { Turn(Row, 1, C); return Asks::Setting; } if (At == Garage) { if (On() == Bench::Parts) return Swap(Chosen(C), C); bHold = On() == Bench::Fit || bMixes(C); return Asks::Nothing; } bOpen = false; return Asks::Go;
 		default: { const int By = P == Press::Right ? 1 : -1; if (At == Settings) { Turn(Row, By, C); return Asks::Setting; } const int N = Count(C); if (N < 2) return Asks::Nothing; int To = (Chosen(C) + By + N) % N; for (int K = 0; At == Cars && K < N && IsShut(To); K++) To = (To + By + N) % N; return Set(To, C); }
 		}
 	}
-	Menu::Asks Menu::Point(double X, double Y, bool bClick, Choices& C)
+	Menu::Asks Menu::Point_(double X, double Y, bool bClick, Choices& C)
 	{
 		if (bClick) for (size_t K = Targets.size(); K-- > 0;)
 		{
 			const Target T = Targets[K]; if (X < T.X0 || X > T.X1 || Y < T.Y0 || Y > T.Y1) continue;
 			if (T.Page != At) { Mine.Named(C.Houses); Go(T.Page); return Asks::Nothing; }
 			if (T.Card == -2) { bOpen = false; return Asks::Go; }
-			Row = T.Row; if (At == Desk) return T.Card || Row < 2 ? Take(Row < 2 ? Press::Accept : T.Card < 0 ? Press::Left : Press::Right, C) : Asks::Nothing;
-			if (At == Binding) { if (!Row) return T.Card ? Take(Press::Right, C) : Asks::Nothing; if (T.Card) { Column = T.Card > 1 ? 1 : 0; bListens = true; } return Asks::Nothing; }
+			Row = T.Row; if (At == Desk) return T.Card || Row < 2 ? Take_(Row < 2 ? Press::Accept : T.Card < 0 ? Press::Left : Press::Right, C) : Asks::Nothing;
+			if (At == Binding) { if (!Row) return T.Card ? Take_(Press::Right, C) : Asks::Nothing; if (T.Card) { Column = T.Card > 1 ? 1 : 0; bListens = true; } return Asks::Nothing; }
 			if (At == Settings) { if (T.Card) Turn(Row, T.Card, C); return T.Card ? Asks::Setting : Asks::Nothing; }
 			if (At == You) return T.Card ? Mirror(T.Card, C) : Asks::Nothing;
 			if (At == Crew) return T.Card ? InRoom(T.Card == 9 ? 1 : T.Card, T.Card == 9, C) : Asks::Nothing;
@@ -587,7 +593,7 @@ namespace Ride
 		}
 	}
 
-	void Menu::Draw(Sheet& S, const Choices& C, double Dt)
+	void Menu::Draw_(Sheet& S, const Choices& C, double Dt)
 	{
 		while (Gone(Row, C)) Row++;
 		Shown = Clamp(Shown + (bOpen ? 1 : -1) * Dt / .28, 0, 1); Targets.clear(); if (Shown <= 0) { Was = -1; return; }
@@ -596,8 +602,8 @@ namespace Ride
 		if (At == Cars) Facts(S, C, Dt);
 
 		// The pages, along the top: words alone, and a line that slides to the one that is open.
-		const double Ty = (7.2 - 3 * (1 - In)) * U; double X = Side + S.Text(Face::Strong, Side, Ty, 3.5 * U, "For a Ride", White) + 7 * U; std::array<double, Pages> Xs{}, Ws{}; double Wide_ = 0; for (const char* N_ : PageNames) Wide_ += Sheet::Width(Face::Plain, 1.95 * U, Upper(N_), 1, .09) + 4.6 * U; const double Fit_ = std::min(1., (S.Wide - Side - X + 4.6 * U) / Wide_); // a squarer screen: a little smaller and closer together
-		for (int P = 0; P < Pages; P++) { const double W = Caps(S, X, Ty - .35 * U, 1.95 * U * Fit_, PageNames[P], White.Faded(Mix(.55, 1, Clamp(1 - std::abs(Tab - P), 0, 1)))); Xs[size_t(P)] = X; Ws[size_t(P)] = W; Targets.push_back({X - 1.5 * U * Fit_, Ty - 4 * U, X + W + 1.5 * U * Fit_, Ty + 2.4 * U, P, 0, -1}); X += W + 4.6 * U * Fit_; }
+		const double Ty = (7.2 - 3 * (1 - In)) * U; double X = Side + S.Text(Face::Strong, Side, Ty, 3.5 * U, OnBench < 0 ? "For a Ride" : "In your garage", White) + 7 * U; std::array<double, Pages> Xs{}, Ws{}; double Wide_ = 0; for (int P = 0; P < Pages; P++) if (const char* const N_ = PageNames[P]; Shows(P)) Wide_ += Sheet::Width(Face::Plain, 1.95 * U, Upper(N_), 1, .09) + 4.6 * U; const double Fit_ = std::min(1., (S.Wide - Side - X + 4.6 * U) / Wide_); // a squarer screen: a little smaller and closer together
+		for (int P = 0; P < Pages; P++) { if (!Shows(P)) { Xs[size_t(P)] = P ? Xs[size_t(P - 1)] : X; Ws[size_t(P)] = P ? Ws[size_t(P - 1)] : 0; continue; } const double W = Caps(S, X, Ty - .35 * U, 1.95 * U * Fit_, PageNames[P], White.Faded(Mix(.55, 1, Clamp(1 - std::abs(Tab - P), 0, 1)))); Xs[size_t(P)] = X; Ws[size_t(P)] = W; Targets.push_back({X - 1.5 * U * Fit_, Ty - 4 * U, X + W + 1.5 * U * Fit_, Ty + 2.4 * U, P, 0, -1}); X += W + 4.6 * U * Fit_; }
 		const size_t T0 = size_t(Clamp(Tab, 0, Pages - 1)), T1 = std::min(T0 + 1, size_t(Pages - 1)); const double Tf = Tab - double(T0); S.Box(Mix(Xs[T0], Xs[T1], Tf), Ty + 1.1 * U, Mix(Ws[T0], Ws[T1], Tf), .34 * U, Orange);
 
 		if (At == Garage && !Balls(On()) && On() != Bench::Metal) Verdict(S, C, Dt); else Slid = {};
@@ -608,7 +614,7 @@ namespace Ride
 		// A few words of help at the foot, quiet.
 		const double Hy = S.High - 3.4 * U; const auto Keys = [&](double Kx, std::initializer_list<std::pair<const char*, const char*>> L, bool bRight) { if (bRight) for (const auto& [A, B] : L) Kx -= Sheet::Width(Face::Strong, 1.6 * U, A) + Sheet::Width(Face::Plain, 1.75 * U, B) + 4.4 * U; for (const auto& [A, B] : L) { const double Wa = Sheet::Width(Face::Strong, 1.6 * U, A) + 1.1 * U; S.Box(Kx, Hy - 1.75 * U, Wa, 2.35 * U, White.Faded(.16), .35 * U); S.Text(Face::Strong, Kx + .55 * U, Hy, 1.6 * U, A, White.Faded(.95)); Kx += Wa + .8 * U; Kx += S.Text(Face::Plain, Kx, Hy, 1.75 * U, B, White.Faded(.7)) + 2.5 * U; } };
 		if (At == Desk && !WheelAsks.empty()) Keys(Side, {{"Enter", "Skip this one"}, {"Esc", "Stop"}}, false); else if (At == Desk && Row < 2) Keys(Side, {{"Enter", "Start"}, {"W S", "Next"}}, false); else if (At == Times) S.Text(Face::Plain, Side, Hy, 1.75 * U, "Each driver with each car once. Friends share the board when you play together", White.Faded(.7)); else if (At == House) { if (Mine.bNames) Keys(Side, {{"A â Z", "Type the name"}, {"Enter", "Done"}}, false); else Keys(Side, {{"A D", "Change"}, {"W S", "Next"}, {"Enter", "Choose"}}, false); } else if (At == Dyno) Keys(Side, {{"Enter", "Pull"}, {"A D", "Change"}, {"W S", "Next"}}, false); else if (At == Suspension) Keys(Side, {{"A D", "Change"}, {"W S", "Next"}, {"Enter", "Front, rear or both"}}, false); else if (At == Crew) { if (bTypes()) Keys(Side, {{"A – Z", "Type the code"}, {"Enter", "Join"}, {"Up Down", "Next"}}, false); else Keys(Side, {{"Enter", "Choose"}, {"A D", "Change"}, {"W S", "Next"}}, false); } else if (At == Settings || At == Binding || At == Desk || At == You) Keys(Side, {{"A D", "Change"}, {"W S", "Next"}}, false); else if (At == Binding) Keys(Side, {{"Enter", bListens ? "Never mind" : Row ? "New key" : "Change"}, {"A D", "Key or controller"}, {"W S", "Next"}}, false); else if (bMixes(C)) { if (bHold) Keys(Side, {{"A D", "Change"}, {"W S", "Next bar"}, {"Enter", "Done"}}, false); else Keys(Side, {{"Enter", "Mix it"}, {"A D", "Try it on"}, {"W S", "Next part"}}, false); } else if (At == Garage && On() == Bench::Parts) Keys(Side, {{"Enter", "Fit it or take it off"}, {"A D", "Look at"}, {"W S", "Next"}}, false); else if (At == Garage && On() == Bench::Fit) { if (bHold) Keys(Side, {{"A D", "Turn it"}, {"W S", "Front, rear or both"}, {"Enter", "Done"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Turn it"}, {"W S", "Next part"}}, false); } else if (At == Garage) Keys(Side, {{"A D", "Try it on"}, {"W S", "Next part"}}, false); else Keys(Side, {{"A D", "Choose"}, {"Enter", "Drive"}}, false);
-		Keys(S.Wide - Side + 2.5 * U, {{"Q E", "Pages"}, {"Esc", "Back to the road"}}, true); if (bPlain()) { S.Fade = 1; return; }
+		Keys(S.Wide - Side + 2.5 * U, {{"Q E", "Pages"}, {"Esc", OnBench < 0 ? "Back to the road" : "Done"}}, true); if (bPlain()) { S.Fade = 1; return; }
 
 		// The rows, and the cards of the one that is chosen.
 		const Spot2 Z = CardSize(); const double Foot = S.High - 8.6 * U, Names = Foot - (Z.Y + (At == Garage && Balls(On()) ? 1.2 : 4.4)) * U; X = Side;

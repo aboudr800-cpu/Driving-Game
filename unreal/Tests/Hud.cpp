@@ -94,6 +94,17 @@ int main(int Count, char** Names)
 		for (int K = 0; K < (Count > 3 ? 0 : 900); K++) { Dice = Dice * 1664525u + 1013904223u; const uint32_t D = Dice >> 9; PhoneInput In; if (K == 0) In.bShow = true; else if (K % 40 == 39) { In.bShoot = D & 1; In.bFlip = D & 2; In.bTimer = (D & 12) == 12; In.bAcross = D & 16; In.bLight = D & 32; In.Zoom = int(D >> 6 & 3) - 1; In.Look = int(D >> 8 & 1); Big.On = Dial(D % uint32_t(Dial::Count)); Big.Turn(D & 1 ? 1 : -1); } In.bClose = K % 300 > 220; P.Step(In, Who, 5, 1 / 60.); Fs.Big = K % 5 == 4 ? &Big : nullptr; Fs.Held = &P; S.Clear(W, H, 1); V.Draw(S, Fs, 1 / 60.); if (!Each(S, K, Fs)) break; }
 	};
 	for (const auto& [W, H] : {std::pair{1280., 720.}, {1920., 1080.}, {3440., 1440.}, {1280., 1024.}}) Foot(W, H, [&, W = W](const Sheet& S, int K, const FootState&) { Fine(S, "phone at " + std::to_string(int(W)) + ", " + std::to_string(K), false); return true; });
+	{
+		// A car that stands at home: only the pages that change it, and only it is changed.
+		Menu Mn; Choices Q; Q.Car = 4; const Choices Was = Q; Mn.Work(7, false); uint32_t Seed = 3; const auto Dice = [&Seed](uint32_t N) { Seed = Seed * 1664525u + 1013904223u; return (Seed >> 8) % N; }; int Odd = 0, Told = 0; Sheet S;
+		for (int I = 0; I < 9000; I++)
+		{
+			if (!Mn.bOpen) Mn.Work(7, I % 2 == 0); const Press P = Press(Dice(8)); const Choices Old = Q; Menu::Asks A; if (I % 5 == 0) { S.Clear(1920, 1080, 1); Mn.Draw(S, Q, .4); A = Mn.Point(Dice(1920), Dice(1080), true, Q); } else A = Mn.Take(P, Q);
+			Odd += Q.Car != 4 || (Mn.At != Menu::Garage && Mn.At != Menu::Dyno && Mn.At != Menu::Suspension) || (A != Menu::Asks::Nothing && A != Menu::Asks::Bench); if (A == Menu::Asks::Bench) Told++; else Odd += !(Q.Looks[7] == Old.Looks[7] && Q.Bays[7] == Old.Bays[7]) && A != Menu::Asks::Bench;
+			for (size_t K = 0; K < CarsMost; K++) if (K != 7) Odd += !(Q.Looks[K] == Was.Looks[K] && Q.Bays[K] == Was.Bays[K]);
+		}
+		Wrong(Odd > 0, "work on a car at home changes something else"); Wrong(Told < 500 || Q.Looks[7] == Was.Looks[7], "work on a car at home does nothing"); Mn.bOpen = false; for (int I = 0; I < 9; I++) { S.Clear(1920, 1080, 1); Mn.Draw(S, Q, .1); } Mn.Open(); for (int I = 0; I < int(Menu::Pages); I++) Mn.Take(Press::NextPage, Q); Wrong(Mn.Works(), "the menu stays at the bench"); Mn.At = Menu::Garage; Mn.Take(Press::NextPage, Q); Wrong(Mn.At != Menu::House, "the pages are gone for good");
+	}
 	Choices A, B; A.Car = 7; A.Mood() = 2; A.Gauge = 1.3; A.Measure = Units::Kilometres; A.Looks[7].Of = {21, 4, 24, 7, 4, 3, 7, 2, 11, 5, 9}; A.Looks[7].Engine = 3; A.Looks[7].Parts = 0x55; A.Crackle = 7.5; A.Bangs = .4; A.Looks[0].Kit = 1; A.Looks[0].Ride = -35; { Menu Mn; A.Car = 0; while (Mn.At != Menu::Garage) Mn.Take(Press::NextPage, A); while (Mn.On() != Bench::Stance) Mn.Take(Press::Down, A); Mn.Take(Press::Right, A); Mn.Take(Press::Right, A); A.Car = 7; } B.Read(A.Text()); Wrong(A.Text() != B.Text(), "choices are not kept"); B.Read("car 77\nm4.0 -3\nm4.rims 99\nm4.front.size 900\nm4.kit 7\nview nonsense\ngauge 1e9\n"); Wrong(A.Text() != B.Text(), "a damaged file changes the choices");
 	// Someone who presses anything in the garage, on every car: what they end up with always fits, and is kept.
 	{

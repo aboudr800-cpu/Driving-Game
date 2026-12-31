@@ -129,12 +129,37 @@ namespace Ride::Homes
 	double Site::SpotYaw(int Nr) const { return std::remainder(Yaw + (Is.Spots[size_t(Nr)].bCanTurn ? Turn[size_t(Nr)] : Is.Spots[size_t(Nr)].Yaw), 2 * Pi); }
 	int Site::SpotAt(const Vec& Car) const { const Vec P = ToHouse(Car); for (size_t I = 0; I < Is.Spots.size(); I++) if (const auto& S = Is.Spots[I]; std::hypot(P.X - S.X, P.Z - S.Z) < 1.5 && std::abs(P.Y - GarageFloor(S)) < 1.5 && !Stands(int(I))) return int(I); return -1; }
 	const Plan::Room* Site::RoomAt(const Vec& W) const { const Vec P = ToHouse(W); for (const auto& R : Is.Rooms) if (R.In(P.X, P.Z, 0) && P.Y > R.Y - .5 && P.Y < R.Y + 3.2) return &R; return nullptr; }
+	int Site::Before(const Vec& Feet, double Look) const // the place with a stand or a car one looks at from close by
+	{
+		if (!Has || Far(Feet.X, Feet.Z) > Round) return -1; const Vec P = ToHouse(Feet), Way = PlaceTurned({0, 0, -1}, Look - Yaw); int Best = -1; double Least = 3.1;
+		for (size_t I = 0; I < Is.Spots.size() && I < Has->Garage.size(); I++) { const auto& S = Is.Spots[I]; const double Dx = S.X - P.X, Dz = S.Z - P.Z, L = std::hypot(Dx, Dz); if (std::abs(P.Y - GarageFloor(S)) < .6 && L < Least && (L < .3 || Dx * Way.X + Dz * Way.Z > .55 * L)) { Least = L; Best = int(I); } } return Best;
+	}
+	Site::Work Site::WorkOn(int Nr, bool bUnder) const
+	{
+		Work W; if (!Has || Nr < 0 || size_t(Nr) >= Has->Garage.size() || size_t(Nr) >= Is.Spots.size()) return W; const Homes::Parked& C = Has->Garage[size_t(Nr)]; const std::string& Id = bUnder ? C.Under : C.Car; if (Id.empty() || Out_(Id)) return W;
+		const double High = bUnder ? 0 : Up[size_t(Nr)]; W = {Nr, bUnder, High > 1.2, Id, SpotPlace(Nr) + Vec{0, High, 0}, SpotYaw(Nr)}; return W;
+	}
+	Site::Work Site::WorkAt(const Vec& Feet, double Look) const { const int Nr = Before(Feet, Look); if (Nr >= 0 && Up[size_t(Nr)] > 1.2) if (const Work W = WorkOn(Nr, true); W.Nr >= 0) return W; return WorkOn(Nr, false); } // of two on a lift the one that stands on the floor
+	// Where a line first meets a box on the floor, 0 to 1; past 1 for not at all.
+	static double PlaceMeets(const Plan::Wall& W, const Vec& A, const Vec& B, double More)
+	{
+		const Vec D = B - A; double In = 0, Out = 1; const auto Slab = [&](double At, double Way, double Half) { if (std::abs(Way) < 1e-9) { if (std::abs(At) > Half) Out = -1; return; } const double T0 = (-Half - At) / Way, T1 = (Half - At) / Way; In = std::max(In, std::min(T0, T1)); Out = std::min(Out, std::max(T0, T1)); };
+		const double X = A.X - W.X, Z = A.Z - W.Z; Slab(X * W.Ux + Z * W.Uz, D.X * W.Ux + D.Z * W.Uz, W.A + More); Slab(Z * W.Ux - X * W.Uz, D.Z * W.Ux - D.X * W.Uz, W.B + More); Slab(A.Y - (W.Low + W.High) / 2, D.Y, (W.High - W.Low) / 2 + More); return In <= Out ? In : 2;
+	}
+	double Site::Free(const Vec& From, const Vec& To) const
+	{
+		const Vec A = ToHouse(From), B = ToHouse(To); double T = 1; for (const auto& W : Is.Walls) if (There(W)) T = std::min(T, PlaceMeets(W, A, B, .12)); for (size_t I = 0; I < Is.Doors.size(); I++) if (Is.Doors[I].Is == Plan::Slides || Open[I] < .9) T = std::min(T, PlaceMeets(Is.Doors[I], A, B, .12)); return T;
+	}
+	std::vector<int> Site::Between(const Vec& From, const Vec& To, int Not) const
+	{
+		std::vector<int> All; const Vec A = ToHouse(From), B = ToHouse(To); for (size_t I = 0; I < Is.Spots.size(); I++) { const auto& S = Is.Spots[I]; Plan::Wall W; const Vec D = PlaceTurned({0, 0, 1}, S.bCanTurn ? Turn[I] : S.Yaw); W.X = S.X; W.Z = S.Z; W.Ux = D.X; W.Uz = D.Z; W.A = 2.4; W.B = 1.05; W.Low = GarageFloor(S); W.High = W.Low + 3.3; if (int(I) != Not && PlaceMeets(W, A, B, .35) <= 1) All.push_back(int(I)); } return All;
+	}
 	Site::Offer Site::Near(const Vec& Feet, double Look, bool bMine) const
 	{
 		if (Far(Feet.X, Feet.Z) > Round) return {}; const Vec P = ToHouse(Feet), Way = PlaceTurned({0, 0, -1}, Look - Yaw); const auto Sees = [&](double X, double Z, double Within, double Least) { const double Dx = X - P.X, Dz = Z - P.Z, L = std::hypot(Dx, Dz); return L < Within && (L < .3 || Dx * Way.X + Dz * Way.Z > Least * L); }; const bool bTouch = bMine || !Owner || (MayDo & uint8_t(May::Touch));
 		if (OnDeck(Feet) && !bGoing) return {Does::Ride, 0, Want.bUp};
 		if (Is.Platform && (bTouch || (MayDo & uint8_t(May::Visit)))) for (const auto& D : Is.Doors) if (D.Is >= Plan::Upper && Near_(D, P, 2.6, .8) && std::abs(Deck - (D.Is == Plan::Upper ? Is.Platform->To : Is.Platform->Y)) > .1 && !bGoing) return {Does::Call, D.Is, false};
-		int Best = -1; double Least = 3.1; if (Has) for (size_t I = 0; I < Is.Spots.size() && I < Has->Garage.size(); I++) { const auto& S = Is.Spots[I]; const double L = std::hypot(S.X - P.X, S.Z - P.Z); if (std::abs(P.Y - GarageFloor(S)) < .6 && L < Least && Sees(S.X, S.Z, Least, .55)) { Least = L; Best = int(I); } }
+		const int Best = Before(Feet, Look);
 		if (Best >= 0)
 		{
 			const Homes::Parked& C = Has->Garage[size_t(Best)]; const bool bDrives = Owner && (bMine || (MayDo & uint8_t(May::Drive))) && Up[size_t(Best)] < .02 && C.Under.empty() && Stands(Best); const Spot& S = Is.Spots[size_t(Best)]; const Vec D = PlaceTurned({0, 0, 1}, S.bCanTurn ? Turn[size_t(Best)] : S.Yaw); const double Along = std::abs((P.X - S.X) * D.X + (P.Z - S.Z) * D.Z);

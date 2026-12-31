@@ -49,7 +49,7 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector
 	{
 		if (Hit(EKeys::Escape)) { Menu.bListens = false; return Asks::Nothing; } TArray<FKey> All; EKeys::GetAllKeys(All); for (const FKey& K : All) if (!K.IsAxis2D() && !K.IsAxis3D() && (K.IsGamepadKey() || !K.IsAnalog()) && !K.IsTouch() && !K.IsGesture() && K != EKeys::AnyKey && Hit(K)) { const FString Name = K.ToString(); if (!Menu.Caught(TCHAR_TO_UTF8(*(Name.EndsWith(TEXT("Trigger")) ? Name + TEXT("Axis") : Name)), Kept)) return Asks::Nothing; Save(); return Asks::Control; } return Asks::Nothing; // a trigger is read by how far it is pulled
 	}
-	const bool bToggle = (Hit(EKeys::Escape) && !bLeans) || Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Right); if (!Menu.bOpen) { if (bToggle) { Menu.bOpen = true; Pictures(); } return Asks::Nothing; }
+	const bool bToggle = (Hit(EKeys::Escape) && !bLeans) || Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Right); if (!Menu.bOpen) { if (bToggle) { Menu.Open(); Pictures(); } return Asks::Nothing; }
 	Asks Said = Asks::Nothing; const auto Do = [&](Press K) { const Asks A = Menu.Take(K, Kept); if (A != Asks::Nothing) Said = A; };
 	if (Menu.bTypes()) // the code of a friend's room: letters are letters now
 	{

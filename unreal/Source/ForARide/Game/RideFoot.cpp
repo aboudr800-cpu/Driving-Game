@@ -186,6 +186,6 @@ void FRideFoot::Draw(Ride::Sheet& S, const Ride::CarPhysics& Car, bool bPhoto, b
 Ride::FootState FRideFoot::Says(bool bPhoto, bool bPad, const Ride::CarPhysics* Car) const
 {
 	Ride::FootState F; F.bPad = bPad; F.Key = bPad ? "X" : "F"; if (Car && !bPhoto && !Phone.Out() && Who->OnFoot() && !Casino.Seated() && !Casino.Offers()) switch (Who->Offers(Near(*Car))) { case Ride::Walker::Offer::GetIn: F.Prompt = "Get in"; break; case Ride::Walker::Offer::RideAlong: F.Prompt = "Ride along"; break; case Ride::Walker::Offer::GetOut: F.Prompt = "Get out"; break; default: break; }
-	if (F.Prompt.empty() && !bPhoto) F.Prompt = Homes.Says(); if (!bPhoto && !Phone.Out() && Who->OnFoot()) Store.Says(F); if (!F.Choices.empty()) F.Key = bPad ? "X" : "F";
+	if (F.Prompt.empty() && !bPhoto) { F.Prompt = Homes.Says(); F.Also = Homes.Also(); F.AlsoKey = bPad ? "Y" : "E"; } if (!bPhoto && !Phone.Out() && Who->OnFoot()) Store.Says(F); if (!F.Choices.empty()) F.Key = bPad ? "X" : "F";
 	F.Clock = TCHAR_TO_UTF8(*FDateTime::Now().ToString(TEXT("%H:%M"))); F.Place = TCHAR_TO_UTF8(*Place); F.bLive = Seen != nullptr; F.Held = Who->OnFoot() ? &Phone : nullptr; F.Big = bPhoto ? &Big : nullptr; F.bPanel = bPanel; F.Sharp = Sharp; F.Saved = TCHAR_TO_UTF8(*Saved); F.SinceSaved = SinceSaved; { const Ride::Pockets& Has = Store.Habits.Has; F.bCasino = Casino.Indoors() || Has.Played > 0; if (Phone.Paged()) F.Casino = Ride::PageOf(Has.Played, Has.Tally); } return F;
 }

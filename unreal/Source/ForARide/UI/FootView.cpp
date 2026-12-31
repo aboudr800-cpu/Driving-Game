@@ -19,9 +19,9 @@ namespace Ride
 	// A few words low in the middle: the key, and what it does.
 	void FootView::Words(Sheet& S, const FootState& F, double Dt)
 	{
-		const double U = S.High / 100; Shown = Clamp(Shown + (F.Prompt.empty() ? -1 : 1) * Dt / .18, 0, 1); if (!F.Prompt.empty()) { Last = F.Prompt; LastKey = F.Key; } if (Shown <= 0 || Last.empty()) return;
-		const double E = Soft(Shown), Size = 2.5 * U, Kw = Sheet::Width(Face::Strong, Size, LastKey) + 1.7 * U, W = Kw + 1.2 * U + Sheet::Width(Face::Plain, Size, Last) + 2 * U, X = S.Wide / 2 - W / 2, Y = S.High - (17 + 1.5 * (E - 1)) * U; S.Fade = E;
-		S.Box(X, Y, W, 5 * U, Dark.Faded(.62), .8 * U); S.Box(X + .7 * U, Y + .75 * U, Kw, 3.5 * U, White.Faded(.95), .5 * U); S.Text(Face::Strong, X + .7 * U + Kw / 2, Y + 3.4 * U, Size, LastKey, Dark, .5); S.Text(Face::Plain, X + Kw + 1.9 * U, Y + 3.4 * U, Size, Last, White); S.Fade = 1;
+		const double U = S.High / 100, Size = 2.5 * U; Shown = Clamp(Shown + (F.Prompt.empty() && F.Also.empty() ? -1 : 1) * Dt / .18, 0, 1); if (!F.Prompt.empty() || !F.Also.empty()) Last = {{{F.Key, F.Prompt}, {F.AlsoKey, F.Also}}}; if (Shown <= 0) return; const double E = Soft(Shown); S.Fade = E;
+		double Y = S.High - (17 + 1.5 * (E - 1)) * U; for (const auto& [K, T] : Last) if (!T.empty()) { const double Kw = Sheet::Width(Face::Strong, Size, K) + 1.7 * U, W = Kw + 1.2 * U + Sheet::Width(Face::Plain, Size, T) + 2 * U, X = S.Wide / 2 - W / 2; S.Box(X, Y, W, 5 * U, Dark.Faded(.62), .8 * U); S.Box(X + .7 * U, Y + .75 * U, Kw, 3.5 * U, White.Faded(.95), .5 * U); S.Text(Face::Strong, X + .7 * U + Kw / 2, Y + 3.4 * U, Size, K, Dark, .5); S.Text(Face::Plain, X + Kw + 1.9 * U, Y + 3.4 * U, Size, T, White); Y += 5.6 * U; }
+		S.Fade = 1;
 	}
 
 	// A short list to choose from, just above the words at the bottom; what people say, as in a film; and the wallet, up on the right.

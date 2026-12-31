@@ -28,7 +28,7 @@ void FRideHomes::Open(AActor* Owner, const FString& Map, H_::Estate& Mine, TShar
 }
 void FRideHomes::Close()
 {
-	Next.reset(); Here.reset(); At_ = nullptr; Near = {}; Room_ = nullptr; for (FHouse& H : Houses) { for (auto& [K, C] : H.Cars) if (ARideCar* A = C.Get()) A->Destroy(); if (AActor* A = H.Root.Get()) A->Destroy(); } Houses.Reset(); if (Loading) Loading->CancelHandle(); Loading.Reset(); Models.Reset(); Glows.Reset(); bLoaded = false;
+	Next.reset(); Here.reset(); At_ = Bench_ = nullptr; Mends = {}; Hides.clear(); Near = {}; Room_ = nullptr; for (FHouse& H : Houses) { for (auto& [K, C] : H.Cars) if (ARideCar* A = C.Get()) A->Destroy(); if (AActor* A = H.Root.Get()) A->Destroy(); } Houses.Reset(); if (Loading) Loading->CancelHandle(); Loading.Reset(); Models.Reset(); Glows.Reset(); bLoaded = false;
 }
 void FRideHomes::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObjects(Models); C.AddReferencedObjects(Glows); }
 void FRideHomes::Room(Ride::Party* Now) { if (Next && Now != Room_) { Room_ = Now; Next->Enter(Now); } }
@@ -41,8 +41,9 @@ void FRideHomes::Hook(Ride::Walker& Who)
 // ---- keys and rules
 void FRideHomes::Read(const APlayerController& P, const Ride::Walker& Who, bool bBusy)
 {
-	bHeld = bBusy; if (!Here || bBusy || !Who.OnFoot() || Who.Riding()) { Near = {}; At_ = nullptr; return; }
+	bHeld = bBusy; if (!Here || bBusy || !Who.OnFoot() || Who.Riding()) { Near = {}; Mends = {}; At_ = nullptr; return; }
 	At_ = Here->Nearest(Who.Pos, 90); Near = At_ ? At_->Near(Who.Pos, Who.Yaw, Next->Me() == At_->Owner) : Site::Offer(); if (Near.What != Site::Does::None && (P.WasInputKeyJustPressed(EKeys::F) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))) bUse = true;
+	Mends = At_ && Next->Me() == At_->Owner ? At_->WorkAt(Who.Pos, Who.Yaw) : Site::Work(); if (Mends.Nr >= 0 && Work && (P.WasInputKeyJustPressed(EKeys::E) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))) { Bench_ = At_; BenchNr = Mends.Nr; bBenchUnder = Mends.bUnder; Work(Mends.Car, Mends.bHigh); }
 }
 void FRideHomes::Step(double Dt, double Clock, Ride::Walker& Who, Ride::CarPhysics& Car, const std::vector<H_::Neighbors::Person>& Friends)
 {
@@ -115,18 +116,18 @@ void FRideHomes::Move(FHouse& H, double Clock, double Far)
 // The cars that are at home, dressed as their owner drives them. The nearest dozen of a house, brought one after the other.
 void FRideHomes::Cars(FHouse& H, const FVector& Eye, float Seconds)
 {
-	UWorld* const World = Mine_.IsValid() ? Mine_->GetWorld() : nullptr; if (!World || !Card) return; struct FWant { FString Id; FTransform At; double Far; }; TArray<FWant> Want; const H_::Home* const Has = H.bNear ? H.Is->Has : nullptr; SinceCar += double(Seconds);
+	UWorld* const World = Mine_.IsValid() ? Mine_->GetWorld() : nullptr; if (!World || !Card) return; struct FWant { FString Id; FTransform At; double Far; int32 Spot; }; TArray<FWant> Want; const H_::Home* const Has = H.bNear ? H.Is->Has : nullptr; SinceCar += double(Seconds);
 	if (Has) for (size_t Nr = 0; Nr < Has->Garage.size() && Nr < H.Is->Is.Spots.size(); Nr++) for (const bool bUnder : {false, true})
 	{
 		const H_::Parked& G = Has->Garage[Nr]; const std::string& Id = bUnder ? G.Under : G.Car; if (Id.empty() || std::find(H.Is->Away.begin(), H.Is->Away.end(), Id) != H.Is->Away.end()) continue; Ride::Vec P = H.Is->SpotPlace(int(Nr)); P.Y += bUnder ? 0 : G.On == H_::Stand::Lift ? H.Is->Up[Nr] + .012 : G.On == H_::Stand::Plinth ? .012 : H.Is->Is.Spots[Nr].bCanTurn ? .03 : 0;
-		const double Yaw = H.Is->SpotYaw(int(Nr)); const FVector Way = Ride::WayToUnreal({FMath::Sin(Yaw), 0, FMath::Cos(Yaw)}); const FVector At = Ride::ToUnreal(P); Want.Add({UTF8_TO_TCHAR(Id.c_str()), FTransform(Way.ToOrientationQuat(), At), FVector::Dist(At, Eye) / 100});
+		const double Yaw = H.Is->SpotYaw(int(Nr)); const FVector Way = Ride::WayToUnreal({FMath::Sin(Yaw), 0, FMath::Cos(Yaw)}); const FVector At = Ride::ToUnreal(P); Want.Add({UTF8_TO_TCHAR(Id.c_str()), FTransform(Way.ToOrientationQuat(), At), FVector::Dist(At, Eye) / 100 - (H.Is == Bench_ && int32(Nr) == BenchNr ? 1000 : 0), int32(Nr)}); // the one that is worked on is always there
 	}
 	Want.Sort([](const FWant& A, const FWant& B) { return A.Far < B.Far; }); const int32 Most = H.Is->RoomAt(Ride::FromUnreal(Eye)) ? 12 : 6; if (Want.Num() > Most) Want.SetNum(Most); while (Want.Num() && Want.Last().Far > 70) Want.Pop(); // through the garage door one sees a few of them, inside all
 	for (auto I = H.Cars.CreateIterator(); I; ++I) if (!Want.ContainsByPredicate([&](const FWant& W) { return W.Id == I.Key(); })) { if (ARideCar* C = I.Value().Get()) C->Destroy(); H.Wears.Remove(I.Key()); I.RemoveCurrent(); }
 	for (const FWant& W : Want)
 	{
 		ARideCar* C = H.Cars.FindRef(W.Id).Get(); if (!C) { if (SinceCar < .25) continue; SinceCar = 0; C = World->SpawnActorDeferred<ARideCar>(ARideCar::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn); if (!C) continue; C->bGhost = true; C->AutoPossessPlayer = EAutoReceiveInput::Disabled; C->MapName = MapOf; C->FinishSpawning(FTransform::Identity); H.Cars.Add(W.Id, C); }
-		const FString Dressed = UTF8_TO_TCHAR(Next->WearsAt(*H.Is, TCHAR_TO_UTF8(*W.Id)).c_str()); FString& Was = H.Wears.FindOrAdd(W.Id); const int32 Nr = Card(TCHAR_TO_UTF8(*W.Id)).Value; C->SetActorHiddenInGame(Nr < 0 || !C->Stand_(Nr, W.At, Seconds, W.Far < 12, &Dressed, Was != Dressed)); Was = Dressed;
+		const FString Dressed = UTF8_TO_TCHAR(Next->WearsAt(*H.Is, TCHAR_TO_UTF8(*W.Id)).c_str()); FString& Was = H.Wears.FindOrAdd(W.Id); const int32 Nr = Card(TCHAR_TO_UTF8(*W.Id)).Value; const bool bThere = Nr >= 0 && C->Stand_(Nr, W.At, Seconds, W.Far < 12, &Dressed, Was != Dressed); C->SetActorHiddenInGame(!bThere || (Bench_ == H.Is && std::find(Hides.begin(), Hides.end(), W.Spot) != Hides.end())); Was = Dressed;
 	}
 }
 void FRideHomes::Show(double Clock, float Seconds, const FVector& Eye)
@@ -145,6 +146,14 @@ void FRideHomes::Show(double Clock, float Seconds, const FVector& Eye)
 		for (const Site::Noise& N : H.Is->Heard) if (Ears_ && N.What == Site::Hears::DoorSlides && (Ride::ToUnreal(N.Where) - Eye).Size() < 1200) Ears_->Tell(Ride::Little::Slide); H.Is->Heard.clear(); // garage doors and lifts are still without a sound: tools/unreal/sounds/list.txt has no good one yet
 	}
 }
+std::string FRideHomes::Also() const { return Mends.Nr < 0 || bHeld || !At_ ? std::string() : Mends.bHigh ? "Work under this car" : "Paint and tune this car"; }
+bool FRideHomes::Bench(FTransform& At, FVector& Wheel) const
+{
+	if (!Bench_) return false; const Site::Work W = Bench_->WorkOn(BenchNr, bBenchUnder); if (W.Nr < 0) return false; At = FTransform(Ride::WayToUnreal({FMath::Sin(W.Yaw), 0, FMath::Cos(W.Yaw)}).ToOrientationQuat(), Ride::ToUnreal(W.At));
+	for (const FHouse& H : Houses) if (H.Is == Bench_) if (const TWeakObjectPtr<ARideCar>* C = H.Cars.Find(FString(UTF8_TO_TCHAR(W.Car.c_str())))) if (const ARideCar* A = C->Get()) Wheel = A->WheelAt(); return true;
+}
+double FRideHomes::Free(const FVector& From, const FVector& To) { if (!Bench_) return 1; const Ride::Vec A = Ride::FromUnreal(From), B = Ride::FromUnreal(To); Hides = Bench_->Between(A, B, BenchNr); return Bench_->Free(A, B); }
+void FRideHomes::Leave() { Bench_ = nullptr; BenchNr = -1; Hides.clear(); }
 std::string FRideHomes::Says() const
 {
 	if (!At_ || !Takes()) return {}; using D = Site::Does; switch (Near.What) { case D::Buy: return std::string("Move in: ") + H_::NameOf(At_->Of); case D::Lift: return Near.bDown ? "Lower the lift" : "Raise the lift"; case D::Garage: return Near.bDown ? "Close the garage" : "Open the garage"; case D::Call: return "Call the elevator"; case D::Ride: return Near.bDown ? "Ride down" : "Ride up"; case D::Take: return "Drive this car"; default: return {}; }

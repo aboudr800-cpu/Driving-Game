@@ -19,7 +19,8 @@ public:
 	Ride::Homes::Neighbors* Rules() { return Next.get(); } void Room(Ride::Party* Now);
 	void Read(const APlayerController& P, const Ride::Walker& Who, bool bBusy); bool Takes() const { return Near.What != Ride::Homes::Site::Does::None && !bHeld; } // once a picture; Takes: F is for the house and for nothing else
 	void Step(double Dt, double Clock, Ride::Walker& Who, Ride::CarPhysics& Car, const std::vector<Ride::Homes::Neighbors::Person>& Friends); // with every step of the driving model
-	void Show(double Clock, float Seconds, const FVector& Eye); std::string Says() const; // Says: what F does here
+	void Show(double Clock, float Seconds, const FVector& Eye); std::string Says() const, Also() const; // Says: what F does here; Also: what E does
+	TFunction<void(const std::string& Car, bool bHigh)> Work; bool Bench(FTransform& At, FVector& Wheel) const; double Free(const FVector& From, const FVector& To); void Leave(); // Work: the player wants to paint and tune this car; Bench: the ground it stands on and where a front wheel is, false once it is gone; Free: how much of the way to the camera is free. Cars that would stand before the picture are put out of sight until Leave
 	TFunction<TPair<FString, int32>(const std::string& Car)> Card; // a car's name, and its number among all cars
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideHomes"); }
 
@@ -29,5 +30,5 @@ private:
 	struct FHouse { Site* Is = nullptr; TWeakObjectPtr<AActor> Root; FPart Parts[PartsOf]; TArray<TWeakObjectPtr<UStaticMeshComponent>> Moves; FString MovesKey; TArray<FShoal> Shoals; bool bNear = false, bLit = false; TMap<FString, TWeakObjectPtr<ARideCar>> Cars; TMap<FString, FString> Wears; }; TArray<FHouse> Houses;
 	bool Refresh(FHouse& H, int32 Part, bool bWant); void Empty(FHouse& H, int32 Part); void Burn(FHouse& H, const FVector& Eye); void Move(FHouse& H, double Clock, double Far); void Cars(FHouse& H, const FVector& Eye, float Seconds); UStaticMesh* Mesh(const std::string& Name); UMaterialInterface* Skin(const FString& Slot, const Ride::Homes::Look& L, bool bGarage); FString KeyOf(const FHouse& H, int32 Part) const; UInstancedStaticMeshComponent* Many(FHouse& H, const std::string& Name, const std::vector<Ride::Homes::Pose>& At, const Ride::Homes::Look& L, bool bGarage); static FTransform In(const Ride::Homes::Pose& P);
 	TMap<FString, TObjectPtr<UStaticMesh>> Models; TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> Glows; TSharedPtr<FStreamableHandle> Loading; bool bLoaded = false; TWeakObjectPtr<AActor> Mine_; TSharedPtr<Ride::StepSound> Ears_; FString MapOf;
-	std::unique_ptr<Ride::Homes::Places> Here; std::unique_ptr<Ride::Homes::Neighbors> Next; Ride::Homes::Parts Parts; Site::Offer Near; Site* At_ = nullptr; bool bUse = false, bHeld = false; double SinceCar = 0; uint32 Picture = 0; Ride::Party* Room_ = nullptr;
+	std::unique_ptr<Ride::Homes::Places> Here; std::unique_ptr<Ride::Homes::Neighbors> Next; Ride::Homes::Parts Parts; Site::Offer Near; Site::Work Mends; Site* Bench_ = nullptr; int32 BenchNr = -1; bool bBenchUnder = false; std::vector<int> Hides; Site* At_ = nullptr; bool bUse = false, bHeld = false; double SinceCar = 0; uint32 Picture = 0; Ride::Party* Room_ = nullptr;
 };
