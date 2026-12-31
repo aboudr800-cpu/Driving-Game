@@ -60,7 +60,7 @@ namespace Ride::Casino
 				const auto& P = J.Places[size_t(S)]; const double Yaw = YawOf(S); if (P.Bet) Pile(1, S, P.Bet, From_(S, .30, 0), Yaw, From_(S, .13, 0), false); if (P.Sure) Pile(6, S, P.Sure, From_(S, .60, .05), Yaw, From_(S, .13, 0), false); const double N = double(P.Hands.size());
 				for (size_t H = 0; H < P.Hands.size(); H++)
 				{
-					const Hand& O = P.Hands[H]; const double Side = (double(H) - (N - 1) / 2) * (N > 2 ? .066 : .10); for (size_t C = 0; C < O.Cards.size(); C++) { const bool bAcross = O.bDouble && C == 2; Want(1u << 20 | uint32_t(S) << 16 | uint32_t(H) << 8 | uint32_t(C), ThingIs::Card, O.Cards[C].Is, From_(S, .43 + double(C) * .017, Side + (double(C) - .5) * .021) + Up * double(C + 1), Yaw + (bAcross ? Pi / 2 : 0), 0, Shoe_, .5, 0, .025); }
+					const Hand& O = P.Hands[H]; const double Side = (double(H) - (N - 1) / 2) * (N > 2 ? .066 : .10); const double Back = O.Cards.size() > 2 && From_(S, .43, Side).X > .35 ? double(O.Cards.size() - 2) * .021 : 0; /* next to the shoe a long hand grows to the left */ for (size_t C = 0; C < O.Cards.size(); C++) { const bool bAcross = O.bDouble && C == 2; Want(1u << 20 | uint32_t(S) << 16 | uint32_t(H) << 8 | uint32_t(C), ThingIs::Card, O.Cards[C].Is, From_(S, .43 + double(C) * .017, Side - Back + (double(C) - .5) * .021) + Up * double(C + 1), Yaw + (bAcross ? Pi / 2 : 0), 0, Shoe_, .5, 0, .025); }
 					const Chips Lies = J.On == Blackjack::Stage::Pay ? O.Got : O.Bet; if (Lies) Pile(1 + int(H), S, O.bDouble && Lies == O.Bet ? O.Bet / 2 : Lies, From_(S, .30, Side), Yaw, H ? From_(S, .13, 0) : Tray, false); if (O.bDouble && Lies == O.Bet) Pile(8 + int(H), S, O.Bet / 2, From_(S, .30, Side + ChipR * 2.2), Yaw, From_(S, .13, 0), false);
 				}
 			}
