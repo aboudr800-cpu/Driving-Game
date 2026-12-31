@@ -96,7 +96,7 @@ namespace Ride::Homes
 
 	// ---- all of them
 	Home* Estate::Find(Kind K) { for (Home& H : Mine) if (H.Is == K) return &H; return nullptr; } const Home* Estate::Find(Kind K) const { for (const Home& H : Mine) if (H.Is == K) return &H; return nullptr; }
-	Home* Estate::Buy(Kind K) { if (K >= Kind::Count || Find(K)) return nullptr; Mine.reserve(size_t(Kind::Count)); Mine.push_back(Home::New(K)); return &Mine.back(); }
+	Home* Estate::Buy(Kind K) { if (K >= Kind::Count || Find(K)) return nullptr; Mine.reserve(size_t(Kind::Count)); Mine.push_back(Home::New(K)); Mine.back().Won = Won; return &Mine.back(); }
 	std::optional<Estate::Place> Estate::Where(const std::string& Car) const { if (!Car.empty()) for (const Home& H : Mine) for (size_t I = 0; I < H.Garage.size(); I++) { if (H.Garage[I].Car == Car) return Place{H.Is, int(I), false}; if (H.Garage[I].Under == Car) return Place{H.Is, int(I), true}; } return std::nullopt; }
 	static std::string* CarAt(Estate& E, const Estate::Place& P) { Home* const H = E.Find(P.Is); if (!H || P.Spot < 0 || P.Spot >= int(H->Garage.size())) return nullptr; Parked& G = H->Garage[size_t(P.Spot)]; return !P.bUnder ? &G.Car : G.On == Stand::Lift ? &G.Under : nullptr; }
 	static bool IsName(const std::string& S) { return !S.empty() && S.size() < 40 && std::all_of(S.begin(), S.end(), [](char C) { return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9') || C == '_' || C == '-'; }); }
@@ -121,9 +121,10 @@ namespace Ride::Homes
 		for (size_t I = 0; I < H.Garage.size(); I++) { Parked& P = H.Garage[I]; if (!H.Fits(int(I), P.On)) P.On = Stand::Floor; if (!IsName(P.Car)) P.Car.clear(); if (P.On != Stand::Lift || !IsName(P.Under)) P.Under.clear(); P.Up = P.On != Stand::Lift || !std::isfinite(P.Up) ? 0 : P.Under.empty() ? Clamp(P.Up, 0, 1) : 1; P.Turn = P.On == Stand::Turntable && std::isfinite(P.Turn) ? Clamp(P.Turn, -4, 4) : 0; P.Light = P.Light < 0 ? -1 : P.Light % 360; }
 		for (std::string& F : H.Photos) if (F.size() > 60 || F.find_first_of("/\\:\n") != std::string::npos || F.find("..") != std::string::npos) F.clear(); // a picture's own name, never a way to somewhere else
 	}
+	int Estate::Add(Feat F, double Is, const std::string& Car, int Today) { const Feats Were = Won; const int N = Won.Add(F, Is, Car, Today); if (!(Won == Were)) for (Home& H : Mine) H.Won = Won; return N; }
 	std::string Estate::Text() const
 	{
-		std::ostringstream O; for (const Home& H : Mine)
+		std::ostringstream O; O << Won.Text(); for (const Home& H : Mine)
 		{
 			O << "home " << int(H.Is) << ' ' << H.Lot << ' ' << H.Name << "\n"; for (size_t P = 0; P < H.Done.Of.size(); P++) O << "part " << IdOf(Part(P)) << ' ' << ChoicesOf(Part(P))[H.Done.Of[P]].Id << "\n";
 			for (const auto& [W, G] : {std::pair{"house", &H.Done.House}, std::pair{"garage", &H.Done.Garage}}) O << "light " << W << ' ' << G->Warm << ' ' << G->Bright << ' ' << G->Tint << "\n";
@@ -134,29 +135,29 @@ namespace Ride::Homes
 	}
 	void Estate::Read(const std::string& From)
 	{
-		Mine.clear(); Home* H = nullptr; std::istringstream All(From); for (std::string Row; std::getline(All, Row);)
+		Mine.clear(); Won = Feats(); Home* H = nullptr; std::istringstream All(From); for (std::string Row; std::getline(All, Row);)
 		{
-			std::istringstream In(Row); std::string W; In >> W; if (W == "home") { int K = -1, L = 0; H = nullptr; if (In >> K >> L && K >= 0 && K < int(Kind::Count)) { H = Buy(Kind(K)); if (H) { H->Lot = L; std::getline(In >> std::ws, H->Name); } } continue; } if (!H) continue;
+			std::istringstream In(Row); std::string W; In >> W; if (W == "feat") { Won.Read(Row); continue; } if (W == "home") { int K = -1, L = 0; H = nullptr; if (In >> K >> L && K >= 0 && K < int(Kind::Count)) { H = Buy(Kind(K)); if (H) { H->Lot = L; std::getline(In >> std::ws, H->Name); } } continue; } if (!H) continue;
 			if (W == "part") { std::string P, C; In >> P >> C; for (size_t I = 0; I < H->Done.Of.size(); I++) if (P == IdOf(Part(I))) if (const int N = Homes::Find(Part(I), C); N >= 0) H->Done.Of[I] = uint8_t(N); }
 			else if (W == "light") { std::string Of; Glow G; if (In >> Of >> G.Warm >> G.Bright >> G.Tint) (Of == "garage" ? H->Done.Garage : H->Done.House) = G; }
 			else if (W == "spot") { size_t I; Parked P; int S, Pl, Ho; if (In >> I >> P.Car >> S >> P.Up >> P.Turn >> P.Light >> Pl >> Ho >> P.Under && I < H->Garage.size() && S >= 0 && S < int(Stand::Count)) { P.On = Stand(S); P.bPlate = Pl != 0; P.bHoodUp = Ho != 0; H->Garage[I] = P; } }
 			else if (W == "photo") { size_t I; std::string F; if (In >> I && std::getline(In >> std::ws, F) && I < H->Photos.size()) H->Photos[I] = F; } else if (W == "all") { int R; if (In >> R) H->Friends.All = uint8_t(R & 7); } else if (W == "friend") { PeerId Who; int R; if (In >> Who >> R && H->Friends.Of.size() < 200) H->Friends.Of[Who] = uint8_t(R & 7); }
 		}
-		std::vector<std::string> Seen; const auto Once = [&](std::string& C) { if (C.empty()) return; if (std::find(Seen.begin(), Seen.end(), C) != Seen.end()) C.clear(); else Seen.push_back(C); }; for (Home& M : Mine) { Mend(M); for (Parked& P : M.Garage) { Once(P.Car); Once(P.Under); } }
+		for (Home& M : Mine) M.Won = Won; std::vector<std::string> Seen; const auto Once = [&](std::string& C) { if (C.empty()) return; if (std::find(Seen.begin(), Seen.end(), C) != Seen.end()) C.clear(); else Seen.push_back(C); }; for (Home& M : Mine) { Mend(M); for (Parked& P : M.Garage) { Once(P.Car); Once(P.Under); } }
 	}
 
 	// ---- told to friends
 	std::vector<uint8_t> Pack(const Home& H, PeerId For)
 	{
 		Packer P(Mail::Home); P.Whole(uint64_t(H.Is), 1); P.Whole(uint64_t(H.Lot), 1); P.Whole(H.Friends.For(For), 1); P.Text(H.Name, 60); for (const uint8_t C : H.Done.Of) P.Whole(C, 1); for (const Glow* G : {&H.Done.House, &H.Done.Garage}) { P.Part(G->Warm); P.Part(G->Bright); P.Whole(uint64_t(G->Tint + 1), 2); }
-		P.Whole(H.Garage.size(), 1); for (const Parked& G : H.Garage) { P.Text(G.Car, 40); P.Whole(uint64_t(G.On) | uint64_t(G.bPlate) << 4 | uint64_t(G.bHoodUp) << 5, 1); P.Part(G.Up); P.Num(G.Turn, .05, 1); P.Whole(uint64_t(G.Light + 1), 2); P.Text(G.Under, 40); } return std::move(P.B);
+		P.Whole(H.Garage.size(), 1); for (const Parked& G : H.Garage) { P.Text(G.Car, 40); P.Whole(uint64_t(G.On) | uint64_t(G.bPlate) << 4 | uint64_t(G.bHoodUp) << 5, 1); P.Part(G.Up); P.Num(G.Turn, .05, 1); P.Whole(uint64_t(G.Light + 1), 2); P.Text(G.Under, 40); } H.Won.Pack(P); return std::move(P.B);
 	}
 	std::optional<Heard> Unpack(std::span<const uint8_t> From)
 	{
 		if (From.empty() || From[0] != uint8_t(Mail::Home)) return std::nullopt; Reader R(From); const uint64_t K = R.Whole(1); if (K >= uint64_t(Kind::Count)) return std::nullopt; Heard N; N.Is = Home::New(Kind(K)); Home& H = N.Is; H.Lot = int(R.Whole(1)); N.MayDo = uint8_t(R.Whole(1) & 7); H.Name = R.Text(60); for (uint8_t& C : H.Done.Of) C = uint8_t(R.Whole(1));
 		for (Glow* G : {&H.Done.House, &H.Done.Garage}) { G->Warm = R.Part(); G->Bright = R.Part(); G->Tint = int(R.Whole(2)) - 1; } if (R.Whole(1) != H.Garage.size()) return std::nullopt;
 		for (Parked& G : H.Garage) { G.Car = R.Text(40); const uint64_t B = R.Whole(1); G.On = Stand(std::min<uint64_t>(B & 15, uint64_t(Stand::Count) - 1)); G.bPlate = B & 16; G.bHoodUp = B & 32; G.Up = R.Part(); G.Turn = R.Num(.05, 1); G.Light = int(R.Whole(2)) - 1; G.Under = R.Text(40); }
-		if (!R.Done()) return std::nullopt; Mend(H); return N;
+		H.Won.Unpack(R); if (!R.Done()) return std::nullopt; Mend(H); return N;
 	}
 
 	// ---- lots

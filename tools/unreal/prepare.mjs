@@ -45,6 +45,6 @@ await part('houses', ['unreal/Import/Homes/home_parts.txt'], () => { // the play
   if (!works(`${python} -c "import bpy"`) && !works(`${python} -m pip install bpy`)) throw Error('houses: Blender for Python (bpy) does not come for this Python. Install Python 3.13 beside it and see HOME.md, "The houses"');
   const make = what => run(`${python} tools/unreal/houses/build_houses.py write unreal/Import/Homes ${what}`);
   run(`${python} tools/unreal/houses/plan.py unreal/Data`); run(`${python} tools/unreal/houses/fetch.py unreal/Import/HouseScans`);
-  for (const what of ['glass', 'tower', 'estate', 'movers', 'fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'garden', 'sign', 'plants', 'rug', 'letters', 'things', 'looks', 'gather']) make(what); });
+  for (const what of ['glass', 'tower', 'estate', 'movers', 'fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'cups', 'garden', 'sign', 'plants', 'rug', 'letters', 'things', 'looks', 'gather']) make(what); });
 await part('plants', ['unreal/Import/PlantParts/parts.json'], () => run(`${python} tools/unreal/plant_parts.py unreal/Import/Plants unreal/Import/PlantParts`));
 console.log('Everything is there. Open unreal/ForARide.uproject, let it compile, and run in its Output Log (Cmd):\n  py "' + path.resolve('tools/unreal/unreal_all.py').replaceAll('\\', '/') + '"');

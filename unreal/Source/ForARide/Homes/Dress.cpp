@@ -59,6 +59,16 @@ namespace Ride::Homes
 		}
 		return S;
 	}
+	Set Parts::Cups(Kind K, const Look& L, const Feats& Won) const
+	{
+		Set S; const auto& C = ChoicesOf(Part::Lounge); const auto R = Rows.find({int(K), int(Part::Lounge)}); if (!Homes::Has(K, Part::Lounge) || L.Of[size_t(Part::Lounge)] >= C.size() || std::string(C[L.Of[size_t(Part::Lounge)]].Id) != "trophies" || R == Rows.end()) return S;
+		for (const Row& T : R->second) if (T.Choice == "trophies") for (int F = 0; F < int(Feat::Count); F++) for (int M = 0; M < 3; M++) // gold on the top shelf, at the height of the eyes the silver ones
+		{
+			const Pose At = T.At * DressAt(0, -2.3 + F * .575, .785 + .6 * M); if (M < Won.Level(Feat(F))) Add(S, std::string("cup_") + InfoOf(Feat(F)).Id + "_" + MetalNames[size_t(M)], At * DressAt(-.18, 0, 0)); Add(S, "cup_plate", At * DressAt(-.345, 0, 0));
+			Pose Back; Back.Qy = std::sin(7.5 * Pi / 180); Back.Qw = std::cos(7.5 * Pi / 180); const Pose Face = At * DressAt(-.352, 0, 0) * Back; const auto Lines = Won.Plate(Feat(F), M); const auto Put = [&](const std::string& Says, double High, double Up) { for (Thing& Q : Write(Says, "ink", High, .39)) { Q.At = Face * DressAt(0, 0, Up) * Q.At; S.Things.push_back(std::move(Q)); } }; Put(Lines[0], .026, Lines[1].empty() ? .024 : .036); Put(Lines[1], .019, .013);
+		}
+		return S;
+	}
 	const std::string& Parts::Wears(const std::string& Slot, const Look& L) const
 	{
 		if (Slot.empty() || Slot[0] != '@') return Slot; for (int P = 0; P < int(Part::Count); P++) if (Slot.compare(1, std::string::npos, IdOf(Part(P))) == 0) if (const auto& C = ChoicesOf(Part(P)); L.Of[size_t(P)] < C.size()) if (const auto S = Skins.find(Slot.substr(1) + " " + C[L.Of[size_t(P)]].Id); S != Skins.end()) return S->second;

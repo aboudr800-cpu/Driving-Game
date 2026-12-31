@@ -22,6 +22,7 @@ namespace Ride::Homes
 		Set Bare(Kind K) const; Set Of(Kind K, Part P, const Look& L, const std::string& Name) const;                            // Bare: what is always there; Of: what is there because of one choice. Name: on the garage's wall
 		const std::string& Wears(const std::string& Slot, const Look& L) const;                                                // the material for a slot like @walls; any other slot wears what it is called
 		Set Place(Kind K, int Nr, const Parked& Is, const std::string& Line, const std::string& Under) const;                    // what stands with a car: posts, ring, stage, the plate with its name and its figures
+		Set Cups(Kind K, const Look& L, const Feats& Won) const;                                                                // what stands on the wall of trophies, if there is one: a plate at each of its 27 places, and whatever has been won
 		std::vector<Thing> Moving(const Site& S, const Home* H) const;                                                         // the same things in the same order as long as nothing is chosen anew
 		std::vector<Thing> Write(const std::string& Text, const std::string& Style, double High, double Most) const;             // letters side by side, middle at 0, along Y, read from the front; Most: how wide they may get
 

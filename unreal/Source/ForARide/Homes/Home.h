@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "Homes/Feats.h"
 
 namespace Ride::Homes
 {
@@ -36,7 +37,7 @@ namespace Ride::Homes
 
 	struct Home
 	{
-		Kind Is = Kind::Glass; int Lot = 0; std::string Name; Look Done; std::vector<Parked> Garage; std::array<std::string, 6> Photos; Rights Friends; // Photos: the owner's own pictures from the phone or the photo view, in the frames
+		Kind Is = Kind::Glass; int Lot = 0; std::string Name; Look Done; std::vector<Parked> Garage; std::array<std::string, 6> Photos; Rights Friends; Feats Won; /* what its owner has done, in every house of theirs */ // Photos: the owner's own pictures from the phone or the photo view, in the frames
 		static Home New(Kind K); void Set(Part P, int Choice); void Wear(const Theme& T); bool Fits(int SpotNr, Stand S) const;
 	};
 
@@ -44,7 +45,7 @@ namespace Ride::Homes
 	class Estate
 	{
 	public:
-		std::vector<Home> Mine; Home* Find(Kind K); const Home* Find(Kind K) const; Home* Buy(Kind K);                     // Buy: nothing if they have one of it already. All free for now
+		std::vector<Home> Mine; Feats Won; int Add(Feat F, double Is, const std::string& Car, int Today); /* onto the walls of trophies; how many new ones */ Home* Find(Kind K); const Home* Find(Kind K) const; Home* Buy(Kind K);                     // Buy: nothing if they have one of it already. All free for now
 		struct Place { Kind Is; int Spot = 0; bool bUnder = false; }; std::optional<Place> Where(const std::string& Car) const; bool Put(const std::string& Car, Place To); bool Take(const std::string& Car); // Put: from wherever it stood; what stood there goes where this one came from
 		int Free(Kind K) const; int Fill(Kind K, const std::vector<std::string>& Cars);                                     // Fill: the cars that stand nowhere yet, best places first; how many found one
 		bool Raise(Kind K, int Spot, double To); bool Stands(Kind K, int Spot, Stand On); // Raise: never down on the car below; Stands: a lift with a car below stays a lift

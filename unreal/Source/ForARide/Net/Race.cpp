@@ -184,7 +184,7 @@ namespace Ride
 		}
 		Then = Time; bThen = true; const auto Open = std::count_if(All.begin(), All.end(), [](const Racer& R) { return R.State == Ended::No; }); const bool bDone = std::any_of(All.begin(), All.end(), [](const Racer& R) { return R.State == Ended::Done; }); if (!Open || (Open == 1 && !bDone) || (bDone && Time > First + RaceWait)) Finished(Now);
 	}
-	void Race::Finished(double Now) { On = Stage::Over; Until = Now + RaceShow; if (const Racer* W = Order().front(); Mine_(W->Id)) { News M; M.What = Do::Won; M.Wins = ++Room->Wins[Room->Me()]; Say(M); } }
+	void Race::Finished(double Now) { On = Stage::Over; Until = Now + RaceShow; if (const Racer* W = Order().front(); Mine_(W->Id)) { News M; M.What = Do::Won; M.Wins = ++Room->Wins[Room->Me()]; Say(M); if (Wins) Wins(); } }
 
 	// First whoever has finished, by time; then those on the road, by how far they are; then whoever fell behind, the last one to do so first; then whoever left.
 	std::vector<const Race::Racer*> Race::Order() const

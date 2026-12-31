@@ -9,7 +9,7 @@ if not FONT: # the game's own lettering, as Blender can read it
     except ImportError: FONT = None
 PARTS = {m[1]: re.findall(r'\{"(\w+)", "[^"]+"\}', m[2]) for m in re.finditer(r'\{"(\w+)", "[^"]+", \{((?:\{"\w+", "[^"]+"\},? ?)+)\}\}', HOME)}
 LOOKS = {m[1]: dict(w.split('=') for w in m[2].split()) for m in re.finditer(r'\{"(\w+)", "[^"]+", "[^"]+", Made\("([^"]*)"', HOME)}
-LAMPS = dict(warm=(1, .72, .44), soft=(1, .9, .78), day=(1, .96, .92))
+CUPS = True; LAMPS = dict(warm=(1, .72, .44), soft=(1, .9, .78), day=(1, .96, .92))
 
 # ---- what things are made of: the same names as in the game
 def M(kind, id):
@@ -436,11 +436,10 @@ def lounge(c):
             quad(((-.3, 0), (-.3, .8)), bk); quad(((-.3, .8), (-.4, .86)), bk); quad(((-.4, .86), (-.36, .98)), bk); quad(((-.36, .98), (.06, 1.12)), M('graphite', '')); quad(((-.22, 1.72), (-.1, 1.95)), mat(f'Head{i}', (0, 0, 0), glow=k, power=3.2)); quad(((-.22, 1.72), (-.02, 1.6)), bk)
             m = image(f'Game{i}', lambda: game(i), .2, 2.2, (x - .28, 1.16, x + .28, 1.58, 1)); quad(((.06, 1.12), (-.02, 1.6)), bk); mesh('scr', [(x - .28, -.75 + .045, 1.16), (x + .28, -.75 + .045, 1.16), (x + .28, -.75 - .025, 1.58), (x - .28, -.75 - .025, 1.58)], [(0, 1, 2, 3)], m); pipe([(x - .15, -.95, 1.04), (x - .15, -.97, 1.13)], .008, st); disc(x - .15, -.972, 1.125, .02, .035, mat('Knob', (.6, .01, .01), .2, coat=1.), 20); [disc(x + .02 + q * .065, -.95 + (q % 2) * .03, 1.052, .017, .012, mat(f'Btn{i}', k, .2, glow=k, power=1.2), 20) for q in range(4)]; lamp(x, -1.0, 1.4, .5, .4, 7, k, (0, -1, -.5))
     elif c == 'trophies':
-        r = random.Random(3); gd = mat('Gold', (.83, .56, .18), .16, 1.); sv = M('steel', '')
-        for z in (.75, 1.35, 1.95): box(-2.6, 2.6, -.38, -.0, z, z + .035, M('smoked', ''), .003); box(-2.6, 2.6, -.05, -.03, z + .035, z + .05, M('warm', ''), 0); lamp(0, -.2, z + .57, 5, .1, 22, LAMPS['warm'])
-        for z in (.785, 1.385, 1.985):
-            for i in range(9):
-                x = -2.3 + i * .575 + .08 * (r.random() - .5); s = .7 + .45 * r.random(); m = gd if r.random() < .65 else sv; box(x - .07 * s, x + .07 * s, -.2 - .07 * s, -.2 + .07 * s, z, z + .07 * s, M('nero', ''), .004); n = 40; P = [(.045, .07), (.02, .1), (.014, .15), (.022, .18), (.05, .2), (.085, .26), (.1, .34), (.105, .4), (.098, .4), (.08, .27), (.01, .2)]; V = [(x + s * a * math.cos(t), -.2 + s * a * math.sin(t), z + s * b) for a, b in P for t in np.linspace(0, 6.2832, n, endpoint=False)]; mesh('cup', V, [(q * n + j, q * n + (j + 1) % n, (q + 1) * n + (j + 1) % n, (q + 1) * n + j) for q in range(len(P) - 1) for j in range(n)], m, True); [pipe([(x + e * s * .1, -.2, z + s * .37), (x + e * s * .155, -.2, z + s * .35), (x + e * s * .15, -.2, z + s * .27), (x + e * s * .075, -.2, z + s * .235)], .006 * s, m) for e in (-1, 1)]
+        import cups; cups.shelves()
+        for i, k in enumerate(cups.KINDS if CUPS else ()): # as they stand in somebody's house who has been at it for a while
+            for j, m in enumerate(cups.METALS):
+                if (i * 5 + j * 4) % 9 < 7 - 2 * j: was = set(bpy.data.objects); cups.cup(k, m); bpy.context.view_layer.update(); [setattr(o, 'matrix_world', Matrix.Translation((-2.3 + i * .575, -.18, .785 + .6 * j)) @ o.matrix_world) for o in set(bpy.data.objects) - was]
         prop('mid_century_lounge_chair', -1.2, -1.7, 0, 20); prop('mid_century_lounge_chair', 1.1, -1.7, 0, -25)
     else: lamp(0, -2, 2.9, 4, 2, 120, LAMPS['day'])
     shoot((-1.2, -5., 1.5) if c != 'trophies' else (-.6, -3.9, 1.5), (.1 if c != 'leather' else .7, -.9, 1.05 if c not in ('trophies',) else 1.3), 31, .3)

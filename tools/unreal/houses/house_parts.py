@@ -36,7 +36,7 @@ for m_ in (kit, S, G, A, sys.modules[__name__]): m_.prop, m_.lamp, m_.spot = r_p
 A.many = lambda name, x, y, z, turn, scale, tilt=(0, 0), part=None: r_prop(name, x, y, z, turn, scale, part, tilt); A.ripple_light = no
 S.room = S.air = S.sky = S.shoot = S.ground = S.car = S.bay = no; image0 = S.image
 def r_image(name, make, rough=.7, glow=0., across=None): IMAGES[name] = across; PIX.setdefault(name, make); return image0(name, make, rough, glow, across)
-S.image = r_image
+S.image = r_image; S.CUPS = False
 def patch(what, size=.5, many={}): # grass and pebbles: one small piece of ground many times over
     def lay(x0, x1, y0, y1, holes):
         r = random.Random(3)
@@ -233,7 +233,7 @@ def slider(name, half, H):
     with part(name): windows((-half / 2, 0), (half / 2, 0), .02, H - .03, 1, bk, glass('Pane'), .045, .05); s = half / 2 - .09; [pipe([(s, e * .05, .85), (s, e * .05, 1.35)], .011, brass) for e in (-1, 1)]
 
 # ---- things one chooses, the same in every house: the wall behind them at y = 0, the room towards -y
-KINDS = ('fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'garden', 'sign', 'plants', 'rug', 'letters')
+KINDS = ('fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'cups', 'garden', 'sign', 'plants', 'rug', 'letters')
 def choices(only=None):
     """only: some of KINDS, so that several can be built at the same time."""
     on = lambda k: not only or k in only
@@ -263,6 +263,12 @@ def choices(only=None):
         with part('engine'): S.engine(0, 0, 0)
     for c in ('leather', 'simulator', 'pool', 'arcade', 'trophies') if on('lounge') else ():
         with part(f'lounge_{c}', keep=lambda o: BIG(o) and not (o.dimensions.x > 7)): S.lounge(c)
+    if on('cups'): # what can stand on the wall of trophies, each by itself, and the little plate before each place
+        import cups
+        for k in cups.KINDS:
+            for m in cups.METALS:
+                with part(f'cup_{k}_{m}'): cups.cup(k, m)
+        with part('cup_plate'): cups.label()
     for c in PARTS['garden'] if on('garden') else ():
         with part(f'garden_{c}', keep=lambda o: not (o.dimensions.x > 17.5)):
             S.garden(c); box(-8, 8, -5.9, 5., -.2, -.03, S.SOIL() if c in ('olive', 'desert') else S.UNDER() if c != 'japan' else M('gravel', ''), 0)

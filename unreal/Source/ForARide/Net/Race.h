@@ -55,7 +55,7 @@ namespace Ride
 		// What the game gives: the room (Enter hooks itself in, nullptr goes out), the clock the room is told, the own car, whether the player is free to race now.
 		void Enter(Party* In); CarPhysics* Car = nullptr; bool bFree = false; std::function<double()> Clock; std::function<RaceCard()> Card;
 		// What the game has to do: the car has been put somewhere else, the road there has to be empty, a word for the player.
-		std::function<void()> Placed; std::function<void(double X, double Z, double Radius)> Clear; std::function<void(const std::string&)> Tip;
+		std::function<void()> Placed, Wins; /* Wins: this player has just won one */ std::function<void(double X, double Z, double Radius)> Clear; std::function<void(const std::string&)> Tip;
 
 		void Key(); void Next(); int Kind = FirstRace;                                                // the one button; another kind of race
 		void Tick(); Input Hands(); int Keep(double Dt);                                               // once a picture; drives the car while Held(); after every step of the car

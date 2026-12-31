@@ -63,7 +63,7 @@ namespace Ride
 	}
 	void Meet::Judge(const DragRace& R)
 	{
-		const TimeSlip &A = R.Lanes[0].Slip, &B = R.Lanes[1].Slip; const std::string Its = Foe ? FoeName : Riders.front()->Who.Name; const bool bGone = !Foe && Riders.front()->bBroke; bWin = R.Winner() == 0; const bool bNobody = R.Winner() < 0; const double Pot = bNobody ? Bet : bWin ? Bet * 2 + House : 0; if (Pot > 0 && Pay) Pay(Pot); Won = bWin ? Bet + House : -Bet; On = Stage::Result; Since = 0;
+		const TimeSlip &A = R.Lanes[0].Slip, &B = R.Lanes[1].Slip; const std::string Its = Foe ? FoeName : Riders.front()->Who.Name; const bool bGone = !Foe && Riders.front()->bBroke; bWin = R.Winner() == 0; if (bWin && Wins) Wins(true); const bool bNobody = R.Winner() < 0; const double Pot = bNobody ? Bet : bWin ? Bet * 2 + House : 0; if (Pot > 0 && Pay) Pay(Pot); Won = bWin ? Bet + House : -Bet; On = Stage::Result; Since = 0;
 		Head = bNobody ? "Nobody made it" : bWin ? "You beat " + Its : Its + " wins"; const auto Say = [](const TimeSlip& S) { return S.bDone ? Num(S.Time, 3) : std::string("no time"); };
 		Text = bNobody ? "The money goes back" : B.bRed && !A.bRed ? Its + " left too early" : A.bRed && !B.bRed ? "Red light: you left too early" : bGone && bWin ? Its + "'s engine let go" : A.bDone && B.bDone && bWin && A.Time > B.Time ? "The slower car, but you were awake" : A.bDone && B.bDone && !bWin && B.Time > A.Time ? "Yours was the quicker car. The start was not" : R.Margin() > 0 ? "By " + Num(R.Margin(), 3) + " s" : ""; Text += (Text.empty() ? "" : "   ") + Say(A) + " to " + Say(B); if (Bet > 0 || bWin) Text += "   " + std::string(bWin ? "+" : "-") + Money(std::abs(Won));
 		// Some cannot let it be.
@@ -144,7 +144,7 @@ namespace Ride
 	}
 	void Meet::Finish()
 	{
-		const auto All = Order(); for (size_t K = 0; K < All.size(); K++) if (All[K].bMe) MyPlace = int(K) + 1; const bool bIn = MyTime > 0; Won = bIn && MyPlace <= 3 ? Is.Purse[size_t(MyPlace - 1)] : 0; if (Won > 0 && Pay) Pay(Won); On = Stage::Board; Since = 0; bWin = bIn && MyPlace == 1; Again = 0;
+		const auto All = Order(); for (size_t K = 0; K < All.size(); K++) if (All[K].bMe) MyPlace = int(K) + 1; const bool bIn = MyTime > 0; Won = bIn && MyPlace <= 3 ? Is.Purse[size_t(MyPlace - 1)] : 0; if (Won > 0 && Pay) Pay(Won); On = Stage::Board; Since = 0; bWin = bIn && MyPlace == 1; if (bWin && Wins) Wins(false); Again = 0;
 		Head = !bIn ? "Too late: the race is over" : bWin ? "You win" : Place_(MyPlace) + " of " + std::to_string(All.size()); Text = bIn ? LapText(MyTime) + (Penalty > 0 ? "  with 5 s for a jump start" : "") : ""; const double Net = Won - Is.Entry; if (Won > 0 || Is.Entry > 0) Text += (Text.empty() ? "" : "   ") + std::string(Net < 0 ? "-" : "+") + Money(std::abs(Net));
 	}
 
