@@ -218,6 +218,7 @@ Asked for by the player: all maps as one, and houses of one's own with large, mo
 - **Decided by the player:** three modern houses: the canyon glass house (first), the city penthouse, the track estate. All cars stay free for now. Friends may look; they drive a car only when its owner allows it.
 - **Places, in the highway's measure (x east, z south, metres):** the canyon's middle at (-17800, 7800), so that both coasts, which lie in the south, become one. The race park's own origin at about (5080, 3120), north of the city, which fills z 3540 to 6990 along the whole coast; the land there differs by 26 m (one standard deviation) and has to be graded. The glass house at the canyon's own (3311, 775), on a cliff of 40 m, 100 m south of the coast road.
 - **New roads, about 12 miles:** canyon to highway along the coast and through the mountains, city to race park, race park to estate. By road: glass house to casino 11 miles, casino to race park 4.
+- **Several players, each with a house that is kept** (the player's wish): not three houses but three neighbourhoods with a lot for everybody in the room. Proposed: each player's own computer keeps what they own, what stands where and who may drive it, and tells the room; the host only gives out the lots, so that two people never have the same one. Along the canyon's coast road there are some 56 lots at least 90 m apart on level ground over a drop to the sea.
 - The separate maps stay until the big one is proven. The forest comes last, in the north-west.
 
 ## Wished for next: a casino
