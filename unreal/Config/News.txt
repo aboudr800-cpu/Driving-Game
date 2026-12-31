@@ -1,3 +1,37 @@
+# 2026-12-30-casino
+* The casino
+Beside the rest area on the highway. Blackjack, roulette, poker, craps and slot machines, for your own cash, at the same tables as your friends.
+* Two cars you cannot buy
+A Ferrari Daytona SP3 and a Porsche 911 GT3 R. One of them stands on the stage, a different one from day to day, and the only way to get it is the big wheel. One spin a day.
+* Leave the car to the valet
+Stop under the roof and ask at the desk by the doors. He parks your car and brings it back.
+
+# 2026-12-30-louder-youtube
+* Louder YouTube
+Videos play louder at the same volume setting, and the engine and wind step back while one is playing. The higher you turn the music, the more they do.
+
+# 2026-12-30-racepark
+* The race park
+A quarter-mile strip with real start lights, a 3.9 mile circuit with 16 corners, pits and a paddock. Choose Race Park on the Drive page. There is no traffic and no police there.
+* Race whoever shows up
+Stop behind the lights or near the start of the circuit and somebody comes over. Their cars, parts and skills are all different, and what they tell you is not always true. Bet your cash on the strip, or enter a race of up to eight cars.
+* With friends
+Race a friend down the strip for money, or take everybody along on the circuit. Lap times and runs go on one board that all of you share.
+* The dyno
+Build your engine part by part, tune it yourself, and watch your car pull on the rollers. Slicks and a wheelie bar show on the car, and big slicks bring a parachute: Left Shift, or just brake after the finish line. Parts are free for now.
+* Driving pays
+Near misses, drifts, jumps and getting away from the police earn cash. Crash and you lose what has not been paid out yet.
+
+# 2026-12-30-races
+* Race your friends
+Press Enter near other players, or hold Y or Triangle. Everyone within 300 ft is asked and joins with the same button. You roll off side by side at 60 mph on 3, 2, 1.
+* Two kinds of race
+A sprint to a finish line 2, 5 or 10 miles down the road, or pull 1,000 ft ahead to win. Pick one on the Friends page or with the \ key while you drive.
+* Three lanes, no shoulder
+On the highway everyone in a race stays within the three lanes. The shoulder next to the barrier is closed until you finish.
+* Straight traffic
+The coupe no longer drives at an angle with its wheels shaking, and taxis no longer drive backwards.
+
 # 2026-12-29-first
 * For a Ride in Unreal Engine
 Three maps, nine cars, and everything from the browser game: friends, traffic, the police, music, and weather that changes by itself.

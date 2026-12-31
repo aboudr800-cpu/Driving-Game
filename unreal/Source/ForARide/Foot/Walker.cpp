@@ -320,7 +320,7 @@ namespace Ride
 	}
 	Afoot Unpack(const AfootBytes& B)
 	{
-		Afoot A; const auto Get16 = [&](size_t At) { return uint16_t(B[At] | B[At + 1] << 8); }; const auto Get24 = [&](size_t At) { return float((uint32_t(B[At]) | uint32_t(B[At + 1]) << 8 | uint32_t(B[At + 2]) << 16) / 200.0 - 40000); }; A.X = Get24(0); A.Y = Get24(3); A.Z = Get24(6); A.Yaw = Big(Get16(9), -Pi, Pi); A.Body = Big(Get16(11), -Pi, Pi); A.Pitch = float((B[13] / 255.0 - .5) * Pi); A.Phase = float(Get16(14) / 32768.0); A.Speed = float(B[16] / 25.5); A.Low = float(B[17] / 255.0); A.What = Doing(std::min<int>(B[18] & 15, int(Doing::GettingIn))); A.Hand = uint8_t(B[18] >> 4); A.Ride = B[19]; return A;
+		Afoot A; const auto Get16 = [&](size_t At) { return uint16_t(B[At] | B[At + 1] << 8); }; const auto Get24 = [&](size_t At) { return float((uint32_t(B[At]) | uint32_t(B[At + 1]) << 8 | uint32_t(B[At + 2]) << 16) / 200.0 - 40000); }; A.X = Get24(0); A.Y = Get24(3); A.Z = Get24(6); A.Yaw = Big(Get16(9), -Pi, Pi); A.Body = Big(Get16(11), -Pi, Pi); A.Pitch = float((B[13] / 255.0 - .5) * Pi); A.Phase = float(Get16(14) / 32768.0); A.Speed = float(B[16] / 25.5); A.Low = float(B[17] / 255.0); A.What = Doing(std::min<int>(B[18] & 15, int(Doing::AtTable))); A.Hand = uint8_t(B[18] >> 4); A.Ride = B[19]; return A;
 	}
 	Afoot Between(const Afoot& A, const Afoot& B, double T)
 	{

@@ -10,6 +10,7 @@ namespace Ride
 	static const std::vector<FitCar>& Fits() { static const std::vector<FitCar> L = {
 #define FIT_ENDS
 #include "Fit.inc"
+#include "PrizeFit.inc"
 #undef FIT_ENDS
 	}; return L; }
 	static const double Thick[][18] = {
@@ -122,7 +123,7 @@ namespace Ride
 	static RimEnd Own(const FitEnd& E) { RimEnd S; S.Size = E.Size; S.Width = E.Width; S.Camber = E.Lean; return S; }
 	static RimEnd FitOne(const Place& P, const RimEnd& Asked, const RimStyle& Y)
 	{
-		RimEnd S; const auto In_ = [](double V, const Span& L) { return Tidy(Hold(V, L.Min, L.Max), L.Step); }; S.Size = Hold(In_(Asked.Size, SizeSpan), Smallest(P.E), Tallest(P.E)); S.Width = In_(Asked.Width, WidthSpan); S.Concave = In_(Asked.Concave, DeepSpan); S.Spacing = In_(Asked.Spacing, OutSpan); S.Camber = In_(Asked.Camber, LeanSpan); S.Stretch = In_(Asked.Stretch, PullSpan); S.Kind = Asked.Kind;
+		RimEnd S; const auto In_ = [](double V, const Span& L) { return Tidy(Hold(V, L.Min, L.Max), L.Step); }; S.Size = Hold(In_(Asked.Size, SizeSpan), Asked.Kind == Tire::Slick ? std::min(15., P.E.Size) : Smallest(P.E), Tallest(P.E)); /* slicks come with small brakes and small rims */ S.Width = In_(Asked.Width, WidthSpan); S.Concave = In_(Asked.Concave, DeepSpan); S.Spacing = In_(Asked.Spacing, OutSpan); S.Camber = In_(Asked.Camber, LeanSpan); S.Stretch = In_(Asked.Stretch, PullSpan); S.Kind = Asked.Kind;
 		Spaces Q = Spacings(P, S, Y); if (Q.Lo > Q.Hi) // no spacing helps: lean it as little more or less as will do, and only then change the width
 		{
 			const double Lean = S.Camber, Wide = S.Width; bool bOk = false;
@@ -139,6 +140,7 @@ namespace Ride
 	static const double Arches[][2][2] = {
 #define FIT_ARCHES
 #include "Fit.inc"
+#include "PrizeFit.inc"
 #undef FIT_ARCHES
 	};
 	std::array<double, 2> ArchOf(int Car, int End) { const double* const A = Arches[Car][End]; return {Fits()[size_t(Car)].End[End].R + A[0], A[1]}; }

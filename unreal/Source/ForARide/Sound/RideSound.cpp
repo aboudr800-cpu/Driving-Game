@@ -22,12 +22,17 @@ TSharedPtr<Ride::AirSound> URideSound::Air() { if (!Around) { Around = MakeShare
 TSharedPtr<Ride::PassingSound> URideSound::Passing() { if (!Others) Others = MakeShared<Ride::PassingSound>(double(Rate), [this](const std::string& N, Ride::Recording& R) { return Wav(N, R); }); return Others; }
 TSharedPtr<Ride::EchoSound> URideSound::Echo() { if (!Rocks) Rocks = MakeShared<Ride::EchoSound>(double(Rate)); return Rocks; }
 TSharedPtr<Ride::StepSound> URideSound::Steps() { if (!Foot) Foot = MakeShared<Ride::StepSound>(double(Rate)); return Foot; }
+TSharedPtr<Ride::VoicePack> URideSound::Spoken()
+{
+	if (!Lines) { Lines = MakeShared<Ride::VoicePack>(); const FString From = FPaths::ProjectDir() / TEXT("Voices"); TArray64<uint8> Index, Sound; if (FFileHelper::LoadFileToArray(Index, *(From / TEXT("voices.txt"))) && FFileHelper::LoadFileToArray(Sound, *(From / TEXT("voices.bin")))) Lines->Read(std::string(reinterpret_cast<const char*>(Index.GetData()), size_t(Index.Num())), std::vector<uint8_t>(Sound.GetData(), Sound.GetData() + Sound.Num())); if (!Lines->Any()) UE_LOG(LogTemp, Warning, TEXT("The voices of the casino are missing: unreal/Voices comes with the repository")); } return Lines;
+}
+TSharedPtr<Ride::VoiceSound> URideSound::Talk() { if (!Talkers) Talkers = MakeShared<Ride::VoiceSound>(double(Rate)); return Talkers; }
 
 int32 URideSound::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 {
 	TSharedPtr<Ride::CarMixer> M; { const FScopeLock L(&Changing); M = Mixer; } if (M) M->Fill(OutAudio, NumSamples / 2); else FMemory::Memzero(OutAudio, NumSamples * sizeof(float));
 	if (Rocks) Rocks->Run(OutAudio, NumSamples / 2); // before anything else is mixed in: music does not come back from rocks
 	const float To = Loud; if (To != 1 || Heard != 1) for (int32 I = 0; I + 1 < NumSamples; I += 2) { Heard += (To - Heard) * .0004f; OutAudio[I] *= Heard; OutAudio[I + 1] *= Heard; }
-	if (Foot) Foot->Add(OutAudio, NumSamples / 2); if (Cops) Cops->Add(OutAudio, NumSamples / 2); if (Sky) Sky->Add(OutAudio, NumSamples / 2); if (Songs) Songs->Add(OutAudio, NumSamples / 2); if (Others) Others->Add(OutAudio, NumSamples / 2); if (Around) Around->Add(OutAudio, NumSamples / 2);
+	if (Foot) Foot->Add(OutAudio, NumSamples / 2); if (Talkers) Talkers->Add(OutAudio, NumSamples / 2); if (Cops) Cops->Add(OutAudio, NumSamples / 2); if (Sky) Sky->Add(OutAudio, NumSamples / 2); if (Songs) Songs->Add(OutAudio, NumSamples / 2); if (Others) Others->Add(OutAudio, NumSamples / 2); if (Around) Around->Add(OutAudio, NumSamples / 2);
 	return NumSamples;
 }

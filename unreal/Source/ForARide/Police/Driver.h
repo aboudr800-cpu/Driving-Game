@@ -23,7 +23,7 @@ namespace Ride
 		int WayNow() const { return On.I < 0 || !Ahead.Way[size_t(On.I)] ? 1 : Ahead.Way[size_t(On.I)]; }
 		double Turned(double Unknown) const { return bAimed ? Turn : Unknown; } // how far the nose points to the right of the road
 
-		const Skill* Level; Goal Aim; Route Ahead; Stop Here; OnRoute On; Input State; bool bCalm = false, bFearless = false; double Want = std::numeric_limits<double>::quiet_NaN(); // fearless: passes others flat out, for the runaways of the tests
+		const Skill* Level; Goal Aim; Route Ahead; Stop Here; OnRoute On; Input State; double Waits = 9; /* seconds it looks for a gap before it turns round all the same */ bool bCalm = false, bFearless = false; double Want = std::numeric_limits<double>::quiet_NaN(); // fearless: passes others flat out, for the runaways of the tests
 		Route::Row R{}, V{}; // the chosen way: metres to the right of the road's middle, and how fast to be, at each point of the route
 
 	private:

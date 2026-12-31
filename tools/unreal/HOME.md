@@ -10,6 +10,98 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## Tonight: this PC, which last built 63b3a77 (30 December 2026)
+
+For Claude on the player's PC. All work is merged on `claude/dazzling-tesla-3mexac`; the casino's branch is no longer needed. Keep the order, work alone, keep tokens low, mend errors one by one, commit and push what was mended. Never delete `unreal/Content`; upload nothing before the player says so. After every part tell the player in a sentence what works.
+
+**Part 1, about an hour, mostly waiting: last night's version for friends.** So that there is something to play, and packing is known to work before anything new comes in.
+
+1. Close Unreal. `git status` and `git log -1`. Is this 63b3a77 with nothing unsaved? If not, stop and tell the player.
+2. `git fetch origin`, then `git checkout origin/claude/dazzling-tesla-3mexac -- tools/unreal/release.mjs unreal/Config/DefaultGame.ini`: only the two files that pack.
+3. Not `release.mjs` alone: it fetches the newest code first. Copy the files it copies, run its `RunUAT` command by hand, then `node tools/unreal/release.mjs "The first version" --packed --dry`. What it needs once (Go, `gh`): "Giving the game to friends".
+4. The player plays `unreal/Saved/Release/Windows/ForARide.exe`: all three maps, cars, sound, shops.
+5. `git restore --staged --worktree tools/unreal/release.mjs unreal/Config/DefaultGame.ini`.
+
+**Part 2: the new code.**
+
+6. A copy of `unreal/Data/highway.ride`, `unreal/Content/Maps` and `unreal/Import/City` outside the project: the way back if the highway goes wrong.
+7. `git pull`, then compile. Never compiled in Unreal: about 180 files, most of them plain C++ that is tested. Errors are likeliest in `Game/RideCasino`, `Game/RideCasinoFolk`, `Game/RideStands`, `URideMouth` in `Game/RidePerson`, `World/RideCrowd`, `Game/RideDyno`, `Game/RideTrack`, `Game/RideChute`.
+8. Start the game on the forest before going on: does everything of yesterday still work?
+
+**Part 3: models and maps.** Outside Unreal:
+
+9. `node tools/unreal/prepare.mjs prize racepark wheels store ambience`, then `python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts` (the shift lights), `python tools/unreal/traffic_parts.py src/scenery/traffic.bin unreal/Import/City` (the coupe that stood crooked).
+10. `node tools/unreal/prepare.mjs casino`: needs Blender as a Python package, see step 2 of "The casino". If it cannot be had, leave out everything about the casino and go on: the game runs without it as long as there is no `unreal/Data/casino.txt`.
+11. The casino's ground: step 3 of "The casino". It reads `unreal/Import/highway_plain.ride`. Not there? `node tools/unreal/export_map.mjs work/plain`, `python tools/unreal/mountains.py work/plain/highway.ride`, and copy that to it. Then the test on the finished map, which found the valet driving into parked cars: `unreal/Tests/House.cpp` with `unreal/Data/highway.ride unreal/Data/casino.txt`, 0 wrong.
+
+In Unreal's Output Log (Cmd). **Not `unreal_all.py`**: that is for a new PC, does hours of work again and sets the forest's level anew.
+
+12. `unreal_wheels.py`, `unreal_cars.py` (all, with `sp3` and `gt3r`), `unreal_store.py`, `unreal_traffic.py`, `unreal_park.py parts`. The dyno, drag tires and the parachute can be tried now, on any map.
+13. The race park: `unreal_scene.py evening racepark 118 m4`, bake as the other maps, `unreal_park.py`. Then `unreal_crowd.py 3` for one person, and if they look right `unreal_crowd.py` for all.
+14. The highway: `unreal_city.py highway`, bake again (the land has changed round the casino), `unreal_casino.py`.
+
+**Part 4: play, then pack.**
+
+15. The player tries, F9 for the frame rate on each map: dyno, a run down the strip, a race against somebody, the circuit, the parachute; then the casino. What to look at stands under "Everything at once", "The casino" and "New: the race park, the dyno, money" below.
+16. `node tools/unreal/release.mjs "Race park, casino and prize cars" --dry`, play the packed game, and look above all whether race park, casino, voices and crowd are in it. Upload when the player says so.
+
+It is long for one evening. Good places to stop, with a game that works: after 5, after 12, after 13.
+
+## Everything at once: the whole list in order (30 December 2026)
+
+For a PC on which nothing has been made yet; the player's own has the list above. **None of these has been tried in Unreal.** Each step says what it needs from the ones before, so keep the order. Where something goes wrong, stop there and send the red lines.
+
+1. ★ `git checkout claude/dazzling-tesla-3mexac`, `git pull`.
+2. ★ `python -m pip install bpy` (Python 3.13, see the casino below), then `node tools/unreal/prepare.mjs`. About an hour the first time. If much is there already: `node tools/unreal/prepare.mjs prize casino racepark wheels ambience`.
+3. ★ The casino's ground, step 3 of "The casino" below.
+4. ★ Open `unreal/ForARide.uproject` and let it compile. Most of the errors to expect are here.
+5. ★ In the Output Log (Cmd): `unreal_all.py gt2rs m4 svj trackhawk mclaren nismo rx7 nascar gtd sp3 gt3r`. It also makes the race park's parts and its asphalt, kerbs and gravel, which must be there before that map is baked.
+6. The people (`unreal_humans.py`: `look`, `build`, `dress`, `note`), as under "phone, doors, gas stations" below. The player signs in to Epic. Without them the casino has no dealers and the race park no crowd.
+7. ★ The highway with the city and the casino: step 4 of "The casino". It also brings in the town's cars, which stand parked at the race park.
+8. ★ The race park: `unreal_scene.py evening racepark 118 m4`, bake as the other maps, `unreal_park.py`.
+9. ★ The crowd: `unreal_crowd.py 3` first, which makes one person in eight poses; look at `/Game/World/Crowd`. If that is somebody in the right clothes, sitting and standing: `unreal_crowd.py` for all sixteen. The stands are full the next time one plays.
+10. Look at the park: do the signs read from left to right; does the wire of the fences look like wire up close and like a veil from afar; do the flags hang on their poles; do people sit on the benches and not in them; does a cap sit on the head; do people nearby change without a jump from model to living body. Frame rate at the start of the strip with `stat unit`: at least 60. Too slow: `ride.CrowdAlive 0`, then `ride.CrowdShadows 0` and open the map again; say which of the two helped.
+
+## The casino (30 December 2026)
+
+Merged on 30 December 2026. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
+
+1. ★ Build the C++. New: `Game/RideCasino`, `Casino/`, `Net/Tables`, `Net/Felt`, `Net/House`, `Net/Floor`, `Net/Crowd`, `Net/Valet`, `Game/RideCasinoFolk`; small hooks in `RideFoot`, `RideCar`, `RideCrew`, `RideStore`.
+2. ★ `node tools/unreal/prepare.mjs --again casino` (textures and models, a minute). It needs Blender as a Python package (`pip install bpy`), tried with 5.3.1, which exists for Python 3.13 only. If this PC has another Python: `py -3.13 -m pip install bpy numpy pillow`, then `py -3.13 tools/unreal/casino_surfaces.py unreal/Import/Casino` and `py -3.13 tools/unreal/casino_parts.py write unreal/Import/Casino`.
+3. ★ The place, beside the rest area where everybody starts. From the map as it was before the city (`unreal/Import/highway_plain.ride`):
+   `python tools/unreal/casino_lot.py unreal/Import/highway_plain.ride unreal/Import/highway_casino.ride`, then `python tools/unreal/city_layout.py unreal/Import/highway_casino.ride unreal/Data/highway.ride unreal/Import/City highway`, then `road_layout.py` from `highway_casino.ride`. The first also writes `unreal/Data/casino.json` and `casino.txt`, without which the game has no casino. Friends need the same map file. The house became larger and stands elsewhere on its ground since the first version: whoever has made the map with the older one makes it again from `highway_plain.ride`.
+   Then `node tools/unreal/make_ambience.mjs`: the room's own sound (`ambience_casino.wav`).
+4. ★ In the Output Log (Cmd), with the highway's level open: `unreal_city.py highway`, bake as before, then `unreal_casino.py`.
+   For the drinks in tumblers: `node tools/unreal/prepare.mjs --again store`, then `unreal_store.py`.
+5. Look at, in this order:
+   - Outside: does the forecourt lie on the land without a step or a gap, do cars stop at the house, do the doors slide as you come near, does the picture get used to the light inside.
+   - The room: are lamps too bright or too dim (`LEVEL` in `unreal_casino.py` is the one number for all of them), do wood, leather, marble and felt look like themselves, are cards sharp and the right way round. If a card shows the wrong face, look at `which` in `M_CasinoCardFace`.
+   - **The frame rate**, with guests and without (`ride.Guests 0`, then `ride.Guests 11` in the console): `stat unit` and `stat gpu` just inside the doors, on the slot machines' side and at the poker table. At least 60 with some to spare. Too slow: `lamps` in `casino_parts.json` are counted when it is written; try fewer shadows, then the 35 lights of the ceiling (`ceiling` in `casino_parts.py`), or MegaLights for this room.
+   - The guests: do hands hold the glass, does the tray lie on the waiter's hand, do they sit on the chairs and not in them, do feet slide when they walk.
+   - A big win: `WinCheered` in `Casino/Club.h` set to 1000 for a moment makes it quick to try. Are the lights strong enough, does nobody find them annoying.
+   - The valet: stop under the roof along the house, walk to the desk, F. Then the same with a friend looking on.
+   - Craps: do the dice stop with the right number on top (`Placed` in `RideCasino.cpp` turns them), is ON up on the puck, do friends stand and not sit.
+   - The rope: shut without a gold card, open with one, the prompt before it.
+   - The drinks in tumblers, in the first person: does the drink stay level, is the orange where it should be.
+   - The board of wins and the cash machine by the doors: is the board's writing in its rows.
+   - The voices: does everybody have one that suits them, are they loud enough over the room and not too loud (`VoiceSound::Loud`), do they speak too often (`Net/Banter`), does the croupier call the number when the ball lies and not before. Do lips move, downwards, without the face coming off the neck; if anything about a face is wrong, take the `Talk` calls out of `RideCasino*.cpp` and the rest still works.
+   - The phone's casino page (T, then B): can it be read in the hand, and with the right mouse button held.
+   - The slot machines: do the reels show whole signs with the winning one on the line, do they run downwards, are they the right way round (`M_CasinoReels`); does the jackpot over them read from left to right.
+   - The big wheel: does it turn clockwise, does the arrow stand on what one is told. If it turns the wrong way, the sign of the roll in `FRideCasino::Turning`.
+   - The steps to the raised floors, walked up and down; the bar (a beer lands in the hand); the sound of the room, inside and as the doors open.
+   - Sit down with F: is the chair under you, are the eyes as high as somebody's who sits, does Space get you up again beside the chair.
+   - Do dealers face the table, do their hands go to the cards, do their arms go through the table.
+   - Cash: note it before, play, get up, compare. Then stop the game in the middle of a hand and start it again: nothing may be missing.
+   - Two windows, as for playing together: do both see the same cards on the table, does one see the other sit, and nobody else's own cards.
+
+## New: the race park, the dyno, money (30 December 2026)
+
+1. ★ `git pull`, build the C++. New and never compiled in Unreal: `Game/RideDyno`, `Game/RideTrack`, and hooks in `Game/RideCar`.
+2. ★ `node tools/unreal/prepare.mjs --again racepark wheels`, then in the Output Log (Cmd) `unreal_wheels.py` (the slicks) and `unreal_park.py parts`. The dyno works on every map from here on: menu, Dyno, Enter.
+3. ★ `unreal_scene.py evening racepark 118 m4`, then `unreal_park.py`, then bake as the other maps.
+4. Try, in this order: the dyno with every car; a run alone down the strip; somebody who asks for a race; the circuit alone, then a race with others; the Times page. What to look at stands in [PORT.md](PORT.md) under "The race park".
+5. With a second PC and the same build: the strip against each other, then the circuit together.
+
 ## New since the forest first ran: phone, doors, gas stations
 
 With a star: Claude, through Remote Control. In this order, from the project's folder:
@@ -64,7 +156,7 @@ Only once the game runs well here. Friends need Windows, Steam and nothing else.
 
 1. ★ Once: `winget install GoLang.Go` and, if `gh` is missing, `winget install GitHub.cli` and `gh auth login`.
 2. ★ A good screenshot of the game as `unreal/Saved/cover.jpg`, 1920 wide or so: it is the picture of the launcher.
-3. ★ `node tools/unreal/release.mjs "What is new" --dry`: builds and packs (an hour the first time) and uploads nothing. Then start `unreal/Saved/Release/Windows/ForARide.exe` and play. What works in the editor and not here was not packed: see `DirectoriesToAlwaysCook` and `DirectoriesToAlwaysStageAsNonUFS` in `unreal/Config/DefaultGame.ini`.
+3. ★ `node tools/unreal/release.mjs "What is new" --dry`: builds and packs (an hour the first time) and uploads nothing. Then start `unreal/Saved/Release/Windows/ForARide.exe` and play. What works in the editor and not here was not packed: see `DirectoriesToAlwaysCook` and `DirectoriesToAlwaysStageAsNonUFS` in `unreal/Config/DefaultGame.ini`. Look above all whether the race park, the city and the dyno are in it: they are not in `MapsToCook` and come in only through `-CookAll` and `/Game` under `DirectoriesToAlwaysCook`.
 4. The key (whoever owns the repository on GitHub, once): Settings, Developer settings, Fine-grained tokens, Generate; Only select repositories: this one; Permissions, Contents: Read-only; nothing else. Put it into `key.txt` in `unreal/Saved/Release/For friends`. With it one can also read the code, so give it only to people you trust, never post it. Without GitHub: `--to` and the path of a folder that friends share, such as one in OneDrive.
 5. ★ With the player's go: the same without `--dry`. It uploads the game to the private repository.
 6. Send friends the folder `For friends`. Windows warns about a program it does not know: More info, Run anyway.

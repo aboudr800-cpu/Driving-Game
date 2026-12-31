@@ -50,7 +50,7 @@ namespace Ride
 	void Shop::Choose(Aims W, const Pockets& Has, bool bPolice)
 	{
 		Choices.clear(); if (W == Aims::Counter) { double Owe = 0; int N = 0; for (const Bottle& B : Has.Beer_) if (!B.bPaid) { Owe += Beers()[size_t(B.Brand)].Price; N++; } if (N) Choices.push_back({"Pay for " + std::to_string(N) + (N > 1 ? " beers" : " beer"), Owe, Has.Cash >= Owe}); Choices.push_back({"Pack of Kentucky Ace", Pack_, Has.Cash >= Pack_}); if (!Has.bLighter) Choices.push_back({"Lighter", Fire, Has.Cash >= Fire}); Choices.push_back({"Just looking", 0, true}); }
-		else if (W == Aims::Bank) for (const double D : {100., 500., 2000.}) Choices.push_back({"Take out $" + std::to_string(int(D)), 0, Has.Bank >= D});
+		else if (W == Aims::Bank) for (const double D : {100., 500., 2000.}) Choices.push_back({"Take out $" + std::to_string(int(D)), 0, Has.Bank >= D}); if (W == Aims::Bank) Choices.push_back({"Put in all your cash", 0, Has.Cash >= 1}); // what is in the bank is safe from the police
 		else if (W == Aims::Dealer && !bPolice && Dealer.Does != Act::Hide) Choices = {{"One joint", One, Has.Cash >= One}, {"Three for a friend", Three, Has.Cash >= Three}, {"Not today", 0, true}};
 		Chosen = std::clamp(Chosen, 0, std::max(0, int(Choices.size()) - 1));
 	}
@@ -58,12 +58,12 @@ namespace Ride
 	void Shop::Buy(Pockets& Has, bool)
 	{
 		const Choice C = Choices[size_t(Chosen)];
-		if (At == Aims::Bank) { if (!C.bCan) { Ring(ShopSound::Beep, {1.3, -4.9, 1.3}); return; } const double D = Chosen == 0 ? 100 : Chosen == 1 ? 500 : 2000; Has.Bank -= D; Has.Cash += D; Ring(ShopSound::Keys, {1.25, -4.9, 1.2}); Ring(ShopSound::Bills, {1.25, -4.9, 1.0}); return; }
+		if (At == Aims::Bank) { if (!C.bCan) { Ring(ShopSound::Beep, {1.3, -4.9, 1.3}); return; } const double D = Chosen == 0 ? 100 : Chosen == 1 ? 500 : Chosen == 2 ? 2000 : -std::floor(Has.Cash); Has.Bank -= D; Has.Cash += D; Ring(ShopSound::Keys, {1.25, -4.9, 1.2}); Ring(ShopSound::Bills, {1.25, -4.9, 1.0}); return; }
 		if (At == Aims::Dealer)
 		{
-			if (C.Price == 0) { static const char* const Bye[] = {"Your loss, man.", "I was never here.", "Cool. Cool cool cool."}; Say("Shady guy", Bye[Chats++ % 3]); Do(Dealer, Act::Shrug); Next = Time + 1.6; return; }
-			if (!C.bCan) { Say("Shady guy", "Come back when you got the cash."); Do(Dealer, Act::Shrug); Next = Time + 1.6; return; }
-			Has.Cash -= C.Price; Order = Chosen == 0 ? 1 : 3; Do(Dealer, Act::Give); Dealer.Holds_ = 3; Next = Time + 2.4; Step_ = 1; return;
+			if (C.Price == 0) { static const char* const Bye[] = {"Your loss, man.", "I was never here.", "Cool. Cool cool cool."}; Say("Shady guy", Bye[Chats++ % 3]); Do(Dealer, Act::Shrug); NextRound = Time + 1.6; return; }
+			if (!C.bCan) { Say("Shady guy", "Come back when you got the cash."); Do(Dealer, Act::Shrug); NextRound = Time + 1.6; return; }
+			Has.Cash -= C.Price; Order = Chosen == 0 ? 1 : 3; Do(Dealer, Act::Give); Dealer.Holds_ = 3; NextRound = Time + 2.4; Step_ = 1; return;
 		}
 		if (At != Aims::Counter || Step_) return;
 		if (C.Price == 0) { Say("Clerk", Chats++ % 2 ? "Take your time." : "Let me know if you need anything."); Do(Clerk, Act::Nod); return; }
@@ -128,8 +128,8 @@ namespace Ride
 		{
 			const double Far = People.empty() ? 99 : (People[0] - Dealer.At).Length(); const bool bNear = Far < 6; if (bPolice) { if (Dealer.Does != Act::Hide) { if (Far < 14) Say("Shady guy", "Cops. I don't know you."); Do(Dealer, Act::Hide); if (Dealer.Holds_ == 3) { Has.Cash += Order == 1 ? One : Three; Step_ = 0; } Dealer.Holds_ = 0; } }
 			else if (Dealer.Does == Act::Hide) { if (Dealer.Since > 14) Do(Dealer, Act::Lean); }
-			else if (Dealer.Holds_ == 3) { if (Time >= Next) { Has.Joints += Order; Dealer.Holds_ = 0; Step_ = 0; Say("Shady guy", Order == 1 ? "Pleasure. You didn't get it from me." : "Three. Party at the lookout?"); Do(Dealer, Act::Glance); Next = Time + 2.4; } }
-			else { if (Far < 4.2 && Next < Time - 26) { static const char* const Hey[] = {"Psst. You looking for something?", "Hey. Hey, you. Nice ride.", "You a cop? You gotta tell me if you're a cop."}; Say("Shady guy", Hey[Chats++ % 3]); Do(Dealer, Act::Nod); Next = Time + 1.4; } else if (Time > Next && Dealer.Does != Act::Lean) Do(Dealer, Act::Lean); else if (Dealer.Does == Act::Lean && Dealer.Since > 7 + 5 * std::sin(Time)) { Do(Dealer, Act::Glance); Next = Time + 2.6; } }
+			else if (Dealer.Holds_ == 3) { if (Time >= NextRound) { Has.Joints += Order; Dealer.Holds_ = 0; Step_ = 0; Say("Shady guy", Order == 1 ? "Pleasure. You didn't get it from me." : "Three. Party at the lookout?"); Do(Dealer, Act::Glance); NextRound = Time + 2.4; } }
+			else { if (Far < 4.2 && NextRound < Time - 26) { static const char* const Hey[] = {"Psst. You looking for something?", "Hey. Hey, you. Nice ride.", "You a cop? You gotta tell me if you're a cop."}; Say("Shady guy", Hey[Chats++ % 3]); Do(Dealer, Act::Nod); NextRound = Time + 1.4; } else if (Time > NextRound && Dealer.Does != Act::Lean) Do(Dealer, Act::Lean); else if (Dealer.Does == Act::Lean && Dealer.Since > 7 + 5 * std::sin(Time)) { Do(Dealer, Act::Glance); NextRound = Time + 2.6; } }
 			const Vec Aside = Dealer.At + Turn({-4 * std::cos(Time * .7), 3, 0}) + Vec{0, 1.5, 0}; Dealer.Heed = 1; Dealer.Eyes += ((bNear && Dealer.Does != Act::Glance && Dealer.Does != Act::Hide ? G.At : Aside) - Dealer.Eyes) * (1 - std::exp(-Dt * 4.5));
 		}
 		bWas = bIn; if (Heard.size() > 12) Heard.erase(Heard.begin(), Heard.begin() + 6);

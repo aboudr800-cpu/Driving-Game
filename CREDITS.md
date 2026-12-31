@@ -11,6 +11,8 @@ They are for private, non-commercial use only.
 | BMW M4 | [BMW M4 Widebody](https://sketchfab.com/3d-models/bmw-m4-widebody-wwwvecarzcom-a5687befab084efdba9a5c99a9a8ad4c) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `m4.bin` is shared under the same license |
 | Lamborghini SVJ | [Lamborghini Aventador SVJ Roadster](https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Jeep Trackhawk | [2018 Jeep Grand Cherokee Trackhawk](https://sketchfab.com/3d-models/2018-jeep-grand-cherokee-trackhawk-032f67b38e7c4302b9b05b1875077186) | Ddiaz Design | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `trackhawk.bin` is shared under the same license |
+| Ferrari Daytona SP3 (casino prize) | [Ferrari Daytona SP3](https://sketchfab.com/3d-models/ferrari-daytona-sp3-wwwvecarzcom-0e2db7979f52452f8705e3ae2068e99d) | vecarz | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Porsche 911 GT3 R "Rexy" (casino prize) | [Porsche 992 GT3 R Rexy Skeleton](https://sketchfab.com/3d-models/porsche-992-gt3-r-rexy-skeleton-75bf8a8871c146048e5b42154e56cc8b) | VTX | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted parts are shared under the same license |
 | McLaren 765LT | [Mclaren 765LT](https://sketchfab.com/3d-models/mclaren-765lt-wwwvecarzcom-2c9a88b5c2c845509cc18b2cfe631954) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): changed from right-hand to left-hand drive; the converted `mclaren.bin` is shared under the same license |
 | Porsche 911 GT2 RS | [Porsche 911 GT2 RS With Angle Eyes](https://sketchfab.com/3d-models/porsche-911-gt2-rs-with-angle-eyes-41419345868e406eaec8a271e33de3c1) | COOL601 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Nismo 400R, body and wheels | [1997 Nissan Skyline GT-R Nismo 400R (R33)](https://sketchfab.com/3d-models/1997-nissan-skyline-gt-r-nismo-400r-r33-48f158eaf3514ea7ab63030e50b033a3) | DisneyCars | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
@@ -81,6 +83,12 @@ Wednesday Night [Funk Fusion] (Pro Sensory), Funked Up (Joth), Down to Business 
 
 
 The on-screen dash uses the typeface [Michroma](https://fonts.google.com/specimen/Michroma) (SIL Open Font License, `src/fonts/MICHROMA-LICENSE.txt`), after a drawing by the project owner. The menu uses [Barlow Condensed](https://github.com/jpt/barlow) (SIL Open Font License, `src/fonts/BARLOW-LICENSE.txt`).
+
+## Casino
+
+The playing cards are Chris Aguilar's [Vectorized Playing Cards 1.3](https://totalnonsense.com/open-source-vector-playing-cards/) (LGPL 3.0), through the npm package [cardsJS](https://www.npmjs.com/package/cardsJS). The quiet music in the room is Cat Caffe by Snabisch (CC0), see Music. Everything else in the casino is made by `tools/unreal/casino_*`.
+
+The voices of the dealers, the bartender, the cashier, the valet, the guards and the waiter are computer voices, no real people: [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache 2.0), through the npm packages [kokoro-q8-shards](https://www.npmjs.com/package/kokoro-q8-shards) and [kokoro-js](https://www.npmjs.com/package/kokoro-js) (both Apache 2.0). What they say is our own: `tools/unreal/voices/lines.txt`.
 
 ## Steering wheels
 

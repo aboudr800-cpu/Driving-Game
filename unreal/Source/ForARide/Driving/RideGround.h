@@ -9,7 +9,7 @@ namespace Ride
 {
 	constexpr double Rail = 15.6, Median = .36; // the highway's barriers, metres from the centre line
 
-	struct Surface { double Height = 0; bool bPaved = true; };
+	struct Surface { double Height = 0; bool bPaved = true; double Loose = 0; }; // Loose: 1 in a bed of gravel, which holds a car back
 	struct RoadSpot { double Lat = std::numeric_limits<double>::infinity(); int Index = -1; double T = 0, Dx = 0, Dz = 0, Height = 0, Bank = 0, Past = 0; };
 	struct Barrier { double Depth = 0, Nx = 0, Nz = 0; };      // how deep a point is in it, and the way out
 	struct Post { double X = 0, Z = 0, Radius = 0; };           // the end of a barrier
@@ -23,6 +23,7 @@ namespace Ride
 		virtual Surface Sample(double X, double Z) const = 0;
 		virtual Vec Normal(double X, double Z) const = 0;
 		virtual double Slick() const { return 1; }              // 1 dry, less in the wet
+		virtual double Sticky(double, double) const { return 0; } // rubber and glue on a drag strip: 0 none, 1 as at a big race
 		virtual RoadSpot Road(double, double) const { return {}; }
 		virtual std::optional<int> Side(double, double) const { return std::nullopt; }
 		// True when a car this long, this far from the middle of the road, cannot be touching a barrier.

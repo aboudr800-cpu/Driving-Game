@@ -8,6 +8,7 @@ namespace Ride
 	{
 		static const std::vector<CarSpots> All = {
 #include "Spots.inc"
+#include "PrizeSpots.inc"
 		}; for (const CarSpots& S : All) if (S.Id == Id) return &S; return nullptr;
 	}
 	CarFrame CarFrame::From(const CarPhysics& C, double Between)

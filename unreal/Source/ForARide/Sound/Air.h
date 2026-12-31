@@ -20,8 +20,9 @@ namespace Ride
 	{
 	public:
 		AirSound(double Rate, const WavLoader& Load); int Missing = 0; void Set(const AirNow& To); void Wipe(double Water, double Seconds); // Wipe: one stroke of the wipers, there and back in so many seconds; Water: 0 dry glass, 1 streaming
+		void Hall(double Loud) { const std::lock_guard<std::mutex> L(Door); Club = Clamp(Loud, 0, 1); } // Hall: the casino's own air, people and music, 0 to 1
 		void Add(float* Out, int Frames);
 	private:
-		double Noise() { Seed = Seed * 1664525u + 1013904223u; return double(Seed >> 8) / 8388608 - 1; } double Hz; std::mutex Door; AirNow Now; EndlessClip City; double CityAt[2]{}, Is[5]{}, T = 0, Top = 18000; uint32_t Seed = 5; Biquad Shut[2], Gusts[2], Rush[2], Buffet, Motor; struct Stroke { double At = -1, Long = 0, Loud = 0; } Rub; Biquad Rubs;
+		double Noise() { Seed = Seed * 1664525u + 1013904223u; return double(Seed >> 8) / 8388608 - 1; } double Hz; std::mutex Door; AirNow Now; EndlessClip City, Folk; double Club = 0, FolkIs = 0, FolkAt[2]{}, CityAt[2]{}, Is[5]{}, T = 0, Top = 18000; uint32_t Seed = 5; Biquad Shut[2], Gusts[2], Rush[2], Buffet, Motor; struct Stroke { double At = -1, Long = 0, Loud = 0; } Rub; Biquad Rubs;
 	};
 }

@@ -24,7 +24,7 @@ int main(int Count, char** Names)
 		Time += Now() - T; Built += 9; for (const CellMesh& E : C) { Tris += E.Triangles(); Most = std::max(Most, E.Triangles()); }
 		// Every triangle that can be driven or walked on, by the metre it covers.
 		std::unordered_map<int64_t, std::vector<std::array<const MeshPoint*, 3>>> At[3]; const double X0 = I * 64., Z0 = J * 64.;
-		for (const CellMesh& E : C) for (Skin S : {Skin::Asphalt, Skin::White, Skin::Yellow, Skin::Land, Skin::Paving, Skin::Concrete, Skin::Steel, Skin::Stone, Skin::Lining})
+		for (const CellMesh& E : C) for (Skin S : {Skin::Asphalt, Skin::White, Skin::Yellow, Skin::Land, Skin::Paving, Skin::Concrete, Skin::Steel, Skin::Stone, Skin::Lining, Skin::Kerb, Skin::Gravel})
 		{
 			const MeshPart& P = E.Parts[size_t(S)]; for (size_t K = 0; K < P.Corners.size(); K += 3)
 			{

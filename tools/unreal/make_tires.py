@@ -1,10 +1,10 @@
-"""The skins of the five tires, from the height pictures of the browser game (src/tires): colour, slopes and dullness of walls and treads, as its own shader works them out.
+"""The skins of the six tires, from the height pictures of the browser game (src/tires): colour, slopes and dullness of walls and treads, as its own shader works them out.
     python tools/unreal/make_tires.py <checkout with src/tires> unreal/Import/Tires        (needs numpy and pillow)
 Places as in Wheels/WheelShape: U round the tire, V from the rim (or the outer shoulder) on, the first row of a picture at V = 0. _C colour, _N slopes along U and V, _M dullness, how much light gets there."""
 import os, sys, numpy as np
 from PIL import Image
-SRC, OUT = sys.argv[1:3]; os.makedirs(OUT, exist_ok=True); PAINT = dict(track=0xf2a516, drift=0xd9dbdc, drag=0xe9e8e2); WALL = dict(street=68, semi=64, track=66, drift=66, drag=100); TREAD = dict(street=(66, 2), semi=(34, 1), track=(64, 8), drift=(52, 2), drag=(64, 8)); SCUFF = dict(track=.012, drag=.03, drift=.10); WORN = dict(track=.60, drag=.66)
-load = lambda n: np.asarray(Image.open(f'{SRC}/src/tires/{n}.webp').convert('RGB')).astype('f4')[::-1] / 255
+SRC, OUT = sys.argv[1:3]; os.makedirs(OUT, exist_ok=True); PAINT = dict(track=0xf2a516, drift=0xd9dbdc, drag=0xe9e8e2, slick=0xe6e3d8); WALL = dict(street=68, semi=64, track=66, drift=66, drag=100, slick=130); TREAD = dict(street=(66, 2), semi=(34, 1), track=(64, 8), drift=(52, 2), drag=(64, 8), slick=(64, 8)); SCUFF = dict(track=.012, drag=.03, drift=.10, slick=.045); WORN = dict(track=.60, drag=.66, slick=.72); HERE = os.path.dirname(os.path.abspath(__file__)) + '/pictures'  # slick: the one real drag cars wear, which the browser game does not have
+load = lambda n: np.asarray(Image.open(f'{HERE}/{n}.webp' if n.startswith('slick') else f'{SRC}/src/tires/{n}.webp').convert('RGB')).astype('f4')[::-1] / 255
 soft = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); mix = lambda a, b, t: a + (b - a) * t
 def blur(a, r): # round the tire it goes on for ever, across it ends
     k = np.ones(2 * r + 1) / (2 * r + 1); a = np.pad(a, ((r, r), (0, 0)), 'edge'); a = np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), 0, a); a = np.pad(a, ((0, 0), (r, r)), 'wrap'); return np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), 1, a)
@@ -24,4 +24,4 @@ for kind in WALL:
     P, N = TREAD[kind]; pic = load(kind + '_tread'); mm = (2 * np.pi * 345 / P * N, 290); g = rubber(pic.shape[:2], mm); h = pic[..., 0]; wide = blur(h, 4); deep = (2.5, .6) if N > 2 else (8, 1); dx, dy = (np.clip(s * deep[0], -1.5, 1.5) for s in slope(h, mm)); sc = SCUFF.get(kind, .05); down = np.clip((deep[1] - h) / deep[1], 0, 1); slit = np.clip((wide - h) * 2.2 * deep[1], 0, 1); worn = pic[..., 1]; dirt = soft(.45, .85, g[..., 0] + (g[..., 2] - .5) * .4)
     c = mix(v3(.0180, .0181, .0183), v3(.0225, .0225, .0225), E(g[..., 0])); c = mix(c, mix(v3(.0255, .0254, .0252), v3(.0385, .0380, .0370), E(np.clip(g[..., 0] * .6 + g[..., 2] * sc * 4, 0, 1))), E(worn)); c = mix(c, v3(.043, .040, .036), E(soft(.25, .8, down) * (.35 + .5 * dirt))); c = mix(c, v3(.022, .022, .022), E(pic[..., 2] * .5))
     rough = mix(mix(.68, WORN.get(kind, .78), worn) + (g[..., 1] - .5) * .12 + (g[..., 2] - .5) * sc * worn, .92, np.clip(down * 1.5, 0, 1)); save(kind + '_tread', c, dx, dy, rough, (1 - .60 * soft(0, .85, down)) * (1 - .55 * slit))
-print('skins of 5 tires in', OUT)
+print('skins of 6 tires in', OUT)

@@ -13,7 +13,7 @@
 #include "World/RideEditor.h"
 #include "World/RidePlants.h"
 
-static const TCHAR* const SkinNames[] = {TEXT("Asphalt"), TEXT("White"), TEXT("Yellow"), TEXT("Land"), TEXT("Paving"), TEXT("Concrete"), TEXT("Steel"), TEXT("Stone"), TEXT("Lining")};
+static const TCHAR* const SkinNames[] = {TEXT("Asphalt"), TEXT("White"), TEXT("Yellow"), TEXT("Land"), TEXT("Paving"), TEXT("Concrete"), TEXT("Steel"), TEXT("Stone"), TEXT("Lining"), TEXT("Kerb"), TEXT("Gravel")};
 static_assert(UE_ARRAY_COUNT(SkinNames) == size_t(Ride::Skin::Count));
 
 static UMaterialInterface* SkinMaterial(size_t Skin, const FString& Map)
@@ -23,9 +23,9 @@ static UMaterialInterface* SkinMaterial(size_t Skin, const FString& Map)
 }
 
 // One or more squares as one Nanite mesh, its middle at the corner of the first.
-static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& Cells, const Ride::Vec& Origin, const Ride::RidePlants& Plants, const FString& Map)
+static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& Cells, const Ride::Vec& Origin, const Ride::RidePlants& Plants, const FString& Map, bool bTrack)
 {
-	FRideShape Shape; Shape.Uvs.SetNum(2);
+	FRideShape Shape; Shape.Uvs.SetNum(bTrack ? 3 : 2); // the third: where the rubber lies on a race track
 	for (size_t S = 0; S < size_t(Ride::Skin::Count); S++)
 	{
 		double Start = 1e18; for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) Start = FMath::Min(Start, double(P.V)); Start = FMath::FloorToDouble(Start / 64) * 64; // keeps the numbers small; patterns must repeat in 64 m
@@ -35,7 +35,7 @@ static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& 
 			const int32 First = Shape.At.Num(); for (const Ride::MeshPoint& P : C.Parts[S].Points)
 			{
 				Shape.At.Add(FVector3f(Ride::ToUnreal(Ride::Vec{P.X, P.Y, P.Z} - Origin))); Shape.Normal.Add(FVector3f(Ride::WayToUnreal({P.Nx, P.Ny, P.Nz})));
-				Shape.Uvs[0].Add(FVector2f(float(bGround ? P.U - Origin.X : P.U), float(bGround ? P.V - Origin.Z : P.V - Start))); Shape.Uvs[1].Add(FVector2f(P.Edge, bLand ? float(Plants.Woods(P.X, P.Z)) : 0.f));
+				Shape.Uvs[0].Add(FVector2f(float(bGround ? P.U - Origin.X : P.U), float(bGround ? P.V - Origin.Z : P.V - Start))); Shape.Uvs[1].Add(FVector2f(P.Edge, bLand ? float(Plants.Woods(P.X, P.Z)) : 0.f)); if (bTrack) Shape.Uvs[2].Add(FVector2f(P.Line, P.Dark));
 			}
 			for (uint32 K : C.Parts[S].Corners) Part.Corners.Add(First + int32(K));
 		}
@@ -61,7 +61,7 @@ void ARideWorld::Bake()
 				const double X = (I + A) * 64.0, Z = (J + B) * 64.0, Half = Step * 32.0; if (Reach > 0 && FMath::Max(FMath::Abs(X + Half - Mid.X), FMath::Abs(Z + Half - Mid.Z)) > Reach + Half) continue;
 				if (bTownOnly && !Map->Town().Any(X - 1, Z - 1, X + Step * 64 + 1, Z + Step * 64 + 1)) continue;
 				TArray<Ride::CellMesh> Cells; Cells.SetNum(Step * Step); ParallelFor(Step * Step, [&](int32 K) { Shapes.Build(I + A + K % Step, J + B + K / Step, Cells[K]); });
-				const Ride::Vec Origin{X, 0, Z}; UStaticMesh* Mesh = MakeMesh(FString::Printf(TEXT("/Game/World/%s/Land_%d_%d"), *MapName, I + A - From, J + B - From), Cells, Origin, Plants, MapName);
+				const Ride::Vec Origin{X, 0, Z}; UStaticMesh* Mesh = MakeMesh(FString::Printf(TEXT("/Game/World/%s/Land_%d_%d"), *MapName, I + A - From, J + B - From), Cells, Origin, Plants, MapName, Map->LapLine() >= 0);
 				if (Kept.Contains(Mesh)) continue; // it stands there already
 				AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(Ride::ToUnreal(Origin), FRotator::ZeroRotator); Actor->Tags.Add(Mine); Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh); Actor->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); Actor->SetFolderPath(TEXT("Land"));
 			}

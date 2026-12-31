@@ -8,7 +8,7 @@
 
 namespace Ride
 {
-	enum class Job : uint8_t { Throttle, Brake, Left, Right, Handbrake, ShiftUp, ShiftDown, Gearbox, Camera, LookBack, Glance, LookUp, FullMap, MiniMap, Reset, Home, NextCar, Lights, Wipers, Window, Dome, MapLight, Leds, LedColor, LedBright, Stars, Hazard, Horn, PlayMusic, NextSong, LastSong, Louder, Quieter, Mute, Voice, NearVoice, GetOut, Many };
+	enum class Job : uint8_t { Throttle, Brake, Left, Right, Handbrake, ShiftUp, ShiftDown, Gearbox, Camera, LookBack, Glance, LookUp, FullMap, MiniMap, Reset, Home, NextCar, Lights, Wipers, Window, Dome, MapLight, Leds, LedColor, LedBright, Stars, Hazard, Horn, PlayMusic, NextSong, LastSong, Louder, Quieter, Mute, Voice, NearVoice, GetOut, Race, RaceType, Chute, Many }; // Chute: on a controller it opens by itself, on the brakes past the finish line
 	struct JobInfo { const char* Id; const char* Name; const char* Group; bool bSteady; double Hold; }; const JobInfo& InfoOf(Job J); // bSteady: it lasts as long as the key is down. Hold: seconds a controller's button has to be held for it, so that a tap of the same button can do something else
 	class Binds
 	{

@@ -15,6 +15,7 @@ namespace Ride
 	struct Tags { std::string Title, Artist; size_t PicAt = 0, PicSize = 0; }; Tags ReadTags(std::span<const uint8_t> Mp3); bool ReadLink(const std::string& Text, std::string& Id, std::string& List); // any usual YouTube address, or a bare video id
 	struct SoundSet { double Bass = 0, Mids = 0, Treble = 0, Sub = 0, Balance = 0, Speakers = 1, SpeedLoud = 0; double& Of(const std::string& Id); bool operator==(const SoundSet&) const = default; }; // how the car's stereo is set; kept with the other choices
 	enum class From : uint8_t { Radio, Mine, Tube }; extern const std::array<const char*, 3> FromNames; constexpr double Loudest = 1.5;
+	double TubeLoud(double Volume); double BesideTube(double Volume); // TubeLoud: what YouTube's own player is told, 0 to 1. It cannot go beyond its full volume, so the game's own sounds step back while a video plays: BesideTube is how much of them is left
 	class Jukebox
 	{
 	public:

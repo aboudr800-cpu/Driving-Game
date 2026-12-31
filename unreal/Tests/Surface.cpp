@@ -9,6 +9,15 @@ int main()
 	std::mt19937 Rnd(5); const auto R = [&](float A = 0, float B = 1) { return A + (B - A) * float(Rnd() / 4294967296.0); }; const auto R4 = [&] { return float4{R(), R(), R(), R()}; }; int Bad = 0; const float3 Mean(.05f, .045f, .04f);
 	const auto Good = [&](const char* What, float3 C, float3 N, float Rough, float Spec, float Shade) { const float L = N.x * N.x + N.y * N.y + N.z * N.z; const bool bOk = C.x >= 0 && C.y >= 0 && C.z >= 0 && C.x < 1.3f && C.y < 1.3f && C.z < 1.3f && std::abs(L - 1) < 1e-3f && N.z > .2f && Rough >= .05f && Rough <= 1 && Spec >= 0 && Spec <= .5001f && Shade >= 0 && Shade <= 1.001f; if (!bOk && Bad++ < 5) std::printf("  %s: colour %.3f %.3f %.3f normal %.2f %.2f %.2f rough %.2f spec %.2f shade %.2f\n", What, double(C.x), double(C.y), double(C.z), double(N.x), double(N.y), double(N.z), double(Rough), double(Spec), double(Shade)); };
 	double Dry = 0, Damp = 0, Pour = 0, DryR = 0, DampR = 0, PourR = 0, White = 0, Road = 0, Whole = 0; constexpr int Many = 60000; int Order = 0;
+	{ // a race track: rubber, kerbs, gravel
+		double Bare = 0, Dark = 0; int Stray = 0; for (int K = 0; K < 60000; K++)
+		{
+			const float4 Gc{.05f, .048f, .045f, R()}, Gm = R4(), Mac = R4(), Pc{R(.1f, .8f), R(.1f, .8f), R(.1f, .8f), R()}; const float U = R(-7, 7), V = R(0, 6400), Line = K % 3 ? R(-5.5f, 5.5f) : 104.6f, Much = R(), Wet = R(); float3 N(R(-.4f, .4f), R(-.4f, .4f), 1), C(.03f, .03f, .03f); N = normalize(N); float Ro = .85f, Sp = .5f, Sh = .9f; const float3 Q = Rubbered(C, U, V, Line, Much, R(0, 90), Gc, Mac, N, Ro, Sp, Sh); Good("rubber", Q, N, Ro, Sp, Sh); const float Off = std::abs((K % 3 ? U : std::abs(U)) - (K % 3 ? Line : 4.6f)); if (Off > 9 && Q.x < .0298f && !(K % 3 == 0)) Stray++; if (Off < .8f && Much > .8f) { Dark += double(Q.x); Bare++; }
+			float N0 = Streaks(U, V / 8, 8), N1 = Streaks(U, V / 8 + 8, 8); if (std::abs(N0 - N1) > 2e-2f && Bad++ < 5) std::printf("  the streaks do not repeat after 64 m: %.4f %.4f\n", double(N0), double(N1));
+			float3 A, B; float X, Y, Z; const float3 Kc = KerbStone(R(0, 1.35f), V, R(), Gc, Gm, Mac, Wet, A, X, Y, Z); Good("kerb", Kc, A, X, Y, Z); const float3 Bc = GravelBed(U, V, R(0, 9), Pc, Gm, float3(.45f, .4f, .32f), Mac, Wet, B, X, Y, Z); Good("gravel", Bc, B, X, Y, Z);
+		}
+		std::printf("rubber on the racing line leaves %.2f of the asphalt's light\n", Dark / Bare / .03); if (Dark / Bare > .03 * .72 || Stray > 100) { std::printf("  too little rubber on the line or too much beside it: %d\n", Stray); Bad++; }
+	}
 	for (int K = 0; K < Many; K++)
 	{
 		const float U = R(-16, 16), Edge = R(-6, .2f), Age = R(), Lane = R(1.8f, 3.3f); const bool bWide = K % 2; const float Lum = R(.02f, .08f); const float4 Gc{Lum, Lum * .9f, Lum * .8f, R()}, Gm = R4(), Fc{Lum, Lum, Lum, R()}, We{R() < .1f ? R() : 0, R() < .1f ? R() : 0, R(), R()}, Mac = R4();

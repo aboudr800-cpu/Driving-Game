@@ -5,10 +5,11 @@
 
 namespace Ride
 {
-	enum class Skin : uint8_t { Asphalt, White, Yellow, Land, Paving, Concrete, Steel, Stone, Lining, Count };
+	enum class Skin : uint8_t { Asphalt, White, Yellow, Land, Paving, Concrete, Steel, Stone, Lining, Kerb, Gravel, Count };
 
 	// U and V are metres: across and along the road on asphalt and paint (U is 0 in the middle), otherwise over the surface. Edge is how far outside the asphalt it is, at most 60, negative inside: for gravel, dirt and moss. On painted lines it goes from -1 on one side of the line to 1 on the other.
-	struct MeshPoint { float X, Y, Z, Nx, Ny, Nz, U, V, Edge; };
+	// Kerbs: U from 0 beside the asphalt outwards, Edge how much rubber is on it. Gravel beds: Edge is metres in from their rim. On a race track Line and Dark say where on asphalt and paint the rubber lies: metres right of the middle, plus 100 where there are two lanes that far to both sides, and how much, 0 to 1.
+	struct MeshPoint { float X, Y, Z, Nx, Ny, Nz, U, V, Edge, Line = 0, Dark = 0; };
 	struct MeshPart { std::vector<MeshPoint> Points; std::vector<uint32_t> Corners; }; // three corners a triangle, counter-clockwise seen from outside in the map's right-handed world
 	struct CellMesh { std::array<MeshPart, size_t(Skin::Count)> Parts; size_t Triangles() const { size_t N = 0; for (const MeshPart& P : Parts) N += P.Corners.size() / 3; return N; } };
 
@@ -50,6 +51,6 @@ namespace Ride
 		struct Mouth { double X, Z, Dx, Dz, Y, Half; }; std::unordered_map<int64_t, std::vector<Mouth>> Mouths; // where tunnels open, and the way out
 		const Mouth* MouthAt(double X, double Z, double& On) const;
 		double Natural(double X, double Z, double Outside) const;
-		double Broad = 0;
+		double Broad = 0; int StripLine = -1, PitLine = -1; // which roads are the drag strip and the pit lane, where there is a race track
 	};
 }

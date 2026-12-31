@@ -13,6 +13,7 @@ struct FRideEffectCar
 {
 	uint64 Id = 0; FTransform Body; const Ride::CarPhysics* Car = nullptr; FName Kind; // Id: the same in every picture, and nobody else's. Body: as its mesh is drawn, standing on the ground in the middle between the axles. Car: the driving model, for the player's, friends' and police cars; without one (traffic) Kind says which car it is
 	bool bHazard = false, bGlow = false, bBangs = true; FLinearColor Glow = FLinearColor(.0284f, .1470f, 1.f); double Stands[2] = {0, 0}; Ride::ExhaustTaste Taste; // bHazard: its hazard lights are on. bGlow: it has underglow, in this colour (linear). Stands: how far from the middle its front and rear wheels are drawn, 0 where the driving model has them. Taste: the player's choice of backfires
+	double Rolls = 0; bool bPulls = false; // on the dyno: the engine's revs there instead of the driving model's, 0 if not, and whether it pulls
 	FVector Velocity = FVector::ZeroVector; bool bHeavy = false; double Width = 1.85, Length = 4.6, Height = 1.4; // for cars without a driving model: centimetres a second, a truck, metres
 };
 

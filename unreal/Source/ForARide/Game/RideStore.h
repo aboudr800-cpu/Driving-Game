@@ -19,12 +19,14 @@ public:
 	void Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSound> Ears); void Close();
 	void Read(const APlayerController& P, bool bPhone, bool bFree); // keys, once a picture. bFree: on foot, or beside somebody
 	bool Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vector<Ride::Vec>& Others, bool bPolice); // with every step of the driving model; true when F was meant for something in here
+	void Reach() { if (Habits.Free()) Now.bBeer = true; } // for the beer one has just been given
+	void Earn(double Sum) { Habits.Has.Cash = FMath::Max(Habits.Has.Cash + Sum, 0.); Unsaved = FMath::Max(Unsaved, .01); } // money for driving well; kept a few seconds later
 	void OpenHands(AActor* Owner); void Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears); // for a friend: only the things in their hands, no shop and no arms; and one picture of it, with Habits following what their computer says
 	void Hook(Ride::Walker& Who); // walls and floors to walk on
 	// Everything in its place for this picture. Phone: how it lies in the hand, in the eyes' measure, or nothing.
 	void Look(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide, float Seconds);
 	void Dazed(UCameraComponent* Camera); double Late(double Steer, double Seconds); // what beer and smoke do to the picture, and to hands on a steering wheel
-	void Says(Ride::FootState& F) const; Ride::Habits Habits; bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
+	void Says(Ride::FootState& F) const; Ride::Habits Habits; double Aside = 0; /* cash that lies on a table of the casino: kept with the rest, so that nothing is lost if the game stops there */ bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
 	bool Uses() const { return Now.bUse; } uint8 InHand() const { return Habits.InHand(); }
 
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideStore"); }
@@ -37,7 +39,7 @@ private:
 	TArray<TStrongObjectPtr<UObject>> Ready; // what the shops are made of, kept in memory
 	TArray<TObjectPtr<class URectLightComponent>> Tubes; // the light under the ceiling of the shop that is near
 	TMap<FString, TArray<FTransform>> Goods[2]; // by product, in the shop's own measure: the whole shop, the small one
-	Piece Bottle[3], Beer, Cap[3], Smoke[2], Ash, Glow, Pack, PackOne, Lighter[4], Flame; TObjectPtr<UPointLightComponent> Fire, Coal; TObjectPtr<USkeletalMeshComponent> Arms; TObjectPtr<URideAnim> ArmsMove;
+	Piece Bottle[6], Beer, Drink, Cap[3], Smoke[2], Ash, Glow, Pack, PackOne, Lighter[4], Flame; TObjectPtr<UPointLightComponent> Fire, Coal; TObjectPtr<USkeletalMeshComponent> Arms; TObjectPtr<URideAnim> ArmsMove;
 	TArray<Piece> Leaves, Coolers; TArray<TObjectPtr<UInstancedStaticMeshComponent>> Shelves; TObjectPtr<UInstancedStaticMeshComponent> Cold[3], Notes[15], Puffs; TArray<Piece> Lies; std::array<int, 3> Stood{-1, -1, -1};
 	struct Person { TObjectPtr<AActor> Actor; TObjectPtr<URideAnim> Move; TObjectPtr<USkeletalMeshComponent> Body; }; Person People[2]; bool bMissed = false; uint64 Drawn = 0;
 	Ride::HabitInput Now; int Pick = 0; bool bDazed = false; double Time = 0, Unsaved = 0, Slow = 0, Chill = 0; FString Kept; struct Spoken { FString Who, What; double Left; }; TArray<Spoken> Talk;

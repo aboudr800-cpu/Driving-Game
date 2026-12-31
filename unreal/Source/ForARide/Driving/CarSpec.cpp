@@ -57,8 +57,10 @@ namespace Ride
 	{
 		static const std::vector<CarSpec> List = [] { std::vector<CarSpec> L;
 #include "Cars.inc"
+#include "PrizeCars.inc"
 			return L; }();
 		return List;
 	}
+	size_t CarsForAll() { static const size_t N = [] { size_t K = 0; while (K < Cars().size() && !Cars()[K].bPrize) K++; return K; }(); return N; }
 	const CarSpec* FindCar(const std::string& Id) { for (const CarSpec& C : Cars()) if (C.Id == Id) return &C; return nullptr; }
 }

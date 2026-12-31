@@ -118,10 +118,25 @@ def rest(q):
     for v0 in (18.5, -2.0):
         for u in (-42, -21, 0, 21, 42): put_('LotLamp', u + 3 * (v0 > 0), v0, 90, 0, (.42, .42)); [lamp(u + 3 * (v0 > 0), v0 + e * 1.9, 9.7, 1., 26.) for e in (-1, 1)]
     [lamp(u, 43.5, 4.2, .35, 11.) for u in (-15, -9, -3, 3, 9, 15)]; lamp(-13.8, 44.3, 1.5, .10, 6.)
+    second = struct.unpack('<9f', b[po + 36:po + 72]) if H[8] > 1 else None; in_ = lambda u, v: False  # the casino's forecourt beside it (casino_lot.py)
+    if second:
+        w_ = np.array(second[:2]) - (x_, z_); cu, cv, A_, D_ = float(w_ @ (dx, dz)), float(w_ @ n_), second[5], second[6]; in_ = lambda u, v: np.hypot(max(abs(u - cu) - (A_ - D_), 0), v - cv) < D_ + .3
+        for v0 in (3.5, -1.9, -17., -22.4):
+            for e in (-1, 1):
+                for k in range(3, 14): put_('Bay', cu + e * k * 3., cv + v0, 0, .004)
+                for k in range(4, 13):
+                    if g_.random() < (.12 if v0 > 0 else .26) and not 6 <= k <= 9:  # the first row is left to friends; those four of every row to the valet (Net/Valet), who drives straight through
+                        kind_ = str(g_.choice(['sport', 'coupe', 'sedan', 'suv'], p=[.45, .3, .15, .1])); px, pz = at(cu + e * (k * 3. + 1.5) + g_.normal(0, .08), cv + v0 + g_.normal(0, .15)); yaw = way + (180 if g_.random() < .5 else 0) + g_.normal(0, 1.); a = np.radians(yaw); L_, W_ = CARS[kind_]['length'], CARS[kind_]['width']; parked.append([kind_, round(px, 3), round(h, 3), round(pz, 3), round(yaw, 2), 0., 0.]); solids.append((px, pz, np.cos(a), np.sin(a), L_ / 2, W_ / 2))
+        for v0 in (.8, -19.7):
+            for u in (-33, -15, 15, 33): put_('LotLamp', cu + u, cv + v0, 90, 0, (.42, .42)); [lamp(cu + u, cv + v0 + e * 1.9, 9.7, 1., 26.) for e in (-1, 1)]
+        for k in range(round((4 * (A_ - D_) + 2 * np.pi * (D_ + .2)) / 4.)):  # its own guard rail
+            t = k * 4.; L_ = 2 * (A_ - D_); B_ = np.pi * (D_ + .2); q_ = t % (L_ + B_); e = 1 if t < L_ + B_ else -1; a = max(q_ - L_, 0) / (D_ + .2); u, v = cu + e * (min(q_, L_) - L_ / 2 + (D_ + .2) * np.sin(a)), cv + e * (D_ + .2) * np.cos(a); px, pz = at(u, v)
+            if outside(px, pz)[0] > 1.6 and np.hypot(u, v) > 80.5: put_('PadRail', u, v, -side * np.degrees(a + (0 if e > 0 else np.pi)))
     for k in range(126):  # a guard rail round it all, open towards the road
         a = 2 * np.pi * k / 126; u, v = 80.2 * np.sin(a), 80.2 * np.cos(a); px, pz = at(u, v)
-        if outside(px, pz)[0] > 1.6: put_('PadRail', u, v, -side * np.degrees(a))
+        if outside(px, pz)[0] > 1.6 and not in_(u, v): put_('PadRail', u, v, -side * np.degrees(a))
     def photo(name, car, face, eye, look): a = np.radians(way - side * face); (px, pz), (ex, ez), (lx, lz) = at(*car), at(*eye[:2]), at(*look[:2]); photos[name] = dict(park=[px, pz, float(np.arctan2(-np.cos(a), -np.sin(a)))], eye=[ex, ez, h + eye[2], lx, lz, h + look[2]])
+    if second: photo('Casino', (cu - 3., cv + 9.5), 90, (cu - 19., cv - 5., 1.3), (cu + 3., cv + 20., 3.6))
     photo('Bayside Rest Area', (1.5, 31.5), 78, (-7.6, 22.0, 1.15), (4.0, 40, 2.3)); photo('Bayside Skyline', (24, -30), 60, (33.5, -36.5, 1.1), (-6, -22, 4.6))
 if MAP == 'highway': rest(struct.unpack('<9f', b[po:po + 36])); json.dump(dict(things=[], photos=photos), open(f'{DIR}/../StopParts/highway_stops.json', 'w'))
 # ---- what grows on the lawns: pines with room to stand, and shrubs in groups

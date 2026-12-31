@@ -27,9 +27,9 @@ namespace Ride
 		else { Grains(18, .13, 900, 4200, L * .16, .004); Put(.004, .045, .012, 520 - 140 * Wet, .7, L * .42, P); if (Wet > .3) Put(Roll, .05, .02, 330, .8, L * .35 * Wet, P); }
 		Put(-0.0 + .012, .07, .03, 3300, .5, L * .035, 0); // trousers
 	}
-	void StepSound::Tell(Little W)
+	void StepSound::Tell(Little W, double Loud, double Aside)
 	{
-		const std::lock_guard<std::mutex> G(Door); switch (W)
+		const std::lock_guard<std::mutex> G(Door); const size_t First = New.size(); switch (W)
 		{
 		case Little::Handle: Put(0, .010, .002, 900, 1, .06, -.2); Put(.05, .09, .04, 2600, .8, .025, -.2); break; // fingers on metal, and its spring
 		case Little::DoorOpens: Put(0, .006, .0005, 1900, 2, .5, -.2); Put(.022, .010, .0005, 1150, 2.5, .55, -.2); Put(.026, .050, .002, 210, 1.2, .35, -.2); break; // the lock lets go: two teeth, and the panel answers
@@ -71,8 +71,24 @@ namespace Ride
 		case Little::DoorShuts: Put(0, .055, .002, 78, .8, 1.5, -.2); Put(.001, .030, .001, 165, 1, .8, -.2); Put(.003, .012, .0005, 720, 1.4, .6, -.2); Put(.012, .007, .0005, 2300, 2, .28, -.2); Put(.006, .12, .01, 260, .7, .16, -.2); break; // heavy, with the latch right behind it
 		case Little::Shutter: Put(0, .003, .0003, 3200, 1.6, .42, 0); Put(.055, .004, .0003, 2300, 1.6, .36, 0); Put(.057, .012, .001, 900, 1.2, .12, 0); break;
 		case Little::Tick: Put(0, .018, .001, 1760, 1, .10, 0, true); break;
+		// ---- a table of the casino
+		case Little::Deal: Put(0, .075, .018, 3400, .7, .11); Put(.004, .05, .012, 1500, .8, .05); Put(.085, .008, .0006, 1150, 1.6, .16); break; // off the shoe, over the cloth, and down
+		case Little::Flip: Put(0, .010, .001, 2900, 1.2, .14); Put(.05, .012, .0006, 1900, 1.4, .24); Put(.052, .03, .004, 4200, .8, .05); break;
+		case Little::Clack: for (int I = 0; I < 3; I++) { const double T = I * .045 + .02 * Luck(), F = 2550 + 700 * Luck(); Put(T, .016, .0004, F, 1, .13 - .03 * I, 0, true); Put(T, .010, .0004, F * 1.9, 1, .07 - .015 * I, 0, true); Put(T, .005, .0004, 1250, 1.6, .22); } break; // clay on clay
+		case Little::Push: Put(0, .22, .05, 1250, .7, .09); for (int I = 0; I < 9; I++) Put(.02 + .22 * Luck(), .011, .0004, 2500 + 1400 * Luck(), 1, .05, 0, true); break;
+		case Little::Knock: for (int I = 0; I < 2; I++) { Put(I * .13, .030, .0008, 165, 1.1, .32); Put(I * .13, .010, .0006, 700, 1.5, .12); } break; // knuckles on the padded wood
+		case Little::Roll: Put(0, .13, .05, 1650, 2.2, .055); Put(.02, .12, .05, 760, 1.6, .05); break; // a tenth of a second of ivory in a wooden bowl; told again as long as it runs
+		case Little::BallIn: for (int I = 0; I < 9; I++) { const double T = .62 * (1 - std::pow(.72, I)); Put(T, .012, .0004, 2100 + 900 * Luck(), 1, .20 * std::pow(.84, I), 0, true); Put(T, .008, .0005, 950, 1.5, .24 * std::pow(.84, I)); } break; // hops from pocket to pocket
+		// ---- a slot machine, and the big wheel
+		case Little::Reel: Put(0, .026, .0008, 205, 1.1, .38); Put(.001, .010, .0005, 980, 1.6, .26); Put(.012, .03, .0006, 2350, 1, .03, 0, true); break; // a reel falls into its place
+		case Little::ReelRuns: for (int I = 0; I < 4; I++) Put(I * .025, .005, .0004, 1450 + 250 * Luck(), 1.8, .06); break; // a tenth of a second; told again as long as they run
+		case Little::Win: { constexpr double Of[] = {1046.5, 1318.5, 1568, 2093}; for (int I = 0; I < 4; I++) { Put(I * .095, .20, .002, Of[I], 1, .085, 0, true); Put(I * .095, .09, .001, Of[I] * 2, 1, .025, 0, true); } break; }
+		case Little::WinBig: { constexpr double Of[] = {1046.5, 1318.5, 1568, 2093, 1568, 2093, 2637, 3136}; for (int I = 0; I < 24; I++) { const double F = Of[I % 8] * (I > 15 ? 1.12246 : 1); Put(I * .10, .24, .002, F, 1, .09, (I % 2 - .5) * .5, true); Put(I * .10, .10, .001, F * 2, 1, .025, 0, true); } for (int I = 0; I < 40; I++) Put(.3 + 2.2 * Luck(), .05, .0004, 4100 + 3200 * Luck(), 1, .045, Luck() - .5, true); break; }
+		case Little::Clap: { const double F = 1050 + 500 * Luck(); Put(0, .012, .0005, F, .9, .55); Put(.001, .028, .0008, F * .62, 1.1, .30); Put(.0005, .006, .0003, 3400 + 900 * Luck(), .8, .22); Put(.012, .07, .004, F * 1.3, .6, .05); break; } // two hands, and a little of the room
+		case Little::Pin: Put(0, .007, .0004, 1250, 1.4, .30); Put(.001, .03, .0006, 410, 2, .12, 0, true); break; // leather over a brass pin
 		default: Put(0, .06, .025, 2600, .5, .05, .2); Put(.35, .004, .0005, 1500, 1.5, .06, .1); break; // cloth, and it sits in the hand
 		}
+		if (Loud != 1 || Aside != 0) for (size_t K = First; K < New.size(); K++) { New[K].Gain *= Loud; New[K].Pan = Clamp(New[K].Pan + Aside, -1, 1); }
 	}
 
 	void StepSound::Add(float* Out, int Frames)

@@ -2,6 +2,8 @@
 // Left and right pick a card and it shows on the car at once; up and down change the row; the shoulder buttons change the page.
 #pragma once
 #include "Sheet.h"
+#include "UI/DynoView.h"
+#include "UI/TrackView.h"
 #include "UI/Binds.h"
 #include "Cabin/CabinState.h"
 #include "Sound/Jukebox.h"
@@ -10,6 +12,7 @@
 #include "Wheels/Handling.h"
 #include "Wheels/Rating.h"
 #include "Wheels/WheelShape.h"
+#include <functional>
 #include <optional>
 
 namespace Ride
@@ -24,10 +27,11 @@ namespace Ride
 	struct Character { std::array<int, 9> Of{}; bool operator==(const Character&) const = default; enum Part : uint8_t { Face, Hair, HairInk, Beard /* or make-up */, Clothes, Top, Bottom, Shoes, Tall }; }; // Tall: 0 to 8, 4 as made
 	struct Self { bool bGirl = false; std::array<Character, 2> Each; Self(); void Anybody(uint32_t Luck); /* somebody else for each number: nobody should meet their double because neither ever opened the page You */ const Character& Is() const { return Each[bGirl]; } Character& Is() { return Each[bGirl]; } bool operator==(const Self&) const = default; };
 	struct PersonRow { const char* Name; std::vector<std::string> Says; std::vector<uint32_t> Inks; }; const std::vector<PersonRow>& PersonRows(bool bGirl); double TallOf(const Character& P); // one for each Part; Inks for those that are colours; TallOf: times as tall as made
+	constexpr size_t CarsMost = 11; // as many as there are in Driving/CarSpec, the two prize cars at the end
 	struct Choices // kept between games as Text
 	{
 		int Place = 0, Car = 4; std::array<int, 4> Skies{0, 1, 1, 1}; int& Mood() { return Skies[size_t(Place) % 4]; } int Mood() const { return Skies[size_t(Place) % 4]; } // every map keeps its own weather: the forest is damp, the others lie in the evening sun until the player says otherwise
-		 std::array<Look, 9> Looks; std::array<Chassis, 9> Under; Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70, Music = .6; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1, Song = 0; std::array<CabinLook, 9> Cabins; SoundSet Tone; Binds Hands; int Headlights = 0, Wiping = 0; bool bManual = false, bDriver = true; double Smoke = 1, Echo = 1, Crackle = 4, Bangs = 1, Hour = 15; int Weather = 0, Day = 1, Nearby = 1, Channel = 0; std::string News; /* Nearby: the voice to cars close by, 0 off, 1 while its key is held, 2 always; Channel of the headset radio, from 0; News: the last update the player has read about. Hour, Weather, Day: for the living sky: the time it is, 0 changing by itself or 1 + WeatherKind, and which of the lengths of a day. Crackle: how long the exhaust goes on popping, seconds; Bangs: how hard, 0 to 2. */ /* Cabins: the lights inside each car; Hands: which key does what; Headlights: 0 by themselves, 1 on, 2 off; Wiping: as Ride::WiperMode; bDriver: one sees oneself at the wheel */ bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
+		 std::array<Look, CarsMost> Looks; std::array<Chassis, CarsMost> Under; std::array<Bay::Build, CarsMost> Bays; /* the engine as it was built on the page Dyno; as long as nothing is fitted there, the tune from the garage counts */ Units Measure = Units::Miles; MapWhen Map = MapWhen::Auto; double Gauge = 1, Volume = 1, View = 70, Music = .6; bool bGaugeInside = true; Self Me; int Police = 3, Talk = 1, Song = 0; std::array<CabinLook, CarsMost> Cabins; SoundSet Tone; Binds Hands; int Headlights = 0, Wiping = 0; bool bManual = false, bDriver = true; double Smoke = 1, Echo = 1, Crackle = 4, Bangs = 1, Hour = 15; int Weather = 0, Day = 1, Nearby = 1, Channel = 0, Race = 1; std::string News; /* Race: which of RaceKinds (Net/Race.h) the player asks for */ /* Nearby: the voice to cars close by, 0 off, 1 while its key is held, 2 always; Channel of the headset radio, from 0; News: the last update the player has read about. Hour, Weather, Day: for the living sky: the time it is, 0 changing by itself or 1 + WeatherKind, and which of the lengths of a day. Crackle: how long the exhaust goes on popping, seconds; Bangs: how hard, 0 to 2. */ /* Cabins: the lights inside each car; Hands: which key does what; Headlights: 0 by themselves, 1 on, 2 off; Wiping: as Ride::WiperMode; bDriver: one sees oneself at the wheel */ bool bBumps = true, bTags = true; // Talk: one's voice to friends: 0 off, 1 while the key is held, 2 always; bBumps: players can hit each other, as the host has it; bTags: names over their cars. Police: 0 none, 1 easy, 2 medium, 3 hard
 		Choices(); // the GT2 RS begins in jet black, as in the target pictures
 		std::string Text() const; void Read(const std::string& From);
 	};
@@ -43,7 +47,7 @@ namespace Ride
 	struct Panel { std::vector<std::array<double, 2>> Edge; double Low = 0; }; struct Sheets { Vec Shell; Panel Hood, Roof; }; const Sheets& SheetsOf(int Car); // where a car's hood and roof are, seen from above: how far out from the middle at each distance along the car, and how high at least; Shell: where the model's own middle lies in the measure of its meshes
 	struct Dress { Ink Paint, Rim, Caliper; Coat Finish, Metal; bool bRim = false, bCaliper = false; double Tint = -1; int Kind = 1; bool bSecond = false; Ink Second; int SecondKind = 0; int Stripes = 0; Ink Stripe; bool bHood = false, bRoof = false, bGlow = false, bInside = false; Ink Glow, Inside; }; // bRim, bCaliper: other than built; Tint below 0: as built. Kind: the finish by its number in Shaders/RidePaint.ush, 1 gloss to 12 metal flake, 0 as built; Stripes: 0 none, 1 two, 2 one wide, 3 along the sills; bHood, bRoof: in bare carbon
 	Dress Worn(const Choices& C, int Car);
-	std::optional<RimSet> RimsOf(const Choices& C, int Car); FitWith WithOf(const Choices& C, int Car); WheelLook MetalOf(const Choices& C, int Car); // nothing: its own wheels
+	std::optional<RimSet> RimsOf(const Choices& C, int Car); std::optional<RimSet> ShoesOf(const Choices& C, int Car); /* RimsOf: the wheels from the garage; ShoesOf: what is on the car to look at, also drag tires from the page Dyno */ FitWith WithOf(const Choices& C, int Car); WheelLook MetalOf(const Choices& C, int Car); // nothing: its own wheels
 	CarSpec SpecOf(const Choices& C, int Car); // the figures it drives with, everything fitted
 
 	enum class Press : uint8_t { Up, Down, Left, Right, Accept, Back, NextPage, LastPage };
@@ -53,7 +57,7 @@ namespace Ride
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, Suspension, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, Dyno, Suspension, Times, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
 		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit, Person, Control }; // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_; Person: the player looks different now; Control: a key has another job
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); // the mouse, in the sheet's measure
@@ -62,14 +66,16 @@ namespace Ride
 		WheelTaste* Wheel = nullptr; bool bWheel = false; std::string WheelSays, WheelAsks; // the page of the steering wheel: its sliders, whether there is one, how it is, and what setting up asks for right now
 		const std::vector<std::array<float, 3>>* Trace = nullptr; std::string Doing; // the page of the suspension: what the shaker does to the car just now (Wheels/Chassis.h)
 		RoomView Lobby; std::string Typed; int Chosen_ = 0; bool bTypes() const { return bOpen && At == Crew && !Lobby.bOpen && Row == 1; } void Type(char K); // bTypes: letters are part of a code now, not keys of the menu; 8 takes the last one back
-		std::array<std::array<bool, 9>, 2> Without{}; bool Gone(int R, const Choices& C) const { return At == You && R > 0 && Without[C.Me.bGirl][size_t(R - 1)]; } // rows of the page You that nobody could be given anything for: left out, for guys and for girls (Game/RidePerson knows)
+		std::array<std::array<bool, 9>, 2> Without{}; bool Gone(int R, const Choices& C) const; // rows of the page You that nobody could be given anything for: left out, for guys and for girls (Game/RidePerson knows); and rows of the garage that do nothing for the car: the Porsche from the casino wears a picture all over, no paint
 		int Column = 0; bool bListens = false; bool Caught(const std::string& Key, Choices& C); // the page of the keys: key or controller button, and whether the next one pressed becomes the new one. Caught: this one was
-		int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
+		std::function<bool(int Car)> Shut; bool IsShut(int Car) const { return Shut && Shut(Car); } // the prize cars of the casino, as long as the player has not won them: one sees them among the cars, but cannot take them
+		const Rated& RatedNow(const Choices& C, int Car) const; // class and figures of a car as it is built now: for the menu, and for whoever is asked to race
+		DynoView Rollers; /* the page Dyno */ const Records* Board = nullptr; std::string Who; /* the page Times: the fastest at the race park, and which name is the player's */ int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
-		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Channel, Nearby, Tags, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); Asks Mirror(int By, Choices& C); void Portrait(Sheet& S, const Choices& C); void Party_(Sheet& S, const Choices& C);
-		struct Judged { Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; Rated Can_, Had; }; mutable Judged Seen; struct Weighed { bool bAny = false; Look Of; Chassis Under; Rated Is; }; mutable std::array<Weighed, 9> Scales; const Rated& RatedNow(const Choices& C, int Car) const; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
+		enum class RoomJob : uint8_t { Open, Join, Friend, Invite, Bumps, Talk, Channel, Nearby, Tags, Race, Leave }; struct RoomRow { RoomJob What; int Nr = 0; }; std::vector<RoomRow> RoomRows() const; Asks InRoom(int By, bool bEnter, Choices& C); Asks Mirror(int By, Choices& C); void Portrait(Sheet& S, const Choices& C); void Party_(Sheet& S, const Choices& C);
+		struct Judged { Bay::Build Built; Look Of; int Car = -1; Figures Now, Was; std::array<double, 5> Bars{}, Marks{}; std::array<Corner, 2> At; std::array<EndLimits, 2> Can; Limit Low; Rated Can_, Had; }; mutable Judged Seen; struct Weighed { bool bAny = false; Bay::Build Built; Look Of; Chassis Under; Rated Is; }; mutable std::array<Weighed, CarsMost> Scales; const Judged& Judge(const Choices& C) const; std::array<double, 5> Slid{};
 		Asks Turned(int Which, int By, Choices& C); Asks Swap(int Nr, Choices& C); int Channel = 0; bool bMixes(const Choices& C) const; Asks Mix_(int Which, double To, Choices& C); void Mixer(Sheet& S, const Choices& C); void Worded(Sheet& S, const Choices& C, int Nr, double X, double Y, double W, double H, double Foot, double On) const; double RowsAt = 0; void Verdict(Sheet& S, const Choices& C, double Dt); void Title(Sheet& S, const Choices& C) const; void Dialed(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On);
 		struct Target { double X0, Y0, X1, Y1; int Page, Row, Card; }; std::vector<Target> Targets; double Eased = 0, Since = 9; int Was = -1; std::array<double, 5> Bars{}; double Tab = 0;
-		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C); Asks Sprung(int By, Choices& C); void Underneath(Sheet& S, const Choices& C, double Dt); struct Shape { std::vector<double> Force, Rise; }; std::array<Shape, 2> Eases; double Tips = 0;
+		void Card(Sheet& S, const Choices& C, int Nr, double X, double Foot, double On) const; Spot2 CardSize() const; Asks Set(int Nr, Choices& C); void Go(int To); void Facts(Sheet& S, const Choices& C, double Dt); void Options(Sheet& S, const Choices& C); Asks Sprung(int By, Choices& C); Asks Engine_(int By, Choices& C); void Underneath(Sheet& S, const Choices& C, double Dt); struct Shape { std::vector<double> Force, Rise; }; std::array<Shape, 2> Eases; double Tips = 0; TrackView Fast;
 	};
 }

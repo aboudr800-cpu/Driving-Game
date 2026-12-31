@@ -9,10 +9,10 @@
 namespace Ride
 {
 	static double Ease(double T) { T = Clamp(T, 0, 1); return T * T * T * (T * (T * 6 - 15) + 10); }
-	const std::array<Beer, 3>& Beers() { static const std::array<Beer, 3> B = {{{"Corona", "Extra", .046, 2.79}, {"Heineken", "Lager", .050, 2.99}, {"Bud", "Light", .042, 1.99}}}; return B; }
+	const std::array<Beer, 6>& Beers() { static const std::array<Beer, 6> B = {{{"Corona", "Extra", .046, 2.79}, {"Heineken", "Lager", .050, 2.99}, {"Bud", "Light", .042, 1.99}, {"Whisky", "on the rocks", .055, 14}, {"Old", "Fashioned", .060, 16}, {"Negroni", "over ice", .058, 15}}}; return B; }
 
-	std::string Pockets::Text() const { char L[200]; std::snprintf(L, sizeof L, "cash %.2f bank %.2f cigarettes %d joints %d lighter %d beers", Cash, Bank, Cigarettes, Joints, int(bLighter)); std::string S = L; for (const Bottle& B : Beer_) { std::snprintf(L, sizeof L, " %d:%.3f:%d", B.Brand, B.Left, int(B.bOpen)); S += L; } return S; }
-	void Pockets::Read(const std::string& From) { double C, K; int N, J, L; if (std::sscanf(From.c_str(), "cash %lf bank %lf cigarettes %d joints %d lighter %d", &C, &K, &N, &J, &L) != 5 || !std::isfinite(C + K)) return; Cash = Clamp(C, 0, 1e6); Bank = Clamp(K, 0, 1e7); Cigarettes = std::clamp(N, 0, 400); Joints = std::clamp(J, 0, 50); bLighter = L != 0; Beer_.clear(); size_t At = From.find("beers"); if (At == std::string::npos) return; const char* P = From.c_str() + At + 5; int B, O, Used; double Q; while (int(Beer_.size()) < Room && std::sscanf(P, " %d:%lf:%d%n", &B, &Q, &O, &Used) == 3) { Beer_.push_back({std::clamp(B, 0, 3), Clamp(Q, 0, 1), O != 0, true}); P += Used; } }
+	std::string Pockets::Text() const { char L[200]; std::snprintf(L, sizeof L, "cash %.2f bank %.2f cigarettes %d joints %d lighter %d beers", Cash, Bank, Cigarettes, Joints, int(bLighter)); std::string S = L; for (const Bottle& B : Beer_) { std::snprintf(L, sizeof L, " %d:%.3f:%d", B.Brand, B.Left, int(B.bOpen)); S += L; } if (WheelDay || Pot > 0) { std::snprintf(L, sizeof L, " casino %d %d %.2f", WheelDay, Misses, Pot); S += L; } if (Played > 0) { std::snprintf(L, sizeof L, " played %.0f", Played); S += L; } for (size_t K = 0; K < Cars.size(); K++) S += (K ? "," : " owns ") + Cars[K]; if (!Tally.empty()) S += " tally " + Tally; if (!Wins.empty()) S += " wins " + Wins; /* the last: names are in it */ return S; }
+	void Pockets::Read(const std::string& All) { const size_t End = All.find(" wins "); const std::string From = All.substr(0, End); double C, K; int N, J, L; if (std::sscanf(From.c_str(), "cash %lf bank %lf cigarettes %d joints %d lighter %d", &C, &K, &N, &J, &L) != 5 || !std::isfinite(C + K)) return; Cash = Clamp(C, 0, 1e15); Bank = Clamp(K, 0, 1e15); Wins = End == std::string::npos ? "" : All.substr(End + 6); Played = 0; Tally.clear(); Cars.clear(); if (const size_t P = From.find(" owns "); P != std::string::npos) for (size_t A = P + 6; A < From.size() && From[A] != ' ';) { const size_t E = std::min(From.find_first_of(", ", A), From.size()); if (const std::string Id = From.substr(A, E - A); !Id.empty() && !Owns(Id)) Cars.push_back(Id); A = E + (E < From.size() && From[E] == ','); } if (const size_t P = From.find(" tally "); P != std::string::npos) Tally = From.substr(P + 7, From.find(' ', P + 7) - P - 7); if (const size_t P = From.find(" played "); P != std::string::npos) if (double V = 0; std::sscanf(From.c_str() + P + 8, "%lf", &V) == 1 && std::isfinite(V)) Played = Clamp(V, 0, 1e15); /* no limit but what a number can hold to the cent */ Cigarettes = std::clamp(N, 0, 400); Joints = std::clamp(J, 0, 50); bLighter = L != 0; if (const size_t Kept = From.find("casino "); Kept != std::string::npos) { int A = 0, B = 0; double V = 0; if (std::sscanf(From.c_str() + Kept + 7, "%d %d %lf", &A, &B, &V) == 3 && std::isfinite(V)) { WheelDay = A; Misses = std::clamp(B, 0, 1000); Pot = Clamp(V, 0, 1e15); } } Beer_.clear(); size_t At = From.find("beers"); if (At == std::string::npos) return; const char* P = From.c_str() + At + 5; int B, O, Used; double Q; while (int(Beer_.size()) < Room && std::sscanf(P, " %d:%lf:%d%n", &B, &Q, &O, &Used) == 3) { Beer_.push_back({std::clamp(B, 0, int(Beers().size()) - 1), Clamp(Q, 0, 1), O != 0, true}); P += Used; } }
 
 	Frame3 Between(const Frame3& A, const Frame3& B, double T) { const Quat Q = Slerp(Frame(A.Right, A.Up), Frame(B.Right, B.Up), T); return {A.At + (B.At - A.At) * T, Q.Turn({1, 0, 0}), Q.Turn({0, 1, 0}), Q.Turn({0, 0, 1})}; }
 	static Frame3 Along(const Vec& At, const Vec& Up, const Vec& Out) { Frame3 F; F.At = At; F.Up = Up.Unit(); F.Out = (Out - F.Up * F.Up.Dot(Out)).Unit(); F.Right = F.Up.Cross(F.Out); return F; }
@@ -21,8 +21,8 @@ namespace Ride
 	struct Lies { Vec At, Up, Out, Pole; };
 	static const Lies& LiesIn(Holds H)
 	{
-		static const Lies Bottle{{.083, .044, -.085}, {0, 0, 1}, {-.6, .8, 0}, {.55, -1, .35}}, Phone{{.088, .022, .004}, {.56, 0, .83}, {0, 1, 0}, {.6, -1, .3}}, Smoke{{.118, .032, .029}, {0, -1, 0}, {0, 0, 1}, {.75, -1, .25}}, Lighter{{.073, .027, .010}, {0, 0, 1}, {0, 1, 0}, {.6, -1, .3}}, Pack{{.085, .020, -.050}, {0, 0, 1}, {0, 1, 0}, {.6, -1, .3}}, Cap{{.094, .090, .044}, {-.25, -1, 0}, {0, 0, 1}, {.8, -.6, .3}}, Handle{{.075, .030, 0}, {0, 0, 1}, {0, 1, 0}, {.7, -1, .3}}, Bill{{.095, .092, .044}, {0, 1, 0}, {0, 0, 1}, {.6, -1, .3}};
-		switch (H) { case Holds::Phone: return Phone; case Holds::Cigarette: return Smoke; case Holds::Lighter: return Lighter; case Holds::Pack: return Pack; case Holds::Joint: return Cap; case Holds::Handle: return Handle; case Holds::Bill: return Bill; default: return Bottle; }
+		static const Lies Bottle{{.083, .044, -.085}, {0, 0, 1}, {-.6, .8, 0}, {.55, -1, .35}}, Phone{{.088, .022, .004}, {.56, 0, .83}, {0, 1, 0}, {.6, -1, .3}}, Smoke{{.118, .032, .029}, {0, -1, 0}, {0, 0, 1}, {.75, -1, .25}}, Lighter{{.073, .027, .010}, {0, 0, 1}, {0, 1, 0}, {.6, -1, .3}}, Pack{{.085, .020, -.050}, {0, 0, 1}, {0, 1, 0}, {.6, -1, .3}}, Cap{{.094, .090, .044}, {-.25, -1, 0}, {0, 0, 1}, {.8, -.6, .3}}, Handle{{.075, .030, 0}, {0, 0, 1}, {0, 1, 0}, {.7, -1, .3}}, Bill{{.095, .092, .044}, {0, 1, 0}, {0, 0, 1}, {.6, -1, .3}}, Tumbler{{.086, .049, -.046}, {0, 0, 1}, {-.6, .8, 0}, {.55, -1, .35}};
+		switch (H) { case Holds::Phone: return Phone; case Holds::Cigarette: return Smoke; case Holds::Lighter: return Lighter; case Holds::Pack: return Pack; case Holds::Joint: return Cap; case Holds::Handle: return Handle; case Holds::Bill: return Bill; case Holds::Tumbler: return Tumbler; default: return Bottle; }
 	}
 	static HandGoal Between(const HandGoal& A, const HandGoal& B, double T, bool W) { const double Sg = W ? 1 : -1; const Quat Q = Slerp(Frame(A.F.X, A.F.Z.Cross(A.F.X) * Sg), Frame(B.F.X, B.F.Z.Cross(B.F.X) * Sg), T); HandGoal G = B; G.Wrist = A.Wrist + (B.Wrist - A.Wrist) * T; G.F.X = Q.Turn({1, 0, 0}); G.F.Y = Q.Turn({0, 1, 0}); G.F.Z = Q.Turn({0, 0, 1}) * Sg; G.Pole = A.Pole + (B.Pole - A.Pole) * T; G.Fingers = Between(A.Fingers, B.Fingers, T); return G; }
 	static HandGoal HandBy(const Frame3& Thing, const Lies& L, Holds What, bool W); static const Lies Pull{{.092, .094, .044}, {-.15, -1, 0}, {0, 0, 1}, {.9, -.5, .3}}; // two fingers that draw something up
@@ -49,16 +49,16 @@ namespace Ride
 	// ---- What is in the bottle
 	namespace Glass
 	{
-		double Inside(double H) { const auto S = [](double A, double B, double X) { X = Clamp((X - A) / (B - A), 0, 1); return X * X * (3 - 2 * X); }; if (H < 0 || H > Tall) return 0; return H < .006 ? .024 + .0045 * std::sqrt(H / .006) : Mix(Mix(.0285, .0135, S(.128, .186, H)), .0105, S(.186, .222, H)); }
-		static double Under(double D, double Tilt) // how much of the glass lies below the plane
+		double Inside(double H, bool bTumbler) { if (bTumbler) return H < 0 || H > Low ? 0 : H < .012 ? 0 : .0300 + .0050 * (H - .012) / .080; const auto S = [](double A, double B, double X) { X = Clamp((X - A) / (B - A), 0, 1); return X * X * (3 - 2 * X); }; if (H < 0 || H > Tall) return 0; return H < .006 ? .024 + .0045 * std::sqrt(H / .006) : Mix(Mix(.0285, .0135, S(.128, .186, H)), .0105, S(.186, .222, H)); }
+		static double Under(double D, double Tilt, bool b) // how much of the glass lies below the plane
 		{
-			const double C = std::cos(Tilt), S = std::max(1e-6, std::sin(Tilt)); double V = 0; for (int I = 0; I < 76; I++) { const double H = (I + .5) * Tall / 76, R = Inside(H), X = Clamp((D - H * C) / (S * R), -1, 1); V += R * R * (std::acos(-X) + X * std::sqrt(std::max(0., 1 - X * X))); } return V;
+			const double C = std::cos(Tilt), S = std::max(1e-6, std::sin(Tilt)); const double Up = b ? Low : Tall; double V = 0; for (int I = 0; I < 76; I++) { const double H = (I + .5) * Up / 76, R = Inside(H, b); if (R <= 0) continue; const double X = Clamp((D - H * C) / (S * R), -1, 1); V += R * R * (std::acos(-X) + X * std::sqrt(std::max(0., 1 - X * X))); } return V;
 		}
-		static double Full() { static const double V = Under(.186, 0); return V; } // up to the neck
-		double Plane(double Left, double Tilt) { double A = -.25, B = .25; const double V = Full() * Clamp(Left, 0, 1); for (int I = 0; I < 30; I++) { const double M = (A + B) / 2; (Under(M, Tilt) < V ? A : B) = M; } return (A + B) / 2; }
-		double Pours(double Left)
+		static double Full(bool b) { static const double V = Under(.186, 0, false), W = Under(.062, 0, true); return b ? W : V; } // up to the neck; two thirds of a tumbler, the ice with it
+		double Plane(double Left, double Tilt, bool b) { double A = -.25, B = .25; const double V = Full(b) * Clamp(Left, 0, 1); for (int I = 0; I < 30; I++) { const double M = (A + B) / 2; (Under(M, Tilt, b) < V ? A : B) = M; } return (A + B) / 2; }
+		double Pours(double Left, bool b)
 		{
-			static const std::array<double, 65> At = [] { std::array<double, 65> R{}; for (size_t K = 0; K < 65; K++) { double A = .2, B = 2.6; for (int I = 0; I < 22; I++) { const double M = (A + B) / 2; (Plane(double(K) / 64, M) < Tall * std::cos(M) - Lip * std::sin(M) ? A : B) = M; } R[K] = (A + B) / 2; } return R; }();
+			const auto Make = [](bool c) { std::array<double, 65> R{}; const double Up = c ? Low : Tall, Rim = c ? Wide : Lip; for (size_t K = 0; K < 65; K++) { double A = .2, B = 2.6; for (int I = 0; I < 22; I++) { const double M = (A + B) / 2; (Plane(double(K) / 64, M, c) < Up * std::cos(M) - Rim * std::sin(M) ? A : B) = M; } R[K] = (A + B) / 2; } return R; }; static const std::array<double, 65> Of[2] = {Make(false), Make(true)}; const std::array<double, 65>& At = Of[b];
 			const double X = Clamp(Left, 0, 1) * 64; const size_t K = std::min<size_t>(63, size_t(X)); return Mix(At[K], At[K + 1], X - double(K));
 		}
 	}
@@ -81,6 +81,7 @@ namespace Ride
 	static Frame3 BeerLow() { return Along({.165, -.300, -.40}, {-.13, 1, .02}, {-.5, 0, .85}); }
 	static Frame3 BeerAway() { return Along({.30, -.80, -.16}, {.1, 1, 0}, {-.5, 0, .85}); }
 	static Frame3 BeerUp(double Tilt) { const Vec Up{-.13, std::cos(Tilt), std::sin(Tilt)}; const Vec U = Up.Unit(); return Along(Lips + Vec{0, 0, -.004} - U * (Glass::Tall - .004), U, {-.5, -.6, .3}); } // the bottle's mouth at the lips
+	static Frame3 TumblerUp(double Tilt) { const Vec U = Vec{-.10, std::cos(Tilt), std::sin(Tilt)}.Unit(), Edge = (Vec{0, -1, 0} + U * U.Y).Unit(); return Along(Lips + Vec{0, .002, 0} - Edge * (Glass::Wide - .002) - U * Glass::Low, U, {-.2, -.9, .3}); } // the lowest of its rim at the lips
 	static Frame3 SmokeLow() { return Along({.135, -.188, -.330}, {-.50, .28, -1}, {0, 1, 0}); }
 	static Frame3 SmokeAway() { return Along({.28, -.78, -.12}, {-.1, -.6, -.8}, {0, 1, 0}); }
 	static Frame3 SmokeUp() { return Along(Lips + Vec{.002, 0, .006}, {.05, -.16, -1}, {.25, 1, 0}); }
@@ -103,7 +104,7 @@ namespace Ride
 	}
 	bool Habits::Follow(std::span<const uint8_t> From)
 	{
-		Back2 P{From}; const int NowIs = P.N(), It = P.N(), St = P.N(), Fl = P.N(), Br = P.N(), Hu = P.N(), Th = P.N(); double V[13]; for (double& X : V) X = P.F(); const bool bFresh = P.N() == 1; Dropped D; if (bFresh) { D.Brand = std::min(P.N(), 2); for (Vec* X : {&D.At, &D.Vel, &D.Spin}) for (double* Y : {&X->X, &X->Y, &X->Z}) *Y = P.F(); } if (!P.bGood || P.At != From.size() || NowIs > int(Doing_::Fans) || It > 4 || Br > 2 || (It == 0) != (NowIs == 0)) return false;
+		Back2 P{From}; const int NowIs = P.N(), It = P.N(), St = P.N(), Fl = P.N(), Br = P.N(), Hu = P.N(), Th = P.N(); double V[13]; for (double& X : V) X = P.F(); const bool bFresh = P.N() == 1; Dropped D; if (bFresh) { D.Brand = std::min(P.N(), 5); for (Vec* X : {&D.At, &D.Vel, &D.Spin}) for (double* Y : {&X->X, &X->Y, &X->Z}) *Y = P.F(); } if (!P.bGood || P.At != From.size() || NowIs > int(Doing_::Fans) || It > 4 || Br > 5 || (It == 0) != (NowIs == 0)) return false;
 		if (bMirror && uint8_t(Th) != Threw && bFresh) { if (Lying.size() >= 30) Lying.erase(Lying.begin()); Lying.push_back(D); } bMirror = true; Threw = uint8_t(Th); const bool bNew = Doing_(NowIs) != Is || It != Item || std::abs(V[0] - T) > .18; Is = Doing_(NowIs); Item = It; Style = St & 1; Tries = St >> 1 & 15; bLit = Fl & 1; bDrinks = Fl & 2; bFailed = Fl & 4; bStub = Fl & 8; bPutAway = Fl & 16; bUses = Fl & 32; Aside = Fl & 128 ? 1 : 0;
 		if (bNew) { T = V[0]; Gulp = V[12]; Blown = V[10]; BlowFor = V[11]; } if (std::abs(Time - V[1]) > .3) Time = V[1]; Catch = V[2]; Lit = V[3]; if (bNew) Tilted = Clamp(V[4], 0, 3); S.Brand = Br; Has.Cash = Hu * 100.; Has.Cigarettes = Has.Joints = 1; Has.bLighter = true; Has.Beer_.clear(); if (It == 1) Has.Beer_.push_back({Br, Clamp(V[5], 0, 1), (Fl & 64) != 0, true}); S.Tobacco = Clamp(V[6], 0, .08); S.Ash = Clamp(V[7], 0, .016); Drag = Clamp(V[8], 0, 1); Lungs = Clamp(V[9], 0, 5); return true;
 	}
@@ -156,7 +157,7 @@ namespace Ride
 		case Lifts: if (T >= .62) To(Drinks); break;
 		case Drinks:
 		{
-			Gulp += Dt; if (Gulp > .30 && Gulp - Dt <= .30) { Say(HabitSound::Gulp); Sips++; } const double Sip = std::min(B ? B->Left : 0, Dt * .062 / .55); if (B && Gulp > .12 && Gulp < .67) { B->Left -= Sip; Belly += Sip * Kind->Strong * 3.6; } // four strong ones make a merry evening
+			Gulp += Dt; if (Gulp > .30 && Gulp - Dt <= .30) { Say(HabitSound::Gulp); Sips++; } const double Sip = std::min(B ? B->Left : 0, Dt * (B && InTumbler(B->Brand) ? .125 : .062) / .55); if (B && Gulp > .12 && Gulp < .67) { B->Left -= Sip; Belly += Sip * Kind->Strong * 3.6; } // four strong ones make a merry evening
 			if (Gulp > .74) { Gulp = 0; if (!In.bUse || !B || B->Left < .02) { To(Lowers); if (B && B->Left < .03) B->Left = 0; if (Rnd() < .5) Burps = 2 + 3 * Rnd(); } } break;
 		}
 		case Lowers: if (T >= .35 && T - Dt < .35 && Rnd() < .45) Say(HabitSound::Ahh); if (T >= .70) To(Holds); break;
@@ -193,12 +194,12 @@ namespace Ride
 		using enum Doing_; const double Breath = std::sin(Time * 1.5) * .0035, Bob = std::sin(Time * .8) * .002; const auto Live = [&](Frame3 F) { F.At.Y += Breath; F.At.X += Bob; return F; }; S.bBottle = S.bCap = S.bPack = S.bLighter = false; S.Left = S.Right = {}; S.Money.clear(); S.Foam = std::max(0., S.Foam - Dt / 7);
 		if (Item == 1)
 		{
-			const Bottle& B = Has.Beer_.front(); S.bBottle = true; S.Level = B.Left; S.Brand = B.Brand; const double Need = Glass::Pours(std::max(.03, B.Left)) + .10, Back_ = Clamp((Need - .85) * .42, .06, .5); // the emptier, the further the head goes back
+			const Bottle& B = Has.Beer_.front(); S.bBottle = true; S.Level = B.Left; S.Brand = B.Brand; const bool bLow = InTumbler(B.Brand); const auto Set = [bLow](Frame3 F) { if (bLow) F.At += F.Up * .039; return F; }; /* the hand is where a bottle would have it */ const double Need = Glass::Pours(std::max(.03, B.Left), bLow) + .10, Back_ = Clamp((Need - .85) * .42, .06, .5); // the emptier, the further the head goes back
 			Up_ = Is == Lifts ? Ease(T / .62) : Is == Drinks ? 1 : Is == Lowers ? 1 - Ease(T / .70) : 0; S.Pitch = Back_ * Up_; Tilted += (Need - Tilted) * (1 - std::exp(-Dt * 9)); const double Tilt = Clamp(Tilted - Pitch, .3, 2.5); // Pitch is the view's own, and holds the head's share already
-			Frame3 F = Live(BeerLow()); if (Is == Takes) F = Between(BeerAway(), BeerLow(), Ease(T / .6)); else if (Is == Uncaps) F = Between(BeerLow(), Along({.045, -.262, -.345}, {-.05, 1, .10}, {-.3, 0, .9}), Ease(T / .35) * (1 - Ease((T - 1.0) / .45))); else if (Is == Drops) F = Between(BeerLow(), BeerAway(), Ease(T / .5));
+			const Frame3 Low_ = Set(BeerLow()), Gone_ = Set(BeerAway()); Frame3 F = Live(Low_); if (Is == Takes) F = Between(Gone_, Low_, Ease(T / .6)); else if (Is == Uncaps) F = Between(BeerLow(), Along({.045, -.262, -.345}, {-.05, 1, .10}, {-.3, 0, .9}), Ease(T / .35) * (1 - Ease((T - 1.0) / .45))); else if (Is == Drops) F = Between(Low_, Gone_, Ease(T / .5));
 			if (Up_ > 0) { // up in a bow, so that it never comes through the chin: the mouth of the bottle leads
-				const Frame3 M = Along({.075, -.235, -.235}, {-.12, .92, .36}, {-.5, -.3, .5}), U = BeerUp(Tilt); const double K = Up_; F = K < .5 ? Between(BeerLow(), Between(M, U, K), K) : Between(BeerLow(), Between(M, U, K), K); }
-			if (Aside > .001) F = Between(F, BeerAway(), Ease(Aside)); S.Bottle = F; S.Right = HandOn(F, Holds::Bottle, true); S.Tilt = std::acos(Clamp(F.Up.Y * std::cos(Pitch) - F.Up.Z * std::sin(Pitch), -1, 1));
+				const Frame3 M = Set(Along({.075, -.235, -.235}, {-.12, .92, .36}, {-.5, -.3, .5})), U = bLow ? TumblerUp(Tilt) : BeerUp(Tilt); F = Between(Low_, Between(M, U, Up_), Up_); }
+			if (Aside > .001) F = Between(F, Gone_, Ease(Aside)); S.Bottle = F; S.Right = HandOn(F, bLow ? Holds::Tumbler : Holds::Bottle, true); S.Tilt = std::acos(Clamp(F.Up.Y * std::cos(Pitch) - F.Up.Z * std::sin(Pitch), -1, 1));
 			if (Is == Uncaps)
 			{
 				S.bCap = !B.bOpen || T < 1.02; Frame3 C = F; C.At = F.Of({0, Glass::Tall - .004, 0}); const double Off = Ease((T - .62) / .25), Turn_ = -1.1 * Ease((T - .36) / .3); C.Right = F.Right * std::cos(Turn_) + F.Out * std::sin(Turn_); C.Out = C.Right.Cross(C.Up); C.At += (F.Up * .06 + Vec{-.05, .02, .02}) * Off; S.Cap = C;

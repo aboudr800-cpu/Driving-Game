@@ -30,5 +30,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ride") static AActor* PutMany(const FString& Label, const TArray<UStaticMesh*>& Meshes, const TArray<int32>& Which, const TArray<FTransform>& Places);
 	// Joins two outputs of a block of sums to a material's clear coat, which scripts cannot reach.
 	UFUNCTION(BlueprintCallable, Category = "Ride") static void Varnish(UMaterial* Material, UMaterialExpression* From, const FString& Coat, const FString& Rough);
+	// The race park's crowd: every one of its people in every pose as a mesh of their own, /Game/World/Crowd/SM_Fan_<who>_<pose>. Only: one of them, below 0 all. Gives back how many meshes there are. In World/RideCrowd.cpp.
+	UFUNCTION(BlueprintCallable, Category = "Ride") static int32 BakeCrowd(UStaticMesh* Cap, UStaticMesh* Phone, int32 Only = -1);
 #endif
 };

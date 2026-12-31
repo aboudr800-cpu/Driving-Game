@@ -6,11 +6,14 @@
 namespace Ride
 {
 #include "Cabin/Places.inc"
-	const CabinPlaces* PlacesOf(const std::string& Car) { for (const CabinPlaces& P : AllPlaces) if (Car == P.Car) return &P; return nullptr; }
+	static const std::vector<CabinPlaces> PrizePlaces = {
+#include "Cabin/PrizePlaces.inc"
+	};
+	const CabinPlaces* PlacesOf(const std::string& Car) { for (const auto* const L : {&AllPlaces, &PrizePlaces}) for (const CabinPlaces& P : *L) if (Car == P.Car) return &P; return nullptr; }
 	std::optional<Lit> LitOf(const std::string& D) { static const std::map<std::string, Lit> M = {{"dome", Lit::Dome}, {"mapL", Lit::MapL}, {"mapR", Lit::MapR}, {"hazard", Lit::Hazard}, {"ambient", Lit::Ambient}, {"led", Lit::Color}, {"ledBright", Lit::Bright}, {"stars", Lit::Stars}}; const auto F = M.find(D); return F == M.end() ? std::nullopt : std::optional(F->second); }
 	std::string KeyName(const std::string& Car, const std::string& D)
 	{
-		if (D.starts_with("color")) return LedColors[size_t(D[5] - '1')].Name; if (Car == "nascar") { static const std::map<std::string, const char*> R = {{"mapL", "Map light"}, {"ambient", "Glow under the dash"}, {"ledBright", "Glow brightness"}, {"music", "Radio"}}; if (const auto F = R.find(D); F != R.end()) return F->second; }
+		if (D.starts_with("color")) return LedColors[size_t(D[5] - '1')].Name; if (Car == "nascar" || Car == "gt3r") { static const std::map<std::string, const char*> R = {{"mapL", "Map light"}, {"ambient", "Glow under the dash"}, {"ledBright", "Glow brightness"}, {"music", "Radio"}}; if (const auto F = R.find(D); F != R.end()) return F->second; }
 		static const std::map<std::string, const char*> W = {{"dome", "Dome light"}, {"mapL", "Left map light"}, {"mapR", "Right map light"}, {"ambient", "Ambient light"}, {"led", "Next color"}, {"ledBright", "Ambient brightness"}, {"stars", "Starlights"}, {"hazard", "Hazard lights"}, {"window", "Driver’s window"}, {"volume", "Volume"}, {"mute", "Mute"}, {"screen", "Screen off"}, {"home", "Screen home"}, {"music", "Music"}, {"wipers", "Wipers"}, {"doorL", "Left door"}, {"doorR", "Right door"}}; const auto F = W.find(D); return F == W.end() ? D : F->second;
 	}
 	bool OnScreen(const CabinPlaces& P, const Vec& From, const Vec& Way, double& AtX, double& AtY)
@@ -26,7 +29,7 @@ namespace Ride
 	}
 	void CabinHand::Step(double Dt, const CabinState& S, double Dark, double Now)
 	{
-		if (!P) return; const std::string Car = P->Car; const double Back = BackLight(Dark); const std::array<double, 3> Print = Car == "nascar" ? std::array<double, 3>{1, .32, .03} : std::array<double, 3>{1, .81, .62}, Accent = Linear(0xff6a3a), Led = Linear(uint32_t(S.Get(Lit::Color)));
+		if (!P) return; const std::string Car = P->Car; const double Back = BackLight(Dark); const std::array<double, 3> Print = Car == "nascar" || Car == "gt3r" ? std::array<double, 3>{1, .32, .03} : std::array<double, 3>{1, .81, .62}, Accent = Linear(0xff6a3a), Led = Linear(uint32_t(S.Get(Lit::Color)));
 		for (size_t I = 0; I < Keys.size(); I++)
 		{
 			Key& K = Keys[I]; const CabinKey& B = P->Keys[I]; const std::string D = B.Do; const bool bPreset = D.starts_with("color"); const auto L = LitOf(D); const bool bOn = bPreset ? S.On(Lit::Ambient) && uint32_t(S.Get(Lit::Color)) == LedColors[size_t(D[5] - '1')].Rgb : L && *L != Lit::Color && *L != Lit::Bright && S.On(*L), bStays = (Car == "nascar" && (D == "mapL" || D == "ambient")) || (Car == "rx7" && (D == "mapL" || D == "mapR"));

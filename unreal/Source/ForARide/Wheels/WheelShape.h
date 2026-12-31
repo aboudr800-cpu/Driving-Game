@@ -34,5 +34,5 @@ namespace Ride
 	void BuildWheel(const RimFace& Face, const Caliper* Brakes, int Style, const Corner& C, const RimEnd& End, const WheelLook& Look, bool bRear, bool bRight, WheelMesh& Out);
 	std::string TireSize(Tire Kind, double R, double RimR, double Width); // as it is written on the wall
 	struct TireKind { std::string Id, Brand; std::array<double, 5> Shape; double D, S; int P, N; std::vector<std::array<double, 2>> Skew; std::vector<std::array<double, 3>> Grooves; std::vector<std::array<double, 5>> Slots; std::array<double, 2> Cut; double L; std::vector<std::array<double, 4>> Bulge; std::vector<std::array<double, 2>> Stretchy; std::array<double, 3> Size; int Paint; };
-	const std::vector<TireKind>& TireKinds();
+	const std::vector<TireKind>& TireKinds(); const TireKind& ShapeOf(Tire Kind); // TireKinds: those of the garage's cards; ShapeOf: any, the slick among them
 }

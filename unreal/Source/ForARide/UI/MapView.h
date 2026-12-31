@@ -12,7 +12,7 @@ namespace Ride
 	enum class MapSort : uint8_t { Gas, Photo, Food, Friend, Road };                                   // what a place is; Road: anywhere on a road
 	struct MapPlace { std::string Name; MapSort Sort = MapSort::Gas; double X = 0, Z = 0; int Point = 0, Side = 1; }; std::vector<MapPlace> PlacesOf(const std::string& MapName, const RideMap& Map); // Point, Side: for RideMap::OnRoad
 	struct MapFriend { std::string Name; double X = 0, Z = 0, Yaw = 0; uint32_t Paint = 0x2f9bff; int Nr = 0; bool bTalks = false; };                                                                  // Nr as in Party
-	struct MapState { double X = 0, Z = 0, Yaw = 0; std::vector<MapFriend> Friends; std::vector<std::array<double, 3>> Police; bool bPad = false, bMiles = true, bMayGo = true; std::string Why, Says; };  // Police: x, z, yaw of those that are after somebody; bMayGo: false while one may not be put elsewhere, and Why; Says: a few words for the upper right, such as the time and the weather
+	struct MapState { double X = 0, Z = 0, Yaw = 0; std::vector<MapFriend> Friends; std::vector<std::array<double, 3>> Police; bool bFinish = false; double Fx = 0, Fz = 0; bool bPad = false, bMiles = true, bMayGo = true; std::string Why, Says; };  // Police: x, z, yaw of those that are after somebody; bMayGo: false while one may not be put elsewhere, and Why; Says: a few words for the upper right, such as the time and the weather
 
 	class MapView
 	{
