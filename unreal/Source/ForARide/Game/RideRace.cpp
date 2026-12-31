@@ -13,7 +13,7 @@ void FRideRace::Open(AActor* Owner, const Ride::RideMap& Map)
 	const auto Many = [Owner](const TCHAR* Mesh, const TCHAR* Skin) { UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Owner); C->SetupAttachment(Owner->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetUsingAbsoluteLocation(true); C->SetUsingAbsoluteRotation(true); C->SetUsingAbsoluteScale(true); C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Mesh)); if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, Skin, nullptr, LOAD_NoWarn | LOAD_Quiet)) C->SetMaterial(0, M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetNumCustomDataFloats(3); C->RegisterComponent(); return C; };
 	Tiles = Many(TEXT("/Engine/BasicShapes/Plane.Plane"), TEXT("/Game/World/Materials/M_PoliceLed.M_PoliceLed")); Tiles->SetCastShadow(false); Posts = Many(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")); // the lamps of a police car's light bar: a board of lights, white ones and dark ones
 }
-void FRideRace::Close() { Rules.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>* C : {&Tiles, &Posts}) { if (*C) (*C)->DestroyComponent(); *C = nullptr; } White.Reset(); bShown = false; Bright = -1; Road = nullptr; Of = nullptr; }
+void FRideRace::Close() { Meets.Enter(nullptr); Rules.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>* C : {&Tiles, &Posts}) { if (*C) (*C)->DestroyComponent(); *C = nullptr; } White.Reset(); bShown = false; Bright = -1; Road = nullptr; Of = nullptr; }
 void FRideRace::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Tiles); C.AddReferencedObject(Posts); }
 
 void FRideRace::Paint(float To) { Bright = To; for (int32 I = 0; I < White.Num(); I++) for (int32 K = 0; K < 3; K++) Tiles->SetCustomDataValue(I, K, White[I] ? To * (K == 2 ? .92f : 1.f) : 0.f, false); Tiles->MarkRenderStateDirty(); }
@@ -31,5 +31,5 @@ void FRideRace::Show()
 
 void FRideRace::Draw(Ride::Sheet& S, const std::string& Key, bool bMiles, bool bWords, double Seconds, URideSound* Ears)
 {
-	if (!Rules) return; View.Draw(S, bWords ? Rules->Says(Key, bMiles) : Ride::RaceWords(), Rules->Dark, Seconds); const int Now = View.Beep; View.Beep = 0; if (Now && Ears) if (const TSharedPtr<Ride::StepSound> Steps = Ears->Steps()) for (int K = 0; K < Now; K++) Steps->Tell(Ride::Little::Beep); // Go is twice as loud
+	if (!Rules) return; const Ride::RaceWords Its = bWords ? Rules->Says(Key, bMiles) : Ride::RaceWords(); View.Draw(S, Its, Rules->Dark, Seconds); ShowView.Draw(S, bWords && !Its.Any() ? Meets.Says() : Ride::RaceWords(), 0, Seconds); const int Now = View.Beep; View.Beep = 0; if (Now && Ears) if (const TSharedPtr<Ride::StepSound> Steps = Ears->Steps()) for (int K = 0; K < Now; K++) Steps->Tell(Ride::Little::Beep); // Go is twice as loud
 }

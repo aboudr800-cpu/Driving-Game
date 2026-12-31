@@ -267,6 +267,7 @@ void ARideCar::Tick(float Seconds)
 void ARideCar::Races(Ride::Party* All, bool bBusy)
 {
 	if (!Racing.Rules) return; Ride::Race& R = *Racing.Rules; const bool bFoot = Foot.OnFoot(), bChased = Police && Police->Rules && (Police->Rules->Active() || Police->Rules->Held()); R.Kind = Screen.Kept.Race; R.bFree = All && !bFoot && !bBusy && !Driver && !bChased; if (bFoot && R.Now() == Ride::Race::Stage::Run) R.Quit("You left the race");
+	{ Ride::CarShow& M = Racing.Meets; if (!M.Clock) { M.Clock = [this] { const URideParty* U = Room_(); return U ? U->Now() : 0.0; }; M.Pay = [this](double Sum) { Foot.Store.Earn(Sum); }; M.Tip = [this](const std::string& T) { Racing.Tip = T; }; } M.Enter(All); if (Foot.bOther) M.Key(); Foot.bOther = false; Ride::CarShow::Me_ Now; Now.bFoot = bFoot; Now.Feet = bFoot ? Foot.Feet() : Physics->Pos; Now.Look = Foot.Looks(); Now.bBusy = bBusy || bChased || R.Busy() || Foot.Sits() || Screen.Busy(); Now.Car = Physics.Get(); M.Tick(Now); Foot.Other = M.Offer(); }
 	R.Tick(); if (All) All->bRaces = R.Busy(); Racing.Show(); if (const URideParty* U = Room_()) { Track.Who = TCHAR_TO_UTF8(*U->Name()); Screen.Menu.Who = Track.Who; } Track.Free(!bFoot && !Driver && !Racing.Busy() && !Racing.Held(), Foot.Store.Habits.Has.Cash); Track.Show(All, Screen.Kept.Measure == Ride::Units::Kilometres);
 }
 // The parachute's pull on the player's car. It opens by the key, or by itself when one brakes past the finish line of the strip at more than 90 mph.
