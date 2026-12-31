@@ -5,7 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Game/RideUnits.h"
 
-namespace { constexpr int32 Beams_ = 6, Numbers = 6; constexpr double Seen_ = 1420; }
+namespace { constexpr int32 Beams_ = 6, Numbers = 8; constexpr double Seen_ = 1420; }
 
 ARideTraffic::ARideTraffic()
 {
@@ -21,13 +21,14 @@ void ARideTraffic::Open(const Ride::RideMap& Map, double Amount)
 	for (const std::string& Name : Names)
 	{
 		FKind K; const FString Of = UTF8_TO_TCHAR(Name.c_str()); UStaticMesh* const Body = Mesh(TEXT("SM_Body_") + Of); if (!Body) { UE_LOG(LogTemp, Warning, TEXT("No traffic: run tools/unreal/unreal_traffic.py")); return; } K.Long = Body->GetBounds().BoxExtent.X * 2;
-		const auto Add = [&](UStaticMesh* M) -> FPart&
-		{
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetNumCustomDataFloats(Numbers); C->SetHasPerInstancePrevTransforms(true); C->SetupAttachment(RootComponent); C->RegisterComponent(); All.Add(C); FPart P; P.Mesh = C; return K.Parts.Add_GetRef(P);
-		};
-		Add(Body); for (int32 I = 0; ; I++) { UStaticMesh* const M = Mesh(FString::Printf(TEXT("SM_Axle_%s_%d"), *Of, I)); if (!M) break; FPart& P = Add(M); P.Hub = M->GetBounds().Origin; P.Hub.Y = 0; P.Radius = M->GetBounds().BoxExtent.Z; } Kinds.Add(MoveTemp(K));
+		Add(K, Body); for (int32 I = 0; ; I++) { UStaticMesh* const M = Mesh(FString::Printf(TEXT("SM_Axle_%s_%d"), *Of, I)); if (!M) break; FPart& P = Add(K, M); P.Hub = M->GetBounds().Origin; P.Hub.Y = 0; P.Radius = M->GetBounds().BoxExtent.Z; if (K.Wheel <= 0) K.Wheel = P.Radius; if (TSharedPtr<FRideSheet, ESPMode::ThreadSafe> S = FRideSheet::Of(FString::Printf(TEXT("SM_Axle_%s_%d"), *Of, I), true, true, P.Hub)) K.Fast.Add({S, P.Hub, P.Radius}); } Kinds.Add(MoveTemp(K));
 	}
 	Drivers = Ride::Traffic::For(Map); Drivers->Amount = Amount;
+}
+
+ARideTraffic::FPart& ARideTraffic::Add(FKind& Kind, UStaticMesh* M)
+{
+	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetNumCustomDataFloats(Numbers); C->SetHasPerInstancePrevTransforms(true); C->SetupAttachment(RootComponent); C->RegisterComponent(); All.Add(C); FPart P; P.Mesh = C; return Kind.Parts.Add_GetRef(P);
 }
 
 void ARideTraffic::Put(FKind& Kind, int64 Id, const FTransform& At, double Way, uint32 Paint, const Ride::Driver& D, float Dive)
@@ -38,12 +39,14 @@ void ARideTraffic::Put(FKind& Kind, int64 Id, const FTransform& At, double Way, 
 		if (P.Radius <= 0) { P.Now.Add(At); P.Was.Add(From); continue; }
 		const auto Turned = [&P](double Metres) { return FTransform(FRotator(-FMath::RadiansToDegrees(FMath::Fmod(Metres * 100 / P.Radius, 2 * UE_DOUBLE_PI)), 0, 0).Quaternion(), P.Hub); }; const FTransform Home(-P.Hub); P.Now.Add(Home * Turned(Way) * At); P.Was.Add(Home * Turned(Then) * From);
 	}
-	const FLinearColor C = FLinearColor::FromSRGBColor(FColor(uint8(Paint >> 16), uint8(Paint >> 8), uint8(Paint))); for (const float V : {C.R, C.G, C.B, float(D.Brake), float(D.Signal), float(D.Id % 97) / 97}) Kind.Looks.Add(V);
+	const double Arc = Kind.Wheel > 0 ? Ride::WheelBlur::Arc(D.V * 100 / Kind.Wheel) : 0; const FLinearColor C = FLinearColor::FromSRGBColor(FColor(uint8(Paint >> 16), uint8(Paint >> 8), uint8(Paint))); for (const float V : {C.R, C.G, C.B, float(D.Brake), float(D.Signal), float(D.Id % 97) / 97, float(Arc), float(Ride::WheelBlur::Shows(Arc))}) Kind.Looks.Add(V);
 }
 
 void ARideTraffic::Show(double K, double Seconds, const FVector& Eye)
 {
-	if (!Drivers) return; using namespace Ride; Time += Seconds; const auto& Table = Traffic::All(); const auto& Pts = Road->Points(); After.Reset(); for (FKind& Q : Kinds) { Q.Looks.Reset(); for (FPart& P : Q.Parts) { P.Now.Reset(); P.Was.Reset(); } }
+	if (!Drivers) return; using namespace Ride; Time += Seconds;
+	for (FKind& Q : Kinds) for (int32 I = Q.Fast.Num() - 1; I >= 0; I--) { const FFast W = Q.Fast[I]; if (!W.Sheet->bReady) continue; Q.Fast.RemoveAt(I); if (UStaticMesh* M = W.Sheet->Mesh()) { FPart& P = Add(Q, M); P.Hub = W.Hub; P.Radius = W.Radius; P.Mesh->SetCastShadow(false); P.Mesh->SetCullDistances(9000, 11000); } } // over the sharp wheels, as thick as the spokes have run together
+	const auto& Table = Traffic::All(); const auto& Pts = Road->Points(); After.Reset(); for (FKind& Q : Kinds) { Q.Looks.Reset(); for (FPart& P : Q.Parts) { P.Now.Reset(); P.Was.Reset(); } }
 	struct FLamp { double Far; FTransform At; double Long; size_t Kind; }; TArray<FLamp, TInlineAllocator<64>> Near; const Vec Me = FromUnreal(Eye);
 	const auto Turn = [](double Yaw, double Pitch, double Roll) { return FRotator(FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(FMath::Atan2(-FMath::Cos(Yaw), -FMath::Sin(Yaw))), -FMath::RadiansToDegrees(Roll)).Quaternion(); };
 	const auto Lights = [&](const FTransform& At, size_t Kind) { const double Far = FVector::Dist(At.GetLocation(), Eye); if (Far < 16000) Near.Add({Far, At, Kinds[int32(Kind)].Long, Kind}); };

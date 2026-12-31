@@ -31,6 +31,7 @@ def save(name, col, dx, dy, rough, ao, small=False):
     l = np.sqrt(dx * dx + dy * dy + 1); n = np.stack([-dx / l, -dy / l, 1 / l], 2) * .5 + .5; m = np.stack([rough, ao, np.zeros_like(ao)], 2); grit = np.random.default_rng(1).random(col.shape[:2] + (1,), 'f4') # half steps of eight bits are strewn, or dark rubber gets bands
     for k, a in (('C', srgb(col)), ('N', n), ('M', m)):
         i = Image.fromarray((np.clip(a, 0, 1) * 255 + grit).clip(0, 255).astype('u1')); i = i.resize((i.size[0] // 2, i.size[1] // 2), Image.BOX) if small and k != 'N' else i; i.save(f'{OUT}/T_Tire_{name}_{k}.png', compress_level=3)
+        f = (srgb(col.mean(1, keepdims=True)) if k == 'C' else a.mean(1, keepdims=True)); f = f + .5 / 255; Image.fromarray((np.clip(np.repeat(f, 16, 1), 0, 1) * 255).astype('u1')).resize((16, 512), Image.BOX).save(f'{OUT}/T_Tire_{name}_fast_{k}.png')  # the same rubber turning fast: letters and blocks run into rings
 edge = lambda d, w: soft(0, w, d) # a flank w millimetres wide
 
 def wall(kind):

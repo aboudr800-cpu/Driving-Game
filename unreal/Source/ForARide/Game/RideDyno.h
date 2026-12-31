@@ -9,7 +9,7 @@ class AActor; class UStaticMeshComponent;
 class FRideDyno : public FGCObject
 {
 public:
-	void Close(); bool On() const { return Up > .001; } double Lift() const; double Turned() const { return Wheel; } double Revs() const { return Omega > 1 ? Engine : 0; } bool Pulling() const { return bPulls; } // Revs: of the engine, also while the drums run out after a pull, 0 at rest; Lift: metres the car is raised by; Turned: how far its wheels have turned on the drums
+	void Close(); bool On() const { return Up > .001; } double Lift() const; double Turned() const { return Wheel; } double Speed() const { return Omega; } double Revs() const { return Omega > 1 ? Engine : 0; } bool Pulling() const { return bPulls; } // Revs: of the engine, also while the drums run out after a pull, 0 at rest; Lift: metres the car is raised by; Turned: how far its wheels have turned on the drums, Speed: how fast they do, radians a second
 	void Step(AActor* Owner, bool bOpen, const Ride::CarSpec& Spec, double Rpm, float Seconds); // once a picture. Rpm: of the pull, 0 without one
 	FTransform Body() const; void Place(const Ride::CarPhysics& Car, const FVector& Ground); // Body: how the car stands next to where it stood. Place: everything under it, in the car's own measure, cm. Ground: the road under the middle of the car there
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideDyno"); }

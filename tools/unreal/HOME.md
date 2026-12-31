@@ -22,6 +22,13 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 4. Act on the largest line, not on a guess: guests: `ride.Guests` (11); shadows: `Ride.CasinoShades` (5); the ceiling: fewer and larger lamps (`ceiling` in `casino_parts.py`); MegaLights better than "as it is" and not noisier: switch it on for the hall. If the game's own share is above 10, it is the processor, and lamps will not help: `stat game`, people first.
 5. Does the room still look right: people with soft shadows at the tables, bottles behind the bar, the front of the house at night from the road.
 
+## Fast wheels (31 December 2026)
+
+1. Pull, compile. New: `World/RideSpin.cpp`, `Wheels/WheelBlur.cpp`; likeliest to need mending: `FRideSheet::Mesh` and its pictures.
+2. ★ `node tools/unreal/prepare.mjs wheels spins` (some ten minutes; the tires' pictures are made afresh because each now has a fast one).
+3. ★ In the Output Log (Cmd): `unreal_wheels.py`, `unreal_cars.py`, `unreal_traffic.py`. No map has to be built again.
+4. Look, on a sunny day from the side and from behind, with a rim of the workshop, a car's own, police and traffic: from standing to 100 mph the spokes should run together without a jump and never stand still or turn backwards; the brakes should show through. A sheet that is not there: is it facing the wrong way (`FRideSheet::Mesh`, the order of the corners)? Too bright in the shade of the fender: `r.TranslucencyLightingVolumeDim`, or darken `Color` in `M_RimSpin`.
+
 ## Tonight: this PC, which last built 63b3a77 (30 December 2026)
 
 For Claude on the player's PC. All work is merged on `claude/dazzling-tesla-3mexac`; the casino's branch is no longer needed. Keep the order, work alone, keep tokens low, mend errors one by one, commit and push what was mended. Never delete `unreal/Content`; upload nothing before the player says so. After every part tell the player in a sentence what works.

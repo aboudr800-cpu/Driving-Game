@@ -27,7 +27,8 @@ for kind_, props in (('Coat', dict(shading_model=unreal.MaterialShadingModel.MSM
     elif kind_ == 'Cut': w.sums(LEVEL + WORN + NO_COAT + ' Hole = Map.w;', dict(Hole=F1), dict(Hole=P.MP_OPACITY_MASK))
     else: w.sums(LEVEL + WORN + NO_COAT)
     if kind_ == 'Coat': w.done()
-tyre = basis('M_CarTyre', two_sided=True); tyre.sums(LEVEL + 'Color = S.Tyre(Base, Noise, Wet, Rough);')
+tyre = basis('M_CarTyre', two_sided=True); tyre.map('FastMap', WHITE); tyre.map('FastSlopes', FLAT); tyre.number('HasFast', 0); tyre.give('Smear', tyre.node('ScalarParameter', parameter_name='Smear', default_value=0, use_custom_primitive_data=True, primitive_data_index=19))  # turning fast its letters run into rings: wheel_spins.py, World/RideSpin.cpp
+tyre.sums('float Quick = saturate(Smear) * HasFast; Map = lerp(Map, FastMap, Quick); Slopes = lerp(Slopes, FastSlopes, Quick); ' + LEVEL + 'Color = S.Tyre(Base, Noise, Wet, Rough);')
 lamp = basis('M_CarLamp', normals=False, two_sided=True)
 for n, k in (('Brake', 0), ('Lights', 1), ('Red', 2), ('Blue', 3)): lamp.give(n, lamp.node('ScalarParameter', parameter_name=n, default_value=0, use_custom_primitive_data=True, primitive_data_index=k))
 for n in ('OnBrake', 'OnLights', 'OnRed', 'OnBlue'): lamp.number(n, 0)
@@ -131,12 +132,12 @@ MASTER = dict(Plate=plate, Paint=paint, Accent=accent, AccentCut=accent_cut, Dia
 # ---- one car
 FRONT = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'headlights.json'), encoding='utf-8'))
 def car(cid):
-    src = os.path.join(FOLDER, cid); info = json.load(open(os.path.join(src, 'parts.json'))); into = f'/Game/Cars/{cid}'; pictures(src, into + '/Pictures', sorted({m[k] for m in info['materials'] for k in ('map', 'normal', 'worn') if m.get(k)})); made = {}
+    src = os.path.join(FOLDER, cid); info = json.load(open(os.path.join(src, 'parts.json'))); into = f'/Game/Cars/{cid}'; pictures(src, into + '/Pictures', sorted({m[k] for m in info['materials'] for k in ('map', 'normal', 'worn', 'fast', 'fast_normal') if m.get(k)})); made = {}
     front = FRONT.get(cid.split('_')[0], {})
     for m in info['materials']:  # the role in an instance's name tells RideCar what the garage may change
         shines = front.get('slots', {}).get(m['slot'])
         if shines is not None: m.update(kind='Lamp', lamp='headlight')
-        colour = PAINT.get(cid, m['colour']) if m['role'] == 'paint' and not m['map'] else m['colour']; rubber = m['role'] == 'tyre' and m['kind'] in ('Part', 'Coat'); numbers = dict(Metal0=m['metal'], Rough0=m['rough'], Dirt=.05 if m['role'] in ('interior', 'screen', 'paint', 'second', 'carbon', 'glass', 'rim') else .10, Bumps=1. if m['normal'] else 0.); colours = dict(Colour=colour)
+        colour = PAINT.get(cid, m['colour']) if m['role'] == 'paint' and not m['map'] else m['colour']; rubber = m['role'] == 'tyre' and m['kind'] in ('Part', 'Coat'); numbers = dict(Metal0=m['metal'], Rough0=m['rough'], Dirt=.05 if m['role'] in ('interior', 'screen', 'paint', 'second', 'carbon', 'glass', 'rim') else .10, Bumps=1. if m['normal'] else 0., **(dict(HasFast=1.) if rubber and m.get('fast') else {})); colours = dict(Colour=colour)
         if cid == 'gt2rs' and m['role'] == 'trim': numbers['Split'] = 1.
         if cid == 'gt2rs' and m['slot'] == 'Coloured': numbers['Rough0'] = .34  # the bumper's lower half is satin, not dull
         if m['kind'].startswith('Accent'): numbers.update(As=m['accent'][0], Which=m['accent'][1])
@@ -149,7 +150,7 @@ def car(cid):
             numbers.update(OnLights=0., Lens=shines.get('lens', 0), Beam=6000., Strip=shines.get('strip', 0), Below=shines.get('below', 1000), ByMap=shines.get('by_map', 0), Chrome=shines.get('chrome', 0), Flat=front.get('flat', 1), Square=front.get('square', 0)); colours.update({f'Eye{k}': e for k, e in enumerate(front['eyes'])})
             if 'strip' in shines and not shines.get('lens'): colours['Shine'] = (.93, .97, 1.)
             if 'ink' in shines: colours['Colour'] = shines['ink']
-        maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal'), ('Worn', 'worn')) if m.get(j) and (k != 'Worn' or m['kind'] in worn_of) and m['kind'] not in ('Dials', 'Screen', 'Led', 'Stars', 'Shift', 'Mirror') and not (k == 'Slopes' and m['kind'] == 'Symbol') and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else worn_of[m['kind']] if m.get('worn') and m['kind'] in worn_of else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
+        maps = {k: T[m[j]] for k, j in (('Map', 'map'), ('Slopes', 'normal'), ('Worn', 'worn')) if m.get(j) and (k != 'Worn' or m['kind'] in worn_of) and m['kind'] not in ('Dials', 'Screen', 'Led', 'Stars', 'Shift', 'Mirror') and not (k == 'Slopes' and m['kind'] == 'Symbol') and not (k == 'Slopes' and m['kind'] in ('Glass', 'Lamp'))}; maps.update({k: T[m[j]] for k, j in (('FastMap', 'fast'), ('FastSlopes', 'fast_normal')) if rubber and m.get(j)}); made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", (tyre if rubber else worn_of[m['kind']] if m.get('worn') and m['kind'] in worn_of else MASTER[m['kind']]).m, into + '/Materials', numbers, colours, maps)
     for p in info['parts']:
         file = os.path.join(src, f"SM_{cid}_{p['name']}.rmesh"); asset = os.path.join(ROOT, 'unreal', 'Content', 'Cars', cid, f"SM_{cid}_{p['name']}.uasset"); same = os.path.exists(asset) and os.path.getmtime(asset) > os.path.getmtime(file); path = f"{into}/SM_{cid}_{p['name']}"  # same: nothing new since it was brought in, which takes a minute a car
         mesh = unreal.load_asset(path) if same else unreal.RideEditor.import_parts(file, path, False)

@@ -1,6 +1,6 @@
 // Makes everything the Unreal project needs that is too big for the repository: maps, sounds, pictures of road and ground, skies, cars, trees and plants. About an hour the first time; what is there already is skipped.
 //   node tools/unreal/prepare.mjs            all of it, on the home PC. Needs git, Node and Python 3.
-//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds music surfaces cars prize wheels phone store chassis casino plants
+//   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds music surfaces cars prize wheels spins phone store chassis casino plants
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +36,8 @@ await part('prize', ['sp3', 'gt3r'].map(c => `unreal/Import/CarParts/${c}/parts.
   for (const [id, file] of [['sp3', 'ferrari_daytona_sp3'], ['gt3r', 'porsche_992_gt3_r_rexy']]) run(`node unpack.mjs "${path.resolve('tools/cars/prize', file + '.glb')}" ${id}.glb`, at);
   run(`${python} tools/unreal/prize_cars.py unreal/Import/PrizeCars unreal/Import/Cars`); run(`${python} tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts sp3 gt3r`);
 });
-await part('wheels', ['unreal/Data/Rims/caliper_rear.rim', 'unreal/Import/Tires/T_Tire_slick_tread_M.png'], () => { run('node tools/unreal/export_wheels.mjs unreal/Import/ride-cars unreal/Data/Rims'); run(`${python} tools/unreal/make_tires.py unreal/Import/ride-cars unreal/Import/Tires`); }); // after the cars, which fetch the browser game's newest version
+await part('wheels', ['unreal/Data/Rims/caliper_rear.rim', 'unreal/Import/Tires/T_Tire_slick_tread_fast_M.png'], () => { run('node tools/unreal/export_wheels.mjs unreal/Import/ride-cars unreal/Data/Rims'); run(`${python} tools/unreal/make_tires.py unreal/Import/ride-cars unreal/Import/Tires`); }); // after the cars, which fetch the browser game's newest version
+await part('spins', ['unreal/Data/Spins/gt3r_RR.spin', 'unreal/Data/Spins/gt2rs_RR.spin', 'unreal/Data/Spins/SM_Axle_sedan_0.spin'], () => run(`${python} tools/unreal/wheel_spins.py`)); // how the wheels of all cars look when they turn fast; after cars and prize
 await part('phone', ['unreal/Import/Phone/SM_Phone.rmesh'], () => run(`${python} tools/unreal/make_phone.py unreal/Import/Phone`));
 await part('store', ['unreal/Import/Store/store.json', 'unreal/Import/PeopleParts/people.json', 'unreal/Data/goods.txt'], () => { run(`${python} tools/unreal/fetch_people.py unreal/Import/People`); run(`${python} tools/unreal/make_people.py unreal/Import/People unreal/Import/PeopleParts`); run(`${python} tools/unreal/make_store.py unreal/Import/People unreal/Import/Store`); run(`${python} tools/unreal/fill_shops.py unreal/Import/Store unreal/Data/goods.txt`); }); // beer, smokes, money and what stands on the shelves; the shops themselves come with the stops
 await part('chassis', ['unreal/Import/Chassis/chassis.json'], () => { run(`${python} tools/unreal/fetch_people.py unreal/Import/People`); run(`${python} tools/unreal/make_chassis.py unreal/Import/People/goods/coilover.glb unreal/Import/Chassis`); });

@@ -5,6 +5,7 @@
 #include "Police/Patrol.h"
 #include "Sound/Siren.h"
 #include "UI/ChaseView.h"
+#include "World/RideSpin.h"
 #include "RidePolice.generated.h"
 
 class ARideTraffic; class UInstancedStaticMeshComponent; class UPointLightComponent; class URideSound; class USpotLightComponent; class UStaticMeshComponent;
@@ -25,7 +26,7 @@ public:
 	bool Film(class UCameraComponent* Camera, const FVector& At, double Ground) const; // during an arrest the camera goes round the car; false when there is none
 
 private:
-	struct FLook { int32 Id = -1; Ride::PoliceKind Kind = Ride::PoliceKind::Charger; USceneComponent* Root = nullptr; UStaticMeshComponent *Body = nullptr, *Glass = nullptr, *Wheels[4]{}, *Calipers[4]{}; UInstancedStaticMeshComponent* Leds = nullptr; USpotLightComponent* Beams[2]{}; UPointLightComponent* Sides[2]{}; double Far = 0; bool bLit = false; };
+	struct FLook { int32 Id = -1; Ride::PoliceKind Kind = Ride::PoliceKind::Charger; USceneComponent* Root = nullptr; UStaticMeshComponent *Body = nullptr, *Glass = nullptr, *Wheels[4]{}, *Calipers[4]{}; UInstancedStaticMeshComponent* Leds = nullptr; USpotLightComponent* Beams[2]{}; UPointLightComponent* Sides[2]{}; double Far = 0; bool bLit = false; FRideSpin Spin; };
 	FLook& LookFor(const Ride::PoliceUnit& U); void Paint(FLook& L, const Ride::LightBar& B, bool bOn);
 	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Kept; UPROPERTY() TObjectPtr<URideSound> Roar; TArray<FLook> Looks; int32 Roars = -1, Level = 0; double Time = 0;
 };

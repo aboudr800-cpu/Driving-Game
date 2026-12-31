@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Driving/Traffic.h"
+#include "World/RideSpin.h"
 #include "RideTraffic.generated.h"
 
 class UInstancedStaticMeshComponent; class USpotLightComponent;
@@ -26,9 +27,10 @@ public:
 
 private:
 	struct FPart { UInstancedStaticMeshComponent* Mesh = nullptr; FVector Hub = FVector::ZeroVector; double Radius = 0; TArray<FTransform> Now, Was; }; // a hub and a radius for wheels
-	struct FKind { TArray<FPart> Parts; TArray<float> Looks; double Long = 0; }; // paint, brake light, signal, a number of its own
+	struct FFast { TSharedPtr<FRideSheet, ESPMode::ThreadSafe> Sheet; FVector Hub; double Radius; }; // how an axle's wheels look at speed, until it is ready to be drawn
+	struct FKind { TArray<FPart> Parts; TArray<FFast> Fast; double Wheel = 0; TArray<float> Looks; double Long = 0; }; // paint, brake light, signal, a number of its own, how far its wheels turn in a moment, how much of their spokes has run together
 	struct FPose { FTransform At; double Spin; float Dive; };
-	void Put(FKind& Kind, int64 Id, const FTransform& At, double Way, uint32 Paint, const Ride::Driver& D, float Dive);
+	FPart& Add(FKind& Kind, UStaticMesh* Mesh); void Put(FKind& Kind, int64 Id, const FTransform& At, double Way, uint32 Paint, const Ride::Driver& D, float Dive);
 
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> All; UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Beams;
 	std::unique_ptr<Ride::Traffic> Drivers; const Ride::RideMap* Road = nullptr; TArray<FKind> Kinds; TMap<int64, FPose> Before, After; double Time = 0;
