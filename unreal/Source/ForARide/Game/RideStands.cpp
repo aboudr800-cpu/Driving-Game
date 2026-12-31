@@ -44,6 +44,7 @@ void FRideStands::Put(int32 Fan)
 void FRideStands::Show(double Dt, const FVector& Eye, const std::vector<Ride::Stands::Car>& Cars)
 {
 	if (!Kinds.Num() || !Mine.IsValid()) return; Time += Dt; UWorld* const World = Mine->GetWorld();
+	if (Dt > 0) { Passing = FMath::Max(Passing * FMath::Exp(-1.5 * Dt), FMath::Min(60., (Eye - Seen).Size() / 100 / Dt)); Seen = Eye; } if (Passing > 6) Brought = Time; // a new person takes 30 ms to come: nobody racing past waits for that, the drawn ones do
 	// Too much for this computer: one living body fewer after a while below 57 pictures a second.
 	if (Dt > 0 && Dt < .2) Pace += (Dt - Pace) * .03; if (Pace > 1 / 57. && Crowd.Alive.size() > 0) Slow += Dt; else Slow = FMath::Max(0., Slow - Dt); const int32 Wanted = bNoBody ? 0 : FMath::Clamp(LivingWanted.GetValueOnGameThread(), 0, 16); if (Slow > 5) { Slow = 1.5; Crowd.Living = FMath::Max(2, Crowd.Living - 1); } Crowd.Living = FMath::Min(Crowd.Living, Wanted);
 	Crowd.Step(Dt, Ride::FromUnreal(Eye), Cars, [this](int K) { Put(K); });

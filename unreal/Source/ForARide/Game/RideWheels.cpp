@@ -3,6 +3,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Game/RidePaint.h"
 #include "Game/RideSlot.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -64,7 +66,11 @@ bool FRideWheels::Arrived(UObject* Owner, const TArray<TObjectPtr<UStaticMeshCom
 	TArray<UMaterialInterface*> Wear[2]; for (int32 E = 0; E < 2; E++)
 	{
 		const auto Skin = [&](const TCHAR* Part) { UMaterialInstanceDynamic* I = UMaterialInstanceDynamic::Create(Rubber, Owner); for (const TCHAR* K : {TEXT("C"), TEXT("N"), TEXT("M")}) { const FString Name = FString::Printf(TEXT("T_Tire_%s_%s_%s"), UTF8_TO_TCHAR(Ride::ShapeOf(M->Rims.End[size_t(E)].Kind).Id.c_str()), Part, K); if (UTexture* T = LoadObject<UTexture>(nullptr, *(FString(TEXT("/Game/World/Tires/")) + Name + TEXT(".") + Name))) I->SetTextureParameterValue(FName(*(FString(TEXT("Skin")) + K)), T); } return I; };
-		Wear[E].SetNum(Parts); const auto Put = [&](WheelPart P, UMaterialInterface* I) { Wear[E][int32(P)] = I; }; Put(WheelPart::Face, Dress(Metal, All[size_t(Is.Face)])); Put(WheelPart::Lip, Dress(Metal, Is.Lip < 0 ? Turned : All[size_t(Is.Lip)])); Put(WheelPart::Barrel, Dress(Metal, All[size_t(Is.Barrel)])); Put(WheelPart::Bits, Dress(Piece, Is.Bolts < 0 ? Steel : All[size_t(Is.Bolts)])); Put(WheelPart::Disc, Dress(Piece, Ceramic)); Put(WheelPart::Caliper, Cal); Put(WheelPart::Side, Skin(TEXT("wall"))); Put(WheelPart::Back, Skin(TEXT("wall"))); Put(WheelPart::Tread, Skin(TEXT("tread")));
+		// The size on the wall, as this very tire has it: painted here once, and the material raises it out of the rubber.
+		const Ride::Corner& Q = M->At[E]; const Ride::TireKind& Is_ = Ride::ShapeOf(M->Rims.End[size_t(E)].Kind); UTextureRenderTarget2D* const Size = NewObject<UTextureRenderTarget2D>(Owner); Size->bAutoGenerateMips = true; Size->ClearColor = FLinearColor::Black; Size->InitCustomFormat(1024, 96, PF_B8G8R8A8, true);
+		{ constexpr double Dot = 60 / .72; Ride::Sheet Pic; Pic.Clear(1024, 96, 1); Pic.Text(Ride::Face::Plain, 512, 78, Dot, Ride::TireSize(M->Rims.End[size_t(E)].Kind, Q.R, Q.RimR, Q.TireWidth), Ride::Ink{1, 1, 1, 1}, .5); Pic.Finish(); RidePaint(Owner, Size, Pic, [](int32) -> UTexture* { return nullptr; }); }
+		const auto Wall = [&] { UMaterialInstanceDynamic* I = Skin(TEXT("wall")); const double Mm = Is_.Size[2] / 60; I->SetTextureParameterValue(TEXT("Letters"), Size); I->SetVectorParameterValue(TEXT("SizeAt"), FLinearColor(float(Is_.Size[0]), float(Is_.Size[1] / Is_.L), float(1024 * Mm / 974), float(96 * Mm / Is_.L))); return I; };
+		Wear[E].SetNum(Parts); const auto Put = [&](WheelPart P, UMaterialInterface* I) { Wear[E][int32(P)] = I; }; Put(WheelPart::Face, Dress(Metal, All[size_t(Is.Face)])); Put(WheelPart::Lip, Dress(Metal, Is.Lip < 0 ? Turned : All[size_t(Is.Lip)])); Put(WheelPart::Barrel, Dress(Metal, All[size_t(Is.Barrel)])); Put(WheelPart::Bits, Dress(Piece, Is.Bolts < 0 ? Steel : All[size_t(Is.Bolts)])); Put(WheelPart::Disc, Dress(Piece, Ceramic)); Put(WheelPart::Caliper, Cal); Put(WheelPart::Side, Wall()); Put(WheelPart::Back, Wall()); Put(WheelPart::Tread, Skin(TEXT("tread")));
 	}
 	for (int32 I = 0; I < 4; I++)
 	{

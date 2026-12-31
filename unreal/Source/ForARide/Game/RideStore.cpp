@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Game/RideBody.h"
+#include "Game/RidePerson.h"
 #include "Game/RideUnits.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -175,9 +176,25 @@ void FRideStore::Folks(float Seconds)
 	for (int32 K = 0; K < 2; K++) if (Person& P = People[K]; P.Move && P.Body) { const Ride::Folk& F = *Both[K]; Ride::Poser Pose(P.Move->Bones.Rest); Ride::Play(Pose, F, Time + K * 7); P.Move->Set(Pose.S); const double Cs = FMath::Cos(F.Yaw), Sn = FMath::Sin(F.Yaw); Ride::Frame3 B; B.At = F.At; B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; P.Body->SetWorldTransform(P.Move->Bones.InWorld(B)); }
 }
 
+// The player's own body under their own eyes, posed as friends see it, the hands on whatever they hold. False when there is nobody: then the plain arms do it.
+bool FRideStore::Mine_(const Ride::Gaze& Eyes, const Ride::HandGoal& Left, const Ride::HandGoal& Right, bool bHide)
+{
+	const bool bThere = Own && *Own && Own->Rest(); const bool bWalks = Gait.What == Ride::Doing::Walking; bOwn = bThere && (bWalks ? !bHide || bSelf : !bHide && (Left.bOn || Right.bOn)); if (!bOwn) return bThere;
+	const Ride::Body& R = *Own->Rest(); const double K = Own->TallNow(); Ride::Poser P(R); Ride::HandGoal L_ = Left, R_ = Right; L_.Wrist = L_.Wrist * (1 / K); R_.Wrist = R_.Wrist * (1 / K); const Ride::Frame3 E = Ride::InWorld(Eyes, Ride::Frame3{}); Ride::Frame3 B;
+	if (bWalks)
+	{
+		if (Gait.Speed > .15f || Gait.Low > .05f) Ride::Walk(P, {Gait.Phase, Gait.Speed, Gait.Low, 0}, Time); else Ride::Stand(P, Time, .4);
+		const double Cs = FMath::Cos(double(Gait.Body)), Sn = FMath::Sin(double(Gait.Body)); B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; Ride::Vec Is = Ride::EyesIn(P, 0).At * K; { const double Down = FMath::Clamp(-Eyes.Pitch, 0., 1.4); Is.Z -= .05 + .17 * FMath::Sin(Down); Is.Y += .05 * FMath::Sin(Down); } /* whoever looks down brings the head forward, over the chest instead of into the collar */ B.At = E.At - B.Right * Is.X - B.Up * Is.Y - B.Out * Is.Z; if (FMath::Abs(B.At.Y - double(Gait.Y)) < .2) B.At.Y = double(Gait.Y);
+		const auto In = [&B](const Ride::Vec& V) { return Ride::Vec{B.Right.Dot(V), B.Up.Dot(V), B.Out.Dot(V)}; }; Ride::Frame3 Me; Me.At = In(E.At - B.At) * (1 / K); Me.Right = In(E.Right); Me.Up = In(E.Up); Me.Out = In(E.Out);
+		Ride::LookAt(P, Me.At - Me.Out * 4., .8); Ride::ArmsUp(P, L_, R_, Me);
+	}
+	else { Ride::ArmsOf(P, L_, R_, Eyes.Pitch); B = Ride::BodyIn(E, R, Eyes.Pitch); B.At = E.At + (B.At - E.At) * K; }
+	Own->Show(true); Own->Headless(!(bSelf && bHide)); Own->Move(P, B); Own->Settle(); /* at once: a picture later the hands would trail behind the phone */ return true;
+}
+
 void FRideStore::Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide)
 {
-	const auto& S = Habits.S; const auto World = [&Eyes](const Ride::Frame3& F) { return Ride::InWorld(Eyes, F); }; Ride::HandGoal Left = S.Left, Right = S.Right; if (Phone) Right = Ride::HandOn(*Phone, Ride::Holds::Phone, true); const bool bArms = !bHide && (Left.bOn || Right.bOn);
+	const auto& S = Habits.S; const auto World = [&Eyes](const Ride::Frame3& F) { return Ride::InWorld(Eyes, F); }; Ride::HandGoal Left = S.Left, Right = S.Right; if (Phone) Ride::HandsOnPhone(*Phone, bSelf ? 0 : Sideways, Left, Right); const bool bArms = !Mine_(Eyes, Left, Right, bHide) && !bHide && (Left.bOn || Right.bOn);
 	if (Arms) { Arms->SetVisibility(bArms); if (bArms && ArmsMove) { const Ride::Body& B = ArmsMove->Bones.Rest; Ride::Poser P(B); Ride::ArmsOf(P, Left, Right, Eyes.Pitch); ArmsMove->Set(P.S); const Ride::Frame3 At = Ride::BodyIn(Ride::InWorld(Eyes, Ride::Frame3{}), B, Eyes.Pitch); Arms->SetWorldTransform(ArmsMove->Bones.InWorld(At)); } }
 	const bool bOn = !bHide; const Ride::Frame3 Bt = World(S.Bottle);
 	for (int32 K = 0; K < 6; K++) { Put(Bottle[K], bOn && S.bBottle && S.Brand == K, Bt); if (K < 3) Put(Cap[K], bOn && S.bCap && S.Brand == K, World(S.Cap)); if (Bottle[K].M) Bottle[K].M->SetScalarParameterValue(TEXT("Cold"), K < 3 ? float(Chill) : .12f); }
@@ -223,7 +240,7 @@ void FRideStore::Show(float Seconds)
 
 void FRideStore::Look(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide, float Seconds)
 {
-	Show(Seconds);
+	Show(Seconds); { int Paid = 0; for (const Ride::Bottle& B : Habits.Has.Beer_) Paid += B.bPaid; if (HadPaid >= 0 && Paid > HadPaid) Reminds = 14; HadPaid = Paid; Reminds = Paid ? FMath::Max(Reminds - double(Seconds), 0.) : 0; }
 	Ride::Gaze E = Eyes; Hands(E, Phone, bHide); Air(E);
 }
 
@@ -239,5 +256,6 @@ void FRideStore::Says(Ride::FootState& F) const
 {
 	const Ride::Shop* S = Shop(); const auto Money = [](double V) { char L[24]; std::snprintf(L, sizeof L, "$%.2f", V); return std::string(L); };
 	if (S && S->At != Ride::Shop::Aims::None && !S->Prompt.empty()) { F.Prompt = S->Prompt; for (const Ride::Choice& C : S->Choices) F.Choices.emplace_back(C.Says, C.Price > 0 ? Money(C.Price) : std::string()); F.Chosen = S->Chosen; }
+	else if (Reminds > 0 && Habits.InHand() < 2) { const bool bHeld = Habits.InHand() == 1; F.Key = bHeld ? (F.bPad ? "RT" : "Left click") : F.bPad ? "D-pad left" : "1"; F.Prompt = bHeld ? F.bPad ? "Hold to drink" : "Hold to drink   V to throw it" : "Beer in your pocket: take it out"; } // or nobody finds it
 	for (const Spoken& L : Talk) F.Spoken.emplace_back(TCHAR_TO_UTF8(*L.Who), TCHAR_TO_UTF8(*L.What)); if ((S && !S->Choices.empty()) || Habits.bMoney()) F.Cash = Money(Habits.Has.Cash);
 }

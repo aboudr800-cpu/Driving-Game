@@ -28,7 +28,10 @@ namespace Ride
 		static Character Like(double X, double Z);
 		static constexpr size_t MostTrees = 40000, MostSmall = 22000, MostLitter = 18000; // on the whole screen and behind it, for an RTX 3080 at 1440p with time to spare
 		struct Near { double Distance; std::array<uint32_t, PlantKinds> Count; };
-		static double Choose(std::vector<Near>& Cells); // turns what stands in each square into how many of each are drawn, never more than the limits; what it returns, times a distance, goes into Grow
+		static size_t Group(size_t Kind) { return Kind < size_t(Plant::Young) ? 0 : Kind < size_t(Plant::Needles) ? 1 : 2; }
+		static std::array<double, 3> Tight(const std::vector<Near>& Cells, std::array<double, 3> Last); // how much further away than it is everything of a group counts, so that no more than the limits is drawn; stays what it was as long as it does
+		static double Drawn(Plant P, double Distance); // the share that stands there at all, those that are still growing too
+		static double Stands(uint32_t N, uint32_t Count, double Luck, double Share); // how big the N-th of a square's plants is where Share of them is wanted: 0 not there, 1 whole. It hangs on nothing else, so nothing comes, goes or jumps because of its neighbours, and each grows slowly on the way there
 
 	private:
 		struct Spot { double X, Z, Luck, Want, Room; bool bOn; };

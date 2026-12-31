@@ -15,6 +15,6 @@ public:
 
 private:
 	struct FKind { TObjectPtr<UInstancedStaticMeshComponent> Many; TArray<int32> Free; }; TArray<FKind> Kinds; struct FSpot { int32 Kind = INDEX_NONE, Nr = INDEX_NONE; }; TArray<FSpot> Spots; // Kinds: one of us in one pose; Free: places in it that nobody has; Spots: where each of the crowd is drawn
-	struct FLive { int32 Fan = INDEX_NONE, Who = -1; TUniquePtr<FRidePerson> Body; TObjectPtr<UStaticMeshComponent> Cap; Ride::Stance Was; Ride::Watching Pose = Ride::Watching::Sits; double Since = 9; bool bTried = false; }; TArray<FLive> Living; TArray<TObjectPtr<UStaticMesh>> Caps; TWeakObjectPtr<AActor> Mine; double Time = 0, Brought = 0, Pace = 1 / 60., Slow = 0; bool bNoBody = false;
+	struct FLive { int32 Fan = INDEX_NONE, Who = -1; TUniquePtr<FRidePerson> Body; TObjectPtr<UStaticMeshComponent> Cap; Ride::Stance Was; Ride::Watching Pose = Ride::Watching::Sits; double Since = 9; bool bTried = false; }; TArray<FLive> Living; TArray<TObjectPtr<UStaticMesh>> Caps; TWeakObjectPtr<AActor> Mine; double Time = 0, Brought = 0, Pace = 1 / 60., Slow = 0; FVector Seen = FVector::ZeroVector; double Passing = 0; /* how fast the eye goes by, m/s */ bool bNoBody = false;
 	int32 KindOf(const Ride::Stands::Fan& F) const { return F.Who * int32(Ride::Watching::Count) + int32(F.Now); } FTransform Stand(const Ride::Stands::Fan& F) const; void Put(int32 Fan); bool Alive(int32 Fan) const; void Leave(FLive& L);
 };

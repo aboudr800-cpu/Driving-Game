@@ -25,6 +25,8 @@ public:
 	void Hook(Ride::Walker& Who); // walls and floors to walk on
 	// Everything in its place for this picture. Phone: how it lies in the hand, in the eyes' measure, or nothing.
 	void Look(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide, float Seconds);
+	// The player's own person, seen through their own eyes on foot: with their skin, sleeves and shadow. Without one the plain arms of SK_arms do it. Gait: as friends see them; Sideways: how far the phone is turned; bSelf: they take a picture of themselves, so they are in it, head and all. bOwn: they are to be seen now.
+	class FRidePerson* Own = nullptr; Ride::Afoot Gait; double Sideways = 0; bool bSelf = false, bOwn = false;
 	void Dazed(UCameraComponent* Camera); double Late(double Steer, double Seconds); // what beer and smoke do to the picture, and to hands on a steering wheel
 	void Says(Ride::FootState& F) const; Ride::Habits Habits; double Aside = 0; /* cash that lies on a table of the casino: kept with the rest, so that nothing is lost if the game stops there */ bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
 	bool Uses() const { return Now.bUse; } uint8 InHand() const { return Habits.InHand(); }
@@ -34,7 +36,7 @@ public:
 private:
 	struct Piece { TObjectPtr<UStaticMeshComponent> C; TObjectPtr<UMaterialInstanceDynamic> M; };
 	void Things(AActor* Owner); Piece Make(const TCHAR* Mesh, const TCHAR* Alive = nullptr); static void Put(const Piece& P, bool bOn, const Ride::Frame3& F = {}, const Ride::Vec& Off = {}, const FVector& Size = FVector::OneVector, double Tilt = 0); // Off: along the thing's Right, Up and Out; Tilt: about its Out
-	UInstancedStaticMeshComponent* Many(const FString& Mesh, int32 Numbers = 0); void Bring(int32 Nr); void Welcome(int32 K); void Show(float Seconds); void Leave(); void Bottles(); void Folks(float Seconds); void Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide); void Air(const Ride::Gaze& Eyes); void Save();
+	UInstancedStaticMeshComponent* Many(const FString& Mesh, int32 Numbers = 0); void Bring(int32 Nr); void Welcome(int32 K); void Show(float Seconds); void Leave(); void Bottles(); void Folks(float Seconds); void Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide); bool Mine_(const Ride::Gaze& Eyes, const Ride::HandGoal& Left, const Ride::HandGoal& Right, bool bHide); void Air(const Ride::Gaze& Eyes); void Save();
 	TWeakObjectPtr<AActor> Mine; TSharedPtr<Ride::StepSound> Ears_; std::vector<std::unique_ptr<Ride::Shop>> All; int32 Here = -1; Ride::Shop* Shop() const { return Here >= 0 ? All[size_t(Here)].get() : nullptr; }
 	TArray<TStrongObjectPtr<UObject>> Ready; // what the shops are made of, kept in memory
 	TArray<TObjectPtr<class URectLightComponent>> Tubes; // the light under the ceiling of the shop that is near
@@ -42,5 +44,5 @@ private:
 	Piece Bottle[6], Beer, Drink, Cap[3], Smoke[2], Ash, Glow, Pack, PackOne, Lighter[4], Flame; TObjectPtr<UPointLightComponent> Fire, Coal; TObjectPtr<USkeletalMeshComponent> Arms; TObjectPtr<URideAnim> ArmsMove;
 	TArray<Piece> Leaves, Coolers; TArray<TObjectPtr<UInstancedStaticMeshComponent>> Shelves; TObjectPtr<UInstancedStaticMeshComponent> Cold[3], Notes[15], Puffs; TArray<Piece> Lies; std::array<int, 3> Stood{-1, -1, -1};
 	struct Person { TObjectPtr<AActor> Actor; TObjectPtr<URideAnim> Move; TObjectPtr<USkeletalMeshComponent> Body; }; Person People[2]; bool bMissed = false; uint64 Drawn = 0;
-	Ride::HabitInput Now; int Pick = 0; bool bDazed = false; double Time = 0, Unsaved = 0, Slow = 0, Chill = 0; FString Kept; struct Spoken { FString Who, What; double Left; }; TArray<Spoken> Talk;
+	Ride::HabitInput Now; int Pick = 0; bool bDazed = false; double Time = 0, Unsaved = 0, Slow = 0, Chill = 0, Reminds = 0; int HadPaid = -1; FString Kept; struct Spoken { FString Who, What; double Left; }; TArray<Spoken> Talk;
 };

@@ -47,9 +47,48 @@ def car(path):
     def wiped(m):  # the same material for what turns with a wiper, which moves in the graphics card
         if m not in worn: worn[m] = len(mats); mats.append({**mats[m], 'slot': mats[m]['slot'][:44] + '_wiper', 'kind': 'Wiper', **(dict(worn=None, metal=0., rough=.5) if mats[m].get('worn') else {})})
         return worn[m]
+    # ---- the back of the GT2 RS: the model has the crest's picture on its badge, of which only a grey corner shows, nothing where the number plate goes, and exhaust tips of the bumper's plastic
+    tail = {}
+    if cid == 'gt2rs':
+        for key, more in dict(badge=dict(role='badge', rough=.34, colour=[.020, .021, .024]), tips=dict(metal=1., rough=.24, colour=[.36, .33, .31]), plate=dict(role='plate', kind='Plate', rough=.36), frame=dict(rough=.3, colour=[.012, .012, .013]), bolts=dict(metal=1., rough=.3, colour=[.55, .55, .56])).items():
+            tail[key] = len(mats); mats.append({**dict(slot='tail_' + key, role='other', kind='Part', accent=None, lamp=None, colour=[1., 1., 1.], opacity=1., metal=0., rough=.3, coat=0, map=None, normal=None, worn=None), **more})
+    def set_on(at, up, u, v, w):  # across, up along the surface and out of it, to where that is on the back of the car; up: how the surface leans, x and z
+        up = np.array([up[0], 0, up[1]]) / np.hypot(*up); out = np.array([-up[2], 0, up[0]]); return (np.asarray(at) + np.outer(u, [0, 1, 0]) + np.outer(v, up) + np.outer(w, out)).astype('f4')
+    def facing(P, N, U, T): turned = (-np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]) * N[T[:, 0]]).sum(1) < 0; T = T.copy(); T[turned] = T[turned][:, ::-1]; return P.astype('f4'), N.astype('f4'), U.astype('f4'), T.astype('i8')
+    def outline(w, h, r, n=8): a = np.radians(np.arange(4 * n + 4) // (n + 1) * 90 + np.arange(4 * n + 4) % (n + 1) * 90 / n); q = np.arange(4 * n + 4) // (n + 1); return np.stack([np.array([1, -1, -1, 1])[q] * (w / 2 - r) + r * np.cos(a), np.array([1, 1, -1, -1])[q] * (h / 2 - r) + r * np.sin(a)], 1), np.stack([np.cos(a), np.sin(a)], 1)  # a rectangle with round corners, and which way is out
+    def band(loops, bent=()):  # rings of (place, height, way out) one inside the other, each strip with edges of its own but where it is bent softly
+        P, N, T = [], [], []; base = 0
+        for k in range(len(loops) - 1):
+            (a, za, d), (b, zb, _) = loops[k], loops[k + 1]; n = len(a); run = ((b - a) * d).sum(1).mean(); rise = zb - za; f = np.array([rise, -run]) / np.hypot(rise, run) * (1 if rise > 0 or (rise == 0 and run < 0) else -1); f = f if f[1] >= 0 else -f; nn = np.concatenate([d * f[0], np.full((n, 1), f[1])], 1); P += [np.c_[a, np.full(n, za)], np.c_[b, np.full(n, zb)]]; N += [nn, nn]; i = np.arange(n); j = (i + 1) % n; T += [np.stack([i, j, j + n], 1) + base, np.stack([i, j + n, i + n], 1) + base]; base += 2 * n
+        return np.concatenate(P), np.concatenate(N), np.concatenate(T)
+    def plate():  # tin with round corners in a frame of black plastic, on two screws
+        at, up = (-2.2472, 0, .527), (.22, 1.); W, H = .3048, .1524; put = lambda q: set_on(at, up, q[:, 0], q[:, 1], q[:, 2]); way = lambda n: set_on((0, 0, 0), up, n[:, 0], n[:, 1], n[:, 2]); ring = lambda w, h, r, z: (lambda o: (o[0], z, o[1]))(outline(w, h, r)); out = []
+        a, d = outline(W, H, .0095); n = len(a); P = np.r_[np.zeros((1, 3)), np.c_[a, np.zeros(n)]]; i = np.arange(n); T = np.stack([0 * i, i + 1, (i + 1) % n + 1], 1); N = np.tile([0., 0., 1.], (n + 1, 1)); U = np.stack([P[:, 0] / W + .5, .5 - P[:, 1] / H], 1); out.append((tail['plate'], facing(put(P), way(N), U, T)))
+        e = lambda o, z: ring(W + 2 * o, H + 2 * o, .0095 + o, z); P, N, T = band([e(.0055, -.004), e(.0055, .0022), e(.0045, .0032), e(-.0026, .0032), e(-.0034, .0024), e(-.0034, -.0002)]); out.append((tail['frame'], facing(put(P), way(N), np.zeros((len(P), 2)), T)))
+        for x, y in ((-.0889, .0625), (.0889, .0625)):  # as far apart as they are on every American plate
+            t = np.linspace(0, 2 * np.pi, 33)[:-1]; c = np.stack([np.cos(t), np.sin(t)], 1); prof = [(.0068, 0), (.0068, .0009), (.0060, .0019), (.0045, .0026), (.0026, .0030), (.0024, .0014), (0.00001, .0014)]; P, N, T = band([(c * r + [x, y], z, c) for r, z in prof]); out.append((tail['bolts'], facing(put(P), way(N), np.zeros((len(P), 2)), T)))
+        return out
+    def back_of(m, P, N, U, T):  # a piece of the body, and what takes the place of part of it: (material, piece) of each
+        if not tail or mats[m]['slot'] not in ('wire_141007058', 'Coloured'): return [(m, (P, N, U, T))]
+        if mats[m]['slot'] == 'wire_141007058':  # there is a hole in the paint behind it; the crest on the nose stays
+            mine = (P[T][:, :, 0].max(1) < -1.9) & (abs(P[T][:, :, 1]).max(1) < .12); b = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plate', 'badge_gt2rs.npz')); rim = [(-2.1988, y, z) for y, z in ((.1019, .7685), (.0815, .7685), (.0102, .769), (0, .7695), (-.0815, .7685), (-.1046, .7685))], [(-2.1969, .1019, .7705), (-2.177, .1017, .7898), (-2.177, .0812, .7898), (-2.1789, .0172, .7903), (-2.1789, 0, .7903), (-2.177, -.0812, .7898), (-2.177, -.1043, .7898), (-2.1969, -.1046, .7705)]
+            slope = lambda y, up: np.array([-.7228 + .0321 * up, .29 * y, .691 + .0319 * up]); low, high = [np.array(z) for z in rim[0]], [np.array(z) for z in rim[1]]; q = np.array(low + high); f = np.array([slope(z[1], np.clip((z[2] - .7687) / .0213, 0, 1)) for z in q]); f /= np.linalg.norm(f, axis=1, keepdims=True); n = len(low); strips = []; a, c = 0, 0  # closed from edge to edge, with the points of the body round it
+            while a < n - 1 or c < len(high) - 1:
+                if c == len(high) - 1 or (a < n - 1 and q[a + 1][1] >= q[n + c + 1][1]): strips.append((a, a + 1, n + c)); a += 1
+                else: strips.append((a, n + c + 1, n + c)); c += 1
+            grid = np.array(strips)
+            u, v, w = b['P'].T; up = (.0199, .0208); L = set_on((-2.18885, 0, .7799), up, u, v, w - .0001); L[:, 0] += .0019 * np.minimum(abs(u) / .0812, 1) * np.clip((L[:, 2] - .769) / .0211, 0, 1.2)
+            more = [(next(k for k, z in enumerate(mats) if z['slot'] == 'Paint'), facing(q, f, np.zeros((len(q), 2)), grid)), (tail['badge'], facing(L, set_on((0, 0, 0), up, *b['N'].T), np.zeros((len(L), 2)), b['T']))]
+        else:  # whatever hangs together and lies wholly where the tips are
+            same = np.unique((P * 5e3).round().astype('i8'), axis=0, return_inverse=True)[1].reshape(-1); Y = abs(P[:, 1]); bad = np.zeros(same.max() + 1, bool); np.logical_or.at(bad, same, (P[:, 0] > -2.13) | (Y < .474) | (Y > .615) | (P[:, 2] < .31) | (P[:, 2] > .436)); e = same[T]
+            while True:
+                n = bad.sum(); bad[e[bad[e].any(1)].ravel()] = True
+                if bad.sum() == n: break
+            mine = ~bad[e].any(1); more = [(tail['tips'], (P, N, U, T[mine]))]
+        print(f'  {cid}: {mine.sum()} triangles of {mats[m]["slot"]} at the back made anew'); return [(m, (P, N, U, T[~mine]))] + (more if mine.any() else [])
     # ---- meshes
     def write(name, sections):
-        V, I, S = [], [], []; base = 0
+        V, I, S = [], [], []; base = 0; sections = [(m, [q for k, q in sections if k == m]) for m in dict.fromkeys(k for k, _ in sections)]; sections = [(m, q[0] if len(q) == 1 else tuple(np.concatenate([z[c] for z in q]) if c < 3 else np.concatenate([z[3] + sum(len(o[0]) for o in q[:k]) for k, z in enumerate(q)]) for c in range(4))) for m, q in sections]  # each material once
         for mat, (P, N, U, T) in sections: V.append(np.concatenate([P, N, U], 1)); I.append(T.ravel() + base); S.append((mats[mat]['slot'], T.size)); base += len(P)
         V, I = np.concatenate(V).astype('<f4'), np.concatenate(I).astype('<i4')
         with open(f'{out}/SM_{cid}_{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(S))); [f.write(s.encode().ljust(64, b'\0') + struct.pack('<i', c)) for s, c in S]; f.write(V.tobytes() + I.tobytes())
@@ -80,7 +119,7 @@ def car(path):
             if mats[m]['kind'] == 'Shift': U, mats[m]['long'], n = lamps_of(P, N, U, T); print(f"  {cid}: {n} shift lights, {mats[m]['long']:.2f} times as long as wide")
             if name in doors: P, N, U, T = split(name, m, P, N, U, T, bins)
             if not len(T): continue
-            (glass if mats[m]['kind'] == 'Glass' and (name == 'body' or name in doors) else solid).append((m, (P, N, U, T)))
+            (glass if mats[m]['kind'] == 'Glass' and (name == 'body' or name in doors) else solid).extend(back_of(m, P, N, U, T) if name == 'body' else [(m, (P, N, U, T))])
             if name == 'body' and mats[m]['lamp'] == 'headlight':
                 mid = P[T].mean(1)
                 for side, k in (('L', mid[:, 1] < -.3), ('R', mid[:, 1] > .3)):
@@ -88,6 +127,7 @@ def car(path):
         if solid: parts.append(write(name, solid))
         if glass: parts.append(write('glass' if name == 'body' else name + '_glass', glass))
         for k, v in bins.items(): parts.append(write(k, v))
+    if tail: parts.append(write('mod_plate', plate()))
     if len(lamps) == 2 and abs(lamps['L'][1][0] / lamps['L'][0] - lamps['R'][1][0] / lamps['R'][0]) > .2: a = max(lamps.values(), key=lambda s: s[1][0] / s[0]); m = a[1] / a[0]; lamps = {s: [1, np.array([m[0], abs(m[1]) * z, m[2]])] for s, z in (('L', -1), ('R', 1))}  # only one side is really a lamp
     front = lambda s: [round(float(v), 4) for v in lamps[s][1] / lamps[s][0]] if s in lamps else [1.9, -.65 if s == 'L' else .65, .65]; at, ax = (turn(np.array([info['steering'][k]], 'f'))[0] for k in ('at', 'axis'))
     json.dump(dict(id=cid, name=info['name'], materials=mats, parts=parts, lamps=dict(L=front('L'), R=front('R')), steering=dict(at=at.round(4).tolist(), axis=ax.round(5).tolist())), open(f'{out}/parts.json', 'w'), indent=1)

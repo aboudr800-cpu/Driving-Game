@@ -140,20 +140,25 @@ namespace Ride
 	{
 		const double Far = Reach(P); if (D >= Far) return 0;
 		if (!IsTree(P)) return Smooth(Far, Far * .5, D);
-		return D < 180 ? 1 : D < 450 ? Mix(1, .45, (D - 180) / 270) : D < 1100 ? Mix(.45, .12, (D - 450) / 650) : Mix(.12, .015, (D - 1100) / (Far - 1100));
+		return D < 180 ? 1 : D < 450 ? Mix(1, .45, (D - 180) / 270) : D < 1100 ? Mix(.45, .12, (D - 450) / 650) : Mix(.12, .015, (D - 1100) / (Far - 1100)) * Smooth(Far, Far - 300, D);
 	}
 	double RidePlants::Grow(Plant P, double D) { return IsTree(P) ? std::min(1.7, std::pow(std::max(Share(P, D), .02), -.22)) : 1; }
 
-	double RidePlants::Choose(std::vector<Near>& Cells)
+	double RidePlants::Drawn(Plant P, double D) { const double S = Share(P, D); return S > 0 ? std::min(1.0, S * 1.15 + .005) : 0; }
+	double RidePlants::Stands(uint32_t N, uint32_t Count, double Luck, double Share)
 	{
-		// Too much of a group: everything counts as further away than it is, in even steps so that it seldom changes. That thins what is far off and leaves what is close alone.
-		double Tight = 1; const std::array<size_t, 4> From = {0, size_t(Plant::Young), size_t(Plant::Needles), PlantKinds}; const std::array<double, 3> Most = {double(MostTrees), double(MostSmall), double(MostLitter)};
+		if (Share <= 0) return 0;
+		const double Whole = (N + Luck) / std::max(1u, Count), From = std::max(0.0, (Whole - .005) / 1.15); return Share >= Whole ? 1 : Share <= From ? 0 : Smooth(From, Whole, Share); // the first is whole at the smallest share, the last when all are wanted
+	}
+	std::array<double, 3> RidePlants::Tight(const std::vector<Near>& Cells, std::array<double, 3> Last)
+	{
+		// Too much of a group: everything counts as further away than it is. That thins what is far off and leaves what is close alone.
+		const std::array<size_t, 4> From = {0, size_t(Plant::Young), size_t(Plant::Needles), PlantKinds}; const std::array<double, 3> Most = {double(MostTrees), double(MostSmall), double(MostLitter)};
 		for (size_t G = 0; G < 3; G++)
 		{
-			double By = 1; for (;; By *= 1.08) { double Sum = 0; for (const Near& C : Cells) for (size_t K = From[G]; K < From[G + 1]; K++) Sum += C.Count[K] * Share(Plant(K), C.Distance * By); if (Sum <= Most[G] || By > 50) break; }
-			for (size_t K = From[G]; K < From[G + 1]; K++) { double Rest = 0; for (Near& C : Cells) { const double N = By > 50 ? 0 : C.Count[K] * Share(Plant(K), C.Distance * By) + Rest; C.Count[K] = uint32_t(N); Rest = N - C.Count[K]; } }
-			if (G == 0) Tight = By;
+			const auto Sum = [&](double By) { double S = 0; for (const Near& C : Cells) for (size_t K = From[G]; K < From[G + 1]; K++) if (C.Count[K]) S += C.Count[K] * Drawn(Plant(K), C.Distance * By); return S; };
+			double& By = Last[G]; By = std::max(1.0, By); if (Sum(By) > Most[G]) { while (By < 50 && Sum(By) > Most[G] * .96) By *= 1.03; } else if (By > 1 && Sum(By) < Most[G] * .85) while (By > 1 && Sum(By / 1.03) < Most[G] * .92) By = std::max(1.0, By / 1.03);
 		}
-		return Tight;
+		return Last;
 	}
 }

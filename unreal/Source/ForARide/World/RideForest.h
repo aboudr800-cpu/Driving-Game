@@ -52,10 +52,11 @@ public:
 
 private:
 	struct FMaker; // the plain C++ parts, shared with the threads that use them
-	struct FSquare { TSharedPtr<Ride::CellPlants> Plants; bool bSmall = false, bAsked = false; std::array<uint32_t, Ride::PlantKinds> Shown{}; };
+	struct FStand { FPrimitiveInstanceId Id; float Size = 0; };
+	struct FSquare { TSharedPtr<Ride::CellPlants> Plants; bool bSmall = false, bAsked = false; std::array<TArray<FStand>, Ride::PlantKinds> Stand; std::array<float, Ride::PlantKinds> Share{}; }; // what stands now, in the order of the list, and the share that was wanted when that was last looked at
 	const FRideModels& Models(size_t Kind) const;
-	void Show(const FIntPoint& Block, size_t Kind, double Tight, const Ride::Vec& Eye);
+	int32 Grow(const FIntPoint& P, FSquare& S, double Distance);
 
 	TSharedPtr<FMaker> Maker; TMap<FIntPoint, FSquare> Squares; TMap<FIntVector, TArray<UInstancedStaticMeshComponent*>> Shown; // by block and kind; the actor owns the components
-	TArray<FIntVector> Waiting; double Tightness = 1, Pause = 0;
+	TArray<FIntPoint> Order; int32 NearOnes = 0, Turn = 0; std::array<double, 3> Tightness{1, 1, 1}, Goal{1, 1, 1}; Ride::Vec Was; double Pause = 0; bool bFilling = true;
 };

@@ -40,6 +40,10 @@ DRINKS = [Mat('Drink%d' % i, c, .06, coat=1.) for i, c in enumerate(((.10, .030,
 
 # ---- Shapes. Points are given in the measure of the table or the house. Without a picture place of its own, a face takes it from its metres, the grain along the longest side
 def mesh(name, P, F, mat, uv=None, smooth=True, group=None, Q=None, grain=None):
+    # A level sheet that one looks down on (felt, a disc, an inlay) has to face up: Unreal leaves out what faces away, Blender's own pictures do not. Ceilings and undersides stay as they are.
+    if F and not name.startswith(('Under', 'Up', 'Ceil', 'Card', 'Back', 'Face')) and max(p[1] for p in P) < 4:
+        way = [sum(P[f[i]][2] * P[f[(i + 1) % len(f)]][0] - P[f[i]][0] * P[f[(i + 1) % len(f)]][2] for i in range(len(f))) / 2 for f in F]
+        if max(way) < 1e-12 and max(p[1] for p in P) - min(p[1] for p in P) < .02 and sum(way) < -1e-6: print('faces up now:', group.name if group else '', name, round(-sum(way), 4)); F = [tuple(f[::-1]) for f in F]
     me = bpy.data.meshes.new(name); me.from_pydata([B(*p) for p in P], [], F); me.materials.append(mat.m); l = me.uv_layers.new(name='UVMap')
     if uv: [setattr(l.data[i], 'uv', uv(me.loops[i].vertex_index, f.index)) for f in me.polygons for i in f.loop_indices]
     else:

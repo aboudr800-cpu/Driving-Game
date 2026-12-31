@@ -1,6 +1,7 @@
 #include "Game/RideCasino.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -96,6 +97,20 @@ static constexpr double BarPrices[] = {9, 9, 8, 14, 16, 15};
 void FRideCasino::Drink(int Which)
 {
 	Ride::Pockets& Has = Purse->Habits.Has; const double Costs = Card() >= Ride::Casino::Level::Silver ? 0 : BarPrices[Which]; if (Has.Cash < Costs || int(Has.Beer_.size()) >= Ride::Pockets::Room) { if (Ears_) Ears_->Tell(Ride::Little::Beep); return; } Purse->Earn(-Costs); Tells(Speaker::Bar, Costs > 0 ? "drink" : "free", 4); Has.Beer_.insert(Has.Beer_.begin(), {Which, 1., true, true}); Purse->Reach(); if (Ears_) { if (Ride::InTumbler(Which)) Ears_->Tell(Ride::Little::Glass, .7); else { Ears_->Tell(Ride::Little::Cap); Ears_->Tell(Ride::Little::BottleOut, .8); } }
+}
+
+// Lamps are a thousand times weaker than the evening outside. Between which limits the camera sets itself in the room, whatever the time of day; over the last steps through the doors it goes from one to the other.
+static TAutoConsoleVariable<float> CasinoLow(TEXT("Ride.CasinoEvLow"), 4.4f, TEXT("In the casino: the camera's lower limit, smaller is brighter")), CasinoHigh(TEXT("Ride.CasinoEvHigh"), 6.2f, TEXT("In the casino: its upper limit"));
+void FRideCasino::Room(FPostProcessSettings& P) const
+{
+	if (Used <= 0) return; P.bOverride_AutoExposureMinBrightness = P.bOverride_AutoExposureMaxBrightness = true;
+	P.AutoExposureMinBrightness = FMath::Lerp(P.AutoExposureMinBrightness, CasinoLow.GetValueOnGameThread(), Used); P.AutoExposureMaxBrightness = FMath::Lerp(P.AutoExposureMaxBrightness, CasinoHigh.GetValueOnGameThread(), Used);
+}
+void FRideCasino::Adapt(const FVector& Eye)
+{
+	Used = 0; if (House) { const Ride::Vec P = House->ToHouse({Eye.X / 100, Eye.Z / 100, Eye.Y / 100}); if (FMath::Abs(P.X) < 18 && P.Z > -16.1 && P.Y > -1 && P.Y < 8) Used = float(FMath::Clamp((House->Is.DoorsZ + 1.2 - P.Z) / 2.4, 0., 1.)); }
+	UPostProcessComponent* C = Pupil.Get(); if (!C) { AActor* A = Mine.Get(); if (Used <= 0 || !A) return; C = NewObject<UPostProcessComponent>(A); C->bUnbound = true; C->Priority = 10; FPostProcessSettings& S = C->Settings; S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true; C->RegisterComponent(); Pupil = C; }
+	C->bEnabled = Used > 0; C->BlendWeight = Used; C->Settings.AutoExposureMinBrightness = CasinoLow.GetValueOnGameThread(); C->Settings.AutoExposureMaxBrightness = CasinoHigh.GetValueOnGameThread();
 }
 
 void FRideCasino::Tell(Ride::Little What, const Ride::Vec& P, const FVector& Eye, const FVector& Right, double Loud) { const FVector To = Ride::ToUnreal(House->ToWorld(P)) - Eye; const double Far = To.Size() / 100; if (Ears_ && Far < 26) Ears_->Tell(What, Loud * FMath::Min(1.1, 1.15 / (.55 + Far * .75)), .8 * FVector::DotProduct(To.GetSafeNormal(), Right)); }
