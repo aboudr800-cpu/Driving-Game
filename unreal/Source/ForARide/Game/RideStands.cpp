@@ -17,9 +17,9 @@ void FRideStands::AddReferencedObjects(FReferenceCollector& C) { for (FKind& K :
 FTransform FRideStands::Stand(const Ride::Stands::Fan& F) const { return FTransform(FRotator(0, -FMath::RadiansToDegrees(F.Yaw), 0), Ride::ToUnreal(Crowd.Place(F))); }
 bool FRideStands::Alive(int32 Fan) const { for (const FLive& L : Living) if (L.Fan == Fan) return L.Body && *L.Body; return false; }
 
-void FRideStands::Open(AActor* Owner)
+void FRideStands::Open(AActor* Owner, const Ride::Vec& By)
 {
-	Close(); Mine = Owner; FString Text; if (!Owner || !Owner->GetRootComponent() || !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/racecrowd.txt")))) return; Crowd.Read(TCHAR_TO_UTF8(*Text)); int32 Has = 0; const int32 Poses = int32(Ride::Watching::Count); Kinds.SetNum(Ride::Watchers * Poses); Caps.SetNumZeroed(Ride::Watchers);
+	Close(); Mine = Owner; FString Text; if (!Owner || !Owner->GetRootComponent() || !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/racecrowd.txt")))) return; Crowd.Read(TCHAR_TO_UTF8(*Text), By); int32 Has = 0; const int32 Poses = int32(Ride::Watching::Count); Kinds.SetNum(Ride::Watchers * Poses); Caps.SetNumZeroed(Ride::Watchers);
 	for (int32 K = 0; K < Kinds.Num(); K++)
 	{
 		const FString Name = FString::Printf(TEXT("SM_Fan_%d_%d"), K / Poses, K % Poses); UStaticMesh* const M = LoadObject<UStaticMesh>(nullptr, *(TEXT("/Game/World/Crowd/") + Name + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet); if (!M) continue; Has++;

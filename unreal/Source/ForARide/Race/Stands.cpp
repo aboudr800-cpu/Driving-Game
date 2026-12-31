@@ -7,10 +7,10 @@ namespace Ride
 {
 	static double Own_(int Nr, int Of) { uint32_t H = uint32_t(Nr) * 2654435761u + uint32_t(Of) * 40503u; H ^= H >> 15; H *= 2246822519u; H ^= H >> 13; return double(H % 10007u) / 10007; } // everybody their own number, 0 to 1
 	static double Flat_(const Vec& A, const Vec& B) { return std::hypot(A.X - B.X, A.Z - B.Z); }
-	void Stands::Read(const std::string& Text)
+	void Stands::Read(const std::string& Text, const Vec& By) // By: where the race park's middle lies on this map
 	{
 		All.clear(); Close.clear(); Alive.clear(); Joys.clear(); Sorted = 1e9; std::istringstream In(Text); Fan F; int Does = 0; static constexpr Watching What[] = {Watching::Sits, Watching::ClapsOpen, Watching::Stands, Watching::ArmsUp, Watching::Films, Watching::Works};
-		while (In >> F.At.X >> F.At.Y >> F.At.Z >> F.Yaw >> Does >> F.Who) { if (Does < 0 || Does > 5 || F.Who < 0) continue; F.Does = What[Does]; if (F.Does == Watching::ClapsOpen) F.Does = Watching::Sits; else if (F.Does == Watching::ArmsUp) F.Does = Watching::Stands; F.Now = F.Does; F.Who %= Watchers; All.push_back(F); }
+		while (In >> F.At.X >> F.At.Y >> F.At.Z >> F.Yaw >> Does >> F.Who) { if (Does < 0 || Does > 5 || F.Who < 0) continue; F.Does = What[Does]; if (F.Does == Watching::ClapsOpen) F.Does = Watching::Sits; else if (F.Does == Watching::ArmsUp) F.Does = Watching::Stands; F.At = F.At + By; F.Now = F.Does; F.Who %= Watchers; All.push_back(F); }
 	}
 	void Stands::Cheer(const Vec& At, double Reach, double Much, double Delay) { if (Joys.size() > 24) Joys.erase(Joys.begin()); Joys.push_back({At, Reach, Much, -Delay}); }
 	Vec Stands::Place(const Fan& F) const { const double Ahead = Seated(F.Does) && !Seated(F.Now) ? .30 : 0; return F.At + Vec{-std::sin(F.Yaw) * Ahead, 0, -std::cos(F.Yaw) * Ahead}; }

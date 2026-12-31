@@ -97,7 +97,7 @@ void FRideSky::Close()
 // At night a town lights up the mist and the clouds over it, warm and brightest low down: without that its houses are holes cut out of black.
 static Ride::SkyNow Townlit(Ride::SkyNow N, const FString& Map, double Near)
 {
-	const double Far = Map.Contains(TEXT("Highway")) ? .16 : Map.Contains(TEXT("Canyon")) ? .06 : .01, Adds = N.Dark * (Far * (1 + 1.5 * N.Gloom) + 1.5 * Near), All = N.SkyLux + Adds; /* lux: from afar, and between its houses, where street and shop windows light up the walls */ if (Adds <= 0) return N;
+	const double Far = Map.Contains(TEXT("Highway")) ? .16 : Map.Contains(TEXT("World")) ? .10 : Map.Contains(TEXT("Canyon")) ? .06 : .01, Adds = N.Dark * (Far * (1 + 1.5 * N.Gloom) + 1.5 * Near), All = N.SkyLux + Adds; /* lux: from afar, and between its houses, where street and shop windows light up the walls */ if (Adds <= 0) return N;
 	N.Tint = N.Tint * (N.SkyLux / All) + Ride::Vec{1.10, .90, .68} * (Adds / All); N.SkyLux = All; N.Horizon += Adds / Ride::Pi * (1 - .5 * Near); return N;
 }
 

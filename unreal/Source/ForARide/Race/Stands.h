@@ -15,7 +15,7 @@ namespace Ride
 	{
 	public:
 		struct Fan { Vec At; double Yaw = 0; Watching Does = Watching::Sits; int Who = 0; Watching Now = Watching::Sits; bool bAlive = false; }; std::vector<Fan> All; // At: the feet, as RidePerson's; Does: when nothing happens; Now: what they are shown doing; bAlive: a living body stands there in place of the model
-		void Read(const std::string& Text); struct Car { Vec At; double Speed = 0; };
+		void Read(const std::string& Text, const Vec& By = {}); struct Car { Vec At; double Speed = 0; };
 		void Cheer(const Vec& At, double Reach, double Much, double Delay = 0);                                        // Much: 1 brings nearly everybody to their feet
 		void Step(double Dt, const Vec& Eye, const std::vector<Car>& Cars, const std::function<void(int)>& Changed);   // Changed: this one does something else now, or has become alive or a model again
 		Vec Place(const Fan& F) const; double Going(const Fan& F, int Nr) const; double Clock() const { return Time; } // Place: where the feet are now, a step ahead of the seat when up from it; Going: how carried away they are, 0 to 1

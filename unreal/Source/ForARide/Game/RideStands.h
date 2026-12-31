@@ -10,7 +10,7 @@ class AActor; class UInstancedStaticMeshComponent; class UStaticMesh; class USta
 class FRideStands : public FGCObject
 {
 public:
-	virtual ~FRideStands() override { Close(); } void Open(AActor* Owner); void Close(); void Show(double Dt, const FVector& Eye, const std::vector<Ride::Stands::Car>& Cars); Ride::Stands Crowd;
+	virtual ~FRideStands() override { Close(); } void Open(AActor* Owner, const Ride::Vec& By); void Close(); void Show(double Dt, const FVector& Eye, const std::vector<Ride::Stands::Car>& Cars); Ride::Stands Crowd;
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideStands"); }
 
 private:

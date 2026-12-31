@@ -1,5 +1,6 @@
 #include "RideMap.h"
 #include <cstring>
+#include <sstream>
 
 namespace Ride
 {
@@ -186,6 +187,10 @@ namespace Ride
 		return {};
 	}
 
+	void RideMap::ReadNames(const std::string& Text)
+	{
+		Said.clear(); std::istringstream All(Text); for (std::string Row; std::getline(All, Row);) { std::istringstream In(Row); Name N; if (!(In >> N.Kind) || !(N.Kind == "road" ? bool(In >> N.Line) : bool(In >> N.X >> N.Z))) continue; std::getline(In >> std::ws, N.Is); while (!N.Is.empty() && N.Is.back() == '\r') N.Is.pop_back(); if (!N.Is.empty() && N.Line < int(Roads.size())) Said.push_back(N); }
+	}
 	Place RideMap::OnRoad(int Point, int Lane) const
 	{
 		const RoadPoint& P = Pts[size_t(Point)]; const auto& Lanes = Roads[Of[size_t(Point)]].Lanes; size_t I = size_t(std::clamp(std::abs(Lane), 1, 4)) - 1; while (I && Lanes[I] == 0) I--;

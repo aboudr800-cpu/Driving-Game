@@ -64,6 +64,8 @@ namespace Ride
 		double Size() const { return Wide; }
 		const TownGround& Town() const { return Streets; }
 		bool ReadLands(const uint8_t* Bytes, size_t Size) { return Where.Read(Bytes, Size); } const Lands& Regions() const { return Where; } // which country is where, on the big map only
+		// What the map screen calls things, on the big map only, whose list tools/world/regions.py writes (<map>.names): a road by its line, everything else by where it is.
+		struct Name { std::string Kind, Is; double X = 0, Z = 0; int Line = -1; }; void ReadNames(const std::string& Text); const std::vector<Name>& Called() const { return Said; }
 		// A place to race, where the map has one (tools/unreal/race_park.py): the middle of the drag strip's start line, and the road point where a lap of the circuit begins, -1 without one.
 		const std::optional<Place>& DragLine() const { return Strip; } int LapLine() const { return Lap; } Place LaneOf(int Nr) const { Place P = Strip.value_or(Place()); const double Out = Nr ? 4.6 : -4.6; P.X += std::cos(P.Yaw) * Out; P.Z -= std::sin(P.Yaw) * Out; return P; } // LaneOf: 0 on the left, 1 on the right
 		double Sticky(double X, double Z) const override;
@@ -74,7 +76,7 @@ namespace Ride
 		static bool Stands(uint8_t Guard) { return Guard >= 1 && Guard <= 5; } // a rail or a wall, not an open edge
 
 	private:
-		Lands Where; template <class F> void EachThing(double X, double Z, double Far, F&& Do) const;
+		std::vector<Name> Said; Lands Where; template <class F> void EachThing(double X, double Z, double Far, F&& Do) const;
 		void Fit(double X, double Z, int Nearest, RoadSpot& Out) const; std::optional<RoadSpot> OnBridge(const std::vector<int>& List, double X, double Z, double Y) const;
 		const Pad* PadNear(double X, double Z) const;
 

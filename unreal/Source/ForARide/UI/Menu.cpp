@@ -444,7 +444,7 @@ namespace Ride
 		}
 		if (At == Drive) // a photograph, edge to edge
 		{
-			const std::string& Name = (Row ? Moods : Places)[size_t(Nr)]; const Ink L{Dim, Dim, Dim, 1}; const double Cut = .5 - .5 * (W / H) / (640. / 300); S.Picture(PictureOf("Scene_" + Name), X, Y, W, H, L, {std::max(0., Cut), 0}, {1 - std::max(0., Cut), 1}); const Ink None = Dark.Faded(0), Low = Dark.Faded(.86); S.Shade(X, Y + H * .45, W, H * .55, None, None, Low, Low); S.Text(Face::Strong, X + 2 * U, Foot - 1.9 * U + .5 * U * On, 3.4 * U, Name == "Racepark" ? "Race Park" : Name, Say);
+			const std::string& Name = (Row ? Moods : Places)[size_t(Nr)]; const Ink L{Dim, Dim, Dim, 1}; const double Cut = .5 - .5 * (W / H) / (640. / 300); S.Picture(PictureOf("Scene_" + (Name == "World" ? "Highway" : Name)), X, Y, W, H, L, {std::max(0., Cut), 0}, {1 - std::max(0., Cut), 1}); const Ink None = Dark.Faded(0), Low = Dark.Faded(.86); S.Shade(X, Y + H * .45, W, H * .55, None, None, Low, Low); S.Text(Face::Strong, X + 2 * U, Foot - 1.9 * U + .5 * U * On, 3.4 * U, Name == "Racepark" ? "Race Park" : Name == "World" ? "Open World" : Name, Say);
 		}
 		else
 		{
