@@ -45,7 +45,7 @@ namespace Ride
 
 	CarSpec FittedOut(const CarSpec& Base, Mods Parts, const RimSet* Rims, FitWith With)
 	{
-		if (With.Kit >= 0 && size_t(With.Kit) < Kits().size()) { const BodyKit& K = Kits()[size_t(With.Kit)]; Parts.Kit = KitWeight{K.Width, K.Grip, K.Mass, K.DragArea, K.Downforce, K.RearDownforce, K.Nose, Rims ? 0 : K.Spacers[0] + K.Spacers[1]}; }
+		if (With.Kit >= 0 && size_t(With.Kit) < Kits().size()) { const BodyKit& K = Kits()[size_t(With.Kit)]; Parts.Kit = KitWeight{K.Width, K.Grip, K.Mass, K.DragArea, K.Downforce, K.RearDownforce, K.Nose, Rims ? 0 : K.Spacers[0] + K.Spacers[1], K.Id == "twin"}; }
 		CarSpec S = Base.Fitted(Parts); const int Car = CarNr(Base.Id); if (!Rims || Car < 0) return S;
 		const RimSet R = CleanRims(Car, *Rims, With); const auto Was = StockEnds(Car); std::array<TireNow, 2> T; for (int E = 0; E < 2; E++) T[size_t(E)] = Axle(CornerOf(Car, &R, E, With), R.End[size_t(E)], CornerOf(Car, nullptr, E, With), Was[size_t(E)]); if (Plain(T[0]) && Plain(T[1])) return S;
 		// A wider stance moves less weight from side to side, and a controller's cars do not feel that by themselves: Even tells them.

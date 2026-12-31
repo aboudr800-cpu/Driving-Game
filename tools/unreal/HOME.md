@@ -46,6 +46,19 @@ Reported by the players in version 1, mended in the cloud, never tried in Unreal
 3. Hair: look for `Ride hair:` in the log; it must say `dye found`. Menu, page You: all eleven colours, on hair, eyebrows and beard, in daylight and in the casino. No orange eyebrows. The player's photo of a blond woman outdoors (sun from behind) also had the shaded half nearly black, with single white strands: look there again from the phone's camera. If it is still so, try one at a time in the console `r.HairStrands.SkyLighting.IntegrationType 1` (may be grainy: the player does not want grain) and `r.HairStrands.SkyLighting.ScreenTraceOcclusion 1`, look at hair by hair and at hair cards, and keep what helps in `DefaultEngine.ini`.
 4. Settings, "Motion blur": pull the slider while driving; 0 is quite sharp.
 
+## The Huracan, rims, menu camera, dyno, controllers (31 December 2026)
+
+Never tried in Unreal. Do it with the first compile, before the pack.
+
+1. Compile. New: `Force/PadLoop`, `Game/RidePads`; likeliest to need mending: the calls to `FSlateApplication::OnController...` and `IPlatformInputDeviceMapper` in `RidePads.cpp`.
+2. ★ `node tools/unreal/prepare.mjs --again cars sounds wheels spins`, then `node tools/unreal/prepare.mjs --again ambience`: `sounds` empties the folder the ambience lies in.
+3. ★ In the Output Log (Cmd): `unreal_wheels.py` (the brushing), `unreal_cars.py` (all; for this alone `unreal_cars.py huracan huracan_twin`), `unreal_ui.py` (its three pictures in the menu). Sounds need no import; if there are none, see how the other cars' got in.
+4. The Huracan: Cars, it stands before the two prize cars. Body: "Twin turbo" off and on. Do both doors open whole, without a strip left standing; do both lenses of each headlight shine and the white strips by day; do the flames last about two seconds after letting go at high revs; do its dials read right.
+5. Garage, Rims, any of ours, finish "Brushed Clear": no patches; close up fine lines along the spokes and round the lip.
+6. Cars: is every car whole between its name and its figures? In a narrow place a wall may stand before the camera: say so.
+7. Dyno with the 765LT: only the rear wheels turn. With the SVJ: all four.
+8. Controllers: Menu, Controls, first row. Try an Xbox pad and a PS5 or PS4 pad, by cable and Bluetooth, with Steam open and closed. Each press must count once. "No controller found" with a PS pad in hand: is it in Windows' `joy.cpl`?
+
 ## The next pack: the big map and houses only, as small as it goes (31 December 2026)
 
 The player wants one map with the houses in the next version, not the single maps. Order:

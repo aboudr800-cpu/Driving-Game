@@ -4,7 +4,7 @@
 // Everything is measured in points. From the seat one point is one pixel of a 1080p picture, so 16 points of text arrive as 16 pixels in every car, however small its screen: there is simply room
 // for less. Leaning in, the same pages get far more points to stand on, and show more.
 export const SCREENS = { // the size of each car's picture in drawing units, how much of it the frame covers at each side, and how many units make one pixel from the seat
-  m4: [1280, 489, 0, 0, 3.3], svj: [1280, 725, 65, 48, 4.1], trackhawk: [1280, 965, 0, 0, 4.85], mclaren: [800, 1221, 20, 12, 4.3], gt2rs: [1280, 817, 0, 0, 5.2], nismo: [1280, 750, 0, 0, 4.6], rx7: [1280, 886, 0, 0, 4.7], nascar: [1280, 806, 0, 0, 5.6], gtd: [1280, 633, 0, 0, 3.1],
+  m4: [1280, 489, 0, 0, 3.3], svj: [1280, 725, 65, 48, 4.1], huracan: [800, 1182, 0, 0, 4.3], trackhawk: [1280, 965, 0, 0, 4.85], mclaren: [800, 1221, 20, 12, 4.3], gt2rs: [1280, 817, 0, 0, 5.2], nismo: [1280, 750, 0, 0, 4.6], rx7: [1280, 886, 0, 0, 4.7], nascar: [1280, 806, 0, 0, 5.6], gtd: [1280, 633, 0, 0, 3.1],
 };
 export const NEAR = 1.9; // units in a point when leaning in
 export const TABS = [['radio', 'Radio'], ['mine', 'My music'], ['youtube', 'YouTube']], RAIL = [['home', 'home'], ['music', 'music'], ['lights', 'bulb'], ['sound', 'sliders'], ['car', 'car']];

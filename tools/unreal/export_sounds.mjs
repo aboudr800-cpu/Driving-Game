@@ -8,7 +8,7 @@ import { buildLoop } from '../../unreal/Reference/engineLoops.js';
 import { CARS as OWN } from '../../unreal/Reference/cars.js';
 import { POLICE } from '../../unreal/Reference/police/cars.js';
 
-const MAIN = 'cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', FROM = { gtd: '0e67212b2bab46c9e781a56dcc72e26acd9deeb8', trackhawk: '10159678192f719ffdd2c8f4403814adbd3c296a', viper: '329448f9b719c479cdc23cf804e29d8631a66b7f', explorer: '329448f9b719c479cdc23cf804e29d8631a66b7f' }; // the newest sounds of these have commits of their own
+const MAIN = 'cfbb123a9acdf6a76dc9dd8fdb2214ee2de96933', FROM = { gtd: '0e67212b2bab46c9e781a56dcc72e26acd9deeb8', trackhawk: '10159678192f719ffdd2c8f4403814adbd3c296a', viper: '329448f9b719c479cdc23cf804e29d8631a66b7f', explorer: '329448f9b719c479cdc23cf804e29d8631a66b7f', huracan: '69f2b95b160dceba0059155d5be8ef74e1809da0' }; // the newest sounds of these have commits of their own
 const CARS = [...OWN, POLICE.viper, POLICE.explorer]; // two of the police cars have engines that no car of the player's has
 export const commit = id => FROM[id] ?? MAIN;
 const git = (...a) => execFileSync('git', a, { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] });

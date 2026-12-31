@@ -20,8 +20,10 @@ namespace Ride
 		static constexpr size_t MostFlames = 10, MostSparks = 40; void Bang(const CarSpots& Car, const PipeBang& B, const CarFrame& Where, const Vec& Vel);
 		void Step(double Dt, const CarSpots& Car, const CarFrame& Where, const Vec& Vel, std::vector<FireCard>& Out, FireLight& Light); bool Burns() const { return !On.empty() || !Sparks.empty(); } // Out is added to
 		explicit PipeFire(uint32_t Dice = 1) : Seed(Dice * 2654435761u + 7) {}
+		// Everything a car's bangs do, once a picture. With turbos the first bang after the driver lets go of the gas at 6000 rpm or more lights a torch two metres long from every pipe, which burns for .9 s and half a second longer for every 1000 rpm above that. It goes by the driver's foot, so neither a gear change nor the limiter lights one. While it burns, further bangs only feed it.
+		void Hear(const CarSpots& Car, bool bTurbos, double Pedal, double Rpm, const std::vector<PipeBang>& Bangs, const CarFrame& Where, const Vec& Vel, bool bNear = true); static constexpr double TorchRpm = 6000, TorchLife = .9, TorchMore = .5; bool Torches() const { for (const Flame& F : On) if (F.bLong && F.Age < F.Life) return true; return false; }
 	private:
-		struct Lick { double Late, Long, Wide, Bend, Rise, Seed; }; struct Flame { Vec Tip, Way; double Age = 0, Life = .1, Loud = 1, Seed = 0; std::array<Lick, 3> Licks{}; bool bHot = false, bShown = false; }; struct Spark { Vec At, Vel; double Age = 0, Life = .4, Seed = 0; };
-		double Random() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; } std::vector<Flame> On; std::vector<Spark> Sparks; uint32_t Seed;
+		struct Lick { double Late, Long, Wide, Bend, Rise, Seed; }; struct Flame { Vec Tip, Way; double Age = 0, Life = .1, Loud = 1, Seed = 0; std::array<Lick, 3> Licks{}; bool bHot = false, bShown = false, bLong = false; }; struct Spark { Vec At, Vel; double Age = 0, Life = .4, Seed = 0; };
+		double Random() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; } std::vector<Flame> On; std::vector<Spark> Sparks; uint32_t Seed; double High = 0; // how fast the engine ran when the gas was last down, until that has been burnt
 	};
 }

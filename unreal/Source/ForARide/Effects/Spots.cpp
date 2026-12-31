@@ -4,6 +4,7 @@
 
 namespace Ride
 {
+	const CarSpots* SpotsOf(const CarSpec& Car) { const CarSpots* S = Car.bTurbos ? FindSpots(Car.Id + "_twin") : nullptr; return S ? S : FindSpots(Car.Id); }
 	const CarSpots* FindSpots(const std::string& Id)
 	{
 		static const std::vector<CarSpots> All = {

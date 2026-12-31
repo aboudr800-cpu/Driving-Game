@@ -1,6 +1,6 @@
 // Writes Cabin/Places.inc: where everything in each car's cabin is, for C++. From what export_car.cjs found (unreal/Import/Cars/<id>.json, `cabin`) and the browser game's lights (unreal/Reference/cabinLights.json).
 //   node tools/unreal/make_cabin.mjs [folder with the .json of all nine cars]
-import fs from 'node:fs'; const from = process.argv[2] ?? 'unreal/Import/Cars', LIGHTS = JSON.parse(fs.readFileSync('unreal/Reference/cabinLights.json')), IDS = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd'];
+import fs from 'node:fs'; const from = process.argv[2] ?? 'unreal/Import/Cars', LIGHTS = JSON.parse(fs.readFileSync('unreal/Reference/cabinLights.json')), IDS = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd', 'huracan'];
 const LINES = [['doorL', .055, 5], ['doorR', .055, 6], ['dash', .05, 4], ['consoleL', .03, 2], ['consoleR', .03, 3], ['feetL', .36, 0], ['feetR', .6, 1]], n = x => { const s = (+(x ?? 0)).toFixed(5).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; }, v = a => `{${(a ?? [0, 0, 0]).map(n).join(', ')}}`, HOW = { press: 1, turn: 2, flip: 3, slide: 4 }, ON = { body: 0, doorL: 1, doorR: 2 };
 const out = IDS.map(id => {
   const { cabin: c, steering: ST } = JSON.parse(fs.readFileSync(`${from}/${id}.json`)), l = LIGHTS[id] ?? {}, up = p => p.map((x, i) => x + c.shell[i]), S = l.strips ?? {}, hang = k => ON[c.hangs[k]?.on] ?? 0;

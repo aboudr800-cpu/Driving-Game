@@ -1,0 +1,17 @@
+{
+  "sides": ["L", "R"],
+  "why this hinge": "through the model's own hinge pins, one above the other at the front edge of the door",
+  "move": { "hinge": [-0.876, 0.500, -0.854], "axis": [-0.061, -1, 0.018], "open": 58 },
+  "frame": [[-1.05, 0.14, -1.00], [-0.50, 1.12, 0.60]],
+  "handle": { "at": [-0.70, 0.62, -0.42], "n": [1, 0, 0] },
+  "pieces": [
+    { "door": true, "why": "everything between the hinges and the latch", "in": [[-1.13, 0.215, -0.94], [-0.60, 1.09, 0.475]] },
+    { "door": true, "why": "mirror glass", "group": "mirror[02]", "in": [[null, null, null], [0, null, null]] },
+    { "door": false, "why": "step plate on the sill with its lettering", "in": [[-0.90, 0.24, -0.70], [-0.78, 0.292, -0.10]] },
+    { "door": false, "why": "small ends of the sill and of the carpet", "mat": "hq_soft_plastic|hq_carpet|InteriorA", "tris": [1, 10], "in": [[-0.90, 0.24, -0.70], [-0.60, 0.33, 0.0]] },
+    { "door": false, "why": "halves of the hinges bolted to the pillar", "mat": "hq_paint", "tris": [48, 48], "in": [[-0.90, 0.29, -0.91], [-0.82, 0.67, -0.84]] }
+  ],
+  "cuts": [
+    { "why": "bright strip along the foot of the window, one piece with the frame round it: cut where the door ends", "part": 16, "in": [[null, 0.70, -1.10], [-0.69, 0.92, 0.42]], "planes": [[0, 0, 1, 0.243], [0, 0, -1, 0.800], [0, 1, -0.0686, 0.8395]] }
+  ]
+}

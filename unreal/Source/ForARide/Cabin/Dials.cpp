@@ -29,7 +29,7 @@ namespace Ride
 			for (int I = 0; I <= C.N * C.Fine; I++) { const double K = double(I) / C.N / C.Fine, A = From + (To - From) * K; const bool bBig = I % C.Fine == 0, bHalf = C.Fine % 2 == 0 && I % (C.Fine / 2) == 0; const Ink& M = K >= C.Hot - 1e-6 ? C.Red : C.Mark; B.Ray(X, Y, R * (C.Out - (bBig ? C.Long : bHalf ? C.Long * .72 : C.Short)), R * C.Out, A, R * (bBig ? .024 : .011), M); if (bBig) B.Text(L(I / C.Fine), R * C.Big, X + std::cos(A) * R * C.Num, Y + std::sin(A) * R * C.Num, K >= C.Hot - 1e-6 ? C.Red : C.Digits, C.F); }
 		}
 	}
-	Spot2 DialSize(const std::string& C) { return C == "gt2rs" ? Spot2{1024, 335} : C == "nismo" ? Spot2{1536, 390} : C == "rx7" ? Spot2{1536, 648} : C == "nascar" ? Spot2{1536, 495} : C == "gtd" ? Spot2{1536, 624} : C == "sp3" ? Spot2{1536, 664} : C == "gt3r" ? Spot2{1536, 584} : Spot2{1024, 400}; }
+	Spot2 DialSize(const std::string& C) { return C == "gt2rs" ? Spot2{1024, 335} : C == "huracan" ? Spot2{1024, 365} : C == "nismo" ? Spot2{1536, 390} : C == "rx7" ? Spot2{1536, 648} : C == "nascar" ? Spot2{1536, 495} : C == "gtd" ? Spot2{1536, 624} : C == "sp3" ? Spot2{1536, 664} : C == "gt3r" ? Spot2{1536, 584} : Spot2{1024, 400}; }
 	double ShiftUp(double Rpm, double Red) { return Clamp((Rpm / Red - .6) / .034, 0, 10); }
 	int ShiftLit(double Rpm, double Red, bool& bFlash) { bFlash = Rpm > Red * .955; return std::clamp(int(std::ceil((Rpm / Red - .6) / .034)), 0, 10); }
 
@@ -99,6 +99,14 @@ namespace Ride
 		{
 			const Ink Gold = Col(0xf2c21a); Ring_(512, 244, 140, 9, 9000, {{0, 0xc99a08}, {.6, 0xf2c21a}, {.9, 0xffe88a}, {1, 0xffffff}}, Pi * .8, Pi * 2.2, 20, 19); for (int I = 0; I < 6; I++) { const double A = I * Pi / 3 + Pi / 6, C = (I + 1) * Pi / 3 + Pi / 6; B.Line({{512 + std::cos(A) * 72, 236 + std::sin(A) * 72}, {512 + std::cos(C) * 72, 236 + std::sin(C) * 72}}, 1.4, Gold.Faded(.55)); } B.Text(Gear, 92, 512, 222, Snow); B.Text(Mph, 34, 512, 284, Gold); B.Text("mph", 13, 512, 330, Dim); B.Text("CORSA", 14, 512, 352, Gold);
 			const auto Column = [&](double X, double Y, const char* Name, const std::string& V, double K, const Ink& C) { B.Text(Name, 12, X, Y, Dim); B.Text(V, 24, X, Y + 21, Snow); for (int I = 0; I < 12; I++) B.Fill({{X - 46 + I * 7.6, Y + 42}, {X - 41 + I * 7.6, Y + 42}, {X - 38 + I * 7.6, Y + 35}, {X - 43 + I * 7.6, Y + 35}}, I < K * 12 ? C : Col(0x22262b)); }; Column(104, 226, "OIL °F", Int(Hot), (Hot - 100) / 200, Gold); Column(104, 288, "WATER °F", Int(Water), (Water - 100) / 200, Gold); Column(920, 226, "FUEL", Int(Is.Fuel * 100) + "%", Is.Fuel, Gold); Column(920, 288, "OIL PSI", Int(Oil), Oil / 100, Gold); return;
+		}
+		if (Car == "huracan") // one wide window: the rev counter large in the middle with the gear in it, and slanted bars to its sides that follow the shape of the hood over them
+		{
+			const Ink Arancio = Col(0xff7a1a), Faint = Col(0x1d2126); S.Shade(0, 0, S.Wide, S.High, Col(0x040506), Col(0x040506), Col(0x0a0b0d), Col(0x0a0b0d)); Ring_(512, 200, 148, 9, 9000, {{0, 0x8a3606}, {.6, 0xff7a1a}, {.9, 0xffc48a}, {1, 0xffffff}}, Pi * .8, Pi * 2.2, 18, 20);
+			for (const double Side : {-1., 1.}) for (int K = 0; K < 2; K++) { const double X = 512 + Side * (178 + K * 8), F = K ? .35 : .9; B.Line({{X, 78}, {X + Side * 26, 200}, {X, 322}}, K ? 1.2 : 2.4, Arancio.Faded(F)); }
+			B.Text(Gear, 104, 512, 178, Snow); B.Text(Mph, 42, 512, 252, Snow); B.Text("mph", 13, 512, 283, Dim); B.Text("CORSA", 16, 512, 318, Arancio, Face::Strong);
+			const auto Bar = [&](double X, double Y, const char* Name, const std::string& V, const char* Unit, double K, const Ink& C) { B.Text(Name, 13, X, Y, Dim, Face::Plain, 0); B.Text(V, 30, X, Y + 26, Snow, Face::Plain, 0); B.Text(Unit, 13, X + Sheet::Width(Face::Plain, 30 * 1.12, V) + 7, Y + 31, Dim, Face::Plain, 0); for (int I = 0; I < 16; I++) B.Fill({{X + I * 11, Y + 56}, {X + 8. + I * 11, Y + 56}, {X + 12. + I * 11, Y + 47}, {X + 4. + I * 11, Y + 47}}, I < K * 16 ? C : Faint); };
+			Bar(82, 92, "OIL", Int(Hot), "°F", (Hot - 100) / 200, Arancio); Bar(82, 176, "WATER", Int(Water), "°F", (Water - 100) / 200, Arancio); Bar(82, 260, "OIL PRESSURE", Int(Oil), "psi", Oil / 100, Arancio); Bar(762, 92, "FUEL", Int(Is.Fuel * 100), "%", Is.Fuel, Snow); Bar(762, 176, "ENGINE", Int(Rpm / 10) + "0", "rpm", Rpm / 9000, Arancio); Bar(762, 260, "TRIP", Dot1(Is.Miles), "mi", std::fmod(Is.Miles, 10) / 10, Snow); return;
 		}
 		if (Car == "mclaren")
 		{

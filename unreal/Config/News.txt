@@ -1,3 +1,11 @@
+# 2026-12-31-huracan
+* The Lamborghini Huracan EVO
+With two turbos hanging out of the back, long flames and its own engine sound. Take the turbos off on the Body page if you like it quiet.
+* PlayStation controllers
+A PS4 or PS5 controller works now, by cable or Bluetooth. The Controls page says which controller was found.
+* See the whole car
+The Cars page shows the car from nose to tail, and brushed rims look like brushed metal.
+
 # 2026-12-31-mirrors
 * Mirrors you can see out of
 The mirrors show the real road behind you now, and the view shifts as you move your head.

@@ -11,6 +11,7 @@ namespace Ride
 {
 	struct CarSpots { std::string Id; std::vector<Vec> Front, Rear, Tips, Hazard; Vec Blows{0, .06, 1}; bool bSingle = false, bHot = false; double Wild = 0; }; // the left and the right side are alike, but for a car whose pipes are bSingle. Hazard: front, rear, on the left. Blows: which way the pipes point. bHot: burns white and blue. Wild: how many sparks
 	const CarSpots* FindSpots(const std::string& Id); // nullptr: a car nobody has measured
+	const CarSpots* SpotsOf(const CarSpec& Car); // the same, for how it is fitted out: with turbos its pipes end elsewhere
 
 	// A car as it is drawn: the spot on the ground in the middle between its axles, and how it is turned.
 	struct CarFrame

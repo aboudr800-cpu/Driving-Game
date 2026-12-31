@@ -1,4 +1,5 @@
 #include "Force/WheelLoop.h"
+#include "Force/PadLoop.h"
 #if defined(_WIN32)
 #include <cmath>
 // In Unreal its own types step aside for all of this file.
@@ -75,7 +76,7 @@ namespace Ride
 		void Find()
 		{
 			DropAll(); Trouble = "Windows lists no wheel with force feedback. Check that it is on, plugged in, and set up in its own software."; std::vector<Listed> List; Input8->EnumDevices(DI8DEVCLASS_GAMECTRL, OnDevice, &List, DIEDFL_ATTACHEDONLY); Devices.reserve(List.size());
-			for (const Listed& L : List) { if (GET_DIDEVICE_TYPE(L.Type) == DI8DEVTYPE_GAMEPAD) continue; Device D; if (Take(L, D)) Devices.push_back(D); } // Unreal reads game pads itself
+			for (const Listed& L : List) { if (GET_DIDEVICE_TYPE(L.Type) == DI8DEVTYPE_GAMEPAD || IsSonyPad(LOWORD(L.Kind.Data1), HIWORD(L.Kind.Data1))) continue; Device D; if (Take(L, D)) Devices.push_back(D); } // game pads are read by Unreal and by Force/PadLoop
 			for (int Pass = 0; Pass < 2 && Main < 0; Pass++) for (size_t I = 0; I < Devices.size() && Main < 0; I++) if (Devices[I].Push && (Pass || Devices[I].Now.bWheel)) Main = int(I);
 			if (Main >= 0) Trouble.clear();
 		}

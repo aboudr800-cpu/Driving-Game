@@ -10,7 +10,7 @@ static int Wrong = 0, Checks = 0; static void Must(bool B, const std::string& Wh
 int main(int N, char** V)
 {
 	size_t Most = 0; double Cost = 0; int Drawn = 0;
-	for (const char* const Car : {"m4", "svj", "trackhawk", "mclaren", "gt2rs", "nismo", "rx7", "nascar", "gtd", "sp3", "gt3r"})
+	for (const char* const Car : {"m4", "svj", "trackhawk", "mclaren", "gt2rs", "nismo", "rx7", "nascar", "gtd", "huracan", "sp3", "gt3r"})
 	{
 		const std::string Id = Car; const CabinPlaces* const P = PlacesOf(Id); Must(P != nullptr, Id); if (!P) continue; CabinHand H; H.Fit(P); CabinState L; CabinLook K = CabinOf(Id); L.Take(Id, K);
 		for (size_t I = 0; I < P->Keys.size(); I++) { const Vec Way = (P->Keys[I].At - P->Eye).Unit(); const int F = H.Find(P->Eye, Way, .015); const bool bTurned = P->Keys[I].N.Dot(Way) > -.05; if (F != int(I)) std::printf("  %s: %s is %s\n", Car, P->Keys[I].Do, F < 0 ? bTurned ? "turned away from the eye" : "not found" : (std::string("behind ") + P->Keys[size_t(F)].Do).c_str()); Must(F == int(I) || bTurned, Id + " " + P->Keys[I].Do, F); Must(KeyName(Id, P->Keys[I].Do) != P->Keys[I].Do, "a name"); }

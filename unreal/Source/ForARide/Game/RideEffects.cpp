@@ -110,14 +110,14 @@ void FRideEffects::Show(float Seconds, const FVector& Eye, const FVector& Ahead,
 	for (const FRideEffectCar& C : Cars)
 	{
 		Ride::CarFrame F; const FQuat Q = C.Body.GetRotation(); const auto Way = [](const FVector& V) { return Ride::Vec{V.X, V.Z, V.Y}; }; F.At = Ride::FromUnreal(C.Body.GetLocation()); F.Turn = Ride::CarFrame::Turned(Way(Q.GetRightVector()), Way(Q.GetUpVector()), Way(-Q.GetForwardVector())); const double Far = (F.At - At).Length(); if (Far > 350) { Tracks.Remove(C.Id); continue; }
-		TUniquePtr<FTrack>& Kept = Tracks.FindOrAdd(C.Id); if (!Kept) Kept = MakeUnique<FTrack>(); FTrack& T = *Kept; T.Seen = Now; const Ride::Vec Vel = C.Car ? C.Car->Vel : Ride::FromUnreal(C.Velocity); const std::string Id = C.Car ? C.Car->S.Id : std::string(TCHAR_TO_UTF8(*C.Kind.ToString())); const Ride::CarSpots* Spots = Ride::FindSpots(Id);
+		TUniquePtr<FTrack>& Kept = Tracks.FindOrAdd(C.Id); if (!Kept) Kept = MakeUnique<FTrack>(); FTrack& T = *Kept; T.Seen = Now; const Ride::Vec Vel = C.Car ? C.Car->Vel : Ride::FromUnreal(C.Velocity); const std::string Id = C.Car ? C.Car->S.Id : std::string(TCHAR_TO_UTF8(*C.Kind.ToString())); const Ride::CarSpots* Spots = C.Car ? Ride::SpotsOf(C.Car->S) : Ride::FindSpots(Id);
 		if (Far < 60 && Wakes.size() < 10) Wakes.push_back({F, Vel, C.Car ? C.Car->S.Width : C.Width, C.Car ? C.Car->S.Length : C.Length, C.Car ? C.Car->S.Height : C.Height});
 		if (C.Car)
 		{
 			for (int32 I = 0; I < 4; I++) { const Ride::TyreSpot S = Ride::TyreSpot::From(*C.Car, I, C.Stands[I / 2]); if (Dt > 0) { Skids.Lay(T.Marks[I], S, Wet, IsPaved); Air.Tyre(T.Hot[I], S, Dt, Wet, Smoke); } }
-			const FString Now_ = UTF8_TO_TCHAR(Id.c_str()); if (!T.Ear || T.Spec != Now_) { T.Spec = Now_; T.Ear = MakeUnique<Ride::PipeEar>(C.Car->S); T.Fire = MakeUnique<Ride::PipeFire>(uint32(C.Id) + 1); }
+			const FString Now_ = FString(UTF8_TO_TCHAR(Id.c_str())) + (C.Car->S.bTurbos ? TEXT("+") : TEXT("")); if (!T.Ear || T.Spec != Now_) { T.Spec = Now_; T.Ear = MakeUnique<Ride::PipeEar>(C.Car->S); T.Fire = MakeUnique<Ride::PipeFire>(uint32(C.Id) + 1); }
 			const Ride::CarPhysics& P = *C.Car; Ride::EngineState E; E.Rpm = P.EngineRpm; E.Throttle = P.Throttle; E.Pedal = P.Pedal; E.Blip = P.Blip; E.ShiftLeft = P.ShiftLeft; E.Speed = P.Vel.Length(); if (C.Rolls > 0) { E.Rpm = C.Rolls; E.Throttle = C.bPulls ? 1 : 0; } T.Ear->Sound.Taste = C.Taste; Bangs.clear(); T.Ear->Hear(Dt, E, Bangs); // the same numbers as the engine's sound gets, so that it flares when it bangs
-			if (Spots) { if (C.bBangs && Far < 250) for (const Ride::PipeBang& B : Bangs) T.Fire->Bang(*Spots, B, F, Vel); if (T.Fire->Burns()) { Ride::FireLight L; T.Fire->Step(Dt, *Spots, F, Vel, Burning, L); if (L.Power > 0) { FFlare& X = Flares.AddDefaulted_GetRef(); X.At = Ride::ToUnreal(L.At); X.Colour = FLinearColor(float(L.R), float(L.G), float(L.B)); X.Power = L.Power * 900; } } }
+			if (Spots) { T.Fire->Hear(*Spots, P.S.bTurbos, P.Pedal, P.EngineRpm, Bangs, F, Vel, C.bBangs && Far < 250); if (T.Fire->Burns()) { Ride::FireLight L; T.Fire->Step(Dt, *Spots, F, Vel, Burning, L); if (L.Power > 0) { FFlare& X = Flares.AddDefaulted_GetRef(); X.At = Ride::ToUnreal(L.At); X.Colour = FLinearColor(float(L.R), float(L.G), float(L.B)); X.Power = L.Power * 900; } } }
 		}
 		else Air.Spray(T.Owed, F.Of({0, .1, C.Length * .46}), Vel, Dt, Wet, C.bHeavy);
 		if (const double On = C.bHazard && Spots ? Ride::HazardFlash(Relay < 0 ? Clock : Relay) : 0; On > .01) for (const Ride::HazardLamp& L : Ride::HazardLamps(*Spots, F, At))

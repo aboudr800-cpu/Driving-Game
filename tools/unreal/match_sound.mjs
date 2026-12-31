@@ -36,9 +36,9 @@ for (const k of ['Gain', 'BiquadFilter', 'BufferSource', 'DynamicsCompressor', '
 // The browser's own files, with the bundler's ways of loading replaced. The recordings themselves stay out of it: a moment of silence stands for each.
 const silence = Buffer.alloc(48); silence.write('RIFF', 0, 'latin1'); silence.writeUInt32LE(32000, 24); const clip = `data:,${silence.toString('base64')}`;
 if (commit('gtd') === commit('svj')) throw new Error('the Mustang has lost its own sound');
-const OWN = ['gtd', 'trackhawk'], wavs = [...files('svj', 'engines').filter(f => !OWN.some(k => f.includes(`/${k}/`))), ...files('svj', 'pops').filter(f => !OWN.some(k => f.includes(`/${k}-`))), ...OWN.flatMap(k => [...files(k, `engines/${k}/`), ...files(k, 'pops').filter(f => f.includes(`/${k}-`))])].filter(f => f.endsWith('.wav')).map(f => './' + f);
+const OWN = ['gtd', 'trackhawk', 'huracan'], wavs = [...files('svj', 'engines').filter(f => !OWN.some(k => f.includes(`/${k}/`))), ...files('svj', 'pops').filter(f => !OWN.some(k => f.includes(`/${k}-`))), ...OWN.flatMap(k => [...files(k, `engines/${k}/`), ...files(k, 'pops').filter(f => f.includes(`/${k}-`))])].filter(f => f.endsWith('.wav')).map(f => './' + f);
 globalThis.window = { AudioContext: Card }; globalThis.FOUND = like => { const start = [like].flat()[0].includes('pops') ? './pops/' : like.includes?.('./engines/idle/*.wav') ? './engines/idle/' : './engines/'; return Object.fromEntries(wavs.filter(f => f.startsWith(start)).map(f => [f, clip])); };
-for (const f of ['audio', 'overrun', 'turbo', 'engineLoops']) fs.writeFileSync(here(f + '.js'), fs.readFileSync(`unreal/Reference/${f}.js`, 'utf8').replace(/^import (\w+) from '\.\/([^']+)\.json';/gm, (_, name, file) => `const ${name} = ${read('trackhawk', file + '.json')};`)
+for (const f of ['audio', 'overrun', 'turbo', 'engineLoops']) fs.writeFileSync(here(f + '.js'), fs.readFileSync(`unreal/Reference/${f}.js`, 'utf8').replace(/^import (\w+) from '\.\/([^']+)\.json';/gm, (_, name, file) => `const ${name} = ${read('huracan', file + '.json')};`)
   .replace(/^import (\w+) from '[^']+\?inline';/gm, `const $1 = '${clip}';`).replace(/^import \{ Valley \}.*$/m, 'class Valley {}').replace(/import\.meta\.glob\(/g, 'FOUND('));
 fs.writeFileSync(here('package.json'), '{"type":"module"}'); const { Sound } = await import(pathToFileURL(here('audio.js')).href);
 

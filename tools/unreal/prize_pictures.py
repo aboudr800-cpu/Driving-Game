@@ -1,4 +1,4 @@
-"""The menu's pictures of the casino's two prize cars: the car on a dark floor that mirrors it (T_Card_*) and its own wheel (T_Own_*), like those of the other cars. Needs prize_cars.py's cars, Blender's Python (pip install bpy) and Pillow; a few minutes a car.
+"""The menu's pictures of the casino's two prize cars and of the Huracan: the car on a dark floor that mirrors it (T_Card_*) and its own wheel (T_Own_*), like those of the other cars. Needs prize_cars.py's cars, Blender's Python (pip install bpy) and Pillow; a few minutes a car. A car with a kit (huracan_twin) gives the picture of the kit (T_Kit_*), seen from behind when the kit is there.
     python tools/unreal/prize_pictures.py unreal/Import/Cars tools/unreal/pictures [ids]"""
 import math, os, sys, tempfile, bpy, numpy as np
 from mathutils import Vector
@@ -16,10 +16,12 @@ for cid in sys.argv[3:] or ['sp3', 'gt3r']:
         c = bpy.data.cameras.new('c'); c.lens = lens; c.clip_start = .02; o = bpy.data.objects.new('c', c); o.location = C(*at); o.rotation_euler = (C(*to) - C(*at)).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(o); s.camera = o; s.render.resolution_x, s.render.resolution_y = w_, h_
         s.render.filepath = os.path.join(tempfile.gettempdir(), 'prize_shot.png'); s.render.image_settings.color_mode = 'RGBA'; bpy.ops.render.render(write_still=True); return Image.open(s.render.filepath).convert('RGBA').copy()
     if '--wheels' not in sys.argv:
-        eye = ((-6.6, 1.75, -8.0), (0, .42, 0), 70, 1800, 1200); up = shot(*eye); flip.scale = (1, 1, -1); down = shot(*eye); flip.scale = (1, 1, 1); bpy.context.view_layer.update()
+        kit = cid.partition('_')[2]; eye = ((-5.4, 2.0, 8.6), (0, .42, 0), 70, 1800, 1200) if kit else ((-6.6, 1.75, -8.0), (0, .42, 0), 70, 1800, 1200); up = shot(*eye); flip.scale = (1, 1, -1); down = shot(*eye); flip.scale = (1, 1, 1); bpy.context.view_layer.update()
         x0, y0, x1, y1 = up.getchannel('A').point(lambda v: 255 * (v > 100)).getbbox(); k = 604 / (x1 - x0); at = lambda p: (p.resize((round(p.width * k), round(p.height * k)), Image.LANCZOS)); dx, dy = round(124 - x0 * k), round(338 - y1 * k); card = Image.new('RGBA', (900, 414))
         low = Image.new('RGBA', card.size); q = at(down); low.paste(q, (dx, dy)); a = np.asarray(low).astype(float); rows = np.arange(414)[:, None]; a[..., 3] *= .30 * np.clip((430 - rows) / 150, 0, 1) ** 1.4; low = Image.fromarray(a.astype('uint8'))  # the floor's mirror, fainter the deeper it goes
-        top = Image.new('RGBA', card.size); top.paste(at(up), (dx, dy)); card = Image.alpha_composite(Image.alpha_composite(card, low), top); card.save(os.path.join(OUT, f'T_Card_{cid}.png'))
+        top = Image.new('RGBA', card.size); top.paste(at(up), (dx, dy)); card = Image.alpha_composite(Image.alpha_composite(card, low), top)
+        if kit: card.resize((640, 294), Image.LANCZOS).save(os.path.join(OUT, f'T_Kit_{kit}.png')); print(cid, 'picture'); continue
+        card.save(os.path.join(OUT, f'T_Card_{cid}.png'))
     for o in s.objects:
         if o.type == 'MESH':
             p, names = o, []

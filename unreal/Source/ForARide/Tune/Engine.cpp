@@ -15,7 +15,7 @@ namespace Ride::Bay
 	Motor MotorOf(const CarSpec& S)
 	{
 		struct Known { const char* Id; Motor Is; }; static const std::vector<Known> All = {
-			{"m4", {3.0, 9.3, Breath::Turbo, 1.5, 0, "S58, 3.0 straight six, twin turbo"}}, {"svj", {6.5, 11.8, Breath::Plain, 0, 0, "L539, 6.5 V12"}}, {"trackhawk", {6.2, 9.5, Breath::Blower, .80, 0, "Hellcat, 6.2 V8, supercharged"}}, {"mclaren", {4.0, 8.7, Breath::Turbo, 1.35, 0, "M840T, 4.0 V8, twin turbo"}},
+			{"m4", {3.0, 9.3, Breath::Turbo, 1.5, 0, "S58, 3.0 straight six, twin turbo"}}, {"svj", {6.5, 11.8, Breath::Plain, 0, 0, "L539, 6.5 V12"}}, {"huracan", {5.2, 12.7, Breath::Plain, 0, 0, "5.2 V10"}}, {"trackhawk", {6.2, 9.5, Breath::Blower, .80, 0, "Hellcat, 6.2 V8, supercharged"}}, {"mclaren", {4.0, 8.7, Breath::Turbo, 1.35, 0, "M840T, 4.0 V8, twin turbo"}},
 			{"gt2rs", {3.8, 9.0, Breath::Turbo, 1.55, 0, "3.8 flat six, twin turbo"}}, {"nismo", {2.8, 8.5, Breath::Turbo, 1.0, 0, "RBX-GT2, 2.8 straight six, twin turbo"}}, {"rx7", {2.6, 9.0, Breath::Turbo, .75, 0, "13B, twin rotor, turbo"}}, {"nascar", {5.86, 12.0, Breath::Plain, 0, 0, "358 cubic inch pushrod V8"}}, {"gtd", {5.2, 9.5, Breath::Blower, .85, 0, "Predator, 5.2 V8, supercharged"}}, {"sp3", {6.5, 13.6, Breath::Plain, 0, 0, "F140HC, 6.5 V12"}}, {"gt3r", {4.2, 13.5, Breath::Plain, 0, 0, "4.2 flat six, race built"}}};
 		Motor M; bool bKnown = false; for (const Known& K : All) if (S.Id == K.Id) { M = K.Is; bKnown = true; } if (!bKnown) // a car nobody has written about: about 105 Nm a litre without pressure, and a turbo if its note says so
 		{

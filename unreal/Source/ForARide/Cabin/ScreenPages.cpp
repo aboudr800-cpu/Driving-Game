@@ -5,7 +5,7 @@
 
 namespace Ride
 {
-	static const ScreenShape Shapes[] = {{"m4", 1280, 489, 0, 0, 3.3}, {"svj", 1280, 725, 65, 48, 4.1}, {"trackhawk", 1280, 965, 0, 0, 4.85}, {"mclaren", 800, 1221, 20, 12, 4.3}, {"gt2rs", 1280, 817, 0, 0, 5.2}, {"nismo", 1280, 750, 0, 0, 4.6}, {"rx7", 1280, 886, 0, 0, 4.7}, {"nascar", 1280, 806, 0, 0, 5.6}, {"gtd", 1280, 633, 0, 0, 3.1}};
+	static const ScreenShape Shapes[] = {{"m4", 1280, 489, 0, 0, 3.3}, {"svj", 1280, 725, 65, 48, 4.1}, {"trackhawk", 1280, 965, 0, 0, 4.85}, {"mclaren", 800, 1221, 20, 12, 4.3}, {"gt2rs", 1280, 817, 0, 0, 5.2}, {"nismo", 1280, 750, 0, 0, 4.6}, {"rx7", 1280, 886, 0, 0, 4.7}, {"nascar", 1280, 806, 0, 0, 5.6}, {"gtd", 1280, 633, 0, 0, 3.1}, {"huracan", 800, 1182, 0, 0, 4.3}};
 	const ScreenShape& ScreenOf(const std::string& Car) { for (const ScreenShape& S : Shapes) if (Car == S.Car) return S; return Shapes[0]; }
 	const std::array<const char*, 5> ScreenRail = {"home", "music", "lights", "sound", "car"}; const std::array<const char*, 4> ToneNames = {"bass", "mids", "treble", "sub"}; const std::array<TonePreset, 6> TonePresets = {{{"Flat", {0, 0, 0, 0}}, {"Boost", {5, 0, 0, 6}}, {"Rock", {4, -2, 4, 2}}, {"Vocal", {-3, 4, 2, -3}}, {"Bright", {0, 0, 6, 0}}, {"Soft", {2, 0, -5, 0}}}};
 	static double Rnd(double V) { return std::floor(V + .5); } static std::string Percent(double V) { return std::to_string(int(Rnd(V * 100))) + "%"; }

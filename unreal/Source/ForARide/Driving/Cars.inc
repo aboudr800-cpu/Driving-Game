@@ -82,3 +82,12 @@
 	C.HalfOutline = {{0, -2.397}, {0.534, -2.325}, {0.974, -2.012}, {0.996, -1.809}, {1.003, 1.314}, {0.97, 1.763}, {0.748, 2.295}, {0, 2.457}};
 	L.push_back(C);
 }
+{
+	CarSpec C; C.Id = "huracan"; C.Name = "2019 Lamborghini Huracan EVO"; C.Note = "V10, all-wheel drive";
+	C.Mass = 1580; C.Wheelbase = 2.62; C.Track = 1.64; C.FrontWeight = 0.43; C.CgHeight = 0.42; C.Length = 4.52; C.Width = 1.93; C.Height = 1.17; C.WheelRadius = 0.348; C.Torque = 600; C.Idle = 900; C.Redline = 8500; C.Reverse = 3.2; C.Final = 3.94; C.ShiftTime = 0.07; C.FrontDrive = 0.3; C.DiffLock = 500; C.DragArea = 0.93; C.Downforce = 1.9; C.Grip = 1.38; C.RearGrip = 1.08; C.Ride = 2; C.Brake = 1.4; C.SteerLock = 0.6; C.Nose = 0.126;
+	C.Pull.Points = {{1000, 0.52}, {3000, 0.74}, {5000, 0.91}, {6500, 1}, {8000, 0.95}, {8600, 0.85}}; C.Gears = {3.89, 2.59, 1.96, 1.54, 1.22, 0.976, 0.841}; C.Tuning = {1, 1.25, 1.5, 1.85}; C.Paints = {0xe94603, 0x5fae16, 0xe8b800, 0xe4e4e0, 0x17181b, 0x1d4fa3}; C.Eye = {{-0.36, 0.98, -0.22}}; C.Hood = {{0, 1.12, -1.4}};
+	C.Usual.Engine = 0; C.Usual.bExhaust = true;
+	C.SoundBright = 1.2; C.SoundWhistle = 0; C.SoundGain = 1.05; C.SoundPops = 0.4;
+	C.HalfOutline = {{0, -2.361}, {0.434, -2.318}, {0.725, -2.144}, {0.915, -1.615}, {0.922, 1.59}, {0.799, 1.881}, {0.571, 2.031}, {0, 2.091}};
+	L.push_back(C);
+}

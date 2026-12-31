@@ -7,7 +7,7 @@
 // The models are those of the branch the dev server runs from.
 const { chromium } = require('playwright'), fs = require('node:fs'), path = require('node:path');
 const POLICE = ['viper', 'charger', 'explorer']; // the police's own cars: part of `all`, or `police` for these alone; their lights are the materials CopRed and CopBlue
-const ALL = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd'];
+const ALL = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd', 'huracan'];
 
 async function bake(what) {
   const [id, kit] = what.split('+');
@@ -23,7 +23,7 @@ async function bake(what) {
   // A body kit takes the place of some of the car's own triangles, and brings parts of its own.
   try { (await import('/src/interior.js')).undress(model); } catch {} // the cabin as the model has it, not in one of the game's colors: those are shaders of its own
   const seen = new Set(); root.traverse(o => { if (o.visible) seen.add(o); }); // what the kit hides stays out; what the game itself hides, such as the cabin seen from far off, does not
-  if (kit) { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); const own = new K.BodyKit(model, kit, true); model.outfit = { ...(model.outfit ?? {}), busy: null, now: null, kit: own }; root.updateMatrixWorld(true); }
+  if (kit && kit !== 'twin') { const K = await import('/src/kits.js'); await K.loadBodyKit(kit, true); const own = new K.BodyKit(model, kit, true); model.outfit = { ...(model.outfit ?? {}), busy: null, now: null, kit: own }; root.updateMatrixWorld(true); }
   // The doors, cut free but still shut. Whatever else is drawn on them in the game, such as strips of light, is no part of the model and stays away.
   const D = model.doors; if (D) { D.asked = null; if (!await D.ready()) throw new Error('no doors'); D.place(true); root.updateMatrixWorld(true); }
   const keyOf = new Map(Object.entries(model.mats).map(([k, m]) => [m, k])), extra = new Map();
@@ -147,14 +147,14 @@ async function bake(what) {
 (async () => {
   const [, , which = 'all', folder = path.join(__dirname, '../../unreal/Import/Cars'), url = 'http://127.0.0.1:5173/'] = process.argv;
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const stock = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false };
+  const stock = { engine: 0, exhaust: false, wing: false, wide: false, lowered: false, wheels: false, splitter: false, skirts: false, hood: false, roof: false }, twin = what => ({ ...stock, twin: what.endsWith('+twin') }); // the Huracan's turbos are part of its model, and hang where its bumper was: to Unreal a body kit like the others
   fs.mkdirSync(folder, { recursive: true });
   try {
-    const KITS = which === 'all' ? await (async () => { const p = await b.newPage(); await p.goto(url); const l = await p.evaluate(async () => (await import('/src/kits/list.js')).KITS.map(k => k.car + '+' + k.id)); await p.close(); return l; })() : [];
+    const KITS = which === 'all' ? await (async () => { const p = await b.newPage(); await p.goto(url); const l = await p.evaluate(async () => (await import('/src/kits/list.js')).KITS.map(k => k.car + '+' + k.id)); await p.close(); return [...l, 'huracan+twin']; })() : [];
     for (const what of which === 'all' ? [...ALL, ...KITS, ...POLICE] : which === 'police' ? POLICE : which.split(',')) {
       const [id] = what.split('+');
       const p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('console', m => m.text().startsWith('nothing in') && console.log(what, m.text()));
-      await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [POLICE.includes(id) ? 'gt2rs' : id, stock]); // nothing needs to be drawn
+      await p.addInitScript(([car, mods]) => { localStorage.setItem('for-a-ride-settings', JSON.stringify({ car, mods: { [car]: mods }, quality: 'low', minutes: 0, traffic: 0 })); window.requestAnimationFrame = () => 0; }, [POLICE.includes(id) ? 'gt2rs' : id, twin(what)]); // nothing needs to be drawn
       await p.goto(url); await p.waitForFunction(() => window.ride?.model, null, { timeout: 90000, polling: 300 });
       let clock; const got = await Promise.race([p.evaluate(bake, what), new Promise((_, no) => { clock = setTimeout(() => no(Error(what + ' takes more than ten minutes: something is stuck')), 600000); })]); clearTimeout(clock); const name = what.replace('+', '_'), file = path.join(folder, name + '.glb');
       fs.writeFileSync(file, Buffer.from(got.data, 'base64')); fs.writeFileSync(path.join(folder, name + '.json'), JSON.stringify(got.info, null, 1));

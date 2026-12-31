@@ -44,7 +44,7 @@ namespace Ride
 	class CarSound
 	{
 	public:
-		static constexpr size_t MaxLoops = 56, Shots = 8, FirstShot = MaxLoops, FirstFlutter = FirstShot + Shots, SpoolVoice = FirstFlutter + 2, MaxVoices = SpoolVoice + 1;
+		static constexpr size_t MaxLoops = 64, Shots = 8, FirstShot = MaxLoops, FirstFlutter = FirstShot + Shots, SpoolVoice = FirstFlutter + 2, MaxVoices = SpoolVoice + 1;
 
 		explicit CarSound(const CarSpec& Spec, uint32_t TurboSeed = 11);
 		void Update(double Dt, const EngineState& Car); // once a frame; the first one starts everything, with Dt 0

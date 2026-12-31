@@ -10,6 +10,7 @@ They are for private, non-commercial use only.
 |---|---|---|---|
 | BMW M4 | [BMW M4 Widebody](https://sketchfab.com/3d-models/bmw-m4-widebody-wwwvecarzcom-a5687befab084efdba9a5c99a9a8ad4c) | vecarz | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `m4.bin` is shared under the same license |
 | Lamborghini SVJ | [Lamborghini Aventador SVJ Roadster](https://sketchfab.com/3d-models/lamborghini-aventador-svj-roadster-2b841cb8212c4cfea2a05a05bda35873) | VTDAT23 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Lamborghini Huracan EVO | [2019 Lamborghini Huracan Evo](https://sketchfab.com/3d-models/2019-lamborghini-huracan-evo-1e01bcc6aac94b6194979a542f7acd05), converted with `tools/build_huracan.py`; its twin-turbo kit was made for this project, and its doors are cut free by `tools/cars/huracan/doors.json` | Ddiaz Design | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `huracan.bin` is shared under the same license |
 | Jeep Trackhawk | [2018 Jeep Grand Cherokee Trackhawk](https://sketchfab.com/3d-models/2018-jeep-grand-cherokee-trackhawk-032f67b38e7c4302b9b05b1875077186) | Ddiaz Design | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted `trackhawk.bin` is shared under the same license |
 | Ferrari Daytona SP3 (casino prize) | [Ferrari Daytona SP3](https://sketchfab.com/3d-models/ferrari-daytona-sp3-wwwvecarzcom-0e2db7979f52452f8705e3ae2068e99d) | vecarz | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Porsche 911 GT3 R "Rexy" (casino prize) | [Porsche 992 GT3 R Rexy Skeleton](https://sketchfab.com/3d-models/porsche-992-gt3-r-rexy-skeleton-75bf8a8871c146048e5b42154e56cc8b) | VTX | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): the converted parts are shared under the same license |
@@ -34,6 +35,7 @@ recording are estimated from the nearest one.
 |---|---|---|---|
 | BMW M4, engine and pops | Two recordings from outside the car supplied by the project owner; built by `tools/build_turns.py` | the player's own upload | not stated |
 | Lamborghini SVJ, engine and pops | Two recordings from outside the car supplied by the project owner; same tool | the player's own upload | not stated |
+| Lamborghini Huracan, engine and pops | Two recordings from outside the car supplied by the project owner; same tool | the player's own upload | not stated |
 | Porsche 911 GT2 RS, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Nismo 400R, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |
 | Mazda RX-7, engine and pops | Two recordings supplied by the project owner; same tool | the player's own upload | not stated |

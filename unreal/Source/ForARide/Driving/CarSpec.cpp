@@ -37,7 +37,13 @@ namespace Ride
 		if (Parts.bWheels) { S.WheelInertia = 1.05; S.Mass -= 18; S.Grip *= 1.01; }
 		if (Parts.bSplitter) { S.Downforce += .22; S.DragArea += .012; }
 		if (Parts.bSkirts) { S.Downforce += .12; S.DragArea += .006; }
-		if (Parts.Kit) { const KitWeight& K = *Parts.Kit; S.Width += K.Width; S.Grip *= K.Grip; S.Mass += K.Mass; S.DragArea += K.DragArea; S.Downforce += K.Downforce; S.RearDownforce = K.RearDownforce; S.Nose = K.Nose; S.Track += K.Track; }
+		if (Parts.Kit) { const KitWeight& K = *Parts.Kit; S.Width += K.Width; S.Grip *= K.Grip; S.Mass += K.Mass; S.DragArea += K.DragArea; S.Downforce += K.Downforce; S.RearDownforce = K.RearDownforce; S.Nose = K.Nose; S.Track += K.Track;
+			if (K.bTurbos) // they need revs to get going, and then push much harder than the engine breathes by itself; with so much power the gears can be longer. An engine that has been built further keeps its own shape under it
+			{
+				const std::vector<std::array<double, 2>> Push = {{1000, .33}, {2500, .47}, {3500, .76}, {4500, .97}, {5500, 1}, {7000, 1}, {8000, .95}, {8600, .85}}; const CarSpec* Came = FindCar(Id); S.bTurbos = true; S.Torque *= 1.6; S.Final *= .9; S.SoundPops = 1;
+				if (!Came || Came->Pull.Points == S.Pull.Points) S.Pull.Points = Push; else { Curve All; All.Points = Push; double Most = 0; for (auto& P : S.Pull.Points) { P[1] *= All.At(P[0]) / std::max(.1, Came->Pull.At(P[0])); Most = std::max(Most, P[1]); } if (Most > 0) { for (auto& P : S.Pull.Points) P[1] /= Most; S.Torque *= Most; } }
+			}
+		}
 		if (Parts.bHood) S.Mass -= 8;
 		if (Parts.bRoof && Id != "svj" && Id != "gtd") { S.Mass -= 6; S.CgHeight -= .004; } // the first is open on top, and the other's is carbon as it comes
 		const bool bDrift = bBig && Big->bDrift;

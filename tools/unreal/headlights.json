@@ -5,6 +5,7 @@
  "nascar": {"eyes": [[72.3, 64.7, 3.0]], "flat": 1.4, "slots": {"Head": {"lens": 1}, "inside_frame_details": {}, "light_metal": {}}},
  "nismo": {"eyes": [[64.5, 62.2, 3.5]], "slots": {"Head": {"lens": 1}}},
  "svj": {"eyes": [[71.5, 53.0, 3.2]], "slots": {"SVJLOGO_9": {"lens": 1}, "Lights_002": {"strip": 420}}},
+ "huracan": {"eyes": [[70.7, 60.2, 3.2], [57.6, 56.6, 3.2]], "slots": {"LightA": {"lens": 1}, "hq_drl_white": {"strip": 420}}},
  "trackhawk": {"eyes": [[73.3, 90.3, 3.1]], "slots": {"LightA_Material_headlight": {"lens": 1, "strip": 420, "by_map": 1}}},
  "viper": {"eyes": [[72.6, 60.3, 3.25]], "slots": {"Light": {"lens": 1}, "DRL": {"strip": 420}}},
  "charger": {"eyes": [[74.3, 69.9, 3.4]], "slots": {"Beam": {"lens": 1, "chrome": 1}, "DRL": {"strip": 420}}},

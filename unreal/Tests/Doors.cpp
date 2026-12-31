@@ -13,7 +13,7 @@ int main(int Count, char**)
 		return 0;
 	}
 	int Bad = 0; const auto Must = [&Bad](bool bOk, const char* What, double A = 0) { if (!bOk) { Bad++; std::printf("  WRONG %s: %.3f\n", What, A); } };
-	for (const char* Car : {"gt2rs", "svj", "mclaren_updraft", "gtd"})
+	for (const char* Car : {"gt2rs", "svj", "mclaren_updraft", "gtd", "huracan"})
 	{
 		Doors D(DoorsOf(Car)), Far(DoorsOf(Car)); std::string Said; double Was = 0, Free = 0, Kick = 0, WasPull = 0, Late = 0; D.Open(0, false); for (int K = 0; K < 960; K++) { D.Step(1. / 240, 0); if (K % 16 == 0) Far.Unpack(D.Pack()); Far.Step(1. / 240, 0); Kick = std::max(Kick, std::abs(D.At(0) - Was)); if (D.At(0) > 0 && Free == 0) Free = K / 240.; Must(D.Pulled(0, true) == 0, "the inside handle stays"); Must(std::abs(D.Pulled(0, false) - WasPull) < .09, "the handle jumps", D.Pulled(0, false) - WasPull); WasPull = D.Pulled(0, false); Was = D.At(0); Late = std::max(Late, std::abs(D.At(0) - Far.At(0))); }
 		for (const auto& [W, Side] : D.Heard) { Said += "hlstdr"[int(W)]; Must(Side == 0, "the wrong door"); } Must(Said == "hlsrt" || Said == "hlstr", Said.c_str()); Must(D.At(0) == 1 && D.At(1) == 0, "open", D.At(0)); Must(Free > .17 && Free < .5, "how soon it comes free", Free); Must(Late < .15, "a friend sees it late", Late);

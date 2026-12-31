@@ -121,6 +121,19 @@ export const CARS = [
     paints: [0x0a4fc4, 0x15161a, 0xb7babd, 0x9c1518, 0xe8e8e4, 0x2f5d3a],
     sound: { bright: 1.1, whistle: 0, gain: 1.05 },
   },
+  {
+    id: 'huracan', name: '2019 Lamborghini Huracan EVO', note: 'V10, all-wheel drive',
+    mass: 1580, nose: .126, wheelbase: 2.62, track: 1.64, frontWeight: 0.43, cgHeight: 0.42,
+    length: 4.52, width: 1.93, height: 1.17, wheelRadius: 0.348,
+    torque: 600, curve: [[1000, .52], [3000, .74], [5000, .91], [6500, 1], [8000, .95], [8600, .85]],
+    // The real gearbox has two final drives; here every gear carries its own.
+    idle: 900, redline: 8500, gears: [3.89, 2.59, 1.96, 1.54, 1.22, .976, .841], reverse: 3.2, final: 3.94,
+    shiftTime: .07, frontDrive: .3, diffLock: 500, dragArea: .93, downforce: 1.9,
+    grip: 1.38, rearGrip: 1.08, ride: 2.0, brake: 1.4, steerLock: .6,
+    eye: [-.36, .98, -.22], hood: [0, 1.12, -1.4], tuning: [1, 1.25, 1.5, 1.85],
+    paints: [0xe94603, 0x5fae16, 0xe8b800, 0xe4e4e0, 0x17181b, 0x1d4fa3],
+    sound: { bright: 1.2, whistle: 0, gain: 1.05 },
+  },
 ];
 
 export const MODS = [
@@ -149,7 +162,7 @@ export const VOICES = ['New', 'Original'];
 export const lightThrough = t => t < .35 ? .88 - t / .35 * .43 : .45 - (t - .35) / .65 * .4;
 // `accent` is what the seats' coloured parts and stitching look like as built; without one they follow the paint.
 export const FACTORY = {
-  m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, accent: 0xc6d438, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, accent: 0x4a1414, part: 'grille and lower trim' },
+  m4: { second: 0x0f0f0f, rim: 0x4f4f4f, caliper: 0xe73600, accent: 0xc6d438, part: 'kit, wing and grille' }, svj: { second: 0x101010, rim: 0x1c1816, caliper: 0xd49e00, part: 'wing, lip and diffuser' }, huracan: { second: 0x18181a, rim: 0x2a2a2c, caliper: 0x101010, part: 'lip, sills and trim' }, trackhawk: { second: 0x141414, rim: 0x141414, caliper: 0xffc400, accent: 0x4a1414, part: 'grille and lower trim' },
   mclaren: { second: 0x1c1c1d, rim: 0xcdced0, caliper: 0xed6626, part: 'roof and aero' }, gt2rs: { second: 0x1a1a1b, rim: 0x1c1c1d, caliper: 0xdd0000, part: 'hood, roof and wing' }, nismo: { second: 0xff0000, rim: 0xf4f4f4, caliper: 0xbc1c1c, accent: 0xad1919, part: 'side stripe' }, rx7: { second: 0x111112, rim: 0xe0e1e3, caliper: 0xc31719, accent: 0x2a2a2c, part: 'hood, roof, door panels and wing' }, nascar: { second: 0x1c1c1d, rim: 0x232325, caliper: 0x3f3f41, accent: 0x2c2c2e, part: 'spoiler and side skirts' }, gtd: { second: 0x111112, rim: 0x272729, caliper: 0x272729, accent: 0x242427, part: 'hood, roof, wing and splitter' },
 };
 // Only what a look may hold, whoever it came from: old settings or a friend's computer. Every look from before all cars had cabin lights says that they are on, though only two cars had any:
@@ -167,6 +180,7 @@ export const DEFAULT_MODS = {
   gt2rs: { ...STOCK },
   nismo: { ...STOCK },
   rx7: { ...STOCK },
+  huracan: { ...STOCK, exhaust: true },
   nascar: { ...STOCK },
   gtd: { ...STOCK },
 };

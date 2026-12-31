@@ -17,7 +17,7 @@ static double Driven(const CarSpec& S) // flat out by itself, and with the last 
 int main()
 {
 	// The real cars. hp, kg, top speed in mph (0: the maker limits it, or says nothing).
-	struct Real { const char* Id; double Hp, Kg, Top; }; for (const Real& R : {Real{"m4", 503, 1725, 0}, {"svj", 759, 1690, 217}, {"trackhawk", 707, 2433, 180}, {"mclaren", 755, 1339, 205}, {"gt2rs", 691, 1470, 211}, {"nismo", 395, 1550, 0}, {"nascar", 900, 1480, 0}, {"gtd", 815, 1970, 202}, {"sp3", 828, 1600, 211}, {"gt3r", 558, 1330, 0}})
+	struct Real { const char* Id; double Hp, Kg, Top; }; for (const Real& R : {Real{"m4", 503, 1725, 0}, {"svj", 759, 1690, 217}, {"trackhawk", 707, 2433, 180}, {"mclaren", 755, 1339, 205}, {"gt2rs", 691, 1470, 211}, {"nismo", 395, 1550, 0}, {"nascar", 900, 1480, 0}, {"gtd", 815, 1970, 202}, {"huracan", 640, 1580, 202}, {"sp3", 828, 1600, 211}, {"gt3r", 558, 1330, 0}})
 	{
 		const Rated Q = RatedOf(FindCar(R.Id)->Fitted({})); Must(Q.Power == R.Hp, std::string(R.Id) + " hp", Q.Power, R.Hp); Must(Q.Weight == R.Kg, std::string(R.Id) + " kg", Q.Weight, R.Kg); if (R.Top > 0) Must(std::abs(Q.Top * Mph - R.Top) < 2, std::string(R.Id) + " top speed", Q.Top * Mph, R.Top);
 	}

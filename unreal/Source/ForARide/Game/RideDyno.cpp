@@ -12,7 +12,7 @@ double FRideDyno::Lift() const { return !Parts[Unit0] ? 0 : FMath::Max(0.0, Deck
 
 void FRideDyno::Step(AActor* O, bool bOpen, const Ride::CarSpec& S, double Rpm, float Seconds)
 {
-	if (!bOpen && Up <= 0) return; const double Dt = FMath::Min(double(Seconds), .1); Up = FMath::Clamp(Up + (bOpen ? 1 : -1.7) * Dt / 1.1, 0.0, 1.0); Time += Dt;
+	if (!bOpen && Up <= 0) return; const double Dt = FMath::Min(double(Seconds), .1); Up = FMath::Clamp(Up + (bOpen ? 1 : -1.7) * Dt / 1.1, 0.0, 1.0); Time += Dt; bFront = S.FrontDrive > .01;
 	if (bOpen && !bMade)
 	{
 		static const TCHAR* const Of[] = {TEXT("DynoUnit"), TEXT("DynoUnit"), TEXT("DynoDrum"), TEXT("DynoDrum"), TEXT("DynoPlate"), TEXT("DynoRamp"), TEXT("DynoRamp"), TEXT("DynoFan"), TEXT("DynoDesk")}; bMade = true;
@@ -33,7 +33,7 @@ void FRideDyno::Place(const Ride::CarPhysics& C, const FVector& G)
 {
 	if (!On() || !Parts[Unit0]) return; const FTransform Back = Body().Inverse(); const double Low = G.Z - Below * 100 * (1 - FMath::SmoothStep(0.0, 1.0, Up)), Front = -C.Wheels[0].Z * 100, Rear = -C.Wheels[2].Z * 100, Half = HalfUnit * 100;
 	const auto Put = [&](int32 K, const FVector& At, double Yaw = 0, const FVector& Size = FVector::OneVector) { if (Parts[K]) Parts[K]->SetRelativeTransform(FTransform(FQuat(FVector::UpVector, FMath::DegreesToRadians(Yaw)), At, Size) * Back); }; // the dyno stands still, the car on it moves
-	for (int32 E = 0; E < 2; E++) { const double X = E ? Rear : Front; const Ride::WheelState& W = C.Wheels[size_t(E * 2)]; Put(Unit0 + E, FVector(X, 0, Low)); if (Parts[Drum0 + E]) Parts[Drum0 + E]->SetRelativeTransform(FTransform(FQuat(FVector::RightVector, -FMath::Fmod(Wheel * W.Radius / Drum, UE_DOUBLE_TWO_PI)), FVector(X, 0, Low + (Deck + Proud - Drum) * 100)) * Back); }
+	for (int32 E = 0; E < 2; E++) { const double X = E ? Rear : Front; const Ride::WheelState& W = C.Wheels[size_t(E * 2)]; Put(Unit0 + E, FVector(X, 0, Low)); if (Parts[Drum0 + E]) Parts[Drum0 + E]->SetRelativeTransform(FTransform(FQuat(FVector::RightVector, -FMath::Fmod(Turned(E * 2) * W.Radius / Drum, UE_DOUBLE_TWO_PI)), FVector(X, 0, Low + (Deck + Proud - Drum) * 100)) * Back); }
 	Put(Plate, FVector((Front + Rear) / 2, 0, Low), 0, FVector(FMath::Max(.05, (Front - Rear - 2 * Half) / 100), 1, 1)); Put(Ramp0, FVector(Front + Half, 0, Low)); Put(Ramp1, FVector(Rear - Half, 0, Low), 180); Put(Fan, FVector(Front + 330, 0, Low)); Put(Desk, FVector((Front + Rear) / 2 + 30, 285, Low), 90);
 	// Four straps, from under the body to the rings in the deck. They go with the car at one end and stand still at the other.
 	for (int32 K = 0; K < 4; K++)

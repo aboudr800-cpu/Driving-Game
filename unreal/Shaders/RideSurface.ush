@@ -249,9 +249,17 @@ float3 CarPart(float3 Color, float Metal0, float Rough0, float Coat0, float Low,
 float3 Tyre(float3 Color, float4 Noise, float Wet, OUT(float) Rough) { float G = Grey(Color); float T = clamp(0.022 + 0.05 * G, 0.012, 0.05) * lerp(0.85, 1.2, Noise.x); Rough = lerp(0.88, 0.45, Step3(0.1, 0.9, Wet)) - 0.06 * Noise.y; return float3(T, T * 0.98, T * 0.95) * lerp(1.0, 0.6, Wet); }
 
 // ---- wheels. Cut: how far below the front of the face, mm; Light: how much of the surroundings gets there; both come with the shape. Lines: a grain drawn out along the way the tool went. Deep: what lies below the front of a machined face.
-float3 Rim(float3 Color, float Metal0, float Rough0, float Coat0, float Haze, float Grain, float Candy, float Machined, float3 DeepColor, float4 DeepIs, float Cut, float Light, float Facing, float4 Lines, float Low, float Amount, float4 Noise, float Wet, OUT(float) Metal, OUT(float) Rough, OUT(float) Coat, OUT(float) CoatRough, OUT(float) Shade)
+// How a rim was brushed or turned, 0 to 1, .5 on average. At: cm in the wheel's own measure, y along the axle. Turned 1: rings, as a lathe leaves them; 0: hair lines along the spokes, but rings again on the outermost edge, which nobody can brush across. Edge: radius of the rim, cm. Dot: how wide a pixel is there, cm: lines finer than that melt into an even sheen, as they do for the eye, instead of into patches.
+float Brush(float3 At, float Turned, float Edge, float Dot)
 {
-	float Front = lerp(1.0, saturate(0.5 + (0.62 - Cut) * 8.0), Machined); float K = (Lines.x - 0.5) * 2.0 * Grain * Front; float3 C = Color * (1.0 + 0.30 * K); float R = Rough0 * (1.0 + 0.55 * K); float E = 1.0 - Facing;
+	float R = sqrt(At.x * At.x + At.z * At.z); float A = atan2(At.z, At.x) / 6.2831853 + 0.5; float Out = R + At.y * 0.6; float Round = max(Turned, Step3(0.885, 0.90, R / max(Edge, 1.0)));
+	float Fine = 1.0 - Step3(0.02, 0.06, Dot); float Wide = 1.0 - Step3(0.07, 0.20, Dot); float Broad = 1.0 - Step3(0.20, 0.60, Dot);
+	float Along = (Streaks(R / 3.0, A * 2600.0, 2600.0) - 0.5) * 0.7 * Fine + (Streaks(R / 5.0 + 40.0, A * 900.0, 900.0) - 0.5) * 0.45 * Wide + (Streaks(R / 8.0 + 80.0, A * 360.0, 360.0) - 0.5) * 0.2 * Broad;
+	float Rings = (Streaks(Out / 0.04, A * 36.0, 36.0) - 0.5) * 0.7 * Fine + (Streaks(Out / 0.13 + 400.0, A * 22.0, 22.0) - 0.5) * 0.45 * Wide + (Streaks(Out / 0.35 + 800.0, A * 14.0, 14.0) - 0.5) * 0.2 * Broad; return saturate(0.5 + lerp(Along, Rings, Round));
+}
+float3 Rim(float3 Color, float Metal0, float Rough0, float Coat0, float Haze, float Grain, float Candy, float Machined, float3 DeepColor, float4 DeepIs, float Cut, float Light, float Facing, float Lines, float Low, float Amount, float4 Noise, float Wet, OUT(float) Metal, OUT(float) Rough, OUT(float) Coat, OUT(float) CoatRough, OUT(float) Shade)
+{
+	float Front = lerp(1.0, saturate(0.5 + (0.62 - Cut) * 8.0), Machined); float K = (Lines - 0.5) * 2.0 * Grain * Front; float3 C = Color * (1.0 + 0.16 * K); float R = Rough0 * (1.0 + 0.45 * K); float E = 1.0 - Facing;
 	float G = max(Grey(C), 0.02); float3 Thick = float3(C.x * C.x / G, C.y * C.y / G, C.z * C.z / G); float3 Sweet = (C * 0.55 + Thick * 0.45) * 1.25; Sweet = Sweet * (1.0 - E * E) + Thick * (0.3 * E * E); C = C * (1.0 - Candy) + Sweet * Candy; // candy: metal seen through coloured lacquer
 	C = DeepColor * (1.0 - Front) + C * Front; float M = lerp(DeepIs.x, Metal0, Front); R = lerp(DeepIs.y, R, Front); float V = lerp(DeepIs.z, Coat0, Front); float H = lerp(DeepIs.w, Haze, Front); C = float3(min(C.x, 1.0), min(C.y, 1.0), min(C.z, 1.0));
 	C = CarPart(C, M, R, V, Low, Amount, Noise, Wet, Metal, Rough, Coat, CoatRough); CoatRough = clamp(CoatRough + H, 0.015, 1.0); Shade = Light; return C;
