@@ -8,7 +8,7 @@ for d in (CITY, STOPS, DATA): os.makedirs(d, exist_ok=True)
 def py(*a): return [sys.executable, *a]
 OLD = [f'{W}/old/{n}.ride' for n in ('canyon', 'forest', 'racepark')]; LINES = f'{W}/lines.pkl'; step = lambda k: f'{W}/world{k}.ride'
 STEPS = [
-    ('the maps there are', ['node', f'{U}/export_map.mjs', f'{W}/plain']), ('the highway\'s mountains', py(f'{U}/mountains.py', f'{W}/plain/highway.ride')), ('the race park', py(f'{U}/race_park.py', f'{W}/plain')), ('the houses\' plans', py(f'{U}/houses/plan.py', DATA)),
+    ('the maps there are', ['node', f'{U}/export_map.mjs', f'{W}/plain']), ('the race park', py(f'{U}/race_park.py', f'{W}/plain')), ('the houses\' plans', py(f'{U}/houses/plan.py', DATA)),
     ('the forest: land', py('tools/forest_land.py', f'{W}/forest')), ('the forest: roads', py('tools/forest_roads.py', f'{W}/forest')), ('the forest: map', py('tools/forest_ride.py', f'{W}/forest', f'{W}/forest')),
     ('the canyon\'s stops', py(f'{U}/canyon_stops.py', f'{W}/plain/canyon.ride', f'{W}/old/canyon_stops.ride', f'{W}/stops/canyon_stops.json')), ('the forest\'s stops', py(f'{U}/forest_stops.py', f'{W}/forest/forest.ride', OLD[1], f'{W}/stops/forest_stops.json')),
     ('house lots in the canyon', py(f'{U}/home_lots.py', 'canyon', f'{W}/old/canyon_stops.ride', OLD[0])), ('house lots at the race park', py(f'{U}/home_lots.py', 'racepark', f'{W}/plain/racepark.ride', OLD[2])),

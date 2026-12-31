@@ -27,6 +27,7 @@ class Obj:
     def get_name(s): return s.c
     def __getattr__(s,n):
         if n.startswith('__') or n in ('m',): raise AttributeError(n)
+        if n in ('point_light_component','spot_light_component'): return Obj('PointLightComponent' if n[0]=='p' else 'SpotLightComponent')
         if n=='get_components_by_class': return lambda k:[]
         if n=='get_component_by_class': return lambda k:Obj(k.c)
         if n=='static_mesh_component': return Obj('StaticMeshComponent')

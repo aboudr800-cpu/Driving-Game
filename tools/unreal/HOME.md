@@ -83,6 +83,26 @@ Nothing of it has been tried in Unreal. `Game/RideHomes` was only checked agains
    - A party: F in the living room with music on. Is it clear inside and dull outside, do the guests stand on the floor with their glasses in their hands and not in the furniture, are faces still well lit, `stat unit` with nine guests (`ride.PartyGuests 4` for fewer). With a friend: do they hear it, may they come in.
    - A car show with a friend: open it, vote, is the money there.
 
+## The big map (31 December 2026)
+
+Forest, canyon, highway, city, race park, casino and neighborhoods as one map of 36 by 21 km, 190 miles of road. Nothing of it has been tried in Unreal. The separate maps stay beside it until it is proven; do them first, because it uses what they bring in (models, houses, plants).
+
+1. ★ Build the C++. New: `Driving/Lands.h`; changed for it: `RideWorld`, `RideForest`, `RidePlants`, `RideMesh`, `RideMap`, `RideEditor`, `MapView`, small lines in `RideCasino`, `RideTrack`, `RideStands`, `RideFoot`, `RideCar.h`, `RideScreen`, `RideMood`.
+2. ★ `node tools/unreal/prepare.mjs stops world`: the first makes the models of the gas stations and views, the second makes everything about the map afresh in `work/world`, without touching the maps there are. Half an hour or so. It writes `unreal/Data/world.ride`, `.lands`, `.names`, `.shops`, `casino_world.*`, and the lots of the big map in `homes.txt`. A step that fails says its number; go on from there with `python tools/world/all.py work/world <number>`. Friends need the same files.
+3. ★ The plants of both countries must be there: `unreal_plants.py` and `unreal_plants.py canyon`; also `unreal_materials.py` once more (the ground between canyon and forest is new), `unreal_traffic.py`, `unreal_homes.py`.
+4. ★ In the Output Log (Cmd): `unreal_world.py gt2rs 1 2`. Press Play: does one stand on the road, does the ground look right. Then `unreal_world.py gt2rs 3` for everything else: some 7,000 pieces of ground, an hour or more.
+5. Look at, in this order:
+   - **The frame rate** (`stat unit`, `stat gpu`, F9): downtown on both sides of the bay, on the bay bridge, on Summit Road looking down. Too slow: is it Game or GPU? The land lies in blocks (`Square` in `RideWorld.cpp`), houses in squares of 2 km and small things have a distance at which they go (`many` in `unreal_city.py`).
+   - Memory and how long the level takes to load. If it is too much, the next step is World Partition: every actor already belongs to one place, none spans the map.
+   - Shaking far from the middle (14 km and more): the wheels, the dashboard, plants. Unreal counts in doubles, but a material that works with world positions may not.
+   - Where countries meet (Canyon Link, Ridge Road, Forest Link): does the ground change softly, do the right plants stand on either side.
+   - The water: sea and lakes at their shores, and whether the sea goes on to the horizon.
+   - Interchanges: up and down every ramp, no step where it leaves the highway; signs before exits can be read in time.
+   - The houses' street of towers, the lots of the glass houses and the estates.
+   - The map screen (G): names, lakes, going to a place puts you on its car park.
+   - The race park: crowd, lights and race cars where the track is. The casino: doors and tables.
+   - A chase from the highway onto a small road and back; traffic on the ramps.
+
 ## The casino (30 December 2026)
 
 Merged on 30 December 2026. Nothing of it has been tried in Unreal: the C++ in `Game/RideCasino` was checked against stand-ins for Unreal's types, the script against the stand-in for its editor.
