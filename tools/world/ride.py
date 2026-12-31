@@ -5,7 +5,7 @@ import pickle, struct, sys, numpy as np
 from multiprocessing import Pool
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
-from level import LEVEL
+from level import LEVEL, even_land
 WORK, OUT = sys.argv[1], sys.argv[5]; SIZE, N, TILE, SQ, K = 36096., 3072, 64., 64, 14.; MID = np.array([18048., 10496.]); FILES = dict(zip(('canyon', 'forest', 'racepark'), sys.argv[2:5])); AT = {'canyon': ((5824, 15232), 0.), 'forest': ((5632, 4608), 20.), 'racepark': ((31040, 9536), 20.)}
 smooth = lambda v: v * v * (3 - 2 * v); step = lambda a, b, v: smooth(np.clip((v - a) / (b - a), 0, 1))
 
@@ -17,7 +17,7 @@ class Old:  # the ground of a map there was
         x, z = x - o.at[0], z - o.at[1]; c = o.size / o.n; out = nd.map_coordinates(o.coarse, [(z + o.size / 2) / c - .5, (x + o.size / 2) / c - .5], order=1, mode='nearest', output='f4') * o.step + o.low; i, j = np.floor(x / 64).astype(int), np.floor(z / 64).astype(int); ok = (np.abs(i) < 511) & (np.abs(j) < 511); t = np.where(ok, o.index[np.clip(j + 512, 0, 1023), np.clip(i + 512, 0, 1023)], -1); m = np.nonzero(t >= 0)[0]
         if len(m): t = t[m]; u, v = x[m] - i[m] * 64, z[m] - j[m] * 64; a, b = np.minimum(u.astype(int), 63), np.minimum(v.astype(int), 63); u, v = u - a, v - b; F = o.fine; out[m] = o.base[t] + .01 * ((F[t, b, a] * (1 - u) + F[t, b, a + 1] * u) * (1 - v) + (F[t, b + 1, a] * (1 - u) + F[t, b + 1, a + 1] * u) * v)
         return out + o.up
-olds = {k: Old(k) for k in FILES}; lines, cross = pickle.load(open(WORK + '/lines.pkl', 'rb')); H = np.load(WORK + '/shaped.npy').astype('f'); spline = nd.spline_filter(H, 3, output='f4', mode='mirror'); z_ = np.load(WORK + '/w2.npz'); own = {'canyon': z_['wc'], 'forest': z_['wf']}; gz, gx = np.gradient(nd.gaussian_filter(H, 1.), K); STEEP = np.hypot(gx, gz).astype('f'); del gx, gz
+olds = {k: Old(k) for k in FILES}; lines, cross = pickle.load(open(WORK + '/lines.pkl', 'rb')); H = np.load(WORK + '/shaped.npy').astype('f'); EVEN = even_land(*np.meshgrid((np.arange(H.shape[1]) + .5) * K / 1000, (np.arange(H.shape[0]) + .5) * K / 1000)).astype('f'); near_sea = np.clip(H / 6, 0, 1); H += (np.maximum(nd.gaussian_filter(np.maximum(H, 0), 9.), 2.) - H) * EVEN * near_sea; spline = nd.spline_filter(H, 3, output='f4', mode='mirror'); z_ = np.load(WORK + '/w2.npz'); own = {'canyon': z_['wc'], 'forest': z_['wf']}; gz, gx = np.gradient(nd.gaussian_filter(H, 1.), K); STEEP = np.hypot(gx, gz).astype('f'); del gx, gz
 grid = lambda g, x, z, order=1, mode='nearest': nd.map_coordinates(g, [(z + MID[1]) / K - .5, (x + MID[0]) / K - .5], order=order, mode=mode, prefilter=False)
 # Every road as short pieces: where, how high, which way, how it leans, how wide it lies flat, how steep the land beside it may be. The ground passes under bridges and over tunnels.
 def pieces(some):
@@ -46,7 +46,7 @@ def cut(h, x, z, tree, road, r):
     lo = np.where(ok, y - P[..., 9] * e - (e / 26) ** 4, -1e9); hi = np.where(ok, y + P[..., 10] * e + (e / 26) ** 4, 1e9); A, B = lo.argmax(1), hi.argmin(1); n = np.arange(len(j)); a, b, ea, eb = lo[n, A], hi[n, B], e[n, A], e[n, B]; w = (eb + .02) ** 2 / ((ea + .02) ** 2 + (eb + .02) ** 2); h = h.copy(); h[j] = np.where(a > b, a * w + b * (1 - w), np.clip(h[j], a, b)); return h
 def ground(x, z, r=0.):
     h = grid(spline, x, z, 3, 'mirror'); south = z > 10400; h[south] = np.minimum(h[south], -10 + 12 * np.clip((10480 - z[south]) / 80, 0, 1)); w = {k: grid(own[k].astype('f4'), x, z) for k in own}; ours = np.maximum(w['canyon'], w['forest']); fine = max(0., 1 - r / 1500)
-    m = np.nonzero((ours < .999) & (h > 1))[0]; wild = 1 - ours[m]; h[m] += wild * (crags(x[m], z[m]) + fine * step(1, 5, h[m]) * (noise(x[m], z[m], 5., 9) * .8 + noise(x[m], z[m], 1.1, 10) * .2)); d = T_park.query(np.stack([x, z], 1), distance_upper_bound=950)[0]; w['racepark'] = 1 - smooth(np.clip((np.minimum(d, 1e3) - 450) / 450, 0, 1)); whole = np.zeros(len(x), bool)
+    m = np.nonzero((ours < .999) & (h > 1))[0]; wild = (1 - ours[m]) * (1 - .97 * grid(EVEN, x[m], z[m])); h[m] += wild * (crags(x[m], z[m]) + fine * step(1, 5, h[m]) * (noise(x[m], z[m], 5., 9) * .8 + noise(x[m], z[m], 1.1, 10) * .2)); d = T_park.query(np.stack([x, z], 1), distance_upper_bound=950)[0]; w['racepark'] = 1 - smooth(np.clip((np.minimum(d, 1e3) - 450) / 450, 0, 1)); whole = np.zeros(len(x), bool)
     for k, o in olds.items():
         f = step(.55, .995, w[k]); m = np.nonzero((f > 0) & (np.maximum(np.abs(x - o.at[0]), np.abs(z - o.at[1])) < o.size / 2))[0]
         if len(m): h[m] += (o.land(x[m], z[m]) - h[m]) * f[m]; whole[m] |= f[m] >= 1
