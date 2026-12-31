@@ -247,7 +247,7 @@ Asked for by the player: all maps as one, and houses of one's own with large, mo
 
 ## The big map
 
-Built as the drawing `tools/unreal/pictures/World_Idea.jpg` shows, confirmed by the player ("Yes let's do it"). `python tools/world/all.py` makes it from nothing (26 steps, a log for each); `unreal_world.py` puts it into Unreal. **Not tried in Unreal, frame rate not measured.** Plain C++ tests on the finished file: `World`, `Police ... world`, `Drivers`, `House`, `Places ... world`, `Mesh`, `Plants`, `MapView ... world`: nothing wrong but a few needle patches, a rock and a pebble that lie some centimeters in the ground.
+Built as the drawing `tools/unreal/pictures/World_Idea.jpg` shows, confirmed by the player ("Yes let's do it"). `python tools/world/all.py` makes it from nothing (25 steps, a log for each); `unreal_world.py` puts it into Unreal. **Not tried in Unreal, frame rate not measured.** Plain C++ tests on the finished file: `World`, `Police ... world`, `Drivers`, `House`, `Places ... world`, `Mesh`, `Plants`, `MapView ... world`: nothing wrong but a few needle patches, a rock and a pebble that lie some centimeters in the ground.
 
 - **Measures.** Middle of the map at 0, 0; x east, z south. The canyon's own middle lies at (-12224, 4736), the forest's at (-12416, -5888) and 20 m up, the race park's at (12992, -960) and 20 m up: what has places in the old maps' measure (crowd, park things) is shifted by that. Sea 0 m, the forest's lake 20 m, the mountain lake 210 m.
 - **The roads** (`lines.py`): Ring Highway 36 miles with the bay bridge and an interchange of four ramps wherever a road meets it; canyon, forest and park roads as they were; new ones between them. `level.py` holds what several scripts must agree on.

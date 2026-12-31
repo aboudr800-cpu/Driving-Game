@@ -1,4 +1,4 @@
-"""The whole big map from nothing, in one go: unreal/Data/world.ride, .lands, .names, .shops, casino_world.* and what stands on it (unreal/Import/City, StopParts). Half an hour or so, and 8 GB of memory.
+"""The whole big map from nothing, in one go: unreal/Data/world.ride, .lands, .names, .shops, casino_world.* and what stands on it (unreal/Import/City, StopParts). Ten minutes or so, and 8 GB of memory.
     python tools/world/all.py [work folder, else work/world] [from which step on]
 The maps there are now are made afresh in the work folder, without their towns; those in unreal/Data stay as they are. A step that fails can be tried again from its number."""
 import os, shutil, subprocess, sys, time
@@ -22,5 +22,6 @@ for k, (what, cmd) in enumerate(STEPS, 1):
     t = time.time(); print(f'{k}/{len(STEPS)} {what} ...', end=' ', flush=True)
     with open(f'{W}/{k:02}.log', 'w', encoding='utf-8') as log: bad = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
     print(f'{time.time() - t:.0f} s', flush=True)
+    if what == 'streets and houses' and not bad: shutil.copyfile(f'{W}/world1.shops', f'{DATA}/world.shops')  # the shops one can go into: stops.py has written them beside its map
     if bad: print(open(f'{W}/{k:02}.log', encoding='utf-8', errors='replace').read()[-1500:]); sys.exit(f'step {k} went wrong; after putting it right: python tools/world/all.py {W} {k}')
 print('unreal/Data/world.ride is ready')
