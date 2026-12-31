@@ -12,6 +12,7 @@ struct FRideModels
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ride") TArray<TObjectPtr<UStaticMesh>> Meshes; // Nanite meshes, their foot at 0; each is scaled to the size a plant asks for
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ride") TArray<TObjectPtr<UStaticMesh>> Dry; // what grows in the canyon of the big map instead of them; none: the same
 };
 
 // Puts the trees, plants, rocks and needles round the camera while the game runs, a few squares at a time, and never more than an RTX 3080 can draw. Place one beside the RideWorld and give it meshes.

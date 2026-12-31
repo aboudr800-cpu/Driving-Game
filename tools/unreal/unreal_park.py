@@ -1,5 +1,5 @@
 """Puts what stands at the race park (racepark.json) into its level, and brings in the dyno that rolls under the player's car. After park_parts.py, unreal_materials.py and unreal_scene.py ... racepark, in the Output Log (Cmd):
-    py "<this repository>/tools/unreal/unreal_park.py" [parts]        parts: only the meshes and materials, without the level (enough for the dyno)"""
+    py "<this repository>/tools/unreal/unreal_park.py" [world] [parts]        world: into the big map; parts: only the meshes and materials, without the level (enough for the dyno)"""
 import importlib, json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ride_editor; importlib.reload(ride_editor)
@@ -50,7 +50,8 @@ for name in ('M_Kerb', 'M_Gravel'):
     m.sums(('Color = S.KerbStone(Uv.x, Uv.y, Beside.x, ScanC, ScanM, Macro, Wet, Normal, Rough, Spec, Shade);' if name == 'M_Kerb' else f'Color = S.GravelBed(Uv.x, Uv.y, Beside.x, ScanC, ScanM, {mean("Pebbles")}, Macro, Wet, Normal, Rough, Spec, Shade);') + ' Color = S.Lying(Color, Snow, Up.z, ScanC.w, Macro, Normal, Rough, Spec, Shade);')
 if 'parts' in sys.argv[1:]: unreal.log(f'{len(meshes)} parts of the race park are ready')
 else:
-    levels.load_level('/Game/Maps/Racepark'); LAND = json.load(open(os.path.join(ROOT, 'unreal', 'Data', 'racepark.json')))['things']; [actors.destroy_actor(a) for a in actors.get_all_level_actors() if 'RidePark' in [str(t) for t in a.tags]]; count = 0
+    WORLD = 'world' in sys.argv[1:]; levels.load_level('/Game/Maps/' + ('World' if WORLD else 'Racepark')); LAND = json.load(open(os.path.join(ROOT, 'unreal', 'Data', 'racepark.json')))['things']; [t.update(x=t['x'] + 12992, y=t['y'] + 20, z=t['z'] - 960) for t in LAND if WORLD]  # where the race park lies on the big map: tools/world/ride.py
+    [actors.destroy_actor(a) for a in actors.get_all_level_actors() if 'RidePark' in [str(t) for t in a.tags]]; count = 0
     def stand(name, t, along=0., tag=None):
         """One part at a thing's place, or so many metres along it. Gives back what it has put there last."""
         global count

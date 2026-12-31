@@ -93,15 +93,15 @@ int32 ARideForest::Grow(const FIntPoint& P, FSquare& S, double Distance)
 		const Ride::Plant Kind = Ride::Plant(K); const double At = Distance * Tightness[Ride::RidePlants::Group(K)], Share = Ride::RidePlants::Share(Kind, At); float& Last = S.Share[K]; TArray<FStand>& Up = S.Stand[K]; const auto& List = S.Plants->Of[K];
 		const double Stays = S.Plants->Kept[K] ? Ride::RidePlants::Stays(Distance, Maker->Plants.Stay()) : 0; float& Stayed = S.Stays[K]; const bool bSame = Stays == double(Stayed) || (Stays > 0 && Stays < 1 && Stayed > 0 && FMath::Abs(Stays - Stayed) < .02);
 		if (bSame && (Share == double(Last) || (Share > 0 && Share < 1 && Last > 0 && FMath::Abs(Share - Last) < Last * .006))) continue;
-		const TArray<TObjectPtr<UStaticMesh>>& Meshes = Models(K).Meshes; Last = float(Share); Stayed = float(Stays); if (!Meshes.Num() || !List.size()) continue;
+		const FRideModels& Mine_ = Models(K); const int32 Green = Mine_.Meshes.Num(), Dry = Mine_.Dry.Num(); const auto Meshes = [&](int32 M) -> UStaticMesh* { return M < Green ? Mine_.Meshes[M] : Mine_.Dry[M - Green]; }; const int32 Sorts = Green + Dry; Last = float(Share); Stayed = float(Stays); if (!Green || !List.size()) continue;
 		const double Big = Ride::RidePlants::Grow(Kind, At); const uint32 All = uint32(List.size()), Kept = S.Plants->Kept[K], Many = All - Kept; const bool bLitter = K >= size_t(Ride::Plant::Needles), bTall = K <= size_t(Ride::Plant::Young); // ferns are measured across: they are wide and low; what grows higher than wide counts by its height, or a thin weed is as high as a man
 		const int32 B = BlockOf(K); const FIntVector Block(FMath::FloorToInt32(double(P.X) / B), FMath::FloorToInt32(double(P.Y) / B), int32(K)); const double Luck = double((HashCombineFast(HashCombineFast(uint32(P.X) * 73856093u, uint32(P.Y) * 19349663u), uint32(K)) * 2654435761u) >> 8) / 16777216.;
-		TArray<UInstancedStaticMeshComponent*>* Mine = Shown.Find(Block); TArray<TArray<FTransform>, TInlineAllocator<16>> Places; TArray<TArray<int32>, TInlineAllocator<16>> Who; Places.SetNum(Meshes.Num()); Who.SetNum(Meshes.Num());
+		TArray<UInstancedStaticMeshComponent*>* Mine = Shown.Find(Block); TArray<TArray<FTransform>, TInlineAllocator<16>> Places; TArray<TArray<int32>, TInlineAllocator<16>> Who; Places.SetNum(Sorts); Who.SetNum(Sorts);
 		int32 Left = 0; // how far the list is in use; in between somebody may be missing
 		for (uint32 N = 0; N < All; N++)
 		{
 			const double Is = N < Kept ? Stays : Ride::RidePlants::Stands(N - Kept, Many, Luck, Share); const bool bNew = int32(N) >= Up.Num() || !Up[N].Id.IsValid(); if (Is <= 0 && N >= Kept && int32(N) >= Up.Num()) break;
-			const Ride::Standing& T = List[N]; const int32 M = FMath::Min(int32(T.Pick * Meshes.Num()), Meshes.Num() - 1); UStaticMesh* Mesh = Meshes[M]; const float Size = float(N < Kept ? Is : Is * Big);
+			const Ride::Standing& T = List[N]; const bool bDry = T.Pick >= 1 && Dry > 0; const float Pick = T.Pick >= 1 ? T.Pick - 1 : T.Pick; const int32 M = bDry ? Green + FMath::Min(int32(Pick * Dry), Dry - 1) : FMath::Min(int32(Pick * Green), Green - 1); UStaticMesh* Mesh = Meshes(M); const float Size = float(N < Kept ? Is : Is * Big);
 			if (Is <= 0) { if (!bNew) { if (Mine && (*Mine)[M]) (*Mine)[M]->RemoveInstanceById(Up[N].Id); Up[N] = {}; } continue; } Left = int32(N) + 1;
 			const float Step = FMath::Clamp(.01f + TreeStep.GetValueOnGameThread() * float(Distance * .0008 / FMath::Max(.05, double(T.Size))), .01f, .3f); /* about a dot of the screen */ if (!bNew && FMath::Abs(Up[N].Size - Size) < Step) continue;
 			if (int32(N) >= Up.Num()) Up.SetNum(int32(N) + 1); Up[N].Size = Size; if (!Mesh) continue;
@@ -110,10 +110,10 @@ int32 ARideForest::Grow(const FIntPoint& P, FSquare& S, double Distance)
 			if (bNew) { Places[M].Add(Where); Who[M].Add(int32(N)); } else if (Up[N].Id.IsValid() && Mine && (*Mine)[M]) (*Mine)[M]->UpdateInstanceTransformById(Up[N].Id, Where, true, true);
 		}
 		Up.SetNum(Left, EAllowShrinking::No);
-		for (int32 M = 0; M < Meshes.Num(); M++)
+		for (int32 M = 0; M < Sorts; M++)
 		{
-			if (!Places[M].Num()) continue; if (!Mine) Mine = &Shown.Add(Block); if (Mine->Num() < Meshes.Num()) Mine->SetNumZeroed(Meshes.Num());
-			if (!(*Mine)[M]) { UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes[M]); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(!bLitter); C->SetupAttachment(RootComponent); C->RegisterComponent(); (*Mine)[M] = C; }
+			if (!Places[M].Num()) continue; if (!Mine) Mine = &Shown.Add(Block); if (Mine->Num() < Sorts) Mine->SetNumZeroed(Sorts);
+			if (!(*Mine)[M]) { UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes(M)); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(!bLitter); C->SetupAttachment(RootComponent); C->RegisterComponent(); (*Mine)[M] = C; }
 			const TArray<FPrimitiveInstanceId> Ids = (*Mine)[M]->AddInstancesById(Places[M], true, false); Fresh += Ids.Num(); for (int32 I = 0; I < Ids.Num(); I++) Up[Who[M][I]].Id = Ids[I];
 		}
 	}

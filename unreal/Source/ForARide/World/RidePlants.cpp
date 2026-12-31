@@ -145,7 +145,7 @@ namespace Ride
 				if (P >= Plant::Needles && (Bend > .1 || High - Low > E * 2.2 + .04)) continue; // across a step it would hang in the air
 				if (P == Plant::Log && Bend > .3) continue; // a trunk lies on its whole length
 				const double Lean = IsTree(P) ? 0 : P == Plant::Young ? .15 : P == Plant::Fern || P == Plant::Grass ? .5 : P == Plant::Shrub ? .25 : 1, L = std::sqrt(1 + Lean * Lean * Slope * Slope), Down = IsTree(P) ? H - Low + .12 : P == Plant::Young ? H - Low + .04 : P == Plant::Fern ? .03 : P == Plant::Rock ? .12 + S.Want * .22 : P == Plant::Log ? .05 + Bend * .5 : P == Plant::Stump ? .06 + S.Want * .06 : P == Plant::Grass ? .02 : P == Plant::Shrub ? .05 : P == Plant::Pebbles ? .01 : P == Plant::Twig ? -.012 * Woods(S.X, S.Z) : 0; // twigs lie on the needles
-				Found.push_back({Luck(P, U, V, 6), {float(S.X), float(H - Down), float(S.Z), float(Luck(P, U, V, 7) * 2 * Pi), float(S.Want), float(-Hx * Lean / L), float(-Hz * Lean / L), float(P == Plant::Needles ? NeedlePick(S.X, S.Z, S.Want, Luck(P, U, V, 8)) : Luck(P, U, V, 8))}});
+				Found.push_back({Luck(P, U, V, 6), {float(S.X), float(H - Down), float(S.Z), float(Luck(P, U, V, 7) * 2 * Pi), float(S.Want), float(-Hx * Lean / L), float(-Hz * Lean / L), float(P == Plant::Needles ? NeedlePick(S.X, S.Z, S.Want, Luck(P, U, V, 8)) : Luck(P, U, V, 8) * .9999 + (Land == Country::World && Here(S.X, S.Z) == Country::Canyon ? 1 : 0))}});
 			}
 			if (IsTree(P)) // what is seen from afar comes first
 			{

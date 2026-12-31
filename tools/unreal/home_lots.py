@@ -75,7 +75,7 @@ for x, z, *_ in found:
     I, J = np.nonzero(np.abs(c_ - z) < R)[0], np.nonzero(np.abs(c_ - x) < R)[0]; X, Z = np.meshgrid(c_[J], c_[I]); near_ = [s for s in found if np.hypot(s[0] - x, s[1] - z) < 2 * R]; V = new(X, Z, C0[np.ix_(I, J)]); D = np.stack([np.hypot(X - s[0], Z - s[1]) for s in near_]); w = D.argmin(0) == [s[:2] for s in near_].index((x, z)); q = C[np.ix_(I, J)]; q[w] = V[w]; C[np.ix_(I, J)] = q
 # ---- the rails open where a drive leaves the road
 for i, w, s in open_:
-    for k in range(-w, w + 1): j = (i + k) % n; P['b'][j, 1 if s < 0 else 2] = 0; P['f'][j, 7 if s < 0 else 8] = P['f'][j, 7 if s < 0 else 8] if MAP == 'world' else 1e6  # the big map's highway is paved as far as its edge says, and only a guard that stands stops a car
+    for k in range(-w, w + 1): j = (i + k) % n; P['b'][j, 1 if s < 0 else 2] = 0; P['f'][j, 7 if s < 0 else 8] = P['f'][j, 7 if s < 0 else 8] if MAP in ('world', 'highway') else 1e6  # a highway is paved as far as its edge says, and only a guard that stands stops a car
 if MAP == 'racepark': r = roads['i'][-1]; P['f'][r[0] + 60:r[0] + r[1], 7:9] = 1e6
 H[13] = 12; H[5] = len(tiles); ks = sorted(tiles); T = np.stack([tiles[k] for k in ks]); low = (T.min((1, 2)) - .01).astype('<f4'); hd = np.zeros(len(ks), dtype=head.dtype); hd['k'] = ks; hd['l'] = low; C = np.clip(np.round((C - F[1]) / F[2]), 0, 65535).astype('<u2')
 open(TO, 'wb').write(struct.pack('<16i', *H) + b[64:96] + raw + P.tobytes() + things + C.tobytes() + hd.tobytes() + np.clip(np.round((T - low[:, None, None]) * 100), 0, 65535).astype('<u2').tobytes() + tail)

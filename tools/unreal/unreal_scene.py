@@ -6,7 +6,7 @@ import importlib, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ride_editor; importlib.reload(ride_editor)
 from ride_editor import *
-mood, where, point, car = [*sys.argv[1:], *('damp', 'forest', '20290', 'gt2rs')[len(sys.argv) - 1:]][:4]; LEVEL = f'/Game/Maps/{where.capitalize()}'
+mood, where, point, car = [*sys.argv[1:], *('damp', 'forest', '781' if 'world' in sys.argv[2:3] else '20290', 'gt2rs')[len(sys.argv) - 1:]][:4]; LEVEL = f'/Game/Maps/{where.capitalize()}'
 # The moods are in unreal/Config/Moods.json, which the game reads too. Light as it is measured outdoors: sky (level) in cd/m2, sun in lux, so that lamps of real strength look right against it. ev is what the camera is set to. Fog thickens by its first number; the second is how quickly it thins with height.
 MOODS = json.load(open(os.path.join(ROOT, 'unreal', 'Config', 'Moods.json'))); mood = mood.capitalize()
 M = MOODS[mood]; LIGHT = M['level']; M['level'] /= json.load(open(os.path.join(PICTURES, 'surfaces.json')))[M['sky']]['mean']; actors, levels, editor = (unreal.get_editor_subsystem(getattr(unreal, k)) for k in ('EditorActorSubsystem', 'LevelEditorSubsystem', 'UnrealEditorSubsystem'))
@@ -56,7 +56,7 @@ if 'Land' not in have:
 # ---- the forest's models, every time, so that newly fetched ones appear in a level that is there already
 for trees in [a for a in actors.get_all_level_actors() if isinstance(a, unreal.RideForest)]:
     for kind in ('Old', 'Tree', 'Young', 'Fern', 'Rock', 'Log', 'Stump', 'Grass', 'Shrub'):
-        at = next((p for p in (f'/Game/World/Models/{where}/{kind}', f'/Game/World/Models/{kind}') if assets.does_directory_exist(p)), None); found = [unreal.load_asset(p) for p in assets.list_assets(at, recursive=True)] if at else [];  # a map's own models before those of the forest
-        r = unreal.RideModels(); r.set_editor_property('meshes', [a for a in found if isinstance(a, unreal.StaticMesh)]); trees.set_editor_property(kind.lower(), r)
+        of = lambda *places: [a for at in [next((p for p in places if assets.does_directory_exist(p)), None)] if at for a in map(unreal.load_asset, assets.list_assets(at, recursive=True)) if isinstance(a, unreal.StaticMesh)]; found = of(f'/Game/World/Models/{where}/{kind}', f'/Game/World/Models/{kind}');  # a map's own models before those of the forest
+        r = unreal.RideModels(); r.set_editor_property('meshes', found); r.set_editor_property('dry', of(f'/Game/World/Models/canyon/{kind}') if where == 'world' else []); trees.set_editor_property(kind.lower(), r)
         if not found: unreal.log_warning(f'no models in /Game/World/Models/{kind} yet')
 levels.save_current_level(); unreal.log(f'{LEVEL} is ready, mood {mood}. Press Play; W A S D to drive, L for the lights.')

@@ -8,7 +8,7 @@ namespace Ride
 	enum class Plant : uint8_t { Old, Tree, Young, Fern, Rock, Log, Stump, Grass, Shrub, Needles, Twig, Pebbles, Count }; // Old: a tall trunk, bare for its lower third. Log: a fallen trunk. Needles, Twig and Pebbles: a patch, a fallen branch and a handful of stones
 	constexpr size_t PlantKinds = size_t(Plant::Count);
 
-	// Size in metres: the height of trees and ferns, the width of rocks, stumps and patches, the length of twigs and logs. Turn is about the upright. Nx and Nz lean its upright along the ground's own (all but trees). Pick chooses a model and a shade, 0 to 1; for needles, its first part is the thick patches of RideLitter and the rest the loose ones.
+	// Size in metres: the height of trees and ferns, the width of rocks, stumps and patches, the length of twigs and logs. Turn is about the upright. Nx and Nz lean its upright along the ground's own (all but trees). Pick chooses a model and a shade, 0 to 1; for needles, its first part is the thick patches of RideLitter and the rest the loose ones. On the big map it is 1 to 2 for what grows in the canyon.
 	struct Standing { float X, Y, Z, Turn, Size, Nx, Nz, Pick; };
 	struct CellPlants { std::array<std::vector<Standing>, PlantKinds> Of; std::array<uint32_t, PlantKinds> Kept{}; }; // Kept: so many at the beginning are seen from afar and always stand there, see Stay; each list in an order that thins evenly when only its beginning is drawn
 

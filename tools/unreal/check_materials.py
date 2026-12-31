@@ -27,6 +27,7 @@ class Obj:
     def get_name(s): return s.c
     def __getattr__(s,n):
         if n.startswith('__') or n in ('m',): raise AttributeError(n)
+        if n=='get_components_by_class': return lambda k:[]
         if n=='get_component_by_class': return lambda k:Obj(k.c)
         if n=='static_mesh_component': return Obj('StaticMeshComponent')
         if n=='get_path_name': return lambda:'/Temp/X.X'
@@ -68,6 +69,7 @@ def ga(n):
     if n=='new_object': return lambda c,*a:Obj(c.c)
     if n=='get_editor_subsystem': return lambda c:Obj(c.c)
     if n in ('Vector4','Rotator','Color'): return lambda *a,**k:(n,a,tuple(k))
+    if n=='Transform': return lambda at,*a:types.SimpleNamespace(translation=types.SimpleNamespace(x=at[0],y=at[1],z=at[2]))
     if n=='ScopedSlowTask': return lambda *a:__import__('contextlib').nullcontext(types.SimpleNamespace(make_dialog=lambda *a:0,should_cancel=lambda:False,enter_progress_frame=lambda *a:0))
     if n=='log_warning': return lambda *a:None
     if n=='StaticMesh': return Cls(n)
@@ -76,11 +78,13 @@ def ga(n):
     if n not in cls: bad.append('class '+n)
     return Cls(n)
 u.__getattr__=ga;sys.modules['unreal']=u;here=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,here)
-for script, more in [x for x in (('unreal_materials.py',[]),('unreal_effects.py',[]),('unreal_weather.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_phone.py',[]),('unreal_store.py',[]),('unreal_chassis.py',[]),('unreal_park.py',[]),('unreal_casino.py',[]),('unreal_homes.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])) if len(sys.argv) < 2 or x[0] in ('unreal_materials.py', *sys.argv[1:])]:
-    sys.argv=[os.path.join(here,script),*more]; exec(compile(open(sys.argv[0],encoding='utf-8').read(),script,'exec'),{'__file__':sys.argv[0],'__name__':'x'})
+for script, more in [x for x in (('unreal_materials.py',[]),('unreal_effects.py',[]),('unreal_weather.py',[]),('unreal_wheels.py',[]),('unreal_cars.py',[]),('unreal_plants.py',[]),('unreal_ui.py',[]),('unreal_phone.py',[]),('unreal_store.py',[]),('unreal_chassis.py',[]),('unreal_park.py',[]),('unreal_city.py',['world','materials']),('unreal_casino.py',[]),('unreal_homes.py',[]),('unreal_scene.py',[]),('unreal_scene.py',['evening'])) if len(sys.argv) < 2 or x[0] in ('unreal_materials.py', *sys.argv[1:])]:
+    sys.argv=[os.path.join(here,script),*more]
+    try: exec(compile(open(sys.argv[0],encoding='utf-8').read(),script,'exec'),{'__file__':sys.argv[0],'__name__':'x'})
+    except SystemExit: pass  # it was only asked for its materials
 kind=lambda e,o:'float4' if o=='RGBA' else 'float' if o=='A' else e.p['output_type'].split('CMOT_')[1].lower().replace('float1','float') if e.c=='MaterialExpressionCustom' else {'MaterialExpressionTextureCoordinate':'float2','MaterialExpressionWorldPosition':'float3','MaterialExpressionObjectPositionWS':'float3','MaterialExpressionVertexNormalWS':'float3','MaterialExpressionPerInstanceRandom':'float','MaterialExpressionLocalPosition':'float3','MaterialExpressionTransform':'float3','MaterialExpressionSceneColor':'float3','MaterialExpressionConstant3Vector':'float3','MaterialExpressionCameraVectorWS':'float3','MaterialExpressionTextureSampleParameterCube':'float3','MaterialExpressionVectorParameter':'float3'}.get(e.c,'float')
 for c in code:
     given = [(kind(*c.p['kinds'][i.p['input_name']]), i.p['input_name']) for i in c.p['inputs']]; outs = [(o.p['output_type'].split('CMOT_')[1].lower().replace('float1', 'float'), o.p['output_name']) for o in c.p.get('additional_outputs',[])]; back = kind(c,''); a = {'float': 'a.x', 'float2': 'a.xy', 'float3': 'a.xyz', 'float4': 'a'}
     body = back + ' Custom(' + ', '.join([f'{t} {n}' for t, n in given] + [f'out {t} {n}' for t, n in outs]) + ')\n{\n' + c.p['code'] + '\n}\nfloat4 main(float4 a : TEXCOORD0) : SV_Target { ' + ' '.join(f'{t} o{k};' for k, (t, _) in enumerate(outs)) + ' ' + back + ' C0 = Custom(' + ', '.join([a[t] for t, _ in given] + [f'o{k}' for k in range(len(outs))]) + '); return ' + dict(float='C0.xxxx', float2='C0.xyxy', float3='float4(C0, 0)', float4='C0')[back] + ''.join(f' + o{k}{"" if t == "float" else ".xyzz"}' for k, (t, _) in enumerate(outs)) + '; }'
-    f=os.path.join(tempfile.mkdtemp(), c.m + '.hlsl'); open(f, 'w').write(body); a = [b'-lang', b'hlsl', b'-entry', b'main', b'-stage', b'fragment', b'-target', b'spirv', b'-profile', b'sm_6_6', b'-o', (f + '.spv').encode(), f.encode()]; q = C.c_void_p(L.spCreateCompileRequest(session)); wrong = L.spProcessCommandLineArguments(q, (C.c_char_p * len(a))(*a), len(a)) or L.spCompile(q); failed |= bool(wrong); print(c.m, c.p['description'] if c.p['description'] != c.m else '', 'compiles' if not wrong else 'FAILS\n' + (L.spGetDiagnosticOutput(q) or b'').decode()[:900])
+    body = '#define Texture2DSampleLevel(T, S, At, Mip) ((At).xyxy + (Mip))\n' + body; f=os.path.join(tempfile.mkdtemp(), c.m + '.hlsl'); open(f, 'w').write(body); a = [b'-lang', b'hlsl', b'-entry', b'main', b'-stage', b'fragment', b'-target', b'spirv', b'-profile', b'sm_6_6', b'-o', (f + '.spv').encode(), f.encode()]; q = C.c_void_p(L.spCreateCompileRequest(session)); wrong = L.spProcessCommandLineArguments(q, (C.c_char_p * len(a))(*a), len(a)) or L.spCompile(q); failed |= bool(wrong); print(c.m, c.p['description'] if c.p['description'] != c.m else '', 'compiles' if not wrong else 'FAILS\n' + (L.spGetDiagnosticOutput(q) or b'').decode()[:900])
 print('names Unreal does not have:', sorted(set(bad)) or 'none'); sys.exit(1 if bad or failed else 0)

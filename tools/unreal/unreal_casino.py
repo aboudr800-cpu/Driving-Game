@@ -31,7 +31,7 @@ for x in INFO['models']:
     path, file = f"{PLACE}/{x['file']}", os.path.join(FOLDER, x['file'] + '.rmesh'); solid = 'Pane' not in x['slots'] and x['file'] not in SMALL; mesh = unreal.load_asset(path) if newer(path, file) else unreal.RideEditor.import_parts(file, path, False, solid); dress(mesh, skins, x['slots']); assets.save_loaded_asset(mesh); meshes[x['file'][5:]] = mesh
 if 'parts' in sys.argv[1:]: unreal.log(f'{len(meshes)} parts of the casino are ready')
 else:
-    levels.load_level('/Game/Maps/Highway'); AT = json.load(open(os.path.join(ROOT, 'unreal', 'Data', 'casino.json'))); [actors.destroy_actor(a) for a in actors.get_all_level_actors() if 'RideCasino' in [str(t) for t in a.tags]]
+    WORLD = 'world' in sys.argv[1:]; levels.load_level('/Game/Maps/' + ('World' if WORLD else 'Highway')); AT = json.load(open(os.path.join(ROOT, 'unreal', 'Data', 'casino_world.json' if WORLD else 'casino.json'))); [actors.destroy_actor(a) for a in actors.get_all_level_actors() if 'RideCasino' in [str(t) for t in a.tags]]
     def world(x, y, z): c, s = math.cos(AT['yaw']), math.sin(AT['yaw']); return AT['x'] + x * c + z * s, AT['y'] + y, AT['z'] - x * s + z * c  # as Net/House has it
     def put(kind, x, y, z): X, Y, Z = world(x, y, z); return unreal.Vector(X * 100, Z * 100, Y * 100)
     for name, x, y, z, turn, tag in INFO['things']:

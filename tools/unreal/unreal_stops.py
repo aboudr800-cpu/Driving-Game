@@ -10,10 +10,11 @@ def made(asset, *files):
     a = os.path.join(ROOT, 'unreal', 'Content', *asset.split('/')[2:]) + '.uasset'; return os.path.exists(a) and all(os.path.getmtime(a) > os.path.getmtime(f) for f in files)
 def bring(names):
     todo = [n for n in names if not made(f'{PLACE}/Pictures/{n}', os.path.join(FOLDER, n + '.png'))]; T.update({n: unreal.load_asset(f'{PLACE}/Pictures/{n}') for n in names if n not in todo}); pictures(FOLDER, PLACE + '/Pictures', todo) if todo else None
-MAP = 'Canyon' if 'canyon' in os.path.basename(sys.argv[1]).lower() else 'Forest'; DRY = MAP == 'Canyon'; levels.load_level('/Game/Maps/' + MAP); T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Macro', 'T_Rock_C', 'T_Rock_M', 'T_Asphalt_C', 'T_Asphalt_M')}); mean = 'float3(%s)' % ', '.join(f'{v:.5f}' for v in json.load(open(os.path.join(PICTURES, 'surfaces.json')))['Rock']['mean'])
+MAP = next((m for m in ('Canyon', 'World') if m.lower() in os.path.basename(sys.argv[1]).lower()), 'Forest'); DRY = MAP == 'Canyon'; WATER = {'Canyon': ['Sea'], 'Forest': ['Lake']}.get(MAP, [])  # the big map's sea and lakes come with its city
+levels.load_level('/Game/Maps/' + MAP); T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Macro', 'T_Rock_C', 'T_Rock_M', 'T_Asphalt_C', 'T_Asphalt_M')}); mean = 'float3(%s)' % ', '.join(f'{v:.5f}' for v in json.load(open(os.path.join(PICTURES, 'surfaces.json')))['Rock']['mean'])
 LOOKS = json.load(open(os.path.join(FOLDER, 'looks.json'))); bring([f'T_{s}_{k}' for s in INFO['skins'] for k in 'CM'] + ['T_Wave_M'])
 m = Mat('M_Block'); at = m.uv(1.3); [m.picture('Scan' + k, 'T_Rock_' + k, at) for k in 'CM']; m.picture('Macro', 'T_Macro', m.world('rg', 13.)); m.wet(); m.snowy(); m.sums(f'Color = S.Built(ScanC, ScanM, {mean}, float3(0.20, 0.19, 0.17), Macro, 0.5, 0.7, Wet, Normal, Rough, Spec, Shade); Color = S.Lying(Color, Snow, Up.z, 0.5, Macro, Normal, Rough, Spec, Shade);'); block = m.m
-if DRY:  # walls of the canyon's own stone
+if DRY or MAP == 'World':  # walls of the canyon's own stone
     T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Crag_C', 'T_Crag_M')}); m = Mat('M_BlockDry'); at = m.uv(1.9); [m.picture('Scan' + k, 'T_Crag_' + k, at) for k in 'CM']; m.picture('Macro', 'T_Macro', m.world('rg', 13.)); m.wet(); m.snowy(); m.sums(f'Color = S.Built(ScanC, ScanM, float3(0.23186, 0.14508, 0.08329), float3(0.30, 0.20, 0.13), Macro, 0.15, 0.6, Wet, Normal, Rough, Spec, Shade); Color = S.Lying(Color, Snow, Up.z, 0.5, Macro, Normal, Rough, Spec, Shade);'); dry = m.m
 wood = unreal.load_asset(f'{MATS}/M_Bark'); skins = {s: instance('MI_Stop_' + s, wood, PLACE + '/Materials', dict(Mossy=.35 if s in ('Shakes', 'Log') else .12), maps=dict(Map=T[f'T_{s}_C'], More=T[f'T_{s}_M'])) for s in INFO['skins'] if not s.startswith(('Sign', 'Lit', 'G_'))}
 for s in [s for s in INFO['skins'] if s.startswith('Sign')]:  # painted boards: varnish keeps the rain out, so they stay bright
@@ -33,7 +34,7 @@ m.done(); water = m.m
 m = Mat('M_Lot'); at = m.uv(1.3); m.picture('GrainC', 'T_Asphalt_C', at); m.picture('GrainM', 'T_Asphalt_M', at); m.picture('Macro', 'T_Macro', m.world('rg', 5.)); m.number('Tar', 0); m.wet()  # paint on the parking bays, worn through to the stones; tar over the joints
 m.snowy(); m.sums('float W = saturate((GrainC.w * 0.8 + Macro.y * 0.9 + Macro.z * 0.5 - 0.62) * 3.0) * 0.85; Color = lerp(lerp(float3(0.045, 0.044, 0.043), float3(0.46, 0.45, 0.41), W), float3(0.012, 0.012, 0.013), Tar); Normal = S.Slant(GrainM, 0.7 * (1.0 - 0.6 * Tar)); Rough = lerp(0.8, 0.5, Tar); S.Soak(Wet, 0.7, 0.8, Color, Rough, Normal, Spec); Color = S.Lying(Color, Snow, Up.z, 0.5, Macro, Normal, Rough, Spec, Shade);'); lot = m.m
 skins['Paint'] = lot; skins['Water'] = water; skins['Tar'] = instance('MI_Stop_Tar', lot, PLACE + '/Materials', dict(Tar=1)); skins['Stone'] = block; skins['Pane'] = instance('MI_Stop_Pane', unreal.load_asset(f'{MATS}/M_CarGlass'), PLACE + '/Materials', dict(Tint=.025), dict(Colour=(.06, .065, .062))); meshes = {}  # clean glass: a cooler's door has four faces of it, and any grey in them is a veil
-for x in INFO['models'] + [dict(file='SM_Sea' if DRY else 'SM_Lake', slots=['Water'])]:
+for x in INFO['models'] + [dict(file='SM_' + w, slots=['Water']) for w in WATER]:
     glass = x['slots'] in (['Pane'], ['Water'])
     if made(f"{PLACE}/{x['file']}", os.path.join(FOLDER, x['file'] + '.rmesh')):
         mesh = meshes[x['file'][3:]] = unreal.load_asset(f"{PLACE}/{x['file']}"); lost = [q for q in x['slots'] if mesh.get_material(mesh.get_material_index(q)) != skins[q]]
@@ -46,11 +47,11 @@ for x in INFO['models'] + [dict(file='SM_Sea' if DRY else 'SM_Lake', slots=['Wat
 for a in actors.get_all_level_actors():
     if 'RideStop' in [str(t) for t in a.tags]: actors.destroy_actor(a)
 for n in {v[0] for v in LIST['things'] if '/' in v[0]}: meshes[n] = unreal.load_asset('/Game/World/Models/' + n)  # rocks and trees the forest has already
-for name, x, y, z, turn, size in LIST['things'] + [['Sea' if DRY else 'Lake', 0, 0, 0, 0, 1]]:
+for name, x, y, z, turn, size in LIST['things'] + [[w, 0, 0, 0, 0, 1] for w in WATER]:
     if name not in meshes: raise RuntimeError('there is no ' + name)
     for part in (name, name + 'Glass', *(m for m in meshes if m.startswith(name + '_'))):
         if part not in meshes: continue
-        a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x * 100, z * 100, y * 100), unreal.Rotator(roll=0, pitch=0, yaw=turn)); a.set_actor_scale3d(unreal.Vector(size, size, size)); a.set_actor_label(part); a.set_folder_path('Stops'); a.tags = ['RideStop']; c = a.static_mesh_component; c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_static_mesh(meshes[part]); at = meshes[part].get_material_index('Stone') if DRY else -1; c.set_material(at, dry) if at >= 0 else None
+        a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x * 100, z * 100, y * 100), unreal.Rotator(roll=0, pitch=0, yaw=turn)); a.set_actor_scale3d(unreal.Vector(size, size, size)); a.set_actor_label(part); a.set_folder_path('Stops'); a.tags = ['RideStop']; c = a.static_mesh_component; c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_static_mesh(meshes[part]); at = meshes[part].get_material_index('Stone') if DRY or MAP == 'World' and x < -5800 and z > -600 else -1; c.set_material(at, dry) if at >= 0 else None
 for x, y, z, power, far, warm in LIST['lamps']:  # small warm lights; they throw no shadows, and far away they are not worked out at all
     a = actors.spawn_actor_from_class(unreal.PointLight, unreal.Vector(x * 100, z * 100, y * 100)); a.set_actor_label('StopLamp'); a.set_folder_path('Stops/Lamps'); a.tags = ['RideStop']; c = a.point_light_component; c.set_mobility(unreal.ComponentMobility.MOVABLE)
     for k, v in dict(intensity_units=unreal.LightUnits.CANDELAS, intensity=150. * power, attenuation_radius=far * 100, use_temperature=True, temperature=2900. if warm else 5200., cast_shadows=False, source_radius=9., max_draw_distance=16000., max_distance_fade_range=4000., volumetric_scattering_intensity=.6).items(): c.set_editor_property(k, v)

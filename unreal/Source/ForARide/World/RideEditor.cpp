@@ -27,6 +27,7 @@ AActor* URideEditor::PutMany(const FString& Label, const TArray<UStaticMesh*>& M
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr; if (!World || Which.Num() != Places.Num()) return nullptr;
 	TArray<AActor*> Old; for (TActorIterator<AActor> A(World); A; ++A) if (A->GetActorLabel() == Label) Old.Add(*A); for (AActor* A : Old) World->EditorDestroyActor(A, true);
 	AActor* Out = World->SpawnActor<AActor>(); Out->SetActorLabel(Label); USceneComponent* Root = NewObject<USceneComponent>(Out, TEXT("Root")); Root->SetMobility(EComponentMobility::Static); Out->SetRootComponent(Root); Out->AddInstanceComponent(Root); Root->RegisterComponent();
+	if (Places.Num()) { FBox Round(ForceInit); for (const FTransform& P : Places) Round += P.GetLocation(); Root->SetWorldLocation(Round.GetCenter()); } // each copy is kept as its way from here, in small numbers: far from the middle of a big map they would jitter
 	for (int32 M = 0; M < Meshes.Num(); M++)
 	{
 		TArray<FTransform> Mine; for (int32 K = 0; K < Which.Num(); K++) if (Which[K] == M) Mine.Add(Places[K]); if (!Mine.Num() || !Meshes[M]) continue;

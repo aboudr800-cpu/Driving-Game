@@ -1,5 +1,5 @@
 """Puts the canyon's town or the highway's city into the level: streets, houses and what stands on the pavements, with their materials. After city_parts.py and city_layout.py, in the Output Log (Cmd):
-    py "<this repository>/tools/unreal/unreal_city.py" <canyon|highway> [materials]        materials: only makes those again"""
+    py "<this repository>/tools/unreal/unreal_city.py" <canyon|highway|world> [materials]        materials: only makes those again"""
 import importlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ride_editor; importlib.reload(ride_editor)
@@ -9,9 +9,10 @@ FRONTS = [(14, 8), (6, 6), (6, 6), (6, 6), (16, 12), (16, 8), (12, 12), (16, 10)
 def made(asset, *files):
     """Is the asset newer than what it is made from? Then it need not be made again."""
     a = os.path.join(ROOT, 'unreal', 'Content', *asset.split('/')[2:]) + '.uasset'; return os.path.exists(a) and all(os.path.getmtime(a) > os.path.getmtime(f) for f in files)
-names = [f'T_Front{k}_{c}' for k in range(8) for c in 'CM'] + ['T_LitShops_C', 'T_LitRest_C', 'T_Vend_C'] + (['T_RoadSigns_C'] if NAME == 'highway' else []) + [f'T_Car{k}_C' for k in CARS['pictures']]; todo = [n for n in names if not made(f'{PLACE}/Pictures/{n}', os.path.join(FOLDER, n + '.png'))]; T.update({n: unreal.load_asset(f'{PLACE}/Pictures/{n}') for n in names if n not in todo}); pictures(FOLDER, PLACE + '/Pictures', todo) if todo else None
+BIG = NAME == 'world'
+names = [f'T_Front{k}_{c}' for k in range(8) for c in 'CM'] + ['T_LitShops_C', 'T_LitRest_C', 'T_Vend_C'] + (['T_RoadSigns_C'] if NAME == 'highway' else []) + (['T_WorldSigns_C', 'T_Shingle_C', 'T_Shingle_M'] if BIG else []) + [f'T_Car{k}_C' for k in CARS['pictures']]; todo = [n for n in names if not made(f'{PLACE}/Pictures/{n}', os.path.join(FOLDER, n + '.png'))]; T.update({n: unreal.load_asset(f'{PLACE}/Pictures/{n}') for n in names if n not in todo}); pictures(FOLDER, PLACE + '/Pictures', todo) if todo else None
 SURF = json.load(open(os.path.join(PICTURES, 'surfaces.json'))); mean = lambda k: 'float3(%s)' % ', '.join(f'{v:.5f}' for v in SURF[k]['mean'])
-for s in ('Asphalt', 'Concrete', 'Gravel', 'Soil', 'Moss', 'Scrub', 'Straw'): T.update({f'T_{s}_{c}': unreal.load_asset(f'{TEXS}/T_{s}_{c}') for c in 'CM'})
+for s in ('Asphalt', 'Concrete', 'Gravel', 'Soil', 'Moss', 'Scrub', 'Straw', 'Stone'): T.update({f'T_{s}_{c}': unreal.load_asset(f'{TEXS}/T_{s}_{c}') for c in 'CM'})
 T['T_Macro'] = unreal.load_asset(f'{TEXS}/T_Macro'); T['T_G_goods_C'] = unreal.load_asset(f'{STOPS}/Pictures/T_G_goods_C'); skins = {}
 def lamps(m): m.give('Lamps', m.node('CollectionParameter', collection=MPC, parameter_name='Lamps'))
 def who(m): m.give('Who', m.node('PerInstanceRandom'))
@@ -79,6 +80,23 @@ def car(name, letters):
     m.sums(f'float R = Who; float3 Paint; {pick}Paint = {tone(0xa9adb1)}; float IsPaint = smoothstep(0.6, 0.95, Map.w) * (1.0 - Lamp); float Glass = max(Lamp, 1.0 - smoothstep(0.1, 0.4, Map.w)); ' + ('Mask = Map.w - 0.5; IsPaint = 0.0; Glass = 0.0; ' if letters else '') + 'float Dust = 0.10 + 0.25 * frac(Who * 17.3) * Macro.y; Color = Map.xyz * lerp(float3(1, 1, 1), Paint * 1.15, IsPaint); Color = lerp(Color, float3(0.16, 0.13, 0.10), Dust * (1.0 - 0.8 * Glass)); Rough = lerp(lerp(0.72, 0.20 + 0.35 * Dust, IsPaint), 0.07, Glass); Spec = lerp(0.5, 0.65, max(IsPaint, Glass)); Metal = 0.0;', dict(Mask=F1) if letters else (), dict(Mask=P.MP_OPACITY_MASK) if letters else None); return m.m
 body, letters = car('M_ParkedCar', False), car('M_ParkedCarLetters', True)
 for k in CARS['pictures']: skins[f'Car{k}'] = instance(f'MI_Car{k}', letters if k == CARS['letters'] else body, PLACE + '/Materials', dict(Lamp=1 if k < 2 else 0), maps=dict(Map=T[f'T_Car{k}_C']))
+# ---- the neighborhoods of the big map: painted boards, shingles, windows with a room or a curtain behind them, pools
+if BIG:
+    skins['WorldSign'] = paint('WorldSign', (.85, .85, .85), .42, (.05, .05, .05), Map=T['T_WorldSigns_C'])
+    m = Mat('M_HomePaint'); m.colour('Colour', (.5, .5, .5, 1)); m.number('Rough0', .6); m.picture('Macro', 'T_Macro', m.world('rg', 4.7)); m.picture('Wall', 'T_Macro', m.world('gb', (3.1, 6.3), True)); who(m); m.wet(); m.snowy()  # no two houses quite the same; grey where rain runs and near the ground
+    m.sums('float3 Own = lerp(float3(0.97, 0.99, 1.03), float3(1.03, 1.0, 0.96), frac(Who * 7.3)) * lerp(0.86, 1.10, frac(Who * 3.77)); Color = Colour * Own * lerp(0.90, 1.05, Macro.w); Color = lerp(Color, Color * float3(0.66, 0.63, 0.57), 0.45 * S.Step3(0.55, 0.92, Wall.y * 0.7 + Macro.y * 0.3)); Rough = saturate(Rough0 + 0.12 * (Wall.x - 0.5)); S.Soak(Wet, 0.25, 0.7, Color, Rough, Normal, Spec);' + LIES); board = m.m
+    skins.update({n: instance('MI_Home_' + n, board, PLACE + '/Materials', dict(Rough0=r), dict(Colour=c)) for n, c, r in (*((f'Siding{k}', c, .62) for k, c in enumerate(((.62, .61, .57), (.26, .28, .29), (.17, .25, .33), (.28, .33, .25), (.48, .41, .31), (.040, .060, .105), (.31, .145, .085)))), ('Trim1', (.035, .035, .038), .5), *((f'Door{k}', c, .34) for k, c in enumerate(((.26, .025, .02), (.40, .21, .035), (.025, .08, .14), (.14, .06, .026), (.018, .07, .052)))), *((f'Shut{k}', c, .5) for k, c in enumerate(((.018, .02, .022), (.55, .55, .53), (.05, .078, .05)))), ('Terracotta', (.36, .145, .078), .85))})
+    skins.update(Deck=skins['Tank'], Fence=skins['Tank'], Stone=plain('Stone', (.27, .245, .21), 'Stone'), Drive=plain('Drive', (.34, .33, .305), 'Concrete', Mixed=.6))
+    m = Mat('M_Shingle'); at = m.uv(1); m.picture('Map', 'T_Shingle_C', at); m.picture('More', 'T_Shingle_M', at); m.colour('Colour', (.13, .135, .14, 1)); m.picture('Macro', 'T_Macro', m.world('rg', 7.9)); who(m); m.wet(); m.snowy()
+    m.sums('Color = Map.xyz * Colour * 1.7 * lerp(0.80, 1.15, frac(Who * 5.1)) * lerp(0.82, 1.10, Macro.w); Color = lerp(Color, Color * float3(0.80, 0.92, 0.70), 0.5 * S.Step3(0.62, 0.9, Macro.y)); Normal = S.Slant(More, 1.0); Rough = lerp(0.80, 0.97, More.z); Shade = More.w; S.Soak(Wet, 0.45, 0.6, Color, Rough, Normal, Spec);' + LIES)
+    skins.update({f'Shingle{k}': instance(f'MI_Home_Shingle{k}', m.m, PLACE + '/Materials', {}, dict(Colour=c)) for k, c in enumerate(((.13, .135, .14), (.20, .17, .14), (.24, .12, .08)))})
+    m = Mat('M_HomeGlass'); m.give('At', m.uv(1)); who(m); lamps(m); m.picture('Macro', 'T_Macro', m.world('gb', 2.3))  # each pane has a number of its own: some rooms are lit, some have their curtains drawn
+    m.sums(f'''float Pane = floor(At.x); float2 In = float2(frac(At.x), 1.0 - At.y); float H = {hash_('Pane + floor(Who * 97.0)', 'floor(Who * 41.0)')}; float H2 = frac(H * 57.31); float H3 = frac(H * 913.7); float Lit = step(1.0 - 0.48 * (Lamps > 8.0 ? 0.6 : 1.0), H); float Half = lerp(0.16, 0.5, H3) * step(0.35, H2); float Cloth = step(min(In.x, 1.0 - In.x), Half); float Fold = 0.78 + 0.22 * sin(In.x * 95.0 + 6.0 * Macro.x);
+float3 Linen = lerp(float3(0.42, 0.40, 0.36), float3(0.30, 0.28, 0.27), step(0.7, H2)); float Room = lerp(1.0, 0.42, saturate(In.y * 1.1)) * (1.0 + 1.1 * smoothstep(0.24, 0.05, length(In - float2(0.35 + 0.3 * H3, 0.78)))); Color = lerp(float3(0.012, 0.013, 0.014), Linen * Fold * 0.35, Cloth); Normal = float3((Macro.xy - 0.5) * 0.03 + (float2(H2, H3) - 0.5) * 0.02, 1.0); Rough = 0.05; Spec = 0.65;
+Glow = Lit * lerp(float3(1.0, 0.60, 0.29), float3(1.0, 0.74, 0.48), H2) * lerp(0.3, 0.9, H3) * lerp(Room, 0.38 * Fold, Cloth) * max(Lamps, lerp(1.1, 5.0, saturate((Lamps - 0.4) / 0.6))) * {LEVEL * .5};''', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR)); skins['HomeGlass'] = m.m
+    T['T_Wave_M'] = unreal.load_asset(f'{STOPS}/Pictures/T_Wave_M'); m = Mat('M_TownPool')  # a pool seen into: pale tiles under a net of moving light. The houses one owns have real water; there are hundreds of these
+    for n, metres, vx, vy in (('Wide', 3.7, .021, .013), ('Near', 1.3, -.037, .029)): p = m.node('Panner', speed_x=vx, speed_y=vy); m.link(m.world('rg', metres), p, 'Coordinate'); m.picture(n, 'T_Wave_M', p)
+    m.give('Spot', m.node('WorldPosition')); m.wet(); m.sums('float2 A = (Wide.xy - 0.5) * 0.10 + (Near.xy - 0.5) * 0.08; float2 Q = abs(frac(Spot.xy * 0.01 / 0.30 + A * 1.5) - 0.5); float Joint = smoothstep(0.46, 0.49, max(Q.x, Q.y)); float Net = pow(saturate(1.0 - abs(Wide.w + Near.w - 1.0) * 2.6), 4.0); Color = lerp(float3(0.045, 0.30, 0.36), float3(0.03, 0.20, 0.25), Joint) * (0.85 + 0.9 * Net); Normal = normalize(float3(A, 1.0)); Rough = 0.03; Spec = 0.255;'); skins['PoolWater'] = m.m
 if sys.argv[2:] == ['materials']: unreal.log('materials made'); raise SystemExit
 def skin(x, s):
     if 'Traffic' in x: return {'G_redletter': red, 'G_green': go}.get(s) or skin('', s)
@@ -103,12 +121,21 @@ for x in LIST['streets']:
     a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x['at'][0] * 100, x['at'][1] * 100, 0)); a.set_actor_label(x['file']); a.set_folder_path('City/Streets'); a.tags = ['RideCity']; c = a.static_mesh_component; c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_static_mesh(meshes[x['file']])
 spot = lambda x, y, z, turn, pitch=0., roll=0.: unreal.Transform(unreal.Vector(x * 100, z * 100, y * 100), unreal.Rotator(roll=roll, pitch=pitch, yaw=turn), unreal.Vector(1, 1, 1))
 def many(label, kinds, which, places):
+    if BIG and '_' not in label:  # in squares of two kilometres, so that what is behind or far away is left out as a whole; and small things are not drawn where they would be a dot
+        blocks = {}; [blocks.setdefault((int(p.translation.x // 204800), int(p.translation.y // 204800)), []).append(k) for k, p in enumerate(places)]
+        for (i, j), some in blocks.items(): many(f'{label}_{i}_{j}', kinds, [which[k] for k in some], [places[k] for k in some])
+        return
     a = unreal.RideEditor.put_many(label, kinds, which, places); a.set_folder_path('City'); a.tags = ['RideCity']
+    for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent) if BIG and not label.startswith('CityHouses') else []: size = c.static_mesh.get_bounds().sphere_radius * 2; far = int(min(400000, max(30000, size * 420))); c.set_cull_distances(int(far * .85), far)
 many('CityHouses', [meshes[h] for h in LIST['houses']], [q[0] for q in LIST['put']], [spot(x, y, z, turn) for _, x, z, y, turn in LIST['put']])
 own = {x['file'][8:]: x['file'] for x in CITY['things']}; kinds = sorted({q[0] for q in LIST['props']}); many('CityThings', [meshes[own[k]] if k in own else unreal.load_asset(f'{STOPS}/SM_{k}') for k in kinds], [kinds.index(q[0]) for q in LIST['props']], [spot(*q[1:]) for q in LIST['props']])
 if LIST['cars']: kinds = sorted({q[0] for q in LIST['cars']}); many('CityCars', [meshes['SM_Car_' + k] for k in kinds], [kinds.index(q[0]) for q in LIST['cars']], [spot(*q[1:]) for q in LIST['cars']])
 if LIST.get('green'): PLANTS = '/Game/World/Models'; grown = [f'Old/SM_pine_tree_01_{k}_old' for k in 'abc'] + [f'Shrub/SM_shrub_02_{k}' for k in 'abcd']; many('CityGreen', [unreal.load_asset(f'{PLANTS}/{k}') for k in grown], [q[0] for q in LIST['green']], [unreal.Transform(unreal.Vector(x * 100, z * 100, y * 100), unreal.Rotator(roll=0., pitch=0., yaw=turn), unreal.Vector(s, s, s)) for _, x, y, z, turn, s in LIST['green']])
 if ROAD['things']: kinds = sorted({q[0] for q in ROAD['things']}); many('RoadThings', [meshes['SM_' + k if k.startswith('Road_') else 'SM_Town_' + k] for k in kinds], [kinds.index(q[0]) for q in ROAD['things']], [spot(*q[1:]) for q in ROAD['things']])
+if BIG:  # the sea and the two lakes
+    for name, x, y, z in json.load(open(os.path.join(FOLDER, 'world_water.json'))):
+        path = f'{PLACE}/{name}'; mesh = unreal.load_asset(path) if made(path, os.path.join(FOLDER, name + '.rmesh')) else unreal.RideEditor.import_parts(os.path.join(FOLDER, name + '.rmesh'), path, False, False); mesh.set_material(0, unreal.load_asset(f'{MATS}/M_Water')); assets.save_loaded_asset(mesh)
+        a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x * 100, z * 100, y * 100)); a.set_actor_label(name); a.set_folder_path('City/Water'); a.tags = ['RideCity']; c = a.static_mesh_component; c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION); c.set_static_mesh(mesh)
 for x, y, z, power, reach in LIST['lamps']:  # the lamps of a rest area
     a = actors.spawn_actor_from_class(unreal.PointLight, unreal.Vector(x * 100, z * 100, y * 100)); a.set_actor_label('LotLight'); a.set_folder_path('City/Lamps'); a.tags = ['RideCity', 'RideLot']; c = a.point_light_component; c.set_mobility(unreal.ComponentMobility.MOVABLE)
     for k, v in dict(intensity_units=unreal.LightUnits.CANDELAS, intensity=1900. * power, attenuation_radius=reach * 100, use_temperature=True, temperature=3900., cast_shadows=False, source_radius=14., max_draw_distance=26000., max_distance_fade_range=6000., volumetric_scattering_intensity=.5).items(): c.set_editor_property(k, v)

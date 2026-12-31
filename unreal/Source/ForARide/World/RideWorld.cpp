@@ -43,6 +43,7 @@ static UStaticMesh* MakeMesh(const FString& Path, const TArray<Ride::CellMesh>& 
 		{
 			// On the big map every square has the ground of its country, and between two of them a costlier one that is both.
 			FString Own = Map; if (bLand && Plants.Mixed()) { double Least = 1, Most = 0; for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) { const double D = Plants.Dry(P.X, P.Z); Least = FMath::Min(Least, D); Most = FMath::Max(Most, D); } Own = Least > .98 ? TEXT("canyon") : Most < .02 ? TEXT("forest") : TEXT("between"); }
+			else if (Plants.Mixed()) for (const Ride::CellMesh& C : Cells) for (const Ride::MeshPoint& P : C.Parts[S].Points) if (P.Line != 0) { Own = TEXT("racepark"); break; } // the drag strip and the circuit, with their rubber
 			Part.Material = SkinMaterial(S, Own); Shape.Parts.Add(MoveTemp(Part)); }
 	}
 	return URideEditor::Save(Path, Shape, 2);
@@ -52,24 +53,23 @@ void ARideWorld::Bake()
 {
 	UWorld* World = GetWorld(); URideMapSubsystem* Maps = World ? World->GetSubsystem<URideMapSubsystem>() : nullptr; const Ride::RideMap* Map = Maps ? Maps->Open(MapName) : nullptr; if (!Map) return;
 	const FName Mine(TEXT("RideLand")); TArray<AActor*> Old; for (TActorIterator<AStaticMeshActor> I(World); I; ++I) if (I->Tags.Contains(Mine)) Old.Add(*I); TSet<UStaticMesh*> Kept; for (AActor* A : Old) if (bPatch) Kept.Add(CastChecked<AStaticMeshActor>(A)->GetStaticMeshComponent()->GetStaticMesh()); else World->DestroyActor(A);
-	const Ride::RideMesh Shapes(*Map); const Ride::RidePlants Plants(*Map, Shapes, Ride::CountryOf(TCHAR_TO_UTF8(*MapName.ToLower()))); int From, To; Shapes.Range(From, To); const Ride::RoadPoint& Mid = Map->Points()[size_t(FMath::Clamp(AroundPoint, 0, int32(Map->Points().size()) - 1))]; constexpr int Few = 4;
+	const Ride::RideMesh Shapes(*Map); const Ride::RidePlants Plants(*Map, Shapes, Ride::CountryOf(TCHAR_TO_UTF8(*MapName.ToLower()))); int From, To; Shapes.Range(From, To); const Ride::RoadPoint& Mid = Map->Points()[size_t(FMath::Clamp(AroundPoint, 0, int32(Map->Points().size()) - 1))]; const int Few = Plants.Mixed() ? 16 : 4;
+	// Land without any road becomes one mesh for many squares; near a road each is its own, on the big map two by two, or there would be more of them than anybody can load.
+	const int Least = Plants.Mixed() ? 2 : 1; const TFunction<void(int, int, int)> Square = [&](int I, int J, int Size)
+	{
+		const double X = I * 64.0, Z = J * 64.0, Half = Size * 32.0; if (Reach > 0 && FMath::Max(FMath::Abs(X + Half - Mid.X), FMath::Abs(Z + Half - Mid.Z)) > Reach + Half) return;
+		if (bTownOnly && !Map->Town().Any(X - 1, Z - 1, X + Size * 64 + 1, Z + Size * 64 + 1)) return;
+		bool bRoad = false; if (Size > Least) for (int A = 0; A < Size * Size && !bRoad; A++) bRoad = Shapes.HasRoad(I + A % Size, J + A / Size); if (bRoad) { const int Step = Plants.Mixed() ? Size / 2 : 1; for (int A = 0; A < Size; A += Step) for (int B = 0; B < Size; B += Step) Square(I + A, J + B, Step); return; }
+		TArray<Ride::CellMesh> Cells; Cells.SetNum(Size * Size); ParallelFor(Size * Size, [&](int32 K) { Shapes.Build(I + K % Size, J + K / Size, Cells[K]); });
+		const Ride::Vec Origin{X, 0, Z}; UStaticMesh* Mesh = MakeMesh(FString::Printf(TEXT("/Game/World/%s/Land_%d_%d"), *MapName, I - From, J - From), Cells, Origin, Plants, MapName, Map->LapLine() >= 0);
+		if (Kept.Contains(Mesh)) return; // it stands there already
+		AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(Ride::ToUnreal(Origin), FRotator::ZeroRotator); Actor->Tags.Add(Mine); Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh); Actor->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); Actor->SetFolderPath(TEXT("Land"));
+	};
 	FScopedSlowTask Task(float((To - From) / Few), FText::FromString(TEXT("Making the road and the land"))); Task.MakeDialog(true);
 	for (int J = From; J < To && !Task.ShouldCancel(); J += Few)
 	{
-		Task.EnterProgressFrame(); for (int I = From; I < To; I += Few)
-		{
-			// Sixteen squares without any road become one mesh; near a road each is its own.
-			bool bRoad = false; for (int A = 0; A < Few * Few; A++) bRoad |= Shapes.HasRoad(I + A % Few, J + A / Few); const int Step = bRoad ? 1 : Few;
-			for (int A = 0; A < Few; A += Step) for (int B = 0; B < Few; B += Step)
-			{
-				const double X = (I + A) * 64.0, Z = (J + B) * 64.0, Half = Step * 32.0; if (Reach > 0 && FMath::Max(FMath::Abs(X + Half - Mid.X), FMath::Abs(Z + Half - Mid.Z)) > Reach + Half) continue;
-				if (bTownOnly && !Map->Town().Any(X - 1, Z - 1, X + Step * 64 + 1, Z + Step * 64 + 1)) continue;
-				TArray<Ride::CellMesh> Cells; Cells.SetNum(Step * Step); ParallelFor(Step * Step, [&](int32 K) { Shapes.Build(I + A + K % Step, J + B + K / Step, Cells[K]); });
-				const Ride::Vec Origin{X, 0, Z}; UStaticMesh* Mesh = MakeMesh(FString::Printf(TEXT("/Game/World/%s/Land_%d_%d"), *MapName, I + A - From, J + B - From), Cells, Origin, Plants, MapName, Map->LapLine() >= 0);
-				if (Kept.Contains(Mesh)) continue; // it stands there already
-				AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(Ride::ToUnreal(Origin), FRotator::ZeroRotator); Actor->Tags.Add(Mine); Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh); Actor->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); Actor->SetFolderPath(TEXT("Land"));
-			}
-		}
+		Task.EnterProgressFrame(); if (Plants.Mixed() && (J * 64. > 13500 || (J + Few) * 64. < -13500)) continue; // the big map is wider than it is deep: beyond its sea and its mountains there is nothing to see
+		for (int I = From; I < To; I += Few) Square(I, J, Few);
 	}
 }
 #endif
