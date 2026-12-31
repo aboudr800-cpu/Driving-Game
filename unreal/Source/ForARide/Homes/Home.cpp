@@ -102,13 +102,13 @@ namespace Ride::Homes
 	static bool IsName(const std::string& S) { return !S.empty() && S.size() < 40 && std::all_of(S.begin(), S.end(), [](char C) { return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9') || C == '_' || C == '-'; }); }
 	bool Estate::Put(const std::string& Car, Place To)
 	{
-		std::string* const There = CarAt(*this, To); if (!There || !IsName(Car)) return false; if (*There == Car) return true; const auto From = Where(Car); std::string Was = std::move(*There); *There = Car; if (From) *CarAt(*this, *From) = std::move(Was); return true; // they change places; without a place to go back to, the other one is put away
+		std::string* const There = CarAt(*this, To); if (!There || !IsName(Car)) return false; if (*There == Car) return true; const auto From = Where(Car); std::string Was = std::move(*There); *There = Car; if (From) *CarAt(*this, *From) = std::move(Was); if (To.bUnder) Find(To.Is)->Garage[size_t(To.Spot)].Up = 1; return true; // they change places; without a place to go back to, the other one is put away
 	}
 	bool Estate::Take(const std::string& Car) { const auto P = Where(Car); if (!P) return false; CarAt(*this, *P)->clear(); return true; }
 	int Estate::Free(Kind K) const { int N = 0; if (const Home* H = Find(K)) for (const Parked& P : H->Garage) N += P.Car.empty() + (P.On == Stand::Lift && P.Under.empty()); return N; }
 	int Estate::Fill(Kind K, const std::vector<std::string>& Cars)
 	{
-		Home* const H = Find(K); if (!H) return 0; int Got = 0; for (const std::string& C : Cars) { if (!IsName(C) || Where(C)) continue; std::string* At = nullptr; for (Parked& P : H->Garage) if (P.Car.empty()) { At = &P.Car; break; } if (!At) for (Parked& P : H->Garage) if (P.On == Stand::Lift && P.Under.empty()) { At = &P.Under; break; } if (!At) break; *At = C; Got++; } return Got;
+		Home* const H = Find(K); if (!H) return 0; int Got = 0; for (const std::string& C : Cars) { if (!IsName(C) || Where(C)) continue; std::string* At = nullptr; Parked* Over = nullptr; for (Parked& P : H->Garage) if (P.Car.empty()) { At = &P.Car; break; } if (!At) for (Parked& P : H->Garage) if (P.On == Stand::Lift && P.Under.empty()) { At = &P.Under; Over = &P; break; } if (!At) break; if (Over) Over->Up = 1; *At = C; Got++; } return Got;
 	}
 	bool Estate::Raise(Kind K, int Nr, double To) { Home* const H = Find(K); if (!H || Nr < 0 || Nr >= int(H->Garage.size())) return false; Parked& P = H->Garage[size_t(Nr)]; if (P.On != Stand::Lift || !std::isfinite(To) || (!P.Under.empty() && To < 1)) return false; P.Up = Clamp(To, 0, 1); return true; }
 	bool Estate::Stands(Kind K, int Nr, Stand On) { Home* const H = Find(K); if (!H || !H->Fits(Nr, On)) return false; Parked& P = H->Garage[size_t(Nr)]; if (P.On == On) return true; if (!P.Under.empty()) return false; P.On = On; P.Up = 0; P.Turn = On == Stand::Turntable ? 1 : 0; return true; }
@@ -119,7 +119,7 @@ namespace Ride::Homes
 		H.Garage.resize(SpotsOf(H.Is).size()); for (size_t P = 0; P < H.Done.Of.size(); P++) if (H.Done.Of[P] >= ChoicesOf(Part(P)).size()) H.Done.Of[P] = 0; H.Lot = std::clamp(H.Lot, 0, Lots::Each - 1); H.Name = CleanName(H.Name); if (H.Name.empty()) H.Name = NameOf(H.Is);
 		for (Glow* G : {&H.Done.House, &H.Done.Garage}) { G->Warm = std::isfinite(G->Warm) ? Clamp(G->Warm, 0, 1) : .5; G->Bright = std::isfinite(G->Bright) ? Clamp(G->Bright, .05, 1) : .8; G->Tint = G->Tint < 0 ? -1 : G->Tint % 360; }
 		for (size_t I = 0; I < H.Garage.size(); I++) { Parked& P = H.Garage[I]; if (!H.Fits(int(I), P.On)) P.On = Stand::Floor; if (!IsName(P.Car)) P.Car.clear(); if (P.On != Stand::Lift || !IsName(P.Under)) P.Under.clear(); P.Up = P.On != Stand::Lift || !std::isfinite(P.Up) ? 0 : P.Under.empty() ? Clamp(P.Up, 0, 1) : 1; P.Turn = P.On == Stand::Turntable && std::isfinite(P.Turn) ? Clamp(P.Turn, -4, 4) : 0; P.Light = P.Light < 0 ? -1 : P.Light % 360; }
-		for (std::string& F : H.Photos) if (F.size() > 60 || F.find_first_of("/\\: \n") != std::string::npos || F.find("..") != std::string::npos) F.clear(); // a picture's own name, never a way to somewhere else
+		for (std::string& F : H.Photos) if (F.size() > 60 || F.find_first_of("/\\:\n") != std::string::npos || F.find("..") != std::string::npos) F.clear(); // a picture's own name, never a way to somewhere else
 	}
 	std::string Estate::Text() const
 	{
@@ -140,7 +140,7 @@ namespace Ride::Homes
 			if (W == "part") { std::string P, C; In >> P >> C; for (size_t I = 0; I < H->Done.Of.size(); I++) if (P == IdOf(Part(I))) if (const int N = Homes::Find(Part(I), C); N >= 0) H->Done.Of[I] = uint8_t(N); }
 			else if (W == "light") { std::string Of; Glow G; if (In >> Of >> G.Warm >> G.Bright >> G.Tint) (Of == "garage" ? H->Done.Garage : H->Done.House) = G; }
 			else if (W == "spot") { size_t I; Parked P; int S, Pl, Ho; if (In >> I >> P.Car >> S >> P.Up >> P.Turn >> P.Light >> Pl >> Ho >> P.Under && I < H->Garage.size() && S >= 0 && S < int(Stand::Count)) { P.On = Stand(S); P.bPlate = Pl != 0; P.bHoodUp = Ho != 0; H->Garage[I] = P; } }
-			else if (W == "photo") { size_t I; std::string F; if (In >> I >> F && I < H->Photos.size()) H->Photos[I] = F; } else if (W == "all") { int R; if (In >> R) H->Friends.All = uint8_t(R & 7); } else if (W == "friend") { PeerId Who; int R; if (In >> Who >> R && H->Friends.Of.size() < 200) H->Friends.Of[Who] = uint8_t(R & 7); }
+			else if (W == "photo") { size_t I; std::string F; if (In >> I && std::getline(In >> std::ws, F) && I < H->Photos.size()) H->Photos[I] = F; } else if (W == "all") { int R; if (In >> R) H->Friends.All = uint8_t(R & 7); } else if (W == "friend") { PeerId Who; int R; if (In >> Who >> R && H->Friends.Of.size() < 200) H->Friends.Of[Who] = uint8_t(R & 7); }
 		}
 		std::vector<std::string> Seen; const auto Once = [&](std::string& C) { if (C.empty()) return; if (std::find(Seen.begin(), Seen.end(), C) != Seen.end()) C.clear(); else Seen.push_back(C); }; for (Home& M : Mine) { Mend(M); for (Parked& P : M.Garage) { Once(P.Car); Once(P.Under); } }
 	}

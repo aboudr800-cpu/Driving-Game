@@ -31,5 +31,5 @@ static uint32_t PaintNr(const Ride::Choices& C) { const Ride::Ink P = Ride::Worn
 void URideParty::Fill(Ride::RoomView& V, const Ride::Choices& C, const Ride::CarPhysics& Mine) const
 {
 	V.bOpen = Party.IsValid(); V.Friends.clear(); V.Says = TCHAR_TO_UTF8(*Note); if (!Party) { V.bHost = true; return; } V.Code = TCHAR_TO_UTF8(*Code_); V.bHost = Party->Host(); V.bInvites = Line->Invites(); V.Mine = TCHAR_TO_UTF8(*Line->Name()); V.Paint = PaintNr(C); if (V.Says.empty()) V.Says = Party->Trouble.empty() ? Party->Alone() && bFresh && Now() - Since > 12 ? "Nobody has answered yet. Check the code, or wait here." : TCHAR_TO_UTF8(*Line->Says()) : Party->Trouble;
-	for (const auto& F : Party->All()) { Ride::Choices Its; Its.Read(F->Wears); const double* T = Talked.Find(F->Id); V.Friends.push_back({F->Nr, F->Name, F->Visible() ? Ride::CrewView::Far((F->Car->Pos - Mine.Pos).Length(), C.Measure == Ride::Units::Miles) : "on the way", PaintNr(Its), F->Id == Party->HostId(), T && Now() - *T < .4}); }
+	for (const auto& F : Party->All()) { Ride::Choices Its; Its.Read(F->Wears); const double* T = Talked.Find(F->Id); V.Friends.push_back({F->Nr, F->Name, F->Visible() ? Ride::CrewView::Far((F->Car->Pos - Mine.Pos).Length(), C.Measure == Ride::Units::Miles) : "on the way", PaintNr(Its), F->Id == Party->HostId(), T && Now() - *T < .4, F->Id}); }
 }

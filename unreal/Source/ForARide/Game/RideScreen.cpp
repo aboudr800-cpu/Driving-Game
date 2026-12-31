@@ -2,6 +2,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -17,6 +19,11 @@ bool FRideScreen::Open(UWorld* World, const Ride::RideMap& Map)
 	if (Menu.Places.empty()) Menu.Places.push_back("Forest");
 	Menu.Moods = {"Damp", "Evening", "Rain", "Dusk", "Living"}; Atlas = MakeUnique<Ride::MapView>(Map, TCHAR_TO_UTF8(*World->GetMapName().ToLower().Replace(TEXT("uedpie_0_"), TEXT("")))); Roads = MakeUnique<Ride::RoadMap>(Map); Sheet = MakeShared<Ride::Sheet>(); SAssignNew(Overlay, SRideOverlay); Overlay->Sheet = Sheet; Overlay->Load(Ride::PictureNames()); if (UGameViewportClient* V = World->GetGameViewport()) V->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
 	{ FString File; if (!FFileHelper::LoadFileToString(File, *(FPaths::ProjectConfigDir() / TEXT("News.txt")))) FFileHelper::LoadFileToString(File, *(FPaths::ProjectDir() / TEXT("Data/News.txt"))); /* the packed game has it there */ const std::vector<Ride::Update> All = Ride::ReadNews(TCHAR_TO_UTF8(*File)); Fresh.Open(All, Kept.News, bOld); if (!All.empty() && Kept.News != All[0].Id) { Kept.News = All[0].Id; Save(); } } return bOld;
+}
+// The player's own photographs, newest first, for the frames in their house.
+void FRideScreen::Pictures()
+{
+	TArray<FString> All; IFileManager::Get().FindFiles(All, *(FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::UserDir()) / TEXT("../Pictures/For a Ride")) / TEXT("*.png")), true, false); All.Sort([](const FString& A, const FString& B) { return A > B; }); Menu.Mine.Shots.clear(); for (int32 K = 0; K < FMath::Min(All.Num(), 200); K++) Menu.Mine.Shots.push_back(TCHAR_TO_UTF8(*All[K]));
 }
 void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }
 
@@ -39,11 +46,11 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector
 	{
 		if (Hit(EKeys::Escape)) { Menu.bListens = false; return Asks::Nothing; } TArray<FKey> All; EKeys::GetAllKeys(All); for (const FKey& K : All) if (!K.IsAxis2D() && !K.IsAxis3D() && (K.IsGamepadKey() || !K.IsAnalog()) && !K.IsTouch() && !K.IsGesture() && K != EKeys::AnyKey && Hit(K)) { const FString Name = K.ToString(); if (!Menu.Caught(TCHAR_TO_UTF8(*(Name.EndsWith(TEXT("Trigger")) ? Name + TEXT("Axis") : Name)), Kept)) return Asks::Nothing; Save(); return Asks::Control; } return Asks::Nothing; // a trigger is read by how far it is pulled
 	}
-	const bool bToggle = (Hit(EKeys::Escape) && !bLeans) || Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Right); if (!Menu.bOpen) { if (bToggle) Menu.bOpen = true; return Asks::Nothing; }
+	const bool bToggle = (Hit(EKeys::Escape) && !bLeans) || Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Right); if (!Menu.bOpen) { if (bToggle) { Menu.bOpen = true; Pictures(); } return Asks::Nothing; }
 	Asks Said = Asks::Nothing; const auto Do = [&](Press K) { const Asks A = Menu.Take(K, Kept); if (A != Asks::Nothing) Said = A; };
 	if (Menu.bTypes()) // the code of a friend's room: letters are letters now
 	{
-		for (int32 K = 0; K < 26; K++) { const TCHAR C[] = {TCHAR(TEXT('A') + K), 0}; if (Hit(FKey(C))) Menu.Type(char('A' + K)); } static const FKey Digits[] = {EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine}; for (int32 K = 0; K < 8; K++) if (Hit(Digits[K])) Menu.Type(char('2' + K)); if (Hit(EKeys::BackSpace)) Menu.Type(8);
+		for (int32 K = 0; K < 26; K++) { const TCHAR C[] = {TCHAR(TEXT('A') + K), 0}; if (Hit(FKey(C))) Menu.Type(char('A' + K), Kept); } static const FKey Digits[] = {EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine}; for (int32 K = 0; K < 8; K++) if (Hit(Digits[K])) Menu.Type(char('2' + K), Kept); if (Hit(EKeys::BackSpace)) Menu.Type(8, Kept); if (Hit(EKeys::SpaceBar)) Menu.Type(' ', Kept); if (Hit(EKeys::Zero)) Menu.Type('0', Kept); if (Hit(EKeys::One)) Menu.Type('1', Kept);
 		if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) Do(Press::Back); else if (Hit(EKeys::Enter) || Hit(EKeys::Gamepad_FaceButton_Bottom)) Do(Press::Accept); else if (Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up)) Do(Press::Up); else if (Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down)) Do(Press::Down); else if (Hit(EKeys::Tab) || Hit(EKeys::Gamepad_RightShoulder)) Do(Press::NextPage); else if (Hit(EKeys::Gamepad_LeftShoulder)) Do(Press::LastPage); else if (float X = 0, Y = 0; Hit(EKeys::LeftMouseButton) && P.GetMousePosition(X, Y)) Said = Menu.Point(X, Y, true, Kept);
 		if (Said != Asks::Nothing) Save(); return Said;
 	}
