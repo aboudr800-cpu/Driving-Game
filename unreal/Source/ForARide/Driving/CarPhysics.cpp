@@ -48,7 +48,7 @@ namespace Ride
 		Rot = Quat::Between({0, 1, 0}, World->Normal(P.X, P.Z)) * Quat::About({0, 1, 0}, P.Yaw);
 		Vel = {}; Ang = {}; PrevPos = Pos; PrevRot = Rot;
 		for (WheelState& W : Wheels) { W.Omega = 0; W.PrevComp.reset(); W.SideSlip = 0; }
-		Column = 0; Air = 1; Gear = 1; Chosen = 0; Drifting = 0; Held = 0; Righting = Tipped = 0; Landing = Aloft = 0; ShiftLeft = 0; Donut = Burnout = Neutral = 0; Revs = .3;
+		Column = 0; Air = 1; Gear = 1; Chosen = 0; Drifting = 0; Held = 0; Righting = Tipped = 0; Landing = Aloft = 0; Thrown = Leant = Flung = Leaned = Lifted = 0; Crossed = 9; WasOut = 0; Bend = 9; Moved.reset(); ShiftLeft = 0; Donut = Burnout = Neutral = 0; Revs = .3;
 	}
 
 	void CarPhysics::Launch(const Place& P, double V)
@@ -119,7 +119,17 @@ namespace Ride
 
 		// Drift state: starts from the handbrake or a big slide, ends once the car is straight again.
 		const double Ab = std::abs(Beta), Out = std::abs(Tail), Turned = std::abs(In.Steer);
+		// A flick: the wheel held right over to one side, thrown right across to the other with the foot off the gas, and hard back on the gas while it is still there. The weight that swings over breaks the rear tyres loose.
+		// All of it has to be meant: somebody who swerves through the traffic, or a computer at the wheel, never asks for this.
+		const double Hard = Turned > .9 ? Sign(In.Steer) : 0; Thrown = std::max(0.0, Thrown - Dt); Crossed += Dt;
+		if (Hard != 0 && Hard == Leant) Leaned += Dt;
+		else if (Hard != 0) { Flung = Hard == -Leant && Leaned > .25 && Crossed < .3 ? Hard : 0; Leant = Hard; Leaned = 0; Lifted = 0; }
+		if (Hard != 0) Crossed = 0; else if (Crossed > .3) Leant = Flung = 0;
+		if (Gas < .1) Lifted += Dt;
+		if (Flung != 0 && Leaned > .6) Flung = 0;
+		if (Flung != 0 && Hard == Flung && Gas > .8 && Lifted > .15) { Flung = 0; if (bAssists && !Real && !bHand && V > 13 && V < 50 && Drifting < .3) Thrown = .9; }
 		if (bAssists && V > 6 && ((bHand && Turned > .2) || (std::min(Ab, Out) > .24 && Gas > .3))) Drifting = std::min(1.0, Drifting + Dt * 6);
+		else if (Thrown > 0 && Gas > .5 && V > 6) Drifting = std::min(1.0, Drifting + Dt * 6);
 		else if (Ab < .1 || (Gas < .1 && !bHand) || V < 5) Drifting = std::max(0.0, Drifting - Dt * 2.5);
 		// Donuts: a good push of gas with the wheel well turned, slow and in a low gear, breaks the rear tyres loose and swings the car round its nose.
 		const double Lock = Sign(In.Steer); const bool bLow = Gear == 1 || Gear == 2;
@@ -129,11 +139,15 @@ namespace Ride
 		else { Donut = std::max(0.0, Donut - Dt * (Brake > .1 ? 4 : 1.8)); if (!(Donut > 0)) Revs = .3; }
 		// How far the wheel is turned sets the size of the circle: full lock spins the car almost on the spot, easing off opens it up into a wide ring.
 		const double Ease = Clamp((.88 - Turned) / .6, 0, 1); Ring = Donut > 0 ? Ring + (Ease - Ring) * std::min(1.0, Dt * 2.5) : 0;
+		// How hard the car's way really bends towards the inside of its slide. Against a barrier it does not bend at all, and then no slide is held: it would only grind the car to a stop and swing it round.
+		const double Curls = Moved ? -Sign(Beta) * ((Vel.Z - Moved->Z) * Vel.X - (Vel.X - Moved->X) * Vel.Z) / std::max(V, 1.0) / Dt : 0; Moved = Vel;
+		Bend = Drifting > 0 ? Bend + (Clamp(Curls, -20, 20) - Bend) * std::min(1.0, Dt * 4) : 9;
 		const bool bDonut = Donut > 0; if (bDonut) Drifting = std::max(Drifting, Donut);
 		const double Drift = Drifting, Realism = Set.Realism; // 0 arcade, 1 realistic
 
 		// Steering: less lock at speed, plus automatic counter-steer towards where the car is moving.
 		const double Mu = S.Grip * Set.Grip * World->Slick() * Mix(1, .82, Realism), Rainy = Clamp((1 - World->Slick()) / .2, 0, 1.5); const auto Holds = [Rainy](const TireNow& T) { return T.Lat * T.Outer * T.Even * (1 - T.Wet * Rainy); }; const double Ahead = Holds(S.Tires[0]), Behind = Holds(S.Tires[1]); // what each axle holds in a corner now: rain takes the most from tyres without grooves
+		const double Rounds = Clamp(Bend / (Mu * Gravity) * 5 - .5, 0, 1); // 1 in a slide that really goes round, 0 against a barrier
 		const double Limit = Mix(S.SteerLock, Clamp(std::atan(S.Wheelbase * (Mu * Ahead) * Gravity * 1.05 / std::max(V * V, 1.0)) + Peak * S.Tires[0].Slip * Mix(1.15, 1.5, Realism), 0, S.SteerLock), Real ? Real->Help : 1);
 		// A real steering wheel is never argued with: what steers into the slide there is the pull of the front tyres on the rim.
 		const double Counter = bAssists && (!Real || bDonut) ? Beta * (Mix(.45, .25, Realism) + .4 * Drift) * Set.Drift * (1 - Donut) * (Real ? 0 : 1) + Beta * 1.15 * Donut : 0;
@@ -273,8 +287,8 @@ namespace Ride
 				// A leaning tyre rolls round like a cone and pushes the way it leans; on both sides that evens out, until one of them carries more. Leaning and wide tyres also climb the grooves of the road, which a steering wheel feels as tramlining.
 				const double Rolls = Clamp(std::abs(Vl) / Slow - .3, 0, 1), Groove = Real && T.Tram != 0 ? T.Tram * Rolls * Clamp((Bumps(W.Contact.X + Rs.X * .12, W.Contact.Z + Rs.Z * .12) - Bumps(W.Contact.X - Rs.X * .12, W.Contact.Z - Rs.Z * .12)) / .24, -.02, .02) : 0, Leans = T.Thrust != 0 ? T.Thrust * Inward * Rolls + Groove : Groove;
 				const double A = Sl / PL, B = (Sy + Leans) / PS, Rho = std::hypot(A, B);
-				double Hold = Mu * (W.bPaved ? 1 : .62 * T.Dirt) * (1 - T.Wet * Rainy) * (W.bFront ? 1 + (.25 + RearHeavy) * Burn : Real ? 1 + (S.RearGrip - 1) * (1 - .8 * Clamp((std::abs(B) - 1) / 1.2, 0, 1)) : S.RearGrip); // wide rear tyres are only better as long as they do not slide
-				if (!W.bFront) Hold *= (1 - DonutGrip * Donut) * (1 - (.58 + RearHeavy) * Burn) * (1 - (bHand ? .24 * Pull : .1 * Drift * Aid) * std::min(1.3, Set.Drift));
+				double Hold = Mu * (W.bPaved ? 1 : .62 * T.Dirt) * (1 - T.Wet * Rainy) * (W.bFront ? 1 + (.25 + RearHeavy) * Burn : Real ? 1 + (S.RearGrip - 1) * (1 - .8 * Clamp((std::abs(B) - 1) / 1.2, 0, 1)) : Mix(S.RearGrip, std::min(S.RearGrip, 1.04), Drift * Rounds * (1 - Donut))); // wide rear tyres are only better as long as they do not slide
+				if (!W.bFront) Hold *= (1 - DonutGrip * Donut) * (1 - (.58 + RearHeavy) * Burn) * (1 - (bHand ? .24 * Pull : std::max(.1 * Drift * Aid, Thrown > 0 ? .3 * std::min(1.0, Thrown * 3) : 0.0)) * std::min(1.3, Set.Drift));
 				if (!W.bFront && S.Bite != 0 && !bHand) Hold *= 1 + S.Bite * (Real ? Clamp(Sl / .04, .5, 1) * Clamp(1.4 - std::abs(B), 0, 1) : Clamp(1.2 - Turned * 4, 0, 1) * (1 - Brake)) * (1 - Drift) * (1 - Donut) * (1 - Burn);
 				if ((!W.bFront || S.FrontDrive > 0) && S.Strip.Hold > 1 && W.bPaved && !bHand) { const double Cold = (TireHeat - 95) / 70, Sticks = World->Sticky(W.Contact.X, W.Contact.Z); Hold *= Mix(1, S.Strip.Hold * std::max(.55, 1 - S.Strip.Warm * Cold * Cold) * (.80 + .32 * Sticks) * (1 - .7 * Rainy), Clamp(1.4 - std::abs(B), 0, 1) * (1 - Burn)); }
 				// The more weight a tyre carries, the less each kilogram of it holds. So weight that moves from one side to the other costs grip, and where it moves decides which end lets go.
@@ -335,8 +349,16 @@ namespace Ride
 			const double Allowed = Mix(.24 + .46 * std::min(1.0, std::abs(WheelTurn)), .5, Clamp((V - 20) / 10, 0, 1)) + S.Slide * std::min(1.0, .35 + std::abs(WheelTurn));
 			Room = std::max(Allowed, Room.value_or(Allowed) - Dt * (.08 + .5 * Snap * Snap)); const double Past = std::min(Ab - *Room, .8);
 			if (Past > 0) Help += (-Sign(Beta) * Past * Mix(16, 11, Realism) * Set.Drift - YawRate * 1.2 * std::min(1.0, Past / .12)) * Mix(Snap, std::min(1.0, Snap * 3), Clamp(Past / .3, 0, 1)) * Aid;
+			// A slide goes to an angle and stays there: the stick says how far out, the gas keeps it alive, and what swings past is caught. It works on what the tyres do and never replaces them.
+			const double Going = Drift * Set.Drift * std::min(1.0, Mu);
+			if (!Real && Going > 0)
+			{
+				const double Side = Beta > 0 ? -1 : 1, Turn = std::max(0.0, WheelTurn * Side), Goal = (.72 * std::sqrt(Turn) + S.Slide * std::min(1.0, Turn * 2)) * Clamp(.3 + 1.1 * Gas, 0, 1) * Rounds, Rate = (Ab - WasOut) / Dt, Push = Clamp((Goal - Ab) * 16 - Clamp(Rate, -3, 3) * 5, -4, 4);
+				Help += -Side * (bHand ? 0 : Push > 0 ? Push * Clamp((Gas - .12) / .25, 0, 1) * std::min(1.0, Turn * 5) : Push * (Gas > .2 ? 1 : .35)) * Going;
+			}
 			Torque += Up * (Help * Inertia.Y);
 		}
+		WasOut = Ab;
 		if (Grounded == 0) { Torque += Up.Cross({0, 1, 0}) * (Inertia.X * 3); Torque += Ang * (-Inertia.X * .8); } // level out gently in the air
 
 		// Two wheels lifted, after a barrier or a ridge: the car is caught and set down again instead of rolling right over.
