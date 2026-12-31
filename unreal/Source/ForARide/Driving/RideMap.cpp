@@ -24,7 +24,7 @@ namespace Ride
 		for (size_t I = 0; I < Sn; I++) { float A[6]; Take(A, 24); Things.push_back({A[0], A[1], A[2], A[3], A[4], A[5]}); }
 		for (size_t I = 0; I < Pn; I++) { float A[9]; Take(A, 36); if (A[8] != 0 && A[8] != 1) return false; Yards.push_back({A[0], A[1], A[2], A[3], A[4], A[5], A[6], A[7], A[8] != 0}); }
 		Coarse.resize(N * N); Take(Coarse.data(), N * N * 2); TileLow.resize(Tn); for (size_t I = 0; I < Tn; I++) { int32_t A[2]; Take(A, 8); Take(&TileLow[I], 4); Tiles[Key(A[0], A[1])] = int(I); } Fine.resize(Tn * One); Take(Fine.data(), Tn * One * 2);
-		Built = {}; if (Tw && Th) { float A[3]; Take(A, 12); Built.X = double(A[0]); Built.Z = double(A[1]); Built.Cell = double(A[2]); Built.Wide = int(Tw); Built.On.resize(Tw * Th); Take(Built.On.data(), Tw * Th); }
+		Streets = {}; if (Tw && Th) { float A[3]; Take(A, 12); Streets.X = double(A[0]); Streets.Z = double(A[1]); Streets.Cell = double(A[2]); Streets.Wide = int(Tw); Streets.On.resize(Tw * Th); Take(Streets.On.data(), Tw * Th); }
 		Walls.clear(); for (size_t I = 0; I < Things.size(); I++) { const Solid& S = Things[I]; const double A = std::abs(S.Ux) * S.A + std::abs(S.Uz) * S.B, B = std::abs(S.Uz) * S.A + std::abs(S.Ux) * S.B; for (int64_t U = Cell(S.X - A, 64), Ue = Cell(S.X + A, 64); U <= Ue; U++) for (int64_t V = Cell(S.Z - B, 64), Ve = Cell(S.Z + B, 64); V <= Ve; V++) Walls[Key(U, V)].push_back(int(I)); }
 		const int W = int(std::ceil(Reach / Square)); for (size_t I = 0; I < Count; I++) { const int64_t A = Cell(double(Pts[I].X), Square), B = Cell(double(Pts[I].Z), Square); for (int U = -W; U <= W; U++) for (int V = -W; V <= W; V++) Near[Key(A + U, B + V)].push_back(int(I)); }
 		Track.clear(); if (Lap >= 0 && Roads[Of[size_t(Lap)]].bLoop && Roads[Of[size_t(Lap)]].Count > 200)
@@ -102,10 +102,11 @@ namespace Ride
 		const RoadSpot Q = Road(X, Z); const double A = std::abs(Q.Lat); const RoadKind Kind = Q.Index >= 0 ? Pts[size_t(Q.Index)].Kind : RoadKind::Ground;
 		const double On = Q.Index >= 0 && !(Q.Past > 1) ? A - (Middle > 0 ? double(Q.Lat < 0 ? Pts[size_t(Q.Index)].Left : Pts[size_t(Q.Index)].Right) + Under : Kind == RoadKind::Tunnel ? TunnelWall : Pts[size_t(Q.Index)].Half + (Kind == RoadKind::Bridge ? .6 : 0)) : 99, Flat = Q.Index >= 0 ? Q.Height + Q.Lat * Q.Bank : 0;
 		if (On < 0) return {Flat, true};
+		if (double Own_; Added && Added->Level(X, Z, Own_)) { if (On < Flare && Kind == RoadKind::Ground) Own_ = Mix(Flat, Own_, Smooth(0, Flare, On)); return {Own_, true}; } // a drive leaves the road at the road's own height
 		const Laid Own = Track.empty() ? Laid() : Lay(Q); if (Own.Kerb > .05) return {Flat + KerbRise(On, Own.Along) * Own.Kerb, true};
 		for (const Pad& P : Yards) if (const double Y = Yard(P, X, Z); Y < 0 || (P.bRound && Kind == RoadKind::Ground && Y < Flare && On < Flare && Joined(Y, On) < 0)) return {P.bRound && Kind == RoadKind::Ground && On < Flare ? YardLevel(Y, On, P.Height, Flat) : P.Height, true};
 		if (Kind == RoadKind::Tunnel && On < 3) return {Flat, false};
-		double H = Land(X, Z); if (On < 1.2 && Kind == RoadKind::Ground) H = Mix(Flat, H, Smooth(0, 1.2, On)); if (Own.Bed > 0) return {H + (BedHigh - BedSinks) * Own.Bed, false, Own.Bed}; if (On > 8 && Built.At(X, Z)) return {H + Built.Kerb(X, Z) * Smooth(8, 9, On), true}; return {H, false};
+		double H = Land(X, Z); if (On < 1.2 && Kind == RoadKind::Ground) H = Mix(Flat, H, Smooth(0, 1.2, On)); if (Own.Bed > 0) return {H + (BedHigh - BedSinks) * Own.Bed, false, Own.Bed}; if (On > 8 && Streets.At(X, Z)) return {H + Streets.Kerb(X, Z) * Smooth(8, 9, On), true}; return {H, false};
 	}
 
 	// Which way the ground faces. A sheer drop or a wall right beside a point, such as the edge of a bridge, says nothing about the ground at the point itself.
@@ -139,7 +140,8 @@ namespace Ride
 		std::sort(Seen.begin(), Seen.begin() + std::ptrdiff_t(Many)); for (size_t K = 0; K < Many; K++) if (!K || Seen[K] != Seen[K - 1]) if (!Do(Things[size_t(Seen[K])])) return;
 	}
 
-	bool RideMap::Solids(double X, double Z, double Far, std::vector<Solid>& Out) const
+	bool RideMap::Solids(double X, double Z, double Far, std::vector<Solid>& Out) const { const bool bFree = OwnSolids(X, Z, Far, Out); if (Added) Added->Walls(X, Z, Far, Out); return bFree; }
+	bool RideMap::OwnSolids(double X, double Z, double Far, std::vector<Solid>& Out) const
 	{
 		EachThing(X, Z, Far, [&](const Solid& S) { const double Dx = X - S.X, Dz = Z - S.Z, U = Dx * S.Ux + Dz * S.Uz, V = Dz * S.Ux - Dx * S.Uz; if (std::hypot(std::max(0.0, std::abs(U) - S.A), std::max(0.0, std::abs(V) - S.B)) < Far) Out.push_back(S); return true; });
 		return !(Middle > 0); // with a barrier in the middle, every corner of a car stays on the side its own middle is on
@@ -148,8 +150,9 @@ namespace Ride
 	// Depth past whatever stands beside the road or in the middle of it, and the direction that pushes back. SideOf is the side of the middle barrier the car is on.
 	Barrier RideMap::RailAt(double X, double Z, std::optional<int> SideOf) const
 	{
+		if (double H; Added && Added->Level(X, Z, H)) return {};
 		const RoadSpot Q = Road(X, Z); const Pad* P = PadNear(X, Z); const bool bYard = P && !P->bRound;
-		if (std::optional<Barrier> Hit; (bYard || Built.Wide) && SideOf) { EachThing(X, Z, .01, [&](const Solid& S)
+		if (std::optional<Barrier> Hit; (bYard || Streets.Wide) && SideOf) { EachThing(X, Z, .01, [&](const Solid& S)
 		{
 			const double Dx = X - S.X, Dz = Z - S.Z, U = Dx * S.Ux + Dz * S.Uz, V = Dz * S.Ux - Dx * S.Uz, Ou = S.A - std::abs(U), Ov = S.B - std::abs(V); if (Ou <= 0 || Ov <= 0) return true;
 			const bool bAlong = Ou < Ov; const double E = (bAlong ? U : V) < 0 ? -1 : 1; Hit = Barrier{std::min(Ou, Ov), E * (bAlong ? S.Ux : -S.Uz), E * (bAlong ? S.Uz : S.Ux)}; return false;

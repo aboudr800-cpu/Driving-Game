@@ -17,6 +17,7 @@ BOWL = (29, -520, 175., .15)  # here it leans further than anywhere else: x, z, 
 def climbs(x, z): return sum(h * np.exp(-((x - a) ** 2 + (z - b) ** 2) / (w * w)) for a, b, h, w in rises) * np.clip((-z - 262) / 120, 0, 1)
 def wild(x, z):
     x, z = np.asarray(x, float), np.asarray(z, float); h = hills(x, z); far = np.hypot(x / 1.25, z + 430); ring = np.clip((far - 1050) / 1500, 0, 1); near = np.clip((far - 500) / 700, 0, 1)
+    soft = lambda a, b, q: (lambda t: t * t * (3 - 2 * t))(np.clip((q - a) / (b - a), 0, 1)); h = h * (1 - .8 * soft(-1240, -1080, x) * soft(-120, -280, x) * soft(170, 260, z) * soft(520, 420, z))  # gentle ground where the estates stand (home_lots.py)
     return LEVEL - 1.2 + h * (.10 + .55 * near * near * (3 - 2 * near) + .9 * ring) + 105 * ring ** 1.6 + climbs(x, z)
 
 # ---- the roads
@@ -36,7 +37,8 @@ CIRCUIT = [(800, -232, 72), (775, -470, 190), (865, -700, 200), (745, -930, 180)
     (-585, -712, 48), (-492, -522, 40), (-668, -430, 38), (-660, -232, 58)]                          # left, right, left and home
 ROADS = [dict(name='Strip', way=[(-886, 0), (840, 0)], half=9.15, edge=9.75, lane=LANE, wall=PARAPET), dict(name='Circuit', way=CIRCUIT, loop=True, half=6.5, edge=0, lane=3.2, wall=STEEL),
     dict(name='Return road', way=[(626, 10), (742, 34, 16), (738, 72, 16), (560, 68, 200), (-760, 66, 60), (-890, 40)], half=4, edge=6, lane=2, wall=BARE), dict(name='Pit lane', way=[(-470, -226), (-400, -205, 90), (-300, -196, 90), (420, -196, 90), (520, -205, 90), (590, -226)], half=5, edge=6.5, lane=2.5, wall=BARE),
-    dict(name='Paddock road', way=[(-120, -186), (-160, -120, 45), (-300, -96, 60), (-780, -96, 50), (-900, -60)], half=4.5, edge=6.2, lane=2.25, wall=BARE), dict(name='Entrance', way=[(-960, -70), (-1090, -100, 90), (-1330, 60, 140), (-1560, 40, 120), (-1900, 190)], half=4.2, edge=6.2, lane=2.1, wall=BARE)]
+    dict(name='Paddock road', way=[(-120, -186), (-160, -120, 45), (-300, -96, 60), (-780, -96, 50), (-900, -60)], half=4.5, edge=6.2, lane=2.25, wall=BARE), dict(name='Entrance', way=[(-960, -70), (-1090, -100, 90), (-1330, 60, 140), (-1560, 40, 120), (-1900, 190)], half=4.2, edge=6.2, lane=2.1, wall=BARE),
+    dict(name='Hill road', way=[(-1206, -23), (-1150, 330, 110), (-330, 330)], half=4.2, edge=6.2, lane=2.1, wall=BARE)]  # to the twelve estates: home_lots.py puts six on either side
 PADS = [dict(name='Paddock', x=-925., z=0., dx=0., dz=1., along=118., deep=52.), dict(name='Pits', x=55., z=-160., dx=1., dz=0., along=170., deep=27.)]  # round ends: deep is their radius
 
 def lay(road):
@@ -45,6 +47,7 @@ def lay(road):
     turn = nd.gaussian_filter1d(turn, 5, mode=mode); y = np.full(n, LEVEL)
     if road['name'] == 'Circuit': y = LEVEL + climbs(*p.T); y = nd.gaussian_filter1d(y, 14, mode=mode)
     if road['name'] == 'Entrance': y = nd.gaussian_filter1d(LEVEL * (1 - (w := np.clip((np.arange(n) * gap - 210) / 420, 0, 1))) + (nd.gaussian_filter1d(wild(*p.T), 60, mode=mode) + .5) * w, 30, mode=mode)
+    if road['name'] == 'Hill road': w = np.clip(np.arange(n) * gap / 170, 0, 1); w = w * w * (3 - 2 * w); y = nd.gaussian_filter1d(ENTERS * (1 - w) + (nd.gaussian_filter1d(wild(*p.T), 45, mode=mode) + .8) * w, 22, mode=mode); y += (ENTERS - y[0]) * (1 - w)
     deep = nd.gaussian_filter1d(np.where(np.hypot(p[:, 0] - BOWL[0], p[:, 1] - BOWL[1]) < BOWL[2], BOWL[3], .07), 16, mode=mode); bank = np.clip(turn * (3.4 + 12 * (deep - .07) / .08) if road['name'] == 'Circuit' else turn * 0, -deep, deep); bank = nd.gaussian_filter1d(bank, 9, mode=mode); half = np.full(n, road['half']); left = np.full(n, road['edge']); right = left.copy()  # Bank: height for every metre to the right; a bend to the right lies lower there
     if road['name'] == 'Circuit':
         speed = np.sqrt(np.minimum(1.25 * 9.81 / np.maximum(np.abs(turn), 1e-4), 78. ** 2)); ds = gap
@@ -54,7 +57,7 @@ def lay(road):
         left = half + np.where(side > .05, room, 5 + (room - 5) * .35); right = half + np.where(side < -.05, room, 5 + (room - 5) * .35); left = nd.gaussian_filter1d(left, 9, mode=mode); right = nd.gaussian_filter1d(right, 9, mode=mode); road['speed'] = speed
         south = (p[:, 1] > -245) & (p[:, 0] > -440) & (p[:, 0] < 560); right = np.where(d[:, 0] > 0, np.where(south, half + 3.2, right), right); right = nd.gaussian_filter1d(right, 4, mode=mode)  # the pit wall
     return dict(road, p=p, d=d, y=y, bank=-bank if False else bank * -1, half=half, left=left, right=right, gap=gap, loop=loop, turn=turn)
-roads = [lay(r) for r in ROADS]; every = np.concatenate([r['p'] for r in roads]); of = np.concatenate([np.full(len(r['p']), i) for i, r in enumerate(roads)])
+ENTERS = LEVEL; roads = [lay(r) for r in ROADS[:-1]]; q = roads[-1]; k = int(np.hypot(*(q['p'] - ROADS[-1]['way'][0]).T).argmin()); ROADS[-1]['way'][0] = tuple(q['p'][k]); ENTERS = float(q['y'][k]); roads.append(lay(ROADS[-1])); every = np.concatenate([r['p'] for r in roads]); of = np.concatenate([np.full(len(r['p']), i) for i, r in enumerate(roads)])
 def yard(P, x, z): a, b = (x - P['x']) * P['dx'] + (z - P['z']) * P['dz'], (z - P['z']) * P['dx'] - (x - P['x']) * P['dz']; return np.hypot(np.maximum(0, np.abs(a) - (P['along'] - P['deep'])), b) - P['deep']
 for i, r in enumerate(roads):  # where roads meet each other or a yard there is no wall between them, and they lie flat
     tree = cKDTree(every[of != i]); others = np.concatenate([np.maximum(q['left'], q['right']) for j, q in enumerate(roads) if j != i]); dist, k = tree.query(r['p']); into = np.min([yard(P, *r['p'].T) for P in PADS], 0); meet = np.minimum(dist - r['half'] - 5, into - 6) if r['name'] != 'Strip' else np.minimum(np.where(np.abs(r['p'][:, 0] - 636) < 14, 0, 99), into - 2)

@@ -1,0 +1,61 @@
+// The houses as places: floors one above the other, stairs, doors, garage doors that open for whoever may drive in, lifts and turntables that move, the penthouse's car elevator. For people (Foot/Walker) and for cars (Driving/RideMap).
+// The plans are written by tools/unreal/houses/plan.py (Data/home_glass.txt and so on, which says what is in them), where each house stands by tools/unreal/home_lots.py (Data/homes.txt). Plain C++, no Unreal; tested by unreal/Tests/Places.cpp.
+// A house's own measure: metres, x right and z as in the plan, y up from its ground floor.
+#pragma once
+#include <memory>
+#include "Driving/RideMap.h"
+#include "Homes/Home.h"
+
+namespace Ride::Homes
+{
+	struct Plan
+	{
+		struct Floor { double X0 = 0, X1 = 0, Z0 = 0, Z1 = 0, Y = 0, To = 0; int Along = 0; bool In(double X, double Z, double Slack = .01) const { return X > X0 - Slack && X < X1 + Slack && Z > Z0 - Slack && Z < Z1 + Slack; } double At(double X, double Z, double Ends = 0) const; }; // To, Along: steps or a ramp, from Y where x (1) or z (2) begins to To where it ends; Ends: how much of it is a soft bend at either end
+		struct Wall : Solid { double Low = 0, High = 0; }; struct Door : Wall { int Is = 0; }; enum { Slides, Rolls, Upper, Lower }; // Door: B is how thick it is. Slides: for people; Rolls: a garage door; Upper, Lower: the car elevator's
+		struct Room : Floor { std::string Name; }; struct Stood { double X = 0, Z = 0, Yaw = 0; };
+		int Front = -1; std::vector<Floor> Floors, Drives; std::vector<Wall> Walls; std::vector<Door> Doors; std::optional<Floor> Platform, Pool, Garden; std::vector<Spot> Spots; std::vector<Room> Rooms; std::vector<Stood> Guests; Stood Entry; Floor Lot; // Front: which way the road is, -1 or 1 along z. Platform: from Y to To. Guests: where their cars stand
+		static std::optional<Plan> Read(const std::string& Text);
+	};
+
+	// Who is about: people on foot and cars, as this computer sees them. May: what they may do there, as far as one knows.
+	struct Body { Vec At; double Speed = 0; bool bCar = false; uint8_t May = 7; };
+
+	// What the owner's computer says and the others follow, a few bytes: which garage doors shall be open, where the elevator goes.
+	struct Wanted { uint16_t Doors = 0; bool bUp = false; float Level = 0; bool operator==(const Wanted&) const = default; }; // Level: where the elevator is, 0 below to 1 above
+
+	class Site // one house that stands
+	{
+	public:
+		Site(const Plan& P, Kind K, int Lot, Vec At, double Yaw); const Plan& Is; const Kind Of; const int Lot; const Vec At; const double Yaw; const double Round; // Round: nothing of it is further from At
+		PeerId Owner = 0; const Home* Has = nullptr; uint8_t MayDo = uint8_t(May::Visit); std::string Away; // Owner: 0 for a house nobody has bought: a show house, open to all. Has: how it is done up, nothing for the usual look. MayDo: for the player here. Away: the car its owner is out with
+		Vec ToWorld(const Vec& P) const; Vec ToHouse(const Vec& P) const; double Far(double X, double Z) const { return std::hypot(X - At.X, Z - At.Z); }
+
+		bool Under(double X, double Z, double& H) const;                                         // for Walker::Floors: H comes in as how high the feet are
+		void Walls(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const; // for people, whose feet are that high
+		bool Level(double X, double Z, double& H) const; void CarWalls(double X, double Z, double Reach, std::vector<Solid>& Out) const; // for cars
+
+		// One step. bRules: this computer decides (the owner's own, or everybody's for a house without one); otherwise Want is what the owner said last. Clock: the room's, in seconds, so that turntables stand alike for everybody.
+		void Step(const std::vector<Body>& About, double Clock, double Dt, bool bRules); Wanted Want;
+		std::vector<double> Open, Up, Turn; double Deck = 0; double Rose = 0; bool OnDeck(const Vec& World) const; // Open: each door, 0 to 1; Up: each lift, metres; Turn: each turntable; Deck: how high the elevator is; Rose: how much of that in the last step, which whoever is on it goes along with
+		enum class Hears : uint8_t { DoorSlides, GarageOpens, GarageShuts, LiftStarts, LiftStops, DeckStarts, DeckStops }; struct Noise { Hears What; Vec Where; }; std::vector<Noise> Heard; // since they were last taken away
+
+		// ---- what one can do where one stands
+		enum class Does : uint8_t { None, Buy, Lift, Garage, Call, Ride, Take, Count }; struct Offer { Does What = Does::None; int Nr = 0; bool bDown = false; }; // Lift: raise or lower (bDown) the one at place Nr; Garage: door Nr; Call: the elevator; Ride: up or down with it; Take: drive the car at place Nr
+		Offer Near(const Vec& Feet, double Look, bool bMine) const; void Do(const Offer& O);       // Do: only where this computer decides; lifts are the owner's Home (Estate::Raise)
+		int SpotAt(const Vec& Car) const; Vec SpotPlace(int Nr) const; double SpotYaw(int Nr) const; bool Stands(int Nr) const; // SpotAt: the free place a car stands on, -1 for none; Stands: a car is there now
+		static constexpr double LiftHigh = 1.95, DeckFast = 9; const Plan::Room* RoomAt(const Vec& World) const;
+
+	private:
+		double GarageFloor(const Spot& S) const; bool Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const; std::vector<Plan::Wall> Parked(bool bTight) const; void Put(const Plan::Wall& W, double Hx, double Hz, double Reach, std::vector<Solid>& Out) const; Vec U, V; double Fast = 0, Waits = 0, Calls = 0; bool bFresh = false, bWas = false, bGoing = false; std::vector<bool> Moves; uint16_t Hand = 0; std::vector<double> Shuts;
+	};
+
+	// All houses of one map, and the ground under them.
+	class Places final : public BuiltHere
+	{
+	public:
+		bool Read(const std::string& Lots, const std::string& Map, const std::function<std::string(const char*)>& PlanText); std::vector<std::unique_ptr<Site>> All; struct Street { double X = 0, Z = 0, Dx = 1, Dz = 0, Along = 0, Wide = 0, Y0 = 0, Y1 = 0; }; std::vector<Street> Streets; Site* Find(Kind K, int Lot); Site* Nearest(const Vec& P, double Far); // PlanText: of "glass", "tower", "estate"
+		bool Level(double X, double Z, double& H) const override; void Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const override; bool Under(double X, double Z, double& H) const; void Rooms(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const;
+	private:
+		std::array<std::optional<Plan>, size_t(Kind::Count)> Plans; double X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
+	};
+}

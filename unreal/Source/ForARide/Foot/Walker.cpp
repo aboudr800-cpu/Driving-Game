@@ -172,7 +172,7 @@ namespace Ride
 
 	Sole Walker::Beneath() const
 	{
-		double H; if (Floors && Floors(Pos.X, Pos.Z, H)) return H > Map.Sample(Pos.X, Pos.Z).Height + .155 ? Sole::Tile : Sole::Concrete;
+		double H = Pos.Y; if (Floors && Floors(Pos.X, Pos.Z, H)) return H > Map.Sample(Pos.X, Pos.Z).Height + .155 ? Sole::Tile : Sole::Concrete;
 		if (!Map.Sample(Pos.X, Pos.Z).bPaved) return Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt;
 		const RoadSpot Q = Map.Road(Pos.X, Pos.Z); return Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt;
 	}
@@ -254,7 +254,7 @@ namespace Ride
 		if (bUp && In.bJump && !bAir) { if (Ask > .1 ? Over(Unit) : Over(Fwd)) return; if (Low < .4) { Vel.Y = 2.75; bAir = true; Top = Pos.Y; } }
 
 		// How steep it is that way: uphill one is slower, a little downhill one is quickest (W. Tobler's measure of hikers), and what is too steep to stand on one slides down.
-		const double E = .25, Gx = (Height(Pos.X + E, Pos.Z) - Height(Pos.X - E, Pos.Z)) / (2 * E), Gz = (Height(Pos.X, Pos.Z + E) - Height(Pos.X, Pos.Z - E)) / (2 * E), Steep = std::hypot(Gx, Gz), Climb = Clamp(Unit.X * Gx + Unit.Z * Gz, -1.2, 1.2);
+		double Own = Pos.Y; const bool bFloor = Floors && Floors(Pos.X, Pos.Z, Own); const double E = .25, Gx = (Ahead(Pos.X + E, Pos.Z, bFloor) - Ahead(Pos.X - E, Pos.Z, bFloor)) / (2 * E), Gz = (Ahead(Pos.X, Pos.Z + E, bFloor) - Ahead(Pos.X, Pos.Z - E, bFloor)) / (2 * E), Steep = std::hypot(Gx, Gz), Climb = Clamp(Unit.X * Gx + Unit.Z * Gz, -1.2, 1.2);
 		const double Hill = std::min(1.0, std::exp(-3.5 * std::abs(Climb + .05)) / std::exp(-3.5 * .05)), Backward = In.Along < -.1 ? .7 : 1, Pace = (In.bRun && Low < .4 && In.Along > .1 ? 5.4 : In.bSlow ? 1.1 : 2.1) * Mix(1, .45, Low) * Backward * Mix(1, Hill, .85) * (On.bPaved ? 1 : .92);
 		const Vec Want = bUp ? Unit * (Pace * Ask) : Vec{}; if (!bAir)
 		{

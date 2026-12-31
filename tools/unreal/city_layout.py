@@ -21,6 +21,12 @@ g_ = np.linspace(-23, 23, 9); ii, jj = np.nonzero(on); hh = land(x0 + ii[:, None
 for _ in range(2): on &= sum(np.roll(on, s, a) for s in (-1, 1) for a in (0, 1)) >= 2  # no lonely corners
 for k in range(H[8]):  # nothing on a rest area or a station
     q = struct.unpack('<9f', b[po + 36 * k:po + 36 * k + 36]); X_, Z_2 = np.meshgrid(x0 + np.arange(W) * G, z0 + np.arange(Z_) * G, indexing='ij'); on &= np.hypot(np.maximum(np.abs(X_ - q[0]) - 23, 0), np.maximum(np.abs(Z_2 - q[1]) - 23, 0)) > max(q[5], q[6]) + 9
+if H[13] and os.path.exists('unreal/Data/homes.txt'):  # nor where the players' houses stand (home_lots.py)
+    sys.path.insert(0, 'tools/unreal/houses'); from plan import KINDS; X_, Z_2 = np.meshgrid(x0 + np.arange(W) * G, z0 + np.arange(Z_) * G, indexing='ij')
+    for l in (l.split() for l in open('unreal/Data/homes.txt')):
+        if l[0] != MAP: continue
+        if l[1] == 'street': x_, z_, dx, dz, A_, B_ = map(float, l[2:8]); u_, v_ = (X_ - x_) * dx + (Z_2 - z_) * dz, (Z_2 - z_) * dx - (X_ - x_) * dz; on &= np.hypot(np.maximum(np.abs(u_) - A_, 0), np.maximum(np.abs(v_) - B_, 0)) > 34
+        else: x_, _, z_, yaw = map(float, l[3:7]); q = [float(t) for t in next(o for o in KINDS[l[1]]().out if o.startswith('keep')).split()[1:]]; u_, v_ = (X_ - x_) * np.cos(yaw) - (Z_2 - z_) * np.sin(yaw), (X_ - x_) * np.sin(yaw) + (Z_2 - z_) * np.cos(yaw); on &= np.hypot(np.maximum(np.maximum(q[0] - u_, u_ - q[1]), 0), np.maximum(np.maximum(q[2] - v_, v_ - q[3]), 0)) > 34
 centre = lambda i, j: (x0 + i * G, z0 + j * G); print(MAP, int(on.sum()), 'squares of town')
 
 # ---- the ground: streets, kerbs, pavements and yards, a sheet of quads that follows the land

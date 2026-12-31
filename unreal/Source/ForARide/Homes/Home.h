@@ -27,7 +27,7 @@ namespace Ride::Homes
 
 	// ---- the garage
 	enum class Stand : uint8_t { Floor, Lift, Turntable, Plinth, Count }; const char* NameOf(Stand S); // Lift: up in the air, with room for a second car below; Plinth: a low lit stage
-	struct Spot { double X = 0, Z = 0, Yaw = 0; bool bCanLift = false, bCanTurn = false; }; const std::vector<Spot>& SpotsOf(Kind K); // metres from the garage's middle, x right, z towards the door
+	struct Spot { double X = 0, Z = 0, Yaw = 0; bool bCanLift = false, bCanTurn = false; }; const std::vector<Spot>& SpotsOf(Kind K); // metres, in the house's own measure (Homes/Place)
 	struct Parked { std::string Car; Stand On = Stand::Floor; double Up = 0, Turn = 0; int Light = -1; bool bPlate = true, bHoodUp = false; std::string Under; }; // Car: which, nothing is an empty place; Up: the lift, 0 to 1; Turn: how fast a turntable goes, turns a minute; Light: color of its own lamp; bPlate: its name and figures on a small stand; Under: the car below on a lift
 
 	// ---- friends

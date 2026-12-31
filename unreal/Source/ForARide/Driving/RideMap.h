@@ -30,11 +30,15 @@ namespace Ride
 		static constexpr double Street = 6; // half its width
 	};
 
+	// What was built beside the road since the map was made (Homes/Place: drives, garages, the car elevators): paved ground of its own height, and walls. It outlives the map or takes itself off.
+	struct BuiltHere { virtual ~BuiltHere() = default; virtual bool Level(double X, double Z, double& Height) const = 0; virtual void Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const = 0; };
+
 	class RideMap : public Ground
 	{
 	public:
 		bool Read(const uint8_t* Bytes, size_t Size); // false when it is not such a file, or a piece of it is missing
 		void SetSlick(double S) { Wetness = S; }
+		void SetBuilt(const BuiltHere* B) { Added = B; }
 		void SetHome(int PointIndex) { Home = PointIndex; }
 
 		Surface Sample(double X, double Z) const override;
@@ -45,7 +49,7 @@ namespace Ride
 		bool Clear(const RoadSpot& On, double Out, double Reach) const override;
 		Barrier RailAt(double X, double Z, std::optional<int> Side) const override;
 		std::optional<Post> Stub(double X, double Z) const override;
-		bool Solids(double X, double Z, double Reach, std::vector<Solid>& Out) const override;
+		bool Solids(double X, double Z, double Reach, std::vector<Solid>& Out) const override; bool OwnSolids(double X, double Z, double Reach, std::vector<Solid>& Out) const; // OwnSolids: without what was built since, whose walls people meet storey by storey
 		Place Spawn() const override { return OnRoad(Home, 1); }
 		Place Spawn(const RoadSpot& At) const override { return At.Index < 0 ? Spawn() : OnRoad(At.Index, At.Lat < 0 ? -2 : 2); }
 		Place OnRoad(int Point, int Lane) const; // 1 is the lane next to the middle, 2 the one outside it if there is one; below 0 drives the other way
@@ -57,7 +61,7 @@ namespace Ride
 		const std::vector<Pad>& Pads() const { return Yards; }
 		double Yard(const Pad& P, double X, double Z) const; // metres outside its paving, negative inside
 		double Size() const { return Wide; }
-		const TownGround& Town() const { return Built; }
+		const TownGround& Town() const { return Streets; }
 		// A place to race, where the map has one (tools/unreal/race_park.py): the middle of the drag strip's start line, and the road point where a lap of the circuit begins, -1 without one.
 		const std::optional<Place>& DragLine() const { return Strip; } int LapLine() const { return Lap; } Place LaneOf(int Nr) const { Place P = Strip.value_or(Place()); const double Out = Nr ? 4.6 : -4.6; P.X += std::cos(P.Yaw) * Out; P.Z -= std::sin(P.Yaw) * Out; return P; } // LaneOf: 0 on the left, 1 on the right
 		double Sticky(double X, double Z) const override;
@@ -70,8 +74,8 @@ namespace Ride
 		void Fit(double X, double Z, int Nearest, RoadSpot& Out) const;
 		const Pad* PadNear(double X, double Z) const;
 
-		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards; TownGround Built; std::unordered_map<int64_t, std::vector<int>> Walls; // which things stand in each square of 64 m
+		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards; TownGround Streets; std::unordered_map<int64_t, std::vector<int>> Walls; // which things stand in each square of 64 m
 		std::vector<uint16_t> Coarse, Fine; std::vector<float> TileLow; std::unordered_map<int64_t, int> Tiles; std::unordered_map<int64_t, std::vector<int>> Near;
-		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; std::optional<Place> Strip;
+		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; std::optional<Place> Strip; const BuiltHere* Added = nullptr;
 	};
 }
