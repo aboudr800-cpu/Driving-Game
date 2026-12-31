@@ -90,6 +90,10 @@ The playing cards are Chris Aguilar's [Vectorized Playing Cards 1.3](https://tot
 
 The voices of the dealers, the bartender, the cashier, the valet, the guards and the waiter are computer voices, no real people: [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache 2.0), through the npm packages [kokoro-q8-shards](https://www.npmjs.com/package/kokoro-q8-shards) and [kokoro-js](https://www.npmjs.com/package/kokoro-js) (both Apache 2.0). What they say is our own: `tools/unreal/voices/lines.txt`.
 
+## Houses
+
+The houses are our own design, made by `tools/unreal/houses/`. Their furniture, plants, rocks, wood, concrete, cloth and skies are scans from [Poly Haven](https://polyhaven.com) (all CC0); the list of them is in `tools/unreal/houses/fetch.py`. The travertine slabs are drawn by our own script.
+
 ## Steering wheels
 
 The message formats in `src/force.js` were learned from the open Linux drivers for these wheels: hid-lg4ff, hid-logitech-hidpp and hid-pidff in the Linux kernel, [hid-fanatecff](https://github.com/gotzl/hid-fanatecff) and [hid-tmff2](https://github.com/Kimplul/hid-tmff2). No code was copied.

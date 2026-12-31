@@ -1,0 +1,223 @@
+"""What the houses are built from: boxes, glass walls, lamps, lifts, materials and light, for Blender (bpy). The three houses and their pictures use it.
+Measures in metres, z up. Scans (Poly Haven, all CC0) are read from the folder SCANS when they are there; without them plain materials stand in."""
+import bpy, math, os, random, struct, numpy as np
+from mathutils import Vector, Matrix, noise as mn
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')); SCANS = os.environ.get('SCANS', os.path.join(ROOT, 'unreal/Import/HouseScans')); CASINO = ROOT + '/unreal/Import/Casino/'
+rnd = random.Random(4); R = math.radians
+
+def fresh():
+    bpy.ops.wm.read_factory_settings(use_empty=True); return bpy.context.scene
+
+# ---- materials
+def mat(name, color=(.5, .5, .5), rough=.5, metal=0., glow=None, power=0., scan=None, size=2., tint=None, bump=.0, bumpsize=8., coat=0., alpha=1., spec=.5, mix=None, turn=0, dull=None, relief=.55):
+    """`scan`: a folder name in SCANS, or a casino picture. `size`: metres that one picture covers. `mix`: (low, high) roughness that varies in clouds."""
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; L = t.links; b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = .04; b.inputs['Specular IOR Level'].default_value = spec; b.inputs['Alpha'].default_value = alpha
+    if glow: b.inputs['Emission Color'].default_value = (*glow, 1); b.inputs['Emission Strength'].default_value = power
+    geo = t.nodes.new('ShaderNodeNewGeometry'); mp = t.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1 / size,) * 3; mp.inputs['Rotation'].default_value = tuple(R(turn * k) for k in ((0, 0, 1) if not isinstance(turn, tuple) else (1,) * 3)) if not isinstance(turn, tuple) else tuple(R(k) for k in turn)
+    pos = t.nodes.new('ShaderNodeTexCoord'); L.new(geo.outputs['Position'], mp.inputs['Vector']); last = None
+    def pic(path, plain=True):
+        n = t.nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(path, check_existing=True); n.projection = 'BOX'; n.projection_blend = .12
+        if plain: n.image.colorspace_settings.name = 'Non-Color'
+        L.new(mp.outputs[0], n.inputs[0]); return n
+    if scan:
+        d = os.path.join(SCANS, 'tex', scan); have = {os.path.splitext(f)[0]: os.path.join(d, f) for f in os.listdir(d)} if os.path.isdir(d) else {}
+        if not have and os.path.exists(CASINO + scan + '_C.png'): have = dict(diff=CASINO + scan + '_C.png')
+        if 'diff' in have:
+            c = pic(have['diff'], False).outputs[0]
+            if tint or dull:
+                h = t.nodes.new('ShaderNodeHueSaturation'); h.inputs['Saturation'].default_value = dull if dull is not None else 1; L.new(c, h.inputs['Color']); c = h.outputs[0]
+                if tint: x = t.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; L.new(c, x.inputs[6]); x.inputs[7].default_value = (*tint, 1); c = x.outputs[2]
+            L.new(c, b.inputs['Base Color'])
+        if 'rough' in have and mix is None: g = pic(have['rough']); k = t.nodes.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = rough * 2; L.new(g.outputs[0], k.inputs[0]); L.new(k.outputs[0], b.inputs['Roughness'])
+        if 'disp' in have: g = pic(have['disp']); u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = relief; u.inputs['Distance'].default_value = .02 * size; L.new(g.outputs[0], u.inputs['Height']); L.new(u.outputs[0], b.inputs['Normal']); last = u
+    if mix or bump:
+        n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = bumpsize; n.inputs['Detail'].default_value = 6; L.new(geo.outputs['Position'], n.inputs['Vector'])
+        if mix: g = t.nodes.new('ShaderNodeMapRange'); g.inputs['From Min'].default_value = .35; g.inputs['From Max'].default_value = .65; g.inputs['To Min'].default_value, g.inputs['To Max'].default_value = mix; L.new(n.outputs[0], g.inputs[0]); L.new(g.outputs[0], b.inputs['Roughness'])
+        if bump:
+            u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = bump; u.inputs['Distance'].default_value = .01; L.new(n.outputs[0], u.inputs['Height'])
+            if last: L.new(last.outputs[0], u.inputs['Normal'])
+            L.new(u.outputs[0], b.inputs['Normal'])
+    return m
+
+def slabs(name, wide=2.4, high=1.2, dark=(.33, .25, .17), mid=(.56, .47, .36), light=(.72, .65, .54), rough=.5, joint=.006):
+    """Large honed travertine slabs with thin shadow joints. The stone runs in level bands with small open pores, and every slab is cut from another part of the block, so nothing repeats."""
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; L = t.links.new; N = lambda k: t.nodes.new('ShaderNode' + k)
+    def M(op, *a):
+        q = N('Math'); q.operation = op
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    def V(*a):
+        q = N('CombineXYZ')
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    def noise(v, detail=5, bend=0., rough=.55): q = N('TexNoise'); q.inputs['Scale'].default_value = 1; q.inputs['Detail'].default_value = detail; q.inputs['Roughness'].default_value = rough; q.inputs['Distortion'].default_value = bend; L(v, q.inputs['Vector']); return q.outputs[0]
+    g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0]); n = N('SeparateXYZ'); L(g.outputs['True Normal'], n.inputs[0]); ax, ay, az = (M('GREATER_THAN', M('ABSOLUTE', n.outputs[i]), .7) for i in range(3)); x, y, z = p.outputs
+    u = M('ADD', M('MULTIPLY', x, M('SUBTRACT', 1, ax)), M('MULTIPLY', y, ax)); v = M('ADD', M('MULTIPLY', z, M('SUBTRACT', 1, az)), M('MULTIPLY', y, az)); a, c = M('DIVIDE', u, wide), M('DIVIDE', M('ADD', v, .02), high); w = N('TexWhiteNoise'); L(V(M('FLOOR', a), M('FLOOR', c), ax), w.inputs[0]); r = M('MULTIPLY', w.outputs[0], 173.)
+    wave = M('MULTIPLY', noise(V(M('MULTIPLY', u, .7), M('MULTIPLY', v, .9), r), 3), .35); vv = M('ADD', v, wave)
+    broad = noise(V(M('MULTIPLY', u, .22), M('MULTIPLY', vv, 5.), r), 6, .3); fine = noise(V(M('MULTIPLY', u, .9), M('MULTIPLY', vv, 34.), r), 5, .2, .65); grain = noise(V(M('MULTIPLY', u, 60), M('MULTIPLY', v, 60), r), 3); pore = noise(V(M('MULTIPLY', u, 11), M('MULTIPLY', vv, 62.), r), 3, .4); band = noise(V(M('MULTIPLY', u, .3), M('MULTIPLY', vv, 9.), M('ADD', r, 40)), 3)
+    tone = M('ADD', M('ADD', M('MULTIPLY', broad, .62), M('MULTIPLY', fine, .3)), M('MULTIPLY', grain, .08)); ramp = N('ValToRGB'); e = ramp.color_ramp.elements; e[0].position = .36; e[0].color = (*dark, 1); e[1].position = .64; e[1].color = (*light, 1); k = e.new(.49); k.color = (*mid, 1); L(tone, ramp.inputs[0])
+    hole = N('MapRange'); hole.inputs[1].default_value = .60; hole.inputs[2].default_value = .67; L(M('MULTIPLY', pore, M('ADD', .72, M('MULTIPLY', band, .56))), hole.inputs[0]); fa, fc = M('FRACT', a), M('FRACT', c); gap = M('MAXIMUM', M('LESS_THAN', M('MULTIPLY', M('MINIMUM', fa, M('SUBTRACT', 1, fa)), wide), joint / 2), M('LESS_THAN', M('MULTIPLY', M('MINIMUM', fc, M('SUBTRACT', 1, fc)), high), joint / 2))
+    shade = M('MULTIPLY', M('MULTIPLY', M('ADD', .9, M('MULTIPLY', w.outputs[0], .2)), M('SUBTRACT', 1, M('MULTIPLY', hole.outputs[0], .42))), M('SUBTRACT', 1, M('MULTIPLY', gap, .86))); s = N('Vector' + 'Math'); s.operation = 'SCALE'; L(ramp.outputs[0], s.inputs[0]); L(shade, s.inputs['Scale']); L(s.outputs[0], b.inputs['Base Color'])
+    L(M('ADD', rough - .06, M('ADD', M('MULTIPLY', fine, .16), M('MULTIPLY', hole.outputs[0], .3))), b.inputs['Roughness']); h = M('SUBTRACT', M('ADD', M('MULTIPLY', fine, .12), M('MULTIPLY', grain, .05)), M('ADD', M('MULTIPLY', hole.outputs[0], .5), M('MULTIPLY', gap, 1.6))); q = N('Bump'); q.inputs['Strength'].default_value = .7; q.inputs['Distance'].default_value = .004; L(h, q.inputs['Height']); L(q.outputs[0], b.inputs['Normal']); return m
+
+def glass(name='Glass', tint=(.93, .97, .96), rough=0.):
+    """Window glass one can see and light through: a thin sheet, so it neither bends the view nor throws a black shadow."""
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); f = t.nodes.new('ShaderNodeFresnel'); f.inputs[0].default_value = 1.5; a = t.nodes.new('ShaderNodeBsdfTransparent'); a.inputs[0].default_value = (*tint, 1); g = t.nodes.new('ShaderNodeBsdfGlossy'); g.inputs['Roughness'].default_value = rough; x = t.nodes.new('ShaderNodeMixShader')
+    p = t.nodes.new('ShaderNodeLightPath'); k = t.nodes.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; q = t.nodes.new('ShaderNodeMath'); q.operation = 'SUBTRACT'; q.inputs[0].default_value = 1; t.links.new(p.outputs['Is Shadow Ray'], q.inputs[1]); t.links.new(f.outputs[0], k.inputs[0]); t.links.new(q.outputs[0], k.inputs[1])
+    t.links.new(k.outputs[0], x.inputs[0]); t.links.new(a.outputs[0], x.inputs[1]); t.links.new(g.outputs[0], x.inputs[2]); t.links.new(x.outputs[0], o.inputs[0]); return m
+
+def water(name='Pool', deep=(.02, .16, .2), wave=.12, size=1.6, rough=.0, glow=None, power=0):
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m = mat(name, deep, rough, spec=.5, glow=glow, power=power); t = m.node_tree; b = t.nodes['Principled BSDF']; g = t.nodes.new('ShaderNodeNewGeometry'); last = None
+    for s, w in ((size, wave), (size * .28, wave * .35)):
+        n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1 / s; n.inputs['Detail'].default_value = 5; n.inputs['Distortion'].default_value = .6; t.links.new(g.outputs['Position'], n.inputs['Vector']); u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = 1; u.inputs['Distance'].default_value = w * s; t.links.new(n.outputs[0], u.inputs['Height'])
+        if last: t.links.new(last.outputs[0], u.inputs['Normal'])
+        last = u
+    t.links.new(last.outputs[0], b.inputs['Normal']); return m
+
+# ---- shapes
+def mesh(name, V, F, m, smooth=False, uv=None):
+    me = bpy.data.meshes.new(name); me.from_pydata([tuple(map(float, v)) for v in V], [], [tuple(int(i) for i in f) for f in F]); me.materials.append(m); me.update(); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    if smooth: me.shade_smooth()
+    return o
+def box(x0, x1, y0, y1, z0, z1, m, round_=.006, turn=None, name='box'):
+    V = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]; o = mesh(name, V, [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)], m)
+    if turn: c = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0)); o.data.transform(Matrix.Translation(c) @ Matrix.Rotation(R(turn), 4, 'Z') @ Matrix.Translation(-c))
+    if round_:
+        b = o.modifiers.new('b', 'BEVEL'); b.width = min(round_, .45 * min(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0))); b.segments = 3 if round_ > .02 else 2; b.harden_normals = True; o.data.shade_smooth()
+    return o
+def cushion(x0, x1, y0, y1, z0, z1, m, r=.06): 
+    o = box(x0, x1, y0, y1, z0, z1, m, r); o.modifiers['b'].segments = 5; return o
+def disc(x, y, z, r, h, m, n=96, inner=0., name='disc'):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False); c, s = np.cos(a), np.sin(a)
+    if inner: V = [(x + q * c[i], y + q * s[i], w) for w in (z, z + h) for q in (inner, r) for i in range(n)]; I = lambda w, q, i: (w * 2 + q) * n + i % n; F = [f for i in range(n) for f in ((I(1, 0, i), I(1, 1, i), I(1, 1, i + 1), I(1, 0, i + 1)), (I(0, 1, i), I(0, 1, i + 1), I(1, 1, i + 1), I(1, 1, i)), (I(0, 0, i + 1), I(0, 0, i), I(1, 0, i), I(1, 0, i + 1)), (I(0, 0, i), I(0, 0, i + 1), I(0, 1, i + 1), I(0, 1, i)))]
+    else: V = [(x + r * c[i], y + r * s[i], w) for w in (z, z + h) for i in range(n)]; F = [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return mesh(name, V, F, m)
+def pipe(P, r, m, n=12, loop=False):
+    cu = bpy.data.curves.new('pipe', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = n // 4; cu.use_fill_caps = True; s = cu.splines.new('POLY'); s.points.add(len(P) - 1); s.use_cyclic_u = loop
+    for q, p in zip(s.points, P): q.co = (*p, 1)
+    cu.materials.append(m); o = bpy.data.objects.new('pipe', cu); bpy.context.scene.collection.objects.link(o); return o
+def lamp(x, y, z, sx, sy, power, color=(1, .86, .7), way=(0, 0, -1), seen=False, spread=170):
+    l = bpy.data.lights.new('area', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = sx, sy; l.energy = power; l.color = color; l.spread = R(spread); o = bpy.data.objects.new('area', l); o.location = (x, y, z); o.rotation_euler = Vector(way).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = seen; bpy.context.scene.collection.objects.link(o); return o
+def spot(x, y, z, power, to=(0, 0, -1), angle=50, color=(1, .84, .66), size=.03):
+    l = bpy.data.lights.new('spot', 'SPOT'); l.energy = power; l.color = color; l.spot_size = R(angle); l.spot_blend = .7; l.shadow_soft_size = size; o = bpy.data.objects.new('spot', l); o.location = (x, y, z); o.rotation_euler = Vector(to).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = False; bpy.context.scene.collection.objects.link(o); return o
+def windows(a, b, z0, z1, n, frame, pane, thick=.05, deep=.09, rail=True):
+    """A glass wall from a to b (x, y) with n panes between slim posts."""
+    a, b = Vector((*a, 0)), Vector((*b, 0)); d = (b - a); l = d.length; d /= l; t = Matrix.Translation(a) @ Matrix.Rotation(math.atan2(d.y, d.x), 4, 'Z'); O = [box(-thick / 2 + i * l / n, thick / 2 + i * l / n, -deep / 2, deep / 2, z0, z1, frame, .004) for i in range(n + 1)] + [box(0, l, -deep / 2, deep / 2, z, z + thick, frame, .004) for z in ((z0, z1 - thick) if rail else (z0,))]
+    O.append(mesh('pane', [(0, 0, z0), (l, 0, z0), (l, 0, z1), (0, 0, z1)], [(0, 1, 2, 3)], pane))
+    for o in O: o.data.transform(t)
+    return O
+def balustrade(P, z, pane, rail, h=1.08):
+    for a, b in zip(P, P[1:]): windows(a, b, z, z + h, max(1, round(math.dist(a, b) / 2.4)), rail, pane, .012, .012, False); pipe([(*a, z + h), (*b, z + h)], .018, rail)
+def slats(x0, x1, y, z0, z1, m, back, step=.075, wide=.04, deep=.045, face=-1):
+    """A wall of upright wooden slats before a dark back, as one mesh. `face`: which way along y it looks."""
+    box(x0, x1, min(y, y - face * .02), max(y, y - face * .02), z0, z1, back, 0); V, F = [], []
+    for i in range(int((x1 - x0) / step)):
+        a = x0 + i * step + .015; k = len(V); q = y + face * deep; V += [(x, w, z) for z in (z0, z1) for w in (y, q) for x in (a, a + wide)]; F += [tuple(k + j for j in f) for f in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5))]
+    return mesh('slats', V, F, m)
+
+# ---- cars, from the glb files that cars_glb.py and unpack.mjs made
+CARS = {}
+def car(which, x, y, z, turn, paint=None, flake=.35):
+    """turn: degrees; at 0 the nose looks to -y."""
+    if which not in CARS: was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f'{ROOT}/unreal/Import/Cars/{which}.glb'); CARS[which] = [o for o in bpy.data.objects if o not in was]; [setattr(o, 'hide_render', True) for o in CARS[which]]
+    M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'); own = None
+    if paint:
+        own = mat(f'Paint{paint}{flake}', paint, .32, .35 if flake else 0, coat=1.)
+    for o in CARS[which]:
+        if o.type != 'MESH': continue
+        c = o.copy(); c.hide_render = False; bpy.context.scene.collection.objects.link(c); c.parent = None; c.matrix_world = M @ o.matrix_world
+        if own:
+            for s in c.material_slots:
+                if s.material and s.material.name.split('.')[0] in ('Carpaint', 'Body'): s.link = 'OBJECT'; s.material = own
+
+# ---- what stands in a garage
+def turntable(x, y, z, r, steel, top, light):
+    disc(x, y, z, r, .03, top, 128); disc(x, y, z, r + .05, .034, steel, 128, r); disc(x, y, z, r + .13, .012, light, 128, r + .09)
+def four_post(x, y, z, turn, steel, dark, up=1.95, l=5.0, w=2.75):
+    O = []
+    for i in (-1, 1):
+        for j in (-1, 1): O += [box(i * w / 2 - .06, i * w / 2 + .06, j * l / 2 - .07, j * l / 2 + .07, 0, up + .35, dark, .008), box(i * w / 2 - .13, i * w / 2 + .13, j * l / 2 - .14, j * l / 2 + .14, 0, .015, dark, .003)]
+        O += [box(i * .78 - .25, i * .78 + .25, -l / 2 + .05, l / 2 - .05, up - .11, up, steel, .01)]
+    for j in (-1, 1): O.append(box(-w / 2 + .05, w / 2 - .05, j * l / 2 - .06, j * l / 2 + .06, up - .16, up - .03, dark, .008))
+    for o in O: o.data.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'))
+def two_post(x, y, z, turn, dark, accent, up=1.2, w=3.1):
+    O = []
+    for i in (-1, 1):
+        O += [box(i * w / 2 - .12, i * w / 2 + .12, -.15, .15, 0, 3.1, dark, .02), box(i * w / 2 - .2, i * w / 2 + .2, -.26, .26, 0, .02, dark, .004), box(i * w / 2 - i * .13 - .07, i * w / 2 - i * .13 + .07, -.17, .17, up - .2, up + .45, accent, .012)]
+        for j in (-1, 1): a = box(-.05, .05, 0, 1.25, up - .13, up - .04, accent, .01); a.data.transform(Matrix.Translation((i * (w / 2 - .17), 0, 0)) @ Matrix.Rotation(math.atan2(i * .9, j * .85), 4, 'Z')); O.append(a)
+    for o in O: o.data.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'))
+
+# ---- light, camera, picture
+def sky(hdri=None, sun=(4, 200), strength=1., turn=0, sunpower=1., haze=1.):
+    w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; t = w.node_tree; g = t.nodes['Background']; g.inputs[1].default_value = strength; path = hdri and os.path.join(SCANS, 'hdri', hdri)
+    if path and os.path.exists(path): e = t.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(path); c = t.nodes.new('ShaderNodeTexCoord'); m = t.nodes.new('ShaderNodeMapping'); m.inputs['Rotation'].default_value = (0, 0, R(turn)); t.links.new(c.outputs['Generated'], m.inputs[0]); t.links.new(m.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], g.inputs[0]); return
+    s = t.nodes.new('ShaderNodeTexSky'); s.sky_type = next(k for k in ('MULTIPLE_SCATTERING', 'NISHITA') if k in s.bl_rna.properties['sky_type'].enum_items.keys()); s.sun_elevation = R(sun[0]); s.sun_rotation = R(sun[1]); s.sun_intensity = sunpower; s.sun_disc = sun[0] > 0
+    if hasattr(s, 'aerosol_density'): s.aerosol_density = haze
+    t.links.new(s.outputs[0], g.inputs[0])
+def picture(path, at, to, lens=24, size=(1600, 900), rays=128, exposure=0., look='AgX - Medium High Contrast', far=None, stop=0., shift=0., bounces=8, texture=2048):
+    s = bpy.context.scene; c = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', c); s.collection.objects.link(o); a, b = Vector(at), Vector(to); o.location = a; o.rotation_euler = (b - a).to_track_quat('-Z', 'Y').to_euler(); c.lens = lens; c.clip_start = .05; c.clip_end = 20000; c.shift_y = shift; s.camera = o
+    if stop: c.dof.use_dof = True; c.dof.focus_distance = far or (b - a).length; c.dof.aperture_fstop = stop
+    r = s.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = size; y = s.cycles; y.device = 'CPU'; y.samples = rays; y.use_adaptive_sampling = True; y.adaptive_threshold = .02; y.use_denoising = True; y.denoiser = 'OPENIMAGEDENOISE'; y.max_bounces = bounces; y.transparent_max_bounces = 24; y.sample_clamp_indirect = 6; y.caustics_reflective = y.caustics_refractive = False; y.use_light_tree = True; r.use_simplify = True; y.texture_limit_render = str(texture)
+    v = s.view_settings; v.view_transform = 'AgX'; v.look = look; v.exposure = exposure; r.image_settings.file_format = 'JPEG' if path.endswith('jpg') else 'PNG'; r.image_settings.quality = 94; r.filepath = path; bpy.ops.render.render(write_still=True)
+
+# ---- scanned things
+PROPS = {}
+def prop(name, x, y, z, turn=0, scale=1., part=None, tilt=(0, 0), sink=0.):
+    """A scanned model, stood on its foot. `part`: only one of its pieces (a number), for models that hold several plants side by side."""
+    if name not in PROPS:
+        path = f'{SCANS}/models/{name}/{name}.gltf'
+        if not os.path.exists(path): PROPS[name] = []; print('missing', name)
+        else:
+            was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=path); new = [o for o in bpy.data.objects if o not in was]; bpy.context.view_layer.update(); PROPS[name] = [(o, o.matrix_world.copy(), [o.matrix_world @ Vector(c) for c in o.bound_box]) for o in new if o.type == 'MESH' and 'Icosphere' not in o.name]
+            for o in new: o.hide_render = True
+    L = PROPS[name]
+    if not L: return
+    if part is not None: L = [L[part % len(L)]]
+    B = [p for _, _, b in L for p in b]; a = [min(p[i] for p in B) for i in range(3)]; b = [max(p[i] for p in B) for i in range(3)]; M = Matrix.Translation((x, y, z - sink)) @ Matrix.Rotation(R(turn), 4, 'Z') @ Matrix.Rotation(R(tilt[0]), 4, 'X') @ Matrix.Rotation(R(tilt[1]), 4, 'Y') @ Matrix.Scale(scale, 4) @ Matrix.Translation((-(a[0] + b[0]) / 2, -(a[1] + b[1]) / 2, -a[2]))
+    for o, w, _ in L: c = bpy.data.objects.new(name, o.data); bpy.context.scene.collection.objects.link(c); c.matrix_world = M @ w
+
+def sofa(x, y, z, l, turn, m, base=None, deep=.95):
+    base = base or mat('DarkPanel', (.022, .022, .024), .55)
+    O = [box(-l / 2, l / 2, 0, deep, .1, .16, base, .01), cushion(-l / 2, l / 2, deep - .22, deep, .16, .74, m, .09)] + [cushion(-l / 2 + i * l / round(l / .95), -l / 2 + (i + 1) * l / round(l / .95) - .012, .0, deep - .2, .16, .43, m, .07) for i in range(round(l / .95))] + [cushion(-l / 2 + i * l / round(l / .95) + .05, -l / 2 + (i + 1) * l / round(l / .95) - .06, deep - .42, deep - .2, .42, .82, m, .1) for i in range(round(l / .95))]
+    for o in O: o.data.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(R(turn), 4, 'Z'))
+
+def city(low=-170., near=170, far=2600, n=900, keep=None, seed=5):
+    """A city by night to look out on: towers whose windows are lit one by one, and streets that glow."""
+    r = random.Random(seed); m = bpy.data.materials.new('Tower'); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.07, .085, .11, 1); b.inputs['Roughness'].default_value = .22; N = lambda k, **p: (lambda q: ([setattr(q, a, v) for a, v in p.items()], q)[1])(t.nodes.new('ShaderNode' + k)); L = t.links.new
+    def M(op, a, b_=None):
+        q = N('Math', operation=op)
+        for i, v in enumerate((a, b_)):
+            if v is None: continue
+            if isinstance(v, (int, float)): q.inputs[i].default_value = v
+            else: L(v, q.inputs[i])
+        return q.outputs[0]
+    g = N('NewGeometry'); p = N('SeparateXYZ'); L(g.outputs['Position'], p.inputs[0]); q = N('SeparateXYZ'); L(g.outputs['True Normal'], q.inputs[0]); o = N('ObjectInfo'); side = M('ADD', M('MULTIPLY', p.outputs[0], M('ABSOLUTE', q.outputs[1])), M('MULTIPLY', p.outputs[1], M('ABSOLUTE', q.outputs[0]))); u = M('DIVIDE', side, 1.55); v = M('DIVIDE', p.outputs[2], 3.4); c = N('CombineXYZ'); L(M('FLOOR', u), c.inputs[0]); L(M('FLOOR', v), c.inputs[1]); L(M('MULTIPLY', o.outputs['Random'], 999), c.inputs[2])
+    w = N('TexWhiteNoise'); L(c.outputs[0], w.inputs[0]); c2 = N('CombineXYZ'); L(M('FLOOR', M('DIVIDE', u, 5)), c2.inputs[0]); L(M('FLOOR', v), c2.inputs[1]); L(M('MULTIPLY', o.outputs['Random'], 77), c2.inputs[2]); w2 = N('TexWhiteNoise'); L(c2.outputs[0], w2.inputs[0]); lit = M('MULTIPLY', M('GREATER_THAN', w.outputs[0], .6), M('GREATER_THAN', w2.outputs[0], .38)); fu, fv = M('FRACT', u), M('FRACT', v)
+    for a in (M('GREATER_THAN', fu, .1), M('LESS_THAN', fu, .9), M('GREATER_THAN', fv, .3), M('LESS_THAN', fv, .86), M('LESS_THAN', M('ABSOLUTE', q.outputs[2]), .5)): lit = M('MULTIPLY', lit, a)
+    ramp = N('ValToRGB'); ramp.color_ramp.elements[0].color = (1, .55, .24, 1); ramp.color_ramp.elements[1].color = (.75, .88, 1, 1); e = ramp.color_ramp.elements.new(.7); e.color = (1, .8, .55, 1); s_ = N('SeparateColor'); L(w.outputs[1], s_.inputs[0]); L(s_.outputs[1], ramp.inputs[0]); L(ramp.outputs[0], b.inputs['Emission Color']); L(M('MULTIPLY', lit, M('ADD', M('MULTIPLY', s_.outputs[2], .8), .08)), b.inputs['Emission Strength'])
+    red = mat('Beacon', glow=(1, .05, .02), power=30); crown = mat('Crown', glow=(1, .8, .55), power=3.5); put = 0; block = 74
+    for i in range(-36, 37):
+        for j in range(-36, 37):
+            for a, c_ in ((-17, -17), (17, -17), (-17, 17), (17, 17)):
+                x, y = i * block + a, j * block + c_; d = math.hypot(x, y)
+                if d < near or d > far or (keep and not keep(x, y)) or r.random() < .1: continue
+                core = math.exp(-((x - 130) ** 2 + (y + 520) ** 2) / 420 ** 2) + .5 * math.exp(-((x + 700) ** 2 + (y + 900) ** 2) / 300 ** 2); h = 18 + 40 * r.random() + core * (40 + 210 * r.random() ** 1.6); h = min(h, -low * .72) if d < 420 else h; k = 11 + 4.5 * r.random(); k2 = 11 + 4.5 * r.random(); box(x - k, x + k, y - k2, y + k2, low, low + h, m, 0, name='tower')
+                if h > 130: box(x - k * .7, x + k * .7, y - k2 * .7, y + k2 * .7, low + h, low + h * 1.1, m, 0); box(x - k * 1.01, x + k * 1.01, y - k2 * 1.01, y + k2 * 1.01, low + h - 1.6, low + h - .8, crown, 0); box(x - .3, x + .3, y - .3, y + .3, low + h * 1.1, low + h * 1.1 + 14, mat('Black', (.012, .012, .013), .38, .6), 0); box(x - .5, x + .5, y - .5, y + .5, low + h * 1.1 + 14, low + h * 1.1 + 15, red, 0)
+    st = mat('Street', (.02, .02, .022), .6, glow=(1, .56, .25), power=.35); mesh('ground', [(-far, -far, low), (far, -far, low), (far, far, low), (-far, far, low)], [(0, 1, 2, 3)], mat('Ground', (.02, .02, .022), .7)); warm = mat('Tail', glow=(1, .08, .03), power=16); head = mat('Head', glow=(1, .9, .75), power=22)
+    for i in range(-22, 23):
+        c_ = i * block + block / 2
+        for A in (0, 1):
+            f = lambda a, b_: (a, b_) if A else (b_, a); P = [f(c_ - 7, -1700), f(c_ + 7, -1700), f(c_ + 7, 1700), f(c_ - 7, 1700)]; mesh('street', [(*q_, low + .3) for q_ in P], [(0, 1, 2, 3)], st); V, F, V2, F2 = [], [], [], []
+            for k in range(150):
+                z = -1700 + 3400 * r.random()
+                for vv, ff, o_ in ((V, F, -3), (V2, F2, 3)): z += 9; n_ = len(vv); vv += [(*f(c_ + o_ + dx, z + dy), low + 1.4) for dx, dy in ((-.9, -.7), (.9, -.7), (.9, .7), (-.9, .7))]; ff.append((n_, n_ + 1, n_ + 2, n_ + 3))
+            mesh('tails', V, F, warm); mesh('heads', V2, F2, head)
