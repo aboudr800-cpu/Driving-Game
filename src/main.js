@@ -76,7 +76,7 @@ const clad = id => cleanOutfit(id, set.outfits[id], set.mods[id]);
 function fitted(id, tried) { const base = CARS.find(c => c.id === id) ?? CARS[0], outfit = tried ? cleanOutfit(base.id, tried, set.mods[base.id]) : clad(base.id), mods = partsOf(set.mods[base.id], outfit, base.id); return { ...fit(base, mods, outfit.rims), paint: paints[base.id], look: set.looks[base.id], crew: set.crew, outfit, stands: standsOf(base.id, outfit, mods) }; }
 
 const canvas = $('view');
-const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' }); renderer.setClearColor(0, 1); // see-through only where a YouTube video shows, which lies behind the picture: post.js, `hole`
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.setOpaqueSort(order);
 const camera = new T.PerspectiveCamera(60, 1, .3, 40000);
 
@@ -384,6 +384,8 @@ for (const e of ['focus', 'blur']) addEventListener(e, () => setTimeout(leave));
 drawSettings(); if (/[?&]room=/.test(location.search)) { menu.show('friends', false); $('code').value = cleanCode(location.href); }
 input.onBlur = () => { // a click on the video takes the keyboard away for a moment; take it back instead of pausing
   if (playing) setTimeout(() => { if (document.activeElement?.id === 'tube') setTimeout(() => { document.activeElement?.blur(); window.focus(); }, 250); else if (!document.hasFocus()) play(false); }); };
+// The video lies behind the game's picture. While the mouse is over it, the picture lets it through, so that YouTube's own buttons can be pressed.
+addEventListener('pointermove', e => { const s = canvas.style, to = !e.buttons && seated() && dash.onVideo(dash.under(e, camera)) ? 'none' : ''; if (s.pointerEvents !== to) s.pointerEvents = to; });
 // The dash screen, worked with the mouse from the driver's seat.
 // The dash has the music sliders too; both change the same settings.
 const KNOBS = ['musicVolume', 'bass', 'mids', 'treble', 'sub', 'balance', 'speakers', 'speedLoud'];
@@ -574,7 +576,7 @@ function paint(now) {
     draw(.04, 20); scene.children.forEach(o => { if (!o.isLight && o !== model.group) o.visible = o.userData.was; }); scene.background = sky; renderer.autoClear = true; renderer.shadowMap.autoUpdate = true;
   } else { effects.flames.without(() => draw(playing ? rig.near ?? .3 : .3, 40000)); post.mirror(camera, scene.fog.color, weather.wet); post.air(camera, dt, stage.sun.position, sunray(), playing ? set.blur : 0, moving(friends, k)); if (effects.flames.burning) { post.resume(); effects.flames.draw(renderer, camera, stage.glows); } }
   if (party.active) { camera.updateMatrixWorld(); party.names(camera, playing); }
-  if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); }
+  if (music.tube.frame) { camera.updateMatrixWorld(); dash.layVideo(camera, playing && rig.name === 'cockpit'); } post.hole(music.tube.frame ? dash.hole : null, camera);
   post.finish(dt, set.brightness * (1 + weather.white * (1 - stage.dark) * (1 - stage.covered)), camera, playing && rig.name === 'cockpit');
 }
 

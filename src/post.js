@@ -29,6 +29,10 @@ export class Post {
       }`, { depth: { value: null }, px: { value: new T.Vector2() }, lens: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 2 } });
     this.soften = quad(`varying vec2 vUv; ${see} uniform sampler2D ao; void main() { float z = away(vUv), sum = 0., all = 0.; for (float x = -1.5; x < 2.; x++) for (float y = -1.5; y < 2.; y++) { vec2 p = vUv + vec2(x, y) * px; float w = exp(-abs(away(p) - z) / (z * .02 + .01)); sum += textureLod(ao, p, 0.).r * w; all += w; } gl_FragColor = vec4(all > .01 ? sum / all : 1., 0., 0., 1.); }`, { ...this.corners.material.uniforms, ao: { value: null } });
     this.develop = quad(`varying vec2 vUv; uniform sampler2D map, eye, ao, spill; uniform float bright, shade, grow; uniform vec2 dot_;
+      // Where a video shows: on its place on the glass of the car's screen, and only if nothing stands before it. a, b: turn a point into a place on the video; n: its plane.
+      uniform sampler2D deep; uniform vec4 n_, a_, b_; uniform vec2 lens, ends; uniform float open;
+      float hole(vec2 uv) { vec3 way = vec3((uv * 2. - 1.) * lens, -1.); float t = n_.w / dot(n_.xyz, way); if (!(t > 0.)) return 0.; vec3 p = way * t; vec2 q = abs(vec2(dot(a_.xyz, p) + a_.w, dot(b_.xyz, p) + b_.w) - .5) * vec2(16., 9.) - vec2(7.78, 4.28); if (length(max(q, 0.)) > .2) return 0.;
+        float z = ends.x * ends.y / (ends.y - texture2D(deep, uv).x * (ends.y - ends.x)); return step(t - .008, z); }
       float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       // A picture drawn smaller than the screen is enlarged along a smooth curve through its points instead of in straight lines between them.
       vec3 fine(vec2 uv) { vec2 p = uv / dot_, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), n = b + c; vec2 lo = (m - 1.) * dot_, hi = (m + 2.) * dot_, mid = (m + c / n) * dot_;
@@ -44,7 +48,8 @@ export class Post {
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
         gl_FragColor.rgb += (grain(gl_FragCoord.xy) - .5) / 255.; // breaks up bands in smooth skies
-      }`, { map: { value: null }, eye: { value: null }, bright: { value: 1 }, ao: { value: null }, shade: { value: 0 }, spill: { value: null }, grow: { value: 0 }, dot_: { value: new T.Vector2() } }); this.half = [0, 1].map(() => target(4, { type: T.UnsignedByteType, format: T.RedFormat }));
+        if (open > 0.) { vec2 h = dot_ * .4; gl_FragColor *= 1. - open * .25 * (hole(vUv + h) + hole(vUv - h) + hole(vUv + vec2(h.x, -h.y)) + hole(vUv + vec2(-h.x, h.y))); }
+      }`, { map: { value: null }, eye: { value: null }, bright: { value: 1 }, ao: { value: null }, shade: { value: 0 }, spill: { value: null }, grow: { value: 0 }, dot_: { value: new T.Vector2() }, deep: { value: null }, open: { value: 0 }, lens: { value: new T.Vector2() }, ends: { value: new T.Vector2() }, n_: { value: new T.Vector4() }, a_: { value: new T.Vector4() }, b_: { value: new T.Vector4() } }); this.half = [0, 1].map(() => target(4, { type: T.UnsignedByteType, format: T.RedFormat }));
     this.wet = [0, 1].map(() => target(4)); this.trace = quad(`varying vec2 vUv; ${see} uniform sampler2D map; uniform vec3 sky; vec3 at(vec2 p) { float z = away(p); return vec3((p * 2. - 1.) * lens * z, -z); } vec2 seen(vec3 p) { return p.xy / (lens * -p.z) * .5 + .5; }
       void main() {
         gl_FragColor = vec4(0.); float much = 1. - textureLod(map, vUv, 0.).a; if (much < .015) return;
@@ -141,11 +146,17 @@ export class Post {
 
   setSize(w, h, samples) {
     if (this.scene) { if (this.scene.width === w && this.scene.height === h && this.scene.samples === samples) return; this.scene.depthTexture?.dispose(); this.scene.dispose(); }
-    this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: samples ? new T.DepthTexture(w, h, T.UnsignedIntType) : null }); for (const t of this.half) t.setSize(w >> 1, h >> 1); for (const t of this.wet) t.setSize(w >> 1, h >> 1); this.shot = this.scene; this.glow = samples > 0;
+    this.scene = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples, depthTexture: new T.DepthTexture(w, h, T.UnsignedIntType) }); for (const t of this.half) t.setSize(w >> 1, h >> 1); for (const t of this.wet) t.setSize(w >> 1, h >> 1); this.shot = this.scene; this.glow = samples > 0;
   }
 
   // What is not used in every picture: reflections in the wet, light in the air and motion blur.
   get later() { return this.glow ? ['trace', 'blur', 'lay', 'shafts', 'flow', 'crowd', 'spread', 'smear', 'copy'].map(k => this[k].material) : []; }
+
+  // Opens the picture where a video lies behind it. `v`: its corner and two edges in the world, and how far it has faded in. Call before finish, with the camera the cabin was drawn with.
+  hole(v, camera) {
+    const u = this.develop.material.uniforms; u.open.value = v?.open ?? 0; if (!u.open.value) return; const m = camera.matrixWorldInverse, o = v.at.clone().applyMatrix4(m), x = v.across.clone().transformDirection(m).multiplyScalar(v.across.length()), y = v.down.clone().transformDirection(m).multiplyScalar(v.down.length()), n = new T.Vector3().crossVectors(x, y), t = Math.tan(camera.fov * Math.PI / 360);
+    const a = new T.Vector3().crossVectors(y, n), b = new T.Vector3().crossVectors(n, x), put = (to, q, by) => { q.divideScalar(by); to.set(q.x, q.y, q.z, -q.dot(o)); }; put(u.a_.value, a, a.dot(x)); put(u.b_.value, b, b.dot(y)); n.normalize(); u.n_.value.set(n.x, n.y, n.z, n.dot(o)); u.lens.value.set(t * camera.aspect, t); u.ends.value.set(camera.near, camera.far); u.deep.value = this.scene.depthTexture;
+  }
 
   begin() { this.shot = this.scene; this.renderer.setRenderTarget(this.scene); }
 
