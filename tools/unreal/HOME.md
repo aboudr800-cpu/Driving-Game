@@ -29,6 +29,14 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 3. ★ In the Output Log (Cmd): `unreal_wheels.py`, `unreal_cars.py`, `unreal_traffic.py`. No map has to be built again.
 4. Look, on a sunny day from the side and from behind, with a rim of the workshop, a car's own, police and traffic: from standing to 100 mph the spokes should run together without a jump and never stand still or turn backwards; the brakes should show through. A sheet that is not there: is it facing the wrong way (`FRideSheet::Mesh`, the order of the corners)? Too bright in the shade of the fender: `r.TranslucencyLightingVolumeDim`, or darken `Color` in `M_RimSpin`.
 
+## Quick builds (31 December 2026)
+
+`node tools/unreal/release.mjs "What is new" --quick --dry` compiles, but prepares (cooks) maps, cars and people only as far as they changed; when only code or data did, not at all. It says at the start what it does and why, and at the end how long it took. New settings, shaders, modules, another Unreal, or code that changes what is saved inside maps (`UPROPERTY` and the like) make a full build by themselves, and so does a quick one that fails. Rules in `quick.mjs`, tested by `quick_test.mjs`; **never run with Unreal.**
+
+- The first build must be a full one, without `--quick`: it writes down (`Saved/Release/prepared.json`) what the next ones may go on from.
+- The first quick one: write the minutes down here, against those of a full one. Then play it: garage, one drive, house, casino. `skip` relies on Unreal's `-skipcook`, `some` on `-cookincremental`, which Epic still calls beta: for a version with new maps or models do a full one before sending.
+- Never empty `unreal/Saved/Cooked`.
+
 ## Mirrors, hair and motion blur (31 December 2026)
 
 Reported by the players in version 1, mended in the cloud, never tried in Unreal. Do it with the first compile, before the pack.
