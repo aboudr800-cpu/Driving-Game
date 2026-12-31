@@ -111,8 +111,9 @@ void FRideCasino::Room(FPostProcessSettings& P) const
 }
 void FRideCasino::Adapt(const FVector& Eye)
 {
-	Used = 0; if (House) { const Ride::Vec P = House->ToHouse({Eye.X / 100, Eye.Z / 100, Eye.Y / 100}); if (FMath::Abs(P.X) < 18 && P.Z > -16.1 && P.Y > -1 && P.Y < 8) Used = float(FMath::Clamp((House->Is.DoorsZ + 1.2 - P.Z) / 2.4, 0., 1.)); }
-	UPostProcessComponent* C = Pupil.Get(); if (!C) { AActor* A = Mine.Get(); if (Used <= 0 || !A) return; C = NewObject<UPostProcessComponent>(A); C->bUnbound = true; C->Priority = 10; FPostProcessSettings& S = C->Settings; S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true; C->RegisterComponent(); Pupil = C; }
+	const bool bWas = Used > 0; Used = 0; if (House) { const Ride::Vec P = House->ToHouse({Eye.X / 100, Eye.Z / 100, Eye.Y / 100}); if (FMath::Abs(P.X) < 18 && P.Z > -16.1 && P.Y > -1 && P.Y < 8) Used = float(FMath::Clamp((House->Is.DoorsZ + 1.2 - P.Z) / 2.4, 0., 1.)); }
+	if (bWas != (Used > 0)) FRidePerson::Crowded(Used > 0);
+	UPostProcessComponent* C = Pupil.Get(); if (!C) { AActor* A = Mine.Get(); if (Used <= 0 || !A) return; C = NewObject<UPostProcessComponent>(A); C->bUnbound = true; C->Priority = 10; FPostProcessSettings& S = C->Settings; S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true; Cheap(S); C->RegisterComponent(); Pupil = C; }
 	C->bEnabled = Used > 0; C->BlendWeight = Used; C->Settings.AutoExposureMinBrightness = CasinoLow.GetValueOnGameThread(); C->Settings.AutoExposureMaxBrightness = CasinoHigh.GetValueOnGameThread();
 }
 
@@ -192,7 +193,7 @@ void FRideCasino::People(float Seconds, const FVector& Eye)
 {
 	for (int32 I = 0; I < Staff.Num(); I++)
 	{
-		FStaff& S = Staff[I]; const double Far = (Ride::ToUnreal(S.At) - Eye).Size() / 100; if (Far > 60) { S.Body.Reset(); continue; } if (Far > 45 && !S.Body) continue;
+		FStaff& S = Staff[I]; const double Far = (Ride::ToUnreal(S.At) - Eye).Size() / 100; if (Far > 60) { S.Body.Reset(); continue; } if (Far > 45 && !S.Body) continue; if (Trying == ETry::People) { if (S.Body) S.Body->Show(false); continue; }
 		if (!S.Body || S.Body->Soon()) { if (!S.Body) S.Body = MakeUnique<FRidePerson>(); Ride::Self As; As.bGirl = I % 2 == 1; auto& Of = As.Is().Of; Of = {(I * 2 + 3) % 6, (I * 3) % 4, I % 4, I % 3, 3 /* long sleeves */, 0 /* all in black */, 0, 0, 4}; if (!S.Body->Bring(Mine->GetWorld(), As, I) || !*S.Body) continue; } if (!*S.Body) continue;
 		S.Body->Show(true); S.Body->Headless(false); S.Hands.Step(double(Seconds)); Ride::Vec At = Ride::FromUnreal(Eye); const bool bMine = S.Table < 0 || (Seated() && House->Table() == S.Table); if (!bMine || Far > 7) At = S.Table < 0 ? S.At + Ride::Vec{-FMath::Sin(S.Yaw) * 3, 1.4, -FMath::Cos(S.Yaw) * 3} : House->ToWorld(size_t(S.Table), {.5 * FMath::Sin(Time * .31 + I), 1.15, .4}); if (S.Hands.Out() > .4 && S.Table >= 0) At = House->ToWorld(size_t(S.Table), {0, .95, 0}); // they look at whoever plays, and at their own hands while they deal
 		const double Cs = FMath::Cos(S.Yaw), Sn = FMath::Sin(S.Yaw); const Ride::Vec D = At - S.At; const Ride::Vec Look{D.X * Cs - D.Z * Sn, D.Y, D.X * Sn + D.Z * Cs}; Ride::Poser Pose(*S.Body->Rest()); if (S.Table >= 0 || I == Staff.Num() - 1) S.Hands.Pose(Pose, Time + I * 7, Look); else { Ride::Stand(Pose, Time + I * 7); Ride::LookAt(Pose, Look, .85, 1.1); }
@@ -203,7 +204,7 @@ void FRideCasino::People(float Seconds, const FVector& Eye)
 void FRideCasino::Show(Ride::Party* Room, const Ride::Walker& Who, float Seconds, const FVector& Eye, const FVector& Right)
 {
 	if (!House || !Mine.IsValid()) return; Time += double(Seconds); Tables->Enter(Room); Hall->Enter(Room); /* nothing, if they are there already */ Tables->Tick(double(Seconds)); Hall->Tick(double(Seconds)); Purse->Aside = double(Tables->Mine() + Hall->Mine()); Purse->Habits.Has.Pot = Hall->Pot(); // friends play on while one is far away
-	const double Far = House->Far(Ride::FromUnreal(Eye)); People(Seconds, Eye); if (Air_) { const Ride::Vec P = House->ToHouse(Ride::FromUnreal(Eye)); const double Out = House->Inside(Ride::FromUnreal(Eye)) ? 0 : FMath::Max(1., P.Z - House->Is.DoorsZ); Air_->Hall(Far > 60 ? 0 : Out <= 0 ? .32 : (.02 + .15 * House->Slid) / (1 + Out * .35)); } const int K = Tables->Where(); if (K >= 0 && !Seated()) Tables->Rise(); // put somewhere else in the middle of a hand
+	const double Far = House->Far(Ride::FromUnreal(Eye)); Trial(Seconds); Burn(Eye, Far); People(Seconds, Eye); if (Air_) { const Ride::Vec P = House->ToHouse(Ride::FromUnreal(Eye)); const double Out = House->Inside(Ride::FromUnreal(Eye)) ? 0 : FMath::Max(1., P.Z - House->Is.DoorsZ); Air_->Hall(Far > 60 ? 0 : Out <= 0 ? .32 : (.02 + .15 * House->Slid) / (1 + Out * .35)); } const int K = Tables->Where(); if (K >= 0 && !Seated()) Tables->Rise(); // put somewhere else in the middle of a hand
 	if (const int M = Slot(); M >= 0)
 	{
 		const bool bIn_ = House->Now() == Ride::Casino::House::Now_::In; if (bIn_) for (const Felt::Hand_ H : Hands) { if (H == Felt::Hand_::Main) { if (Hall->Play(Bet)) { Note.clear(); Tell(Ride::Little::Keys, {House->Is.Machines[size_t(M)].X, 1.3, House->Is.Machines[size_t(M)].Z}, Eye, Right); } else if (Ears_ && !Hall->At(size_t(M)).Runs() && !Hall->Waits()) Ears_->Tell(Ride::Little::Beep); } else if (H == Felt::Hand_::More || H == Felt::Hand_::Less) { Bet = Ride::Casino::BetBy(Bet, H == Felt::Hand_::More ? 1 : -1); if (Ears_) Ears_->Tell(Ride::Little::Tick, .6); } }

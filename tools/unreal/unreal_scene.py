@@ -38,9 +38,9 @@ sun = actor('Sun', unreal.DirectionalLight); sun.set_actor_rotation(unreal.Rotat
 fog = actor('Mist', unreal.ExponentialHeightFog).get_component_by_class(unreal.ExponentialHeightFogComponent); tint = unreal.LinearColor(*(v * LIGHT * .55 for v in M['tint']), 1.)
 put(fog, fog_density=M['fog'][0], fog_height_falloff=M['fog'][1], fog_inscattering_luminance=tint, fog_max_opacity=1., enable_volumetric_fog=True, volumetric_fog_scattering_distribution=.55, volumetric_fog_distance=12000., volumetric_fog_extinction_scale=1., volumetric_fog_albedo=unreal.Color(r=232, g=236, b=240, a=255))
 
-# ---- the camera: exposed for the road, a little motion blur, bloom and grain, colours held back
+# ---- the camera: exposed for the road, colours held back, a little motion blur and bloom; no film grain, the player took it for a fault
 v = actor('Look', unreal.PostProcessVolume, unbound=True); s = v.get_editor_property('settings'); grade = lambda x, all_=1.: unreal.Vector4(x, x, x, all_)
-for k, x in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_min_brightness=M['ev'][0], auto_exposure_max_brightness=M['ev'][1], auto_exposure_bias=-.6, auto_exposure_speed_up=2.5, auto_exposure_speed_down=1.2, bloom_intensity=.45, vignette_intensity=.38, film_grain_intensity=.12, sharpen=.25, scene_fringe_intensity=.12,
+for k, x in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_min_brightness=M['ev'][0], auto_exposure_max_brightness=M['ev'][1], auto_exposure_bias=-.6, auto_exposure_speed_up=2.5, auto_exposure_speed_down=1.2, bloom_intensity=.45, vignette_intensity=.38, film_grain_intensity=0., sharpen=.1, scene_fringe_intensity=0.,
                  motion_blur_amount=.38, motion_blur_max=4., motion_blur_target_fps=0, color_saturation=grade(M['saturation']), color_contrast=grade(M['contrast']), color_gain_shadows=unreal.Vector4(.95, .99, 1.05, 1.), lumen_front_layer_translucency_reflections=True, lumen_max_roughness_to_trace_reflections=.45, lumen_reflection_quality=1., lumen_final_gather_quality=1.).items(): s.set_editor_property('override_' + k, True); s.set_editor_property(k, x)
 v.set_editor_property('settings', s)
 now = MPC.get_editor_property('scalar_parameters')

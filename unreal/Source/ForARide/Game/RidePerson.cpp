@@ -46,7 +46,13 @@ bool FRidePerson::Waits(const FString& Name, const Ride::Self& As)
 	if (All != ComingAre) { ComingAre = All; Coming = UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths), FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority); } return Coming.IsValid() && Coming->IsLoadingInProgress();
 }
 
-int32 FRidePerson::Fines = 0;
+int32 FRidePerson::Fines = 0; bool FRidePerson::bCrowd = false;
+// Everybody who moves is built anew with every picture for the rays that light and mirrors are made with, faces and all, which adds up with two dozen people. From nine metres on nobody sees them missing there: what is on the screen is mirrored all the same. Had: what each part of them casts and shows by itself, since lashes and down never did.
+void FRidePerson::Thrift(double Far)
+{
+	const bool bRays = Far < (bMirrored ? 10 : 8.5), bShade = !bCrowd || Far < (bShades ? 14 : 12); if (!Actor || (bRays == bMirrored && bShade == bShades)) return; bMirrored = bRays; bShades = bShade; if (Had.IsEmpty()) { TArray<UPrimitiveComponent*> All; Actor->GetComponents(All); for (UPrimitiveComponent* C : All) if (C->bVisibleInRayTracing || C->CastShadow) Had.Add({C, bool(C->bVisibleInRayTracing), bool(C->CastShadow)}); }
+	for (const FHad& H : Had) if (UPrimitiveComponent* const C = H.C.Get()) { if (H.bRays) C->SetVisibleInRayTracing(bRays); if (H.bShade) C->SetCastShadow(bShade); }
+}
 void FRidePerson::Fine(bool bOn)
 {
 	if (bOn != bFine) Fines += bOn ? 1 : -1; bFine = bOn; if (!Actor || !IsValid(Actor)) return; TArray<UGroomComponent*> Grooms; Actor->GetComponents(Grooms); for (UGroomComponent* G : Grooms) if (G->bUseCards == bOn) G->SetUseCards(!bOn);
@@ -62,7 +68,7 @@ bool FRidePerson::Bring(UWorld* World, const Ride::Self& As, int32 Nr)
 
 void FRidePerson::Wear(const Ride::Self& As)
 {
-	Worn = As; Tall = Ride::TallOf(As.Is()); if (!Actor || !bOurs) return; const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"); const auto& Of = As.Is().Of; const auto Nr = [&Of](Ride::Character::Part P) { return FString::FromInt(Of[size_t(P)]); }; using P = Ride::Character;
+	Worn = As; Tall = Ride::TallOf(As.Is()); if (!Actor || !bOurs) return; Thrift(0); Had.Reset(); /* other clothes are other parts */ const FString Kind = As.bGirl ? TEXT("Girl") : TEXT("Guy"); const auto& Of = As.Is().Of; const auto Nr = [&Of](Ride::Character::Part P) { return FString::FromInt(Of[size_t(P)]); }; using P = Ride::Character;
 	// Hair and beard: another groom, with the binding that fits it to this face. Nothing written down for a choice means none, as for somebody bald or shaven.
 	TArray<UGroomComponent*> Grooms; Actor->GetComponents(Grooms); for (UGroomComponent* G : Grooms) for (const auto& [Part, Word] : {TPair<P::Part, const TCHAR*>{P::Hair, TEXT("hair")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("beard")}, TPair<P::Part, const TCHAR*>{P::Beard, TEXT("mustache")}})
 	{
@@ -106,7 +112,8 @@ const Ride::Body* FRidePerson::Rest() const { return Anim ? &Anim->Bones.Rest : 
 void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T);
 	const UWorld* const W = Actor->GetWorld(); const APlayerController* const P = W && W->IsGameWorld() ? W->GetFirstPlayerController() : nullptr; if (!P || !P->PlayerCameraManager || W->GetRealTimeSeconds() - Looked < .25) return; Looked = W->GetRealTimeSeconds();
 	const FVector To = T.GetLocation() + FVector(0, 0, 160 * Tall) - P->PlayerCameraManager->GetCameraLocation(); const double Far = To.Size() / 100 * FMath::Tan(FMath::DegreesToRadians(P->PlayerCameraManager->GetFOVAngle() / 2)); const bool bAhead = (To | P->PlayerCameraManager->GetCameraRotation().Vector()) > -30;
-	if (const bool bWant = !bNoHead && bShown && bAhead && Far < (bFine ? 2.6 : 2) && (bFine || Fines < 2); bWant != bFine) Fine(bWant); // Far: as if through a lens of ninety degrees
+	if (const bool bWant = !bNoHead && bShown && bAhead && Far < (bCrowd ? (bFine ? 1.3 : 1) : bFine ? 2.6 : 2) && (bFine || Fines < (bCrowd ? 1 : 2)); bWant != bFine) Fine(bWant); // Far: as if through a lens of ninety degrees
+	if (!bNoHead) Thrift(To.Size() / 100);
 }
 void FRidePerson::Show(bool bOn) { if (Actor && bOn != bShown) { bShown = bOn; Actor->SetActorHiddenInGame(!bOn); } }
 void FRidePerson::Headless(bool bOn)
@@ -118,5 +125,5 @@ void FRidePerson::Talk(double Open)
 	if (!*this || (Open <= 0 && !Mouth) || bNoMouth) return; if (!Mouth) { TArray<USkeletalMeshComponent*> All; Actor->GetComponents(All); for (USkeletalMeshComponent* C : All) if (C->GetName().Equals(TEXT("Face"))) Mouth = URideMouth::TakeOver(C, Skin, Anim->Bones); if (!Mouth) { bNoMouth = true; UE_LOG(LogTemp, Warning, TEXT("%s has no jaw to speak with"), *Who); return; } }
 	const double Dt = Actor->GetWorld() ? double(Actor->GetWorld()->GetDeltaSeconds()) : .016; Opens += (Open - Opens) * (1 - FMath::Exp(-Dt * 26)); Mouth->Open = Opens; Quiet = Open > .02 ? 0 : Quiet + Dt; if (Quiet > 1.5) { Mouth->GiveBack(); Mouth = nullptr; Opens = Quiet = 0; }
 }
-void FRidePerson::Drop() { if (bFine) Fine(false); bNoHead = false; Mouth = nullptr; bNoMouth = false; Opens = Quiet = 0; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
+void FRidePerson::Drop() { if (bFine) Fine(false); bNoHead = false; bMirrored = bShades = true; Had.Reset(); Mouth = nullptr; bNoMouth = false; Opens = Quiet = 0; if (Actor && IsValid(Actor)) Actor->Destroy(); Actor = nullptr; Skin = nullptr; Anim = nullptr; Who.Reset(); }
 void FRidePerson::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Actor); C.AddReferencedObject(Skin); C.AddReferencedObject(Anim); C.AddReferencedObject(Mouth); }

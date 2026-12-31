@@ -3,6 +3,7 @@
 #include "UObject/WeakObjectPtr.h"
 #include <memory>
 #include <vector>
+#include "Casino/Burns.h"
 #include "Foot/Steps.h"
 #include "Game/RidePerson.h"
 #include "Net/Banter.h"
@@ -18,7 +19,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 class AActor; class APlayerController; class ULocalLightComponent; class UPointLightComponent; class UInstancedStaticMeshComponent;
-class UPostProcessComponent;
+class UPostProcessComponent; class IConsoleVariable;
 struct FPostProcessSettings; class UStaticMesh; class FRideStore; class ARideCar;
 
 // The casino for one player: hands Net/House, Net/Tables and Net/Felt (plain C++) the keys, the money in the wallet and the ears, and puts cards, chips, wheel, doors and the dealers where they say. The house itself is in the level (tools/unreal/unreal_casino.py). RideFoot owns one; on a map without a casino it does nothing.
@@ -53,5 +54,8 @@ private:
 	// What they say (Net/Banter): from whose lips it comes, where these are now, and the words on the screen for whoever stands close.
 	using Speaker = Ride::Casino::Speaker; TSharedPtr<Ride::VoicePack> Lines_; TSharedPtr<Ride::VoiceSound> Mouths; std::unique_ptr<Ride::Casino::Banter> Banter; struct FLips { Ride::Vec At; bool bHere = false; }; FLips Lips[size_t(Ride::Casino::Speaker::Count)], GuardLips[4]; int GuardTalks = 0; std::string Speaks, Words_; double Spoke = -99, SpokeFor = 0; Ride::Casino::Valet::Now_ ValetWas = Ride::Casino::Valet::Now_::Free;
 	void Chat(float Seconds, const FVector& Eye, const FVector& Right); void Tells(Speaker S, const char* What, double Within = 2.5) { if (Banter) Banter->Say(S, What, Within); } double Mouth(Speaker S, const FVector& Eye) const; void Counted(int Which, double Bet_, double Ends); // Counted: into the player's own list of what they have won and lost
+	// What it costs, RideCasinoLamps.cpp: Burn: five times a second, which lamps burn and which throw a shadow; Trial: Ride.CasinoTest, one thing after the other left out.
+	enum class ETry : uint8 { Not, All, Guests, People, Shades, Ceiling, Lamps, Mist, Mirrors, Bounce, Mega, Again }; ETry Trying = ETry::Not; double TriedFor = 0, TrySum[3] = {}, BurntAt = -9; int32 TryPictures = 0; FString TryText; TArray<TPair<IConsoleVariable*, float>> TryBefore; void TrySet(const TCHAR* Name, float To); void Try(ETry What); void Trial(float Seconds);
+	struct FLit { TWeakObjectPtr<ULocalLightComponent> Lamp; bool bCan = false; float Mist = 0; }; TArray<FLit> LampSet; std::vector<Ride::Casino::Lamp_> LampsAre; Ride::Casino::Burns_ LampsNow; void FindLamps(AActor* Owner); void Burn(const FVector& Eye, double Far); void LampsBack(); static void Cheap(FPostProcessSettings& P);
 	FRideStore* Purse = nullptr; TWeakObjectPtr<AActor> Mine; TSharedPtr<Ride::StepSound> Ears_; bool bIn = false, bAsked = false, bUp = false, bPagesWere = false; int Pick = 0, Chosen = 0; double Time = 0, Px = .5, Py = .75; bool bClick = false, bOther = false; std::vector<Ride::Press> Presses; std::vector<Ride::Casino::Felt::Hand_> Hands;
 };

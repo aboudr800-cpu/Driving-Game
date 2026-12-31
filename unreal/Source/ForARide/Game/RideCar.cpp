@@ -54,7 +54,7 @@ ARideCar::ARideCar()
 void ARideCar::BeginPlay()
 {
 	GAreScreenMessagesEnabled = false; // the engine's red warnings are for the log, not for the player's screen
-	Super::BeginPlay(); Road = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (bGhost) { SetActorTickEnabled(false); Camera->Deactivate(); Inside.Cabin.Open(this, Body, Glass, SteeringWheel, DoorMeshes[0], DoorMeshes[5]); return; } if (!Road) return;
+	Super::BeginPlay(); if (!bGhost) RideMood::Clean(GetWorld()); Road = GetWorld()->GetSubsystem<URideMapSubsystem>()->Open(MapName); if (bGhost) { SetActorTickEnabled(false); Camera->Deactivate(); Inside.Cabin.Open(this, Body, Glass, SteeringWheel, DoorMeshes[0], DoorMeshes[5]); return; } if (!Road) return;
 	const auto& All = Ride::CarCards(); int32 Mine = 4; for (size_t K = 0; K < All.size(); K++) if (All[K].Id == TCHAR_TO_UTF8(*CarId)) Mine = int32(K);
 	{ FString Old; FFileHelper::LoadFileToString(Old, *(FPaths::ProjectSavedDir() / TEXT("Wheel.txt"))); Rig.Open(TCHAR_TO_UTF8(*Old)); } // the steering wheel as it was set up last time
 	Screen.Menu.Shut = [this](int Car) { const Ride::CarSpec& S = Ride::Cars()[size_t(Car)]; return S.bPrize && !Foot.Store.Habits.Has.Owns(S.Id); }; if (!Screen.Open(GetWorld(), *Road)) Screen.Kept.Car = Mine; // the car set in the editor, until the player chooses one

@@ -10,6 +10,16 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 6. Press Play. W A S D or a controller to drive, C to change the view (behind, hood, seat), L for the lights, M for the menu (Esc too, but in the editor Esc stops the game), P for the photo view, F9 for a test lap of a minute that measures the frame rate (also kept in `unreal/Saved/Laps.txt`). Measure in a Standalone Game window at 1440p, not in the editor's own view: only there does the resolution follow the graphics card.
 7. Later, if the first forest falls short of the target pictures: the free tree packs of [MODELS.md](MODELS.md). They need the player's Epic account.
 
+## First: the casino is rough and the picture is grainy (31 December 2026)
+
+Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was changed and why: "Speed" in PORT.md.
+
+1. Pull, compile, play. Likeliest to need mending: `Game/RideCasinoLamps.cpp` (`GGameThreadTime`, `GRenderThreadTime` and the header they come from), `Thrift` in `Game/RidePerson.cpp`.
+2. Is the grain gone, by day, at night, and in the casino? Specks that stay in dark corners and shiny floors are from drawing few pixels, not film: `stat unit` shows how many (`DynRes`).
+3. In the packed game or after the first minute in the editor: stand in the middle of the casino, facing the tables, type `Ride.CasinoTest 1` in the console and do not touch anything for a minute and a half. `unreal/Saved/CasinoTest.txt` then says in milliseconds what guests, shadows, lamps, mist, mirrors and bounced light cost. Do it once more seated across from a dealer.
+4. Act on the largest line, not on a guess: guests: `ride.Guests` (11); shadows: `Ride.CasinoShades` (5); the ceiling: fewer and larger lamps (`ceiling` in `casino_parts.py`); MegaLights better than "as it is" and not noisier: switch it on for the hall. If the game's own share is above 10, it is the processor, and lamps will not help: `stat game`, people first.
+5. Does the room still look right: people with soft shadows at the tables, bottles behind the bar, the front of the house at night from the road.
+
 ## Tonight: this PC, which last built 63b3a77 (30 December 2026)
 
 For Claude on the player's PC. All work is merged on `claude/dazzling-tesla-3mexac`; the casino's branch is no longer needed. Keep the order, work alone, keep tokens low, mend errors one by one, commit and push what was mended. Never delete `unreal/Content`; upload nothing before the player says so. After every part tell the player in a sentence what works.
