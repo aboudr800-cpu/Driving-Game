@@ -31,6 +31,8 @@ def car(path):
         used.add(slot); lamp = r if r in ('copred', 'copblue') else r if r in ('headlight', 'taillight', 'brakelight') and not re.search('knipper|indicat|blink|turn|kenteken|orange|amber', name, re.I) else None
         kind = dict(led='Led', stars='Stars', symbol='Symbol', mirror='Mirror', shift='Shift', screen='Screen', cluster='Dials' if cid.split('_')[0] in ('gt2rs', 'nismo', 'rx7') else 'Screen').get(r) or (('AccentCut' if cut else 'Accent') if r == 'accent' and not clear else 'Glass' if clear else 'Lamp' if lamp else 'Cut' if cut else 'Paint' if r in ('paint', 'second') else 'Coat' if coat.get('clearcoatFactor', 0) > .3 else 'Part')
         mats.append(dict(slot=slot, role=r, kind=kind, accent=accents.get(name), lamp=lamp, colour=[round(float(v), 4) for v in c[:3]], opacity=round(float(c[3]), 3), metal=p.get('metallicFactor', 1.), rough=p.get('roughnessFactor', 1.), coat=coat.get('clearcoatFactor', 0), map=picture(p.get('baseColorTexture'), 'C'), normal=picture(m.get('normalTexture'), 'N'), worn=picture(p.get('metallicRoughnessTexture'), 'M') if kind in ('Part', 'Coat', 'Cut') else None))  # worn: how rough (green) and how metallic (blue) each spot is
+    for m in mats:
+        if cid.startswith('nismo') and m['role'] == 'tyre': m.update(map=None, normal=None, colour=[.026, .026, .027], metal=0, rough=.86, coat=0)  # its picture has sixty spots of tread for the whole tire, and next to them nothing but black: the wall came out in black patches
     if any(m['slot'] == 'kit_carbon' for m in mats):
         w = weave(); m = next(m for m in mats if m['slot'] == 'kit_carbon'); m.update(map=w[0], normal=w[1], colour=[1., 1., 1.], metal=.15, rough=.4, coat=1., kind='Coat')
     def lamps_of(P, N, U, T):  # every shift light its own places, so that each can be drawn as a domed lens: number and place along it in x, across it in y
@@ -87,9 +89,13 @@ def car(path):
             mine = ~bad[e].any(1); more = [(tail['tips'], (P, N, U, T[mine]))]
         print(f'  {cid}: {mine.sum()} triangles of {mats[m]["slot"]} at the back made anew'); return [(m, (P, N, U, T[~mine]))] + (more if mine.any() else [])
     # ---- meshes
+    def lit(P, N, U, T):  # a slope that points exactly away from its own face stays black from both sides, because Unreal turns it with the side it is seen from. A tenth to a fifth of every wheel had that
+        F = -np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); F /= np.linalg.norm(F, axis=1, keepdims=True).clip(1e-12); bad = (F[:, None] * N[T]).sum(2) < -.25  # corner by corner: some faces have only one that is wrong
+        if not bad.any(): return P, N, U, T
+        use, back = np.unique(T[bad], return_inverse=True); T = T.copy(); T[bad] = back.reshape(-1) + len(P); return np.r_[P, P[use]], np.r_[N, -N[use]], np.r_[U, U[use]], T
     def write(name, sections):
         V, I, S = [], [], []; base = 0; sections = [(m, [q for k, q in sections if k == m]) for m in dict.fromkeys(k for k, _ in sections)]; sections = [(m, q[0] if len(q) == 1 else tuple(np.concatenate([z[c] for z in q]) if c < 3 else np.concatenate([z[3] + sum(len(o[0]) for o in q[:k]) for k, z in enumerate(q)]) for c in range(4))) for m, q in sections]  # each material once
-        for mat, (P, N, U, T) in sections: V.append(np.concatenate([P, N, U], 1)); I.append(T.ravel() + base); S.append((mats[mat]['slot'], T.size)); base += len(P)
+        for mat, piece in sections: (P, N, U, T) = lit(*piece); V.append(np.concatenate([P, N, U], 1)); I.append(T.ravel() + base); S.append((mats[mat]['slot'], T.size)); base += len(P)
         V, I = np.concatenate(V).astype('<f4'), np.concatenate(I).astype('<i4')
         with open(f'{out}/SM_{cid}_{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(S))); [f.write(s.encode().ljust(64, b'\0') + struct.pack('<i', c)) for s, c in S]; f.write(V.tobytes() + I.tobytes())
         return dict(name=name, triangles=len(I) // 3, slots=[s for s, _ in S])
@@ -112,6 +118,7 @@ def car(path):
         name = node['name']; solid, glass, bins = [], [], {}
         for pr in g['meshes'][node['mesh']]['primitives']:
             a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
+            if cid.startswith('nismo') and mats[m]['slot'] == 'Meshesbodytex1Mtl' and (name == 'body' or name in doors): P = P + N / np.linalg.norm(N, axis=1, keepdims=True).clip(1e-6) * .0026  # the stripe with its letters lies in the paint and not on it: they fought for every spot, and it came out torn
             area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
             if not len(T): continue
             if name.startswith('wiper'): m = wiped(m)

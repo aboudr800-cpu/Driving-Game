@@ -29,6 +29,13 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 3. ★ In the Output Log (Cmd): `unreal_wheels.py`, `unreal_cars.py`, `unreal_traffic.py`. No map has to be built again.
 4. Look, on a sunny day from the side and from behind, with a rim of the workshop, a car's own, police and traffic: from standing to 100 mph the spokes should run together without a jump and never stand still or turn backwards; the brakes should show through. A sheet that is not there: is it facing the wrong way (`FRideSheet::Mesh`, the order of the corners)? Too bright in the shade of the fender: `r.TranslucencyLightingVolumeDim`, or darken `Color` in `M_RimSpin`.
 
+## Cars mended, and new traffic (31 December 2026)
+
+1. ★ `python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`, then `node tools/unreal/prepare.mjs spins`, then in the Output Log (Cmd) `unreal_cars.py`. No export, no maps. If "Fast wheels" above is still to be done, do the first command before it and its steps cover the rest.
+2. Look: no black patches on wheels and tires from any side; the Nismo's red stripe and "400R" whole; at speed the brake disc and caliper show through the spokes of the McLaren, SVJ and Trackhawk.
+3. ★ Only the player can do this, with their own Epic account: on fab.com get "City Sample Vehicles" (free, Epic Games; may only be used in Unreal) and add it to this project. It is large.
+4. In the Output Log (Cmd): `py "<repository>/tools/unreal/list_vehicles.py" /Game/<the folder it came in>`; commit and push `tools/unreal/vehicles.txt` (names and sizes only; never the pack itself). It says whether the cars have cabins and wheels of their own, and the traffic is fitted from that. Not tried in Unreal.
+
 ## Tonight: this PC, which last built 63b3a77 (30 December 2026)
 
 For Claude on the player's PC. All work is merged on `claude/dazzling-tesla-3mexac`; the casino's branch is no longer needed. Keep the order, work alone, keep tokens low, mend errors one by one, commit and push what was mended. Never delete `unreal/Content`; upload nothing before the player says so. After every part tell the player in a sentence what works.
