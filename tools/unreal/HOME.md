@@ -17,7 +17,7 @@ Taking over from another chat? [HANDOFF.md](HANDOFF.md) first.
 Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was changed and why: "Speed" in PORT.md.
 
 1. Pull, compile, play. Likeliest to need mending: `Game/RideCasinoLamps.cpp` (`GGameThreadTime`, `GRenderThreadTime` and the header they come from), `Thrift` in `Game/RidePerson.cpp`.
-2. Is the grain gone, by day, at night, and in the casino? Specks that stay in dark corners and shiny floors are from drawing few pixels, not film: `stat unit` shows how many (`DynRes`).
+2. Is the motion blur gone (turn the camera fast, look at the roadside at speed), and do the wheels look right at speed without it? Is the grain gone, by day, at night, and in the casino? Specks that stay in dark corners and shiny floors are from drawing few pixels, not film: `stat unit` shows how many (`DynRes`).
 3. In the packed game or after the first minute in the editor: stand in the middle of the casino, facing the tables, type `Ride.CasinoTest 1` in the console and do not touch anything for a minute and a half. `unreal/Saved/CasinoTest.txt` then says in milliseconds what guests, shadows, lamps, mist, mirrors and bounced light cost. Do it once more seated across from a dealer.
 4. Act on the largest line, not on a guess: guests: `ride.Guests` (11); shadows: `Ride.CasinoShades` (5); the ceiling: fewer and larger lamps (`ceiling` in `casino_parts.py`); MegaLights better than "as it is" and not noisier: switch it on for the hall. If the game's own share is above 10, it is the processor, and lamps will not help: `stat game`, people first.
 5. Does the room still look right: people with soft shadows at the tables, bottles behind the bar, the front of the house at night from the road.

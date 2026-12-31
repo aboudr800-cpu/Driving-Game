@@ -39,7 +39,7 @@ Each part leaves a game that works. Do not begin the next before the player has 
 ## How the player wants it
 
 - Short messages in plain words, no jargon. Low token use: work alone, no helpers, short output. Commit and push as you go, and write what you learn into PORT.md.
-- Quality before speed of work: photo-real, details, realistic sounds. No brick walls. The speedometer stays as it is. Lettering on the screen: Barlow Condensed.
+- Quality before speed of work: photo-real, as eyes see it and not as a film camera does (no grain, no motion blur), details, realistic sounds. No brick walls. The speedometer stays as it is. Lettering on the screen: Barlow Condensed.
 - Say plainly what was not tried. Never call something finished that nobody has seen running.
 - Bets with the game's own cash only, never real money, no upper limit; the table's limits change by asking the dealer. The prize cars are the SP3 and the GT3 R, not the Viper. Houses and cars cost nothing for now.
 - At least ten players in a room. Friends may look at one's cars at home, and drive them only if the owner allows it.
