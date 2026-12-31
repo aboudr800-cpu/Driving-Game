@@ -1,5 +1,6 @@
 """Makes src/models/huracan.bin. Run with Blender, which brings all it needs:
     blender -b --factory-startup --python tools/build_huracan.py -- huracan_with_kit.glb huracan_stock.glb src/models/huracan.bin
+then adjust_cars.py huracan src/models/huracan.bin, which puts the wipers together.
 The two files are the same car with and without its twin-turbo kit. The format is the one build_cars.py describes, with two groups more: `stock`, the rear bumper
 and what hangs on it, and `twin`, the turbos, cooler, pipes and gearbox that are drawn in its place. Wipers, mirrors and the driver's window are parted here too.
 """
@@ -190,7 +191,7 @@ for (g, mat), l in sorted(G.items()):
     if 'map' in mats[mat] or 'bump' in mats[mat] or role in ('cluster', 'screen'): p['uv'] = put((rows[:, 6:8] / 4096).astype('<f4'))
     p['wide'] = len(rows) > 65535; p['idx'] = put(inv.astype('<u4' if p['wide'] else '<u2')); parts.append(p)
 
-# The windscreen, as a gentle curve over x and the distance s up the slope, and the arms that sweep it. These two turn in the middle and swing apart.
+# The windscreen, as a gentle curve over x and the distance s up the slope, and the arms that sweep it. What this finds of the arms is only a start: adjust_cars.py puts them together and works these numbers out again.
 P = max((t[0][q] for t in G['body', 'hq_window_glass'] for q in lumps(t[0]) if t[0][q][..., 2].min() < -1.2), key=len).reshape(-1, 3); a, b = P.min(0), P.max(0); T = np.array([0, b[1] - a[1], b[2] - a[2]]); T /= np.linalg.norm(T); Q = np.array([0, T[2], -T[1]]); terms = lambda x, s: np.stack([x * 0 + 1, x * x, s, s * s, x * x * s, x ** 4], -1)
 curve = np.linalg.lstsq(terms(P[:, 0], P @ T), P @ Q, rcond=None)[0]; s = P @ T; screen = dict(up=[float(T[1]), float(T[2])], curve=[float(c) for c in curve], s=[float(s.min()), float(s.max())]); wipers = []
 for i, way in ((0, -1), (1, 1)):

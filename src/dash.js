@@ -2,6 +2,7 @@
 // worked with the mouse, a controller or the buttons of a steering wheel, and kept up to date with as few new pictures as possible.
 import * as T from 'three';
 import { clock } from './weather.js';
+import { G } from './lights.js';
 import { LOUDEST } from './music.js';
 import { COLORS, MODES } from './cabinState.js';
 import { fromRgb, HOLD, layout, NEAR, nextSpot, PRESETS, RAIL, SCREENS, TONES, toRgb } from './screenPages.js';
@@ -32,7 +33,7 @@ export class Dash {
   // A pane of glass with the picture shining through from behind it, instead of a picture stuck on: it mirrors what is in front of it, more so at a flat angle.
   glass(model, mesh) {
     if (model.display.userData.glass) return; const was = model.display, m = new T.MeshStandardMaterial({ color: 0, emissive: 0xffffff, emissiveMap: model.screenTex, roughness: .1, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: was.polygonOffsetFactor, polygonOffsetUnits: was.polygonOffsetUnits }), own = was.onBeforeCompile, turn = m.userData.turn = { old: { value: model.screenTex }, gone: { value: 0 }, slip: { value: 0 }, part: { value: new T.Vector4(0, 0, 1, 1) } };
-    m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, turn); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_pars_fragment>', `#include <emissivemap_pars_fragment>\n${TURNING}`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= onScreen(vEmissiveMapUv);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * .14, vec3(.03)); reflectedLight.directSpecular *= 0.; reflectedLight.indirectDiffuse *= 0.;'); }; m.customProgramCacheKey = () => 'dash glass'; // under a roof it sees only a piece of the sky; the glint of a lamp would stand on the writing like a white dot
+    m.onBeforeCompile = s => { own(s); Object.assign(s.uniforms, turn, G.gRidgeT && { gRidgeT: G.gRidgeT }); /* the canyon's light asks for the shadow of its ridges, and without it the glass is not drawn at all */ s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_pars_fragment>', `#include <emissivemap_pars_fragment>\n${TURNING}`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= onScreen(vEmissiveMapUv);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * .14, vec3(.03)); reflectedLight.directSpecular *= 0.; reflectedLight.indirectDiffuse *= 0.;'); }; m.customProgramCacheKey = () => 'dash glass'; // under a roof it sees only a piece of the sky; the glint of a lamp would stand on the writing like a white dot
     m.userData.glass = true; model.extra?.(m); was.dispose(); mesh.material = model.display = m; mesh.receiveShadow = true; this.shine();
   }
   // By day the screen has to stand up to the light around it; after dark it goes down with the lamps.

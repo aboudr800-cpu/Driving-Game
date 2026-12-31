@@ -20,7 +20,7 @@ SPEC = {
     'nismo': dict(metal=['Meshesunderbody1Mtl'], box=[(-.7, .86, -1.0), (.62, .95, -.79)], glass='Mesheswindows1Mtl', second=lambda a, b: a[0] < -.1, skip=lambda a, b: False, sweep=[-1.5, -1.42], pivots=[(.562, .885, -.873), (.058, .892, -.983)]),
     'rx7': dict(metal=['WiperA', 'WiperB'], box=[(-.8, .6, -1.0), (.8, .9, -.4)], glass='ext_glass_tint', second=lambda a, b: False, skip=lambda a, b: False, sweep=[-1.5, -1.45], pivots=[(.535, .725, -.700), (.014, .725, -.812)]),
     # One blade, on the driver's side.
-    'nascar': dict(metal=['WiperA'], box=[(-.6, .85, -1.1), (.3, 1.1, -.6)], glass='Glass', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.5, 1.5], pivots=[(-.5, .938, -.8425)] * 2),
+    'nascar': dict(metal=['WiperA'], box=[(-.6, .85, -1.1), (.3, 1.1, -.6)], glass='Glass', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.85, 1.85], pivots=[(-.5, .938, -.8425)] * 2),
     'gtd': dict(metal=['WiperA', 'WiperB'], box=[(-.7, .85, -1.0), (.8, 1.05, -.6)], glass='glass', second=lambda a, b: False, skip=lambda a, b: False, sweep=[1.5, 1.42], pivots=[(-.618, .915, -.818), (-.068, .92, -.922)]),
 }[car]; way = np.sign(SPEC['sweep'][0])
 # Mirror glass by place, left, middle, right: material, box, and which way it looks (0 when the file has it inside out).

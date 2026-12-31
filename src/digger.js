@@ -18,7 +18,7 @@ function piece({ x0, z0, size }) {
   const s = size / N, n = N + 3, H = new Float32Array(n * n), cx = x0 + size / 2, cz = z0 + size / 2, far = size > 1024; let lo = 1e9, hi = -1e9;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + (i - 1) * s, z = z0 + (j - 1) * s; let h = far ? world.raw(x, z) : world.terrain(x, z);
-    { const q = world.road(x, z, at), a = Math.abs(q.lat); if (a < 40 && world.kind[q.i] !== 2 && !world.bored(q) && q.past < s) { const off = a - world.half[q.i]; if (off < Math.max(2, s * .9)) h = Math.min(h, q.y + Math.max(-8, Math.min(8, q.lat)) * q.bank - .1 - .16 * Math.max(0, s - 1)); } else if (a < 40 && world.kind[q.i] === 2) h = Math.min(h, q.y - 3); }
+    { const q = world.road(x, z, at), a = Math.abs(q.lat), off = a - world.half[q.i]; if (a < 40 && world.kind[q.i] !== 2 && !world.bored(q) && q.past < s) { if (off < Math.max(2, s * .9)) h = Math.min(h, q.y + Math.max(-8, Math.min(8, q.lat)) * q.bank - .1 - .16 * Math.max(0, s - 1)); } else if (a < 40 && world.kind[q.i] === 2) h = Math.min(h, q.y - 3 + Math.max(0, off - Math.max(2, s * .9)) * 2); } // under a bridge the land keeps clear of it; beside it, it rises as steeply as terrain() lets it
     if (s > 1) for (const p of world.pads) if (world.yard(p, x, z) < s) h = Math.min(h, p.y - .1 - .16 * (s - 1));
     H[j * n + i] = h;
   }

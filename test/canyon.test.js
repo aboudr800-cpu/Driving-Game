@@ -80,3 +80,15 @@ test('barriers and bridge edges do not roll a car over', () => {
   let over = 0, all = 0; for (const { id } of CARS) for (const i of [4826, 9498, 8350, 1042, 2500, 6100]) for (const v of [20, 40]) for (const a of [-.9, -.3, .3, .9]) { const c = new Vehicle(fit(CARS.find(c => c.id === id), STOCK), world), p = world.spawn(i, 1.5); p.yaw += a; c.launch(p, v); let low = 1; for (let k = 0; k < 270; k++) { c.step({ steer: -Math.sign(a), throttle: 1, brake: 0, handbrake: false }); low = Math.min(low, c.up.y); } all++; if (low < .6) over++; }
   assert.ok(over <= all * .01, `${over} of ${all}`);
 });
+
+test('beside a bridge the land is drawn where it is, so no rock or bush hangs in the air', async () => {
+  const load = () => { const b = zlib.gunzipSync(fs.readFileSync(new URL('../src/scenery/canyon.bin', import.meta.url))); return unpack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }, w = new Canyon(load()), had = globalThis.self; let got; globalThis.self = { postMessage: d => { got = d; } };
+  try {
+    await import('../src/digger.js?bridges'); self.onmessage({ data: { land: load() } }); const size = 128, seen = new Set(), step = size / 64;
+    for (const b of w.bridges) for (let i = b.from; i <= b.to; i += 8) for (const s of [-40, 0, 40]) {
+      const p = w.pts[i], d = w.dir[i], x0 = Math.floor((p.x - d.z * s + w.size / 2) / size) * size - w.size / 2, z0 = Math.floor((p.z + d.x * s + w.size / 2) / size) * size - w.size / 2; if (seen.has(x0 + ',' + z0)) continue; seen.add(x0 + ',' + z0); self.onmessage({ data: { id: 1, do: 'piece', x0, z0, size } });
+      for (let v = 0; v < 65 * 65; v += 7) { const x = x0 + size / 2 + got.pos[v * 3], z = z0 + size / 2 + got.pos[v * 3 + 2], q = w.road(x, z, {}); if (Math.abs(q.lat) - (w.half[q.i] ?? 0) < 4) continue; const off = got.pos[v * 3 + 1] - w.terrain(x, z); assert.ok(Math.abs(off) < 1.5, `at ${x.toFixed()}, ${z.toFixed()} the land is drawn ${off.toFixed(1)} m off`); }
+    }
+    assert.ok(seen.size > 20);
+  } finally { globalThis.self = had; }
+});

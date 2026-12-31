@@ -1,7 +1,11 @@
 // What each update brought, newest first. The update pop-up shows a player everything they have not had yet. Add a new entry with a new id for every release.
 export const changes = [
-  { id: '2026-12-31-video-behind-hands', items: [
+  { id: '2026-12-31-fixes', items: [
     ['Videos stay behind your hands', 'A YouTube video on the car\u2019s screen no longer cuts through the steering wheel, hands and sleeves. This works in every car.'],
+    ['Huracan wipers', 'Both wipers now swing side by side from the left, as on the real car, and clear the glass in front of the driver.'],
+    ['NASCAR wiper', 'Its single wiper swings further, so rain no longer stays just left of straight ahead.'],
+    ['Car screen on the canyon map', 'The touchscreen is back in every car. On the canyon map it was not drawn at all.'],
+    ['Canyon hillsides', 'Beside eleven stretches of bridge the hillside was cut away, with rocks and bushes left in the air. The land is whole again.'],
   ] },
   { id: '2026-12-30-huracan', items: [
     ['Lamborghini Huracan EVO', 'A new car: the V10 with all-wheel drive, with its own recorded engine sound and a full cabin to sit in.'],
