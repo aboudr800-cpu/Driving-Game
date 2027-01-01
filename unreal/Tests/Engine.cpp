@@ -2,7 +2,7 @@
 // The engine bay: as it came every car makes what Cars.inc says; parts do what their cards say; what a build of each size comes to; and whether somebody who tries things on the dyno beats somebody who does not.
 #include <cstdio>
 #include "Driving/CarPhysics.h"
-#include "Tune/Engine.h"
+#include "Tune/Builds.h"
 #include "Wheels/Rating.h"
 using namespace Ride; using namespace Ride::Bay;
 static int Checks = 0, Wrong = 0; static void Must(bool bGood, const std::string& What, double Is = 0, double Of = 0) { Checks++; if (!bGood) { Wrong++; std::printf("  WRONG %s: %.3f %.3f\n", What.c_str(), Is, Of); } }
@@ -34,5 +34,20 @@ int main()
 		const CarSpec& M4 = *FindCar("m4"); Build B; for (const auto& [K, N] : std::initializer_list<std::pair<Slot, int>>{{Slot::Block, 1}, {Slot::Charger, 2}, {Slot::Cooler, 1}, {Slot::Exhaust, 1}, {Slot::Fuel, 1}, {Slot::Pump, 2}, {Slot::Cam, 1}, {Slot::Head, 1}}) B.Parts[size_t(K)] = uint8_t(N); B.bMapped = true; B.Is = ShopMap(M4, B); int Pulls = 0; const Build T = Evening(M4, B, Pulls); const auto Drive = [&](const Build& Q) { CarSpec C = Fitted(M4, Q).Fitted({}); Finish(C, M4, Q); return Quarter(C); }; const Slip A = Drive(B), Z = Drive(T); std::printf("the same M4 and parts: %.2f s at %.0f mph with the shop's map, %.2f s at %.0f after %d pulls\n", A.Time, A.Mph, Z.Time, Z.Mph, Pulls); Must(Z.Time < A.Time - .1, "who tunes is faster", Z.Time, A.Time);
 	}
 	{ uint32_t Seed = 9; const auto Dice = [&Seed](uint32_t N) { Seed = Seed * 1664525u + 1013904223u; return (Seed >> 8) % N; }; int Odd = 0; for (int K = 0; K < 3000; K++) { const CarSpec& S = Cars()[Dice(uint32_t(Cars().size()))]; Build B; for (size_t P = 0; P < B.Parts.size(); P++) B.Parts[P] = uint8_t(Dice(uint32_t(PartsFor(Slot(P)).size()))); B.bMapped = true; B.Is = ShopMap(S, B); B.Is.Boost = Dice(60) / 10.; B.Is.Mix = .6 + Dice(60) / 100.; for (double& V : B.Is.Spark) V = double(Dice(60)) - 8; const CarSpec Q = Fitted(S, B, Dice(2) != 0); for (const Pair& P : Q.Pull.Points) Odd += !std::isfinite(P[1]) || P[1] < 0 || P[1] > 1.0001; Odd += !(Q.Torque < 6000) || !(Q.Mass > 700); } Must(!Odd, "anything a player can put together is a car", Odd); Build X; for (const char* T : {"", "parts", "parts 9 9 9 9 9 9 9 9 9 9 9 9 map nan 1", "map 3", "parts 1 2 x"}) X.Read(T); Must(true, "broken text"); }
+	// Ready builds: every one fits every car, runs clean, and is stronger than what it came with; and cars saved with one of the old garage's tunes keep about the power they had.
+	for (const CarSpec& S : Cars())
+	{
+		std::printf("%-10s", S.Id.c_str()); const double Stock = Dyno(S, {}).Hp; for (const Ready& R : ReadyBuilds())
+		{
+			const Build B = Make(S, R); const Sheet_ D = Dyno(S, B); const CarSpec Q = [&] { CarSpec C = Fitted(S, B).Fitted({}); Finish(C, S, B); return C; }(); std::printf(" %s %.0f", R.Name, D.Hp); Must(D.Knock < .06 && D.Fuel < 1.001 && D.Load < 1.001, S.Id + " " + R.Name + " runs clean", D.Knock, D.Load); if (!R.Of.Plain() && !(R.Is == For::Swaps) && R.Is != For::Drift) Must(D.Hp > Stock * 1.005, S.Id + " " + R.Name + " is stronger", D.Hp, Stock);
+			Must(D.Hp < 5000 && Q.Mass > 600 && Q.Torque > 100 && Q.Gears.size() == S.Gears.size(), S.Id + " " + R.Name + " is a car", Q.Mass, D.Hp); Build Back; Back.Read(B.Text()); Must(Back.Parts == B.Parts && Back.bMapped == B.bMapped && std::abs(Back.Is.Gearing - B.Is.Gearing) < 1e-5 && std::abs(Back.Is.Pops - B.Is.Pops) < 1e-5, "a ready build is kept");
+		}
+		std::printf("\n"); for (int T = 1; T < (S.Big ? 5 : 4); T++) { Mods M; M.Engine = T; const double Was = S.Fitted(M).Horsepower(), Is = Dyno(S, Carried(S, T)).Hp; std::printf("     tune %d: %.0f hp becomes %.0f, %s\n", T, Was, Is, Carried(S, T).Text().substr(0, 50).c_str()); Must(std::abs(std::log(Is / Was)) < .30, S.Id + " keeps its power", Is, Was); }
+	}
+	{ Build Old; Old.Read("parts 1 0 1 1 2 1 1 2 1 0 0 1 1 0 0 map 14 15 16 17 .82 1.1 7400 22 7 3000 4000 9000 0 1 1 1 1 1 1 1 1 1 1"); Must(Old.bMapped && Old.Has(Slot::Charger) == 2 && Old.Has(Slot::Tires) == 1 && !Old.Has(Slot::Swap) && Old.Is.Taper[2] == 1 && Old.Is.Gearing == 1 && std::abs(Old.Is.Boost - 1.1) < 1e-9, "a build from before the swaps is read as it was"); }
+	{ // a swap is another engine: its size, its red line, its sound; the one the car has already changes nothing
+		const CarSpec& Rx = *FindCar("rx7"), &M4 = *FindCar("m4"); Build B; B.Parts[size_t(Slot::Swap)] = 3; const CarSpec H = Hearted(Rx, B), F = Fitted(Rx, B); Must(H.Voice == "trackhawk" && H.Redline == 6200 && H.Mass > Rx.Mass + 60 && std::abs(Dyno(Rx, B).Hp - Dyno(*FindCar("trackhawk"), {}).Hp) < 30 && F.Voice == "trackhawk", "a Hellcat in the RX-7", H.Mass, Dyno(Rx, B).Hp); Build S58; S58.Parts[size_t(Slot::Swap)] = 7; Must(Same(M4, Slot::Swap, 7) && Hearted(M4, S58).Heart.empty(), "its own engine is no swap");
+		Build L; L.Parts[size_t(Slot::Steer)] = 2; L.Parts[size_t(Slot::Diff)] = 3; L.Parts[size_t(Slot::Axles)] = 2; L.Parts[size_t(Slot::Brakes)] = 3; CarSpec Q = Fitted(Rx, L).Fitted({}); Finish(Q, Rx, L); Must(Q.SteerLock > .97 && Q.DiffLock > 2000 && Q.FrontDrive == .3 && Q.Brake > Rx.Brake * 1.2, "lock, spool, four driven wheels, brakes", Q.SteerLock, Q.Brake);
+	}
 	std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong ? 1 : 0;
 }

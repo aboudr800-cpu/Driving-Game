@@ -1,4 +1,5 @@
 #include "Race/Rivals.h"
+#include "Tune/Builds.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -59,10 +60,10 @@ namespace Ride
 			double Go = D.Any() * All_; W.Wears.Car = int(Cards.size()) - 1; for (size_t K = 0; K < Often.size(); K++) if ((Go -= Often[K]) <= 0) { W.Wears.Car = int(K); break; } if (Wish.Car >= 0) W.Wears.Car = Wish.Car; const size_t Nr = size_t(W.Wears.Car); const CarSpec& Came = *FindCar(Cards[Nr].Id);
 			Dress_(W.Wears, D, Clamp(Is->Show + D.Bell() * .2, 0, 1), W.Kind == "track car" ? 1 : Is->Light[1] * .4);
 			// What is under it. Each part for itself, some of them nowhere near the rest, as money and time ran out or a bargain came along.
-			Bay::Build& B = W.Wears.Bays[Nr]; const auto Fit = [&](Slot S, const std::array<double, 2>& How) { const int N = int(Bay::PartsFor(S).size()); double H = D.In(How[0], How[1]); if (How[1] > 0 && D.Won(How[1] < .3 ? .04 : .12)) H = D.Any(); B.Parts[size_t(S)] = uint8_t(std::clamp(int(H * N), 0, N - 1)); };
+			Bay::Build& B = W.Wears.Bays[Nr]; const auto Fit = [&](Slot S, const std::array<double, 2>& How) { const int N = Bay::Steps(S); double H = D.In(How[0], How[1]); if (How[1] > 0 && D.Won(How[1] < .3 ? .04 : .12)) H = D.Any(); B.Parts[size_t(S)] = uint8_t(std::clamp(int(H * N), 0, N - 1)); };
 			for (const Slot S : {Slot::Block, Slot::Pistons, Slot::Head, Slot::Cam, Slot::Charger}) Fit(S, Is->Engine); for (const Slot S : {Slot::Cooler, Slot::Fuel, Slot::Pump, Slot::Exhaust}) Fit(S, Is->Fuel); for (const Slot S : {Slot::Gearbox, Slot::Converter, Slot::Tires, Slot::Chassis}) Fit(S, Is->Drive); Fit(Slot::Weight, Is->Light); if (Is->Gas > 0 && D.Won(Is->Gas)) B.Parts[size_t(Slot::Nitrous)] = uint8_t(1 + D.Pick(3)); else B.Parts[size_t(Slot::Nitrous)] = 0;
-			if (B.Has(Slot::Charger) && D.Won(.25)) B.Parts[size_t(Slot::Charger)] = uint8_t(1 + D.Pick(int(Bay::PartsFor(Slot::Charger).size()) - 1)); if (!Wish.bStrip && B.Has(Slot::Tires) > 1 && !D.Won(.12)) B.Parts[size_t(Slot::Tires)] = uint8_t(D.Pick(2)); // hardly anybody brings slicks for the strip to a circuit, but somebody always does
-			if (B.Plain() && Is->Engine[1] <= .5 && D.Won(W.Kind == "bolt-ons" ? .7 : W.Kind == "stock" || W.Kind == "trophy" ? .08 : .35)) W.Wears.Looks[Nr].Engine = 1 + D.Pick(3); // one of the garage's ready tunes instead
+			if (B.Has(Slot::Charger) && D.Won(.25)) B.Parts[size_t(Slot::Charger)] = uint8_t(1 + D.Pick(int(Bay::PartsFor(Slot::Charger).size()) - 1)); if (Is->Engine[1] > .45 && D.Won(.10)) B.Parts[size_t(Slot::Swap)] = uint8_t(1 + D.Pick(int(Bay::PartsFor(Slot::Swap).size()) - 1)); if (!B.Plain() && D.Won(.4)) B.Parts[size_t(Slot::Intake)] = uint8_t(1 + D.Pick(3)); if (B.Has(Slot::Charger) && D.Won(.3)) B.Parts[size_t(Slot::Control)] = uint8_t(1 + D.Pick(2)); /* another engine altogether, now and then */ if (!Wish.bStrip && B.Has(Slot::Tires) > 1 && !D.Won(.12)) B.Parts[size_t(Slot::Tires)] = uint8_t(D.Pick(2)); // hardly anybody brings slicks for the strip to a circuit, but somebody always does
+			if (B.Plain() && Is->Engine[1] <= .5 && D.Won(W.Kind == "bolt-ons" ? .7 : W.Kind == "stock" || W.Kind == "trophy" ? .08 : .35)) B.Parts = Bay::ReadyBuilds()[size_t(1 + D.Pick(3))].Of.Parts; // one of the shop's three stages instead
 			// The laptop: from nobody, over the shop's careful map, to somebody who measures every half degree, or somebody who should not have touched it.
 			const double Tuner = D.In(std::min(Is->Tuner[0], Is->Tuner[1]), std::max(Is->Tuner[0], Is->Tuner[1])); if (!B.Plain())
 			{
