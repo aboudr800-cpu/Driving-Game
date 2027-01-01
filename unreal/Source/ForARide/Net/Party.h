@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include "Driving/Puppet.h"
+#include "Net/StoodStill.h"
 #include "Net/Wire.h"
 #include "Police/Patrol.h"
 
@@ -45,6 +46,6 @@ namespace Ride
 
 	private:
 		bool Hears(const Friend& F) const; void Post(PeerId To, const std::vector<uint8_t>& B, bool bSure) { Sent += double(B.size()); Out.Send(To, B, bSure); } void Hello(PeerId To); void Elect(); void Worlds(PeerId To); void Greeted(Friend& F, Reader& R); double Since(const Friend& F, double T) const; void Dress(Friend& F); void Gone(Friend& F); uint8_t TripNow() const { return On.Car ? uint8_t(Is.Trip) : uint8_t(OldTrip); }
-		PeerId I; Carrier& Out; Stage On; std::vector<std::unique_ptr<Friend>> Crew; WorldNow Is; uint16_t OldTrip = 0xFFFF; uint32_t Rank = 0; PeerId Boss = 0; bool bHost = true, bTold = false; std::string Name = "Driver", Wears; double Clock = 0, Ended = 0, Frame = 0, Began = 0, Beat = -9, CarAt = -9, FeetAt = -9, HandsAt = -9, HandsOn = -9, RoadAt = -9, CopsAt = -9, WorldAt = -9; int Round = 0; uint8_t WasDoing = 0; Vec Was; bool bWas = false; std::vector<const CarPhysics*> Theirs;
+		PeerId I; Carrier& Out; Stage On; std::vector<std::unique_ptr<Friend>> Crew; WorldNow Is; uint16_t OldTrip = 0xFFFF; uint32_t Rank = 0; PeerId Boss = 0; bool bHost = true, bTold = false; std::string Name = "Driver", Wears; StoodStill Look_; double Clock = 0, Ended = 0, Frame = 0, Began = 0, Beat = -9, CarAt = -9, FeetAt = -9, HandsAt = -9, HandsOn = -9, RoadAt = -9, CopsAt = -9, WorldAt = -9; int Round = 0; uint8_t WasDoing = 0; Vec Was; bool bWas = false; std::vector<const CarPhysics*> Theirs;
 	};
 }

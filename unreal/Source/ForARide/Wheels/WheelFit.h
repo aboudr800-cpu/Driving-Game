@@ -10,7 +10,7 @@ namespace Ride
 	enum class Tire { Street, Semi, Track, Drift, Drag, Slick }; // Slick: only from the dyno's parts, never on a card of the garage
 	struct RimEnd { double Size = 20, Width = 10, Concave = .7, Spacing = 0, Camber = 0; Tire Kind = Tire::Street; double Stretch = 0; bool operator==(const RimEnd&) const = default; }; // inches, inches, 0 to 1, mm, degrees, 0 to 1
 	struct RimSet { int Style = -1; std::array<RimEnd, 2> End; bool operator==(const RimSet&) const = default; }; // Style: which of RimStyles(), -1 for none in particular; front and rear
-	struct FitWith { bool bWide = false, bLowered = false; int Kit = -1; }; // the parts fitted that matter here; Kit: which of Kits()
+	struct FitWith { bool bWide = false, bLowered = false; int Kit = -1; bool operator==(const FitWith&) const = default; }; // the parts fitted that matter here; Kit: which of Kits()
 
 	struct RimStyle { std::string Id, Name, Group; int Finish; double P, Deep; int Thick; double R0, R1, Inset; bool bMulti, bLock, bClosed; }; // bLock: held by a single nut. bClosed: a face with hardly any openings
 	struct RimFinish { std::string Id, Name; int Color; double Metal, Rough, Coat, Haze; bool bTurned; double Pull, Grain, Candy, Flake; int Pocket, Cloth; }; // Pocket: the finish below the front of the face. Cloth: 1 woven carbon, 2 forged carbon

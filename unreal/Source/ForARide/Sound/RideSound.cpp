@@ -1,4 +1,6 @@
 #include "Sound/RideSound.h"
+#include "Async/Async.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -7,8 +9,20 @@ bool URideSound::Init(int32& SampleRate) { NumChannels = 2; Rate = SampleRate; r
 
 void URideSound::Play(const Ride::CarSpec& Car)
 {
-	const FString Folder = FPaths::ProjectDir() / TEXT("Import/Sounds"); const auto Load = [&Folder](const std::string& Name, Ride::Recording& Into) { TArray64<uint8> B; return FFileHelper::LoadFileToArray(B, *(Folder / FString(UTF8_TO_TCHAR(Name.c_str())) + TEXT(".wav"))) && Into.Read(B.GetData(), size_t(B.Num())); };
-	Stop(); Initialize(); { TSharedPtr<Ride::CarMixer> New = MakeShared<Ride::CarMixer>(Car, Load, double(Rate)); New->SetTaste(Taste); const FScopeLock L(&Changing); ::Swap(Mixer, New); } /* the sound card's thread may still be busy with the last one */ if (Mixer->Missing) UE_LOG(LogTemp, Warning, TEXT("%d recordings are missing in %s"), Mixer->Missing, *Folder); Start();
+	if (!IsPlaying()) { Initialize(); { const FScopeLock L(&Changing); Mixer.Reset(); } Start(); } // the music and the steps come out of the same one: it is not stopped for another engine
+	{ const FScopeLock L(&Next->Lock); Next->Nr = ++Asked; Next->Is.Reset(); } Async(EAsyncExecution::ThreadPool, [To = Next, Nr = Asked, Its = Car, Hz = double(Rate), Folder = FPaths::ProjectDir() / TEXT("Import/Sounds")]
+	{
+		{ const FScopeLock L(&To->Lock); if (To->Nr != Nr) return; } const auto Load = [&Folder](const std::string& Name, Ride::Recording& Into) { TArray64<uint8> B; return FFileHelper::LoadFileToArray(B, *(Folder / FString(UTF8_TO_TCHAR(Name.c_str())) + TEXT(".wav"))) && Into.Read(B.GetData(), size_t(B.Num())); };
+		TSharedPtr<Ride::CarMixer> New = MakeShared<Ride::CarMixer>(Its, Load, Hz); if (New->Missing) UE_LOG(LogTemp, Warning, TEXT("%d recordings are missing in %s"), New->Missing, *Folder); const FScopeLock L(&To->Lock); if (To->Nr == Nr) To->Is = New;
+	});
+}
+void URideSound::Take() { TSharedPtr<Ride::CarMixer> New; { const FScopeLock L(&Next->Lock); New = MoveTemp(Next->Is); Next->Is.Reset(); } if (!New) return; New->SetTaste(Taste); const FScopeLock L(&Changing); ::Swap(Mixer, New); /* the sound card's thread may still be busy with the last one */ }
+
+// Nobody has asked for more sound for two seconds: Unreal has dropped it, and the car would stay dumb until the next map.
+void URideSound::Alive(double Dt)
+{
+	if (const uint32 Now = Beats; Now != Beat || !FApp::HasFocus()) { Beat = Now; Since = 0; return; } Since += Dt; if (Since < 2) return;
+	Since = -3; UE_LOG(LogTemp, Warning, TEXT("The car's sound had stopped and is started again")); Stop(); Initialize(); Start();
 }
 
 TSharedPtr<Ride::Sirens> URideSound::Sirens() { if (!Cops) Cops = MakeShared<Ride::Sirens>(double(Rate)); return Cops; }
@@ -41,5 +55,6 @@ int32 URideSound::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 	if (Rocks) Rocks->Run(OutAudio, NumSamples / 2); // before anything else is mixed in: music does not come back from rocks
 	const float To = Loud; if (To != 1 || Heard != 1) for (int32 I = 0; I + 1 < NumSamples; I += 2) { Heard += (To - Heard) * .0004f; OutAudio[I] *= Heard; OutAudio[I + 1] *= Heard; }
 	if (Foot) Foot->Add(OutAudio, NumSamples / 2); if (Talkers) Talkers->Add(OutAudio, NumSamples / 2); if (Cops) Cops->Add(OutAudio, NumSamples / 2); if (Sky) Sky->Add(OutAudio, NumSamples / 2); if (Songs) Songs->Add(OutAudio, NumSamples / 2); if (Others) Others->Add(OutAudio, NumSamples / 2); if (Around) Around->Add(OutAudio, NumSamples / 2);
+	const float All = Whole; if (All != 1 || WholeNow != 1) for (int32 I = 0; I + 1 < NumSamples; I += 2) { WholeNow += (All - WholeNow) * .001f; OutAudio[I] *= WholeNow; OutAudio[I + 1] *= WholeNow; } Beats++;
 	return NumSamples;
 }

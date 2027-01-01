@@ -1,3 +1,10 @@
+# 2027-01-01-garage
+* No more lag when somebody changes their car
+Friends' cars, other cars and new wheels load in the background now, for everybody in the room.
+* Your car's sound comes back by itself
+If it ever stops, the game starts it again.
+* Right flames on the right car
+Only cars with turbos throw the long ones.
 # 2027-01-01-smooth
 * Smoother driving
 The game notices when your graphics card cannot keep up and gives up what you miss least. Mirrors cost much less.

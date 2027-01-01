@@ -21,6 +21,6 @@ namespace Ride::Homes
 
 	private:
 		enum class Says : uint8_t { Hello, Ask, Table, House, Want, Please, Yes, No, Back }; void Post(Says What, PeerId To, const std::function<void(Packer&)>& Rest = {}); void Listen(Friend& F, std::span<const uint8_t> What); void Tell(PeerId To, Kind K); std::vector<uint8_t> Now(const Home& H, PeerId For) const; void TellTable(PeerId To); void Bind(); void Grant(Kind K, int Like, PeerId Who); void Lend(PeerId To, Kind K, int Nr); void Serve(Site& S, const Site::Offer& O, PeerId Who);
-		std::vector<std::string> Gone() const; Estate& Own; Places* Here = nullptr; Party* Room = nullptr; Lots Table; PeerId Boss = 0; bool bWasHost = true, bTable = false; double Gone_ = 0; double Time = 0, Asked = -9, Told = -9; std::string Car; PeerId CarOf = 0; std::map<std::string, PeerId> Lent; std::map<std::pair<PeerId, uint8_t>, House> Friends_; std::map<std::pair<PeerId, uint8_t>, std::vector<uint8_t>> Sent; std::map<uint8_t, Wanted> SentWant; std::map<PeerId, bool> Met_;
+		std::vector<std::string> Gone() const; Estate& Own; Places* Here = nullptr; Party* Room = nullptr; Lots Table; PeerId Boss = 0; bool bWasHost = true, bTable = false; double Gone_ = 0; double Time = 0, Asked = -9, Told = -9; std::string Car; PeerId CarOf = 0; std::map<std::string, PeerId> Lent; std::map<std::pair<PeerId, uint8_t>, House> Friends_; std::map<std::pair<PeerId, uint8_t>, std::vector<uint8_t>> Sent; mutable std::map<std::string, StoodStill> Looks_; std::map<uint8_t, Wanted> SentWant; std::map<PeerId, bool> Met_;
 	};
 }

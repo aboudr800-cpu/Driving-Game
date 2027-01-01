@@ -31,7 +31,7 @@ namespace Ride::Homes
 	// ---- what an owner tells. Only to those for whom it has changed
 	std::vector<uint8_t> Neighbors::Now(const Home& H, PeerId For) const
 	{
-		Packer P(Mail::Home); P.Whole(uint64_t(Says::House), 1); const auto Out = Gone(); P.Whole(Out.size(), 1); for (const auto& C : Out) P.Text(C, 40); std::vector<std::string> L; for (const Parked& G : H.Garage) for (const auto& C : {G.Car, G.Under}) if (!C.empty()) L.push_back(C); P.Whole(L.size(), 1); for (const auto& C : L) { P.Text(C, 40); P.Text(WearsOf ? WearsOf(C) : C, 1500); } const auto B = Pack(H, For); P.B.insert(P.B.end(), B.begin(), B.end()); return std::move(P.B);
+		Packer P(Mail::Home); P.Whole(uint64_t(Says::House), 1); const auto Out = Gone(); P.Whole(Out.size(), 1); for (const auto& C : Out) P.Text(C, 40); std::vector<std::string> L; for (const Parked& G : H.Garage) for (const auto& C : {G.Car, G.Under}) if (!C.empty()) L.push_back(C); P.Whole(L.size(), 1); for (const auto& C : L) { P.Text(C, 40); StoodStill& Q = Looks_[C]; Q.Take(WearsOf ? WearsOf(C) : C, Time); P.Text(Q.Said, 1500); } const auto B = Pack(H, For); P.B.insert(P.B.end(), B.begin(), B.end()); return std::move(P.B);
 	}
 	void Neighbors::Tell(PeerId To, Kind K) { const Home* const H = Own.Find(K); if (!H || !Room) return; auto B = Now(*H, To); auto& Was = Sent[{To, uint8_t(K)}]; if (B == Was) return; Room->SayRace(B, To); Was = std::move(B); }
 

@@ -26,7 +26,7 @@ namespace Ride
 	};
 	class Caliper { public: bool Read(const uint8_t* Data, size_t Size); WheelPiece Left, Right; };
 
-	struct WheelLook { int Face = -1, Barrel = -1, Lip = -1, Bolts = -1; }; // finishes from RimFinishes(), -1: as the style has them
+	struct WheelLook { int Face = -1, Barrel = -1, Lip = -1, Bolts = -1; bool operator==(const WheelLook&) const = default; }; // finishes from RimFinishes(), -1: as the style has them
 	struct WheelFinishes { int Face, Barrel, Lip, Bolts; }; WheelFinishes FinishesOf(int Style, const WheelLook& Look); // what is really put on. Lip -2: fresh from the lathe; Bolts -2: plain steel
 	void Linear(int Color, float Out[3]);
 
