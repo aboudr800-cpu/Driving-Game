@@ -9,6 +9,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Game/RidePaint.h"
+#include "Game/RideSpeed.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -120,12 +121,12 @@ void FRideCabin::Behind(const FNow& N)
 	const APlayerController* const P = Of->GetWorld()->GetFirstPlayerController(); const int32 Many = Mirrors_.GetValueOnGameThread(); const bool bLive = N.bSeat && bWholeOne && Many > 0 && P && P->PlayerCameraManager; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) MirrorM[K]->SetScalarParameterValue(TEXT("Live"), bLive && BackAt[K] > -1 ? 1.f : 0.f); if (!bLive) { BackHid = -9; return; }
 	const FVector Eye = P->PlayerCameraManager->GetCameraLocation(), Ahead = P->PlayerCameraManager->GetCameraRotation().Vector(); int32 Next = -1; const double Half = FMath::Cos(FMath::DegreesToRadians(FMath::Min(89.0, double(P->PlayerCameraManager->GetFOVAngle()) * .5 + 14)));
 	for (int32 K = 0; K < 3; K++) if (Mirror[K] && MirrorM[K]) { const bool bSeen = FVector::DotProduct((Mirror[K]->Bounds.Origin - Eye).GetSafeNormal(), Ahead) > Half; if ((bSeen || BackAt[K] < -1) && (Next < 0 || BackAt[K] < BackAt[Next])) Next = K; }
-	if (Next < 0 || N.Time - BackLast < 1.0 / Many) return; const int32 K = Next; const Ride::MirrorShot S = Ride::ShotOf(Sat, K);
+	if (Next < 0 || ++BackWaits < Ride::MirrorEvery(FRideSpeed::Get().Now().Frame, Many)) return; BackWaits = 0; const int32 K = Next; const Ride::MirrorShot S = Ride::ShotOf(Sat, K);
 	if (!Back[K])
 	{
 		UTextureRenderTarget2D* const T = NewObject<UTextureRenderTarget2D>(); T->ClearColor = FLinearColor::Black; T->bAutoGenerateMips = true; T->Filter = TF_Trilinear; T->AddressX = T->AddressY = TA_Clamp; T->InitCustomFormat(uint32(S.Wide), uint32(S.High), PF_FloatRGBA, true); BackT[K] = T; // light as it is, not as a picture of it: the eye's own exposure comes on top of it like on everything else, and the smaller sizes of the picture smooth its edges
 		USceneCaptureComponent2D* const C = NewObject<USceneCaptureComponent2D>(Of.Get()); C->SetupAttachment(Mirror[K]); C->bCaptureEveryFrame = C->bCaptureOnMovement = false; C->bAlwaysPersistRenderingState = true; C->CaptureSource = ESceneCaptureSource::SCS_SceneColorHDR; C->TextureTarget = T; C->FOVAngle = float(FMath::RadiansToDegrees(2 * FMath::Atan(S.Across)));
-		C->ShowFlags.SetLumenGlobalIllumination(false); C->ShowFlags.SetLumenReflections(false); C->ShowFlags.SetScreenSpaceReflections(false); C->ShowFlags.SetAmbientOcclusion(false); C->ShowFlags.SetContactShadows(false); C->ShowFlags.SetMotionBlur(false); C->ShowFlags.SetBloom(false); C->ShowFlags.SetEyeAdaptation(false);
+		C->ShowFlags.SetLumenGlobalIllumination(false); C->ShowFlags.SetLumenReflections(false); C->ShowFlags.SetScreenSpaceReflections(false); C->ShowFlags.SetAmbientOcclusion(false); C->ShowFlags.SetContactShadows(false); C->ShowFlags.SetMotionBlur(false); C->ShowFlags.SetBloom(false); C->ShowFlags.SetVolumetricFog(false); C->LODDistanceFactor = 2; C->ShowFlags.SetEyeAdaptation(false);
 		FPostProcessSettings& Q = C->PostProcessSettings; Q.bOverride_DynamicGlobalIlluminationMethod = Q.bOverride_ReflectionMethod = true; Q.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None; Q.ReflectionMethod = EReflectionMethod::None; C->PostProcessBlendWeight = 1;
 		const FVector Way = On(S.Way), Up = On(S.Up); const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Hinge = M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector; C->SetRelativeLocationAndRotation(On(S.At) * 100 - Hinge, FRotationMatrix::MakeFromXZ(Way, Up).ToQuat()); C->RegisterComponent(); Back[K] = C; BackHid = -9;
 		const auto Tell = [&](const TCHAR* Name, const FVector& V, double Wide) { MirrorM[K]->SetVectorParameterValue(Name, FLinearColor(float(V.X), float(V.Y), float(V.Z), float(Wide))); }; Tell(TEXT("Across"), On(S.Right), S.Across); Tell(TEXT("Upward"), Up, S.Tall); Tell(TEXT("Back"), Way, 0); MirrorM[K]->SetTextureParameterValue(TEXT("Seen"), T);
@@ -134,5 +135,5 @@ void FRideCabin::Behind(const FNow& N)
 	{
 		BackHid = N.Time; for (int32 I = 0; I < 3; I++) if (Back[I]) { Back[I]->ClearHiddenComponents(); if (I == 1) Back[I]->HideActorComponents(Of.Get(), true); else { for (int32 J = 0; J < 3; J++) if (Mirror[J]) Back[I]->HideComponent(Mirror[J]); if (Pane) Back[I]->HideComponent(Pane); if (Glass) Back[I]->HideComponent(Glass); } }
 	}
-	Back[K]->ShowFlags.SetSkyLighting(N.Covered < .5); Back[K]->CaptureSceneDeferred(); BackAt[K] = BackLast = N.Time;
+	Back[K]->ShowFlags.SetSkyLighting(N.Covered < .5); Back[K]->CaptureSceneDeferred(); BackAt[K] = N.Time;
 }

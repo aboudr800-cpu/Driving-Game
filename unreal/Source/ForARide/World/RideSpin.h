@@ -25,7 +25,7 @@ public:
 	bool Wear(const FString& Car, int32 I); // the wheel the car comes with, in its two halves. False when tools/unreal/wheel_spins.py has not made them: then it stays as it is, sharp at any speed
 	void Wear(int32 I, UStaticMesh* Spokes, TSharedPtr<FRideSheet, ESPMode::ThreadSafe> Sheet); // from the workshop; Sheet may follow later
 	void Paint(bool bOn, const FLinearColor& Color = FLinearColor::White, double Metal = 1, double Rough = .2); // rims in a colour of the player's
-	void Show(int32 I, double Omega); // every picture; radians a second
+	void Show(int32 I, double Omega); // every picture; radians a second. 0 for a car one looks at in the menu, however fast it was
 	TArray<TObjectPtr<UStaticMeshComponent>> Spokes, Sheets, Fast; // Fast: what of a car's own wheel only looks different, like a disc whose slots are painted on. Kept alive by the car they hang on
 private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Of; TSharedPtr<FRideSheet, ESPMode::ThreadSafe> Has[4]; bool bPainted = false; FLinearColor Color = FLinearColor::White; double Metal = 1, Rough = .2;

@@ -5,6 +5,7 @@
 #include "Engine/Texture2D.h"
 #include "Game/RideSlot.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -67,15 +68,17 @@ void FRideSpin::Wear(int32 I, UStaticMesh* Turning, FSheetRef Sheet)
 
 void FRideSpin::Dye(int32 I)
 {
-	UStaticMeshComponent* const C = Sheets[I]; if (!C->GetStaticMesh()) return; C->EmptyOverrideMaterials(); if (!bPainted) return; UMaterialInstanceDynamic* const M = UMaterialInstanceDynamic::Create(Cast<UMaterialInstanceDynamic>(C->GetStaticMesh()->GetMaterial(0)), C); if (!M) return;
+	UStaticMeshComponent* const C = Sheets[I]; if (!C->GetStaticMesh()) return; C->EmptyOverrideMaterials(); if (!bPainted) return; UMaterialInstanceDynamic* const Plain = Cast<UMaterialInstanceDynamic>(C->GetStaticMesh()->GetMaterial(0)), *const M = Plain ? UMaterialInstanceDynamic::Create(Plain->Parent, C) : nullptr; if (!M) return; for (const TCHAR* Name : {TEXT("Map"), TEXT("Kinds")}) { UTexture* T = nullptr; if (Plain->GetTextureParameterValue(FName(Name), T)) M->SetTextureParameterValue(Name, T); } // from the material itself: one made while the game runs cannot stand on another such one
 	C->SetMaterial(0, M); M->SetScalarParameterValue(TEXT("Dyed"), 1); M->SetVectorParameterValue(TEXT("Dye"), Color); M->SetScalarParameterValue(TEXT("DyeMetal"), float(Metal)); M->SetScalarParameterValue(TEXT("DyeRough"), float(Rough));
 }
 void FRideSpin::Paint(bool bOn, const FLinearColor& Color_, double Metal_, double Rough_) { bPainted = bOn; Color = Color_; Metal = Metal_; Rough = Rough_; for (int32 I = 0; I < Sheets.Num(); I++) Dye(I); }
 
+// Seen on 1 January 2027: the spokes were taken away and the sheet was not there, so the rims were empty. Until somebody has seen the sheet in Unreal the spokes stay.
+static TAutoConsoleVariable<int32> SpinSheets(TEXT("Ride.WheelSheets"), 1, TEXT("Fast wheels. 0: sharp spokes only; 1: the smeared sheet over the spokes; 2: the sheet instead of them"));
 void FRideSpin::Show(int32 I, double Omega)
 {
-	if (!Of.IsValidIndex(I) || !Has[I]) return; const double Arc = Ride::WheelBlur::Arc(Omega); double Much = Ride::WheelBlur::Shows(Arc); UStaticMeshComponent* const C = Sheets[I];
+	if (!Of.IsValidIndex(I) || !Has[I]) return; const int32 Way = SpinSheets.GetValueOnGameThread(); const double Arc = Way ? Ride::WheelBlur::Arc(Omega) : 0; double Much = Ride::WheelBlur::Shows(Arc); UStaticMeshComponent* const C = Sheets[I];
 	if (Much > 0 && !C->GetStaticMesh()) { if (UStaticMesh* M = Has[I]->Mesh()) { C->SetStaticMesh(M); Dye(I); } else Much = 0; }
 	if (C->GetVisibleFlag() != (Much > 0)) C->SetVisibility(Much > 0); if (Much > 0) { C->SetCustomPrimitiveDataFloat(0, float(Arc)); C->SetCustomPrimitiveDataFloat(1, float(Much)); }
-	Of[I]->SetCustomPrimitiveDataFloat(19, float(Much)); const bool bNow = Much >= 1; if (Spokes[I]->GetVisibleFlag() == bNow) Spokes[I]->SetVisibility(!bNow); if (Fast[I]->GetVisibleFlag() != bNow) Fast[I]->SetVisibility(bNow); // whoever hides a whole car and shows it again shows both
+	Of[I]->SetCustomPrimitiveDataFloat(19, float(Much)); const bool bNow = Much >= 1 && Way > 1; if (Spokes[I]->GetVisibleFlag() == bNow) Spokes[I]->SetVisibility(!bNow); if (Fast[I]->GetVisibleFlag() != bNow) Fast[I]->SetVisibility(bNow); // whoever hides a whole car and shows it again shows both
 }

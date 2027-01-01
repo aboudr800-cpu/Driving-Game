@@ -1,4 +1,5 @@
 #include "World/RideForest.h"
+#include "Game/RideSpeed.h"
 #include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -72,7 +73,7 @@ void ARideForest::Trunks(double X, double Z, double Far, std::vector<Ride::Round
 
 void ARideForest::Tick(float Seconds)
 {
-	Super::Tick(Seconds); const APlayerController* Player = GetWorld()->GetFirstPlayerController(); if (!Maker || !Player || !Player->PlayerCameraManager) return;
+	const FRideSpeed::FPart Takes(FRideSpeed::EPart::Forest); Super::Tick(Seconds); const APlayerController* Player = GetWorld()->GetFirstPlayerController(); if (!Maker || !Player || !Player->PlayerCameraManager) return;
 	const Ride::Vec Eye = Ride::FromUnreal(Player->PlayerCameraManager->GetCameraLocation()); FMaker::FDone Done; while (Maker->Done.Dequeue(Done)) if (FSquare* S = Squares.Find(Done.At)) { S->Plants = Done.Plants; S->bSmall = Done.bSmall; S->bAsked = false; for (size_t K = 0; K < Ride::PlantKinds; K++) if (!S->Stand[K].Num()) S->Share[K] = -1; }
 	const auto Away = [&](const FIntPoint& P) { return FMath::Max(0.0, FMath::Sqrt(FMath::Square((P.X + .5) * 64 - Eye.X) + FMath::Square((P.Y + .5) * 64 - Eye.Z)) - 45); };
 	const bool bJump = FMath::Square(Eye.X - Was.X) + FMath::Square(Eye.Z - Was.Z) > 150 * 150 || bFilling; Was = Eye; for (size_t G = 0; G < 3; G++) Tightness[G] = bJump ? Goal[G] : FMath::FInterpConstantTo(Tightness[G], Goal[G], double(Seconds), Tightness[G] * .04); // eased, or a whole forest would change at once

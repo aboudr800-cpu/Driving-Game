@@ -1,4 +1,5 @@
 #include "Game/RideInside.h"
+#include "UI/Pace.h"
 #include "Async/Async.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -57,14 +58,14 @@ void FRideInside::Films(const FNow& N)
 	Tube.Tick(double(N.Seconds)); Theirs.Tick(double(N.Seconds)); const bool bTube = Box.Source == Ride::From::Tube && Tube.On(); const FVector Eye = N.Camera->GetComponentLocation(); const bool bIn = !N.bFoot; Left += ((bTube && bIn && Box.bPlays && Tube.Runs() ? Ride::BesideTube(Box.Volume) : 1) - Left) * (1 - FMath::Exp(-double(N.Seconds) * 5)); /* the engine and the wind make way for a video that runs */ const auto Beside = [](double Far, double Open) { const double K = FMath::Max(0.0, Far - 3); return FMath::Clamp(1 - K / 87, 0.0, 1.0) / FMath::Pow(1 + K / 8, 1.35) * (.8 + .2 * Open); }; // its player only has a volume: halved by every few metres, and gone at the end of its reach
 	if (bTube)
 	{
-		if (Tube.bBlocked) { Box.Blocked("YouTube did not answer. Check the internet connection, then try again."); return; } Box.Time = Tube.Time; Box.Length = Tube.Length; const double Shut = FMath::Max3(Pane.At, Ajar[0], Ajar[1]); Tube.Loud(bMute || !FApp::HasFocus() ? 0 : Ride::TubeLoud(Box.Volume) * (bIn ? 1 : Beside((Ride::ToUnreal(N.Car->Pos) - Eye).Size() / 100, Shut)));
+		if (Tube.bBlocked) { Box.Blocked("YouTube did not answer. Check the internet connection, then try again."); return; } Box.Time = Tube.Time; Box.Length = Tube.Length; const double Shut = FMath::Max3(Pane.At, Ajar[0], Ajar[1]); Tube.Loud(bMute || !FApp::HasFocus() ? 0 : Ride::Heard(Kept ? Kept->Volume : 1) * Ride::TubeLoud(Box.Volume) * (bIn ? 1 : Beside((Ride::ToUnreal(N.Car->Pos) - Eye).Size() / 100, Shut)));
 		TArray<FRideTube::FNews> All = MoveTemp(Tube.News); Tube.News.Reset(); for (const FRideTube::FNews& W : All) { if (W.Error) Box.Refused(W.Error); else { if (!W.Title.empty()) Box.Learn(W.Id, W.Title, W.Artist); if (!W.Songs.empty()) Box.Listed(W.Songs, W.At); if (W.bEnded && Box.bPlays) Box.Ended(); } }
 	}
 	Ride::Party* const Them = N.Room ? N.Room->Room() : nullptr; const bool bPlays = bTube && Box.bPlays; if (Them && (bPlays != bFilmWas || (bPlays && Tube.What() != FilmWas) || (bPlays && Time_ - FilmSaid > 3))) { FilmSaid = Time_; bFilmWas = bPlays; FilmWas = Tube.What(); Them->Film(bPlays ? Tube.What() : std::string(), Tube.Time, bPlays, Box.Volume); }
 	// The nearest friend whose car plays one: the same video, at the same place, as loud as it is from here.
 	const Ride::Friend* Best = nullptr; double Least = 90; if (Them) for (const auto& F : Them->All()) if (F->bFilm && F->Visible()) { const double Far = (Ride::ToUnreal(F->Car->Pos) - Eye).Size() / 100; if (Far < Least) { Least = Far; Best = F.get(); } }
 	if (!Best) { if (Theirs.On()) Theirs.Stop(); Watches = 0; return; } const double Goes = Best->FilmAt + N.Room->Now() - Best->FilmT; if (Watches != Best->Id || Shows != Best->Film || !Theirs.On()) { Watches = Best->Id; Shows = Best->Film; Theirs.Play(Best->Film, "", Goes); Theirs.Seek(Goes); } else if (Theirs.bLive && FMath::Abs(Theirs.Time - Goes) > 4 && Theirs.Length > 0 && Goes < Theirs.Length) Theirs.Seek(Goes);
-	const double Open = FMath::Max3(Best->Last.Window, Best->Door.At(0), Best->Door.At(1)); Theirs.Loud(bMute || !FApp::HasFocus() ? 0 : Best->FilmLoud * (N.bFoot && Least < 1.6 ? 1 : Beside(Least, Open) * (N.bSeat ? .35 + .65 * Pane.At : 1))); Theirs.News.Reset();
+	const double Open = FMath::Max3(Best->Last.Window, Best->Door.At(0), Best->Door.At(1)); Theirs.Loud(bMute || !FApp::HasFocus() ? 0 : Ride::Heard(Kept ? Kept->Volume : 1) * Best->FilmLoud * (N.bFoot && Least < 1.6 ? 1 : Beside(Least, Open) * (N.bSeat ? .35 + .65 * Pane.At : 1))); Theirs.News.Reset();
 }
 
 // ---- the hand

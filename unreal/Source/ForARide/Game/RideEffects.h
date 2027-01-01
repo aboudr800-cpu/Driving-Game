@@ -23,7 +23,7 @@ class FRideEffects : public FGCObject
 public:
 	void Open(AActor* Owner); void Close(); bool IsOpen() const { return Of.IsValid(); }
 	void Show(float Seconds, const FVector& Eye, const FVector& Ahead, float FieldOfView, double Wet, double Dark, const FVector& Wind, TConstArrayView<FRideEffectCar> Cars, const Ride::Ground& World); // once a picture, after every car has been put where it is. FieldOfView: degrees across; Wet and Dark: 0 to 1; Wind: centimetres a second
-	void Clear(); double Smoke = 1, Relay = -1; // Clear: for a new map. Smoke: the player's choice of how much, 1 as usual, 0 none. Relay: the time of the relay in the cabin, so that lamps and ticking agree; below 0 its own
+	void Clear(); double Smoke = 1, Relay = -1; bool bCalm = false; /* the menu waits beside a car that drove a moment ago: no flame hangs in the air behind it */ // Clear: for a new map. Smoke: the player's choice of how much, 1 as usual, 0 none. Relay: the time of the relay in the cabin, so that lamps and ticking agree; below 0 its own
 	void Yard(const FVector& Middle); void StandUp() { Cones.Reset(); } double Struck() const { return Hit; } // Yard: puts the cones of the practice yard there; Struck: metres a second of the car that has just knocked one over, for its thump
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideEffects"); }
 

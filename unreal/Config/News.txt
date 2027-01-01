@@ -1,3 +1,13 @@
+# 2027-01-01-smooth
+* Smoother driving
+The game notices when your graphics card cannot keep up and gives up what you miss least. Mirrors cost much less.
+* See what holds it up
+Settings, Frame rate: a small line with how fast the game runs and what slows it down.
+* Rims stay put
+Wheels in the garage stand still and keep their spokes, also right after a fast drive.
+* Quieter when you say so
+The Sound setting now covers your friends' cars and videos too. New: Engines, for cars alone.
+
 # 2027-01-01-lights
 * Smoked lights and clear tail lights
 In the garage: a slider each for the headlights and the tail lights, from clear to blackout. Tail lights come in red or clear; clear ones still light up red.

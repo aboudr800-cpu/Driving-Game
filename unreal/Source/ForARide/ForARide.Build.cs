@@ -12,7 +12,7 @@ public class ForARide : ModuleRules
 		bool bSteam = Target.Platform == UnrealTargetPlatform.Win64; PublicDefinitions.Add("RIDE_STEAM=" + (bSteam ? "1" : "0")); if (bSteam) { AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks"); PrivateDependencyModuleNames.Add("SteamShared"); }
 		PrivateDependencyModuleNames.Add("HairStrandsCore"); // hair and beards of people, Game/RidePerson.cpp
 		PublicIncludePaths.Add(ModuleDirectory);
-		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "dinput8.lib", "dxguid.lib" }); // the steering wheel, Force/WheelLoop.cpp
+		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "dinput8.lib", "dxguid.lib", "dxgi.lib" }); // the steering wheel, Force/WheelLoop.cpp; the graphics card's memory, Force/CardMemory.cpp
 		// The driving model is plain C++ shared with the checks in unreal/Tests, so its files are compiled one by one and never merged.
 		bUseUnity = false;
 		FPSemantics = FPSemanticsMode.Precise; // the same sums as in the browser game, not faster ones
