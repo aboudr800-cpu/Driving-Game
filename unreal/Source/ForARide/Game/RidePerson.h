@@ -18,6 +18,7 @@ public:
 	// Talk: with every picture while somebody is close enough to see it: how far the mouth is open, 0 to 1.
 	// Headless: seen through their own eyes: no head and no hair in the way, but their shadow has them.
 	void Move(const Ride::Poser& Pose, const Ride::Frame3& Body); void Show(bool bOn); void Headless(bool bOn); void Talk(double Open); double TallNow() const { return Tall; } void Drop(); const Ride::Body* Rest() const; const FRideBones* Bones() const; AActor* Is() const { return Actor; } FTransform HeadNow() const; void Settle(); /* HeadNow: from the head as it was made, in the mesh's own centimetres, to where it is in the world; Settle: takes the pose at once, for the editor, where nothing moves by itself */ explicit operator bool() const { return Actor != nullptr && Anim != nullptr && Skin != nullptr; }
+	static void Whiskers(AActor* Of, const USkeletalMeshComponent* Body, const struct FRideBones& Bones, const Ride::Stance& Now); // beard and eyebrows do not glow when a lamp without shadows stands behind the head
 	static void Crowded(bool bIs) { bCrowd = bIs; } // indoors among two dozen of them: hair by hair only for the one whose face one is close to, and no shadows from the far end of the room
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRidePerson"); }
 

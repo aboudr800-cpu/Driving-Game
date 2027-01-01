@@ -13,6 +13,16 @@ if 'Snow' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_
     w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Snow'); w.set_editor_property('default_value', 0.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
 if 'Tubes' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_editor_property('scalar_parameters')]:  # what the tubes' light, thrown to and fro in a tunnel, leaves on its ceiling: set by RideMood, 0 by day
     w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Tubes'); w.set_editor_property('default_value', 0.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
+if 'Rain' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_editor_property('scalar_parameters')]:  # how hard it rains right now, 0 to 1: rings on the road, drops on the paint of the cars
+    w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Rain'); w.set_editor_property('default_value', 0.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
+RINGS = '''if (Rain < 0.02) return float2(0, 0); float Dot = max(length(ddx(P)), length(ddy(P))); float Seen = smoothstep(0.012, 0.003, Dot); if (Seen <= 0.0) return float2(0, 0); float2 N = float2(0, 0);
+for (int K = 0; K < 3; K++) { float Cell = 0.13 + 0.05 * K; float2 Q = P / Cell + float2(K * 17.3, K * 5.9); float2 I = floor(Q); I -= floor(I / 512.0) * 512.0; float H = frac(sin(dot(I, float2(127.1, 311.7)) + K * 7.0) * 43758.5453); float T = Now * (1.5 + 0.5 * H) + H * 9.0; float J = floor(T); float Age = T - J; J -= floor(J / 97.0) * 97.0; float3 G = frac(sin(float3(dot(I, float2(12.99, 78.23)), dot(I, float2(39.35, 11.14)), dot(I, float2(73.16, 52.24))) + J * 3.71) * 43758.5453);
+if (G.z > Rain * 0.75) continue; float2 D = (frac(Q) - 0.28 - 0.44 * G.xy) * Cell; float L = length(D) + 0.00001; float Out = L - Age * 0.055 * (0.6 + 0.6 * H); N += D / L * sin(Out * 900.0) * exp(-Out * Out / 0.00006) * (1.0 - Age) * (1.0 - Age) * smoothstep(0.28 * Cell, 0.2 * Cell, L); }
+return N * 0.55 * Seen;'''
+def rings(m):  # where each drop falls on standing water a small ring runs out from it
+    c = m.node('Custom', description='rings of the rain', output_type=F2, code=RINGS); l = []
+    for n in ('P', 'Rain', 'Now'): i = unreal.CustomInput(); i.set_editor_property('input_name', n); l.append(i)
+    c.set_editor_property('inputs', l); m.link(m.world('rg', 1), c, 'P'); m.link(m.node('CollectionParameter', collection=MPC, parameter_name='Rain'), c, 'Rain'); m.link(m.node('Time'), c, 'Now'); m.give('Rings', c)
 def snow(m): m.give('Snow', m.node('CollectionParameter', collection=MPC, parameter_name='Snow'))
 
 # ---- asphalt and paint
@@ -22,6 +32,7 @@ def asphalt(name, paint=None, edge=None, dust=.1, lane=1.85, plain=False):
     code = 'float Way = Beside.y; float Own = step(0.01, abs(Way)); float High_ = step(Way, -0.5); float L1 = lerp(Lane, lerp(Way, 3.2, High_), Own); float L2 = lerp(Between, 3.6 * High_, Own); float L3 = lerp(Lanes, lerp(1.0, 3.0, High_), Own);\n'  # on the big map every road says itself how it is driven
     code += f'Color = S.Asphalt({"100.0" if plain else "Uv.x"}, {at}, GrainC, GrainM, FarC, Wear, Macro, {mean("Asphalt")}, L1, L2, L3, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
     if paint: code += f'\nColor = S.Paint(Color, float3({paint}), Beside.x, GrainC, Wear, Macro, {dust}, Age, Wet, Normal, Rough, Spec, Shade, Spare);'
+    rings(m); code += '\nNormal = normalize(Normal + float3(Rings * smoothstep(0.34, 0.14, Rough), 0.0));'
     code += f'\nColor = S.Trodden(Color, Snow, {"100.0" if plain else "Uv.x"}, {at}, L1, L2, L3, GrainC.w, Macro, Normal, Rough, Spec, Shade);'
     m.sums(code); return m.m
 road = [asphalt('M_Asphalt'), asphalt('M_White', '0.62, 0.60, 0.54', -.35, .5), asphalt('M_Yellow', '0.58, 0.30, 0.025', -3.)]; asphalt('M_Paving', plain=True)

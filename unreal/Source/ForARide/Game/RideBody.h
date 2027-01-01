@@ -12,6 +12,7 @@ struct FRideBones
 {
 	TArray<int32> Of; Ride::Body Rest; FVector Right = FVector::RightVector, Up = FVector::UpVector, Fwd = FVector::ForwardVector; bool bGood = false; // Of: which of their bones each of our joints is; the three ways as the mesh has them
 	void Learn(const USkeletalMesh* Mesh);
+	Ride::Vec Lips; void Kiss(const USkeletalMesh* Face); // where the lips are on the standing body: of this very face, or about there as long as nobody asked
 	FVector ToMesh(const Ride::Vec& V) const { return Right * V.X + Up * V.Y - Fwd * V.Z; } FQuat ToMesh(const Ride::Quat& Q) const { const FVector A = ToMesh(Ride::Vec{Q.X, Q.Y, Q.Z}); return FQuat(-A.X, -A.Y, -A.Z, Q.W); } // mirrored, so turns go the other way round
 	FTransform InWorld(const Ride::Frame3& Body) const; // where the mesh belongs when the body's own measure lies there
 };

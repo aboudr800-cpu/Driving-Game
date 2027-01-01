@@ -1,5 +1,7 @@
 #include "Game/RidePerson.h"
+#include "Components/LocalLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
@@ -15,6 +17,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "UObject/UObjectIterator.h"
 
 // Data/people.txt: a few words and what they stand for, one to a line, such as "hair Guy 2 = /Game/...". Read once.
 static const TMap<FString, FString>& Known()
@@ -54,6 +57,20 @@ bool FRidePerson::Waits(const FString& Name, const Ride::Self& As)
 
 int32 FRidePerson::Fines = 0; bool FRidePerson::bCrowd = false;
 // Everybody who moves is built anew with every picture for the rays that light and mirrors are made with, faces and all, which adds up with two dozen people. From nine metres on nobody sees them missing there: what is on the screen is mirrored all the same. Had: what each part of them casts and shows by itself, since lashes and down never did.
+// Most lamps of the world throw no shadows. Skin is dark by itself on the side turned away from a lamp, but hair lets light through: a beard and eyebrows shone white in a dark face when the lamp was behind the head. So whoever has such a lamp behind them wears them on a light channel that only lamps with shadows reach, where the head is in the way as it should be.
+void FRidePerson::Whiskers(AActor* Of, const USkeletalMeshComponent* Body, const FRideBones& Bones, const Ride::Stance& Now)
+{
+	const UWorld* const W = Of ? Of->GetWorld() : nullptr; if (!W || !Body || !Bones.bGood) return; const double T = W->GetRealTimeSeconds(); struct FLamp { TWeakObjectPtr<ULocalLightComponent> C; }; static TArray<FLamp> Bare; static double Listed = -99; static TMap<TWeakObjectPtr<AActor>, double> Done;
+	if (T < Listed) { Listed = -99; Done.Reset(); } double& Last = Done.FindOrAdd(Of, -99); if (T - Last < .3) return; Last = T;
+	if (T - Listed > 2)
+	{
+		Listed = T; Bare.Reset(); for (auto It = Done.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+		for (TObjectIterator<ULightComponent> It; It; ++It) { ULightComponent* const L = *It; if (L->GetWorld() != W || !L->IsRegistered()) continue; const bool bShades = L->CastShadows; if (bool(L->LightingChannels.bChannel1) != bShades) L->SetLightingChannels(L->LightingChannels.bChannel0, bShades, L->LightingChannels.bChannel2); if (ULocalLightComponent* const C = Cast<ULocalLightComponent>(L); C && !bShades) Bare.Add({C}); }
+	}
+	const size_t H = size_t(Ride::Joint::Head); const FTransform& To = Body->GetComponentTransform(); const FVector Face = To.TransformVectorNoScale(Bones.ToMesh(Now.Turn[H].Turn({0, 0, -1}))).GetSafeNormal(), At = To.TransformPosition(Bones.ToMesh(Now.At[H] + Now.Turn[H].Turn({0, .05, -.09})) * 100); double Front = 0, Behind = 0;
+	for (const FLamp& B : Bare) if (const ULocalLightComponent* const C = B.C.Get(); C && C->IsVisible() && C->Intensity > 0) { const FVector D = C->GetComponentLocation() - At; const double Far = D.Size(); if (Far > C->AttenuationRadius) continue; if (const USpotLightComponent* const S = Cast<USpotLightComponent>(C); S && (S->GetForwardVector() | -D) < Far * FMath::Cos(FMath::DegreesToRadians(S->OuterConeAngle))) continue; const double Much = FMath::Square(1 - FMath::Square(FMath::Square(Far / C->AttenuationRadius))) * C->ComputeLightBrightness() / FMath::Max(900., Far * Far), Way = (D | Face) / FMath::Max(1., Far); (Way < .05 ? Behind : Front) += Much * FMath::Min(1., FMath::Abs(Way) + .3); }
+	const bool bHide = Behind > .25 * Front && Behind > 0; TArray<UGroomComponent*> All; Of->GetComponents(All); for (UGroomComponent* G : All) { const FString N = G->GetName(); if (!N.StartsWith(TEXT("Beard")) && !N.StartsWith(TEXT("Mustache")) && !N.StartsWith(TEXT("Eyebrows")) && !N.StartsWith(TEXT("Fuzz")) && !N.StartsWith(TEXT("Peachfuzz")) && !N.StartsWith(TEXT("Eyelashes"))) continue; if (bool(G->LightingChannels.bChannel0) == bHide) G->SetLightingChannels(!bHide, true, false); }
+}
 void FRidePerson::Thrift(double Far)
 {
 	const bool bRays = Far < (bMirrored ? 10 : 8.5), bShade = !bCrowd || Far < (bShades ? 14 : 12); if (!Actor || (bRays == bMirrored && bShade == bShades)) return; bMirrored = bRays; bShades = bShade; if (Had.IsEmpty()) { TArray<UPrimitiveComponent*> All; Actor->GetComponents(All); for (UPrimitiveComponent* C : All) if (C->bVisibleInRayTracing || C->CastShadow) Had.Add({C, bool(C->bVisibleInRayTracing), bool(C->CastShadow)}); }
@@ -96,6 +113,7 @@ void FRidePerson::Wear(const Ride::Self& As)
 		Actor->GetComponents(Skins); // the new ones too
 	}
 	if (As.bGirl) for (USkeletalMeshComponent* C : Skins) for (int32 K = 0; K < C->GetNumMaterials(); K++) if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("skin ") + Who + TEXT(" ") + Nr(P::Beard) + TEXT(" ") + C->GetName() + TEXT(" ") + FString::FromInt(K))) C->SetMaterial(K, M); // make-up: another skin for the face
+	if (Anim) for (const USkeletalMeshComponent* C : Skins) if (C->GetName().Equals(TEXT("Face"))) Anim->Bones.Kiss(C->GetSkeletalMeshAsset()); // where a bottle or a cigarette has to go
 	// Colours, under whatever names the materials have for them.
 	const auto& Rows = Ride::PersonRows(As.bGirl); const auto Ink = [&](P::Part Part) { const uint32 N = Rows[size_t(Part)].Inks[size_t(Of[size_t(Part)])]; return FLinearColor::FromSRGBColor(FColor(uint8(N >> 16), uint8(N >> 8), uint8(N))); }; TArray<UMeshComponent*> All; Actor->GetComponents(All);
 	for (UMeshComponent* C : All) for (int32 K = 0; K < C->GetNumMaterials(); K++)
@@ -115,7 +133,7 @@ FTransform FRidePerson::HeadNow() const
 }
 void FRidePerson::Settle() { if (!*this) return; Skin->TickAnimation(0, false); Skin->RefreshBoneTransforms(); }
 const Ride::Body* FRidePerson::Rest() const { return Anim ? &Anim->Bones.Rest : nullptr; }
-void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T);
+void FRidePerson::Move(const Ride::Poser& Pose, const Ride::Frame3& Body) { if (!*this) return; Anim->Set(Pose.S); FTransform T = Anim->Bones.InWorld(Body); T.SetScale3D(FVector(Tall)); Skin->SetWorldTransform(T); if (bShown) Whiskers(Actor, Skin, Anim->Bones, Pose.S);
 	const UWorld* const W = Actor->GetWorld(); const APlayerController* const P = W && W->IsGameWorld() ? W->GetFirstPlayerController() : nullptr; if (!P || !P->PlayerCameraManager || W->GetRealTimeSeconds() - Looked < .25) return; Looked = W->GetRealTimeSeconds();
 	const FVector To = T.GetLocation() + FVector(0, 0, 160 * Tall) - P->PlayerCameraManager->GetCameraLocation(); const double Far = To.Size() / 100 * FMath::Tan(FMath::DegreesToRadians(P->PlayerCameraManager->GetFOVAngle() / 2)); const bool bAhead = (To | P->PlayerCameraManager->GetCameraRotation().Vector()) > -30;
 	if (const bool bWant = !bNoHead && bShown && bAhead && Far < (bCrowd ? (bFine ? 1.3 : 1) : bFine ? 2.6 : 2) && (bFine || Fines < (bCrowd ? 1 : 2)); bWant != bFine) Fine(bWant); // Far: as if through a lens of ninety degrees

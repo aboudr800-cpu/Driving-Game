@@ -144,6 +144,11 @@ namespace Ride
 #undef FIT_ARCHES
 	};
 	std::array<double, 2> ArchOf(int Car, int End) { const double* const A = Arches[Car][End]; return {Fits()[size_t(Car)].End[End].R + A[0], A[1]}; }
+	std::array<Corner, 2> OwnCorners(int Car)
+	{
+		struct Stood { const char* Id; double At[2]; }; static constexpr Stood Lean[] = {{"svj", {2.1, 2.8}}, {"trackhawk", {1.6, 1.1}}, {"mclaren", {2.5, 2.}}, {"nismo", {1.5, 1.5}}, {"huracan", {1., 1.5}}}; // degrees, as car_parts.py measures them; the calipers of the models lean by them too
+		std::array<Corner, 2> O; for (int E = 0; E < 2; E++) { O[size_t(E)] = CornerOf(Car, nullptr, E); O[size_t(E)].Camber = 0; for (const Stood& L : Lean) if (Fits()[size_t(Car)].Id == L.Id) O[size_t(E)].Camber = -L.At[E] * 3.14159265358979 / 180; } return O;
+	}
 	std::array<RimEnd, 2> StockEnds(int Car) { const FitEnd* const E = Fits()[size_t(Car)].End; return {Own(E[0]), Own(E[1])}; }
 	RimSet CleanRims(int Car, const RimSet& Asked, const FitWith& With) { RimSet O; O.Style = Asked.Style >= 0 && size_t(Asked.Style) < RimStyles().size() ? Asked.Style : -1; for (int I = 0; I < 2; I++) O.End[size_t(I)] = FitOne(PlaceOf(Car, I, With), Asked.End[size_t(I)], StyleOf(O.Style)); return O; }
 

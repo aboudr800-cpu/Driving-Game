@@ -117,13 +117,22 @@ namespace Ride
 		if (bNew) { T = V[0]; Gulp = V[12]; Blown = V[10]; BlowFor = V[11]; } if (std::abs(Time - V[1]) > .3) Time = V[1]; Catch = V[2]; Lit = V[3]; if (bNew) Tilted = Clamp(V[4], 0, 3); S.Brand = Br; Has.Cash = Hu * 100.; Has.Cigarettes = Has.Joints = 1; Has.bLighter = true; Has.Beer_.clear(); if (It == 1) Has.Beer_.push_back({Br, Clamp(V[5], 0, 1), (Fl & 64) != 0, true}); S.Tobacco = Clamp(V[6], 0, .08); S.Ash = Clamp(V[7], 0, .016); Drag = Clamp(V[8], 0, 1); Lungs = Clamp(V[9], 0, 5); return true;
 	}
 	Frame3 EyesIn(const Poser& P, double Pitch) { const size_t K = size_t(Joint::Spine3); const Quat& Q = P.S.Turn[K]; Frame3 F; F.At = Q.Turn(EyesOf(P.B) - P.B.At[K]) + P.S.At[K]; F.Right = {1, 0, 0}; F.Up = {0, std::cos(Pitch), std::sin(Pitch)}; F.Out = {0, -std::sin(Pitch), std::cos(Pitch)}; return F; } // the eyes go where the chest goes, but look level
+	Frame3 FaceIn(const Poser& P, const Vec& Mouth, double Pitch, double Tall)
+	{
+		const Quat& Q = P.S.Turn[size_t(Joint::Head)]; const Vec Is = P.S.Of(P.B, Joint::Head, Mouth), Way = Q.Turn({0, 0, -1}); const double Yaw = std::atan2(-Way.X, -Way.Z), C = std::cos(Yaw), S = std::sin(Yaw), Cp = std::cos(Pitch), Sp = std::sin(Pitch);
+		Frame3 F; F.Right = {C, 0, -S}; F.Up = {S * Sp, Cp, C * Sp}; F.Out = {S * Cp, -Sp, C * Cp}; const Vec L = Lips * (1 / Tall); F.At = Is - F.Right * L.X - F.Up * L.Y - F.Out * L.Z; return F;
+	}
+	double Habits::AtLips() const
+	{
+		double D = 9; if (Item == 1 && S.bBottle) D = ((InTumbler(S.Brand) ? S.Bottle.Of({0, Glass::Low, 0}) : S.Bottle.Of({0, Glass::Tall - .004, 0})) - Lips).Length() - (InTumbler(S.Brand) ? Glass::Wide : 0); else if (bSmoke() && S.bCigarette) D = (S.Cigarette.At - Lips).Length(); return 1 - Ease((D - .02) / .22);
+	}
 	void ArmsUp(Poser& P, const HandGoal& L, const HandGoal& R, const Frame3& E)
 	{
 		const auto Way = [&E](const Vec& V) { return E.Right * V.X + E.Up * V.Y + E.Out * V.Z; }; for (const bool W : {false, true}) { const HandGoal& G = W ? R : L; if (!G.bOn) continue; P.Reach(W, E.Of(G.Wrist), {Way(G.F.X), Way(G.F.Y), Way(G.F.Z)}, Way(G.Pole), .06); P.Fingers(W, G.Fingers); }
 	}
-	Gaze GazeOf(const Frame3& B, const Frame3& E)
+	Gaze GazeOf(const Frame3& B, const Frame3& E, double Tall)
 	{
-		const auto W = [&B](const Vec& V) { return B.Right * V.X + B.Up * V.Y + B.Out * V.Z; }; const Vec Fwd = W(E.Out) * -1., Rt = W(E.Right); Gaze G; G.At = B.Of(E.At); G.Yaw = std::atan2(-Fwd.X, -Fwd.Z); G.Pitch = std::asin(Clamp(Fwd.Y, -1, 1)); const Vec R0{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, U0 = R0.Cross(Fwd); G.Roll = std::atan2(-Rt.Dot(U0), Rt.Dot(R0)); return G;
+		const auto W = [&B](const Vec& V) { return B.Right * V.X + B.Up * V.Y + B.Out * V.Z; }; const Vec Fwd = W(E.Out) * -1., Rt = W(E.Right); Gaze G; G.At = B.Of(E.At * Tall); G.Yaw = std::atan2(-Fwd.X, -Fwd.Z); G.Pitch = std::asin(Clamp(Fwd.Y, -1, 1)); const Vec R0{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, U0 = R0.Cross(Fwd); G.Roll = std::atan2(-Rt.Dot(U0), Rt.Dot(R0)); return G;
 	}
 	void Habits::Fall(double Dt, const std::function<double(double, double)>& Ground)
 	{
@@ -192,8 +201,8 @@ namespace Ride
 		if (bSmoke() && bLit && Is != Drops) { const double Fast = (Drag > .3 ? .0042 : .000085) * (Item == 3 ? .8 : 1), Eat = std::min(S.Tobacco, Fast * Dt); S.Tobacco -= Eat; S.Ash = std::min(.016, S.Ash + Eat * .8); } S.Ember += ((bSmoke() && bLit ? Drag > .3 ? 1 : .22 + .04 * std::sin(Time * 2.1) : 0) - S.Ember) * (1 - std::exp(-Dt * (Drag > .3 ? 7 : 2.2))); if (!bLit) S.Ember = 0;
 		if (Is == Nothing) { S = Seen(); Item = 0; bLit = false; } else Pose(Dt, Eyes.Pitch);
 		// Smoke: a thread from the tip, and a cloud from the mouth.
-		if (bSmoke() && bLit && S.bCigarette) { ToSmoke += Dt * (Drag > .3 ? 6 : 26); const Frame3 W = InWorld(Eyes, S.Cigarette); while (ToSmoke > 1) { ToSmoke -= 1; Air.Add(W.Of({0, .022 + S.Tobacco + S.Ash, 0}), Moving * .4 + Vec{0, .16, 0}, 2.6, .0028, .022, .34); } }
-		if (Blown < BlowFor && BlowFor > 0) { const double Was_ = Blown; Blown += Dt; if (Was_ < 0 && Blown >= 0) Say(HabitSound::Blow); if (Blown > 0) { const Vec Way = WayOf(Eyes.Yaw, Eyes.Pitch - .22), Mouth = InWorld(Eyes, Along(Lips + Vec{0, 0, -.02}, {0, 1, 0}, {0, 0, 1})).At; const double K = Blown / BlowFor; for (int I = 0; I < (std::fmod(Time * 90, 1.) < 90 * Dt ? 1 : 0); I++) Air.Add(Mouth, Moving + Way * (1.7 * (1 - .55 * K)) + Vec{(Rnd() - .5) * .34, (Rnd() - .5) * .30, (Rnd() - .5) * .34}, Item == 3 ? 3.4 : 2.7, .016, .15, (Item == 3 ? .62 : .46) * (1 - .5 * K)); if (Blown >= BlowFor) BlowFor = 0; } }
+		if (bSmoke() && bLit && S.bCigarette) { ToSmoke += Dt * (Drag > .3 ? 6 : 26); const Frame3 W = InWorld(Eyes, S.Cigarette); while (ToSmoke > 1) { ToSmoke -= 1; Air.Add(W.Of({0, .022 + S.Tobacco + S.Ash, 0}), Moving * .4 + Vec{0, .16, 0}, 2.6, .0028, .024, .21); } }
+		if (Blown < BlowFor && BlowFor > 0) { const double Was_ = Blown; Blown += Dt; if (Was_ < 0 && Blown >= 0) Say(HabitSound::Blow); if (Blown > 0) { const Vec Way = WayOf(Eyes.Yaw, Eyes.Pitch - .22), Mouth = InWorld(Eyes, Along(Lips + Vec{0, 0, -.02}, {0, 1, 0}, {0, 0, 1})).At; const double K = Blown / BlowFor; for (int I = 0; I < (std::fmod(Time * 90, 1.) < 90 * Dt ? 1 : 0); I++) Air.Add(Mouth, Moving + Way * (1.7 * (1 - .55 * K)) + Vec{(Rnd() - .5) * .34, (Rnd() - .5) * .30, (Rnd() - .5) * .34}, Item == 3 ? 3.4 : 2.7, .016, .15, (Item == 3 ? .40 : .28) * (1 - .5 * K)); if (Blown >= BlowFor) BlowFor = 0; } }
 		Air.Step(Dt, Wind); Fall(Dt, Ground);
 	}
 

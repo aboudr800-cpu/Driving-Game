@@ -21,7 +21,7 @@ namespace Ride
 		{
 			// Between where the wheel was in the last picture and where it is now, so that a fast car leaves a trail and not a string of beads.
 			H.Owed--; const double K = Random(), Back = Clamp(S.Spin, -4, 26) * (.05 + .07 * Random()); const Vec Side = S.Across * ((Random() - .5) * (.7 + 1.1 * Hot)); Bit& B = New(From + (S.At - From) * K + Vec{0, .1 + .08 * Random(), 0} + S.Across * ((Random() - .5) * S.Half), S.Vel * (.14 + .1 * Random()) - S.Ahead * Back + Side + Vec{0, .12 + .3 * Random() + .25 * Hot, 0}, 0, Dt * (1 - K));
-			B.Amount = (.055 + .64 * Thick) * Level * std::min(1., S.Slide * 1.6) * (1 - .75 * Clamp(Wet, 0, 1)) * (.75 + .5 * Random()) * (1 + .4 * (1 - Ease)); B.Hot = Hot; B.Life = .8 + 3.6 * Hot * Hot + (.6 + 1.2 * Hot) * Random(); B.Start = .3 + .25 * Random(); B.Grow = .75 + .95 * Hot + .35 * Random(); B.bWisp = Random() > .15 + .75 * Hot;
+			B.Amount = (.040 + .47 * Thick) * Level * std::min(1., S.Slide * 1.6) * (1 - .75 * Clamp(Wet, 0, 1)) * (.75 + .5 * Random()) * (1 + .4 * (1 - Ease)); B.Hot = Hot; B.Life = .8 + 3.6 * Hot * Hot + (.6 + 1.2 * Hot) * Random(); B.Start = .3 + .25 * Random(); B.Grow = .75 + .95 * Hot + .35 * Random(); B.bWisp = Random() > .15 + .75 * Hot;
 		}
 	}
 	void TyreSmoke::Spray(double& Owed, const Vec& At, const Vec& Vel, double Dt, double Wet, bool bHeavy)

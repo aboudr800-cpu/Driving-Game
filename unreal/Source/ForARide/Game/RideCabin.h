@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Cabin/Cabin.h"
+#include "Cabin/CabinState.h"
 #include "Cabin/Dash.h"
 #include "Cabin/Dials.h"
 #include "Foot/Doors.h"
@@ -24,5 +25,5 @@ public:
 
 private:
 	struct FPiece { TObjectPtr<UStaticMeshComponent> C; TObjectPtr<UMaterialInstanceDynamic> M; int32 Key = -1; FVector Rest = FVector::ZeroVector; }; UStaticMeshComponent* Make(const FString& Name, USceneComponent* To, const FVector& Where, bool bShadow); UMaterialInstanceDynamic* Slot(UStaticMeshComponent* C, const TCHAR* Role); void Lights(const FNow& N); void Wet(const FNow& N); void Behind(const FNow& N); void Strip(); void Pictures(const FNow& N);
-	TObjectPtr<USceneCaptureComponent2D> Back[3]; TObjectPtr<UTextureRenderTarget2D> BackT[3]; double BackAt[3] = {-9, -9, -9}, BackLast = -9, BackHid = -9; /* what the mirrors show: a picture each, taken in turns */ TWeakObjectPtr<AActor> Of; TObjectPtr<UStaticMeshComponent> Body, Glass, Wheel, Door[2]; const Ride::CabinPlaces* At = nullptr; std::string Car; FString From; TArray<TObjectPtr<UStaticMeshComponent>> Made; TArray<FPiece> Buttons, Signs; TObjectPtr<UStaticMeshComponent> Strips, StarsC, Pane, Paddle[2], Mirror[3], Arm[2]; TObjectPtr<UMaterialInstanceDynamic> LedM[7], StarM, ScreenM, DialM, ShiftM, MirrorM[3], RainM; TArray<TObjectPtr<UPointLightComponent>> Lamps; TObjectPtr<UTextureRenderTarget2D> ScreenT, DialT, FaceT, LitT, CoverT; TObjectPtr<UTexture2D> CoverOwn; Ride::Sheet Sheet; Ride::Dials Dials_; std::string CoverOf; bool bPainted = false, bOwnCover = false, bRains = false, bWholeOne = false, bAimed = false; float Run = 0, Fast = 0;
+	TObjectPtr<USceneCaptureComponent2D> Back[3]; TObjectPtr<UTextureRenderTarget2D> BackT[3]; double BackAt[3] = {-9, -9, -9}, BackLast = -9, BackHid = -9; /* what the mirrors show: a picture each, taken in turns */ TWeakObjectPtr<AActor> Of; TObjectPtr<UStaticMeshComponent> Body, Glass, Wheel, Door[2]; const Ride::CabinPlaces* At = nullptr; std::string Car; FString From; TArray<TObjectPtr<UStaticMeshComponent>> Made; TArray<FPiece> Buttons, Signs; TObjectPtr<UStaticMeshComponent> Strips, StarsC, Pane, Paddle[2], Mirror[3], Arm[2]; TObjectPtr<UMaterialInstanceDynamic> LedM[7], StarM, ScreenM, DialM, ShiftM, MirrorM[3], RainM; TArray<TObjectPtr<UPointLightComponent>> Lamps; TObjectPtr<UTextureRenderTarget2D> ScreenT, DialT, FaceT, LitT, CoverT; TObjectPtr<UTexture2D> CoverOwn; Ride::Sheet Sheet; Ride::Dials Dials_; std::string CoverOf; bool bPainted = false, bOwnCover = false, bRains = false, bWholeOne = false, bAimed = false; float Run = 0, Fast = 0; Ride::Wipers Theirs; /* how wet the glass is of a car nobody here sits in */
 };

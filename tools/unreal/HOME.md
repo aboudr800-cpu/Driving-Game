@@ -37,6 +37,17 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 - The first quick one: write the minutes down here, against those of a full one. Then play it: garage, one drive, house, casino. `skip` relies on Unreal's `-skipcook`, `some` on `-cookincremental`, which Epic still calls beta: for a version with new maps or models do a full one before sending.
 - Never empty `unreal/Saved/Cooked`.
 
+## Wheels, rain, buttons, smoking (1 January 2027)
+
+Reported by the players, mended in the cloud, never tried in Unreal. Do it with the first compile, before the pack.
+
+1. Compile. ★ `python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`, then `node tools/unreal/prepare.mjs spins` (the tires must have been made: `prepare.mjs wheels`).
+2. ★ In the Output Log (Cmd), in this order: `unreal_materials.py` (first: it adds the number `Rain` the others ask for), `unreal_effects.py`, `unreal_weather.py`, `unreal_wheels.py`, `unreal_cars.py`, `unreal_store.py`. No map has to be built again.
+3. Wheels: every car, stock, on the spot and at speed, from the side and from behind. No wobble (SVJ), dark rubber with readable letters on both sides, slicks on the NASCAR and the GT3 R, size on the wall, tires bulge where they stand.
+4. Rain: the card Rain, then the weather Rain in a shared world. Falling rain near and far, splashes, rings in puddles, drops on the windscreen from inside and outside, beads on the paint that go back along the car above 30 mph, dry paint in the house's garage, dry inside. `stat gpu` with and without: more than 1.5 ms for the rain means fewer cards (`FallMany` in `RideFall.cpp`) or beads from nearer only (`Sharp` in `unreal_cars.py`).
+5. Buttons: drive 60 mph and more, point at the screen's buttons and the car's own ones. What lights up must be what is under the mouse, in every car.
+6. Smoking and drinking by a short and a tall person: the tip at the lips. Smoke thin and round from the side. Beards in the evening with a lamp behind the head: no bright edge. The McLaren's doors: no streaks.
+
 ## Mirrors, hair and motion blur (31 December 2026)
 
 Reported by the players in version 1, mended in the cloud, never tried in Unreal. Do it with the first compile, before the pack.

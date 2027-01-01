@@ -51,13 +51,13 @@ void FRideStore::Things(AActor* Owner)
 	static const TCHAR* const Parts[] = {TEXT("LighterBody"), TEXT("LighterWheel"), TEXT("LighterHammer"), TEXT("LighterLid")}; for (int32 K = 0; K < 4; K++) Lighter[K] = Make(Parts[K]); for (int32 K = 0; K < 15; K++) if (K < 6 || K > 8) Notes[K] = Many(Creased[K]);
 	const auto Lit = [&](TObjectPtr<UPointLightComponent>& L, float Reach, float Kelvin) { L = NewObject<UPointLightComponent>(Owner); L->SetupAttachment(Owner->GetRootComponent()); L->SetUsingAbsoluteLocation(true); L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0); L->SetAttenuationRadius(Reach); L->SetSourceRadius(.5f); L->SetUseTemperature(true); L->SetTemperature(Kelvin); L->SetVisibility(false); L->RegisterComponent(); }; Lit(Fire, 260, 1900); Lit(Coal, 70, 1500); Coal->SetCastShadows(false);
 	// Smoke: small sheets that turn to the eye, each with a thickness and a place in the noise of its own (M_Smoke).
-	Puffs = Many(TEXT("/Engine/BasicShapes/Plane.Plane"), 2); if (Puffs) { if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Materials/M_Smoke.M_Smoke"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Puffs->SetMaterial(0, M); Puffs->SetCastShadow(false); }
+	Puffs = Many(TEXT("/Engine/BasicShapes/Plane.Plane"), 3); if (Puffs) { if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Materials/M_Smoke.M_Smoke"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Puffs->SetMaterial(0, M); Puffs->SetCastShadow(false); }
 }
 void FRideStore::OpenHands(AActor* Owner) { Mine = Owner; Things(Owner); }
-void FRideStore::Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears)
+void FRideStore::Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears, const FVector* From)
 {
 	Ride::HabitInput In; In.bUse = Habits.bUses; const int32 Many = FMath::Clamp(FMath::RoundToInt32(Seconds * 120), 1, 12); for (int32 K = 0; K < Many; K++) { Time += double(Seconds) / Many; Habits.Step(In, Eyes, Moving, [Floor](double, double) { return Floor; }, {.5 * FMath::Sin(Time * .11), 0, .4}, FMath::Min(double(Seconds) / Many, .02)); }
-	if (Ears) for (const Ride::HabitSound H : Habits.Heard) Ears->Tell(Ride::Little(uint8(Ride::Little::Cap) + uint8(H))); Habits.Heard.clear(); Hands(Eyes, nullptr, false); Air(Eyes);
+	if (Ears) for (const Ride::HabitSound H : Habits.Heard) Ears->Tell(Ride::Little(uint8(Ride::Little::Cap) + uint8(H))); Habits.Heard.clear(); Hands(Eyes, nullptr, false); { Ride::Gaze Seen = Eyes; if (From) Seen.At = Ride::FromUnreal(*From); Air(Seen); } // the puffs turn to whoever looks at them: turned to the smoker's own eyes they were flat sheets from the side
 }
 
 void FRideStore::Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSound> Ears)
@@ -173,20 +173,20 @@ void FRideStore::Bottles()
 void FRideStore::Folks(float Seconds)
 {
 	const Ride::Shop* S = Shop(); if (!S) return; const Ride::Folk* Both[] = {&S->Clerk, &S->Dealer};
-	for (int32 K = 0; K < 2; K++) if (Person& P = People[K]; P.Move && P.Body) { const Ride::Folk& F = *Both[K]; Ride::Poser Pose(P.Move->Bones.Rest); Ride::Play(Pose, F, Time + K * 7); P.Move->Set(Pose.S); const double Cs = FMath::Cos(F.Yaw), Sn = FMath::Sin(F.Yaw); Ride::Frame3 B; B.At = F.At; B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; P.Body->SetWorldTransform(P.Move->Bones.InWorld(B)); }
+	for (int32 K = 0; K < 2; K++) if (Person& P = People[K]; P.Move && P.Body) { const Ride::Folk& F = *Both[K]; Ride::Poser Pose(P.Move->Bones.Rest); Ride::Play(Pose, F, Time + K * 7); P.Move->Set(Pose.S); FRidePerson::Whiskers(P.Actor, P.Body, P.Move->Bones, Pose.S); const double Cs = FMath::Cos(F.Yaw), Sn = FMath::Sin(F.Yaw); Ride::Frame3 B; B.At = F.At; B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; P.Body->SetWorldTransform(P.Move->Bones.InWorld(B)); }
 }
 
 // The player's own body under their own eyes, posed as friends see it, the hands on whatever they hold. False when there is nobody: then the plain arms do it.
 bool FRideStore::Mine_(const Ride::Gaze& Eyes, const Ride::HandGoal& Left, const Ride::HandGoal& Right, bool bHide)
 {
-	const bool bThere = Own && *Own && Own->Rest(); const bool bWalks = Gait.What == Ride::Doing::Walking; bOwn = bThere && (bWalks ? !bHide || bSelf : !bHide && (Left.bOn || Right.bOn)); if (!bOwn) return bThere;
+	bFace = false; const bool bThere = Own && *Own && Own->Rest(); const bool bWalks = Gait.What == Ride::Doing::Walking; bOwn = bThere && (bWalks ? !bHide || bSelf : !bHide && (Left.bOn || Right.bOn)); if (!bOwn) return bThere;
 	const Ride::Body& R = *Own->Rest(); const double K = Own->TallNow(); Ride::Poser P(R); Ride::HandGoal L_ = Left, R_ = Right; L_.Wrist = L_.Wrist * (1 / K); R_.Wrist = R_.Wrist * (1 / K); const Ride::Frame3 E = Ride::InWorld(Eyes, Ride::Frame3{}); Ride::Frame3 B;
 	if (bWalks)
 	{
 		if (Gait.Speed > .15f || Gait.Low > .05f) Ride::Walk(P, {Gait.Phase, Gait.Speed, Gait.Low, 0}, Time); else Ride::Stand(P, Time, .4);
 		const double Cs = FMath::Cos(double(Gait.Body)), Sn = FMath::Sin(double(Gait.Body)); B.Right = {Cs, 0, -Sn}; B.Up = {0, 1, 0}; B.Out = {Sn, 0, Cs}; Ride::Vec Is = Ride::EyesIn(P, 0).At * K; { const double Down = FMath::Clamp(-Eyes.Pitch, 0., 1.4); Is.Z -= .05 + .17 * FMath::Sin(Down); Is.Y += .05 * FMath::Sin(Down); } /* whoever looks down brings the head forward, over the chest instead of into the collar */ B.At = E.At - B.Right * Is.X - B.Up * Is.Y - B.Out * Is.Z; if (FMath::Abs(B.At.Y - double(Gait.Y)) < .2) B.At.Y = double(Gait.Y);
 		const auto In = [&B](const Ride::Vec& V) { return Ride::Vec{B.Right.Dot(V), B.Up.Dot(V), B.Out.Dot(V)}; }; Ride::Frame3 Me; Me.At = In(E.At - B.At) * (1 / K); Me.Right = In(E.Right); Me.Up = In(E.Up); Me.Out = In(E.Out);
-		Ride::LookAt(P, Me.At - Me.Out * 4., .8); Ride::ArmsUp(P, L_, R_, Me);
+		Ride::LookAt(P, Me.At - Me.Out * 4., .8); if (const double Near = bSelf && Own->Bones() ? Habits.AtLips() : 0; Near > 0) { Me = Ride::Between(Me, Ride::FaceIn(P, Own->Bones()->Lips, Eyes.Pitch, K), Near); FaceNow = Ride::GazeOf(B, Me, K); bFace = true; } /* in a picture of oneself it has to be at one's lips, not where one's own eyes like to see it */ Ride::ArmsUp(P, L_, R_, Me);
 	}
 	else { Ride::ArmsOf(P, L_, R_, Eyes.Pitch); B = Ride::BodyIn(E, R, Eyes.Pitch); B.At = E.At + (B.At - E.At) * K; }
 	Own->Show(true); Own->Headless(!(bSelf && bHide)); Own->Move(P, B); Own->Settle(); /* at once: a picture later the hands would trail behind the phone */ return true;
@@ -194,7 +194,7 @@ bool FRideStore::Mine_(const Ride::Gaze& Eyes, const Ride::HandGoal& Left, const
 
 void FRideStore::Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide)
 {
-	const auto& S = Habits.S; const auto World = [&Eyes](const Ride::Frame3& F) { return Ride::InWorld(Eyes, F); }; Ride::HandGoal Left = S.Left, Right = S.Right; if (Phone) Ride::HandsOnPhone(*Phone, bSelf ? 0 : Sideways, Left, Right); const bool bArms = !Mine_(Eyes, Left, Right, bHide) && !bHide && (Left.bOn || Right.bOn);
+	const auto& S = Habits.S; const auto World = [&](const Ride::Frame3& F) { return Ride::InWorld(bFace ? FaceNow : Eyes, F); }; Ride::HandGoal Left = S.Left, Right = S.Right; if (Phone) Ride::HandsOnPhone(*Phone, bSelf ? 0 : Sideways, Left, Right); const bool bArms = !Mine_(Eyes, Left, Right, bHide) && !bHide && (Left.bOn || Right.bOn);
 	if (Arms) { Arms->SetVisibility(bArms); if (bArms && ArmsMove) { const Ride::Body& B = ArmsMove->Bones.Rest; Ride::Poser P(B); Ride::ArmsOf(P, Left, Right, Eyes.Pitch); ArmsMove->Set(P.S); const Ride::Frame3 At = Ride::BodyIn(Ride::InWorld(Eyes, Ride::Frame3{}), B, Eyes.Pitch); Arms->SetWorldTransform(ArmsMove->Bones.InWorld(At)); } }
 	const bool bOn = !bHide; const Ride::Frame3 Bt = World(S.Bottle);
 	for (int32 K = 0; K < 6; K++) { Put(Bottle[K], bOn && S.bBottle && S.Brand == K, Bt); if (K < 3) Put(Cap[K], bOn && S.bCap && S.Brand == K, World(S.Cap)); if (Bottle[K].M) Bottle[K].M->SetScalarParameterValue(TEXT("Cold"), K < 3 ? float(Chill) : .12f); }
@@ -222,9 +222,9 @@ void FRideStore::Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool b
 
 void FRideStore::Air(const Ride::Gaze& Eyes)
 {
-	if (!Puffs) return; const FVector E = Ride::ToUnreal(Eyes.At); TArray<FTransform> W; TArray<float> Data; for (const Ride::Puff& P : Habits.Air.Puffs) { const double How = Ride::Smoke::Shows(P); if (How < .004) continue; const FVector At = Ride::ToUnreal(P.At), To = (E - At).GetSafeNormal(); W.Emplace(FQuat(To, P.Turn) * FRotationMatrix::MakeFromZ(To).ToQuat(), At, FVector(P.Size * 2)); Data.Add(float(How)); Data.Add(float(FMath::Frac(P.Turn * 3.7))); } // the engine's plane is a metre wide
+	if (!Puffs) return; const FVector E = Ride::ToUnreal(Eyes.At); TArray<FTransform> W; TArray<float> Data; for (const Ride::Puff& P : Habits.Air.Puffs) { const double How = Ride::Smoke::Shows(P); if (How < .004) continue; const FVector At = Ride::ToUnreal(P.At), To = (E - At).GetSafeNormal(); W.Emplace(FQuat(To, P.Turn) * FRotationMatrix::MakeFromZ(To).ToQuat(), At, FVector(P.Size * 2)); Data.Add(float(How)); Data.Add(float(FMath::Frac(P.Turn * 3.7))); Data.Add(float(P.Age / P.Life)); } // the engine's plane is a metre wide
 	if (Puffs->GetInstanceCount() != W.Num()) { Puffs->ClearInstances(); if (W.Num()) Puffs->AddInstances(W, false, true); } else if (W.Num()) Puffs->BatchUpdateInstancesTransforms(0, W, true, false, true);
-	for (int32 K = 0; K < W.Num(); K++) for (int32 N = 0; N < 2; N++) Puffs->SetCustomDataValue(K, N, Data[K * 2 + N], false); if (W.Num()) Puffs->MarkRenderStateDirty();
+	for (int32 K = 0; K < W.Num(); K++) for (int32 N = 0; N < 3; N++) Puffs->SetCustomDataValue(K, N, Data[K * 3 + N], false); if (W.Num()) Puffs->MarkRenderStateDirty();
 }
 
 void FRideStore::Show(float Seconds)

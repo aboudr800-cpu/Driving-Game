@@ -30,6 +30,7 @@ namespace Ride
 	std::array<RimEnd, 2> StockEnds(int Car);
 	RimSet CleanRims(int Car, const RimSet& Asked, const FitWith& With = {}); // only what can be built, as close as possible to what was asked
 	Corner CornerOf(int Car, const RimSet* Rims, int End, const FitWith& With = {}); // Rims: null for the car as it came
+	std::array<Corner, 2> OwnCorners(int Car); // the wheels the car came with, as they are drawn: how far they lean. Their models lie straight on the axle since tools/unreal/tires.py, or they would wobble as they turn
 	EndLimits LimitsOf(int Car, const RimSet& Rims, int End, const FitWith& With = {});
 
 	extern const char* const SetupNames[5]; extern const char* const SetupNotes[5];

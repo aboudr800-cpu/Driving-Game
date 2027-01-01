@@ -1,4 +1,5 @@
 #include "Game/RideBody.h"
+#include "Foot/Habits.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/AnimNodeBase.h"
@@ -29,7 +30,18 @@ void FRideBones::Learn(const USkeletalMesh* Mesh)
 	const auto Ours = [this](const FVector& V) { return Ride::Vec{(V | Right) / 100, (V | Up) / 100, -(V | Fwd) / 100}; }; static const auto& Parents = Ride::Parents();
 	for (int32 K = 0; K < int32(Ride::Joints); K++) { const int32 P = Parents[size_t(K)]; if (Of[K] != INDEX_NONE) Rest.At[size_t(K)] = Ours(At[Of[K]].GetLocation()); else { const Ride::Body& M = Ride::Man(); Rest.At[size_t(K)] = P < 0 ? M.At[0] : Rest.At[size_t(P)] + (M.At[size_t(K)] - M.At[size_t(P)]); } }
 	for (const bool W : {false, true}) if (Of[int32(Ride::On(J::TwistL, W))] == INDEX_NONE) Rest.At[size_t(Ride::On(J::TwistL, W))] = (Rest.At[size_t(Ride::On(J::FarmL, W))] + Rest.At[size_t(Ride::On(J::HandL, W))]) * .5;
-	bGood = true;
+	Lips = Ride::EyesOf(Rest) + Ride::Vec{0, -.066, -.030}; bGood = true;
+}
+void FRideBones::Kiss(const USkeletalMesh* Face)
+{
+	if (!Face || !bGood) return; const FReferenceSkeleton& R = Face->GetRefSkeleton(); const TArray<FTransform>& Local = R.GetRefBonePose(); TArray<FTransform> At; At.SetNum(Local.Num()); int32 N = 0; Ride::Vec Sum; double Front = 1e9;
+	for (int32 K = 0; K < Local.Num(); K++)
+	{
+		const int32 P = R.GetParentIndex(K); At[K] = P == INDEX_NONE ? Local[K] : Local[K] * At[P]; const FString Is = R.GetBoneName(K).ToString(); if (!Is.StartsWith(TEXT("FACIAL_C_LipUpper")) && !Is.StartsWith(TEXT("FACIAL_C_LipLower"))) continue;
+		const FVector V = At[K].GetLocation(); const Ride::Vec Q{(V | Right) / 100, (V | Up) / 100, -(V | Fwd) / 100}; Sum += Q; Front = FMath::Min(Front, Q.Z); N++;
+	}
+	if (!N) { UE_LOG(LogTemp, Warning, TEXT("Ride: %s has no lips by name; a cigarette goes to where they usually are"), *Face->GetName()); return; }
+	const Ride::Vec M{Sum.X / N, Sum.Y / N, Front}; if ((M - Lips).Length() < .12) Lips = M; else UE_LOG(LogTemp, Warning, TEXT("Ride: the lips of %s lie %.0f mm from where lips are, not used"), *Face->GetName(), (M - Lips).Length() * 1000);
 }
 
 FTransform FRideBones::InWorld(const Ride::Frame3& B) const

@@ -21,12 +21,12 @@ public:
 	bool Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vector<Ride::Vec>& Others, bool bPolice); // with every step of the driving model; true when F was meant for something in here
 	void Reach() { if (Habits.Free()) Now.bBeer = true; } // for the beer one has just been given
 	void Earn(double Sum) { Habits.Has.Cash = FMath::Max(Habits.Has.Cash + Sum, 0.); Unsaved = FMath::Max(Unsaved, .01); } // money for driving well; kept a few seconds later
-	void OpenHands(AActor* Owner); void Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears); // for a friend: only the things in their hands, no shop and no arms; and one picture of it, with Habits following what their computer says
+	void OpenHands(AActor* Owner); void Theirs(const Ride::Gaze& Eyes, const Ride::Vec& Moving, double Floor, float Seconds, Ride::StepSound* Ears, const FVector* From = nullptr); // From: where it is looked at from. For a friend: only the things in their hands, no shop and no arms; and one picture of it, with Habits following what their computer says
 	void Hook(Ride::Walker& Who); // walls and floors to walk on
 	// Everything in its place for this picture. Phone: how it lies in the hand, in the eyes' measure, or nothing.
 	void Look(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide, float Seconds);
 	// The player's own person, seen through their own eyes on foot: with their skin, sleeves and shadow. Without one the plain arms of SK_arms do it. Gait: as friends see them; Sideways: how far the phone is turned; bSelf: they take a picture of themselves, so they are in it, head and all. bOwn: they are to be seen now.
-	class FRidePerson* Own = nullptr; Ride::Afoot Gait; double Sideways = 0; bool bSelf = false, bOwn = false;
+	class FRidePerson* Own = nullptr; Ride::Afoot Gait; double Sideways = 0; bool bSelf = false, bOwn = false, bFace = false; Ride::Gaze FaceNow; /* their own face, while something is at its lips and a camera looks at it */
 	void Dazed(UCameraComponent* Camera); double Late(double Steer, double Seconds); // what beer and smoke do to the picture, and to hands on a steering wheel
 	void Says(Ride::FootState& F) const; Ride::Habits Habits; double Aside = 0; /* cash that lies on a table of the casino: kept with the rest, so that nothing is lost if the game stops there */ bool bTheft = false; // bTheft: the clerk has just called the police; whoever runs them takes it away
 	bool Uses() const { return Now.bUse; } uint8 InHand() const { return Habits.InHand(); }

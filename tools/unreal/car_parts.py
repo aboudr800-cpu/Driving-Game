@@ -2,7 +2,9 @@
     python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts [ids]        (needs numpy and pillow)
 A .rmesh is: 'RMSH', points, sections (i32); for each section its name (64 bytes) and corners (i32); then for each point place, slope and picture place (8 f32, metres, x forward, y right, z up); then all corners (i32)."""
 import glob, io, json, os, re, struct, sys, numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tires
+LETTERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'world', 'fonts', 'Overpass-Bold.ttf')
 SRC, OUT = sys.argv[1:3]; TYPES = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; SIZES = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
 turn = lambda v: np.stack([-v[:, 2], v[:, 0], v[:, 1]], 1)  # the game's x right, y up, z back to Unreal's x forward, y right, z up
 def car(path):
@@ -100,6 +102,22 @@ def car(path):
         with open(f'{out}/SM_{cid}_{name}.rmesh', 'wb') as f: f.write(b'RMSH' + struct.pack('<2i', len(V), len(S))); [f.write(s.encode().ljust(64, b'\0') + struct.pack('<i', c)) for s, c in S]; f.write(V.tobytes() + I.tobytes())
         return dict(name=name, triangles=len(I) // 3, slots=[s for s, _ in S])
     parts, lamps, doors = [], {}, {n['name']: n for n in g['nodes'] if n['name'].startswith('door')}; grips = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'door_handles.json'))).get(cid.split('_')[0], {})
+    treads, swapped, hung = {}, [0], {}
+    def rolling(corner, solid):  # a wheel that runs true, on a tire of the workshop. Most models have their wheels leaning as they stand on the road, so they wobbled once they turned (the car leans them now, RideCar.cpp), and tires of a few dozen corners with a blurred picture
+        base = cid.split('_')[0]; own = lambda k: [q for m, q in solid if mats[m]['role'] == k]; of = own('rim') or own('tyre'); P = np.concatenate([q[0] for q in of]).astype('f8'); T = np.concatenate([q[3] + sum(len(o[0]) for o in of[:i]) for i, q in enumerate(of)]); old = [] if base == 'nascar' else own('tyre'); M, off, lean = tires.straight(P, T, np.concatenate([q[0] for q in old]).astype('f8') if old else None)
+        made, kind, says = tires.stock(base, corner, info['wheels'][corner]['radius']); half, lip, out_, mid, *_ = tires.STOCK[base][1 + (corner[0] == 'R')]; side = 1 if corner[1] == 'R' else -1; new, gone = [], 0; before = sum(len(q[3]) for _, q in solid)
+        for m, (P, N, U, T) in solid:
+            P, N = P @ M.T - off, N @ M.T; r = np.hypot(P[:, 0], P[:, 2]); y = P[:, 1] * side - mid
+            if mats[m]['role'] == 'tyre': keep = r[T].max(1) < lip * .85; gone += (~keep).sum(); T = T[keep]
+            elif mats[m]['role'] == 'rim': far = -y[r > lip * .7].min(initial=0); most = half - .008; y = np.where((r > lip * .7) & (y < -.05) & (far > most), -.05 + (y + .05) * (most - .05) / max(far - .05, 1e-6), y); P = np.stack([P[:, 0], (y + mid) * side, P[:, 2]], 1)  # the barrel of the M4 came out of the back of its tire
+            if len(T): use, back = np.unique(T, return_inverse=True); new.append((m, (P[use].astype('f4'), N[use].astype('f4'), U[use], back.reshape(-1, 3))))
+        for part, q in made:
+            key = (corner[0], part)
+            if key not in treads:
+                skin = f"{kind['id']}_{part}"; treads[key] = len(mats); mats.append(dict(slot=f'tire_{part}_{corner[0]}', role='tyre', kind='Tire', accent=None, lamp=None, colour=[.03, .03, .031], opacity=1., metal=0., rough=.8, coat=0, map=None, normal=None, worn=None, skin=skin))
+                if part == 'wall': mm = kind['size'][2] / 60; name = f'T_{cid}_size_{corner[0]}'; sheet = Image.new('L', (1024, 96)); pen = ImageDraw.Draw(sheet); font = ImageFont.truetype(LETTERS, 79); pen.text((512, 78), says, 255, font=font, anchor='ms'); sheet.convert('RGB').save(f'{out}/{name}.png'); mats[-1].update(letters=name, size_at=[kind['size'][0], kind['size'][1] / kind['L'], 1024 * mm / 974, 96 * mm / kind['L']])
+            new.append((treads[key], q))
+        print(f"  {cid} {corner}: stood {lean:.1f} degrees and {np.hypot(*off[[0, 2]]) * 1000:.1f} mm off its axle, {gone} triangles of tire gone, {sum(len(q[3]) for _, q in made)} new, {says}"); swapped[0] += before - sum(len(q[3]) for _, q in new); return new
     def split(name, m, P, N, U, T, bins):  # the handles out of a door: every piece that lies wholly in the handle's box, as a mesh about its own pivot
         node = doors[name]; o = np.array(node['matrix'][12:15] if 'matrix' in node else node.get('translation', [0, 0, 0])); side = -1 if name[-1] == 'R' else 1
         for k in ('out', 'in'):
@@ -131,15 +149,19 @@ def car(path):
                 mid = P[T].mean(1)
                 for side, k in (('L', mid[:, 1] < -.3), ('R', mid[:, 1] > .3)):
                     if k.any(): s = lamps.setdefault(side, [0, np.zeros(3)]); s[0] += area[k].sum(); s[1] += (mid[k] * area[k, None]).sum(0)
+        if solid and name.startswith('wheel_') and cid.split('_')[0] in tires.STOCK: hung[name] = solid; continue
         if solid: parts.append(write(name, solid))
         if glass: parts.append(write('glass' if name == 'body' else name + '_glass', glass))
         for k, v in bins.items(): parts.append(write(k, v))
+    for name, solid in hung.items():
+        if name[-1] == 'R' and cid.split('_')[0] in ('gt2rs', 'nismo', 'mclaren', 'rx7', 'gtd', 'svj', 'huracan'): left = hung[name[:-1] + 'L']; swapped[0] += sum(len(q[3]) for _, q in solid) - sum(len(q[3]) for _, q in left); solid = [(m, (P * [-1, -1, 1], N * [-1, -1, 1], U, T)) for m, (P, N, U, T) in left]  # these models have a mirrored wheel on the right, with NISMO, RS, 765LT and the horse written backwards
+        parts.append(write(name, rolling(name[6:], solid)))
     if tail: parts.append(write('mod_plate', plate()))
     if len(lamps) == 2 and abs(lamps['L'][1][0] / lamps['L'][0] - lamps['R'][1][0] / lamps['R'][0]) > .2: a = max(lamps.values(), key=lambda s: s[1][0] / s[0]); m = a[1] / a[0]; lamps = {s: [1, np.array([m[0], abs(m[1]) * z, m[2]])] for s, z in (('L', -1), ('R', 1))}  # only one side is really a lamp
     front = lambda s: [round(float(v), 4) for v in lamps[s][1] / lamps[s][0]] if s in lamps else [1.9, -.65 if s == 'L' else .65, .65]; at, ax = (turn(np.array([info['steering'][k]], 'f'))[0] for k in ('at', 'axis'))
     json.dump(dict(id=cid, name=info['name'], materials=mats, parts=parts, lamps=dict(L=front('L'), R=front('R')), steering=dict(at=at.round(4).tolist(), axis=ax.round(5).tolist())), open(f'{out}/parts.json', 'w'), indent=1)
     # ---- checks: nothing lost, nothing inside out, wheels as large as they should be
-    lost = sum(g['accessors'][p['indices']]['count'] // 3 for m in g['meshes'] for p in m['primitives']) - sum(p['triangles'] for p in parts); wrong = total = 0; big = {}
+    lost = sum(g['accessors'][p['indices']]['count'] // 3 for m in g['meshes'] for p in m['primitives']) - sum(p['triangles'] for p in parts) - swapped[0]; wrong = total = 0; big = {}
     for p in parts:
         b = open(f"{out}/SM_{cid}_{p['name']}.rmesh", 'rb').read(); nv, ns = struct.unpack('<2i', b[4:12]); V = np.frombuffer(b, '<f4', nv * 8, 12 + ns * 68).reshape(-1, 8); I = np.frombuffer(b, '<i4', p['triangles'] * 3, 12 + ns * 68 + nv * 32).reshape(-1, 3); assert I.max() < nv and len(b) == 12 + ns * 68 + nv * 32 + I.size * 4
         N = -np.cross(V[I[:, 1], :3] - V[I[:, 0], :3], V[I[:, 2], :3] - V[I[:, 0], :3]); wrong += int(((N * V[I[:, 0], 3:6]).sum(1) < 0).sum()); total += len(I); big[p['name']] = float(np.hypot(V[:, 0], V[:, 2]).max())  # mirrored, so the corners go round the other way, as Unreal wants

@@ -25,10 +25,10 @@ def dress(mesh, made, slots):
 def instance(name, parent, folder=MATS, numbers={}, colours={}, maps={}):
     if assets.does_asset_exist(f'{folder}/{name}'):  # nothing new: saving it again takes most of a second, and a car has a hundred
         i = unreal.load_asset(f'{folder}/{name}'); near = lambda a, b: abs(a - b) <= 1e-5 + 1e-4 * abs(b); path = lambda t: t.get_path_name() if t else ''
-        if path(i.get_editor_property('parent')) == path(parent) and all(near(lib.get_material_instance_scalar_parameter_value(i, k), v) for k, v in numbers.items()) and all(all(near(a, b) for a, b in zip((c.r, c.g, c.b), v)) for k, v in colours.items() for c in [lib.get_material_instance_vector_parameter_value(i, k)]) and all(path(lib.get_material_instance_texture_parameter_value(i, k)) == path(v) for k, v in maps.items()): return i
+        if path(i.get_editor_property('parent')) == path(parent) and all(near(lib.get_material_instance_scalar_parameter_value(i, k), v) for k, v in numbers.items()) and all(all(near(a, b) for a, b in zip((c.r, c.g, c.b, c.a), v)) for k, v in colours.items() for c in [lib.get_material_instance_vector_parameter_value(i, k)]) and all(path(lib.get_material_instance_texture_parameter_value(i, k)) == path(v) for k, v in maps.items()): return i
     i = unreal.load_asset(f'{folder}/{name}') if assets.does_asset_exist(f'{folder}/{name}') else tools.create_asset(name, folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()); lib.set_material_instance_parent(i, parent)
     for k, v in numbers.items(): lib.set_material_instance_scalar_parameter_value(i, k, v)
-    for k, v in colours.items(): lib.set_material_instance_vector_parameter_value(i, k, unreal.LinearColor(*v, 1.))
+    for k, v in colours.items(): lib.set_material_instance_vector_parameter_value(i, k, unreal.LinearColor(*v) if len(v) == 4 else unreal.LinearColor(*v, 1.))
     for k, v in maps.items(): lib.set_material_instance_texture_parameter_value(i, k, v)
     assets.save_loaded_asset(i, False); return i  # False: another parent alone does not count as a change, and would be lost
 

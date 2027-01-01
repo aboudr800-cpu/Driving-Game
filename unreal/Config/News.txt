@@ -1,3 +1,13 @@
+# 2027-01-01-rain
+* Real rain
+The Rain setting rains now: near and far, with splashes, rings in the puddles, and drops on the glass and the paint that blow back as you speed up.
+* New tires on every stock car
+Real sizes, real lettering, dark rubber, and no more wobble.
+* Buttons go where you point
+The buttons of the screen and the car answer under the mouse, also at speed.
+* Smoking and drinking at the mouth
+Cigarettes and cans reach your lips, and the smoke is softer.
+
 # 2026-12-31-huracan
 * The Lamborghini Huracan EVO
 With two turbos hanging out of the back, long flames and its own engine sound. Take the turbos off on the Body page if you like it quiet.
