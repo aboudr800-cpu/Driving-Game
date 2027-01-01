@@ -47,7 +47,7 @@ def glass_house():
         glazed(4.7, 10.3, -5.2, 'x', F, U - .4, [(6.5, 8.5)], 1.6); glazed(-5.2, 6.9, 10.3, 'y', F, U - .4, (), 2.0); box(4.7, 10.3, 6.9, 7.1, F, U - .4, FRONT, 0); box(4.7, 10.3, 6.88, 6.9, F, U - .4, WALLS, 0); [pendant(7.4 + .5 * math.cos(a), 1 + .9 * math.sin(a), U - 1.2 - .35 * i, U - .4, .09, .13, 14) for i, a in enumerate((0, 1.3, 2.6, 3.9, 5.2))]; r_lamp(7.5, 1, U - .45, 4.5, 10, 70, LAMPS['soft'])
         # ---- upstairs
         a, b, c, d, v = .2, 17.4, -6.2, 6.6, 7.75; hole = [up]; plate(a, b, c, d, U - .38, U - .02, white, hole, 0); plate(a + .3, b - .38, c + .2, d - .2, U - .02, U, FLOOR, hole, 0); box(a, b, c, d, v - .38, v, white, .012); box(b - .38, b, c, d, U, v - .38, white, .01); box(a, a + .3, c, d, U, v - .38, white, .01); box(a, b, d - .25, d, U, v - .38, FRONT, 0); box(a + .3, b - .38, d - .27, d - .25, U, v - .38, WALLS, 0); [box(q, q + .02, c + 1.7, d - .27, U, v - .38, WALLS, 0) for q in (a + .3, b - .4)]; [box(q, q + .06, up[2], up[3], U - .4, U, white, 0) for q in (up[0] - .06, up[1])]; box(up[0] - .06, up[1] + .06, up[3], up[3] + .06, U - .4, U, white, 0)
-        glazed(a + .3, b - .38, c + 1.7, 'x', U, v - .4, [(12.4, 14.8)]); bed(11.6, 13.8, 2.6, U); r_lamp(8.8, 1, v - .45, 14, 7, 120, (1, .77, .52)); [downlight(a + 2 + i * 3.1, y, v - .38, 20) for i in range(5) for y in (c + .9, 0)]
+        glazed(a + .3, b - .38, c + 1.7, 'x', U, v - .4, [(12.4, 14.8)]); bed(11.6, 13.8, 2.6, U); r_lamp(8.8, 1, v - .45, 14, 7, 340, (1, .8, .58)); [downlight(a + 2 + i * 3.1, y, v - .38, 60 if y else 24, 75) for i in range(5) for y in (c + .9, 0)]; [downlight(a + 2 + i * 3.1, -2.6, v - .38, 55, 75) for i in range(5)]; suite(U, v - .38, [('x', d - .27, 6.5, b - .42, 1), ('y', b - .4, -3.0, 4.2, 1)], (8.95, -2.3), (11.8, 1.9), (b - .4, -1.5))
         for i in range(6): q = 1.0; y = -1.2 + i * .8; box(.52, 1.12, y + .003, y + .797, U + .06, U + 2.7, WOOD, .003); box(1.12, 1.135, y + .74, y + .755, U + .9, U + 1.7, brass, .002)
         box(1.9, 3.6, -1.2, 1.4, U + .72, U + .8, COUNTER, .006); box(1.95, 3.55, -1.15, 1.35, U, U + .72, WOOD, .004); prop('Ottoman_01', 2.8, 2.6, U, 10, .8)
         # ---- what stands in the pavilion
@@ -60,7 +60,44 @@ def glass_house():
     garage_walls(H_, [((-20, 7), (-20, 1.28)), ((-20, -5.28), (-20, -12)), ((10, 7), (-20, 7)), ((10, -12), (10, 7))], C - G_ - .06, G_)
     garage_lights(H_, (-19.8, 8.4, -11.8, 6.8), G_, C - G_ - .06, [(q[0], q[1], True) for q in p.spots if not q[4]], [(q[0], q[1]) for q in p.spots if q[4]]); garage_door(H_, 3.2, 3.3); slider(f'{H_}_slider12', 1.2, Z - F); slider(f'{H_}_slider10', 1.0, U - .4 - F)
     ceilings(H_, [(-15.97, 3.97, -6.95, N, Z, ()), (a + .3, b - .4, c + 1.7, d - .27, v - .4, ())]); curtains(H_, [(((-15.9, -6.9), (3.9, -6.9)), F, Z, [(8.4, 10.8)], 1), (((-15.9, 6.5), (-15.9, -6.9)), F, Z, [(6.5, 8.9)], 1), (((a + .4, c + 1.8), (b - .45, c + 1.8)), U, v - .4, [(11.8, 14.2)], 1)])
-    place(H_, p, True); seats(H_, [(-8.7, -3.6, F + .012, -62), (-9.3, -5.4, F + .012, -20)], (-14.7, -8.1, -4.6, -.2, F)); return p
+    place(H_, p, True); seats(H_, [(-8.7, -3.6, F + .012, -62), (-9.3, -5.4, F + .012, -20)], (-14.7, -8.1, -4.6, -.2, F)); seats(H_, [(8.0, -2.3, U, 28), (9.9, -2.3, U, -28)], (10.1, 15.3, 1.15, 4.85, U)); THINGS[H_] += [('art', k, f'art_{k}', T(8.6, d - .27, U)) for k in PARTS['art'] if k != 'none']; return p
+
+def suite(z, top, walls, chairs, bench, chest):
+    """What makes a large bedroom a room: a table and a lamp between two chairs (chairs: the middle between them), a bench at the bed (x0, y0, which side its room is on), a chest of drawers with a mirror along the wall at x (chest: x, y0), and light that runs down the stone (walls: along, at, from, to, way to the wall)."""
+    for along, at, u, v, s in walls:
+        n = max(2, round((v - u) / 1.7)); [downlight(*((q, at - s * .55) if along == 'x' else (at - s * .55, q)), top, 60, 58, (0, .2 * s, -1) if along == 'x' else (.2 * s, 0, -1)) for q in np.linspace(u + .7, v - .7, n)]
+        if along == 'x': box(u, v, at - .09 * s, at - .06 * s, top - .07, top - .04, warm, 0) if s < 0 else box(u, v, at - .09, at - .06, top - .07, top - .04, warm, 0); r_lamp((u + v) / 2, at - .08 * s, top - .06, (v - u) * .97, .05, 6 * (v - u), LAMPS['warm'], (0, .12 * s, -1))
+    x, y = chairs; prop('modern_coffee_table_02', x, y - .4, z + .012, 0, .62); y += .7; disc(x, y, z, .16, .02, bk, 40); pipe([(x, y, z), (x, y, z + 1.5)], .011, brass); disc(x, y, z + 1.36, .2, .3, mat('Shade', (.75, .7, .62), .9, glow=(1, .82, .6), power=1.3), 48); r_spot(x, y, z + 1.34, 40, angle=130); r_lamp(x, y, z + 1.68, .2, .2, 22, LAMPS['warm'], (0, 0, 1))
+    x, y = bench; box(x, x + 1.8, y, y + .5, z + .1, z + .16, WOOD, .006); [box(x + q, x + q + .05, y + w, y + w + .05, z, z + .1, brass, .002) for q in (.08, 1.67) for w in (.04, .41)]; cushion(x, x + 1.8, y - .02, y + .52, z + .16, z + .46, SOFA, .07)
+    x, y = chest
+    for i in range(3): w = y + .02 + i * 1.1; box(x - .5, x, w + .004, w + 1.096, z + .14, z + .74, WOOD, .004); [box(x - .512, x - .5, w + .012, w + 1.088, z + q, z + q + .285, WOOD, .003) for q in (.15, .445)]; [box(x - .53, x - .512, w + .4, w + .7, z + q, z + q + .014, brass, .002) for q in (.40, .695)]
+    box(x - .52, x, y, y + 3.34, z + .74, z + .77, COUNTER, .004); box(x - .44, x - .06, y + .12, y + 3.22, z, z + .14, bk, 0); prop('ceramic_vase_02', x - .28, y + .47, z + .77, 30); prop('bronze_whale_statue', x - .28, y + 2.87, z + .77, 80, .7); box(x - .05, x, y + .72, y + 2.62, z + 1.05, z + 2.35, bk, .004); box(x - .056, x - .05, y + .76, y + 2.58, z + 1.09, z + 2.31, mat('Mirror', (.9, .9, .9), .02, 1.), 0)
+ROOMS_ = 8
+def lit_rooms():
+    """Eight rooms as one sees them from the street by night: a ceiling that is brighter round its lamp, a wall, what stands before it, curtains."""
+    from PIL import Image, ImageDraw, ImageFilter
+    W, H = 384, 512; A = Image.new('RGB', (W * ROOMS_, H)); r = random.Random(11)
+    for k in range(ROOMS_):
+        c = np.array(((255, 176, 104), (255, 190, 124), (255, 166, 92), (255, 208, 156), (214, 226, 255), (255, 184, 112), (255, 214, 170), (206, 220, 250))[k], 'f4') / 255; u, v = np.meshgrid(np.linspace(0, 1, W), np.linspace(0, 1, H)); lx = .25 + .5 * r.random(); wall = .16 + .5 * np.exp(-((u - lx) ** 2 * 5 + v ** 2 * 3.2)); wall[v < .17] = (.34 + .6 * np.exp(-((u - lx) ** 2 * 7 + (v - .09) ** 2 * 60)))[v < .17]; wall[v > .9] *= .55
+        im = Image.fromarray((np.clip(wall[..., None] * c, 0, 1) * 255).astype('u1')); d = ImageDraw.Draw(im); dark_ = tuple(int(255 * q * .07) for q in c); mid = tuple(int(255 * q * .2) for q in c); bright = tuple(int(255 * min(1, q * 1.2)) for q in c)
+        x = int(W * (.08 + .4 * r.random()))
+        if k in (0, 3, 6): d.rectangle((x, 250, x + 120, 330), fill=mid); d.rectangle((x + 8, 258, x + 112, 322), fill=dark_)                    # a picture
+        if k in (1, 2, 5): d.rectangle((x, 180, x + 90, 470), fill=mid); [d.rectangle((x + 5, 190 + 55 * i, x + 85, 226 + 55 * i), fill=dark_) for i in range(5)]  # shelves
+        if k in (0, 1, 3, 5): d.rounded_rectangle((60, 400, 300, 475), 14, fill=dark_); d.rounded_rectangle((48, 375, 310, 425), 14, fill=dark_)           # a sofa
+        if k in (2, 6): d.rectangle((70, 410, 320, 420), fill=dark_); [d.rectangle((q, 420, q + 6, 480), fill=dark_) for q in (84, 300)]; d.line((190, 80, 190, 230), fill=dark_, width=2); d.ellipse((160, 222, 220, 256), fill=bright)  # a table under its lamp
+        if k in (4, 7): [(d.rectangle((q, 385, q + 110, 393), fill=dark_), d.rectangle((q + 30, 335, q + 80, 375), fill=(150, 180, 215))) for q in (30, 190)]; [d.rectangle((q, 40, q + 90, 50), fill=bright) for q in (60, 220)]  # an office
+        if k in (0, 2, 5, 6): d.rectangle((326, 300, 330, 480), fill=dark_); d.polygon(((306, 300), (350, 300), (340, 262), (316, 262)), fill=bright)      # a lamp that stands
+        im = im.filter(ImageFilter.GaussianBlur(2.2)); a = np.asarray(im, 'f4').copy(); q = (0, 44, 90, 0, 0, 120, 60, 0)[k]
+        for x0, x1 in ((0, q), (W - q, W)): a[:, x0:x1] = (np.array(c) * 255 * .42) * (.75 + .25 * np.sin(np.arange(x0, x1) * .55))[None, :, None] * np.linspace(1, .6, H)[:, None, None]
+        if k == 3: a[:210] = np.array(c) * 255 * .5 * (.86 + .14 * (np.arange(210) % 12 > 2))[:, None, None]                                       # a blind, half down
+        A.paste(Image.fromarray(np.clip(a, 0, 255).astype('u1')), (k * W, 0))
+    return A
+def room_window(V, k, turned):
+    """One lit window: V its corners, lower left, lower right, upper right, upper left as seen from outside."""
+    m = S.image('LitRooms', lit_rooms, .2, 1.5, (0, 0, 1, 1)); o = mesh('room', V, [(0, 1, 2, 3)], m); L_ = o.data.uv_layers.new(name='Own').data; a, b = (k + .01) / ROOMS_, (k + .99) / ROOMS_; a, b = (b, a) if turned else (a, b)
+    for q, w in zip(L_, ((a, .005), (b, .005), (b, .995), (a, .995))): q.uv = w
+    t = m.node_tree; i = next(x for x in t.nodes if x.type == 'TEX_IMAGE')
+    if not any(x.type == 'UVMAP' for x in t.nodes): u = t.nodes.new('ShaderNodeUVMap'); u.uv_map = 'Own'; t.links.new(u.outputs[0], i.inputs[0])
 
 def tower_house():
     H_ = 'tower'; p = plan.tower(); z = 100.; X0, X1, Y0, Y1, H = -17, 22, -9, 8, 4.7; e0, e1, ey = 8.4, 14.6, 14.3; bronze = mat('Bronze', (.25, .15, .08), .3, 1.); r = random.Random(4)
@@ -84,7 +121,8 @@ def tower_house():
                 on = r.random() < .1
                 for i in range(n):
                     P(a + i * w - .04, a + i * w + .04, -.16, .02, bronze)
-                    if (on or r.random() < .22) and hi < 99: c = r.choice(('RoomWarm', 'RoomWarm', 'RoomSoft', 'RoomCool')); P(a + i * w + .06, a + (i + 1) * w - .06, -.004, .015, mat(c, (0, 0, 0), glow=dict(RoomWarm=(1, .62, .32), RoomSoft=(1, .82, .6), RoomCool=(.8, .9, 1))[c], power=r.choice((.5,))), lo + .1, hi - (.1 if r.random() < .6 else 1.3))
+                    if (on or r.random() < .22) and hi < 99:
+                        u, v = a + i * w + .06, a + (i + 1) * w - .06; q = at + s * .004; z0, z1 = lo + .1, hi - .1; k_ = r.randrange(ROOMS_); u, v = (u, v) if (s < 0) == (al == 'x') else (v, u); room_window([(x, q, h) if al == 'x' else (q, x, h) for x, h in ((u, z0), (v, z0), (v, z1), (u, z1))], k_, r.random() < .5)
         # ---- the street: portal of bronze and stone, a canopy, lamps
         for x in (e0 - 1.7, e1 + .3): box(x, x + 1.4, ey - .3, ey + .1, 0, 5.2, slabs('Stone'), .01); box(x + .64, x + .76, ey + .1, ey + .13, .8, 4.4, warm, 0); r_lamp(x + .7, ey + .5, 3.4, .2, 1.4, 40, LAMPS['warm'], (0, 1, -.6))
         box(e0 - 2, e1 + 2, ey - .3, ey + 2.6, 5.2, 5.5, bronze, .02); [downlight(x, ey + 1.4, 5.2, 60, 80) for x in np.arange(e0 - 1, e1 + 1.1, 1.65)]; box(-17.5, 23, Y1 + .4, 17, -.1, .0, road, 0); [box(q, q + .2, Y1 + .4, ey, 0, 3.6, dark, 0) for q in (e0 - .4, e1 + .2)]; box(X0 - .4, X1 + .4, Y1 + .1, Y1 + .4, 0, 5, slabs('Stone'), 0)
@@ -106,11 +144,11 @@ def estate_house():
         D = 18.9; box(D - 1.6, D + 1.6, .6, 7.6, .021, .04, mat('Plate', (.2, .2, .21), .4, 1., bump=.1, bumpsize=40), .004); [pipe([(D - 1.3, y, .02), (D + 1.3, y, .02)], .2, steel, 24) for y in (2.75, 3.2, 5.5, 5.95)]; [box(D + s * 1.75 - .05, D + s * 1.75 + .05, .6, 7.6, .02, .1, mat('Yellow', (.75, .45, .02), .5), .01) for s in (-1, 1)]; box(21.2, 21.9, 1.6, 3.4, 0, 1.25, dark, .03); box(21.3, 21.36, 1.8, 3.2, 1.3, 2.0, mat('ScreenOn', (.01, .03, .05), .2, glow=(.1, .5, .9), power=1.5), .01)
         # ---- the house beside it
         plate(a, b, c, d, -.3, F, FLOOR, ()); box(X1, a, -2.4, -.4, 0, F, FLOOR, 0); box(b, b + 1.3, c - 1.7, d, -.1, F, deck, 0); box(a, b, c - 1.7, c, -.1, F, deck, 0); plate(a - .2, b + 1.4, c - 1.8, d + .4, 3.5, U - .02, white, [up], .0); plate(a, b + 1.3, c - 1.7, d, Z + .03, 3.5, ceilwood(), [up, (a, b, c, d)], 0); glazed(a, b, c, 'x', F, Z, [(29.2, 31.6)]); glazed(c, d, b, 'y', F, Z, [(-4.2, -1.8)]); box(a, b, d - .28, d, 0, 3.5, FRONT, 0); box(a, b, d - .3, d - .28, F, Z, WALLS, 0); [box(a - .0, a + .02, *q, WALLS, 0) for q in ((c, -2.4, F, Z), (-.4, d - .3, F, Z), (-2.4, -.4, 2.5, Z))]
-        stairs(p); rails(p); sofa_(30.5, -4.45, F, 4, 0); prop('modern_coffee_table_02', 30.5, -6, F + .012, 0); kitchen(33.2, 38.6, 5.68, F, 2.6); island(33.6, 37.4, 2.2, 3.2, F, (34.2, 35.4, 36.6)); [pendant(q, 2.7, F + 1.75, Z) for q in (34.3, 35.5, 36.7)]; [downlight(24.2 + i * 3, y, Z, 36, 75) for i in range(5) for y in (-8, -3.6, .6)]; r_lamp((a + b) / 2, -3, Z - .06, 14, 11, 170, (1, .8, .58)); [downlight(24 + 3.2 * i, c - .9, Z + .03, 22) for i in range(5)]
+        stairs(p); rails(p); sofa_(30.5, -4.45, F, 4, 0); prop('modern_coffee_table_02', 30.5, -6, F + .012, 0); kitchen(33.2, 38.6, 5.68, F, 2.6); island(33.6, 37.4, 2.2, 3.2, F, (34.2, 35.4, 36.6)); [pendant(q, 2.7, F + 1.75, Z) for q in (34.3, 35.5, 36.7)]; [downlight(24.2 + i * 3, y, Z, 80, 80) for i in range(5) for y in (-8, -3.6, .6)]; r_lamp((a + b) / 2, -3, Z - .06, 14, 11, 420, (1, .8, .58)); [downlight(x, d - .85, Z, 55, 62, (0, .22, -1)) for x in (23.6, 25.6, 28.6, 31.4)]; [downlight(a + .6, y, Z, 55, 62, (-.22, 0, -1)) for y in (-8.6, -6.2, -3.8, 1.6)]; [downlight(24 + 3.2 * i, c - .9, Z + .03, 22) for i in range(5)]
         # upstairs
         plate(A_, B_, C_, D_, U - .02, U, FLOOR, [up], 0); [box(*q, U, 7.2, FRONT, 0) for q in ((A_ - .1, A_, C_, D_ + .1), (B_, B_ + .1, C_, D_ + .1), (A_, B_, D_, D_ + .1))]; [box(*q, U, 7.0, WALLS, 0) for q in ((A_, A_ + .02, C_, D_), (B_ - .02, B_, C_, D_), (A_, B_, D_ - .02, D_))]; box(A_ - .3, B_ + .5, C_ - .9, D_ + .3, 7.2, 7.55, white, .01); glazed(A_, B_, C_ - .05, 'x', U, 7.0)
         with moved(T(64.2, -10.46, 0, 180)): bed(31, 33.2, -5.6, U)
-        [(box(23.72, 24.3, y + .003, y + .797, U + .04, U + 2.6, WOOD, .003), box(24.3, 24.315, y + .74, y + .755, U + .9, U + 1.7, brass, .002)) for y in np.arange(-7, -3.1, .8)]; r_lamp(29.6, -2, 6.9, 9, 7, 90, (1, .78, .52)); [downlight(25 + 3.1 * i, y, 7.0, 24) for i in range(4) for y in (-5.6, -.6)]
+        [(box(23.72, 24.3, y + .003, y + .797, U + .04, U + 2.6, WOOD, .003), box(24.3, 24.315, y + .74, y + .755, U + .9, U + 1.7, brass, .002)) for y in np.arange(-7, -3.1, .8)]; r_lamp(29.6, -2, 6.9, 9, 7, 300, (1, .8, .58)); [downlight(25 + 3.1 * i, y, 7.0, 60, 75) for i in range(4) for y in (-5.6, -.6)]; suite(U, 7.0, [('x', D_ - .02, A_ + .03, B_ - .03, 1), ('y', B_ - .02, -4.1, .9, 1)], (26.25, -.35), (31.2, -4.52), (B_ - .02, -2.92))
         [box(q, q + .06, up[2], up[3], 3.45, U, white, 0) for q in (up[0] - .06, up[1])]; [box(up[0], up[1], q, q + .06, 3.45, U, white, 0) for q in (up[2] - .06, up[3])]
         # ---- the yard: a long bed with olive trees, the way in between lawns, walls of stone, lamps
         ground(p); [box(*q, FRONT, .01) for q in ((-34, -33.6, -34, 9, -2, 1.6), (-34, 38, -34, -33.6, -2, 1.1), (45, 45.4, -34, 22, -2, 1.6))]; box(2, 21, -27, -23, .1, .45, white, .02); box(2.08, 20.92, -26.92, -23.08, 0, .1, dark, 0); [box(*q, .085, .1, warm, 0) for q in ((2.03, 20.97, -23.07, -23.03), (2.03, 2.07, -26.97, -23.03))]; box(2.2, 20.8, -26.8, -23.2, .44, .46, S.SOIL(), 0); [prop('grass_medium_0%d' % r.choice((1, 2)), 2.3 + 18.4 * r.random(), -26.7 + 3.4 * r.random(), .43, 360 * r.random(), .6 + .5 * r.random(), r.randrange(17)) for q in range(420)]
@@ -120,5 +158,5 @@ def estate_house():
         box(22.5, 39, 6.3, 7.3, -.1, .03, deck, 0); [prop('island_tree_01', x, y, -.03, 80 * i, 1.2) for i, (x, y) in enumerate(((41, 18), (21, 13)))]
     garage_walls(H_, [((X0, Y1), (X0, Y0 + .3)), ((X1, Y1), (X0, Y1)), ((X1, Y0 + .3), (X1, -2.4)), ((X1, -.4), (X1, Y1))], H - .1, .02)
     garage_lights(H_, (X0 + .2, X1 - .2, Y0 + .4, Y1 - .2), .02, H - .1, [(q[0], q[1], True) for q in p.spots if not q[4]], [(q[0], q[1]) for q in p.spots if q[4]]); garage_door(H_, w / 2 - .16, H); slider(f'{H_}_slider12', 1.2, Z - F); slider(f'{H_}_slider10', 1.0, 2.5 - F)
-    ceilings(H_, [(a, b, c, d - .3, Z, [up]), (A_, B_, C_, D_, 7.0, ())]); curtains(H_, [(((a + .1, c + .1), (b - .1, c + .1)), F, Z, [(6.6, 9.0)], 1), (((b - .1, c + .1), (b - .1, d - .4)), F, Z, [(5.7, 8.1)], 1), (((A_ + .1, C_ + .1), (B_ - .1, C_ + .1)), U, 7.0, (), 1)]); place(H_, p); seats(H_, [(27.1, -6, F + .012, 60), (34.2, -6.4, F + .012, -60)], (27.5, 33.5, -7.6, -3.6, F)); return p
+    ceilings(H_, [(a, b, c, d - .3, Z, [up]), (A_, B_, C_, D_, 7.0, ())]); curtains(H_, [(((a + .1, c + .1), (b - .1, c + .1)), F, Z, [(6.6, 9.0)], 1), (((b - .1, c + .1), (b - .1, d - .4)), F, Z, [(5.7, 8.1)], 1), (((A_ + .1, C_ + .1), (B_ - .1, C_ + .1)), U, 7.0, (), 1)]); place(H_, p); seats(H_, [(27.1, -6, F + .012, 60), (34.2, -6.4, F + .012, -60)], (27.5, 33.5, -7.6, -3.6, F)); seats(H_, [(25.3, -.35, U, 28), (27.2, -.35, U, -28)], (29.5, 34.7, -7.15, -3.45, U)); THINGS[H_] += [('art', c, f'art_{c}', T(25.7, D_ - .02, U)) for c in PARTS['art'] if c != 'none']; return p
 HOUSES = dict(glass=glass_house, tower=tower_house, estate=estate_house)

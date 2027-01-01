@@ -70,7 +70,8 @@ def slabs(name, wide=2.4, high=1.2, dark=(.33, .25, .17), mid=(.56, .47, .36), l
 def glass(name='Glass', tint=(.93, .97, .96), rough=0.):
     """Window glass one can see and light through: a thin sheet, so it neither bends the view nor throws a black shadow."""
     if name in bpy.data.materials: return bpy.data.materials[name]
-    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); f = t.nodes.new('ShaderNodeFresnel'); f.inputs[0].default_value = 1.5; a = t.nodes.new('ShaderNodeBsdfTransparent'); a.inputs[0].default_value = (*tint, 1); g = t.nodes.new('ShaderNodeBsdfGlossy'); g.inputs['Roughness'].default_value = rough; x = t.nodes.new('ShaderNodeMixShader')
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); f = t.nodes.new('ShaderNodeFresnel'); w = t.nodes.new('ShaderNodeMapRange'); w.inputs[3].default_value = 1.5; w.inputs[4].default_value = 1 / 1.5; t.links.new(t.nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'], w.inputs[0]); t.links.new(w.outputs[0], f.inputs[0]); a = t.nodes.new('ShaderNodeBsdfTransparent') # the same from behind: else a slanting view would be a black mirror
+    a.inputs[0].default_value = (*tint, 1); g = t.nodes.new('ShaderNodeBsdfGlossy'); g.inputs['Roughness'].default_value = rough; x = t.nodes.new('ShaderNodeMixShader')
     p = t.nodes.new('ShaderNodeLightPath'); k = t.nodes.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; q = t.nodes.new('ShaderNodeMath'); q.operation = 'SUBTRACT'; q.inputs[0].default_value = 1; t.links.new(p.outputs['Is Shadow Ray'], q.inputs[1]); t.links.new(f.outputs[0], k.inputs[0]); t.links.new(q.outputs[0], k.inputs[1])
     t.links.new(k.outputs[0], x.inputs[0]); t.links.new(a.outputs[0], x.inputs[1]); t.links.new(g.outputs[0], x.inputs[2]); t.links.new(x.outputs[0], o.inputs[0]); return m
 

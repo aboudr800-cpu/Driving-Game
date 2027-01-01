@@ -38,6 +38,8 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 
 ### What to look at in this version (1 January 2027)
 
+**The dyno, and the houses' rooms (1 January 2027).** Menu, Dyno: the page Builds shows ready builds with their power; put in Stage 3, pull, then an engine swap and listen whether it sounds like another car at once, and whether changing parts quickly makes the sound stutter. The garage has no row Engine any more; a car that had one of its tunes should have a build of about the same power. Then the track estate: living room and bedroom have much more light, its bedroom and the glass house's new furniture; walk round it. Look up at the penthouse's tower at night: its lit windows are rooms now. The houses must be built again for that: `node tools/unreal/prepare.mjs --again houses`, then `unreal_homes.py`.
+
 - **Casino**: slot machines (polished frame, reels as a streak while they run), cash machine, chairs; cards, chips and the fan of money sharp while one moves; the waiter comes to the table, a drink stands before one while one plays, ashtray and smoke; roulette standing, walking over to the wheel. No rain to be heard inside, and none falling through the roof.
 - **Casino, speed**: the log says `The casino saves: step 2 of 4` when the card cannot keep up (`Ride.CasinoThrift 0` switches that off). `Ride.CasinoTest 1` measures what costs how much; send `unreal/Saved/CasinoTest.txt`.
 - **Gas stations**: two rows of low shelves, two metres clear from the door to the cold beer. Goods lie on the boards and not in the air (otherwise `unreal/Data/goods.txt` is the old one: `build --only prepare-goods`). No old shelf stands in the way (then the map was not made again: `--from world-all`).
