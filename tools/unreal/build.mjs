@@ -41,7 +41,10 @@ const STEPS = [
   { name: 'traffic', says: 'Cars on the road', unreal: ['unreal_traffic.py'], from: ['unreal_traffic.py', 'traffic_parts.py'], needs: ['materials'] },
   { name: 'houses', says: 'The houses', unreal: ['unreal_homes.py'], from: ['unreal_homes.py', 'ride_rooms.py'], needs: ['prepare-houses', 'materials'] },
   { name: 'world-start', says: 'The big map: the ground round the start', unreal: ['unreal_world.py', 'gt2rs', '1', '2'], from: ['unreal_scene.py', 'unreal_world.py'], needs: ['prepare-world', 'materials'], look: 'Open unreal/ForARide.uproject, the map World, press Play: does one stand on the road, does the ground look right, do cars, rain and wheels look right? Close Unreal, then run this again: it goes on.' },
-  { name: 'world-all', says: 'The big map: everything on it, with casino, stops, city and race park (an hour or more)', unreal: ['unreal_world.py', 'gt2rs', '3'], from: ['unreal_world.py', 'unreal_stops.py', 'unreal_city.py', 'unreal_park.py', 'unreal_casino.py'], needs: ['world-start', 'prepare-places'], look: 'Play: drive through city, forest and canyon, go into a house, the casino and a gas station. Then: pack.' },
+  // in three, each in an Unreal of its own: one that made all of it held on to 113 GB and ran out of memory
+  { name: 'world-land', says: 'The big map: all of its ground (an hour or more)', unreal: ['unreal_world.py', 'gt2rs', '3', '3'], from: ['unreal_world.py'], needs: ['world-start'] },
+  { name: 'world-town', says: 'The big map: gas stations and city', unreal: ['unreal_world.py', 'gt2rs', '4', '5'], from: ['unreal_stops.py', 'unreal_city.py'], needs: ['world-land', 'prepare-places'] },
+  { name: 'world-all', says: 'The big map: race park and casino', unreal: ['unreal_world.py', 'gt2rs', '6'], from: ['unreal_park.py', 'unreal_casino.py'], needs: ['world-town', 'prepare-places'], look: 'Play: drive through city, forest and canyon, go into a house, the casino and a gas station. Then: pack.' },
 ];
 
 function check() {
