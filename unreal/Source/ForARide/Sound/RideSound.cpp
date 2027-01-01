@@ -22,7 +22,7 @@ void URideSound::Take() { TSharedPtr<Ride::CarMixer> New; { const FScopeLock L(&
 void URideSound::Alive(double Dt)
 {
 	if (const uint32 Now = Beats; Now != Beat || !FApp::HasFocus()) { Beat = Now; Since = 0; return; } Since += Dt; if (Since < 2) return;
-	Since = -3; UE_LOG(LogTemp, Warning, TEXT("The car's sound had stopped and is started again")); Stop(); Initialize(); Start();
+	Since = -3; Again++; UE_LOG(LogTemp, Warning, TEXT("The car's sound had stopped and is started again")); Stop(); Initialize(); Start();
 }
 
 TSharedPtr<Ride::Sirens> URideSound::Sirens() { if (!Cops) Cops = MakeShared<Ride::Sirens>(double(Rate)); return Cops; }

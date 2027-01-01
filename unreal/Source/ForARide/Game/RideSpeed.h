@@ -10,6 +10,7 @@ public:
 	struct FPart { explicit FPart(EPart P) : Of(P), From(FPlatformTime::Seconds()) {} ~FPart() { Took[size_t(Of)] += (FPlatformTime::Seconds() - From) * 1000; } EPart Of; double From; };
 	static FRideSpeed& Get(); // one for the whole game
 	void Step(float Seconds, bool bRoad, const FVector& Where, double Kmh, const FString& Map); // once a picture. bRoad: out on the road, and not in a menu or a house, which save by themselves
+	FString Doing; // what the player and everybody in the room are at, and how the car stands: beside every line, so that a slow picture, a dumb car or one that drives oddly can be told from the file alone
 	void Choose(int32 Level); // Settings, Graphics; costs nothing while it stays the same
 	void Back(); // everything as the project has it
 	const Ride::Pace& Now() const { return Is; } const FString& Card() const { return CardName; } bool Wrong() const { return bWrong; } // Wrong: the weak chip of the processor draws instead of a graphics card

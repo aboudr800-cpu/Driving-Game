@@ -22,6 +22,7 @@ class FORARIDE_API URideSound : public USynthComponent
 public:
 	URideSound(const FObjectInitializer& Init);
 	void Play(const Ride::CarSpec& Car); void SetTaste(double Long, double Hard) { Taste.Long = Long; Taste.Hard = Hard; if (Mixer) Mixer->SetTaste(Taste); } /* the player's exhaust: how long it pops, and how hard */ void Tell(double Dt, const Ride::EngineState& Car, const Ride::RoadNoise& Road) { Take(); Alive(Dt); if (Mixer) Mixer->Tell(Dt, Car, Road); }
+	FString Says() const { return FString::Printf(TEXT("sound %s%s, loud %.2f x %.2f, started again %d times"), IsPlaying() ? TEXT("on") : TEXT("OFF"), Mixer ? TEXT("") : TEXT(" WITHOUT A CAR"), float(Whole), float(Loud), Again); } int32 Again = 0; // for Saved/Speed.txt
 	TSharedPtr<Ride::Sirens> Sirens(); // of police cars around
 	TSharedPtr<Ride::StormSound> Storm(); // rain and thunder
 	TSharedPtr<Ride::Radios> Music(); // the player's own songs, and what comes out of friends' cars
