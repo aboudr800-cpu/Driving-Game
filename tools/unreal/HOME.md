@@ -118,6 +118,10 @@ The player wants one map with the houses in the next version, not the single map
 
 Without `--world` the script only finds what nobody uses and keeps all maps.
 
+After people have been built anew (`unreal_humans.py`): `unreal_slim.py` in the Output Log (Cmd), before packing. It halves the skin pictures of the bodies, 8192 dots wide as they come, 1.7 GB in the pack.
+
+How long it takes (1 January 2027, this PC): a full pack 36 minutes, with at least 31 GB free besides what the last pack left.
+
 ## Cars mended, and new traffic (31 December 2026)
 
 1. ★ `python tools/unreal/car_parts.py unreal/Import/Cars unreal/Import/CarParts`, then `node tools/unreal/prepare.mjs spins`, then in the Output Log (Cmd) `unreal_cars.py`. No export, no maps. If "Fast wheels" above is still to be done, do the first command before it and its steps cover the rest.

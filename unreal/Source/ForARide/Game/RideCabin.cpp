@@ -38,7 +38,7 @@ UMaterialInstanceDynamic* FRideCabin::Slot(UStaticMeshComponent* C, const TCHAR*
 
 void FRideCabin::Fit(const FString& Folder, const FString& CarId, const Ride::Doors& Doors, bool bWhole)
 {
-	Strip(); From = Folder; Car = TCHAR_TO_UTF8(*CarId); At = Ride::PlacesOf(Car); bWholeOne = bWhole; if (!At || !Body || !Of.IsValid()) return; const auto Hinge = [&Doors](int32 D) { return Doors.Of && D ? On(Doors.Of->Leaf[size_t(D - 1)].Hinge) * 100 : FVector::ZeroVector; }; const auto To = [this](int32 D) -> USceneComponent* { return D ? Door[D - 1].Get() : Body.Get(); };
+	Strip(); From = Folder; Car = TCHAR_TO_UTF8(*CarId); At = Ride::PlacesOf(Car); if (At) Sat = *At; bWholeOne = bWhole; if (!At || !Body || !Of.IsValid()) return; const auto Hinge = [&Doors](int32 D) { return Doors.Of && D ? On(Doors.Of->Leaf[size_t(D - 1)].Hinge) * 100 : FVector::ZeroVector; }; const auto To = [this](int32 D) -> USceneComponent* { return D ? Door[D - 1].Get() : Body.Get(); };
 	// The lines of light, for everybody; the rest of the cabin only for whoever sits in it.
 	Strips = Make(TEXT("strips"), Body, FVector::ZeroVector, false); for (int32 K = 0; K < 7; K++) LedM[K] = Slot(Strips, *FString::Printf(TEXT("led__led%d"), K));
 	const int32 DriverSide = At->bRight ? 2 : 1; Pane = Make(TEXT("window"), To(Doors.Of ? DriverSide : 0), FVector::ZeroVector, false); for (int32 K = 0; K < 2; K++) { Arm[K] = Make(FString::Printf(TEXT("wiper%d"), K), Body, FVector::ZeroVector, false); if (!Arm[K]) continue; Arm[K]->SetBoundsScale(3); const Ride::WiperArm& W = At->Wipers[size_t(K)]; const UStaticMesh* const M = Arm[K]->GetStaticMesh(); for (int32 S = 0; S < M->GetStaticMaterials().Num(); S++) if (UMaterialInterface* const Built = M->GetMaterial(S)) { UMaterialInstanceDynamic* const I = UMaterialInstanceDynamic::Create(Built, Of.Get()); Arm[K]->SetMaterial(S, I); const auto& Q = At->Curve; I->SetVectorParameterValue(TEXT("Up"), FLinearColor(float(At->GlassUp[0]), float(At->GlassUp[1]), 0, 0)); I->SetVectorParameterValue(TEXT("Pivot"), FLinearColor(float(W.X), float(W.S), float(W.Low), 0)); I->SetVectorParameterValue(TEXT("CurveA"), FLinearColor(float(Q[0]), float(Q[1]), float(Q[2]), float(Q[3]))); I->SetVectorParameterValue(TEXT("CurveB"), FLinearColor(float(Q[4]), float(Q[5]), 0, 0)); } }
@@ -101,18 +101,26 @@ void FRideCabin::Show(const FNow& N)
 	if (N.Pads) for (int32 K = 0; K < 2; K++) if (Paddle[K]) Paddle[K]->SetRelativeRotation(FQuat(On(At->Paddles[size_t(K)].Up).GetSafeNormal(), -At->Paddles[size_t(K)].Turn * N.Pads->Pull[size_t(K)]));
 	if (N.bSeat != bAimed) // the mirrors are set for whoever sits there; from outside they simply look back
 	{
-		bAimed = N.bSeat; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) { const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Mid = On(M.At) * 100 - (M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector); Ride::MirrorSet S{{0, 0, 1}, 0}; if (bAimed) S = Ride::SetMirror(*At, K, At->Eye); const FVector Way = On(S.N); MirrorM[K]->SetVectorParameterValue(TEXT("N"), FLinearColor(float(Way.X), float(Way.Y), float(Way.Z), 0)); MirrorM[K]->SetVectorParameterValue(TEXT("Mid"), FLinearColor(float(Mid.X), float(Mid.Y), float(Mid.Z), 0)); MirrorM[K]->SetScalarParameterValue(TEXT("Bend"), float(S.Bend)); }
+		bAimed = N.bSeat; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) { const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Mid = On(M.At) * 100 - (M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector); Ride::MirrorSet S{{0, 0, 1}, 0}; if (bAimed) S = Ride::SetMirror(Sat, K, Sat.Eye); const FVector Way = On(S.N); MirrorM[K]->SetVectorParameterValue(TEXT("N"), FLinearColor(float(Way.X), float(Way.Y), float(Way.Z), 0)); MirrorM[K]->SetVectorParameterValue(TEXT("Mid"), FLinearColor(float(Mid.X), float(Mid.Y), float(Mid.Z), 0)); MirrorM[K]->SetScalarParameterValue(TEXT("Bend"), float(S.Bend)); }
 	}
 	Behind(N); if (bWholeOne) Pictures(N);
 }
 
+// Some cars' own place for the eyes is only a hand's width behind the wheel, or low: one sat in the dash. The mirrors were still set for that place, and in the GT2 RS and the 765LT the middle one showed the road just behind the bumper.
+FVector FRideCabin::Sit(const FVector& Steering)
+{
+	if (!At) return Steering + FVector(-42, 0, 25);
+	FVector Head = On(At->Eye) * 100; Head.X = FMath::Min(Head.X, Steering.X - 42); Head.Z = FMath::Max(Head.Z, Steering.Z + 23.5); const Ride::Vec Eye = Off(Head / 100);
+	if ((Eye - Sat.Eye).Length() > .001) { Sat.Eye = Eye; bAimed = false; for (int32 K = 0; K < 3; K++) { if (Back[K]) Back[K]->DestroyComponent(); Back[K] = nullptr; BackT[K] = nullptr; BackAt[K] = -9; } }
+	return Head;
+}
 // What the mirrors show the driver: the road behind, drawn a second time and small, one mirror a picture and only those in sight. Ray-traced reflections cannot do it: they know the world only roughly and near by, and the car's own cabin stands in the way.
 void FRideCabin::Behind(const FNow& N)
 {
 	const APlayerController* const P = Of->GetWorld()->GetFirstPlayerController(); const int32 Many = Mirrors_.GetValueOnGameThread(); const bool bLive = N.bSeat && bWholeOne && Many > 0 && P && P->PlayerCameraManager; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) MirrorM[K]->SetScalarParameterValue(TEXT("Live"), bLive && BackAt[K] > -1 ? 1.f : 0.f); if (!bLive) { BackHid = -9; return; }
 	const FVector Eye = P->PlayerCameraManager->GetCameraLocation(), Ahead = P->PlayerCameraManager->GetCameraRotation().Vector(); int32 Next = -1; const double Half = FMath::Cos(FMath::DegreesToRadians(FMath::Min(89.0, double(P->PlayerCameraManager->GetFOVAngle()) * .5 + 14)));
 	for (int32 K = 0; K < 3; K++) if (Mirror[K] && MirrorM[K]) { const bool bSeen = FVector::DotProduct((Mirror[K]->Bounds.Origin - Eye).GetSafeNormal(), Ahead) > Half; if ((bSeen || BackAt[K] < -1) && (Next < 0 || BackAt[K] < BackAt[Next])) Next = K; }
-	if (Next < 0 || N.Time - BackLast < 1.0 / Many) return; const int32 K = Next; const Ride::MirrorShot S = Ride::ShotOf(*At, K);
+	if (Next < 0 || N.Time - BackLast < 1.0 / Many) return; const int32 K = Next; const Ride::MirrorShot S = Ride::ShotOf(Sat, K);
 	if (!Back[K])
 	{
 		UTextureRenderTarget2D* const T = NewObject<UTextureRenderTarget2D>(); T->ClearColor = FLinearColor::Black; T->bAutoGenerateMips = true; T->Filter = TF_Trilinear; T->AddressX = T->AddressY = TA_Clamp; T->InitCustomFormat(uint32(S.Wide), uint32(S.High), PF_FloatRGBA, true); BackT[K] = T; // light as it is, not as a picture of it: the eye's own exposure comes on top of it like on everything else, and the smaller sizes of the picture smooth its edges
