@@ -3,12 +3,13 @@
 //   node tools/unreal/prepare.mjs --again    even what is there already; or name parts: maps sounds music surfaces cars prize wheels spins phone store chassis casino plants
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')); const said = process.argv.slice(2), again = said.includes('--again'), named = said.filter(s => !s.startsWith('-')), CARS = 'claude/brave-carson-oni6j4', PORT = 5199;
 process.env.PYTHONUTF8 = '1'; // Windows would read text in its own old alphabet
 const run = (cmd, cwd) => { console.log('  > ' + cmd); execSync(cmd, { stdio: 'inherit', cwd }); }, works = cmd => { try { execSync(cmd, { stdio: 'ignore' }); return true; } catch { return false; } }, there = (...files) => files.every(f => fs.existsSync(f));
-const python = ['python3', 'python', 'py -3'].find(p => works(`${p} -c "import sys; sys.exit(sys.version_info < (3, 10))"`)); if (!python) { console.error('Python 3.10 or newer is missing: get it from python.org and tick "Add to PATH".'); process.exit(1); } if (!works('git --version')) { console.error('git is missing: get it from git-scm.com.'); process.exit(1); }
+const python = [process.env.RIDE_PYTHON, 'python3', 'python', 'py -3'].filter(Boolean).find(p => works(`${p} -c "import sys; sys.exit(sys.version_info < (3, 10))"`)); if (!python) { console.error('Python 3.10 or newer is missing: get it from python.org and tick "Add to PATH".'); process.exit(1); } if (!works('git --version')) { console.error('git is missing: get it from git-scm.com.'); process.exit(1); }
 const part = async (name, files, work) => { if (named.length ? !named.includes(name) : there(...files) && !again) { console.log(`${name}: ${named.length ? 'not asked for' : 'there already'}`); return; } const start = Date.now(); console.log(`${name}:`); await work(); const lost = files.filter(f => !fs.existsSync(f)); if (lost.length) throw Error(`${name}: ${lost.join(', ')} did not come out`); console.log(`${name}: done in ${((Date.now() - start) / 60000).toFixed(1)} minutes`); };
 const all = ['m4', 'svj', 'trackhawk', 'mclaren', 'gt2rs', 'nismo', 'rx7', 'nascar', 'gtd', 'huracan'];
 if (!there('node_modules/three')) run('npm install');
@@ -45,10 +46,13 @@ await part('chassis', ['unreal/Import/Chassis/chassis.json'], () => { run(`${pyt
 await part('casino', ['unreal/Import/Casino/casino_parts.json'], () => { // Blender as a Python package comes for one version of Python only; tried with bpy 5.3.1 on Python 3.13
   if (!works(`${python} -c "import bpy"`) && !works(`${python} -m pip install bpy`)) throw Error('casino: Blender for Python (bpy) does not come for this Python. Install Python 3.13 beside it and see HOME.md, "The casino"');
   run(`${python} tools/unreal/casino_surfaces.py unreal/Import/Casino`); run(`${python} tools/unreal/casino_parts.py write unreal/Import/Casino`); });
-await part('houses', ['unreal/Import/Homes/home_parts.txt'], () => { // the players' houses as models: scans from Poly Haven (1.8 GB), then every choice there is, a kind at a time, so that Blender starts empty each time. An hour or so
+await part('houses', ['unreal/Import/Homes/home_parts.txt'], async () => { // the players' houses as models: scans from Poly Haven (1.8 GB), then every choice there is, a kind at a time, so that Blender starts empty each time. An hour or so
   if (!works(`${python} -c "import bpy"`) && !works(`${python} -m pip install bpy`)) throw Error('houses: Blender for Python (bpy) does not come for this Python. Install Python 3.13 beside it and see HOME.md, "The houses"');
   const make = what => run(`${python} tools/unreal/houses/build_houses.py write unreal/Import/Homes ${what}`);
   run(`${python} tools/unreal/houses/plan.py unreal/Data`); run(`${python} tools/unreal/houses/fetch.py unreal/Import/HouseScans`);
-  for (const what of ['glass', 'tower', 'estate', 'movers', 'fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'cups', 'garden', 'sign', 'plants', 'rug', 'letters', 'things', 'looks', 'gather']) make(what); });
+  const first = ['glass', 'tower', 'estate', 'movers', 'fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'cups', 'garden', 'sign', 'plants', 'rug', 'letters'], lanes = Math.max(1, Math.min(3, Math.floor(os.freemem() / 5e9))); // each writes files of its own, so several run at once, as many as the memory holds
+  const alone = what => new Promise((ok, no) => { const cmd = `${python} tools/unreal/houses/build_houses.py write unreal/Import/Homes ${what}`; console.log('  > ' + cmd); spawn(cmd, { stdio: 'inherit', shell: true }).on('error', no).on('exit', c => c ? (first.length = 0, no(Error(`houses: ${what} did not work`))) : ok()); });
+  const lane = async () => { while (first.length) await alone(first.shift()); }, ends = await Promise.allSettled(Array.from({ length: lanes }, lane)), bad = ends.find(e => e.status === 'rejected'); if (bad) throw bad.reason;
+  for (const what of ['things', 'looks', 'gather']) make(what); }); // these read what the others wrote
 await part('plants', ['unreal/Import/PlantParts/parts.json'], () => run(`${python} tools/unreal/plant_parts.py unreal/Import/Plants unreal/Import/PlantParts`));
 console.log('Everything is there. Open unreal/ForARide.uproject, let it compile, and run in its Output Log (Cmd):\n  py "' + path.resolve('tools/unreal/unreal_all.py').replaceAll('\\', '/') + '"');

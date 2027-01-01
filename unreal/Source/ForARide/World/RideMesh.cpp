@@ -295,8 +295,8 @@ namespace Ride
 			const auto RoomOf = [&](const Row& Rw, int Z) { return std::clamp((Z < 0 ? Rw.Left : Rw.Right) + .5 - 16.1, 0., 2.6); }; const auto EdgeLine = [](double Room) { return 12.25 + 1.904 * Room; }; std::array<size_t, 2> EdgeAt{~size_t(0), ~size_t(0)};
 			if (bHighway)
 			{
-				const bool bDash = ((S - R.From) % 6) < 2; const Row Ra = Me.RowAt(S, 0), Rb = Me.RowAt(S, 1); const std::array<double, 2> Out{EdgeLine(RoomOf(Ra, -1)), EdgeLine(RoomOf(Ra, 1))}; const std::array<bool, 2> bMore{std::min(Out[0], EdgeLine(RoomOf(Rb, -1))) > 13, std::min(Out[1], EdgeLine(RoomOf(Rb, 1))) > 13}; const auto Dashes = [&](double M) { Strip(M, .15, bDash ? Skin::White : Skin::Asphalt); };
-				EdgeAt[0] = C.size(); Strip(-Out[0], .2, Skin::White); if (bMore[0]) Dashes(-12.25); Dashes(-8.6); Dashes(-5); Strip(-1.35, .2, Skin::White); Strip(1.35, .2, Skin::White); Dashes(5); Dashes(8.6); if (bMore[1]) Dashes(12.25); EdgeAt[1] = C.size(); Strip(Out[1], .2, Skin::White);
+				const bool bDash = ((S - R.From) % 6) < 2; const Row Ra = Me.RowAt(S, 0), Rb = Me.RowAt(S, 1); const std::array<double, 2> Rims{EdgeLine(RoomOf(Ra, -1)), EdgeLine(RoomOf(Ra, 1))}; const std::array<bool, 2> bMore{std::min(Rims[0], EdgeLine(RoomOf(Rb, -1))) > 13, std::min(Rims[1], EdgeLine(RoomOf(Rb, 1))) > 13}; const auto Dashes = [&](double M) { Strip(M, .15, bDash ? Skin::White : Skin::Asphalt); };
+				EdgeAt[0] = C.size(); Strip(-Rims[0], .2, Skin::White); if (bMore[0]) Dashes(-12.25); Dashes(-8.6); Dashes(-5); Strip(-1.35, .2, Skin::White); Strip(1.35, .2, Skin::White); Dashes(5); Dashes(8.6); if (bMore[1]) Dashes(12.25); EdgeAt[1] = C.size(); Strip(Rims[1], .2, Skin::White);
 			}
 			else if (R.bOneWay) { Strip(-Half + .35, .12, Skin::Yellow); C.push_back({0, Skin::Asphalt}); Strip(Half - .35, .12, Skin::White); }
 			else if (bTrack || bStrip || bPit)
