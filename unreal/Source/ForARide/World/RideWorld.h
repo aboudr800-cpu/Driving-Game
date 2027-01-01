@@ -16,6 +16,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ride", meta = (ClampMin = 0)) double Reach = 400; // metres
 	UPROPERTY(EditAnywhere, Category = "Ride") bool bPatch = false; // only make the squares within Reach again and keep all others
 	UPROPERTY(EditAnywhere, Category = "Ride") bool bTownOnly = false; // of those, only the squares a town stands on
+	UPROPERTY(EditAnywhere, Category = "Ride") bool bMeetingsOnly = false; // of those, only the squares where roads meet whose lengths are more than 256 m apart
 
 #if WITH_EDITOR
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Ride") void Bake();
