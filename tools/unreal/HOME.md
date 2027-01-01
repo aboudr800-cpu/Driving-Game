@@ -24,7 +24,7 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 2. Copy `unreal/Content/Maps` and `unreal/Data` somewhere safe.
 3. `check`, then `build`. It fetches the code, compiles, and does 19 steps; some hours, most of it without anybody. 69 changes have never been compiled in Unreal: the first red line goes to Claude, is mended and pushed, and `build` goes on where it stopped. It stops once after the ground of the big map, for a look; `build` again makes the rest. `build --plan` only lists what would be done, `--only cars,wheels` does those, `--from world-start` from there on. Each step's log: `unreal/Saved/Build`.
 4. Play, with "What to look at in this version" below. Then, if the version is to have only the big map: "The next pack" below (`pack_size.py`).
-5. `pack "What is new"`, play the packed game, `send "What is new"`. It goes where it went before (`GoliathsS/ride-game`). Four parts are uploaded at a time.
+5. `pack "What is new"`, play the packed game, `send "What is new"`. It goes where it went before (`GoliathsS/ride-game`). Three parts of 128 MB are uploaded at a time (one that breaks off starts again from nothing).
 
 **A friend's PC, once.** Windows, about 150 GB free, and a graphics card that runs the game.
 
