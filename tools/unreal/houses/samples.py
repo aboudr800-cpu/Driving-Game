@@ -2,7 +2,7 @@
     python samples.py FOLDER part[:choice] ...      makes FOLDER/T_Home_<part>_<choice>.jpg, or T_Look_<theme>.jpg for look[:theme]
     python samples.py FOLDER all 2/5                the second fifth of them all
 Uses kit.py; scans from HouseScans (Poly Haven, CC0), cars from unreal/Import/Cars."""
-import re, sys, time; from kit import *; import kit
+import re, sys, tempfile, time; from kit import *; import kit
 OUT = sys.argv[1]; HOME = open(ROOT + '/unreal/Source/ForARide/Homes/Home.cpp').read(); SIZE = (480, 320); FONT = os.environ.get('BARLOW')
 if not FONT: # the game's own lettering, as Blender can read it
     try: from fontTools.ttLib import TTFont; import tempfile; FONT = os.path.join(tempfile.gettempdir(), 'ride_barlow.ttf'); _f = TTFont(ROOT + '/src/fonts/barlow-600.woff2'); _f.flavor = None; _f.save(FONT)
@@ -75,7 +75,7 @@ def velvet(name, c): m = mat(name, c, .8, bump=.05, bumpsize=40); b = m.node_tre
 def image(name, make, rough=.7, glow=0., across=None):
     """A picture drawn by PIL, laid flat: `across`: (x0, y0, x1, y1) it covers, seen from above; or the object's own faces by UV."""
     if name in bpy.data.materials: return bpy.data.materials[name]
-    f = f'/tmp/_{os.getpid()}_{name}.png'; make().save(f); m, t, b, L, N = nodes(name); i = N('TexImage'); i.image = bpy.data.images.load(f); i.image.pack(); os.remove(f); i.extension = 'EXTEND'; g = N('NewGeometry'); p = N('Mapping'); p.vector_type = 'POINT'; p.inputs['Location'].default_value = (-across[0] / (across[2] - across[0]), -across[1] / (across[3] - across[1]), 0); p.inputs['Scale'].default_value = (1 / (across[2] - across[0]), 1 / (across[3] - across[1]), 1)
+    f = os.path.join(tempfile.gettempdir(), f'_{os.getpid()}_{name}.png'); make().save(f); m, t, b, L, N = nodes(name); i = N('TexImage'); i.image = bpy.data.images.load(f); i.image.pack(); os.remove(f); i.extension = 'EXTEND'; g = N('NewGeometry'); p = N('Mapping'); p.vector_type = 'POINT'; p.inputs['Location'].default_value = (-across[0] / (across[2] - across[0]), -across[1] / (across[3] - across[1]), 0); p.inputs['Scale'].default_value = (1 / (across[2] - across[0]), 1 / (across[3] - across[1]), 1)
     s = N('SeparateXYZ'); L(g.outputs['Position'], s.inputs[0]); c = N('CombineXYZ'); L(s.outputs[0], c.inputs[0]); L(s.outputs[1 if len(across) < 5 else 2], c.inputs[1]); L(c.outputs[0], p.inputs[0]); L(p.outputs[0], i.inputs[0]); L(i.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = rough
     if glow: L(i.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = glow
     return m
