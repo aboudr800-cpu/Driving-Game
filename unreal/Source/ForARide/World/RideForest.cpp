@@ -9,6 +9,7 @@
 #include "Game/RideUnits.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
+#include "RenderUtils.h"
 #include <atomic>
 #if WITH_EDITOR
 #include "Materials/MaterialInterface.h"
@@ -53,9 +54,11 @@ void ARideForest::Tick(float Seconds)
 	const Ride::Vec Eye = Ride::FromUnreal(Player->PlayerCameraManager->GetCameraLocation()); FMaker::FDone Done; while (Maker->Done.Dequeue(Done)) if (FSquare* S = Squares.Find(Done.At)) { S->Plants = Done.Plants; S->bSmall = Done.bSmall; S->bAsked = false; for (size_t K = 0; K < Ride::PlantKinds; K++) if (!S->Stand[K].Num()) S->Share[K] = -1; }
 	const auto Away = [&](const FIntPoint& P) { return FMath::Max(0.0, FMath::Sqrt(FMath::Square((P.X + .5) * 64 - Eye.X) + FMath::Square((P.Y + .5) * 64 - Eye.Z)) - 45); };
 	const bool bJump = FMath::Square(Eye.X - Was.X) + FMath::Square(Eye.Z - Was.Z) > 150 * 150 || bFilling; Was = Eye; for (size_t G = 0; G < 3; G++) Tightness[G] = bJump ? Goal[G] : FMath::FInterpConstantTo(Tightness[G], Goal[G], double(Seconds), Tightness[G] * .04); // eased, or a whole forest would change at once
-	// What is close every time, what is far off in turns. Only so much that is new at a time.
-	int32 Room = 3000; for (int32 N = 0; N < Order.Num() && Room > 0; N++) { const double D = Away(Order[N]); if (N >= NearOnes) break; if (FSquare* S = Squares.Find(Order[N])) Room -= Grow(Order[N], *S, D); }
-	for (int32 N = 0; N < 700 && Room > 0 && Order.Num() > NearOnes; N++) { if (Turn < NearOnes || Turn >= Order.Num()) Turn = NearOnes; const FIntPoint P = Order[Turn++]; if (FSquare* S = Squares.Find(P)) Room -= Grow(P, *S, Away(P)); }
+	// What is close every time, the rest in turns: up to 600 m within eight pictures, farther off when its turn comes. Every touch has all plants of its kind in a square handed to the renderer again, so looking at all of them every time cost 4 ms and more. Only so much that is new at a time, and only so long, unless all of it is new.
+	int32 Room = 3000; const double Began = FPlatformTime::Seconds(); const auto Time = [&] { return bJump || FPlatformTime::Seconds() - Began < .0012; }; const int32 Close = FMath::Min(NearOnes, Order.Num());
+	int32 First = 0; for (; First < Close && Room > 0; First++) { const double D = Away(Order[First]); if (D > 100 && !bJump) break; if (FSquare* S = Squares.Find(Order[First])) Room -= Grow(Order[First], *S, D); }
+	for (int32 N = 0, Most = FMath::DivideAndRoundUp(Close - First, 8); N < Most && Room > 0 && Time(); N++) { if (NearTurn < First || NearTurn >= Close) NearTurn = First; const FIntPoint P = Order[NearTurn++]; if (FSquare* S = Squares.Find(P)) Room -= Grow(P, *S, Away(P)); }
+	for (int32 N = 0; N < (bJump ? 700 : 200) && Room > 0 && Order.Num() > NearOnes && Time(); N++) { if (Turn < NearOnes || Turn >= Order.Num()) Turn = NearOnes; const FIntPoint P = Order[Turn++]; if (FSquare* S = Squares.Find(P)) Room -= Grow(P, *S, Away(P)); }
 	Pause -= double(Seconds); if (Pause > 0) return; Pause = bFilling ? .1 : .4;
 
 	// Which squares are wanted, the closest first, and how much of each is drawn from here.
@@ -83,11 +86,14 @@ void ARideForest::Tick(float Seconds)
 	}
 }
 
+// Distance fields light the scene only where no rays are traced. Where they are, handing every moved tree to them cost 10 ms at a stroke.
+static bool Traces() { static const IConsoleVariable* const Lumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing")); return IsRayTracingEnabled() && Lumen && Lumen->GetInt() > 0; }
+static TAutoConsoleVariable<int32> TreeFields(TEXT("Ride.TreeFields"), 0, TEXT("1: hand trees to the distance fields even where rays are traced, to compare; for what grows from then on"));
 static TAutoConsoleVariable<float> TreeStep(TEXT("Ride.TreeStep"), 2, TEXT("By how many dots of the screen a plant far off has to have grown before it is touched. Each touch has its shadow drawn again: with 0 driving through the forest costs a sixth of all frames"));
 // Every plant of a square as large as it is to be from this far: only what changes is touched, the rest stays as it stands. Says how many are new.
 int32 ARideForest::Grow(const FIntPoint& P, FSquare& S, double Distance)
 {
-	int32 Fresh = 0; if (!S.Plants) return 0;
+	static const bool bRays = Traces(); int32 Fresh = 0; if (!S.Plants) return 0;
 	for (size_t K = 0; K < Ride::PlantKinds; K++)
 	{
 		const Ride::Plant Kind = Ride::Plant(K); const double At = Distance * Tightness[Ride::RidePlants::Group(K)], Share = Ride::RidePlants::Share(Kind, At); float& Last = S.Share[K]; TArray<FStand>& Up = S.Stand[K]; const auto& List = S.Plants->Of[K];
@@ -113,7 +119,7 @@ int32 ARideForest::Grow(const FIntPoint& P, FSquare& S, double Distance)
 		for (int32 M = 0; M < Sorts; M++)
 		{
 			if (!Places[M].Num()) continue; if (!Mine) Mine = &Shown.Add(Block); if (Mine->Num() < Sorts) Mine->SetNumZeroed(Sorts);
-			if (!(*Mine)[M]) { UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes(M)); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(!bLitter); C->SetupAttachment(RootComponent); C->RegisterComponent(); (*Mine)[M] = C; }
+			if (!(*Mine)[M]) { UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes(M)); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(!bLitter); if (bRays && !TreeFields.GetValueOnGameThread()) C->SetAffectDistanceFieldLighting(false); C->SetupAttachment(RootComponent); C->RegisterComponent(); (*Mine)[M] = C; }
 			const TArray<FPrimitiveInstanceId> Ids = (*Mine)[M]->AddInstancesById(Places[M], true, false); Fresh += Ids.Num(); for (int32 I = 0; I < Ids.Num(); I++) Up[Who[M][I]].Id = Ids[I];
 		}
 	}

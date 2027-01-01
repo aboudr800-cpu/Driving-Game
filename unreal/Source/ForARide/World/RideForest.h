@@ -59,5 +59,5 @@ private:
 	int32 Grow(const FIntPoint& P, FSquare& S, double Distance);
 
 	TSharedPtr<FMaker> Maker; TMap<FIntPoint, FSquare> Squares; TMap<FIntVector, TArray<UInstancedStaticMeshComponent*>> Shown; // by block and kind; the actor owns the components
-	TArray<FIntPoint> Order; int32 NearOnes = 0, Turn = 0; std::array<double, 3> Tightness{1, 1, 1}, Goal{1, 1, 1}; Ride::Vec Was; double Pause = 0; bool bFilling = true;
+	TArray<FIntPoint> Order; int32 NearOnes = 0, Turn = 0, NearTurn = 0; std::array<double, 3> Tightness{1, 1, 1}, Goal{1, 1, 1}; Ride::Vec Was; double Pause = 0; bool bFilling = true;
 };
