@@ -33,6 +33,7 @@ namespace Ride
 		Walls.clear(); for (size_t I = 0; I < Things.size(); I++) { const Solid& S = Things[I]; const double A = std::abs(S.Ux) * S.A + std::abs(S.Uz) * S.B, B = std::abs(S.Uz) * S.A + std::abs(S.Ux) * S.B; for (int64_t U = Cell(S.X - A, 64), Ue = Cell(S.X + A, 64); U <= Ue; U++) for (int64_t V = Cell(S.Z - B, 64), Ve = Cell(S.Z + B, 64); V <= Ve; V++) Walls[Key(U, V)].push_back(int(I)); }
 		const int W = int(std::ceil(Reach / Square)); for (size_t I = 0; I < Count; I++) { const int64_t A = Cell(double(Pts[I].X), Square), B = Cell(double(Pts[I].Z), Square); for (int U = -W; U <= W; U++) for (int V = -W; V <= W; V++) Near[Key(A + U, B + V)].push_back(int(I)); }
 		if (bMixed) for (size_t I = 0; I < Count; I++) if (Pts[I].Kind == RoadKind::Bridge) if (const auto L = Near.find(Key(Cell(double(Pts[I].X), Square), Cell(double(Pts[I].Z), Square))); L != Near.end()) for (const int K : L->second) if (Of[size_t(K)] != Of[I] && Pts[size_t(K)].Y < Pts[I].Y - 3.5f && std::hypot(Pts[size_t(K)].X - Pts[I].X, Pts[size_t(K)].Z - Pts[I].Z) < 40) { for (int U = -1; U <= 1; U++) for (int V = -1; V <= 1; V++) Bridged[Key(Cell(double(Pts[I].X), Square) + U, Cell(double(Pts[I].Z), Square) + V)] = true; break; }
+		FindCorners();
 		Track.clear(); if (Lap >= 0 && Roads[Of[size_t(Lap)]].bLoop && Roads[Of[size_t(Lap)]].Count > 200)
 		{
 			const RoadLine& R = Roads[Of[size_t(Lap)]]; std::vector<bool> Open(size_t(R.Count), true);
@@ -44,6 +45,42 @@ namespace Ride
 			Track = TrackOf(Pts, R.From, R.Count, double(R.Gap), Open);
 		}
 		return true;
+	}
+
+	// Only on the big map: the single ones keep to the centimetre what the browser game has.
+	void RideMap::FindCorners()
+	{
+		std::vector<int> Open;
+		Corners.clear(); CornersIn.clear(); Halts.assign(Roads.size(), {0, 0}); if (!bMixed) return;
+		const auto Window = [&](int Line, int Mid, double Long, int& From, int& Many) { const RoadLine& R = Roads[size_t(Line)]; const int N = int(std::ceil(Long / double(R.Gap))); if (R.bLoop) { From = StepAlong(Mid, -N); Many = std::min(2 * N + 1, R.Count); } else { From = std::max(Mid - N, R.From); Many = std::min(Mid + N, R.From + R.Count - 1) - From + 1; } };
+		for (int K = 0; K < int(Roads.size()); K++) if (const RoadLine& R = Roads[size_t(K)]; !R.bLoop && !R.bQuiet) for (const bool bEnd : {false, true})
+		{
+			const int Tip = bEnd ? R.From + R.Count - 1 : R.From; const RoadPoint& T = Pts[size_t(Tip)]; std::unordered_map<int, std::pair<double, int>> By; const auto L = Near.find(Key(Cell(double(T.X), Square), Cell(double(T.Z), Square))); if (L == Near.end()) continue;
+			for (const int I : L->second) if (const int O = Of[size_t(I)]; O != K && !Roads[size_t(O)].bQuiet) { const RoadPoint& P = Pts[size_t(I)]; const double D = std::hypot(double(P.X) - T.X, double(P.Z) - T.Z); auto [It, bNew] = By.try_emplace(O, D, I); if (!bNew && D < It->second.first) It->second = {D, I}; }
+			for (const auto& [O, Is] : By)
+			{
+				const RoadPoint& P = Pts[size_t(Is.second)]; const RoadLine& M = Roads[size_t(O)]; const double Same = std::abs(double(P.Dx) * T.Dx + double(P.Dz) * T.Dz); const bool bRamp = R.bOneWay && M.bDivided; if (Is.first > (bRamp ? 24. : double(P.Half) + 1.5) || std::abs(P.Y - T.Y) > 3 || P.Kind != RoadKind::Ground || T.Kind != RoadKind::Ground || (!bRamp && Same > .9)) continue;
+				Fillet C; C.Main = O; C.Side = K; C.bRamp = bRamp; C.Most = bRamp ? 9 : 12; Window(O, Is.second, bRamp ? 210 : 42, C.MainFrom, C.MainMany); Window(K, Tip, bRamp ? 190 : 36, C.SideFrom, C.SideMany); if (!bRamp && !M.bOneWay && !(R.bOneWay && !bEnd)) Halts[size_t(K)][bEnd] = float(double(P.Half) / std::max(.5, std::sqrt(1 - Same * Same)) + 1.6);
+				if (!bRamp) { const RoadPoint& Q = Pts[size_t(StepAlong(Tip, (bEnd ? -1 : 1) * int(12 / double(R.Gap))))]; C.Hand = (double(Q.Z) - P.Z) * P.Dx - (double(Q.X) - P.X) * P.Dz < 0 ? -1 : 1; }
+				const int Nr = int(Corners.size()); Corners.push_back(C); /* and no rail stands on that paving: */ for (const bool bMain : {true, false}) for (int I = 0; I < (bMain ? C.MainMany : C.SideMany); I++) Open.push_back(bMain ? StepAlong(C.MainFrom, I) : C.SideFrom + I); for (int I = 0; I < C.SideMany; I++) { const RoadPoint& Q = Pts[size_t(C.SideFrom + I)]; for (int U = -1; U <= 1; U++) for (int V = -1; V <= 1; V++) { auto& In = CornersIn[Key(Cell(double(Q.X) + U * 24, Square), Cell(double(Q.Z) + V * 24, Square))]; if (In.empty() || In.back() != Nr) In.push_back(Nr); } }
+			}
+		}
+		for (const int I : Open) { RoadPoint& P = Pts[size_t(I)]; for (const int S : {-1, 1}) if (uint8_t& G = S < 0 ? P.GuardLeft : P.GuardRight; Stands(G)) { const double Out = double(S < 0 ? P.Left : P.Right) + .1; if (CornerAt(P.X - P.Dz * Out * S, P.Z + P.Dx * Out * S).Out < 0) G = 0; } }
+	}
+
+	CornerSpot RideMap::CornerAt(double X, double Z) const
+	{
+		CornerSpot Best; if (CornersIn.empty()) return Best; const auto L = CornersIn.find(Key(Cell(X, Square), Cell(Z, Square))); if (L == CornersIn.end()) return Best;
+		const auto On = [&](int From, int Many, RoadSpot& Q) { const RoadLine& R = Roads[Of[size_t(From)]]; double Least = 1e18; int Bi = From; for (int K = 0; K < Many; K++) { int I = From + K; if (R.bLoop && I >= R.From + R.Count) I -= R.Count; const double Dx = Pts[size_t(I)].X - X, Dz = Pts[size_t(I)].Z - Z, D = Dx * Dx + Dz * Dz; if (D < Least) { Least = D; Bi = I; } } Fit(X, Z, Bi, Q); const RoadPoint& P = Pts[size_t(Q.Index)]; const bool bOver = Q.Past > 0 && (Q.T > 0 ? Q.Index + 2 >= R.From + R.Count : Q.Index == R.From); /* between two pieces of a bend one is past both by a hair */ return P.Kind != RoadKind::Ground || bOver ? 1e9 : std::abs(Q.Lat) - (R.bDivided ? double(Q.Lat < 0 ? P.Left : P.Right) + Under : double(P.Half)); };
+		int Last = -1; for (const int Nr : L->second)
+		{
+			if (Nr == Last) continue;
+			Last = Nr; const Fillet& C = Corners[size_t(Nr)]; RoadSpot P, Q; const double B = On(C.SideFrom, C.SideMany, Q); if (B > C.Most) continue;
+			const double A = On(C.MainFrom, C.MainMany, P); if (A > C.Most || P.Lat * C.Hand < 0) continue;
+			const double Fa = P.Height + P.Lat * P.Bank, Fb = Q.Height + Q.Lat * Q.Bank, R = C.Most * Smooth(1.1, .5, std::abs(Fa - Fb)), H = R - std::abs(A - B); if (H <= 0) continue; const double Fill = H * H / (4 * R), Out = std::min(A, B) - Fill; if (Out >= Best.Out) continue;
+			const double Pa = std::max(A, 0.) * std::max(A, 0.) + 1e-6, Pb = std::max(B, 0.) * std::max(B, 0.) + 1e-6; Best = {Out, (Fa * Pb + Fb * Pa) / (Pa + Pb), Fill, C.Main, P.Lat, (P.Index - Roads[size_t(C.Main)].From + P.T) * double(Roads[size_t(C.Main)].Gap), C.bRamp};
+		}
+		return Best;
 	}
 
 	// Rubber and glue: most in the first hundred metres, all the way to the finish, some of it in the burnout box.
@@ -119,6 +156,7 @@ namespace Ride
 		const double On = Q.Index >= 0 && !(Q.Past > 1) ? A - (DivideAt(Q.Index) > 0 ? double(Q.Lat < 0 ? Pts[size_t(Q.Index)].Left : Pts[size_t(Q.Index)].Right) + Under : Kind == RoadKind::Tunnel ? TunnelWall : Pts[size_t(Q.Index)].Half + (Kind == RoadKind::Bridge ? .6 : 0)) : 99, Flat = Q.Index >= 0 ? Q.Height + Q.Lat * Q.Bank : 0;
 		if (On < 0) return {Flat, true};
 		if (double Own_; Added && Added->Level(X, Z, Own_)) { if (On < Flare && Kind == RoadKind::Ground) Own_ = Mix(Flat, Own_, Smooth(0, Flare, On)); return {Own_, true}; } // a drive leaves the road at the road's own height
+		if (const CornerSpot C = CornerAt(X, Z); C.Out < 0) return {C.Flat, true};
 		const Laid Own = Track.empty() ? Laid() : Lay(Q); if (Own.Kerb > .05) return {Flat + KerbRise(On, Own.Along) * Own.Kerb, true};
 		for (const Pad& P : Yards) if (const double E = Yard(P, X, Z); E < 0 || (P.bRound && Kind == RoadKind::Ground && E < Flare && On < Flare && Joined(E, On) < 0)) return {P.bRound && Kind == RoadKind::Ground && On < Flare ? YardLevel(E, On, P.Height, Flat) : P.Height, true};
 		if (Kind == RoadKind::Tunnel && On < 3) return {Flat, false};

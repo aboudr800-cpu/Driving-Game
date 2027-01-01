@@ -12,7 +12,11 @@ def put(name, i, lat, up=0., turn=0.): x, y, z, a = spot(i, lat, up); things.app
 runs = lambda is_: [(r[0], r[-1] + 1) for r in np.split(np.flatnonzero(is_), np.flatnonzero(np.diff(np.flatnonzero(is_)) > 1) + 1) if len(r)]
 def free(x, z, room, but=-1):
     """Is there no paving within so many metres (that of road `but` aside), nor a paved yard?"""
-    j = np.array(TREE.query_ball_point([x, z], room + 20.), int); j = j[own[j] != but] if len(j) else j
+    j = np.array(TREE.query_ball_point([x, z], room + 20.), int)
+    if len(j):  # the paved corner where two roads meet: the same curve as RideMap::CornerAt
+        d = np.hypot(xz[j, 0] - x, xz[j, 1] - z) - f[j, 6]; near = np.sort([d[own[j] == k].min() for k in np.unique(own[j])])
+        if len(near) > 1 and near[1] - near[0] < 12 and near[0] - (12 - near[1] + near[0]) ** 2 / 48 < room - .2: return False
+    j = j[own[j] != but] if len(j) else j
     if len(j) and (np.hypot(xz[j, 0] - x, xz[j, 1] - z) - f[j, 6] < room).any(): return False
     return all(np.hypot(max(0., abs((x - q[0]) * q[2] + (z - q[1]) * q[3]) - (q[5] - q[6])), (z - q[1]) * q[2] - (x - q[0]) * q[3]) - q[6] > room for q in yards)
 
@@ -135,7 +139,7 @@ for k, l in enumerate(lines):
     if l['old'] or l['loop'] or l['divided']: continue
     for e, way in ((0, -1), (roads[k][1] - 1, 1)):
         if l['oneway'] and (' off ' not in l['name'] or way < 0): continue
-        for back in range(3, 14):
-            i = roads[k][0] + e - way * back; x, y, z, a = spot(i, way * (f[i, 6] + 1.2), 0)
+        for back, off in ((b_, o_) for b_ in range(3, 14) for o_ in (1.2, 1.8, 2.4, 3., 3.6, 4.2, 4.8)):  # beside the stop line, clear of the curve
+            i = roads[k][0] + e - way * back; x, y, z, a = spot(i, way * (f[i, 6] + off), 0)
             if free(x, z, .9, k): things.append([STOP, round(x, 3), round(y, 3), round(z, 3), round(a + (0 if way > 0 else 180), 2)]); stops += 1; break
 paint(I.convert('RGBA'), f'{DIR}/T_WorldSigns_C.png'); json.dump(dict(models=meshes, things=things, lamps=lamps), open(f'{DIR}/world_road.json', 'w')); print(dict(collections.Counter(''.join(c for c in t[0].split('_')[-1] if c.isalpha())[:5] for t in things)), stops, 'stop signs;', len(meshes), 'kinds,', len(lamps), 'lights, the picture is full to', round((row[1] + row[2]) / TALL * 100), '%')

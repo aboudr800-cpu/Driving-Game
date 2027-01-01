@@ -32,6 +32,9 @@ namespace Ride
 	};
 
 	// What was built beside the road since the map was made (Homes/Place: drives, garages, the car elevators): paved ground of its own height, and walls. It outlives the map or takes itself off.
+	// Where a road ends on another, or a ramp leaves the highway: paving fills the corner between the two in a curve. Most: how far along each of them it reaches.
+	struct Fillet { int Main = 0, Side = 0, MainFrom = 0, MainMany = 0, SideFrom = 0, SideMany = 0; double Most = 12; bool bRamp = false; int Hand = 0; }; // Hand: on which side of the main road the other one lies, 1 is right
+	struct CornerSpot { double Out = 1e9, Flat = 0, Fill = 0; int Main = -1; double Lat = 0, Along = 0; bool bRamp = false; }; // Out: metres outside the paving, negative on it, only right where there is a corner; Fill: how much of it there is here, in metres; Lat and Along: the place on the road that runs through
 	struct BuiltHere { virtual ~BuiltHere() = default; virtual bool Level(double X, double Z, double& Height) const = 0; virtual void Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const = 0; };
 
 	class RideMap : public Ground
@@ -71,6 +74,7 @@ namespace Ride
 		double Sticky(double X, double Z) const override;
 		// The circuit's own things: nothing on a map without one. Lay gives how much kerb (0 to 1) and gravel there is under a place beside the circuit, which must come from Road().
 		struct Laid { double Kerb = 0, Bed = 0, Along = 0; }; Laid Lay(const RoadSpot& Q) const; const TrackSpot* TrackAt(int Point) const { const int I = Lap < 0 ? -1 : Point - Roads[Of[size_t(Lap)]].From; return I < 0 || size_t(I) >= Track.size() ? nullptr : &Track[size_t(I)]; }
+		CornerSpot CornerAt(double X, double Z) const; double HaltAt(int Line, bool bEnd) const { return size_t(Line) < Halts.size() ? double(Halts[size_t(Line)][bEnd]) : 0; } // HaltAt: how far before a road's first or last point its stop line lies, 0 without one
 		double Divide() const { return bMixed ? 0 : Middle; } // half the width of the barrier in the middle, 0 without one or where only some of the roads have one
 		double DivideAt(int Point) const { return Point >= 0 && Roads[Of[size_t(Point)]].bDivided ? Middle : 0; } bool Mixed() const { return bMixed; } int LineOf(int Point) const { return int(Of[size_t(Point)]); } // a mixed map: a highway, ramps and small roads together
 		static bool Stands(uint8_t Guard) { return Guard >= 1 && Guard <= 5; } // a rail or a wall, not an open edge
@@ -78,10 +82,10 @@ namespace Ride
 	private:
 		std::vector<Name> Said; Lands Where; template <class F> void EachThing(double X, double Z, double Far, F&& Do) const;
 		void Fit(double X, double Z, int Nearest, RoadSpot& Out) const; std::optional<RoadSpot> OnBridge(const std::vector<int>& List, double X, double Z, double Y) const;
-		const Pad* PadNear(double X, double Z) const;
+		const Pad* PadNear(double X, double Z) const; void FindCorners();
 
 		std::vector<RoadPoint> Pts; std::vector<RoadLine> Roads; std::vector<uint16_t> Of; std::vector<Solid> Things; std::vector<Pad> Yards; TownGround Streets; std::unordered_map<int64_t, std::vector<int>> Walls; // which things stand in each square of 64 m
 		std::vector<uint16_t> Coarse, Fine; std::vector<float> TileLow; std::unordered_map<int64_t, int> Tiles; std::unordered_map<int64_t, std::vector<int>> Near;
-		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; bool bMixed = false; std::unordered_map<int64_t, bool> Bridged; /* squares where one road crosses another on a bridge */ std::optional<Place> Strip; const BuiltHere* Added = nullptr;
+		double Wide = 0, Low = 0, Rise = 0, TileSize = 64, Middle = 0, Wetness = 1; std::vector<TrackSpot> Track; int CoarseN = 0, Squares = 64, Home = 0, Lap = -1; bool bMixed = false; std::unordered_map<int64_t, bool> Bridged; /* squares where one road crosses another on a bridge */ std::optional<Place> Strip; std::vector<Fillet> Corners; std::unordered_map<int64_t, std::vector<int>> CornersIn; std::vector<std::array<float, 2>> Halts; const BuiltHere* Added = nullptr;
 	};
 }

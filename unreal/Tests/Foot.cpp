@@ -79,7 +79,7 @@ int main(int Count, char** Names)
 	{
 		int Tried = 0, Leaked = 0, Got = 0, Low = 0; CarPhysics Car(Cars()[0].Fitted({}), M); for (int N = 0; N < 4000 && Tried < 60; N++)
 		{
-			const RoadPoint& P = M.Points()[Rnd() % M.Points().size()]; const int S = Rnd() % 2 ? 1 : -1; const bool bWall = P.Kind != RoadKind::Ground; if (!bWall && !RideMap::Stands(S > 0 ? P.GuardRight : P.GuardLeft)) continue;
+			const RoadPoint& P = M.Points()[Rnd() % M.Points().size()]; const int S = Rnd() % 2 ? 1 : -1; const bool bWall = P.Kind != RoadKind::Ground; if (!bWall && !RideMap::Stands(S > 0 ? P.GuardRight : P.GuardLeft)) continue; const int Nr_ = int(&P - M.Points().data()); if (bool bEnds = false; !bWall) { for (int D = -2; D <= 2; D++) { const RoadPoint& O = M.Points()[size_t(M.StepAlong(Nr_, D))]; bEnds |= !RideMap::Stands(S > 0 ? O.GuardRight : O.GuardLeft); } if (bEnds) continue; } /* where a rail ends one walks round it */
 			const double E = double(S > 0 ? P.Right : P.Left), Nx = double(-P.Dz) * S, Nz = double(P.Dx) * S; Car.PutAt(M.OnRoad(0, 1)); Car.Pos.X += 5000; Tried++; Low += !bWall;
 			for (const bool bClimb : {false, true})
 			{

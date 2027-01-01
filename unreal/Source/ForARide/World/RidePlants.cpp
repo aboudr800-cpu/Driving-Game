@@ -48,7 +48,7 @@ namespace Ride
 	{
 		if (Map.Town().At(X, Z)) if (const RoadSpot Q = Map.Road(X, Z); Q.Index < 0 || std::abs(Q.Lat) - double(Map.Points()[size_t(Q.Index)].Half) > 6.6 - Wide * .5) return true;
 		for (const Clearing& C : Free) if ((!C.bTrees || Wide > 2) && std::hypot(X - C.X, Z - C.Z) < C.Radius + Wide) return true;
-		if (Shapes.YardAt(X, Z) < .8 + Wide) return true;
+		if (Shapes.PavedAt(X, Z) < .8 + Wide) return true;
 		if (const RoadSpot Q = Map.Road(X, Z); Map.TrackAt(Q.Index)) for (const double Out : {-.3, 0., .3}) { RoadSpot O = Q; O.Lat += Out; if (const auto L = Map.Lay(O); L.Kerb > .05 || L.Bed > 0) return true; } // kerbs and gravel
 		for (int K = 0; K < 5; K++) // roads are only known within a few metres, so a wide thing asks around itself too
 		{

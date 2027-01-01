@@ -11,7 +11,7 @@ namespace Ride
 	// Kerbs: U from 0 beside the asphalt outwards, Edge how much rubber is on it. Gravel beds: Edge is metres in from their rim. On a race track Line and Dark say where on asphalt and paint the rubber lies: metres right of the middle, plus 100 where there are two lanes that far to both sides, and how much, 0 to 1.
 	struct MeshPoint { float X, Y, Z, Nx, Ny, Nz, U, V, Edge, Line = 0, Dark = 0, Way = 0; }; // Way, on the asphalt and paint of a map with several sorts of road: how far right of the middle one drives, -1 on the highway with its three lanes a side
 	struct MeshPart { std::vector<MeshPoint> Points; std::vector<uint32_t> Corners; }; // three corners a triangle, counter-clockwise seen from outside in the map's right-handed world
-	struct CellMesh { std::array<MeshPart, size_t(Skin::Count)> Parts; size_t Triangles() const { size_t N = 0; for (const MeshPart& P : Parts) N += P.Corners.size() / 3; return N; } };
+	struct CellMesh { std::array<size_t, 2> Filled{}; /* so many of the asphalt's and the white paint's triangles, the first ones, make the corners where roads meet */ std::array<MeshPart, size_t(Skin::Count)> Parts; size_t Triangles() const { size_t N = 0; for (const MeshPart& P : Parts) N += P.Corners.size() / 3; return N; } };
 
 	// What a place has to do with the roads on it. Outside is metres past the paved width, negative on it.
 	struct Beside { double Outside = 1e9, Flat = 0, Lat = 0; int Segment = -1, Line = -1; RoadKind Kind = RoadKind::Ground; };
@@ -33,6 +33,7 @@ namespace Ride
 		double Rim(const Pad& P, double X, double Z) const; // the same without the curve in which a road joins it
 		double ToYard(double X, double Z) const;            // metres to the closest round yard
 		double YardAt(double X, double Z, const Pad** Found = nullptr) const; // metres outside the closest paved yard
+		double PavedAt(double X, double Z) const { return std::min(YardAt(X, Z), Map.CornerAt(X, Z).Out); } // the same with the corners where roads meet
 
 	private:
 		struct Row { double X, Y, Z, Rx, Rz, Bank, Left, Right, Along; };

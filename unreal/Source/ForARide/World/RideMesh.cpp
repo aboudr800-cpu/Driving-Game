@@ -93,10 +93,11 @@ namespace Ride
 
 	double RideMesh::Ground(double X, double Z) const
 	{
-		const Pad* P = nullptr; const double Yard = YardAt(X, Z, &P); const Beside Q = At(X, Z, -1, Which::NoBridge), Up = At(X, Z, -1, Which::Bridges); double H = Natural(X, Z, std::min(Q.Outside, Up.Outside)); const double Flat = !P ? 0 : P->bRound && Q.Kind == RoadKind::Ground && Q.Outside < 2 * Flare ? YardLevel(Rim(*P, X, Z), Q.Outside, P->Height, Q.Flat) : P->Height;
+		const Pad* P = nullptr; double Yard = YardAt(X, Z, &P); const Beside Q = At(X, Z, -1, Which::NoBridge), Up = At(X, Z, -1, Which::Bridges); double H = Natural(X, Z, std::min(Q.Outside, Up.Outside)); double Flat = !P ? 0 : P->bRound && Q.Kind == RoadKind::Ground && Q.Outside < 2 * Flare ? YardLevel(Rim(*P, X, Z), Q.Outside, P->Height, Q.Flat) : P->Height;
 		double On; if (const Mouth* M = MouthAt(X, Z, On); M && On > -.1) H = std::min(H, M->Y + .05); // the hill does not stand in a tunnel's opening
 		 if (Up.Outside < 1) H = std::min(H, Up.Flat - .6 - 1.2 * Smooth(1, 0, Up.Outside));
 		if (Q.Outside > 8 && Map.Town().At(X, Z)) H -= .4 * Smooth(8, 10, Q.Outside);
+		const CornerSpot C = Map.CornerAt(X, Z); if (C.Out < Yard) { Yard = C.Out; Flat = C.Flat; } // the paving between two roads that meet
 		if (Yard <= 0) H = Q.Kind == RoadKind::Ground && Q.Outside < .3 ? Mix(Q.Flat, Flat, Smooth(0, .3, Q.Outside)) : Flat; else if (Yard < .6) H = Mix(Flat, H, Smooth(0, .6, Yard));
 		if (Q.Kind == RoadKind::Ground && Q.Outside < Verge) { const double Low = Q.Flat - Under * (Yard <= 0 ? Smooth(0, -.3, Q.Outside) : Smooth(.5, 0, Q.Outside)); if (Q.Outside > 0 && Q.Outside < KerbWide - .08 && Map.TrackAt(Q.Segment) && Map.Lay(Map.Road(X, Z)).Kerb > .05) return std::min(Low - .05, H); return Q.Outside <= 0 ? Low : Yard <= 0 ? H : Mix(Low, H, Smooth(0, Verge, Q.Outside)); }
 		return H;
@@ -119,7 +120,7 @@ namespace Ride
 	double RideMesh::ToRoad(double X, double Z, double Most) const
 	{
 		double D = Most + Broad; D *= D; const auto L = Wide.find(Key(Floor(X, Cell), Floor(Z, Cell))); if (L != Wide.end()) for (int I : L->second) { const RoadPoint& P = Map.Points()[size_t(I)]; const double Dx = X - P.X, Dz = Z - P.Z; D = std::min(D, Dx * Dx + Dz * Dz); }
-		return std::min({std::max(0.0, std::sqrt(D) - Broad), std::abs(YardAt(X, Z)), Most});
+		return std::min({std::max(0.0, std::sqrt(D) - Broad), std::abs(PavedAt(X, Z)), Most});
 	}
 
 	// The land is cut finer the closer it is to the road. This depends on the place alone, never on the cell, so cells always meet.
@@ -140,7 +141,7 @@ namespace Ride
 
 	double RideMesh::Drawn(double X, double Z) const
 	{
-		if (const double Edge = At(X, Z, -1, Which::NoBridge).Outside; Edge < 1 || std::abs(YardAt(X, Z)) < 1) return Ground(X, Z); // so fine here that it makes no difference
+		if (const double Edge = At(X, Z, -1, Which::NoBridge).Outside; Edge < 1 || std::abs(PavedAt(X, Z)) < 1) return Ground(X, Z); // so fine here that it makes no difference
 		int64_t S = 32, I = Floor(X * 4, 32) * 32, J = Floor(Z * 4, 32) * 32; while (Split(I, J, S)) { S /= 2; if (X * 4 >= double(I + S)) I += S; if (Z * 4 >= double(J + S)) J += S; }
 		const std::vector<V2> P = Around(I, J, S); const V2 C{double(2 * I + S) / 8, double(2 * J + S) / 8}; const auto Try = [&](const V2& A, const V2& B, const V2& D, double& H) { const double Bx = B.X - A.X, Bz = B.Z - A.Z, Dx = D.X - A.X, Dz = D.Z - A.Z, Q = Bx * Dz - Bz * Dx, U = ((X - A.X) * Dz - (Z - A.Z) * Dx) / Q, V = (Bx * (Z - A.Z) - Bz * (X - A.X)) / Q; if (U < -1e-9 || V < -1e-9 || U + V > 1 + 1e-9) return false; H = Ground(A.X, A.Z) * (1 - U - V) + Ground(B.X, B.Z) * U + Ground(D.X, D.Z) * V; return true; };
 		double H = 0; if (P.size() == 4) { if (Try(P[0], P[1], P[2], H) || Try(P[0], P[2], P[3], H)) return H; } else for (size_t K = 0; K < P.size(); K++) if (Try(C, P[K], P[(K + 1) % P.size()], H)) return H;
@@ -158,7 +159,7 @@ namespace Ride
 	{
 		const RideMesh& Me; CellMesh& Out; const RideMap& Map;
 		struct Spot { Vec P; double U, V; };
-		std::array<std::unordered_map<int64_t, uint32_t>, 2> Seen;
+		std::array<std::unordered_map<int64_t, uint32_t>, 4> Seen;
 		Maker(const RideMesh& M, CellMesh& O) : Me(M), Out(O), Map(M.Map) {}
 		MeshPart& Part(Skin S) { return Out.Parts[size_t(S)]; }
 		static MeshPoint Make(const Vec& P, const Vec& N, double U, double V, double E) { return {float(P.X), float(P.Y), float(P.Z), float(N.X), float(N.Y), float(N.Z), float(U), float(V), float(E)}; }
@@ -166,10 +167,10 @@ namespace Ride
 		// ---- the land
 		uint32_t Lay(Skin S, const V2& P0)
 		{
-			auto& Known = Seen[S == Skin::Land ? 0 : 1]; const float X = float(P0.X), Z = float(P0.Z); const V2 P{double(X), double(Z)}; int32_t A, B; static_assert(sizeof A == sizeof X); std::memcpy(&A, &X, 4); std::memcpy(&B, &Z, 4); const int64_t K = int64_t(uint64_t(uint32_t(A)) << 32 | uint32_t(B));
+			auto& Known = Seen[S == Skin::Land ? 0 : S == Skin::Paving ? 1 : S == Skin::Asphalt ? 2 : 3]; const float X = float(P0.X), Z = float(P0.Z); const V2 P{double(X), double(Z)}; int32_t A, B; static_assert(sizeof A == sizeof X); std::memcpy(&A, &X, 4); std::memcpy(&B, &Z, 4); const int64_t K = int64_t(uint64_t(uint32_t(A)) << 32 | uint32_t(B));
 			MeshPart& M = Part(S); const auto [It, bNew] = Known.try_emplace(K, uint32_t(M.Points.size())); if (!bNew) return It->second;
 			const double E = .4, H = Me.Ground(P.X, P.Z), Hx = Me.Ground(P.X + E, P.Z) - Me.Ground(P.X - E, P.Z), Hz = Me.Ground(P.X, P.Z + E) - Me.Ground(P.X, P.Z - E);
-			M.Points.push_back(Make({P.X, H, P.Z}, Vec{-Hx / (2 * E), 1, -Hz / (2 * E)}.Unit(), P.X, P.Z, std::min({60.0, Me.At(P.X, P.Z).Outside, std::max(Me.ToRoad(P.X, P.Z, 60), 3.0)}))); if (S == Skin::Paving) M.Points.back().Edge = float(std::max(-60.0, Me.YardAt(P.X, P.Z))); return It->second; // dust gathers along the rim
+			M.Points.push_back(Make({P.X, H, P.Z}, Vec{-Hx / (2 * E), 1, -Hz / (2 * E)}.Unit(), P.X, P.Z, std::min({60.0, Me.At(P.X, P.Z).Outside, std::max(Me.ToRoad(P.X, P.Z, 60), 3.0)}))); if (S == Skin::Paving) M.Points.back().Edge = float(std::max(-60.0, Me.YardAt(P.X, P.Z))); if (S == Skin::Asphalt || S == Skin::White) { const CornerSpot C = Map.CornerAt(P.X, P.Z); MeshPoint& Q = M.Points.back(); const RoadPoint& At_ = Map.Points()[size_t(Map.Lines()[size_t(std::max(C.Main, 0))].From)]; Q.U = float(C.Lat); Q.V = float(C.Along); Q.Edge = S == Skin::White ? 0.f : float(C.Out); Q.Way = Map.Lines()[size_t(std::max(C.Main, 0))].bDivided ? -1.f : At_.Half * .52f; } /* a corner goes on as the road that runs through */ return It->second; // dust gathers along the rim
 		}
 		void Fan(Skin S, const std::vector<V2>& P) { for (size_t K = 2; K < P.size(); K++) { const uint32_t A = Lay(S, P[0]), B = Lay(S, P[K - 1]), C = Lay(S, P[K]); if (A != B && B != C && A != C) Part(S).Corners.insert(Part(S).Corners.end(), {A, C, B}); } } // P goes from x to z, which is clockwise seen from above
 		// Cuts a piece in two where Is changes. Where that is on an edge depends on the edge alone, so both neighbours find the same place.
@@ -188,7 +189,9 @@ namespace Ride
 			std::vector<V2> T{A, B, C}; if (bPlain) { Fan(Me.YardAt((A.X + B.X + C.X) / 3, (A.Z + B.Z + C.Z) / 3) < 0 ? Skin::Paving : Skin::Land, T); return; } // far from every edge: all land, or the middle of a yard
 			std::vector<V2> Gone, Kept, On, Off, Yard, Wild; Cut(T, [&](const V2& P) { return Me.Hole(P.X, P.Z); }, Gone, Kept); if (Kept.size() < 3) return;
 			Cut(Kept, [&](const V2& P) { const Beside Q = Me.At(P.X, P.Z, -1, Which::NoBridge); return Q.Kind == RoadKind::Ground && Q.Outside < 0; }, On, Off); // the strip that goes under the asphalt ends exactly at its edge
-			for (const auto& Q : {On, Off}) if (Q.size() > 2) { Cut(Q, [&](const V2& P) { return Me.YardAt(P.X, P.Z) < 0; }, Yard, Wild); if (Yard.size() > 2) Fan(Skin::Paving, Yard); if (Wild.size() > 2) Fan(Skin::Land, Wild); }
+			for (const auto& Q : {On, Off}) if (Q.size() > 2) { Cut(Q, [&](const V2& P) { return Me.YardAt(P.X, P.Z) < 0; }, Yard, Wild); if (Yard.size() > 2) Fan(Skin::Paving, Yard); if (Wild.size() > 2) { const std::vector<V2> Rest = Wild; Cut(Rest, [&](const V2& Q_) { return Me.Map.CornerAt(Q_.X, Q_.Z).Out < 0; }, Yard, Wild); if (Wild.size() > 2) Fan(Skin::Land, Wild); if (Yard.size() < 3) continue;
+				const bool bLine = !Me.Map.CornerAt((A.X + B.X + C.X) / 3, (A.Z + B.Z + C.Z) / 3).bRamp; if (!bLine) { Fan(Skin::Asphalt, Yard); continue; } std::vector<V2> In, Rim, Line, Out_; // the white line along the edge goes round the corner
+				Cut(Yard, [&](const V2& Q_) { return Me.Map.CornerAt(Q_.X, Q_.Z).Out < -.41; }, In, Rim); if (In.size() > 2) Fan(Skin::Asphalt, In); if (Rim.size() < 3) continue; Cut(Rim, [&](const V2& Q_) { return Me.Map.CornerAt(Q_.X, Q_.Z).Out < -.29; }, Line, Out_); if (Line.size() > 2) Fan(Skin::White, Line); if (Out_.size() > 2) Fan(Skin::Asphalt, Out_); } }
 		}
 		void Square(int64_t X, int64_t Z, int64_t S)
 		{
@@ -282,9 +285,19 @@ namespace Ride
 				if (bTrack) { const double Start = (Map.LapLine() - R.From) * double(R.Gap); Put(Start, .5, 0, Half * 2 - .5); for (int K = 0; K < 12; K++) { const double At = Start - (5 + K * 4) * double(R.Gap) + 2.5, Lat = K % 2 ? 3 : -3; Put(At, .25, Lat, 2.4); for (double Z : {-1.125, 1.125}) Put(At - 1, 1, Lat + Z, .15); } }
 				else { const Row Rw = Me.RowAt(S, 0); const Place P = *Map.DragLine(); const double On = (P.X - Rw.X) * Rw.Rz - (P.Z - Rw.Z) * Rw.Rx, Way = Rw.Rz * -std::sin(P.Yaw) - Rw.Rx * -std::cos(P.Yaw) > 0 ? 1 : -1; for (const double At : {0., 402.336}) Put(Here + On + Way * At, .5, 0, Half * 2 - .5); }
 			}
+			double HaltLow = -1e9, HaltHigh = 1e9; /* between them the road has its own lines: outside lies the way out onto another road */ if (!bHighway && !bTrack && !bStrip && !bPit) for (const bool bEnd : {false, true}) if (const double Before = Map.HaltAt(Line, bEnd); Before > 0)
+			{
+				const double Here = (S - R.From) * double(R.Gap), At = bEnd ? (R.Count - 1) * double(R.Gap) - Before - .5 : Before; (bEnd ? HaltHigh : HaltLow) = bEnd ? At : At + .5; if (At + .5 > Here && At < Here + double(R.Gap)) Bars.push_back({At, At + .5, R.bOneWay ? 0 : (bEnd ? 1 : -1) * (Half / 2 + .02), R.bOneWay ? Half * 2 - 1 : Half - .55});
+			}
 			std::vector<Lane> C; const auto Strip = [&](double Mid, double Wide, Skin P) { C.push_back({Mid - Wide / 2, P}); C.push_back({Mid + Wide / 2, Skin::Asphalt}); };
 			C.push_back({-L, Skin::Asphalt}); C.push_back({-L + .24, Skin::Asphalt}); // the lines, from left to right, must not touch
-			if (bHighway) { const bool bDash = ((S - R.From) % 6) < 2; for (double Z : {-1., 1.}) for (int K = 0; K < 4; K++) { const double M = (Z < 0 ? std::array{-12.25, -8.6, -5., -1.35} : std::array{1.35, 5., 8.6, 12.25})[size_t(K)]; const double Room = (Z < 0 ? L : W) - 16.1; const bool bSolid = std::abs(M) < 2 || (std::abs(M) > 12 && Room < .8); if (Z < 0 && !K && Room > 1.8) Strip(-L + 1.5, .2, Skin::White); /* a lane more beside a ramp */ Strip(M, bSolid ? .2 : .15, bSolid || bDash ? Skin::White : Skin::Asphalt); if (Z > 0 && K == 3 && Room > 1.8) Strip(W - 1.5, .2, Skin::White); } }
+			// Beside a ramp the highway has a lane more: its edge line swings out with the paving and back again, and the dashes of its outer lane go on.
+			const auto RoomOf = [&](const Row& Rw, int Z) { return std::clamp((Z < 0 ? Rw.Left : Rw.Right) + .5 - 16.1, 0., 2.6); }; const auto EdgeLine = [](double Room) { return 12.25 + 1.904 * Room; }; std::array<size_t, 2> EdgeAt{~size_t(0), ~size_t(0)};
+			if (bHighway)
+			{
+				const bool bDash = ((S - R.From) % 6) < 2; const Row Ra = Me.RowAt(S, 0), Rb = Me.RowAt(S, 1); const std::array<double, 2> Out{EdgeLine(RoomOf(Ra, -1)), EdgeLine(RoomOf(Ra, 1))}; const std::array<bool, 2> bMore{std::min(Out[0], EdgeLine(RoomOf(Rb, -1))) > 13, std::min(Out[1], EdgeLine(RoomOf(Rb, 1))) > 13}; const auto Dashes = [&](double M) { Strip(M, .15, bDash ? Skin::White : Skin::Asphalt); };
+				EdgeAt[0] = C.size(); Strip(-Out[0], .2, Skin::White); if (bMore[0]) Dashes(-12.25); Dashes(-8.6); Dashes(-5); Strip(-1.35, .2, Skin::White); Strip(1.35, .2, Skin::White); Dashes(5); Dashes(8.6); if (bMore[1]) Dashes(12.25); EdgeAt[1] = C.size(); Strip(Out[1], .2, Skin::White);
+			}
 			else if (R.bOneWay) { Strip(-Half + .35, .12, Skin::Yellow); C.push_back({0, Skin::Asphalt}); Strip(Half - .35, .12, Skin::White); }
 			else if (bTrack || bStrip || bPit)
 			{
@@ -299,14 +312,15 @@ namespace Ride
 			struct Node { Vec P; double Lat, Other; }; const size_t Cn = C.size(); std::vector<Node> G(Q.size() * Cn), Foot(Q.size() * 2);
 			for (size_t I = 0; I < Q.size(); I++) for (size_t K = 0; K < Cn; K++)
 			{
-				const bool bEdge = K == 0 || K == Cn - 1; double Lat = C[K].Lat; const double Z = K == 0 ? -1 : 1; Vec P = From(Q[I], Lat, 0); const Beside O = Me.At(P.X, P.Z, Line, Which::Any, P.Y); double Down = 0;
-				if (bEdge && bRagged && O.Outside > .4 && Me.YardAt(P.X, P.Z) > .4) { const double E = Ragged(P.X, P.Z); Lat -= Z * E; Down = .008 + E * .09; P = From(Q[I], Lat, 0); } // bitten off and rounded down
-				P.Y -= Down; if (O.Outside < 1 && Below(Line, O)) P.Y -= .014 * Smooth(.1, -.1, O.Outside); G[I * Cn + K] = {P, Lat, O.Outside};
+				const bool bEdge = K == 0 || K == Cn - 1; double Lat = C[K].Lat; const double Z = K == 0 ? -1 : 1; Vec P = From(Q[I], Lat, 0); const Beside O = Me.At(P.X, P.Z, Line, Which::Any, P.Y); double Down = 0; if (bHighway && std::abs(Lat) > 12.1) { const int Z_ = Lat < 0 ? -1 : 1; const double Much = K - EdgeAt[Z_ > 0] < 2 ? EdgeLine(RoomOf(Q[I], Z_)) - EdgeLine(std::clamp((Z_ < 0 ? L : W) - 16.1, 0., 2.6)) : std::abs(Lat) > 13 ? (Z_ < 0 ? Q[I].Left + .5 - L : Q[I].Right + .5 - W) : 0; Lat += Z_ * Much; P = From(Q[I], Lat, 0); }
+				if (bRagged && !bEdge && std::abs(Lat) > Half - .5 && !(R.bOneWay && Lat < 0)) { const double Side = Lat < 0 ? -1 : 1, Was = std::abs(Lat), Most = Half - .01 - .01 * std::abs(Was - Half); for (int N_ = 0; N_ < 4; N_++) { const Vec T = From(Q[I], Side * (Half - .35 + (N_ ? std::abs(Lat) - Was : 0)), 0); const CornerSpot At_ = Map.CornerAt(T.X, T.Z); if (!(At_.Fill > 0) || At_.bRamp) break; Lat = Side * std::min(Most, Was + std::min(At_.Fill, .36) * Smooth(2, .5, At_.Fill)); } P = From(Q[I], Lat, 0); } /* the line along the edge leaves the road with the curve */
+				if (bEdge && bRagged && O.Outside > .4 && Me.YardAt(P.X, P.Z) > .4) { const double E = Ragged(P.X, P.Z) * Smooth(.05, 0, Map.CornerAt(P.X, P.Z).Fill); Lat -= Z * E; Down = .008 + E * .09; P = From(Q[I], Lat, 0); } // bitten off and rounded down
+				P.Y -= Down; if (O.Outside < 1 && Below(Line, O)) P.Y -= .014 * (Map.Mixed() ? Smooth(.02, -.2, O.Outside) : Smooth(.1, -.1, O.Outside)); G[I * Cn + K] = {P, Lat, O.Outside};
 				if (bEdge) { Vec F = From(Q[I], Lat + Z * .05, 0); F.Y = P.Y - (A.Kind == RoadKind::Ground ? .3 : .1); Foot[I * 2 + (K ? 1 : 0)] = {F, Lat, O.Outside}; }
 			}
 			std::array<std::vector<uint32_t>, 3> Ids; for (auto& I : Ids) I.assign(G.size(), ~0u);
-			const auto Id = [&](Skin P, size_t K) { uint32_t& I = Ids[size_t(P)][K]; if (I != ~0u) return I; const Row& Rw = Q[K / Cn]; const size_t U = K / Cn + 1 < Q.size() ? K + Cn : K, V = K / Cn ? K - Cn : K; const Vec Along = G[U].P - G[V].P, N_ = Cross(Vec{Rw.Rx, Rw.Bank, Rw.Rz}, Along); const double Ln = std::sqrt(Dot(N_, N_)); I = uint32_t(Part(P).Points.size()); Part(P).Points.push_back(Make(G[K].P, N_ * (1 / Ln), G[K].Lat, Rw.Along, P != Skin::Asphalt ? (C[K % Cn].Paint == P ? -1 : 1) : std::max(G[K].Lat - W, -L - G[K].Lat) - 5 * Smooth(.6, 0, Me.YardAt(G[K].P.X, G[K].P.Z)))); if (bTrack || bStrip) { const auto Rub = Darkness(Rw); Part(P).Points.back().Line = float(Rub[0]); Part(P).Points.back().Dark = float(Rub[1]); } return I; };
-			const auto Hidden = [&](const Vec& P) { const Beside O = Me.At(P.X, P.Z, Line, Which::Any, P.Y); return O.Outside < -.22 && Below(Line, O); };
+			const auto Id = [&](Skin P, size_t K) { uint32_t& I = Ids[size_t(P)][K]; if (I != ~0u) return I; const Row& Rw = Q[K / Cn]; const size_t U = K / Cn + 1 < Q.size() ? K + Cn : K, V = K / Cn ? K - Cn : K; const Vec Along = G[U].P - G[V].P, N_ = Cross(Vec{Rw.Rx, Rw.Bank, Rw.Rz}, Along); const double Ln = std::sqrt(Dot(N_, N_)); I = uint32_t(Part(P).Points.size()); Part(P).Points.push_back(Make(G[K].P, N_ * (1 / Ln), G[K].Lat, Rw.Along, P != Skin::Asphalt ? (C[K % Cn].Paint == P ? -1 : 1) : std::max(G[K].Lat - W, -L - G[K].Lat) - 5 * std::max(Smooth(.6, 0, Me.YardAt(G[K].P.X, G[K].P.Z)), Smooth(0, .35, Map.CornerAt(G[K].P.X, G[K].P.Z).Fill)))); if (bTrack || bStrip) { const auto Rub = Darkness(Rw); Part(P).Points.back().Line = float(Rub[0]); Part(P).Points.back().Dark = float(Rub[1]); } return I; };
+			const auto Hidden = [&](const Vec& P) { const Beside O = Me.At(P.X, P.Z, Line, Which::Any, P.Y); return O.Outside < (Map.Mixed() ? -.3 : -.22) && Below(Line, O); };
 			Bed(S, bLast, L, W); if (bTrack) Trackside(S, Q);
 			const auto Barred = [&](double Along, double Lat) { for (const Bar& B : Bars) if (Along > B.From && Along < B.To && std::abs(Lat - B.Lat) < B.Wide / 2) return true; return false; };
 			for (size_t I = 0; I + 1 < Q.size(); I++)
@@ -314,7 +328,8 @@ namespace Ride
 				for (size_t K = 0; K + 1 < Cn; K++)
 				{
 					const size_t P = I * Cn + K; const Vec Mid = (G[P].P + G[P + Cn + 1].P) * .5; const Beside O = Me.At(Mid.X, Mid.Z, Line, Which::Any, Mid.Y); if (O.Outside < 6 && Hidden(G[P].P) && Hidden(G[P + 1].P) && Hidden(G[P + Cn].P) && Hidden(G[P + Cn + 1].P)) continue;
-					Skin Pt = C[K].Paint; if (O.Outside < .35) Pt = Skin::Asphalt; // lines stop where another road comes in
+					Skin Pt = C[K].Paint; if (O.Outside < .35 && !(bHighway && std::abs(C[K].Lat) < 13 && Map.Lines()[size_t(O.Line)].bOneWay)) Pt = Skin::Asphalt; // lines stop where another road comes in, but the highway's lanes go on past a ramp
+					if (Pt != Skin::Asphalt && !bHighway) { const double Al = (Q[I].Along + Q[I + 1].Along) / 2; if (Al < HaltLow || Al > HaltHigh) Pt = Skin::Asphalt; else if (Pt == Skin::White) if (const CornerSpot At_ = Map.CornerAt(Mid.X, Mid.Z); !At_.bRamp && At_.Fill > .4) Pt = Skin::Asphalt; } // and the line along the edge stops where the corner opens
 					if (const double J = Pt == Skin::Asphalt ? 99 : Me.ToYard(Mid.X, Mid.Z); J < (Pt == Skin::White ? 5.5 : 1.5)) Pt = Skin::Asphalt; // and where the road opens into a yard
 					if (!Bars.empty() && Pt == Skin::Asphalt && Barred((Q[I].Along + Q[I + 1].Along) / 2, (C[K].Lat + C[K + 1].Lat) / 2)) // painted right across: whole, not frayed at each piece's sides
 					{
@@ -415,6 +430,6 @@ namespace Ride
 	{
 		for (MeshPart& P : Out.Parts) { P.Points.clear(); P.Corners.clear(); } Maker M(*this, Out);
 		for (int64_t A = 0; A < 8; A++) for (int64_t B = 0; B < 8; B++) M.Square(int64_t(I) * 256 + A * 32, int64_t(J) * 256 + B * 32, 32);
-		const auto L = Starts.find(Key(I, J)); if (L != Starts.end()) for (int S : L->second) { M.Asphalt(S); M.Along(S); }
+		Out.Filled = {Out.Parts[size_t(Skin::Asphalt)].Corners.size() / 3, Out.Parts[size_t(Skin::White)].Corners.size() / 3}; const auto L = Starts.find(Key(I, J)); if (L != Starts.end()) for (int S : L->second) { M.Asphalt(S); M.Along(S); }
 	}
 }
