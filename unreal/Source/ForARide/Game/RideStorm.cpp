@@ -20,10 +20,10 @@ void FRideStorm::Open(AActor* Owner, URideSound* Ears)
 void FRideStorm::Close() { if (Of.IsValid()) RideMood::Flash(0); if (Bolt) Bolt->DestroyComponent(); if (Flash) Flash->DestroyComponent(); Bolt = nullptr; Flash = nullptr; Lit = nullptr; Ears_ = nullptr; Struck = nullptr; Of = nullptr; }
 void FRideStorm::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Bolt); C.AddReferencedObject(Lit); C.AddReferencedObject(Flash); C.AddReferencedObject(Ears_); }
 
-void FRideStorm::Show(float Seconds, const FVector& Eye, double Yaw, double Speed, bool bInside, bool bLed)
+void FRideStorm::Show(float Seconds, const FVector& Eye, double Yaw, double Speed, bool bInside, bool bLed, double Covered)
 {
 	if (!Of.IsValid() || !Bolt || !Flash) return; Rules.bLed = bLed; Rules.Strength = double(RideMood::Storm()); Rules.Step(FMath::Min(double(Seconds), .1)); const double F = Rules.Flash(), Seen = Rules.Seen();
-	if (Ears_) { const TSharedPtr<Ride::StormSound> S = Ears_->Storm(); S->Set(double(RideMood::Rain()), Speed, bInside, 0); for (const std::array<double, 2>& D : Rules.Due) S->Clap(D[0], FMath::Sin(Yaw - D[1]) * .7, double(FMath::FRand())); } Rules.Due.clear();
+	if (Ears_) { const TSharedPtr<Ride::StormSound> S = Ears_->Storm(); S->Set(double(RideMood::Rain()), Speed, bInside, Covered); for (const std::array<double, 2>& D : Rules.Due) S->Clap(D[0], FMath::Sin(Yaw - D[1]) * .7, double(FMath::FRand()), Covered); } Rules.Due.clear();
 	if (bNew)
 	{
 		bNew = false; const Ride::Bolt& B = Rules.Now(); Foot = FVector(Eye.X, Eye.Y, Eye.Z - 4000) + Ride::WayToUnreal({-FMath::Sin(B.Way), 0, -FMath::Cos(B.Way)}) * (B.Away * 100); Thin = FMath::Exp(-B.Away / 2200); const double Wide = FMath::Max(1.0, B.Away / 500); TArray<FTransform> At; At.Reserve(int32(B.Parts.size())); // never thinner than the screen can draw

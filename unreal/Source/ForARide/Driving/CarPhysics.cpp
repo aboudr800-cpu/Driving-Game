@@ -18,7 +18,7 @@ namespace Ride
 
 	void CarPhysics::SetSpec(const CarSpec& Spec)
 	{
-		Build(Spec); Taps = 0; TapWay = 1; Chosen = 0; Gear = 1; EngineRpm = S.Idle; ShiftLeft = 0; SinceShift = 1; Steer = WheelGoing = Asked = Asking = 0; Throttle = 0; Pedal = 0;
+		Build(Spec); Taps = 0; TapWay = 1; Chosen = 0; Gear = 1; EngineRpm = S.Idle; bKey = true; Crank = Flared = 0; ShiftLeft = 0; SinceShift = 1; Steer = WheelGoing = Asked = Asking = 0; Throttle = 0; Pedal = 0;
 		Demand = 0; LastGas = 0; Sport = 0; Blip = 0; PedalMoving = 0; Drifting = 0; Beta = 0; Hit = 0; Clutch = 0; Donut = 0; DonutTo = 0; Ring = 0; Revs = .3; TractionCut = 1; SlideSound = 0; GroundedWheels = 4; Column = 0; Air = 1; bAntiLock = false;
 	}
 	void CarPhysics::Refit(const CarSpec& Spec)
@@ -95,7 +95,7 @@ namespace Ride
 		const int Top = int(S.Gears.size());
 
 		// Pedals. In automatic, brake doubles as reverse once stopped.
-		double Gas = In.Throttle, Brake = In.Brake;
+		double Gas = bKey && Crank <= 0 ? In.Throttle : 0, Brake = In.Brake;
 		if (!bManual)
 		{
 			if (Gear > 0 && Brake > .1 && Gas < .1 && VF < .6) { Gear = -1; SinceShift = 0; }
@@ -209,12 +209,14 @@ namespace Ride
 		const double Free = std::max({Turning, Rolling, std::abs(Gear) == 1 ? Pulling : S.Idle});
 		// Changing gear, the revs swing past the new speed before they settle: a stab upwards on the way down the gears, a dip on the way up.
 		const double Swing = SinceShift < .42 && V > 3 ? 1 + (Flare > 0 ? .13 : -.1) * std::abs(Flare) * std::sin(Pi * SinceShift / .42) : 1, Most = S.Redline * (bManual && Turning > S.Redline * 1.03 ? 1.16 : 1.02);
+		const double Turned_ = EngineRpm;
 		if (bOpen)
 		{
 			const double Most_ = S.Strip.Stall > 0 && bParked ? S.Strip.Stall : S.Redline; /* held for the launch */ Limiter = EngineRpm > Most_ * .985 ? .06 : std::max(0.0, Limiter - Dt); const double To = Limiter > 0 ? S.Idle : S.Idle + std::pow(Gas, .8) * (Most_ * 1.04 - S.Idle);
 			EngineRpm = std::max(S.Idle * .97, EngineRpm + (To - EngineRpm) * std::min(1.0, Dt * (To > EngineRpm ? 5.5 : Limiter > 0 ? 1.6 : 2.6)));
 		}
 		else EngineRpm += (std::min(std::max(S.Idle, Free * Swing), Most) - EngineRpm) * std::min(1.0, Dt * Mix(SinceShift < .3 ? 16 : 28, 5, Neutral));
+		if (!bKey) EngineRpm = std::max(0., Turned_ - Dt * (500 + Turned_ * 2.2)); else if (Crank > 0) { Crank -= Dt; EngineRpm = Turned_ + (215 + 35 * std::sin(Crank * 46) - Turned_) * std::min(1., Dt * 12); } else if (Flared > 0) { Flared -= Dt; EngineRpm = Turned_ + (S.Idle * 1.75 - Turned_) * std::min(1., Dt * 7); } // off it runs out within a second; on, the starter turns it, it catches and swings up
 		const double Cut = ShiftLeft > 0 || (Turning > S.Redline && !bOpen) || (bOpen && Limiter > 0) ? 0 : 1;
 		double SlipMost = 0; for (const WheelState& W : Wheels) if (!W.bFront || S.FrontDrive > 0) SlipMost = std::max(SlipMost, W.SlipLong);
 		if (bAssists) // traction control, relaxed while drifting

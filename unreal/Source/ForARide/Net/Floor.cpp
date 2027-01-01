@@ -51,6 +51,7 @@ namespace Ride::Casino
 	void GameFloor::Heard(Friend& F, std::span<const uint8_t> What)
 	{
 		Reader R(What); const Says Kind = Says(R.Whole(1)); if (!R.bGood) return; if (Kind == Says::Turn) { const int Field = int(R.Whole(1)); if (R.Done() && Field < Fields && !Big.Runs()) Start(F.Id, Field); return; }
+		if (Kind == Says::Serves) { if (OnServe) OnServe(F.Id, R); return; }
 		if (Kind == Says::Card) { const uint64_t L = R.Whole(1); if (R.Done() && L < 4) Cards[F.Id] = Level(L); return; }
 		if (Kind == Says::Big) { BigWin W{F.Name, Chips(R.Whole(8)), uint8_t(R.Whole(1)), 0}; W.Day = int(R.Whole(4)); const int M = int(R.Whole(1)) - 1; if (R.Done() && W.Sum >= WinShown && W.Sum <= Chips(1e15) && M < int(All.size()) + 32) Note(W, M); return; }
 		if (Kind == Says::Boards) { std::vector<BigWin> L(std::min<size_t>(size_t(R.Whole(1)), WinBoard::Most)); for (BigWin& W : L) { W.Sum = Chips(R.Whole(8)); W.On = uint8_t(R.Whole(1)); W.Day = int(R.Whole(4)); W.Name = CleanName(R.Text(80)); } if (R.Done()) for (const BigWin& W : L) Board.Add(W); return; }

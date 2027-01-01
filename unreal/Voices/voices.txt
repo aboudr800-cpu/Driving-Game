@@ -353,78 +353,89 @@ guard gold 3770688 15360 1.86 Good to see you again. After you.
 waiter hello 3786048 14208 1.72 Hi there. Having a good time?
 waiter hello 3800256 22080 2.71 Hello. The bar is just over there, if you're thirsty.
 waiter hello 3822336 14976 1.80 Excuse me. Coming through.
-waiter hello 3837312 12672 1.53 Good luck at the tables.
-roulette number0 3849984 9408 1.11 Zero. Green.
-roulette number0 3859392 6912 0.81 And it's zero!
-roulette number1 3866304 9024 1.06 One. Red, odd.
-roulette number1 3875328 9216 1.08 Number one, red.
-roulette number2 3884544 9792 1.16 Two. Black, even.
-roulette number2 3894336 9216 1.08 Number two, black.
-roulette number3 3903552 10176 1.20 Three. Red, odd.
-roulette number3 3913728 9024 1.08 Number three, red.
-roulette number4 3922752 9984 1.20 Four. Black, even.
-roulette number4 3932736 9216 1.10 Number four, black.
-roulette number5 3941952 9792 1.16 Five. Red, odd.
-roulette number5 3951744 9216 1.08 Number five, red.
-roulette number6 3960960 9984 1.19 Six. Black, even.
-roulette number6 3970944 9216 1.10 Number six, black.
-roulette number7 3980160 10560 1.26 Seven. Red, odd.
-roulette number7 3990720 9984 1.18 Number seven, red.
-roulette number8 4000704 8832 1.04 Eight. Black, even.
-roulette number8 4009536 8832 1.04 Number eight, black.
-roulette number9 4018368 8832 1.04 Nine. Red, odd.
-roulette number9 4027200 9792 1.16 Number nine, red.
-roulette number10 4036992 10368 1.22 Ten. Black, even.
-roulette number10 4047360 9792 1.16 Number ten, black.
-roulette number11 4057152 11136 1.34 Eleven. Black, odd.
-roulette number11 4068288 10752 1.28 Number eleven, black.
-roulette number12 4079040 10560 1.26 Twelve. Red, even.
-roulette number12 4089600 9024 1.06 Number twelve, red.
-roulette number13 4098624 11520 1.37 Thirteen. Black, odd.
-roulette number13 4110144 11136 1.34 Number thirteen, black.
-roulette number14 4121280 12480 1.49 Fourteen. Red, even.
-roulette number14 4133760 10560 1.27 Number fourteen, red.
-roulette number15 4144320 11328 1.36 Fifteen. Black, odd.
-roulette number15 4155648 10752 1.29 Number fifteen, black.
-roulette number16 4166400 12288 1.48 Sixteen. Red, even.
-roulette number16 4178688 10560 1.25 Number sixteen, red.
-roulette number17 4189248 13056 1.57 Seventeen. Black, odd.
-roulette number17 4202304 12096 1.45 Number seventeen, black.
-roulette number18 4214400 12096 1.46 Eighteen. Red, even.
-roulette number18 4226496 10368 1.23 Number eighteen, red.
-roulette number19 4236864 11328 1.35 Nineteen. Red, odd.
-roulette number19 4248192 10752 1.29 Number nineteen, red.
-roulette number20 4258944 10752 1.29 Twenty. Black, even.
-roulette number20 4269696 10176 1.22 Number twenty, black.
-roulette number21 4279872 12096 1.45 Twenty-one. Red, odd.
-roulette number21 4291968 12480 1.50 Number twenty-one, red.
-roulette number22 4304448 13632 1.64 Twenty-two. Black, even.
-roulette number22 4318080 12288 1.48 Number twenty-two, black.
-roulette number23 4330368 13248 1.60 Twenty-three. Red, odd.
-roulette number23 4343616 12096 1.44 Number twenty-three, red.
-roulette number24 4355712 13248 1.59 Twenty-four. Black, even.
-roulette number24 4368960 11328 1.37 Number twenty-four, black.
-roulette number25 4380288 13248 1.61 Twenty-five. Red, odd.
-roulette number25 4393536 11904 1.43 Number twenty-five, red.
-roulette number26 4405440 13824 1.66 Twenty-six. Black, even.
-roulette number26 4419264 11136 1.34 Number twenty-six, black.
-roulette number27 4430400 13632 1.64 Twenty-seven. Red, odd.
-roulette number27 4444032 12480 1.49 Number twenty-seven, red.
-roulette number28 4456512 12096 1.46 Twenty-eight. Black, even.
-roulette number28 4468608 11904 1.44 Number twenty-eight, black.
-roulette number29 4480512 12864 1.54 Twenty-nine. Black, odd.
-roulette number29 4493376 12288 1.48 Number twenty-nine, black.
-roulette number30 4505664 11136 1.33 Thirty. Red, even.
-roulette number30 4516800 9984 1.18 Number thirty, red.
-roulette number31 4526784 12480 1.49 Thirty-one. Black, odd.
-roulette number31 4539264 11328 1.37 Number thirty-one, black.
-roulette number32 4550592 13824 1.66 Thirty-two. Red, even.
-roulette number32 4564416 11136 1.34 Number thirty-two, red.
-roulette number33 4575552 13440 1.62 Thirty-three. Black, odd.
-roulette number33 4588992 12096 1.44 Number thirty-three, black.
-roulette number34 4601088 13440 1.62 Thirty-four. Red, even.
-roulette number34 4614528 11136 1.33 Number thirty-four, red.
-roulette number35 4625664 12288 1.49 Thirty-five. Black, odd.
-roulette number35 4637952 11520 1.38 Number thirty-five, black.
-roulette number36 4649472 13248 1.60 Thirty-six. Red, even.
-roulette number36 4662720 10944 1.31 Number thirty-six, red.
+waiter ask 3837312 15360 1.86 Can I get you something to drink?
+waiter ask 3852672 16320 1.97 Good evening. Anything from the bar?
+waiter ask 3868992 18240 2.21 How are we doing here? Something to drink?
+waiter bring 3887232 13056 1.56 Of course. I'll be right back.
+waiter bring 3900288 12864 1.55 Good choice. One moment.
+waiter bring 3913152 9792 1.15 Coming right up.
+waiter here 3922944 12096 1.45 Here you are. Enjoy.
+waiter here 3935040 12480 1.51 There you go. Good luck.
+waiter here 3947520 12864 1.56 And here it is. Cheers.
+waiter no 3960384 19776 2.40 No problem. Just wave if you need me.
+waiter no 3980160 11904 1.42 All right. Good luck.
+waiter hello 3992064 12672 1.53 Good luck at the tables.
+roulette number0 4004736 9408 1.11 Zero. Green.
+roulette number0 4014144 6912 0.81 And it's zero!
+roulette number1 4021056 9024 1.06 One. Red, odd.
+roulette number1 4030080 9216 1.08 Number one, red.
+roulette number2 4039296 9792 1.16 Two. Black, even.
+roulette number2 4049088 9216 1.08 Number two, black.
+roulette number3 4058304 10176 1.20 Three. Red, odd.
+roulette number3 4068480 9024 1.08 Number three, red.
+roulette number4 4077504 9984 1.20 Four. Black, even.
+roulette number4 4087488 9216 1.10 Number four, black.
+roulette number5 4096704 9792 1.16 Five. Red, odd.
+roulette number5 4106496 9216 1.08 Number five, red.
+roulette number6 4115712 9984 1.19 Six. Black, even.
+roulette number6 4125696 9216 1.10 Number six, black.
+roulette number7 4134912 10560 1.26 Seven. Red, odd.
+roulette number7 4145472 9984 1.18 Number seven, red.
+roulette number8 4155456 8832 1.04 Eight. Black, even.
+roulette number8 4164288 8832 1.04 Number eight, black.
+roulette number9 4173120 8832 1.04 Nine. Red, odd.
+roulette number9 4181952 9792 1.16 Number nine, red.
+roulette number10 4191744 10368 1.22 Ten. Black, even.
+roulette number10 4202112 9792 1.16 Number ten, black.
+roulette number11 4211904 11136 1.34 Eleven. Black, odd.
+roulette number11 4223040 10752 1.28 Number eleven, black.
+roulette number12 4233792 10560 1.26 Twelve. Red, even.
+roulette number12 4244352 9024 1.06 Number twelve, red.
+roulette number13 4253376 11520 1.37 Thirteen. Black, odd.
+roulette number13 4264896 11136 1.34 Number thirteen, black.
+roulette number14 4276032 12480 1.49 Fourteen. Red, even.
+roulette number14 4288512 10560 1.27 Number fourteen, red.
+roulette number15 4299072 11328 1.36 Fifteen. Black, odd.
+roulette number15 4310400 10752 1.29 Number fifteen, black.
+roulette number16 4321152 12288 1.48 Sixteen. Red, even.
+roulette number16 4333440 10560 1.25 Number sixteen, red.
+roulette number17 4344000 13056 1.57 Seventeen. Black, odd.
+roulette number17 4357056 12096 1.45 Number seventeen, black.
+roulette number18 4369152 12096 1.46 Eighteen. Red, even.
+roulette number18 4381248 10368 1.23 Number eighteen, red.
+roulette number19 4391616 11328 1.35 Nineteen. Red, odd.
+roulette number19 4402944 10752 1.29 Number nineteen, red.
+roulette number20 4413696 10752 1.29 Twenty. Black, even.
+roulette number20 4424448 10176 1.22 Number twenty, black.
+roulette number21 4434624 12096 1.45 Twenty-one. Red, odd.
+roulette number21 4446720 12480 1.50 Number twenty-one, red.
+roulette number22 4459200 13632 1.64 Twenty-two. Black, even.
+roulette number22 4472832 12288 1.48 Number twenty-two, black.
+roulette number23 4485120 13248 1.60 Twenty-three. Red, odd.
+roulette number23 4498368 12096 1.44 Number twenty-three, red.
+roulette number24 4510464 13248 1.59 Twenty-four. Black, even.
+roulette number24 4523712 11328 1.37 Number twenty-four, black.
+roulette number25 4535040 13248 1.61 Twenty-five. Red, odd.
+roulette number25 4548288 11904 1.43 Number twenty-five, red.
+roulette number26 4560192 13824 1.66 Twenty-six. Black, even.
+roulette number26 4574016 11136 1.34 Number twenty-six, black.
+roulette number27 4585152 13632 1.64 Twenty-seven. Red, odd.
+roulette number27 4598784 12480 1.49 Number twenty-seven, red.
+roulette number28 4611264 12096 1.46 Twenty-eight. Black, even.
+roulette number28 4623360 11904 1.44 Number twenty-eight, black.
+roulette number29 4635264 12864 1.54 Twenty-nine. Black, odd.
+roulette number29 4648128 12288 1.48 Number twenty-nine, black.
+roulette number30 4660416 11136 1.33 Thirty. Red, even.
+roulette number30 4671552 9984 1.18 Number thirty, red.
+roulette number31 4681536 12480 1.49 Thirty-one. Black, odd.
+roulette number31 4694016 11328 1.37 Number thirty-one, black.
+roulette number32 4705344 13824 1.66 Thirty-two. Red, even.
+roulette number32 4719168 11136 1.34 Number thirty-two, red.
+roulette number33 4730304 13440 1.62 Thirty-three. Black, odd.
+roulette number33 4743744 12096 1.44 Number thirty-three, black.
+roulette number34 4755840 13440 1.62 Thirty-four. Red, even.
+roulette number34 4769280 11136 1.33 Number thirty-four, red.
+roulette number35 4780416 12288 1.49 Thirty-five. Black, odd.
+roulette number35 4792704 11520 1.38 Number thirty-five, black.
+roulette number36 4804224 13248 1.60 Thirty-six. Red, even.
+roulette number36 4817472 10944 1.31 Number thirty-six, red.

@@ -27,7 +27,7 @@ namespace Ride
 	{
 	public:
 		using Loader = std::function<bool(const std::string&, Recording&)>; StormSound(double Rate, const Loader& Load); int Missing = 0; // near-0.wav and so on
-		void Set(double Rain, double Speed, bool bInside, double Covered); void Clap(double Away, double Pan, double Dice);    // Covered: in a tunnel, 0 to 1
+		void Set(double Rain, double Speed, bool bInside, double Covered); void Clap(double Away, double Pan, double Dice, double Covered = 0);    // Covered: in a tunnel, 0 to 1
 		void Add(float* Out, int Frames); struct Take { int Clip; double Loud, Top; }; static Take For(double Away, double Dice, int Before); // left and right in turn, adds to what is there. For: which recording, how loud, and how much of its height the air has left
 	private:
 		struct One { int Clip = -1; double At = 0, Step = 1, Loud = 0, Pan = 0; Biquad Low; }; double Hz; std::array<Recording, 5> Clips; std::mutex Door; std::array<One, 4> On; int Turn = 0, Before = -1; double Want[3]{}, Is[3]{}; uint32_t Seed = 77; Biquad Hiss[2], Roof[2], Tyre[2];

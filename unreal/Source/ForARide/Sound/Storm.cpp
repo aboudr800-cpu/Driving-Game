@@ -44,9 +44,9 @@ namespace Ride
 	{
 		const double Out = 1 - Clamp(Covered, 0, 1); const std::lock_guard<std::mutex> L(Door); Want[0] = Rain * Out * .028 * (bInside ? .45 : 1); Want[1] = bInside ? Rain * Out * (.045 + Speed * .0008) : 0; Want[2] = Rain * Out * std::min(.055, Speed * .0014) * (bInside ? .6 : 1);
 	}
-	void StormSound::Clap(double Away, double Pan, double Dice)
+	void StormSound::Clap(double Away, double Pan, double Dice, double Covered)
 	{
-		const std::lock_guard<std::mutex> L(Door); const Take T = For(Away, Dice, Before); const Recording& C = Clips[size_t(T.Clip)]; if (C.Data.empty()) return; Before = T.Clip; One& O = On[size_t(Turn)]; Turn = (Turn + 1) % int(On.size()); O = {}; O.Clip = T.Clip; O.Step = C.Rate / Hz * (.9 + std::fmod(Dice * 7.3, 1.) * .16); O.Loud = T.Loud; O.Pan = Clamp(Pan, -1, 1); O.Low.LowPass(std::min(T.Top, Hz * .45), Hz);
+		const double Roof_ = Clamp(Covered, 0, 1); const std::lock_guard<std::mutex> L(Door); const Take T = For(Away, Dice, Before); const Recording& C = Clips[size_t(T.Clip)]; if (C.Data.empty()) return; Before = T.Clip; One& O = On[size_t(Turn)]; Turn = (Turn + 1) % int(On.size()); O = {}; O.Clip = T.Clip; O.Step = C.Rate / Hz * (.9 + std::fmod(Dice * 7.3, 1.) * .16); O.Loud = T.Loud * (1 - .62 * Roof_); O.Pan = Clamp(Pan, -1, 1); O.Low.LowPass(std::min(Mix(T.Top, std::min(T.Top, 260.), Roof_), Hz * .45), Hz);
 	}
 	void StormSound::Add(float* Out, int Frames)
 	{

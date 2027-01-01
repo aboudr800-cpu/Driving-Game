@@ -235,4 +235,15 @@ gold | Good to see you again. After you.
 hello | Hi there. Having a good time?
 hello | Hello. The bar is just over there, if you're thirsty.
 hello | Excuse me. Coming through.
+ask | Can I get you something to drink?
+ask | Good evening. Anything from the bar?
+ask | How are we doing here? Something to drink?
+bring | Of course. I'll be right back.
+bring | Good choice. One moment.
+bring | Coming right up.
+here | Here you are. Enjoy.
+here | There you go. Good luck.
+here | And here it is. Cheers.
+no | No problem. Just wave if you need me.
+no | All right. Good luck.
 hello | Good luck at the tables.

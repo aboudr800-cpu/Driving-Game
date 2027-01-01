@@ -9,7 +9,7 @@ class AActor; class UDirectionalLightComponent; class UInstancedStaticMeshCompon
 class FRideStorm : public FGCObject
 {
 public:
-	void Open(AActor* Owner, URideSound* Ears); void Close(); void Show(float Seconds, const FVector& Eye, double Yaw, double Speed, bool bInside, bool bLed); // bLed: friends' host says when it strikes
+	void Open(AActor* Owner, URideSound* Ears); void Close(); void Show(float Seconds, const FVector& Eye, double Yaw, double Speed, bool bInside, bool bLed, double Covered); // bLed: friends' host says when it strikes
 	void Strike(int32 Nr) { Rules.Strike(Nr * Ride::Storm::Unit, Ride::Storm::WayOf(Nr)); } TFunction<void(int32)> Struck;                                          // by its number, which says how far and which way, so that everybody sees the same one
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideStorm"); }
 

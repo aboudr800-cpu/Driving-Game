@@ -6,6 +6,9 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tires
 LETTERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'world', 'fonts', 'Overpass-Bold.ttf')
 SRC, OUT = sys.argv[1:3]; TYPES = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; SIZES = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
+PAIRS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipers.json')))
+def shifted(P, cabin, to): # a wiper's arm, smaller and with its hub elsewhere, as far from the curved glass as it was
+    g = cabin['glass']; U, Q = g['up'], g['curve']; own = cabin['wipers'][0]['pivot']; curve = lambda x, s: Q[0] + Q[1] * x * x + Q[2] * s + Q[3] * s * s + Q[4] * x * x * s + Q[5] * x ** 4; x, s = P[:, 0], P[:, 1] * U[0] + P[:, 2] * U[1]; h = P[:, 1] * U[1] - P[:, 2] * U[0] - curve(x, s); x = (x - own[0]) * to['size'] + to['hub'][0]; s = (s - own[1]) * to['size'] + to['hub'][1]; h = h + curve(x, s); return np.stack([x, U[0] * s + U[1] * h, U[1] * s - U[0] * h], 1).astype('f4')
 turn = lambda v: np.stack([-v[:, 2], v[:, 0], v[:, 1]], 1)  # the game's x right, y up, z back to Unreal's x forward, y right, z up
 def car(path):
     cid = os.path.basename(path)[:-4]; raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); data = raw[28 + n:]; info = json.load(open(path[:-4] + '.json')); out = f'{OUT}/{cid}'; os.makedirs(out, exist_ok=True); role = {m['name']: m['role'] for m in info['materials']}; accents = {m['name']: m['accent'] for m in info['materials'] if m.get('accent')}
@@ -131,11 +134,12 @@ def car(path):
             if mine.any(): keep, back = np.unique(T[mine], return_inverse=True); at = np.array(grips[k]['at']) * [side, 1, 1] - o; bins.setdefault(f"{'grip' if k == 'out' else 'lever'}{name[-1]}", []).append((m, (P[keep] - turn(at[None])[0].astype('f4'), N[keep], U[keep], back.reshape(-1, 3)))); T = T[~mine]
         if len(T): keep, back = np.unique(T, return_inverse=True); P, N, U, T = P[keep], N[keep], U[keep], back.reshape(-1, 3)
         return P, N, U, T
-    for node in g['nodes']:
+    nodes = [{**n_, 'name': f'wiper{k}', 'to': to} for n_ in g['nodes'] if n_.get('name') == 'wiper0' for k, to in enumerate(PAIRS.get(cid, []))]; swapped[0] -= (len(nodes) - bool(nodes)) * sum(g['accessors'][p['indices']]['count'] // 3 for n_ in nodes[:1] for p in g['meshes'][n_['mesh']]['primitives'])
+    for node in [n_ for n_ in g['nodes'] if not (nodes and n_.get('name') == 'wiper0')] + nodes:
         if 'mesh' not in node: continue
         name = node['name']; solid, glass, bins = [], [], {}
         for pr in g['meshes'][node['mesh']]['primitives']:
-            a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
+            a = pr['attributes']; T = read(pr['indices']).reshape(-1, 3).astype('i8'); P, N = read(a['POSITION']), read(a['NORMAL']); P = shifted(P, info['cabin'], node['to']) if 'to' in node else P; U = read(a['TEXCOORD_0']) if 'TEXCOORD_0' in a else np.zeros((len(P), 2), 'f4'); keep, back = np.unique(T, return_inverse=True); T = back.reshape(-1, 3); P, N, U = turn(P[keep]), turn(N[keep]), U[keep]; m = pr['material']
             if cid.startswith('nismo') and mats[m]['slot'] == 'Meshesbodytex1Mtl' and (name == 'body' or name in doors): P = P + N / np.linalg.norm(N, axis=1, keepdims=True).clip(1e-6) * .0026  # the stripe with its letters lies in the paint and not on it: they fought for every spot, and it came out torn
             area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
             if not len(T): continue

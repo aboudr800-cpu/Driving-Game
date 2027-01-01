@@ -17,6 +17,7 @@ namespace Ride
 		}
 		if (D < 1) Mingle(P, Up, D);
 	}
+	Frame3 Offered(const Poser& P) { const Vec W = P.S.At[Nr_(Joint::HandR)], E = P.S.At[Nr_(Joint::FarmR)]; Frame3 F; const Vec D = (W - E).Unit(); F.At = W + D * .095 + Vec{-.035, -.045, 0}; F.Up = {0, 1, 0}; F.Out = {0, 0, 1}; F.Right = {1, 0, 0}; return F; }
 	Frame3 PoseIn(Poser& P, InRoom How, const Gait& G, double Down, double Time, double Cheer, const Vec& Look)
 	{
 		using enum Joint; const bool bLow = How == InRoom::Low, bSeat = How == InRoom::Slot || bLow, bWalks = G.Speed > .15; Frame3 Thing; Cheer = Soft_(Cheer);
@@ -34,7 +35,7 @@ namespace Ride
 			const double T = std::fmod(Time, 17.), Up = Soft_((T - 10) / 1.1) * (1 - Soft_((T - 13.2) / 1.2)); P.Bend(Neck, {1, 0, 0}, .16 * Up); const Vec Head = P.S.At[Nr_(Joint::Head)], Mouth = Head + Vec{0, .030, -.115}; const double Tilt = .95 * Up; Frame3 F; F.Up = Vec{-.06, std::cos(Tilt), std::sin(Tilt)}.Unit(); F.Out = Vec{-.55, -.5 * Up, .75}; F.Out = (F.Out - F.Up * F.Up.Dot(F.Out)).Unit(); F.Right = F.Up.Cross(F.Out);
 			const Vec Low{.15 + .01 * std::sin(Time * .43), 1.09 + .008 * std::sin(Time * .61), -.31}, Edge = (Vec{0, -1, 0} + F.Up * F.Up.Y).Unit(), High = Mouth - Edge * (Up > .02 ? Glass::Wide : 0) - F.Up * Glass::Low; F.At = Low + (High - Low) * Up + Vec{0, 0, -.05 * std::sin(Pi * Up)}; const HandGoal H = HandOn(F, Holds::Tumbler, true); P.Reach(true, H.Wrist, H.F, H.Pole); P.Fingers(true, H.Fingers); Thing = F;
 		}
-		else if (How == InRoom::Tray) { const Vec At{-.235, 1.335 + .010 * std::sin(G.Phase * Pi) * (bWalks ? 1 : 0), -.27}; Palm_(P, false, At, {.10, .10, -1}, {0, 1, 0}, {-.9, -1, .1}, Holds::Flat); Thing.At = At + Vec{.02, .040, -.095}; } // on the flat hand, at the shoulder
+		else if (How == InRoom::Tray) { const Vec At{-.235, 1.335 + .010 * std::sin(G.Phase * Pi) * (bWalks ? 1 : 0), -.27}; Palm_(P, false, At, {.10, .10, -1}, {0, 1, 0}, {-.9, -1, .1}, Holds::Flat); Thing.At = At + Vec{.02, .040, -.095}; if (Cheer > .01) { const Stance Was = P.S; P.Bend(Spine1, {1, 0, 0}, -.10); Frame3 F; F.At = {.20, 1.10, -.52}; F.Up = {0, 1, 0}; F.Out = Vec{-.55, 0, .75}.Unit(); F.Right = F.Up.Cross(F.Out); const HandGoal H = HandOn(F, Holds::Tumbler, true); P.Reach(true, H.Wrist, H.F, H.Pole); P.Fingers(true, H.Fingers); Palm_(P, false, At, {.10, .10, -1}, {0, 1, 0}, {-.9, -1, .1}, Holds::Flat); Over(Was, Cheer); } } // on the flat hand, at the shoulder; the other one holds out the glass
 		if (Cheer > .01 && How != InRoom::Tray && How != InRoom::Guard && How != InRoom::Glass && Free > .5)
 		{
 			const Stance Was = P.S; const double Beat = std::abs(std::sin(Time * 8.6)), Apart = .012 + .085 * Beat, Y = (bLow ? P.S.At[Nr_(Spine3)].Y + .02 : bSeat ? 1.10 : 1.20); for (const bool W : {false, true}) { const double Sg = W ? 1 : -1; Palm_(P, W, {Sg * (Apart + .030), Y, -.33}, {-Sg * .10, .62, -.72}, {-Sg, 0, 0}, {Sg * .9, -.8, .1}, Holds::Flat); } Over(Was, Cheer);

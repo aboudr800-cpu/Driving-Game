@@ -48,7 +48,12 @@ namespace Ride
 	struct Dropped { enum Kinds : uint8_t { Bottle_, Butt, Roach, Cap } Kind = Bottle_; int Brand = 0; Vec At, Vel, Spin; Quat Turn; double Age = 0; bool bLies = false, bGlows = false; }; // lies about in the world, the last thirty of them
 
 	enum class HabitSound : uint8_t { Cap, Hiss, Gulp, Ahh, Glass, Smash, Lid, LidShut, Spark, Flame, Draw, Blow, Cough, Paper, Tap, Drop, Stub, Burp, Fan, Count };
-	struct HabitInput { bool bBeer = false, bSmoke = false, bJoint = false, bUse = false, bThrow = false, bAside = false, bMoney = false; }; // the first three, bMoney and bThrow: just pressed; bUse: held down; bAside: the hands are needed for something else, such as the phone
+	struct HabitInput { bool bBeer = false, bSmoke = false, bJoint = false, bUse = false, bThrow = false, bAside = false, bMoney = false, bDrink = false, bPuff = false; }; // bDrink, bPuff: at a table, held down: the glass or the cigarette is picked up, and put back once it is let go
+ // the first three, bMoney and bThrow: just pressed; bUse: held down; bAside: the hands are needed for something else, such as the phone
+
+	// At a table there is somewhere to put things: the glass beside the chips, the cigarette on the edge of the ashtray. Both may stand there at once while the hands play.
+	struct Ledge { bool bOn = false; Vec Glass, Ash; double Yaw = 0; static constexpr double TrayR = .056, TrayH = .026; Frame3 Stands() const, Rests() const; }; // in the world: the middle of the glass's and of the tray's bottom; Yaw: which way the chair looks
+	struct Laid { bool bGlass = false, bSmokes = false, bJoint = false; int Brand = 0, Butts = 0; double Left = 1, Tobacco = 0, Ash = 0; }; // what stands and lies there now
 
 	struct Note { Frame3 F; uint8_t Bend = 0; bool bBack = false; int Worth = 100; };                                                           // one banknote: its middle, its front; Bend: which of three ways it is creased, or, from 3 on, how it hangs over an arm; bBack: its back is what shows
 	class Habits
@@ -57,7 +62,7 @@ namespace Ride
 		Pockets Has; Smoke Air; std::vector<Dropped> Lying; std::vector<HabitSound> Heard;
 		// One step. Eyes: where they are and look in the world. Moving: how fast the body goes. Ground: the height there. Wind: m/s.
 		void Step(const HabitInput& In, const Gaze& Eyes, const Vec& Moving, const std::function<double(double X, double Z)>& Ground, const Vec& Wind, double Dt = StepTime);
-		enum class Doing_ : uint8_t { Nothing, Takes, Uncaps, Holds, Lifts, Drinks, Lowers, Packs, Lights, Smokes, Draws, Drops, Fans }; Doing_ Now() const { return Is; } bool Busy() const { return Is != Doing_::Nothing; } bool Free() const { return Is == Doing_::Nothing; }
+		enum class Doing_ : uint8_t { Nothing, Takes, Uncaps, Holds, Lifts, Drinks, Lowers, Packs, Lights, Smokes, Draws, Drops, Fans, Fetches, Sets }; Ledge Table; const Laid& There() const { return On; } void Clears(); void Served(int Brand); /* a fresh one from the waiter, who takes the old one along */ /* somebody takes the empty glass away */ Doing_ Now() const { return Is; } bool Busy() const { return Is != Doing_::Nothing; } bool Free() const { return Is == Doing_::Nothing; }
 		bool bBeer() const { return Item == 1; } bool bSmoke() const { return Item == 2 || Item == 3; } bool bMoney() const { return Item == 4; }
 
 		// Everything there is to draw.
@@ -75,6 +80,7 @@ namespace Ride
 		std::vector<uint8_t> Share(bool bUse) const; bool Follow(std::span<const uint8_t> From); bool bUses = false;       // for friends: everything needed to go on with the same movement. A friend's computer has Habits of its own for this player, follows, and steps them with bUses as its only input
 		uint8_t InHand() const { return Item; } double Raised() const { return Up_; } double AtLips() const; /* 0 to 1: how near their own lips it is now, for a body seen from outside */                                        // for friends: 0 nothing, 1 a beer, 2 a cigarette, 3 a joint, 4 a lot of money; and how near the mouth it is
 	private:
+		Laid On; Gaze Sees; double ToRest = 0; /* Sees: the eyes in this step */ bool Wants(const HabitInput& In) const { return In.bUse || (Item == 1 ? In.bDrink : In.bPuff); } void AtTable(double Dt, const Gaze& Eyes);
 		Doing_ Is = Doing_::Nothing; int Item = 0; double T = 0, Up_ = 0, Was = 0, Aside = 0, Hold = 0, Gulp = 0, Drag = 0, Lungs = 0, BlowFor = 0, Blown = 0, ToSmoke = 0, Lit = 0, Time = 0, Catch = 0, Tilted = .1, Burps = 0, Belly = 0; bool bLit = false, bDrinks = false, bFailed = false, bStub = false, bPutAway = false; int Tries = 0, Style = 0; uint32_t Seed = 9; uint8_t Threw = 0; bool bMirror = false; Dropped Flung;
 		double Rnd() { Seed = Seed * 1664525u + 1013904223u; return Seed / 4294967296.; } void To(Doing_ N) { Is = N; T = 0; } void Leave(Dropped::Kinds K, const Gaze& G, const Frame3& F, const Vec& Vel, const Vec& Spin); void Fall(double Dt, const std::function<double(double, double)>& Ground); void Pose(double Dt, double Pitch); void Spread();
 	};

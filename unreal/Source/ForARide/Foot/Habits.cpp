@@ -102,18 +102,29 @@ namespace Ride
 	{
 		const Vec Fwd = WayOf(G.Yaw, G.Pitch), R0{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, U0 = R0.Cross(Fwd); const Vec R = R0 * std::cos(G.Roll) - U0 * std::sin(G.Roll), U = U0 * std::cos(G.Roll) + R0 * std::sin(G.Roll); const auto W = [&](const Vec& V) { return R * V.X + U * V.Y - Fwd * V.Z; }; return {G.At + W(F.At), W(F.Right), W(F.Up), W(F.Out)};
 	}
+	static Frame3 InEyes(const Gaze& G, const Frame3& W) { const Frame3 E = InWorld(G, Frame3{}); const auto In = [&E](const Vec& V) { return Vec{E.Right.Dot(V), E.Up.Dot(V), E.Out.Dot(V)}; }; return {In(W.At - E.At), In(W.Right), In(W.Up), In(W.Out)}; } // the other way round
+	Frame3 Ledge::Stands() const { const Vec R{std::cos(Yaw), 0, -std::sin(Yaw)}, O{std::sin(Yaw), 0, std::cos(Yaw)}; return Along(Glass, {0, 1, 0}, O * .85 - R * .5); }
+	Frame3 Ledge::Rests() const { const Vec R{std::cos(Yaw), 0, -std::sin(Yaw)}, O{std::sin(Yaw), 0, std::cos(Yaw)}, In_ = (R * -.45 - O * .89).Unit(); return Along(Ash - In_ * (TrayR + .014) + Vec{0, TrayH + .0045, 0}, In_ - Vec{0, .10, 0}, {0, 1, 0}); } // its lips' end towards the hand, the ember over the bowl
+	void Habits::Clears() { if (!On.bGlass || Has.Beer_.empty() || Has.Beer_.front().Left > .02) return; Has.Beer_.erase(Has.Beer_.begin()); Empties++; On.bGlass = false; Heard.push_back(HabitSound::Glass); }
+	void Habits::Served(int Brand) { if (On.bGlass && !Has.Beer_.empty()) { Has.Beer_.erase(Has.Beer_.begin()); On.bGlass = false; } const Bottle B{Brand, 1., true, true}; if (Item == 1 && !Has.Beer_.empty()) Has.Beer_.insert(Has.Beer_.begin() + 1, B); else Has.Beer_.insert(Has.Beer_.begin(), B); if (int(Has.Beer_.size()) > Pockets::Room) Has.Beer_.pop_back(); }
+	void Habits::AtTable(double Dt, const Gaze& Eyes)
+	{
+		if (!Table.bOn) { if (On.bGlass || On.bSmokes || On.Butts) On = Laid(); return; } // the glass goes along in the hand, the cigarette stays behind in the tray
+		if (!On.bSmokes) return; On.Tobacco -= .000085 * Dt; On.Ash = std::min(.016, On.Ash + .000068 * Dt); const Frame3 F = Table.Rests(); ToRest += Dt * 16; while (ToRest > 1) { ToRest -= 1; if ((F.At - Eyes.At).Length() < 12) Air.Add(F.Of({0, .022 + On.Tobacco + On.Ash, 0}), {0, .15, 0}, 2.6, .0026, .022, .17); } if (On.Tobacco < .004) { On.bSmokes = false; On.Butts = std::min(6, On.Butts + 1); } // forgotten, it goes out by itself
+	}
 	void Habits::Leave(Dropped::Kinds K, const Gaze& G, const Frame3& F, const Vec& Vel, const Vec& Spin) { const Frame3 W = InWorld(G, F); if (Lying.size() >= 30) Lying.erase(Lying.begin()); Dropped D; D.Kind = K; D.Brand = S.Brand; D.At = W.At; D.Vel = Vel; D.Spin = Spin; D.Turn = Frame(W.Right, W.Up); D.bGlows = K == Dropped::Butt || K == Dropped::Roach; Lying.push_back(D); }
 	// ---- for friends
 	namespace { struct Bytes { std::vector<uint8_t> B; void N(int V) { B.push_back(uint8_t(V)); } void F(double V) { const float X = float(V); uint8_t Q[4]; std::memcpy(Q, &X, 4); B.insert(B.end(), Q, Q + 4); } }; struct Back2 { std::span<const uint8_t> B; size_t At = 0; bool bGood = true; int N() { if (At >= B.size()) { bGood = false; return 0; } return B[At++]; } double F() { if (At + 4 > B.size()) { bGood = false; return 0; } float X; std::memcpy(&X, B.data() + At, 4); At += 4; if (!std::isfinite(X) || std::abs(X) > 1.1e9f) { bGood = false; return 0; } return double(X); } }; }
 	std::vector<uint8_t> Habits::Share(bool bUse) const
 	{
 		const Bottle* const O = Item == 1 && !Has.Beer_.empty() ? &Has.Beer_.front() : nullptr; Bytes P; P.N(int(Is)); P.N(Item); P.N(Style | Tries << 1); P.N(int(bLit) | bDrinks << 1 | bFailed << 2 | bStub << 3 | bPutAway << 4 | bUse << 5 | (O && O->bOpen) << 6 | (Aside > .5) << 7); P.N(S.Brand); P.N(std::min(Has.Hundreds(), 255)); P.N(Threw);
-		for (const double V : {T, Time, Catch, Lit, Tilted, O ? O->Left : 0, S.Tobacco, S.Ash, Drag, Lungs, Blown, BlowFor, Gulp}) P.F(V); const bool bFresh = Threw && Flung.Age > 0 && Time - Flung.Age < 2; P.N(bFresh); if (bFresh) { P.N(Flung.Brand); for (const Vec& V : {Flung.At, Flung.Vel, Flung.Spin}) for (const double X : {V.X, V.Y, V.Z}) P.F(X); } return P.B;
+		for (const double V : {T, Time, Catch, Lit, Tilted, O ? O->Left : 0, S.Tobacco, S.Ash, Drag, Lungs, Blown, BlowFor, Gulp}) P.F(V); const bool bFresh = Threw && Flung.Age > 0 && Time - Flung.Age < 2; P.N(bFresh); if (bFresh) { P.N(Flung.Brand); for (const Vec& V : {Flung.At, Flung.Vel, Flung.Spin}) for (const double X : {V.X, V.Y, V.Z}) P.F(X); }
+		if (Table.bOn) { P.N(int(On.bGlass) | On.bSmokes << 1 | On.bJoint << 2 | On.Butts << 3); P.N(On.Brand); for (const double V : {On.Left, On.Tobacco, On.Ash, Table.Yaw, Table.Glass.X, Table.Glass.Y, Table.Glass.Z, Table.Ash.X, Table.Ash.Y, Table.Ash.Z}) P.F(V); } return P.B; // only at a table: what stands there
 	}
 	bool Habits::Follow(std::span<const uint8_t> From)
 	{
-		Back2 P{From}; const int NowIs = P.N(), It = P.N(), St = P.N(), Fl = P.N(), Br = P.N(), Hu = P.N(), Th = P.N(); double V[13]; for (double& X : V) X = P.F(); const bool bFresh = P.N() == 1; Dropped D; if (bFresh) { D.Brand = std::min(P.N(), 5); for (Vec* X : {&D.At, &D.Vel, &D.Spin}) for (double* Y : {&X->X, &X->Y, &X->Z}) *Y = P.F(); } if (!P.bGood || P.At != From.size() || NowIs > int(Doing_::Fans) || It > 4 || Br > 5 || (It == 0) != (NowIs == 0)) return false;
-		if (bMirror && uint8_t(Th) != Threw && bFresh) { if (Lying.size() >= 30) Lying.erase(Lying.begin()); Lying.push_back(D); } bMirror = true; Threw = uint8_t(Th); const bool bNew = Doing_(NowIs) != Is || It != Item || std::abs(V[0] - T) > .18; Is = Doing_(NowIs); Item = It; Style = St & 1; Tries = St >> 1 & 15; bLit = Fl & 1; bDrinks = Fl & 2; bFailed = Fl & 4; bStub = Fl & 8; bPutAway = Fl & 16; bUses = Fl & 32; Aside = Fl & 128 ? 1 : 0;
+		Back2 P{From}; const int NowIs = P.N(), It = P.N(), St = P.N(), Fl = P.N(), Br = P.N(), Hu = P.N(), Th = P.N(); double V[13]; for (double& X : V) X = P.F(); const bool bFresh = P.N() == 1; Dropped D; if (bFresh) { D.Brand = std::min(P.N(), 5); for (Vec* X : {&D.At, &D.Vel, &D.Spin}) for (double* Y : {&X->X, &X->Y, &X->Z}) *Y = P.F(); } Laid Is_; Ledge At_; if (P.bGood && P.At < From.size()) { const int F_ = P.N(); Is_.bGlass = F_ & 1; Is_.bSmokes = F_ & 2; Is_.bJoint = F_ & 4; Is_.Butts = std::min(F_ >> 3, 6); Is_.Brand = std::min(P.N(), 5); Is_.Left = Clamp(P.F(), 0, 1); Is_.Tobacco = Clamp(P.F(), 0, .08); Is_.Ash = Clamp(P.F(), 0, .016); At_.bOn = true; for (double* Y : {&At_.Yaw, &At_.Glass.X, &At_.Glass.Y, &At_.Glass.Z, &At_.Ash.X, &At_.Ash.Y, &At_.Ash.Z}) *Y = P.F(); } if (!P.bGood || P.At != From.size() || NowIs > int(Doing_::Sets) || It > 4 || Br > 5 || (It == 0) != (NowIs == 0)) return false;
+		On = Is_; Table = At_; if (bMirror && uint8_t(Th) != Threw && bFresh) { if (Lying.size() >= 30) Lying.erase(Lying.begin()); Lying.push_back(D); } bMirror = true; Threw = uint8_t(Th); const bool bNew = Doing_(NowIs) != Is || It != Item || std::abs(V[0] - T) > .18; Is = Doing_(NowIs); Item = It; Style = St & 1; Tries = St >> 1 & 15; bLit = Fl & 1; bDrinks = Fl & 2; bFailed = Fl & 4; bStub = Fl & 8; bPutAway = Fl & 16; bUses = Fl & 32; Aside = Fl & 128 ? 1 : 0;
 		if (bNew) { T = V[0]; Gulp = V[12]; Blown = V[10]; BlowFor = V[11]; } if (std::abs(Time - V[1]) > .3) Time = V[1]; Catch = V[2]; Lit = V[3]; if (bNew) Tilted = Clamp(V[4], 0, 3); S.Brand = Br; Has.Cash = Hu * 100.; Has.Cigarettes = Has.Joints = 1; Has.bLighter = true; Has.Beer_.clear(); if (It == 1) Has.Beer_.push_back({Br, Clamp(V[5], 0, 1), (Fl & 64) != 0, true}); S.Tobacco = Clamp(V[6], 0, .08); S.Ash = Clamp(V[7], 0, .016); Drag = Clamp(V[8], 0, 1); Lungs = Clamp(V[9], 0, 5); return true;
 	}
 	Frame3 EyesIn(const Poser& P, double Pitch) { const size_t K = size_t(Joint::Spine3); const Quat& Q = P.S.Turn[K]; Frame3 F; F.At = Q.Turn(EyesOf(P.B) - P.B.At[K]) + P.S.At[K]; F.Right = {1, 0, 0}; F.Up = {0, std::cos(Pitch), std::sin(Pitch)}; F.Out = {0, -std::sin(Pitch), std::cos(Pitch)}; return F; } // the eyes go where the chest goes, but look level
@@ -150,7 +161,7 @@ namespace Ride
 
 	void Habits::Step(const HabitInput& In, const Gaze& Eyes, const Vec& Moving, const std::function<double(double, double)>& Ground, const Vec& Wind, double Dt)
 	{
-		using enum Doing_; T += Dt; Time += Dt; Aside += ((In.bAside ? 1 : 0) - Aside) * (1 - std::exp(-Dt * 8)); const bool bHand = Aside < .3; const Vec Wrist = Moving + WayOf(Eyes.Yaw, 0) * .3; const auto Say = [this](HabitSound W) { Heard.push_back(W); };
+		using enum Doing_; T += Dt; Time += Dt; Sees = Eyes; AtTable(Dt, Eyes); Aside += ((In.bAside ? 1 : 0) - Aside) * (1 - std::exp(-Dt * 8)); const bool bHand = Aside < .3; const Vec Wrist = Moving + WayOf(Eyes.Yaw, 0) * .3; const auto Say = [this](HabitSound W) { Heard.push_back(W); };
 		Beer const* const Kind = Item == 1 && !Has.Beer_.empty() ? &Beers()[size_t(Has.Beer_.front().Brand)] : nullptr; Bottle* const B = Item == 1 && !Has.Beer_.empty() ? &Has.Beer_.front() : nullptr;
 		// Alcohol takes its time to arrive, and leaves slowly; the other thing is quicker both ways.
 		{ const double In_ = std::min(Belly, Dt / 45.); Belly -= In_; Drunk = Clamp(Drunk + In_ - Dt / 1500, 0, 1); High = Clamp(High - Dt / 420, 0, 1); if (Burps > 0) { Burps -= Dt; if (Burps <= 0) Say(HabitSound::Burp); } }
@@ -158,6 +169,11 @@ namespace Ride
 		{
 		case Nothing:
 			S = Seen(); Item = 0; if (!bHand) break;
+			if (Table.bOn && (In.bDrink || In.bPuff))
+			{
+				if (In.bDrink && On.bGlass && On.Left <= .02 && Has.Beer_.size() > 1) Clears(); if (In.bDrink && !Has.Beer_.empty() && !(On.bGlass && On.Left <= .02)) { if (!On.bGlass) std::stable_sort(Has.Beer_.begin(), Has.Beer_.end(), [](const Bottle& X, const Bottle& Y) { return X.bOpen > Y.bOpen; }); Item = 1; S.Brand = Has.Beer_.front().Brand; To(On.bGlass ? Fetches : Takes); }
+				else if (In.bPuff && On.bSmokes) { Item = On.bJoint ? 3 : 2; S.Tobacco = On.Tobacco; S.Ash = On.Ash; bLit = true; Drag = 0; To(Fetches); } else if (In.bPuff && Has.bLighter && Has.Cigarettes + Has.Joints > 0) { Item = Has.Cigarettes > 0 ? 2 : 3; S.Tobacco = Item == 2 ? .060 : .078; S.Ash = 0; bLit = false; To(Packs); if (Item == 2) Say(HabitSound::Paper); } break;
+			}
 			if (In.bBeer && !Has.Beer_.empty()) { std::stable_sort(Has.Beer_.begin(), Has.Beer_.end(), [](const Bottle& X, const Bottle& Y) { return X.bOpen > Y.bOpen; }); Item = 1; S.Brand = Has.Beer_.front().Brand; To(Takes); } // the opened one first
 			else if (In.bSmoke && Has.Cigarettes > 0 && Has.bLighter) { Item = 2; S.Tobacco = .060; S.Ash = 0; bLit = false; To(Packs); Say(HabitSound::Paper); }
 			else if (In.bMoney && Has.Hundreds() > 0) { Item = 4; Style = 0; bPutAway = false; To(Fans); }
@@ -168,6 +184,7 @@ namespace Ride
 		case Uncaps: if (T >= .62 && T - Dt < .62) Say(HabitSound::Cap); if (T >= .70 && T - Dt < .70) { Say(HabitSound::Hiss); if (B) B->bOpen = true; S.Foam = 1; } if (T >= 1.02 && T - Dt < 1.02) Leave(Dropped::Cap, Eyes, S.Cap, Wrist + Vec{-.6 * std::cos(Eyes.Yaw), .7, .6 * std::sin(Eyes.Yaw)}, {9, 14, 3}); if (T >= 1.45) To(Holds); break;
 		case Holds:
 			if (!B) { Is = Nothing; break; } if (!bHand) break;
+			if (Table.bOn) { if (Wants(In) && B->Left > .02) { bDrinks = false; Gulp = 0; Was = Tilted; To(Lifts); } else if (T > .45) To(Sets); break; }
 			if (In.bThrow) { Leave(Dropped::Bottle_, Eyes, S.Bottle, Moving + WayOf(Eyes.Yaw, Eyes.Pitch + .22) * 9.5, InWorld(Eyes, S.Bottle).Right * -11); Flung = Lying.back(); Flung.Age = Time; Threw = uint8_t(Threw % 250 + 1); Empties += B->Left < .06; Has.Beer_.erase(Has.Beer_.begin()); Is = Nothing; break; }
 			if (In.bUse && B->Left > .02) { bDrinks = false; Gulp = 0; Was = Tilted; To(Lifts); } else if (In.bBeer) { if (B->Left > .02) { To(Drops); bStub = false; } else { Leave(Dropped::Bottle_, Eyes, S.Bottle, Wrist, {1.5, 0, 1}); Flung = Lying.back(); Flung.Age = Time; Threw = uint8_t(Threw % 250 + 1); Empties++; Has.Beer_.erase(Has.Beer_.begin()); Is = Nothing; } }
 			break;
@@ -175,7 +192,7 @@ namespace Ride
 		case Drinks:
 		{
 			Gulp += Dt; if (Gulp > .30 && Gulp - Dt <= .30) { Say(HabitSound::Gulp); Sips++; } const double Sip = std::min(B ? B->Left : 0, Dt * (B && InTumbler(B->Brand) ? .125 : .062) / .55); if (B && Gulp > .12 && Gulp < .67) { B->Left -= Sip; Belly += Sip * Kind->Strong * 3.6; } // four strong ones make a merry evening
-			if (Gulp > .74) { Gulp = 0; if (!In.bUse || !B || B->Left < .02) { To(Lowers); if (B && B->Left < .03) B->Left = 0; if (Rnd() < .5) Burps = 2 + 3 * Rnd(); } } break;
+			if (Gulp > .74) { Gulp = 0; if (!Wants(In) || !B || B->Left < .02) { To(Lowers); if (B && B->Left < .03) B->Left = 0; if (Rnd() < .5) Burps = 2 + 3 * Rnd(); } } break;
 		}
 		case Lowers: if (T >= .35 && T - Dt < .35 && Rnd() < .45) Say(HabitSound::Ahh); if (T >= .70) To(Holds); break;
 		// ---- smoke: out of the pack, between the lips, and a flame to it
@@ -186,22 +203,28 @@ namespace Ride
 			if (Catch > 1e8 && T > Lit + .35 && !bLit) { bLit = true; Say(HabitSound::Draw); } if (bLit) { Drag = std::min(1., Drag + Dt / 1.1); Lungs += Dt; }
 			if (bLit && T > Lit + 1.68) { Say(HabitSound::LidShut); BlowFor = 0; To(Lowers); Is = Smokes; T = -.75; Up_ = 1; Drag = 0; Blown = -.55; BlowFor = .9; Drags++; } break;
 		case Smokes:
-			if (!bHand && T > 0) { T = .01; break; } if (T > 0 && In.bUse && bLit) { To(Draws); break; }
+			if (!bHand && T > 0) { T = .01; break; } if (T > 0 && Wants(In) && bLit && S.Tobacco > .004) { To(Draws); break; } if (Table.bOn && T > .3) { if (T > 1e3) S.Ash = 0; To(Sets); break; }
 			if ((In.bThrow || (Item == 2 ? In.bSmoke : In.bJoint)) && T > 0) { To(Drops); bStub = true; break; }
 			if (S.Tobacco < .004 && T > 0) { To(Drops); bStub = true; break; } if (S.Ash > .009 && T > .4 && T < 1e3) { T = 1e3; Say(HabitSound::Tap); } if (T > 1e3 + .22 && S.Ash > .002) { const Frame3 W = InWorld(Eyes, S.Cigarette); Air.Add(W.Of({0, .022 + S.Tobacco, 0}), {0, -.3, 0}, .5, .004, .01, .5); S.Ash = 0; } if (T > 1e3 + .5) T = .5; break; // a tap of the finger
 		case Draws:
-			if (T >= .48) { if (T - Dt < .48) { Say(HabitSound::Draw); Lungs = 0; } Drag = std::min(1., Drag + Dt / .22); Lungs += Dt; if ((!In.bUse && T > 1.25) || Lungs > 3.2 || S.Tobacco < .003) { To(Smokes); T = -.62; Drags++; Drag = 0; Blown = Item == 3 ? -1.35 : -.42; BlowFor = .55 + Lungs * .75; if (Item == 3) { High = Clamp(High + .055 * Lungs, 0, 1); if (Lungs > 2.3 && Rnd() < .7) { Blown = -.25; Say(HabitSound::Cough); } } } }
+			if (T >= .48) { if (T - Dt < .48) { Say(HabitSound::Draw); Lungs = 0; } Drag = std::min(1., Drag + Dt / .22); Lungs += Dt; if ((!Wants(In) && T > 1.25) || Lungs > 3.2 || S.Tobacco < .003) { To(Smokes); T = -.62; Drags++; Drag = 0; Blown = Item == 3 ? -1.35 : -.42; BlowFor = .55 + Lungs * .75; if (Item == 3) { High = Clamp(High + .055 * Lungs, 0, 1); if (Lungs > 2.3 && Rnd() < .7) { Blown = -.25; Say(HabitSound::Cough); } } } }
 			break;
 		case Fans: // once more for the whole arm, once more to put it away; it stays for the phone in the other hand until one has shown off enough
 			if (!bPutAway && T >= .62 && T - Dt < .62) Say(HabitSound::Fan); if (Style == 1 && !bPutAway && T >= 1.15 && T - Dt < 1.15) Say(HabitSound::Fan); if (In.bMoney && !bPutAway && T > (Style ? 2.6 : 2.3)) { bPutAway = true; T = 0; Say(HabitSound::Fan); }
 			if (bPutAway && T > 1.2) { if (Style == 0 && Has.Hundreds() >= 20) { Style = 1; bPutAway = false; T = 0; } else Is = Nothing; } break;
+		// ---- at a table: the hand goes to what stands there and lifts it off; and sets it down and lets go
+		case Fetches: if (!Table.bOn) { Is = Nothing; break; } if (T >= .45 && T - Dt < .45) { if (Item == 1) { On.bGlass = false; Say(HabitSound::Drop); } else On.bSmokes = false; } if (T >= 1.0) { Gulp = 0; bDrinks = false; Was = Tilted; To(Item == 1 ? B && B->Left > .02 ? Lifts : Holds : Draws); } break;
+		case Sets:
+			if (!Table.bOn) { if (T < .6) { To(Item == 1 ? Holds : Smokes); } else Is = Nothing; break; }
+			if (T >= .6 && T - Dt < .6) { if (Item == 1 && B) { On.bGlass = true; On.Brand = B->Brand; On.Left = B->Left; Say(HabitSound::Glass); } else if (Item != 1) { On.bJoint = Item == 3; On.Tobacco = S.Tobacco; On.Ash = S.Ash > .007 ? 0 : S.Ash; if (S.Ash > .007) Say(HabitSound::Tap); if (S.Tobacco < .004) { On.bSmokes = false; On.Butts = std::min(6, On.Butts + 1); Say(HabitSound::Stub); } else On.bSmokes = true; } }
+			if (T >= 1.05) Is = Nothing; break;
 		case Drops: if (bStub) { if (T >= .35 && T - Dt < .35) { Leave(Item == 3 ? Dropped::Roach : Dropped::Butt, Eyes, S.Cigarette, Wrist + Vec{0, .4, 0}, {6, 2, 9}); S.bCigarette = false; } if (T >= .95) { Say(HabitSound::Stub); if (!Lying.empty()) Lying.back().bGlows = false; Is = Nothing; } } else if (T >= .5) Is = Nothing; break;
 		}
 		// What burns, burns: faster while somebody draws on it.
-		if (bSmoke() && bLit && Is != Drops) { const double Fast = (Drag > .3 ? .0042 : .000085) * (Item == 3 ? .8 : 1), Eat = std::min(S.Tobacco, Fast * Dt); S.Tobacco -= Eat; S.Ash = std::min(.016, S.Ash + Eat * .8); } S.Ember += ((bSmoke() && bLit ? Drag > .3 ? 1 : .22 + .04 * std::sin(Time * 2.1) : 0) - S.Ember) * (1 - std::exp(-Dt * (Drag > .3 ? 7 : 2.2))); if (!bLit) S.Ember = 0;
+		const bool bGone = Is == Sets && T >= .6, bYet = Is == Fetches && T < .45; if (bSmoke() && bLit && Is != Drops && !bGone && !bYet) { const double Fast = (Drag > .3 ? .0042 : .000085) * (Item == 3 ? .8 : 1), Eat = std::min(S.Tobacco, Fast * Dt); S.Tobacco -= Eat; S.Ash = std::min(.016, S.Ash + Eat * .8); } S.Ember += ((bSmoke() && bLit ? Drag > .3 ? 1 : .22 + .04 * std::sin(Time * 2.1) : 0) - S.Ember) * (1 - std::exp(-Dt * (Drag > .3 ? 7 : 2.2))); if (!bLit) S.Ember = 0;
 		if (Is == Nothing) { S = Seen(); Item = 0; bLit = false; } else Pose(Dt, Eyes.Pitch);
 		// Smoke: a thread from the tip, and a cloud from the mouth.
-		if (bSmoke() && bLit && S.bCigarette) { ToSmoke += Dt * (Drag > .3 ? 6 : 26); const Frame3 W = InWorld(Eyes, S.Cigarette); while (ToSmoke > 1) { ToSmoke -= 1; Air.Add(W.Of({0, .022 + S.Tobacco + S.Ash, 0}), Moving * .4 + Vec{0, .16, 0}, 2.6, .0028, .024, .21); } }
+		if (bSmoke() && bLit && S.bCigarette && !bGone && !bYet) { ToSmoke += Dt * (Drag > .3 ? 6 : 26); const Frame3 W = InWorld(Eyes, S.Cigarette); while (ToSmoke > 1) { ToSmoke -= 1; Air.Add(W.Of({0, .022 + S.Tobacco + S.Ash, 0}), Moving * .4 + Vec{0, .16, 0}, 2.6, .0028, .024, .21); } }
 		if (Blown < BlowFor && BlowFor > 0) { const double Was_ = Blown; Blown += Dt; if (Was_ < 0 && Blown >= 0) Say(HabitSound::Blow); if (Blown > 0) { const Vec Way = WayOf(Eyes.Yaw, Eyes.Pitch - .22), Mouth = InWorld(Eyes, Along(Lips + Vec{0, 0, -.02}, {0, 1, 0}, {0, 0, 1})).At; const double K = Blown / BlowFor; for (int I = 0; I < (std::fmod(Time * 90, 1.) < 90 * Dt ? 1 : 0); I++) Air.Add(Mouth, Moving + Way * (1.7 * (1 - .55 * K)) + Vec{(Rnd() - .5) * .34, (Rnd() - .5) * .30, (Rnd() - .5) * .34}, Item == 3 ? 3.4 : 2.7, .016, .15, (Item == 3 ? .40 : .28) * (1 - .5 * K)); if (Blown >= BlowFor) BlowFor = 0; } }
 		Air.Step(Dt, Wind); Fall(Dt, Ground);
 	}
@@ -213,10 +236,10 @@ namespace Ride
 		{
 			const Bottle& B = Has.Beer_.front(); S.bBottle = true; S.Level = B.Left; S.Brand = B.Brand; const bool bLow = InTumbler(B.Brand); const auto Set = [bLow](Frame3 F) { if (bLow) F.At += F.Up * .039; return F; }; /* the hand is where a bottle would have it */ const double Need = Glass::Pours(std::max(.03, B.Left), bLow) + .10, Back_ = Clamp((Need - .85) * .42, .06, .5); // the emptier, the further the head goes back
 			Up_ = Is == Lifts ? Ease(T / .62) : Is == Drinks ? 1 : Is == Lowers ? 1 - Ease(T / .70) : 0; S.Pitch = Back_ * Up_; Tilted += (Need - Tilted) * (1 - std::exp(-Dt * 9)); const double Tilt = Clamp(Tilted - Pitch, .3, 2.5); // Pitch is the view's own, and holds the head's share already
-			const Frame3 Low_ = Set(BeerLow()), Gone_ = Set(BeerAway()); Frame3 F = Live(Low_); if (Is == Takes) F = Between(Gone_, Low_, Ease(T / .6)); else if (Is == Uncaps) F = Between(BeerLow(), Along({.045, -.262, -.345}, {-.05, 1, .10}, {-.3, 0, .9}), Ease(T / .35) * (1 - Ease((T - 1.0) / .45))); else if (Is == Drops) F = Between(Low_, Gone_, Ease(T / .5));
+			const Frame3 Low_ = Set(BeerLow()), Gone_ = Set(BeerAway()); Frame3 F = Live(Low_); if (Is == Takes) F = Between(Gone_, Low_, Ease(T / .6)); else if (Is == Uncaps) F = Between(BeerLow(), Along({.045, -.262, -.345}, {-.05, 1, .10}, {-.3, 0, .9}), Ease(T / .35) * (1 - Ease((T - 1.0) / .45))); else if (Is == Drops) F = Between(Low_, Gone_, Ease(T / .5)); const bool bReach = Is == Fetches || Is == Sets; if (bReach) { const Frame3 There_ = InEyes(Sees, Table.Stands()); F = Between(Low_, There_, Is == Sets ? Ease(T / .6) : 1 - Ease((T - .45) / .5)); }
 			if (Up_ > 0) { // up in a bow, so that it never comes through the chin: the mouth of the bottle leads
 				const Frame3 M = Set(Along({.075, -.235, -.235}, {-.12, .92, .36}, {-.5, -.3, .5})), U = bLow ? TumblerUp(Tilt) : BeerUp(Tilt); F = Between(Low_, Between(M, U, Up_), Up_); }
-			if (Aside > .001) F = Between(F, Gone_, Ease(Aside)); S.Bottle = F; S.Right = HandOn(F, bLow ? Holds::Tumbler : Holds::Bottle, true); S.Tilt = std::acos(Clamp(F.Up.Y * std::cos(Pitch) - F.Up.Z * std::sin(Pitch), -1, 1));
+			if (Aside > .001) F = Between(F, Gone_, Ease(Aside)); S.Bottle = F; S.Right = HandOn(F, bLow ? Holds::Tumbler : Holds::Bottle, true); if (bReach) { const double Off = Is == Sets ? Ease((T - .6) / .42) : 1 - Ease(T / .42); S.Right = Between(S.Right, HandOn(SmokeAway(), Holds::Cigarette, true), Off, true); if (Is == Sets ? T >= .6 : T < .45) S.bBottle = false; } /* it stands there, and the hand is empty */ S.Tilt = std::acos(Clamp(F.Up.Y * std::cos(Pitch) - F.Up.Z * std::sin(Pitch), -1, 1));
 			if (Is == Uncaps)
 			{
 				S.bCap = !B.bOpen || T < 1.02; Frame3 C = F; C.At = F.Of({0, Glass::Tall - .004, 0}); const double Off = Ease((T - .62) / .25), Turn_ = -1.1 * Ease((T - .36) / .3); C.Right = F.Right * std::cos(Turn_) + F.Out * std::sin(Turn_); C.Out = C.Right.Cross(C.Up); C.At += (F.Up * .06 + Vec{-.05, .02, .02}) * Off; S.Cap = C;
@@ -243,10 +266,11 @@ namespace Ride
 			S.Pitch = -.10 * Ease(T / .5) * (1 - End);
 		}
 		else if (Is == Smokes) { Up_ = T < 0 ? Ease(-T / .75) : 0; C = Between(Live(SmokeLow()), SmokeUp(), Up_); if (T > 1e3) C.At.Y -= .012 * std::sin(Pi * Clamp((T - 1e3) / .3, 0, 1)); }
+		else if (Is == Fetches || Is == Sets) { const Frame3 There_ = InEyes(Sees, Table.Rests()); Up_ = 0; C = Between(Live(SmokeLow()), There_, Is == Sets ? Ease(T / .6) : 1 - Ease((T - .45) / .5)); }
 		else if (Is == Draws) { Up_ = Ease(T / .48); C = Between(Live(SmokeLow()), SmokeUp(), Up_); }
 		else if (Is == Drops) { const double K = Ease(T / .35); C = Between(SmokeLow(), Along({.18, -.21, -.42}, {-.2, -.3, -1}, {0, 1, 0}), K); if (T > .35) { C = Between(C, SmokeAway(), Ease((T - .35) / .5)); S.bCigarette = false; Fingers_ = 1 - Ease((T - .3) / .15); } }
 		if (Aside > .001 && !bLipsHold) C = Between(C, SmokeAway(), Ease(Aside));
-		S.Cigarette = C; if (!bLipsHold) { S.Right = HandOn(C, Holds::Cigarette, true); S.Right.Fingers = Between(Grasp(Holds::Relaxed), S.Right.Fingers, Fingers_); }
+		S.Cigarette = C; if (!bLipsHold) { S.Right = HandOn(C, Holds::Cigarette, true); S.Right.Fingers = Between(Grasp(Holds::Relaxed), S.Right.Fingers, Fingers_); } if (Is == Fetches || Is == Sets) { S.Right = Between(S.Right, HandOn(SmokeAway(), Holds::Cigarette, true), Is == Sets ? Ease((T - .6) / .42) : 1 - Ease(T / .42), true); if (Is == Sets ? T >= .6 : T < .45) S.bCigarette = false; }
 	}
 
 	// ---- Showing off. Two ways: a fan in the hand, notes all round the thumb; and a whole pile laid up the forearm, on edge, one against the other.

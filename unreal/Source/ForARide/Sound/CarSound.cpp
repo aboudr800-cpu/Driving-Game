@@ -62,7 +62,7 @@ namespace Ride
 	{
 		const auto& S = Set->Scale; const double Open = Set->Airy + (1 - Set->Airy) * Car.Window, Rpm = S[0] > 0 ? std::max(200.0, S[1] + (Car.Rpm - S[0]) * (S[3] - S[1]) / (S[2] - S[0])) : Car.Rpm, On = Clamp(Load * 2.2, 0, 1);
 		static constexpr double Times[] = {12, 30, 54}, Part[] = {.6, 1, 1}; if (Set->Calmer > 0) for (size_t K = 0; K < 3; K++) { CalmGoals[K].Hz = std::min(15000.0, Rpm / 60 * Times[K]); CalmGoals[K].Gain = -Part[K] * Set->Calmer * (1 - Open); } // a supercharger's whine follows the engine
-		size_t Nr = 0;
+		const double Alive = Clamp((Car.Rpm - 90) / std::max(100., Spec.Idle * .45), 0, 1); /* an engine that is off makes no sound */ size_t Nr = 0;
 		for (const bool bSeat : {false, true}) for (const bool bOff : {false, true})
 		{
 			const std::vector<LoopClip>& L = Set->Loops[bSeat][bOff]; if (L.empty()) continue;
@@ -73,7 +73,7 @@ namespace Ride
 			{
 				const LoopClip& E = L[I]; Goal& G = Goals[Nr]; const double W = (I == Top ? X : I == Low ? 1 - X : 0) * (bOff ? 1 - On : On) * Heard;
 				G.Pitch = Rpm / E.Rpm * Car.Bend;
-				G.Gain = W * (Set->bRecorded ? 2.3 : 2.1) * (bOff ? .62 : .5 + .32 * Load) * (.95 + .4 * R) * Spec.SoundLoud;
+				G.Gain = W * (Set->bRecorded ? 2.3 : 2.1) * (bOff ? .62 : .5 + .32 * Load) * (.95 + .4 * R) * Spec.SoundLoud * Alive;
 				if (Set->bRecorded) G.Filter = bSeat ? (1500 + 1900 * Load) * std::pow(Set->Sealed, 1 - Open) + 9000 * Open : 16000;
 				else G.Filter = std::max(Set->Clear > 0 && !bSeat ? 11000.0 : 0.0, std::min(20000.0, (bOff ? 2200 + 5200 * R : 900 + 3200 * R + 9000 * Load * (.35 + R)) * Spec.SoundBright));
 			}

@@ -8,7 +8,7 @@ export class Wipers {
 
   // falling: 0 to 1, how hard it rains or snows on the car right now; speed in m/s.
   update(dt, falling, snowing, speed) {
-    this.drops += dt * (.6 * falling + 1.4 * falling * falling); this.water = clamp(this.water + (falling > .02 ? falling * dt / 5 : -dt * (1 + speed / 15) / 30)); this.snow += ((snowing ? 1 : 0) - this.snow) * (1 - Math.exp(-dt));
+    this.drops += dt * (.35 * falling + .5 * falling * falling); this.water = clamp(this.water + (falling > .02 ? falling * dt / 5 : -dt * (1 + speed / 15) / 30)); this.snow += ((snowing ? 1 : 0) - this.snow) * (1 - Math.exp(-dt));
     this.need += ((falling > .03 ? 1 : 0) - this.need) * (1 - Math.exp(-dt / 1.2)); const auto = this.mode === 'auto', on = this.mode === 'off' ? false : auto ? this.need > .35 : true;
     if (!this.moving) {
       this.wait -= dt; if (!on || this.wait > 0) return; this.moving = true; this.at = 0; this.last = this.start; this.start = this.drops; this.strokes++;

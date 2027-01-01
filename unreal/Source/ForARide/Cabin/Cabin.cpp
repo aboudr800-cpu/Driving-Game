@@ -24,7 +24,7 @@ namespace Ride
 	void CabinHand::Fit(const CabinPlaces* Of) { P = Of; Keys.assign(P ? P->Keys.size() : 0, Key()); Over = Held = -1; }
 	int CabinHand::Find(const Vec& Eye, const Vec& Way, double Reach, const std::function<bool(int, Vec&, Vec&)>& Moved) const
 	{
-		int Best = -1; double Least = 1; if (P) for (size_t K = 0; K < P->Keys.size(); K++) { const CabinKey& B = P->Keys[K]; Vec At = B.At, N = B.N; if (Moved && !Moved(int(K), At, N)) continue; if (N.Dot(Way) > -.05) continue; const double Along = (At - Eye).Dot(Way); if (Along < .05 || Along > 1.6) continue; const std::string D = B.Do; const double Wide = B.Wide > 0 ? B.Wide : D == "volume" ? .014 : D.starts_with("color") ? .008 : .009, Off = (At - Eye - Way * Along).Length() / std::max(Wide, std::min(.02, Along * Reach)); if (Off < Least) { Least = Off; Best = int(K); } }
+		int Best = -1; double Least = 1; if (P) for (size_t K = 0; K < P->Keys.size(); K++) { const CabinKey& B = P->Keys[K]; Vec At = B.At, N = B.N; if (Moved && !Moved(int(K), At, N)) continue; if (N.Dot(Way) > -.05) continue; const double Along = (At - Eye).Dot(Way); if (Along < .05 || Along > 1.6) continue; const std::string D = B.Do; const double Keep = int(K) == Over ? .72 : 1, Wide = B.Wide > 0 ? B.Wide : D == "volume" ? .014 : D.starts_with("color") ? .008 : .009, Off = (At - Eye - Way * Along).Length() / std::max(Wide, std::min(Reach > .02 ? .026 : .02, Along * Reach)) * Keep; /* the one under the mouse is not lost by a hair */ if (Off < Least) { Least = Off; Best = int(K); } }
 		return Best;
 	}
 	void CabinHand::Step(double Dt, const CabinState& S, double Dark, double Now)

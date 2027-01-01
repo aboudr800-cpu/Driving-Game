@@ -8,7 +8,8 @@ namespace Ride
 {
 	void SitAt(Poser& P, double Time, double Down = 1);                     // on a chair .70 m high, its middle under them, feet on its rail, the forearms on the edge of a table .92 m high. Down: 0 standing in front of it, 1 seated
 	enum class InRoom : uint8_t { Stands, Glass, Slot, Low, Tray, Walks, Dice, Guard };        // the first six as Net/Crowd has them; Dice: at the rail of the craps table; Guard: hands folded before them
-	Frame3 PoseIn(Poser& P, InRoom How, const Gait& G, double Down, double Time, double Cheer, const Vec& Look); // Down: seated, 0 to 1; Cheer: 0 to 1, clapping for somebody who has won; Look: a place in the body's own measure. Returns where the glass stands in the hand, or the tray on it
+	Frame3 PoseIn(Poser& P, InRoom How, const Gait& G, double Down, double Time, double Cheer, const Vec& Look); // Down: seated, 0 to 1; Cheer: 0 to 1, clapping for somebody who has won, or the waiter's other hand held out with what he brings; Look: a place in the body's own measure. Returns where the glass stands in the hand, or the tray on it
+	Frame3 Offered(const Poser& P); // where a glass stands in the waiter's right hand
 	class Croupier // one hand goes where the cards and chips go, the other stays by the table
 	{
 	public:

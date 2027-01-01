@@ -1,4 +1,5 @@
 #pragma once
+#include "RideFall.h"
 #include "CoreMinimal.h"
 #include <memory>
 #include <vector>
@@ -17,6 +18,7 @@ class FRideHomes : public FGCObject
 {
 public:
 	void Open(AActor* Owner, const FString& Map, Ride::Homes::Estate& Mine, TSharedPtr<Ride::StepSound> Ears); void Close(); void Hook(Ride::Walker& Who); const Ride::BuiltHere* Ground() const { return Here ? Here.get() : nullptr; }
+	bool Within(const Ride::Vec& Eye, FRideRoof& R) const { if (!Here) return false; for (const auto& S : Here->All) if (S->Far(Eye.X, Eye.Z) < S->Round) if (const auto* const A = S->RoomAt(Eye)) { const Ride::Homes::Site* const At = S.get(); R = FRideRoof::Of([At](const Ride::Vec& P) { return At->ToWorld(P); }, {A->X0 - .25, A->Y - .5, A->Z0 - .25}, {A->X1 + .25, A->Y + 3.4, A->Z1 + .25}, .8); return true; } return false; }
 	Ride::Homes::Neighbors* Rules() { return Next.get(); } void Room(Ride::Party* Now);
 	void Read(const APlayerController& P, const Ride::Walker& Who, bool bBusy); bool Takes() const { return Near.What != Ride::Homes::Site::Does::None && !bHeld; } // once a picture; Takes: F is for the house and for nothing else
 	void Step(double Dt, double Clock, Ride::Walker& Who, Ride::CarPhysics& Car, const std::vector<Ride::Homes::Neighbors::Person>& Friends); // with every step of the driving model

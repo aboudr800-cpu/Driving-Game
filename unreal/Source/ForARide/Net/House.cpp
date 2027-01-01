@@ -54,6 +54,8 @@ namespace Ride::Casino
 			const auto& S = T.At(K).Seats[size_t(C)]; if (S.Who && !Tables::Bot(S.Who)) continue; if (S.Who && T.Kind(K) != Game::Poker) continue; if (!S.Who && !Takes(At)) { Best = L; O.Table = int(K); O.Chair = C; }
 		}
 		for (size_t M = 0; M < Is.Machines.size(); M++) { const size_t K = Is.Tables.size() + M; const Vec At = ToWorld(K, Seat_(int(K), 0).At), D = At - Pos, In = ToWorld(K, {}) - Pos; const double L = std::hypot(D.X, D.Z); if (L < Best && In.X * Way.X + In.Z * Way.Z > .5 * std::hypot(In.X, In.Z) && !Takes(At)) { Best = L; O.Table = int(K); O.Chair = 0; } }
+		if (O.Table >= 0 && size_t(O.Table) < Is.Tables.size()) { O.bFeet = Is.Tables[size_t(O.Table)].Is == Game::Roulette; return O; } // at the roulette people stand all round, the wheel's end too
+		if (O.Table < 0) for (size_t K = 0; K < Is.Tables.size() && K < T.Count(); K++) if (Is.Tables[K].Is == Game::Roulette) if (const Vec P = ToTable(K, Pos); std::abs(P.X) < 2.25 && P.Z > -1.0 && P.Z < 1.5) { const Vec In = ToWorld(K, {Clamp(P.X, -1.2, 1.2), 0, 0}) - Pos; if (In.X * Way.X + In.Z * Way.Z < .5 * std::hypot(In.X, In.Z)) continue; double Least = 99; for (int C = 0; C < int(T.At(K).Seats.size()); C++) if (!T.At(K).Seats[size_t(C)].Who) if (const double L = (Felt::ChairAt(Game::Roulette, C).At - P).Length(); L < Least) { Least = L; O.Table = int(K); O.Chair = C; O.bFeet = O.bOnly = true; } }
 		if (O.Table >= 0) return O; const auto Faces = [&](const Vec& P) { const Vec To = ToWorld(P) - Pos; return To.X * Way.X + To.Z * Way.Z > .6 * std::hypot(To.X, To.Z); }; if (const auto& F = Is.Fortune; F.Half > 0 && std::abs(Me.X - F.X) < F.Half + .3 && Me.Z > F.Z && Me.Z < F.Z + 2 && Faces({F.X, 0, F.Z})) O.bFortune = true; else if (const auto& B = Is.Bar; B.Half > 0 && std::abs(Me.X - B.X) < B.Half && Me.Z > B.Z && Me.Z < B.Z + 1.45 && Faces({Me.X, 0, B.Z - .3})) O.bBar = true;
 		if (Is.CageHalf > 0 && std::abs(Me.X - Is.CageX) < Is.CageHalf + .1 && Me.Z < Is.CageZ && Me.Z > Is.CageZ - 1.3) { const Vec To = ToWorld({Me.X, 0, Is.CageZ}) - Pos; if (To.X * Way.X + To.Z * Way.Z > .5 * std::hypot(To.X, To.Z)) O.bCage = true; } if (Is.bAtm) { const Vec To = ToWorld({Is.Atm.X, 0, Is.Atm.Z}) - Pos; const double L = std::hypot(To.X, To.Z); if (L < 1.15 && To.X * Way.X + To.Z * Way.Z > .6 * L) O.bCage = true; } if (!bGate && Is.GateX1 > Is.GateX0 && Me.X > Is.GateX0 - .3 && Me.X < Is.GateX1 + .3 && Me.Z > Is.GateZ && Me.Z < Is.GateZ + 1.3 && Faces({Me.X, 0, Is.GateZ - .5})) O.bGate = true; return O;
 	}
@@ -61,14 +63,14 @@ namespace Ride::Casino
 	Chair_ House::Seat_(int K, int C) const { return Slot(K) ? Chair_{{0, 0, .86}, 0, {0, 1.42, .74}} : Felt::ChairAt(Is.Tables[size_t(K)].Is, C); }
 	Vec House::Place(int K, int C, double Back, double Side) const { const Chair_ H = Seat_(K, C); return ToWorld(size_t(K), H.At + Vec{std::sin(H.Yaw), 0, std::cos(H.Yaw)} * Back + Vec{std::cos(H.Yaw), 0, -std::sin(H.Yaw)} * Side); }
 	bool House::Free(const Vec& P) const { std::vector<Solid> By; Walls(P.X, P.Z, Walker::Wide + .02, By); return By.empty(); }
-	void House::Sit(const Walker& Who, int K, int C) { State = Now_::Down; Where = K; Which = C; Since = 0; From = Who.Eyes(0).At; Yaw = Who.Yaw; Pitch = Who.Pitch; Lean = 0; }
+	void House::Sit(const Walker& Who, int K, int C, bool bStanding) { bFeet = bStanding; bStrayed = false; Sees = Who.Eyes(); State = bFeet ? Now_::In : Now_::Down; Where = K; Which = C; Since = 0; From = Who.Eyes(0).At; Yaw = Who.Yaw; Pitch = Who.Pitch; Lean = 0; }
 	void House::Rise()
 	{
-		if (State != Now_::In && State != Now_::Down) return; State = Now_::Up; Since = 0; Stand = Place(Where, Which, .62, 0); for (const auto& [B, S] : {std::pair{.52, 0.}, std::pair{.62, 0.}, std::pair{.75, 0.}, std::pair{.45, .55}, std::pair{.45, -.55}, std::pair{.1, .6}, std::pair{.1, -.6}, std::pair{.95, .3}, std::pair{.95, -.3}}) if (const Vec P = Place(Where, Which, B, S); Free(P)) { Stand = P; break; } // behind the chair, or beside it
+		if (bFeet) { Off(); return; } if (State != Now_::In && State != Now_::Down) return; State = Now_::Up; Since = 0; Stand = Place(Where, Which, .62, 0); for (const auto& [B, S] : {std::pair{.52, 0.}, std::pair{.62, 0.}, std::pair{.75, 0.}, std::pair{.45, .55}, std::pair{.45, -.55}, std::pair{.1, .6}, std::pair{.1, -.6}, std::pair{.95, .3}, std::pair{.95, -.3}}) if (const Vec P = Place(Where, Which, B, S); Free(P)) { Stand = P; break; } // behind the chair, or beside it
 	}
 	void House::Keep(Walker& Who, double TurnBy, double LookBy, double Dt)
 	{
-		if (State == Now_::Away) return; const Chair_ H = Seat_(Where, Which); const double Ahead = YawOf(size_t(Where)) + H.Yaw; double Off_ = std::remainder(Yaw - Ahead, 2 * Pi); Since += Dt;
+		if (State == Now_::Away) return; if (bFeet) { Sees = Who.Eyes(); const Vec P = ToTable(size_t(Where), Who.Pos); bStrayed = std::abs(P.X) > 2.9 || std::abs(P.Z) > 2.1; return; } const Chair_ H = Seat_(Where, Which); const double Ahead = YawOf(size_t(Where)) + H.Yaw; double Off_ = std::remainder(Yaw - Ahead, 2 * Pi); Since += Dt;
 		if (State == Now_::Down) { const double Pull = 1 - std::exp(-Dt * 5); if (std::abs(Off_) > .9) Off_ += (Sign(Off_) * .9 - Off_) * Pull; Pitch += ((Slot(Where) ? -.16 : -.42) - Pitch) * Pull * .6; if (Since > 1.15) { State = Now_::In; Since = 0; } }
 		Off_ = State == Now_::Up ? Off_ - TurnBy : Clamp(Off_ - TurnBy, -2.3, 2.3); Yaw = Ahead + Off_; Pitch = Clamp(Pitch + LookBy, -1.25, 1.1); const double Want = State == Now_::In && !Slot(Where) ? HouseEase((-Pitch - .55) / .5) * (1 - HouseEase((std::abs(Off_) - .5) / .5)) : 0; Lean += (Want - Lean) * (1 - std::exp(-Dt * 6)); // who looks down at the table bends a little over it
 		Who.Pos = ToWorld(size_t(Where), H.At); Who.Vel = {}; Who.Speed = 0; Who.Low = 0; Who.bAir = false; Who.Yaw = Yaw; Who.Pitch = Pitch; Who.Body = Ahead;
@@ -76,7 +78,7 @@ namespace Ride::Casino
 	}
 	Gaze House::Eyes() const
 	{
-		Gaze G; G.Yaw = Yaw; G.Pitch = Pitch; if (State == Now_::Away) return G; const Chair_ H = Seat_(Where, Which); const Vec Sits = ToWorld(size_t(Where), H.Eyes + Vec{-std::sin(H.Yaw), -.35, -std::cos(H.Yaw)} * (.12 * Lean)); if (State == Now_::In) { G.At = Sits; return G; }
+		if (bFeet) return Sees; Gaze G; G.Yaw = Yaw; G.Pitch = Pitch; if (State == Now_::Away) return G; const Chair_ H = Seat_(Where, Which); const Vec Sits = ToWorld(size_t(Where), H.Eyes + Vec{-std::sin(H.Yaw), -.35, -std::cos(H.Yaw)} * (.12 * Lean)); if (State == Now_::In) { G.At = Sits; return G; }
 		const bool bDown = State == Now_::Down; const double S = HouseEase(Since / (bDown ? 1.15 : .95)), Y = HouseEase(bDown ? (Since - .3) / .85 : Since / .7); const Vec A = bDown ? From : Sits, B = bDown ? Sits : Stand + Vec{0, Eye0, 0}; G.At = A + (B - A) * S; G.At.Y = A.Y + (B.Y - A.Y) * Y; G.Roll = .02 * std::sin(Pi * S) * (bDown ? 1 : -1); return G;
 	}
 }

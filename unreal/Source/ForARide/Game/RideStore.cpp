@@ -73,17 +73,18 @@ void FRideStore::Open(AActor* Owner, const FString& Map, TSharedPtr<Ride::StepSo
 	Kept = FPaths::ProjectSavedDir() / TEXT("Pockets.txt"); if (FString Was; FFileHelper::LoadFileToString(Was, *Kept)) Habits.Has.Read(TCHAR_TO_UTF8(*Was));
 	if (!All.empty()) for (int32 K = 0; K < 2; K++) Welcome(K);
 }
+TArray<FRideStore::Piece*> FRideStore::SetOf(Stands_& S) { TArray<Piece*> L = {&S.Beer, &S.Drink, &S.Smoke[0], &S.Smoke[1], &S.Ash, &S.Glow}; for (int32 K = 0; K < 6; K++) { L.Add(&S.Bottle[K]); L.Add(&S.Butt[K]); } return L; }
 void FRideStore::Save() { Ride::Pockets All_ = Habits.Has; All_.Cash += Aside; FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(All_.Text().c_str())), *Kept); Unsaved = 0; }
 void FRideStore::Close()
 {
 	if (Mine.IsValid() && !Kept.IsEmpty()) Save(); Leave(); for (Person& P : People) { if (P.Actor) P.Actor->Destroy(); P = Person(); } const auto Gone = [](USceneComponent* C) { if (C) C->DestroyComponent(); };
 	for (Piece* P : {&Bottle[0], &Bottle[1], &Bottle[2], &Bottle[3], &Bottle[4], &Bottle[5], &Beer, &Drink, &Cap[0], &Cap[1], &Cap[2], &Smoke[0], &Smoke[1], &Ash, &Glow, &Pack, &PackOne, &Lighter[0], &Lighter[1], &Lighter[2], &Lighter[3], &Flame}) { Gone(P->C); *P = Piece(); } for (Piece& P : Lies) Gone(P.C); Lies.Reset(); for (TObjectPtr<UInstancedStaticMeshComponent>& C : Notes) { Gone(C); C = nullptr; }
-	Gone(Puffs); Gone(Fire); Gone(Coal); Gone(Arms); Puffs = nullptr; Fire = Coal = nullptr; Arms = nullptr; ArmsMove = nullptr; All.clear(); Goods[0].Reset(); Goods[1].Reset(); Kept.Reset();
+	for (Piece* P : SetOf(Set)) Gone(P->C); Set = Stands_(); for (TArray<FTransform>& W : NotesWere) W.Reset(); Gone(Puffs); Gone(Fire); Gone(Coal); Gone(Arms); Puffs = nullptr; Fire = Coal = nullptr; Arms = nullptr; ArmsMove = nullptr; All.clear(); Goods[0].Reset(); Goods[1].Reset(); Kept.Reset();
 }
 void FRideStore::AddReferencedObjects(FReferenceCollector& C)
 {
 	const auto Hold = [&C](Piece& P) { C.AddReferencedObject(P.C); C.AddReferencedObject(P.M); }; for (Piece* P : {&Bottle[0], &Bottle[1], &Bottle[2], &Bottle[3], &Bottle[4], &Bottle[5], &Beer, &Drink, &Cap[0], &Cap[1], &Cap[2], &Smoke[0], &Smoke[1], &Ash, &Glow, &Pack, &PackOne, &Lighter[0], &Lighter[1], &Lighter[2], &Lighter[3], &Flame}) Hold(*P);
-	for (TArray<Piece>* A : {&Leaves, &Coolers, &Lies}) for (Piece& P : *A) Hold(P); C.AddReferencedObjects(Shelves); for (TObjectPtr<UInstancedStaticMeshComponent>& M : Cold) C.AddReferencedObject(M); for (TObjectPtr<UInstancedStaticMeshComponent>& M : Notes) C.AddReferencedObject(M); C.AddReferencedObject(Puffs); C.AddReferencedObject(Fire); C.AddReferencedObject(Coal); C.AddReferencedObject(Arms); C.AddReferencedObject(ArmsMove); for (Person& P : People) { C.AddReferencedObject(P.Actor); C.AddReferencedObject(P.Move); C.AddReferencedObject(P.Body); }
+	for (Piece* P : SetOf(Set)) Hold(*P); for (TArray<Piece>* A : {&Leaves, &Coolers, &Lies}) for (Piece& P : *A) Hold(P); C.AddReferencedObjects(Shelves); for (TObjectPtr<UInstancedStaticMeshComponent>& M : Cold) C.AddReferencedObject(M); for (TObjectPtr<UInstancedStaticMeshComponent>& M : Notes) C.AddReferencedObject(M); C.AddReferencedObject(Puffs); C.AddReferencedObject(Fire); C.AddReferencedObject(Coal); C.AddReferencedObject(Arms); C.AddReferencedObject(ArmsMove); for (Person& P : People) { C.AddReferencedObject(P.Actor); C.AddReferencedObject(P.Move); C.AddReferencedObject(P.Body); }
 }
 
 void FRideStore::Hook(Ride::Walker& Who)
@@ -134,13 +135,14 @@ void FRideStore::Leave()
 void FRideStore::Read(const APlayerController& P, bool bPhone, bool bFree)
 {
 	const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); }; Now.bUse = false; if (!bFree) return;
+	if (Habits.Table.bOn) { Now.bDrink = !bPhone && (P.IsInputKeyDown(EKeys::One) || P.IsInputKeyDown(EKeys::Gamepad_DPad_Left)); Now.bPuff = !bPhone && (P.IsInputKeyDown(EKeys::Two) || P.IsInputKeyDown(EKeys::Gamepad_DPad_Right)); return; } Now.bDrink = Now.bPuff = false; // at a table the mouse plays: held, the keys drink and smoke
 	Now.bBeer |= Hit(EKeys::One); Now.bSmoke |= Hit(EKeys::Two); Now.bJoint |= Hit(EKeys::Three); Now.bMoney |= Hit(EKeys::Four); if (Hit(EKeys::Gamepad_DPad_Left) && !bPhone) { const Ride::Pockets& H = Habits.Has; (Habits.Busy() ? Now.bThrow : !H.Beer_.empty() ? Now.bBeer : H.Cigarettes > 0 ? Now.bSmoke : H.Joints > 0 ? Now.bJoint : Now.bMoney) = true; }
 	if (!bPhone) { Now.bUse = P.IsInputKeyDown(EKeys::LeftMouseButton) || double(P.GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)) > .3; Now.bThrow |= Hit(EKeys::V) || Hit(EKeys::RightMouseButton) || Hit(EKeys::Gamepad_FaceButton_Right); if (Hit(EKeys::MouseScrollUp) || Hit(EKeys::Gamepad_LeftShoulder)) Pick = -1; if (Hit(EKeys::MouseScrollDown) || Hit(EKeys::Gamepad_RightShoulder)) Pick = 1; }
 }
 
 bool FRideStore::Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vector<Ride::Vec>& Others, bool bPolice)
 {
-	constexpr double Dt = Ride::StepTime; Time += Dt; const bool bOut = Who.OnFoot(); Ride::Gaze G = Who.Eyes(); bool bMeant = false; const auto Tell = [this](Ride::Little What) { if (Ears_) Ears_->Tell(What); };
+	constexpr double Dt = Ride::StepTime; Time += Dt; const bool bOut = Who.OnFoot(); Ride::Gaze G = Chair ? *Chair : Who.Eyes(); Chair = nullptr; bool bMeant = false; const auto Tell = [this](Ride::Little What) { if (Ears_) Ears_->Tell(What); };
 	// The nearest shop is furnished from fifty metres off, and stays until one is well away.
 	int32 Near = -1; double Best = Here >= 0 ? 75 : 55; for (int32 K = 0; K < int32(All.size()); K++) { const Ride::ShopPlace& P = All[size_t(K)]->Place; const double D = FMath::Sqrt(FMath::Square(P.X - G.At.X) + FMath::Square(P.Z - G.At.Z)); if (D < Best) { Best = D; Near = K; } }
 	if (Near != Here) { if (Near < 0) Leave(); else Bring(Near); } if (!bOut && Drawn != GFrameCounter) { Drawn = GFrameCounter; Show(0); } // on foot Look does it
@@ -154,7 +156,7 @@ bool FRideStore::Step(Ride::Walker& Who, bool bUse, bool bPhone, const std::vect
 	}
 	Pick = 0; for (int32 K = Talk.Num() - 1; K >= 0; K--) if ((Talk[K].Left -= Dt) < 0) Talk.RemoveAt(K);
 	Now.bAside = bPhone; if (!bOut && Habits.Busy()) Now.bThrow = true; // at the wheel both hands are needed
-	const bool bBusy = Habits.Busy(); Ride::Gaze E = G; E.Pitch += Habits.S.Pitch; Habits.Step(Now, E, Who.Vel, [&Who, this](double X, double Z) { double H; for (const auto& S : All) if (S->Under(X, Z, H)) return H; return Who.Pos.Y; }, {.5 * FMath::Sin(Time * .11), 0, .4}, Dt); Now = Ride::HabitInput{false, false, false, Now.bUse};
+	const bool bBusy = Habits.Busy(); Ride::Gaze E = G; E.Pitch += Habits.S.Pitch; Habits.Step(Now, E, Who.Vel, [&Who, this](double X, double Z) { double H; for (const auto& S : All) if (S->Under(X, Z, H)) return H; return Who.Pos.Y; }, {.5 * FMath::Sin(Time * .11), 0, .4}, Dt); { const bool bD = Now.bDrink, bP = Now.bPuff; Now = Ride::HabitInput{false, false, false, Now.bUse}; Now.bDrink = bD; Now.bPuff = bP; }
 	for (const Ride::HabitSound H : Habits.Heard) Tell(Ride::Little(uint8(Ride::Little::Cap) + uint8(H))); Habits.Heard.clear(); if (bBusy) Unsaved = FMath::Max(Unsaved, .01); if (Unsaved > 0 && (Unsaved += Dt) > 6) Save(); Chill = FMath::Max(0.0, Chill - Dt / 240); return bMeant;
 }
 
@@ -208,8 +210,10 @@ void FRideStore::Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool b
 	const bool bFire = bLighter && S.Flame > .02; if (bFire) { Ride::Frame3 F; const Ride::Vec Out{FMath::Sin(Eyes.Yaw), 0, FMath::Cos(Eyes.Yaw)}; F.At = Li.Of({0, .024, 0}); F.Up = {0, 1, 0}; F.Out = Out; F.Right = {FMath::Cos(Eyes.Yaw), 0, -FMath::Sin(Eyes.Yaw)}; Put(Flame, true, F, {}, FVector(1, 1, .3 + .7 * S.Flame)); if (Flame.M) Flame.M->SetScalarParameterValue(TEXT("Flame"), float(S.Flame)); } else Put(Flame, false);
 	if (Fire) { Fire->SetVisibility(bFire); if (bFire) { Fire->SetIntensity(float(1.3 * S.Flame * (.88 + .08 * FMath::Sin(Time * 31) + .04 * FMath::Sin(Time * 73)))); Fire->SetWorldLocation(Ride::ToUnreal(Li.Of({0, .044, 0}))); } }
 	// Money: a mesh for each way a note can be bent, and as many of them as there are.
-	TArray<FTransform> Of[15]; if (bOn) for (const Ride::Note& N : S.Money) Of[N.Worth == 20 ? 12 + N.Bend % 3 : N.Bend + (N.bBack && N.Bend > 2 ? 6 : 0)].Add(Placed(World(N.F)));
-	for (int32 K = 0; K < 15; K++) if (UInstancedStaticMeshComponent* C = Notes[K]) { if (C->GetInstanceCount() != Of[K].Num()) { C->ClearInstances(); if (Of[K].Num()) C->AddInstances(Of[K], false, true); } else if (Of[K].Num()) C->BatchUpdateInstancesTransforms(0, Of[K], true, true, true); }
+	// The fan moves as one thing: the component goes with the hand and the notes only lie in it. Moved one by one inside a component that stands still they smear, because the graphics card is not told of it.
+	TArray<FTransform> Of[15]; if (bOn && !S.Money.empty()) { const FTransform Mid = Placed(World(S.Money[S.Money.size() / 2].F)); for (const Ride::Note& N : S.Money) Of[N.Worth == 20 ? 12 + N.Bend % 3 : N.Bend + (N.bBack && N.Bend > 2 ? 6 : 0)].Add(Placed(World(N.F)).GetRelativeTransform(Mid)); for (UInstancedStaticMeshComponent* C : Notes) if (C) C->SetWorldTransform(Mid); }
+	for (int32 K = 0; K < 15; K++) if (UInstancedStaticMeshComponent* C = Notes[K]) { if (C->GetInstanceCount() != Of[K].Num()) { C->ClearInstances(); if (Of[K].Num()) C->AddInstances(Of[K], false, false); } else { bool bSame = NotesWere[K].Num() == Of[K].Num(); for (int32 I = 0; bSame && I < Of[K].Num(); I++) bSame = Of[K][I].Equals(NotesWere[K][I], 2e-3); if (bSame) continue; C->BatchUpdateInstancesTransforms(0, Of[K], false, true, true); } NotesWere[K] = Of[K]; }
+	Table(bOn);
 	// What was thrown or put down.
 	while (Lies.Num() > int32(Habits.Lying.size())) { if (Lies.Last().C) Lies.Last().C->DestroyComponent(); Lies.Pop(); }
 	for (int32 K = 0; K < int32(Habits.Lying.size()); K++)
@@ -218,6 +222,18 @@ void FRideStore::Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool b
 		if (K >= Lies.Num()) Lies.Add(Make(*Is, bStub ? D.Kind == Ride::Dropped::Roach ? TEXT("joint") : TEXT("cigarette") : nullptr)); else if (UStaticMesh* M = Mesh(Is); M && Lies[K].C && Lies[K].C->GetStaticMesh() != M) { Lies[K].C->DestroyComponent(); Lies[K] = Make(*Is, bStub ? D.Kind == Ride::Dropped::Roach ? TEXT("joint") : TEXT("cigarette") : nullptr); }
 		if (Lies[K].M) { Lies[K].M->SetScalarParameterValue(TEXT("Left"), 2.7f); Lies[K].M->SetScalarParameterValue(TEXT("Ember"), D.bGlows ? .35f : 0.f); } Ride::Frame3 F; F.At = D.At; F.Right = D.Turn.Turn({1, 0, 0}); F.Up = D.Turn.Turn({0, 1, 0}); F.Out = D.Turn.Turn({0, 0, 1}); Put(Lies[K], true, F);
 	}
+}
+
+// The glass beside one's chips, the cigarette on the edge of the ashtray, and what is left of those before it.
+void FRideStore::Table(bool bOn)
+{
+	const Ride::Laid& L = Habits.There(); bOn = bOn && Habits.Table.bOn && (L.bGlass || L.bSmokes || L.Butts); if (!bOn && !Set.bMade) return;
+	if (!Set.bMade) { Set.bMade = true; static const TCHAR* const Glass[] = {TEXT("glass_corona"), TEXT("glass_heineken"), TEXT("glass_budlight"), TEXT("glass_tumbler"), TEXT("glass_tumbler"), TEXT("glass_tumbler")}; for (int32 K = 0; K < 6; K++) { Set.Bottle[K] = Make(*FString::Printf(TEXT("Bottle%d"), K), Glass[K]); Set.Butt[K] = Make(TEXT("Cigarette"), TEXT("cigarette")); if (Set.Butt[K].M) { Set.Butt[K].M->SetScalarParameterValue(TEXT("Left"), 2.7f); Set.Butt[K].M->SetScalarParameterValue(TEXT("Ember"), 0); } } Set.Beer = Make(TEXT("BeerFill"), TEXT("beer")); Set.Drink = Make(TEXT("DrinkFill"), TEXT("drink")); Set.Smoke[0] = Make(TEXT("Cigarette"), TEXT("cigarette")); Set.Smoke[1] = Make(TEXT("Joint"), TEXT("joint")); Set.Ash = Make(TEXT("CigAsh")); Set.Glow = Make(TEXT("CigGlow"), TEXT("glow")); }
+	const Ride::Frame3 G = Habits.Table.Stands(); const bool bLow = Ride::InTumbler(L.Brand), bGlass = bOn && L.bGlass; for (int32 K = 0; K < 6; K++) { Put(Set.Bottle[K], bGlass && L.Brand == K, G); if (Set.Bottle[K].M) Set.Bottle[K].M->SetScalarParameterValue(TEXT("Cold"), K < 3 ? float(Chill) : .12f); }
+	Put(Set.Drink, bGlass && bLow && L.Left > .004, G); Put(Set.Beer, bGlass && !bLow && L.Left > .004, G); if (UMaterialInstanceDynamic* M = bLow ? Set.Drink.M : Set.Beer.M; M && bGlass) { static const FLinearColor Body[] = {{.75f, .33f, .05f}, {.55f, .17f, .02f}, {.62f, .03f, .012f}}; M->SetVectorParameterValue(TEXT("Plane"), FLinearColor(float(G.Out.Y), float(-G.Right.Y), float(G.Up.Y), 0)); M->SetScalarParameterValue(TEXT("Level"), float(Ride::Glass::Plane(L.Left, 0, bLow) * 100)); if (bLow) M->SetVectorParameterValue(TEXT("Body"), Body[FMath::Clamp(L.Brand - 3, 0, 2)]); else M->SetScalarParameterValue(TEXT("Foam"), .0f); }
+	const Ride::Frame3 C = Habits.Table.Rests(); const bool bLit = bOn && L.bSmokes; const double End = .022 + L.Tobacco, Ember = .32 + .06 * FMath::Sin(Time * 1.3); const FVector Thick(L.bJoint ? .62 : .97, L.bJoint ? .62 : .97, 1); for (int32 K = 0; K < 2; K++) { Put(Set.Smoke[K], bLit && L.bJoint == (K == 1), C); if (Set.Smoke[K].M && bLit) { Set.Smoke[K].M->SetScalarParameterValue(TEXT("Left"), float(End * 100)); Set.Smoke[K].M->SetScalarParameterValue(TEXT("Ember"), float(Ember)); } }
+	Put(Set.Ash, bLit, C, {0, End - .001, 0}, FVector(Thick.X, Thick.Y, FMath::Max(.0012, L.Ash))); Put(Set.Glow, bLit, C, {0, End - .001, 0}, FVector(Thick.X * 1.01, Thick.Y * 1.01, .0016)); if (Set.Glow.M && bLit) Set.Glow.M->SetScalarParameterValue(TEXT("Ember"), float(Ember));
+	for (int32 K = 0; K < 6; K++) { const double A = K * 2.4 + .6, R = .012 + .004 * (K % 3); Ride::Frame3 F; F.At = Habits.Table.Ash + Ride::Vec{R * FMath::Cos(A), .011 + .0035 * (K / 2), R * FMath::Sin(A)}; F.Up = Ride::Vec{FMath::Cos(A + 1.9), .12, FMath::Sin(A + 1.9)}.Unit(); F.Right = Ride::Vec{0, 1, 0}.Cross(F.Up).Unit(); F.Out = F.Right.Cross(F.Up); F.At = F.At - F.Up * .013; Put(Set.Butt[K], bOn && K < L.Butts, F); }
 }
 
 void FRideStore::Air(const Ride::Gaze& Eyes)

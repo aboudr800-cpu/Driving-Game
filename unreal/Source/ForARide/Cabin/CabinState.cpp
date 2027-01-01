@@ -57,7 +57,7 @@ namespace Ride
 	const char* WiperName(WiperMode M) { static const char* const N[] = {"Auto", "Off", "Slow", "Fast"}; return N[size_t(M)]; }
 	void Wipers::Step(double Dt, double Falling, bool bSnows, double Speed)
 	{
-		Drops += Dt * (.6 * Falling + 1.4 * Falling * Falling); Water = Clamp(Water + (Falling > .02 ? Falling * Dt / 5 : -Dt * (1 + Speed / 15) / 30), 0, 1); Snow += ((bSnows ? 1 : 0) - Snow) * (1 - std::exp(-Dt)); Need += ((Falling > .03 ? 1 : 0) - Need) * (1 - std::exp(-Dt / 1.2)); const bool bAuto = Mode == WiperMode::Auto, bOn = Mode == WiperMode::Off ? false : bAuto ? Need > .35 : true;
+		Drops += Dt * (.35 * Falling + .5 * Falling * Falling); /* in the heaviest rain a stroke of the wipers stays ahead of the new drops */ Water = Clamp(Water + (Falling > .02 ? Falling * Dt / 5 : -Dt * (1 + Speed / 15) / 30), 0, 1); Snow += ((bSnows ? 1 : 0) - Snow) * (1 - std::exp(-Dt)); Need += ((Falling > .03 ? 1 : 0) - Need) * (1 - std::exp(-Dt / 1.2)); const bool bAuto = Mode == WiperMode::Auto, bOn = Mode == WiperMode::Off ? false : bAuto ? Need > .35 : true;
 		if (!bMoves) { Wait -= Dt; if (!bOn || Wait > 0) return; bMoves = true; At = 0; Last = Began; Began = Drops; Strokes++; Length = Mode == WiperMode::Fast || (bAuto && Falling > .8 && !bSnows) ? .95 : 1.3; return; }
 		const bool bOut = At < Length / 2; At += Dt; if (bOut && At >= Length / 2) Strokes++; if (At >= Length) { bMoves = false; At = 0; Ended = Drops; Wait = Mode == WiperMode::Slow ? 2 : bAuto ? bSnows ? 1.6 : Clamp(.75 - Falling, 0, 1) * 2 : 0; }
 	}
