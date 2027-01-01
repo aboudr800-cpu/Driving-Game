@@ -350,6 +350,7 @@ void ARideCar::Stage(const FVector& At, const FQuat& Turn, const FVector& Stand,
 	}
 	const double A = FMath::DegreesToRadians(Shot.Az); const FVector Aim = At + Turn.RotateVector(Stand + Shot.Aim); FVector Eyes = At + Turn.RotateVector(Stand + FVector(Shot.Aim.X + FMath::Cos(float(A)) * Shot.Far, Shot.Aim.Y + FMath::Sin(float(A)) * Shot.Far, Shot.High));
 	const Ride::Vec G = Ride::FromUnreal(Eyes); Eyes.Z = FMath::Max(Eyes.Z, Road->Sample(G.X, G.Z, G.Y).Height * 100 + 18); float Wide = 42;
+	if (!Bench) { const Ride::Vec C = Ride::FromUnreal(At); const Ride::RoadSpot My = Road->Road(C.X, C.Z, C.Y), Its = Road->Road(G.X, G.Z, C.Y); if (My.Index >= 0 && Its.Index >= 0 && Road->DivideAt(My.Index) > 0 && Road->DivideAt(Its.Index) > 0) { const double Off = double(Its.Lat) * (My.Lat < 0 ? -1 : 1); Eyes.Z = FMath::Max(Eyes.Z, (Its.Height + 2.05 * (1 - FMath::SmoothStep(1.2, 4.2, Off))) * 100); } } /* the wall in the middle of a highway: over it, not behind it */
 	if (Bench) { Eyes.Z = FMath::Clamp(Eyes.Z, At.Z - 170, At.Z + 230); const double Free = FMath::Clamp(Foot.Homes.Free(Aim, Eyes) - .03, .3, 1.); Eyes = Aim + (Eyes - Aim) * Free; Wide = float(FMath::Min(80., FMath::RadiansToDegrees(2 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(21.)) / Free)))); } /* a wall is close: nearer, with a wider lens */ Camera->SetFieldOfView(Wide); Camera->SetWorldLocationAndRotation(Eyes, (Aim - Eyes).Rotation()); // never under the ground; a longer lens than when driving, as cars are photographed
 }
 
