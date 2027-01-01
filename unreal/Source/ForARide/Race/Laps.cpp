@@ -87,7 +87,7 @@ namespace Ride
 	static bool AtPark(const RideMap& Road, const CarPhysics& C)
 	{
 		if (!Road.Mixed()) return true; if (!Road.DragLine()) return false; if (const double F = FrontOf(C, *Road.DragLine()); F > -200 && F < 1400 && std::abs(AsideOf(C, *Road.DragLine())) < 60) return true;
-		if (Road.LapLine() < 0) return false; const RoadLine& L = Road.Lines()[size_t(Road.LapLine())]; for (int I = L.From; I < L.From + L.Count; I++) { const RoadPoint& P = Road.Points()[size_t(I)]; if (std::hypot(P.X - C.Pos.X, P.Z - C.Pos.Z) < 80) return true; } return false;
+		if (Road.LapLine() < 0) return false; const RoadLine& L = Road.Lines()[size_t(Road.LineOf(Road.LapLine()))]; /* LapLine is a point of the road, not a road */ for (int I = L.From; I < L.From + L.Count; I++) { const RoadPoint& P = Road.Points()[size_t(I)]; if (std::hypot(P.X - C.Pos.X, P.Z - C.Pos.Z) < 80) return true; } return false;
 	}
 	// ---- one player's day
 	void TrackDay::Step(double Dt, const CarPhysics& C, Records& Board, const std::string& Who, int Day)
