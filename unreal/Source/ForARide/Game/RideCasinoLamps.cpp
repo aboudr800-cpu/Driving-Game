@@ -37,6 +37,7 @@ void FRideCasino::LampsBack() { for (const FLit& L : LampSet) if (ULocalLightCom
 void FRideCasino::Cheap(FPostProcessSettings& P)
 {
 	P.bOverride_LumenFrontLayerTranslucencyReflections = true; P.LumenFrontLayerTranslucencyReflections = false; P.bOverride_LumenMaxRoughnessToTraceReflections = true; P.LumenMaxRoughnessToTraceReflections = .3f;
+	P.bOverride_bMegaLights = true; P.bMegaLights = true; // all lamps of the hall in one go: it looks the same and takes 3 ms less than one shadow after the other
 }
 
 // Where the card cannot keep up: fewer shadows, coarser mirrors and bounced light, step by step (Casino/Burns.h, Thrift). The engine draws fewer pixels first, at 13 ms; this begins where that is not enough.
@@ -48,13 +49,13 @@ void FRideCasino::Save(float Seconds, bool bHere)
 }
 
 // ---- Ride.CasinoTest: the resolution is held where it is, or the engine would hide the difference by drawing fewer pixels.
-static const TCHAR* const TryNames[] = {TEXT("as it is"), TEXT("without guests"), TEXT("without anybody"), TEXT("without shadows"), TEXT("without the ceiling's lamps"), TEXT("without lamps"), TEXT("without mist"), TEXT("without mirroring floors"), TEXT("without bounced light"), TEXT("lamps by MegaLights"), TEXT("as it is, again")};
+static const TCHAR* const TryNames[] = {TEXT("as it is"), TEXT("without guests"), TEXT("without anybody"), TEXT("without shadows"), TEXT("without the ceiling's lamps"), TEXT("without lamps"), TEXT("without mist"), TEXT("without mirroring floors"), TEXT("without bounced light"), TEXT("lamps one by one"), TEXT("as it is, again")};
 void FRideCasino::TrySet(const TCHAR* Name, float To) { if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(Name)) { TryBefore.Add({V, V->GetFloat()}); V->Set(To, ECVF_SetByConsole); } }
 void FRideCasino::Try(ETry What)
 {
 	for (int32 K = TryBefore.Num() - 1; K >= 0; K--) TryBefore[K].Key->Set(TryBefore[K].Value, ECVF_SetByConsole); TryBefore.Reset(); Trying = What; BurntAt = -9; if (What == ETry::Not) return;
 	TrySet(TEXT("r.DynamicRes.OperationMode"), 0); TrySet(TEXT("r.ScreenPercentage"), 70); TrySet(TEXT("r.VSync"), 0); TrySet(TEXT("t.MaxFPS"), 0);
-	if (What == ETry::Mist) TrySet(TEXT("r.VolumetricFog"), 0); else if (What == ETry::Mirrors) TrySet(TEXT("r.Lumen.Reflections.Allow"), 0); else if (What == ETry::Bounce) TrySet(TEXT("r.Lumen.DiffuseIndirect.Allow"), 0); else if (What == ETry::Mega) TrySet(TEXT("r.MegaLights.EnableForProject"), 1);
+	if (What == ETry::Mist) TrySet(TEXT("r.VolumetricFog"), 0); else if (What == ETry::Mirrors) TrySet(TEXT("r.Lumen.Reflections.Allow"), 0); else if (What == ETry::Bounce) TrySet(TEXT("r.Lumen.DiffuseIndirect.Allow"), 0); else if (What == ETry::Mega) TrySet(TEXT("r.MegaLights.Allowed"), 0);
 }
 void FRideCasino::Trial(float Seconds)
 {
