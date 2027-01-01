@@ -16,10 +16,12 @@ namespace Ride
 	inline Country CountryOf(const std::string& Map) { return Map == "forest" ? Country::Forest : Map == "canyon" ? Country::Canyon : Map == "world" ? Country::World : Country::Highway; }
 	struct Clearing { double X, Z, Radius; bool bTrees = false; }; // kept free, for places that are built
 
+	struct Plot { double X, Z, Yaw, Round = 0; std::array<double, 4> Lot{}; std::vector<std::array<double, 4>> Built; }; // a player's house: in its own measure x0, x1, z0, z1 of the lot, where only needles lie, and of rooms, floors and drives, where nothing grows at all; Round: as far as the lot reaches
+
 	class RidePlants
 	{
 	public:
-		RidePlants(const RideMap& M, const RideMesh& S, Country C, std::vector<Clearing> Kept = {}) : Map(M), Shapes(S), Land(C), Free(std::move(Kept)) {}
+		RidePlants(const RideMap& M, const RideMesh& S, Country C, std::vector<Clearing> Kept = {}) : Map(M), Shapes(S), Land(C), Free(std::move(Kept)) {} void Keep(std::vector<Plot> Houses) { Plots = std::move(Houses); } // before the first Build
 		void Build(int I, int J, bool bSmall, CellPlants& Out) const; // without bSmall only Old and Tree, for squares far away. Several threads may build at the same time.
 		bool Mixed() const { return Land == Country::World; } double Dry(double X, double Z) const { return Mixed() ? Map.Regions().Dry(X, Z) : 0; }
 		Country Here(double X, double Z) const;                       // the country of a place; where two meet they reach into each other
@@ -43,6 +45,6 @@ namespace Ride
 		bool Taken(Plant P, int64_t I, int64_t J, const Spot& S) const; bool OnLine(Plant Q, int64_t I, int64_t J, const Spot& S) const;
 		double NeedlePick(double X, double Z, double Wide, double Luck_) const;
 		double WoodsOf(Country C, double X, double Z, double H, double Gx, double Gz) const; bool Barred(double X, double Z, double Wide) const; double Clear(double X, double Z) const;
-		const RideMap& Map; const RideMesh& Shapes; Country Land; std::vector<Clearing> Free;
+		const RideMap& Map; const RideMesh& Shapes; Country Land; std::vector<Clearing> Free; std::vector<Plot> Plots;
 	};
 }

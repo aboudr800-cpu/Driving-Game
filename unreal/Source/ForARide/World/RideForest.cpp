@@ -9,6 +9,8 @@
 #include "Game/RideUnits.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "RenderUtils.h"
 #include <atomic>
 #if WITH_EDITOR
@@ -30,11 +32,31 @@ struct ARideForest::FMaker
 ARideForest::ARideForest() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); }
 const FRideModels& ARideForest::Models(size_t Kind) const { const FRideModels* const All[] = {&Old, &Tree, &Young, &Fern, &Rock, &Log, &Stump, &Grass, &Shrub, &Needles, &Twig, &Pebbles}; return *All[Kind]; }
 
+// The players' houses on this map: Data/homes.txt says where each stands (map, kind, lot, x, y, z, yaw), Data/home_<kind>.txt how large it is.
+static std::vector<Ride::Plot> Plots(const FString& Map)
+{
+	const auto Lines = [](const FString& Name) { TArray<FString> L; FFileHelper::LoadFileToStringArray(L, *(FPaths::ProjectDir() / TEXT("Data") / Name)); return L; }; TMap<FString, Ride::Plot> Kinds; std::vector<Ride::Plot> Out;
+	for (const FString& Line : Lines(TEXT("homes.txt")))
+	{
+		TArray<FString> W; Line.ParseIntoArrayWS(W); if (W.Num() != 7 || !W[0].Equals(Map, ESearchCase::IgnoreCase) || !W[2].IsNumeric()) continue; Ride::Plot* Is = Kinds.Find(W[1]);
+		if (!Is)
+		{
+			Is = &Kinds.Add(W[1]); for (const FString& Part : Lines(TEXT("home_") + W[1] + TEXT(".txt")))
+			{
+				TArray<FString> V; Part.ParseIntoArrayWS(V); if (V.Num() < 5) continue; const int32 At = V[0] == TEXT("room") ? 2 : 1; if (V.Num() < At + 4 || (At == 1 && V[0] != TEXT("keep") && V[0] != TEXT("drive") && V[0] != TEXT("floor"))) continue; std::array<double, 4> B; for (int32 K = 0; K < 4; K++) B[size_t(K)] = FCString::Atod(*V[At + K]);
+				if (V[0] == TEXT("keep")) { Is->Lot = B; Is->Round = std::hypot(std::max(-B[0], B[1]), std::max(-B[2], B[3])) + 1; } else Is->Built.push_back(B);
+			}
+		}
+		Ride::Plot P = *Is; P.X = FCString::Atod(*W[3]); P.Z = FCString::Atod(*W[5]); P.Yaw = FCString::Atod(*W[6]); if (P.Round > 0) Out.push_back(P);
+	}
+	UE_LOG(LogTemp, Display, TEXT("The forest keeps off %d houses"), int32(Out.size())); return Out;
+}
+
 void ARideForest::BeginPlay()
 {
 	Super::BeginPlay(); SetActorLocation(FVector::ZeroVector); URideMapSubsystem* Maps = GetWorld()->GetSubsystem<URideMapSubsystem>(); const Ride::RideMap* Map = Maps->Open(MapName); if (!Map) return;
 	std::vector<Ride::Clearing> Free; for (const FVector& C : Clearings) Free.push_back({C.X, C.Y, C.Z}); for (const FVector& C : Views) Free.push_back({C.X, C.Y, C.Z, true});
-	Maker = MakeShared<FMaker>(*Map, Ride::CountryOf(TCHAR_TO_UTF8(*MapName.ToLower())), std::move(Free));
+	Maker = MakeShared<FMaker>(*Map, Ride::CountryOf(TCHAR_TO_UTF8(*MapName.ToLower())), std::move(Free)); Maker->Plants.Keep(Plots(MapName));
 }
 
 void ARideForest::EndPlay(const EEndPlayReason::Type Reason)
