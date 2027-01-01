@@ -120,7 +120,7 @@ Without `--world` the script only finds what nobody uses and keeps all maps.
 
 After people have been built anew (`unreal_humans.py`): `unreal_slim.py` in the Output Log (Cmd), before packing. It halves the skin pictures of the bodies, 8192 dots wide as they come, 1.7 GB in the pack.
 
-How long it takes (1 January 2027, this PC): a full pack 36 minutes, with at least 31 GB free besides what the last pack left.
+How long it takes (1 January 2027, this PC): a full pack 36 minutes the first time, 14 when most is prepared already; about 31 GB of free disk. Version 2 is 10.8 GB to upload (version 1: 13.2), the game on the disk some 12.5.
 
 ## Cars mended, and new traffic (31 December 2026)
 
