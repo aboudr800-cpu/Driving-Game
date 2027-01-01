@@ -29,9 +29,9 @@ public:
 
 private:
 	struct FTrack { Ride::Skids::Trail Marks[4]; Ride::TyreSmoke::Heat Hot[4]; TUniquePtr<Ride::PipeEar> Ear; TUniquePtr<Ride::PipeFire> Fire; FString Spec; double Owed = 0; uint32 Seen = 0; };
-	struct FFlare { double Power = 0, Far = 0; FVector At = FVector::ZeroVector; FLinearColor Colour = FLinearColor::White; };
+	struct FFlare { double Power = 0, Far = 0; FVector At = FVector::ZeroVector, Out = FVector::ForwardVector; FLinearColor Colour = FLinearColor::White; };
 	UInstancedStaticMeshComponent* Many(UStaticMesh* Mesh, const TCHAR* Material, int32 Numbers, int32 Order); void Fill(UInstancedStaticMeshComponent* C, const TArray<FTransform>& At, const TArray<float>& Data, int32 Numbers); void Marks(); void Tubes(const FVector& Eye, double Dark, TConstArrayView<FRideEffectCar> Cars); void Light(TArray<FFlare>& Flares, const FVector& Eye);
 	static constexpr int32 Lights = 6, Tubed = 5; // flames and hazard lamps that throw light at one time, and cars whose underglow does: the nearest ones
-	TWeakObjectPtr<AActor> Of; TObjectPtr<UStaticMesh> Quad, Flat, ConeShape; TObjectPtr<UInstancedStaticMeshComponent> Puffs, Fires, Haze, Lamps, Stand; TArray<TObjectPtr<UInstancedStaticMeshComponent>> Rubber; TArray<TObjectPtr<UMaterialInstanceDynamic>> RubberLook; TArray<float> RubberShown; TArray<TObjectPtr<UPointLightComponent>> Flashes; TArray<TObjectPtr<URectLightComponent>> Strips;
+	TWeakObjectPtr<AActor> Of; TObjectPtr<UStaticMesh> Quad, Flat, ConeShape; TObjectPtr<UInstancedStaticMeshComponent> Puffs, Fires, Haze, Lamps, Stand; TArray<TObjectPtr<UInstancedStaticMeshComponent>> Rubber; TArray<TObjectPtr<UMaterialInstanceDynamic>> RubberLook; TArray<float> RubberShown; TArray<TObjectPtr<UPointLightComponent>> Flashes; TArray<TObjectPtr<class USpotLightComponent>> Throws; /* Throws: what goes away from the car; Flashes: only what the bumper around it gets */ TArray<TObjectPtr<URectLightComponent>> Strips;
 	Ride::Skids Skids; Ride::TyreSmoke Air; Ride::YardCones Cones; TMap<uint64, TUniquePtr<FTrack>> Tracks; std::vector<Ride::SmokeCard> Cards; std::vector<Ride::FireCard> Burning; std::vector<Ride::PipeBang> Bangs; double Hit = 0, Clock = 0; uint32 Now = 0;
 };

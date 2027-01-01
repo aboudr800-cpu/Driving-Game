@@ -2,6 +2,7 @@
 #include "Cabin/CabinState.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Game/RideUnits.h"
@@ -41,15 +42,15 @@ void FRideEffects::Open(AActor* Owner)
 	Close(); if (!Owner) return; Of = Owner; Quad = Square(Owner, false); Flat = Square(Owner, true); Puffs = Many(Quad, TEXT("M_TyreSmoke"), 6, 1); Haze = Many(Quad, TEXT("M_PipeHaze"), 3, 2); Fires = Many(Quad, TEXT("M_PipeFire"), 4, 3); Lamps = Many(Quad, TEXT("M_HazardLamp"), 1, 4);
 	for (int32 I = 0; I < Ride::Skids::Chunks; I++) { UInstancedStaticMeshComponent* C = Many(Flat, TEXT("M_TyreMark"), 22, 0); Rubber.Add(C); UMaterialInterface* M = C->GetMaterial(0); UMaterialInstanceDynamic* L = M ? UMaterialInstanceDynamic::Create(M, Owner) : nullptr; if (L) C->SetMaterial(0, L); RubberLook.Add(L); RubberShown.Add(1); }
 	const auto Lamp = [Owner](auto* L, float Reach) { L->SetupAttachment(Owner->GetRootComponent()); L->SetMobility(EComponentMobility::Movable); L->SetUsingAbsoluteLocation(true); L->SetUsingAbsoluteRotation(true); L->SetIntensity(0); L->SetAttenuationRadius(Reach); L->SetCastShadows(false); L->SetVisibility(false); L->RegisterComponent(); }; // none of them throws shadows: they are small, short or under a car
-	for (int32 I = 0; I < Lights; I++) { UPointLightComponent* L = NewObject<UPointLightComponent>(Owner); L->SetIntensityUnits(ELightUnits::Candelas); L->SetSourceRadius(9); L->SetVolumetricScatteringIntensity(1.5f); Lamp(L, 750); Flashes.Add(L); }
+	for (int32 I = 0; I < Lights; I++) { UPointLightComponent* L = NewObject<UPointLightComponent>(Owner); L->SetIntensityUnits(ELightUnits::Candelas); L->SetSourceRadius(9); L->SetVolumetricScatteringIntensity(0); Lamp(L, 90); Flashes.Add(L); USpotLightComponent* T = NewObject<USpotLightComponent>(Owner); T->SetIntensityUnits(ELightUnits::Candelas); T->SetSourceRadius(9); T->SetInnerConeAngle(55); T->SetOuterConeAngle(80); T->SetVolumetricScatteringIntensity(1.5f); Lamp(T, 750); Throws.Add(T); } // light without shadows goes through sheet metal: in one piece, shining all round, every flame lit up the whole cabin
 	for (int32 I = 0; I < Tubed * 4; I++) { URectLightComponent* L = NewObject<URectLightComponent>(Owner); L->SetIntensityUnits(ELightUnits::Lumens); L->SetSourceHeight(3); L->SetVolumetricScatteringIntensity(0); Lamp(L, 300); Strips.Add(L); }
 }
 void FRideEffects::Close()
 {
-	const auto Gone = [](auto& C) { if (C) C->DestroyComponent(); C = nullptr; }; Gone(Puffs); Gone(Fires); Gone(Haze); Gone(Lamps); Gone(Stand); for (auto& C : Rubber) Gone(C); for (auto& L : Flashes) Gone(L); for (auto& L : Strips) Gone(L); Rubber.Reset(); RubberLook.Reset(); RubberShown.Reset(); Flashes.Reset(); Strips.Reset(); Quad = Flat = ConeShape = nullptr; Clear(); Cones.All.clear(); Of = nullptr;
+	const auto Gone = [](auto& C) { if (C) C->DestroyComponent(); C = nullptr; }; Gone(Puffs); Gone(Fires); Gone(Haze); Gone(Lamps); Gone(Stand); for (auto& C : Rubber) Gone(C); for (auto& L : Flashes) Gone(L); for (auto& L : Throws) Gone(L); for (auto& L : Strips) Gone(L); Rubber.Reset(); RubberLook.Reset(); RubberShown.Reset(); Flashes.Reset(); Throws.Reset(); Strips.Reset(); Quad = Flat = ConeShape = nullptr; Clear(); Cones.All.clear(); Of = nullptr;
 }
 void FRideEffects::Clear() { Tracks.Reset(); Skids.Clear(); Air.Clear(); Burning.clear(); Cards.clear(); if (Of.IsValid()) Marks(); }
-void FRideEffects::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Quad); C.AddReferencedObject(Flat); C.AddReferencedObject(ConeShape); C.AddReferencedObject(Puffs); C.AddReferencedObject(Fires); C.AddReferencedObject(Haze); C.AddReferencedObject(Lamps); C.AddReferencedObject(Stand); C.AddReferencedObjects(Rubber); C.AddReferencedObjects(RubberLook); C.AddReferencedObjects(Flashes); C.AddReferencedObjects(Strips); }
+void FRideEffects::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObject(Quad); C.AddReferencedObject(Flat); C.AddReferencedObject(ConeShape); C.AddReferencedObject(Puffs); C.AddReferencedObject(Fires); C.AddReferencedObject(Haze); C.AddReferencedObject(Lamps); C.AddReferencedObject(Stand); C.AddReferencedObjects(Rubber); C.AddReferencedObjects(RubberLook); C.AddReferencedObjects(Flashes); C.AddReferencedObjects(Throws); C.AddReferencedObjects(Strips); }
 void FRideEffects::Yard(const FVector& Middle)
 {
 	if (!Of.IsValid()) return; Cones.Open(Ride::FromUnreal(Middle)); if (!ConeShape) ConeShape = ConeOf(Of.Get()); if (!Stand) { Stand = Many(ConeShape, TEXT("M_YardCone"), 0, 0); Stand->SetCastShadow(true); Stand->bVisibleInRayTracing = true; }
@@ -100,7 +101,7 @@ void FRideEffects::Tubes(const FVector& Eye, double Dark, TConstArrayView<FRideE
 void FRideEffects::Light(TArray<FFlare>& Flares, const FVector& Eye)
 {
 	for (FFlare& F : Flares) F.Far = FVector::Dist(F.At, Eye) / 100; Flares.Sort([](const FFlare& A, const FFlare& B) { return A.Power / (4 + A.Far) > B.Power / (4 + B.Far); }); // the ones that light up most of what is seen
-	for (int32 I = 0; I < Flashes.Num(); I++) { const bool bOn = I < Flares.Num() && Flares[I].Power > .5 && Flares[I].Far < 160; Flashes[I]->SetVisibility(bOn); if (!bOn) continue; Flashes[I]->SetWorldLocation(Flares[I].At); Flashes[I]->SetLightColor(Flares[I].Colour); Flashes[I]->SetIntensity(float(Flares[I].Power)); }
+	for (int32 I = 0; I < Flashes.Num(); I++) { const bool bOn = I < Flares.Num() && Flares[I].Power > .5 && Flares[I].Far < 160; Flashes[I]->SetVisibility(bOn); Throws[I]->SetVisibility(bOn); if (!bOn) continue; Throws[I]->SetWorldLocationAndRotation(Flares[I].At, Flares[I].Out.Rotation()); Throws[I]->SetLightColor(Flares[I].Colour); Throws[I]->SetIntensity(float(Flares[I].Power)); Flashes[I]->SetWorldLocation(Flares[I].At); Flashes[I]->SetLightColor(Flares[I].Colour); Flashes[I]->SetIntensity(float(Flares[I].Power)); }
 }
 
 void FRideEffects::Show(float Seconds, const FVector& Eye, const FVector& Ahead, float FieldOfView, double Wet, double Dark, const FVector& Wind, TConstArrayView<FRideEffectCar> Cars, const Ride::Ground& World)
@@ -117,12 +118,12 @@ void FRideEffects::Show(float Seconds, const FVector& Eye, const FVector& Ahead,
 			for (int32 I = 0; I < 4; I++) { const Ride::TyreSpot S = Ride::TyreSpot::From(*C.Car, I, C.Stands[I / 2]); if (Dt > 0) { Skids.Lay(T.Marks[I], S, Wet, IsPaved); Air.Tyre(T.Hot[I], S, Dt, Wet, Smoke); } }
 			const FString Now_ = FString(UTF8_TO_TCHAR(Id.c_str())) + (C.Car->S.bTurbos ? TEXT("+") : TEXT("")); if (!T.Ear || T.Spec != Now_) { T.Spec = Now_; T.Ear = MakeUnique<Ride::PipeEar>(C.Car->S); T.Fire = MakeUnique<Ride::PipeFire>(uint32(C.Id) + 1); }
 			const Ride::CarPhysics& P = *C.Car; Ride::EngineState E; E.Rpm = P.EngineRpm; E.Throttle = P.Throttle; E.Pedal = P.Pedal; E.Blip = P.Blip; E.ShiftLeft = P.ShiftLeft; E.Speed = P.Vel.Length(); if (C.Rolls > 0) { E.Rpm = C.Rolls; E.Throttle = C.bPulls ? 1 : 0; } T.Ear->Sound.Taste = C.Taste; Bangs.clear(); T.Ear->Hear(Dt, E, Bangs); // the same numbers as the engine's sound gets, so that it flares when it bangs
-			if (Spots && P.EngineRpm > 300) { T.Fire->Hear(*Spots, P.S.bTurbos, P.Pedal, P.EngineRpm, Bangs, F, Vel, C.bBangs && Far < 250); if (T.Fire->Burns()) { Ride::FireLight L; T.Fire->Step(Dt, *Spots, F, Vel, Burning, L); if (L.Power > 0) { FFlare& X = Flares.AddDefaulted_GetRef(); X.At = Ride::ToUnreal(L.At); X.Colour = FLinearColor(float(L.R), float(L.G), float(L.B)); X.Power = L.Power * 900; } } }
+			if (Spots && P.EngineRpm > 300) { T.Fire->Hear(*Spots, P.S.bTurbos, P.Pedal, P.EngineRpm, Bangs, F, Vel, C.bBangs && Far < 250); if (T.Fire->Burns()) { Ride::FireLight L; T.Fire->Step(Dt, *Spots, F, Vel, Burning, L); if (L.Power > 0) { FFlare& X = Flares.AddDefaulted_GetRef(); X.At = Ride::ToUnreal(L.At); X.Colour = FLinearColor(float(L.R), float(L.G), float(L.B)); X.Out = -C.Body.GetRotation().GetForwardVector(); X.Power = L.Power * 900; } } }
 		}
 		else Air.Spray(T.Owed, F.Of({0, .1, C.Length * .46}), Vel, Dt, Wet, C.bHeavy);
 		if (const double On = C.bHazard && Spots ? Ride::HazardFlash(Relay < 0 ? Clock : Relay) : 0; On > .01) for (const Ride::HazardLamp& L : Ride::HazardLamps(*Spots, F, At))
 		{
-			const FVector P = Ride::ToUnreal(L.At); FFlare& X = Flares.AddDefaulted_GetRef(); X.At = P + Ride::WayToUnreal(L.Out) * 14; X.Colour = FLinearColor(1, .30f, .02f); X.Power = 38 * On; if (L.See <= 0) continue; LampAt.Add(Facing(P + (Eye - P).GetSafeNormal() * 9, .42, 0)); LampData.Add(float(On * L.See)); // a little towards the eye, out of the glass it sits behind
+			const FVector P = Ride::ToUnreal(L.At); FFlare& X = Flares.AddDefaulted_GetRef(); X.Out = Ride::WayToUnreal(L.Out); X.At = P + X.Out * 14; X.Colour = FLinearColor(1, .30f, .02f); X.Power = 38 * On; if (L.See <= 0) continue; LampAt.Add(Facing(P + (Eye - P).GetSafeNormal() * 9, .42, 0)); LampData.Add(float(On * L.See)); // a little towards the eye, out of the glass it sits behind
 		}
 	}
 	for (auto I = Tracks.CreateIterator(); I; ++I) if (I.Value()->Seen != Now) I.RemoveCurrent();

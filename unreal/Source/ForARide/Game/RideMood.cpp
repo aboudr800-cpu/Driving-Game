@@ -32,7 +32,8 @@ struct FRideSky
 	bool bOn = false, bLacks = false; uint32 Round = 0; float Dark = 0, Bolt = 0; FVector Eye = FVector::ZeroVector; TWeakObjectPtr<UWorld> World; TWeakObjectPtr<UDirectionalLightComponent> Sun, Moon; TWeakObjectPtr<USkyAtmosphereComponent> Sphere; TWeakObjectPtr<UVolumetricCloudComponent> Heaps; TWeakObjectPtr<UStaticMeshComponent> Ball; TWeakObjectPtr<APostProcessVolume> Look; TWeakObjectPtr<UMaterialInstanceDynamic> Behind, Cloud; TWeakObjectPtr<UMaterialParameterCollection> All; FVector SunAt = FVector::ZeroVector, MoonAt = FVector::ZeroVector; float SunSoft = -1; TMap<FName, float> Told;
 	bool Open(UWorld* W); void Close(); bool News(const TCHAR* Name, float V, float Least) { float& Old = Told.FindOrAdd(FName(Name), 1e30f); if (FMath::Abs(V - Old) <= Least) return false; Old = V; return true; } // News: whether something has changed enough to be worth telling the graphics card
 };
-static FRideSky Living; float RideMood::Dark() { return Living.bOn ? Living.Dark : FMath::Clamp(PostsNow / 1.2f, 0.f, 1.f); }
+static TAutoConsoleVariable<float> SunStep(TEXT("Ride.SunStep"), .015f, TEXT("How far sun and moon move on at a time while one stands or rolls, degrees; 0: with every picture, which costs 2 ms of every one"));
+static FRideSky Living; float RideMood::Dark() { return Living.bOn ? Living.Dark : FMath::Clamp(PostsNow / 1.2f, 0.f, 1.f); } float RideMood::Brakes() { return FMath::Lerp(6.f, 1.f, FMath::SmoothStep(0.f, .4f, Dark())); }
 static TWeakObjectPtr<USkyLightComponent> Dome; static TWeakObjectPtr<UMaterialInstanceDynamic> Above; static TWeakObjectPtr<UExponentialHeightFogComponent> Air; static FLinearColor AirTint; static float DomeFull = 0, AboveFull = 0, RainNow = 0, StormNow = 0; float RideMood::Rain() { return RainNow; } float RideMood::Storm() { return StormNow; }
 // Behind clouds the sun is a wide, soft light. Its picture must not show in wet asphalt and windows: there would be a pale disc as big as the car.
 static float Mirrored(float Soft) { return 1 - FMath::SmoothStep(1.5f, 8.f, Soft); }
@@ -101,13 +102,14 @@ static Ride::SkyNow Townlit(Ride::SkyNow N, const FString& Map, double Near)
 	N.Tint = N.Tint * (N.SkyLux / All) + Ride::Vec{1.10, .90, .68} * (Adds / All); N.SkyLux = All; N.Horizon += Adds / Ride::Pi * (1 - .5 * Near); return N;
 }
 
-void RideMood::Sky(UWorld* World, const Ride::SkyNow& Clear, float Town)
+void RideMood::Sky(UWorld* World, const Ride::SkyNow& Clear, float Town, bool bMoves)
 {
 	const Ride::SkyNow Now = World ? Townlit(Clear, World->GetMapName(), double(Town)) : Clear;
 	const bool bNew = !Living.bOn || Living.World.Get() != World; if (!World || !Living.Open(World)) return; FRideSky& L = Living; const uint32 Turn = L.Round++ % 4; const auto Due = [&](uint32 K) { return bNew || Turn == K; }; // what is slow is shared out over four pictures
 	PostsNow = float(Now.Posts); RainNow = float(Now.Rain); StormNow = float(Now.Storm); L.Dark = float(Now.Dark); EvNow = float(Now.EvLow + Now.EvHigh) / 2;
-	// The sun and the moon. Every time a light turns, all its shadows are drawn anew, so they turn in steps too small to be seen: a twentieth of a degree.
-	const auto Shine = [&](UDirectionalLightComponent* C, FVector& Was, const Ride::Vec& Way, double Lux, bool bShadow, const TCHAR* A, const TCHAR* B, const TCHAR* D) { if (!C) return; const bool bShows = Lux > .002; if (L.News(A, bShows, .5f)) C->SetVisibility(bShows); if (!bShows) return; const FVector To = -Ride::WayToUnreal(Way); if ((To | Was) < 1 - 3.8e-7) { Was = To; C->SetWorldRotation(To.Rotation()); } if (L.News(B, float(Lux), float(Lux) * .004f)) C->SetIntensity(float(Lux)); if (L.News(D, bShadow, .5f)) { C->SetCastShadows(bShadow); C->SetForwardShadingPriority(bShadow ? 1 : 0); } }; // mist, smoke and rain take the light of one of the two
+	// The sun and the moon. Every time a light turns, all its shadows are drawn anew, but in steps one sees them: with a day of 24 minutes, a twentieth of a degree was five jumps a second, and the shade of every tree crept along by fits and starts. So a step is as wide as a point of the picture, except at speed, where nobody sees it and the time is needed.
+	const double Least = FMath::Square(FMath::DegreesToRadians(FMath::Max(bMoves ? .05 : .0005, double(SunStep.GetValueOnGameThread()))));
+	const auto Shine = [&](UDirectionalLightComponent* C, FVector& Was, const Ride::Vec& Way, double Lux, bool bShadow, const TCHAR* A, const TCHAR* B, const TCHAR* D) { if (!C) return; const bool bShows = Lux > .002; if (L.News(A, bShows, .5f)) C->SetVisibility(bShows); if (!bShows) return; const FVector To = -Ride::WayToUnreal(Way); if (FVector::DistSquared(To, Was) > Least) { Was = To; C->SetWorldRotation(To.Rotation()); } if (L.News(B, float(Lux), float(Lux) * .004f)) C->SetIntensity(float(Lux)); if (L.News(D, bShadow, .5f)) { C->SetCastShadows(bShadow); C->SetForwardShadingPriority(bShadow ? 1 : 0); } }; // mist, smoke and rain take the light of one of the two
 	Shine(L.Sun.Get(), L.SunAt, Now.SunWay, Now.SunTop, Now.SunLux > 1, TEXT("sun"), TEXT("sun lux"), TEXT("sun shadow")); Shine(L.Moon.Get(), L.MoonAt, Now.MoonWay, Now.MoonTop, Now.SunLux <= 1 && Now.MoonLux > .02, TEXT("moon"), TEXT("moon lux"), TEXT("moon shadow")); if (L.Sun.IsValid() && FMath::Abs(float(Now.SunSoft) - L.SunSoft) > .8f) { L.SunSoft = float(Now.SunSoft); L.Sun->SetLightSourceAngle(L.SunSoft); L.Sun->SetSpecularScale(Mirrored(L.SunSoft)); }
 	if (UMaterialInstanceDynamic* M = L.Behind.Get(); M && Due(0))
 	{
