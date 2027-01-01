@@ -19,7 +19,7 @@ static void People()
 	std::map<std::string, int> Kinds, Cars_; std::map<std::string, std::vector<double>> Runs, Power; std::set<std::string> Builds, Looks_, Names; std::vector<double> All; int Same = 0, Gone = 0; const int N = 400; const double T0 = Seconds();
 	for (int K = 0; K < N; K++)
 	{
-		Taste How; How.bStrip = true; const Stranger W = Somebody(uint32_t(K * 977 + 5), How); Kinds[W.Kind]++; Gone += W.Is.Breaks > .05; Cars_[W.CarId()]++; Names.insert(W.Name); Builds.insert(W.CarId() + W.Wears.Bays[size_t(W.Wears.Car)].Text() + std::to_string(W.Wears.Looks[size_t(W.Wears.Car)].Engine)); const std::string Worn = WornText(W.Wears); Looks_.insert(Worn); Power[W.Kind].push_back(W.Hp);
+		Taste How; How.bStrip = true; const Stranger W = Somebody(uint32_t(K * 977 + 5), How); Kinds[W.Kind]++; Gone += W.Is.Breaks > .05; Cars_[W.CarId()]++; Names.insert(W.Name); Builds.insert(W.CarId() + W.Wears.Bays[size_t(W.Wears.Car)].Text()); const std::string Worn = WornText(W.Wears); Looks_.insert(Worn); Power[W.Kind].push_back(W.Hp);
 		Must(W.Spec.Mass > 500 && W.Spec.Mass < 3200 && W.Hp > 80 && W.Hp < 5000 && std::isfinite(W.Hp), W.Name + "'s " + W.CarId() + " makes sense", W.Spec.Mass, W.Hp); Choices Back; Back.Read(Worn); const CarSpec Again = SpecOf(Back, Back.Car); Same += Back.Car == W.Wears.Car && std::abs(Again.Mass - W.Spec.Mass) < .5 && std::abs(Again.Torque - W.Spec.Torque) < W.Spec.Torque * .01 && Back.Looks[size_t(Back.Car)].Kit == W.Wears.Looks[size_t(W.Wears.Car)].Kit;
 		if (K % 4 == 0) { const TimeSlip S = Practise(W.Spec, .85); Must(S.bDone, W.Name + " gets down the strip in the " + W.CarId() + " (" + W.Kind + ")", W.Hp); if (S.bDone) { Runs[W.Kind].push_back(S.Time); All.push_back(S.Time); } }
 	}

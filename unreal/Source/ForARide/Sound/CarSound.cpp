@@ -22,7 +22,7 @@ namespace Ride
 
 	CarSound::CarSound(const CarSpec& InSpec, uint32_t InTurboSeed) : Spec(InSpec), TurboSeed(InTurboSeed)
 	{
-		for (const CarClips& C : Clips()) if (C.Id == Spec.Id) Set = &C;
+		for (const CarClips& C : Clips()) if (C.Id == (Spec.Voice.empty() ? Spec.Id : Spec.Voice)) Set = &C;
 		if (!Set) return;
 		for (const auto& View : Set->Loops) for (const auto& List : View) for (const LoopClip& L : List)
 		{

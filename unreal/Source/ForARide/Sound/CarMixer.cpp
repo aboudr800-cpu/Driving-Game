@@ -34,7 +34,7 @@ namespace Ride
 
 	CarMixer::CarMixer(const CarSpec& Spec, const std::function<bool(const std::string&, Recording&)>& Load, double InRate) : Sound(Spec), Rate(InRate)
 	{
-		for (const CarClips& C : Clips()) if (C.Id == Spec.Id) Set = &C;
+		for (const CarClips& C : Clips()) if (C.Id == (Spec.Voice.empty() ? Spec.Id : Spec.Voice)) Set = &C;
 		if (!Set) return;
 		for (int In : {0, 1}) { for (int Off : {0, 1}) for (const LoopClip& L : Set->Loops[In][Off]) Find(L.Name, Load); for (const Shelf& S : Set->Eq[In]) { Eq[In].emplace_back(); Eq[In].back().Set(S, Rate); } }
 		for (const BangClip& B : Set->Bangs) Find(B.Name, Load);
