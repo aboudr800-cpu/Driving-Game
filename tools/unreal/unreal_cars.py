@@ -46,9 +46,9 @@ def smoked(m): [m.give(n, m.node('ScalarParameter', parameter_name=n, default_va
 smoked(lamp)
 # Headlights: only the lenses and the light guides shine (headlights.json). A projector lens shows the lamp behind it, as far as the lens turns one's look towards it: a hot patch with a sharp edge that wanders over the glass as one walks around, blue along the edge, near dark from the side and from above the beam. Mirrors and housing catch some of it.
 turned = lamp.node('Transform', transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL); lamp.link(lamp.node('CameraVectorWS'), turned); lamp.give('Look', turned); lamp.away()
-for n, v in dict(Lens=0, Beam=0, Strip=0, Below=1000, ByMap=0, Chrome=0, Flat=1, Square=0, Catch=.004, Sticker=0).items(): lamp.number(n, v)
+for n, v in dict(Lens=0, Beam=0, Strip=0, Below=1000, ByMap=0, Chrome=0, Flat=1, Square=0, Catch=.004, Sticker=0, Dull=0).items(): lamp.number(n, v)
 for n in ('Eye0', 'Eye1', 'Eye2'): lamp.colour(n, (0, 0, 0, 1))
-lamp.colour('Shine', (1, 1, 1, 1)); lamp.sums('''float3 Base = Map.xyz * Colour; float Lum = dot(Map.xyz, float3(0.3, 0.6, 0.1)); Color = lerp(Base * 0.6, Base, max(Chrome, Sticker)); Metal = Chrome; Rough = lerp(0.12, 0.16, Chrome);
+lamp.colour('Shine', (1, 1, 1, 1)); lamp.sums('''float3 Base = Map.xyz * Colour; float Lum = dot(Map.xyz, float3(0.3, 0.6, 0.1)); Color = lerp(Base * 0.6, Base, max(Chrome, Sticker)); Metal = Chrome; Rough = Dull > 0.0 ? Dull : lerp(0.12, 0.16, Chrome);
 Glow = Map.xyz * Shine * (OnBrake * Brake + OnLights * Lights + OnRed * Red + OnBlue * Blue) * lerp(1.0, 0.3 * smoothstep(0.18, 0.45, Map.x - max(Map.y, Map.z)), Sticker);
 float Side = Place.y < 0.0 ? -1.0 : 1.0; float2 At = float2(Place.y * Side, Place.z); float2 T = float2(Look.y * Side, Look.z) / max(Look.x, 0.12); float Caught = 0.0; float Hit = 0.0; float3 Eyes[3] = {Eye0, Eye1, Eye2};
 for (int I = 0; I < 3; I++) { if (Eyes[I].z <= 0.0) continue; float2 D = (At - Eyes[I].xy) / (Eyes[I].z * float2(1.0, Flat)); float R = lerp(length(D), pow(dot(D * D * D * D, 1.0), 0.25), Square);
@@ -56,8 +56,8 @@ for (int I = 0; I < 3; I++) { if (Eyes[I].z <= 0.0) continue; float2 D = (At - E
   Seen += 0.0007 + 0.003 * smoothstep(0.80, 0.92, R) * smoothstep(1.0, 0.95, R); Glow = Seen * Shine * Beam * Lights; Color = 0.012; Rough = 0.03; Metal = 0.0; Spec = 0.6; }
  else Caught += 1.0 / (1.0 + 2.5 * R * R); }
 if (Hit < 0.5 && Place.x > 0.0) { float On = (At.y < Below ? 1.0 : 0.0) * lerp(1.0, smoothstep(0.42, 0.75, Lum), ByMap); Glow += Shine * Lights * (Strip * On * lerp(1.0, 0.45, saturate(Away)) * lerp(1.0, Map.xyz, 0.5) + (Color * 0.8 + 0.01) * Beam * Catch * Caught); if (Strip * On > 0.0) { Color = 0.55; Metal = 0.0; Rough = 0.25; } }
-if (Front < 0.5) { float Top = max(Color.x, 0.004), Reds = ClearTail * smoothstep(0.35, 0.75, (Top - max(Color.y, Color.z)) / Top) * smoothstep(0.004, 0.03, Top); Color = lerp(Color, float3(0.60, 0.61, 0.63) * lerp(0.45, 1.0, saturate(Top * 2.5)), Reds); Metal = lerp(Metal, 0.7, Reds); Rough = lerp(Rough, 0.22, Reds); }
-float Smoke = Front > 0.5 ? HeadSmoke : TailSmoke; if (Place.z < Above) { Smoke = 0.0; Glow = 0.0; Metal = 0.9; Rough = 0.2; } Color *= 1.0 - 0.88 * Smoke; Metal *= 1.0 - 0.7 * Smoke; Glow *= 1.0 - 0.35 * Smoke;''', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
+float Behind = Front < 0.5 && Place.x < 0.0 ? 1.0 : 0.0; /* some lamps' stuff is at both ends of the car */ if (Behind > 0.5) { float Top = max(Color.x, 0.004), Reds = ClearTail * smoothstep(0.35, 0.75, (Top - max(Color.y, Color.z)) / Top) * smoothstep(0.004, 0.03, Top); Color = lerp(Color, float3(0.60, 0.61, 0.63) * lerp(0.45, 1.0, saturate(Top * 2.5)), Reds); Metal = lerp(Metal, 0.7, Reds); Rough = lerp(Rough, 0.22, Reds); }
+float Smoke = Front > 0.5 ? HeadSmoke : TailSmoke * Behind; if (Place.z < Above) { Smoke = 0.0; Glow = 0.0; Metal = 0.9; Rough = 0.2; } Color *= 1.0 - 0.88 * Smoke; Metal *= 1.0 - 0.7 * Smoke; Glow *= 1.0 - 0.35 * Smoke;''', dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR))
 glass = basis('M_CarGlass', normals=False, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, used_with_nanite=False); glass.number('Tint', .4); glass.away(); smoked(glass); glass.number('IsLens', 0); glass.number('LensTint', .16)  # IsLens: the glass over a lamp, which film for the windows leaves alone. Whatever glass is as far forward as 145 cm covers a headlight
 # The far panes, seen from outside through the near ones: only the front layer gets true reflections, those behind it would mirror the sky's flat ground colour, an orange patch in the back window. So whatever turns its inner side to somebody outside mirrors nothing.
 def from_car(m, name, e): d, t = m.node('Subtract'), m.node('TruncateLWC'); m.link(e, d, 'A'); m.link(m.node('ActorPositionWS'), d, 'B'); m.link(d, t); m.give(name, t)
@@ -153,12 +153,19 @@ MASTER = dict(Plate=plate, Paint=paint, Accent=accent, AccentCut=accent_cut, Dia
 # ---- one car
 FRONT = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'headlights.json'), encoding='utf-8'))
 LENSES = ('lens', 'Lens', 'hq_headlamp_lens', 'glass_head_light', 'glass_head_light_2', 'ext_headlights_glass', 'GlassRedMtl', 'TailGlass', 'hq_tail_lens_smoked', 'hq_tail_red_lens', 'glass_rear_light_01', 'red_glass', 'RED_GLASS')  # the panes over lamps, by the models' own names
+# Coloured pieces of the tail lights that do not shine by themselves, which the models have as plain parts: they give way to clear and go dark with the rest.
+CLEARS = dict(svj=('SVJLOGO_10', 'SVJLOGO_43'), rx7=('ext_reflector', 'ext_indicator_glass'), mclaren=('material',))  # seen with tools/unreal/check_tails.py
+# Red glass, and the lamps behind it, so pale that the lamp looked clear as built, and choosing clear changed nothing: their colour, and how much they cover.
+REDS = {('huracan', 'hq_tail_red_lens'): ((.5, .008, .006), .58), ('huracan_twin', 'hq_tail_red_lens'): ((.5, .008, .006), .58), ('huracan', 'hq_tail_led'): ((.5, .008, .006), 1.), ('huracan_twin', 'hq_tail_led'): ((.5, .008, .006), 1.), ('trackhawk', 'RED_GLASS'): ((.55, .004, .004), .72)}
 def car(cid):
     src = os.path.join(FOLDER, cid); info = json.load(open(os.path.join(src, 'parts.json'))); into = f'/Game/Cars/{cid}'; pictures(src, into + '/Pictures', sorted({m[k] for m in info['materials'] for k in ('map', 'normal', 'worn', 'fast', 'fast_normal', 'letters') if m.get(k)})); made = {}
     front = FRONT.get(cid.split('_')[0], {})
     for m in info['materials']:  # the role in an instance's name tells RideCar what the garage may change
         shines = front.get('slots', {}).get(m['slot'])
         if shines is not None: m.update(kind='Lamp', lamp='headlight')
+        still = shines is None and m['slot'] in CLEARS.get(cid, ())
+        if still: m.update(kind='Lamp', lamp='still')
+        if (cid, m['slot']) in REDS: m['colour'], m['opacity'] = REDS[cid, m['slot']]
         if m['kind'] == 'Tire':  # a tire of the workshop on the car's own rim (tires.py): the same skins, and the size on its wall
             maps = {a + k: unreal.load_asset(f"{TIRES}{m['skin']}{b}_{k}") for a, b in (('Skin', ''), ('Fast', '_fast')) for k in 'CNM'}; maps.update({'Letters': T[m['letters']]} if m.get('letters') else {}); made[m['slot']] = instance(f"MI_{cid}_{m['role']}__{m['slot']}", unreal.load_asset('/Game/World/Materials/M_Tire'), into + '/Materials', dict(HasFast=1.), dict(SizeAt=m['size_at']) if m.get('letters') else {}, maps); continue
         colour = PAINT.get(cid, m['colour']) if m['role'] == 'paint' and not m['map'] else m['colour']; rubber = m['role'] == 'tyre' and m['kind'] in ('Part', 'Coat'); numbers = dict(Metal0=m['metal'], Rough0=m['rough'], Dirt=.05 if m['role'] in ('interior', 'screen', 'paint', 'second', 'carbon', 'glass', 'rim') else .10, Bumps=1. if m['normal'] else 0., **(dict(HasFast=1.) if rubber and m.get('fast') else {})); colours = dict(Colour=colour)
@@ -169,6 +176,7 @@ def car(cid):
         if m['kind'] == 'Glass': numbers['Tint'] = min(m['opacity'], .16) if m['role'] == 'glass' else m['opacity']; numbers.update(LensTint=numbers['Tint'], IsLens=float(m['slot'] in LENSES)); [numbers.pop(k) for k in ('Bumps',)]
         if m['kind'] in ('Dials', 'Screen', 'Led', 'Stars', 'Symbol', 'Shift', 'Mirror'): numbers, colours = dict(Long=m['long']) if m.get('long') else {}, {}
         if m['kind'] == 'Lamp': numbers.update(OnLights=dict(headlight=1500., taillight=260., brakelight=200.).get(m['lamp'], 0.), OnBrake=2200. if m['lamp'] in ('taillight', 'brakelight') else 0., OnRed=30000. if m['lamp'] == 'copred' else 0., OnBlue=30000. if m['lamp'] == 'copblue' else 0., Front=float(m['lamp'] == 'headlight'), Above=50. if cid == 'm4' and m['slot'] == 'LightA_Material1' else 0.); numbers.pop('Bumps'); colours['Shine'] = (1., .94, .86) if m['lamp'] == 'headlight' else (.018, .10, 1.) if m['lamp'] == 'copblue' else (1., .025, .012)
+        if still: numbers.update(Sticker=1., Dull=max(.12, m['rough']))  # no light of its own, and its colour as it was
         if m['kind'] == 'Lamp' and cid == 'nascar' and m['lamp'] != 'headlight': numbers['Sticker'] = 1.  # they are printed on the livery: only the red of the print, and faintly
         if shines is not None:
             numbers.update(OnLights=0., Lens=shines.get('lens', 0), Beam=6000., Strip=shines.get('strip', 0), Below=shines.get('below', 1000), ByMap=shines.get('by_map', 0), Chrome=shines.get('chrome', 0), Flat=front.get('flat', 1), Square=front.get('square', 0)); colours.update({f'Eye{k}': e for k, e in enumerate(front['eyes'])})

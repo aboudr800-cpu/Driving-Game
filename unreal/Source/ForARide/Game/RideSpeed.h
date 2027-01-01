@@ -10,9 +10,10 @@ public:
 	struct FPart { explicit FPart(EPart P) : Of(P), From(FPlatformTime::Seconds()) {} ~FPart() { Took[size_t(Of)] += (FPlatformTime::Seconds() - From) * 1000; } EPart Of; double From; };
 	static FRideSpeed& Get(); // one for the whole game
 	void Step(float Seconds, bool bRoad, const FVector& Where, double Kmh, const FString& Map); // once a picture. bRoad: out on the road, and not in a menu or a house, which save by themselves
+	void Choose(int32 Level); // Settings, Graphics; costs nothing while it stays the same
 	void Back(); // everything as the project has it
 	const Ride::Pace& Now() const { return Is; } const FString& Card() const { return CardName; } bool Wrong() const { return bWrong; } // Wrong: the weak chip of the processor draws instead of a graphics card
 private:
-	void Save(int32 Step); void Write(const FString& Line); inline static double Took[size_t(EPart::Many)] = {}; double Parts[size_t(EPart::Many)] = {};
+	void Save(int32 Step); void Know(const char* What); int32 Chosen = 0; void Write(const FString& Line); inline static double Took[size_t(EPart::Many)] = {}; double Parts[size_t(EPart::Many)] = {};
 	Ride::Pace Is; Ride::Casino::Thrift Thrift; Ride::Pool Pool; TArray<TPair<class IConsoleVariable*, float>> Before; FString CardName; bool bOpen = false, bWrong = false; double Asked = 9; int32 Told = 0;
 };

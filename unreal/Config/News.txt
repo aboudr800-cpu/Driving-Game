@@ -1,8 +1,12 @@
 # 2027-01-01-smooth
 * Smoother driving
 The game notices when your graphics card cannot keep up and gives up what you miss least. Mirrors cost much less.
+* More frames a second
+Settings, Graphics: Best looks, Balanced or Fast.
 * See what holds it up
 Settings, Frame rate: a small line with how fast the game runs and what slows it down.
+* Clear tail lights on every car
+Clear now reaches every red piece, also on the stock car. The Huracan and the Jeep are redder in red.
 * Rims stay put
 Wheels in the garage stand still and keep their spokes, also right after a fast drive.
 * Quieter when you say so

@@ -81,7 +81,7 @@ int main(int Count, char** Names)
 		const std::string Screen = std::to_string(int(W)) + " by " + std::to_string(int(H)) + ", "; Sheet S; Choices C; HudState D; D.X = double(Start.X); D.Z = double(Start.Z); D.Yaw = std::atan2(double(-Start.Dx), double(-Start.Dz)); D.Time = 4; D.Speed = 41; D.Rpm = 6350; D.Redline = 7000; D.Gear = 4;
 		for (const CarCard& Car : CarCards()) for (double Rpm : {0., 3000., 9500.}) { D.Rpm = Rpm; D.Redline = Car.Id == "nascar" ? 9000 : 7000; D.Speed = 88; S.Clear(W, H, 1); Hud X; X.MapShown = 1; X.Draw(S, D, C, &Roads, .016); Fine(S, Screen + "driving", true); }
 		D.Rpm = 5900; D.Redline = 7000; D.Speed = 41; S.Clear(W, H, 1); Hud::Gauge(S, W - H * .032, H - H * .032, H * .205 / 670 * 1.6, D, Units::Miles); const Room G = Of(S); S.Clear(W, H, 1); C.Map = MapWhen::Always; Hud X; X.MapShown = 1; D.Time = 100; D.bInside = true; C.bGaugeInside = false; X.Draw(S, D, C, &Roads, .1); const Room Mp = Of(S); S.Clear(W, H, 1); C.Map = MapWhen::Never; D.Time = 4; X.MapShown = 0; X.Draw(S, D, C, &Roads, .1); const Room Hp = Of(S); Wrong(G.Meets(Mp) || G.Meets(Hp) || Hp.Meets(Mp), Screen + "gauge, map and help lie over each other");
-		{ Choices Q, Back; Q.Volume = .3; Q.Engines = .4; Q.bPace = true; Back.Read(Q.Text()); Wrong(Back.Volume != .3 || Back.Engines != .4 || !Back.bPace, "the sound and the frame rate are not kept"); }
+		{ Choices Q, Back; Q.Volume = .3; Q.Engines = .4; Q.bPace = true; Q.Graphics = 2; Back.Read(Q.Text()); Wrong(Back.Volume != .3 || Back.Engines != .4 || !Back.bPace || Back.Graphics != 2, "the sound and the frame rate are not kept"); }
 		// Every page, row and card, by keys and by mouse.
 		for (int Page = 0; Page < (Count > 3 ? 0 : int(Menu::Pages)); Page++) for (int Row = 0; Row < 40; Row++)
 		{
