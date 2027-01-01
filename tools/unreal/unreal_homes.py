@@ -7,7 +7,7 @@ from ride_editor import *
 import ride_rooms; importlib.reload(ride_rooms)
 from ride_rooms import *
 FOLDER = os.path.join(ROOT, 'unreal', 'Import', 'Homes'); PLACE = '/Game/World/Homes'; INFO = json.load(open(os.path.join(FOLDER, 'home_parts.json'))); LOOKS = INFO['looks']
-names = sorted(f[:-4] for f in os.listdir(FOLDER) if f.startswith('T_Ho') and f.endswith('.png')); pictures(FOLDER, PLACE + '/Pictures', [n for n in names if not newer(f'{PLACE}/Pictures/{n}', os.path.join(FOLDER, n + '.png'))]); T.update({n: unreal.load_asset(f'{PLACE}/Pictures/{n}') for n in names}); T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Macro', 'T_Wave_M')})
+names = sorted(f[:-4] for f in os.listdir(FOLDER) if f.startswith('T_Ho') and f.endswith('.png')); pictures(FOLDER, PLACE + '/Pictures', [n for n in names if not newer(f'{PLACE}/Pictures/{n}', os.path.join(FOLDER, n + '.png'))]); T.update({n: unreal.load_asset(f'{PLACE}/Pictures/{n}') for n in names}); T.update({k: unreal.load_asset(f'{TEXS}/{k}') for k in ('T_Macro',)}); WAVES = '/Game/World/Stops/Pictures'; assets.does_asset_exist(WAVES + '/T_Wave_M') or pictures(os.path.join(ROOT, 'unreal', 'Import', 'StopParts'), WAVES, ['T_Wave_M']); T['T_Wave_M'] = unreal.load_asset(WAVES + '/T_Wave_M')  # the waves come with the gas stations
 
 FOLIAGE = dict(two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE); LEAF = ' Color *= 0.8 + 0.4 * Macro.x; Through = Color * 0.55;'
 plain, both, leaf = surface('M_Home'), surface('M_HomeThin', two_sided=True), surface('M_HomeLeaf', LEAF, **FOLIAGE); cut = surface('M_HomeCut', LEAF + ' Hole = Map.w;', blend_mode=unreal.BlendMode.BLEND_MASKED, **FOLIAGE); bare = dict(Color=None, Normal=None, Rough=None, Spec=None, Shade=None, Metal=None)

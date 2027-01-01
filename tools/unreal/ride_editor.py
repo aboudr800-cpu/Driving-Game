@@ -72,7 +72,7 @@ class Mat:
     def colour(self, name, value): self.give(name, self.node('VectorParameter', parameter_name=name, default_value=unreal.LinearColor(*value)), 'RGB')
     def map(self, name, default, at=None):
         """A picture that each instance may have its own of."""
-        e = self.node('TextureSampleParameter2D', parameter_name=name, texture=unreal.load_asset(default), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if default.endswith('_C') else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR); self.give(name, e, 'RGBA')
+        first = unreal.load_asset(default); e = self.node('TextureSampleParameter2D', parameter_name=name, texture=first, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if default.endswith('_C') or default.startswith('/Engine/') and first.get_editor_property('srgb') else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR); self.give(name, e, 'RGBA')
         if at: self.link(at, e)
     def away(self):
         """Away: 0 seen straight on, 1 at a glancing angle. From the mesh's own normal, because the finished one comes out of the same sums."""

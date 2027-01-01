@@ -83,10 +83,16 @@ namespace Ride
 		for (int K = 0; K < (bBoth ? 2 : 1); K++) { const size_t At = size_t((K ? 1 - Lane : Lane) * 9); const DragRace::Lane& L = Run->Lanes[size_t(K)]; if (L.bPre) Out[At] = Out[At + 1] = White; if (L.bStaged) Out[At + 2] = Out[At + 3] = White; for (size_t I = 0; I < 3; I++) if (Ambers[I]) Out[At + 4 + I] = Amber; if (L.Slip.bRed) Out[At + 8] = Red; else if (Run->Green() && Run->Since < 8) Out[At + 7] = Green; } return Out;
 	}
 
+	// On the big map the board of the fastest belongs to the strip and the circuit, not to every place where one stops.
+	static bool AtPark(const RideMap& Road, const CarPhysics& C)
+	{
+		if (!Road.Mixed()) return true; if (!Road.DragLine()) return false; if (const double F = FrontOf(C, *Road.DragLine()); F > -200 && F < 1400 && std::abs(AsideOf(C, *Road.DragLine())) < 60) return true;
+		if (Road.LapLine() < 0) return false; const RoadLine& L = Road.Lines()[size_t(Road.LapLine())]; for (int I = L.From; I < L.From + L.Count; I++) { const RoadPoint& P = Road.Points()[size_t(I)]; if (std::hypot(P.X - C.Pos.X, P.Z - C.Pos.Z) < 80) return true; } return false;
+	}
 	// ---- one player's day
 	void TrackDay::Step(double Dt, const CarPhysics& C, Records& Board, const std::string& Who, int Day)
 	{
-		const double V = C.Vel.Length(); Still = V < .4 ? Still + Dt : 0; Latest.Age += Dt; const auto Ended = [&](Records::Of What, Best B, bool bCounts) { const Best* Had = Board.Mine(What, B.Who, B.Car); News N; N.What = What; N.Is = B; N.bCounts = bCounts; N.Age = 0; N.Gap = Had ? B.Time - Had->Time : 0; if (bCounts) { N.Place = Board.Add(What, B); N.bOwn = N.Place > 0; } Latest = N; if (N.Place && Tell) Tell(What, B); };
+		const double V = C.Vel.Length(); Still = V < .4 && (Still > 0 || AtPark(Road, C)) ? Still + Dt : 0; Latest.Age += Dt; const auto Ended = [&](Records::Of What, Best B, bool bCounts) { const Best* Had = Board.Mine(What, B.Who, B.Car); News N; N.What = What; N.Is = B; N.bCounts = bCounts; N.Age = 0; N.Gap = Had ? B.Time - Had->Time : 0; if (bCounts) { N.Place = Board.Add(What, B); N.bOwn = N.Place > 0; } Latest = N; if (N.Place && Tell) Tell(What, B); };
 		if (const auto L = Laps.Step(Dt, C)) Ended(Records::Lap, {Who, C.S.Id, L->Time, L->Mph, L->Parts, Day}, L->Is == LapClock::Why::Fine);
 		if (!Road.DragLine()) return; const Place& Line = *Road.DragLine(); const double Front = FrontOf(C, Line), Aside = AsideOf(C, Line); const Vec Way{-std::sin(Line.Yaw), 0, -std::cos(Line.Yaw)}; const bool bStraight = C.Fwd.Dot(Way) > .85, bStarts = Front > -45 && Front < 2.5 && std::abs(Aside) < 9 && bStraight;
 		if (Run && Run->Is == DragRace::Phase::Staging && (!bStarts || (Aside > 0) != (Lane == 1))) Run.reset(); // rolled away, or over into the other lane

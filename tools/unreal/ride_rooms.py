@@ -10,4 +10,5 @@ def surface(name, code='', **props):
     base = f'Color = Map.xyz * Colour; Normal = S.Slant(More, Bump); Rough = saturate(lerp(Rough0, More.z * Rough0 * 2.0, Own) + (Macro.y - 0.5) * 0.5 * Handled); Shade = lerp(1.0, More.w, step(0.001, Bump)); Color = saturate(Color * (1.0 + Sheen * 1.1 * Away * Away) + Sheen * 0.03 * Away); Metal = Metal0; S.Soak(Wet * Damp, 0.12, 0.7, Color, Rough, Normal, Spec); Glow = Map.xyz * Colour * Shine * {LEVEL};'  # polished things are never equally polished everywhere; a cloth is lighter where one sees along it
     out, to = dict(Glow=F3), dict(Glow=P.MP_EMISSIVE_COLOR)
     if code: out['Through'] = F3; to['Through'] = P.MP_SUBSURFACE_COLOR
+    if 'Hole =' in code: out['Hole'] = F1; to['Hole'] = P.MP_OPACITY_MASK
     m.sums(base + code, out, to); return m.m
