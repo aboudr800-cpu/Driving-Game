@@ -2,6 +2,8 @@
 
 Written 31 December 2026 in the cloud, by the Claude of `claude/focused-archimedes-cjxkjy`. That machine cannot run Unreal and cannot see the PC, so what only the last chat on the PC knew stands in its own note, `tools/unreal/HANDOFF_PC.md`, if it managed to write one. **Where the two disagree about the PC, believe that note, and what you find on the disk before either.**
 
+**1 January 2027: the quickest way is now one command, `build.mjs`. "Build it with one command" at the top of [HOME.md](HOME.md) replaces the order below, and both PCs use the branch `claude/focused-archimedes-cjxkjy`.**
+
 ## What this is
 
 "For a Ride", a driving game in Unreal Engine 5.8, for the player and close friends. It must look real, never like a cartoon, and run at 60 pictures a second or more on an RTX 3080 (the screen is 1920x1080). There are two Claudes: you, on the PC, build, look and mend in Unreal; the one in the cloud writes rules in plain C++, makes models by scripts and tests both, and has never seen the game run.

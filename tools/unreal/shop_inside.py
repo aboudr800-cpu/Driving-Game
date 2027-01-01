@@ -167,9 +167,10 @@ def walls(k, half, kind):
     k.box(paint, (FRONT - .03, 0, 3.17), (.045, Y + .02, .16), None, .003); k.box('G_posblack', (FRONT + .012, 0, 3.005), (.022, Y, .014), None, .004)  # over the windows
 def gondola(k, x, y0, y1):
     """Shelving of white steel with goods on both sides, in bays of about 1.2 m."""
-    n = max(1, round((y1 - y0) / 1.2)); ys = np.linspace(y0, y1, n + 1); mid, L = (y0 + y1) / 2, (y1 - y0) / 2; k.box('G_enamel', (x, mid, .92), (.012, L - .01, .70), None, .002); k.box('G_posblack', (x, mid, FLOOR + .035), (.33, L - .02, .035), None, .003); k.box('G_enamel', (x, mid, .255), (.362, L, .038), None, .004); k.box('G_enamel', (x, mid, 1.632), (.022, L, .012), None, .004)
-    for y in ys: k.box('G_enamel', (x, float(np.clip(y, y0 + .016, y1 - .016)), .92), (.030, .016, .715), None, .003); [k.box('G_posgrey', (x + s * .0304, float(np.clip(y, y0 + .016, y1 - .016)), z), (.0006, .003, .007), None, .0002) for s in (-1, 1) for z in np.arange(.40, 1.6, .05)]
-    for z, w in ((.32, .36), (.66, .32), (1.0, .28), (1.32, .24)):
+    for e, s in ((y0, -1), (y1, 1)): k.box('G_oak', (x, e + s * .012, .775), (.385, .011, .560), None, .004); k.box('G_posblack', (x, e + s * .012, FLOOR + .03), (.37, .009, .03), None, .002); k.box('G_brushed', (x, e + s * .012, 1.338), (.387, .0125, .004), None, .001)  # boards of oak at both ends
+    n = max(1, round((y1 - y0) / 1.2)); ys = np.linspace(y0, y1, n + 1); mid, L = (y0 + y1) / 2, (y1 - y0) / 2; k.box('G_enamel', (x, mid, .76), (.012, L - .01, .54), None, .002); k.box('G_posblack', (x, mid, FLOOR + .035), (.33, L - .02, .035), None, .003); k.box('G_enamel', (x, mid, .255), (.362, L, .038), None, .004); k.box('G_oak', (x, mid, 1.312), (.040, L, .012), None, .004)
+    for y in ys: k.box('G_enamel', (x, float(np.clip(y, y0 + .016, y1 - .016)), .76), (.030, .016, .545), None, .003); [k.box('G_posgrey', (x + s * .0304, float(np.clip(y, y0 + .016, y1 - .016)), z), (.0006, .003, .007), None, .0002) for s in (-1, 1) for z in np.arange(.40, 1.28, .05)]
+    for z, w in ((.32, .36), (.66, .32), (1.0, .28)):
         for a, b in zip(ys, ys[1:]):
             for s in (-1, 1): k.box('G_enamel', (x + s * (w / 2 + .010), (a + b) / 2, z - .012), (w / 2 - .010, (b - a) / 2 - .002, .010), None, .003); [k.box('G_enamel', (x + s * w * .46, e, z - .040), (w * .42, .0015, .020), None, .0005) for e in (a + .006, b - .006)] if z > .4 else None
         [rail(k, x + s * (w + .004), y0 + .004, y1 - .004, z - .020, s) for s in (-1, 1)]
@@ -240,12 +241,13 @@ def room(k, half, kind):
     else: framed(k, 'notices', (-3.7, Y, 1.75), (0, -1, 0), .90, .60)
 def signs(k, half, kind):  # what hangs from the ceiling
     k.box('G_enamel', (-4.30, 0, 3.135), (.022, .17, .092), None, .006); [show(k, 'exit', (-4.30 + s * .0225, 0, 3.135), (0, -s, 0), Z1, .32, .17) for s in (-1, 1)]; rod(k, 'G_enamel', (-4.30, 0, 3.22), (-4.30, 0, CEIL + .004), .012)
-    for n, x, y in (('aisle1', -1.95, 1.0), ('aisle2', -.05, 1.0), ('aisle3', 1.75, 1.0)):
+    for n, x, y in (('aisle1', -3.35, 1.6), ('aisle2', -.60, 1.6), ('aisle3', 1.75, 1.6)):
         if n == 'aisle3' or half > 10: k.box('G_oak', (x, y, 2.76), (.36, .012, .092), None, .004); [show(k, n, (x, y + s * .0126, 2.76), (s, 0, 0), Z1, .70, .165) for s in (-1, 1)]; [rod(k, 'G_brushed', (x + s * .3, y, 2.85), (x + s * .3, y, CEIL + .004), .0022, None, 8) for s in (-1, 1)]
+ROWS = ((-2.05, 2., 5.6), (.45, -3.2, -1.), (.45, 1., 5.6), (-2.05, 7.2, 9.2), (.45, 7.2, 9.2))  # two rows, low enough to look over, with two metres clear from the door to the cold beer and 1.7 between them; the last two only in the long shops. Shop/Shop.cpp and fill_shops.py have the same
 def shelves(n):
-    x, y0, y1 = ((-2.9, -4.4, -1.7), (-2.9, 1.7, 3.2), (-2.9, 4., 9.6), (-1., -2.2, 3.2), (-1., 4., 9.6), (.9, -3.6, 8.8))[n]; return lambda k, half, kind: gondola(k, x, y0, min(y1, half - .31))
-def parts(behind):
+    x, y0, y1 = ROWS[n]; return lambda k, half, kind: gondola(k, x, y0, y1 if half > 10 else min(y1, 5.4))
+def parts(behind, half=11):
     """Everything inside, piece by piece: light is thrown about better between many plain things than within one large one. behind: what more_parts.py puts behind the counter."""
     def at_the_till(k, half, kind): behind(k, half); half > 10 and (coffee(k), show(k, 'staff', (-1.60, -4.9595, .92), X1, Z1, .46, .15))
-    return dict(Ceiling=lambda k, half, kind: ceiling(k, half), Room=room, Signs=signs, Cooler=lambda k, half, kind: cooler(k, half), Counter=counter, Cash=lambda k, half, kind: cash(k), Behind=at_the_till, Back=shelf_behind) | {f'Shelf{n}': shelves(n) for n in range(6)}
+    return dict(Ceiling=lambda k, half, kind: ceiling(k, half), Room=room, Signs=signs, Cooler=lambda k, half, kind: cooler(k, half), Counter=counter, Cash=lambda k, half, kind: cash(k), Behind=at_the_till, Back=shelf_behind) | {f'Shelf{n}': shelves(n) for n in range(5 if half > 10 else 3)}
 KEEP = lambda m, C: ~(((m == 'black') & (C[:, 0] < -4.9) & (abs(C[:, 1]) < 1.2) & (C[:, 2] < .2)) | (m in ('inwall', 'tiles', 'CashRegister_01', 'inwhite')) | ((m == 'indark') & (C[:, 0] > -4.7)) | ((m in ('glow', 'alu')) & (C[:, 2] > 3.1) & (C[:, 0] > -4.6)) | ((m == 'lit') & (C[:, 0] > -3.05) & (C[:, 0] < 1.4)))  # what of the browser game's shop is left: the windows, the front, the coolers' lamps

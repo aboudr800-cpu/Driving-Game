@@ -21,4 +21,19 @@ namespace Ride::Casino
 		}
 		std::sort(Best.begin(), Best.end(), [](const By& A, const By& B) { return A.Much > B.Much || (A.Much == B.Much && A.K < B.K); }); std::fill(Is.Shade.begin(), Is.Shade.end(), false); for (size_t I = 0; I < Best.size() && int(I) < Most; I++) Is.Shade[Best[I].K] = true;
 	}
+
+	// How much the room may ask of the graphics card. 0: everything; each step gives up what is missed least. Down it goes after two seconds over the limit, up again only after twenty with plenty to spare, and each time that was a mistake it waits twice as long, so that the picture never swings to and fro.
+	struct Thrift
+	{
+		static constexpr int Most = 4; int Is = 0; double Mean = 0, Over = 0, Under = 0, Wait = 20, Since = 99; bool bRose = false;
+		int Shades(int All) const { constexpr int Few[] = {99, 3, 2, 1, 1}; return std::min(All, Few[Is]); } float Bounce() const { constexpr float F[] = {1, 1, .75f, .5f, .5f}; return F[Is]; } float Mirror() const { constexpr float F[] = {1, .75f, .5f, .5f, .25f}; return F[Is]; } float Rough() const { constexpr float F[] = {.3f, .3f, .22f, .15f, .1f}; return F[Is]; }
+		// Ms: what the card took for this picture. Returns whether something changed.
+		bool Step(double Ms, double Dt, double Limit)
+		{
+			if (!(Ms > .1) || Ms > 200 || !(Dt > 0) || Dt > .25) return false; Ms = std::min(Ms, Limit * 2); /* one hitch is not a slow card */ Mean = Mean > 0 ? Mean + (Ms - Mean) * std::min(1., Dt * 2) : Ms; Since += Dt; if (bRose && Since > 90) { bRose = false; Wait = 20; }
+			Over = Mean > Limit ? Over + Dt : 0; Under = Mean < Limit * .72 ? Under + Dt : 0; if (Since < 3) return false; // what was just changed has to show first
+			if (Over > 2 && Is < Most) { if (bRose) Wait = std::min(320., Wait * 2); bRose = false; Is++; Over = Under = Since = 0; return true; }
+			if (Under > Wait && Is > 0) { Is--; Over = Under = Since = 0; bRose = true; return true; } return false;
+		}
+	};
 }

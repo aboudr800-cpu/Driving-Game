@@ -1,3 +1,15 @@
+# 2027-01-01-casino
+* The casino, polished
+New slot machines, cash machine and chairs. Cards, chips and money stay sharp when you move, and it runs smoother.
+* A drink while you play
+The waiter comes to your table. Put your drink down, light a cigarette, use the ashtray.
+* Roulette on your feet
+Bet standing and walk over to watch the ball.
+* New gas stations
+Wide aisles, low shelves, a straight way to the cold drinks.
+* Friends on your small map
+Arrows in the color of their car. Two wipers on the 765LT, no more rain indoors, and hold the key when you get out to leave the engine running.
+
 # 2027-01-01-rain
 * Real rain
 The Rain setting rains now: near and far, with splashes, rings in the puddles, and drops on the glass and the paint that blow back as you speed up.

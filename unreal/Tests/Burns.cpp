@@ -22,5 +22,7 @@ int main(int Many, char** Of)
 		}
 		Must(Flickers == 0, "a shadow that comes and goes within a second", Flickers); std::printf("  at most %2d shadows: %.1f of them, %.0f of %zu lamps burn, a change every %.1f s\n", Most, double(Shades) / Steps, double(Burning) / Steps, All.size(), Turns ? Steps * .2 / Turns : 0.);
 	}
+	// A card for which each step saves a tenth; pictures of 20 ms settle, a single hitch changes nothing, a card at its edge does not swing, and one with time to spare gets everything back.
+	for (const double Full : {9., 14., 16., 20., 40.}) { Thrift T; int Changes = 0, Late = 0; for (int K = 0; K < 60 * 1200; K++) { const bool b = T.Step(Full * std::pow(.9, T.Is) * (K % 7 ? 1 : 1.06) + (K % 900 == 0 ? 60 : 0), 1. / 60, 14.5); Changes += b; Late += b && K > 60 * 600; } Must(Full < 14.3 ? T.Is == 0 : T.Is > 0, "how much it saves", T.Is); if (Full == 40) Must(T.Is == Thrift::Most, "everything it can", T.Is); Must(Changes <= 14 && Late <= 4, "it swings", Changes); std::printf("  %2.0f ms: step %d, %d changes in twenty minutes\n", Full, T.Is, Changes); if (Full == 20) { for (int K = 0; K < 60 * 400; K++) T.Step(6, 1. / 60, 14.5); Must(T.Is == 0, "back to everything", T.Is); } }
 	Burns_ Is; Burn(All, 0, 1.7, -40, false, 24, Doors, 5, Is); for (size_t K = 0; K < All.size(); K++) if (All[K].bIn) Must(!Is.On[K], "seen through the back wall", double(K)); std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong != 0;
 }

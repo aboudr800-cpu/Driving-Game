@@ -10,8 +10,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RenderCore.h"
+#include "RHI.h"
 
-static TAutoConsoleVariable<int32> CasinoShades(TEXT("Ride.CasinoShades"), 5, TEXT("How many of the casino's lamps throw shadows at once")), CasinoTest(TEXT("Ride.CasinoTest"), 0, TEXT("1: stand still in the casino for a minute and a half; what each thing in the room costs is then in Saved/CasinoTest.txt"));
+static TAutoConsoleVariable<int32> CasinoShades(TEXT("Ride.CasinoShades"), 5, TEXT("How many of the casino's lamps throw shadows at once")), CasinoThrift(TEXT("Ride.CasinoThrift"), 1, TEXT("1: where the graphics card cannot keep up in the casino, the room asks for less by itself; 0: it always asks for everything")), CasinoTest(TEXT("Ride.CasinoTest"), 0, TEXT("1: stand still in the casino for a minute and a half; what each thing in the room costs is then in Saved/CasinoTest.txt"));
 
 void FRideCasino::FindLamps(AActor* Owner)
 {
@@ -24,7 +25,7 @@ void FRideCasino::FindLamps(AActor* Owner)
 }
 void FRideCasino::Burn(const FVector& Eye, double Far)
 {
-	if (LampSet.IsEmpty() || Time - BurntAt < .2) return; BurntAt = Time; const Ride::Vec W = Ride::FromUnreal(Eye), P = House->ToHouse(W); const bool bDark = Trying == ETry::Lamps; Ride::Casino::Burn(LampsAre, P.X, P.Y, P.Z, House->Inside(W), Far, House->Is.DoorsZ, Trying == ETry::Shades ? 0 : CasinoShades.GetValueOnGameThread(), LampsNow);
+	if (LampSet.IsEmpty() || Time - BurntAt < .2) return; BurntAt = Time; const Ride::Vec W = Ride::FromUnreal(Eye), P = House->ToHouse(W); const bool bDark = Trying == ETry::Lamps; Ride::Casino::Burn(LampsAre, P.X, P.Y, P.Z, House->Inside(W), Far, House->Is.DoorsZ, Trying == ETry::Shades ? 0 : Trying != ETry::Not ? CasinoShades.GetValueOnGameThread() : Saves.Shades(CasinoShades.GetValueOnGameThread()), LampsNow);
 	for (int32 K = 0; K < LampSet.Num(); K++) if (ULocalLightComponent* const C = LampSet[K].Lamp.Get())
 	{
 		const bool bOn = LampsNow.On[size_t(K)] && !(bDark && LampsAre[size_t(K)].bIn) && !(Trying == ETry::Ceiling && LampsAre[size_t(K)].bIn && LampsAre[size_t(K)].Y > 4.8), bShade = LampsNow.Shade[size_t(K)]; if (C->GetVisibleFlag() != bOn) C->SetVisibility(bOn); if (bool(C->CastShadows) != bShade) C->SetCastShadows(bShade);
@@ -36,6 +37,14 @@ void FRideCasino::LampsBack() { for (const FLit& L : LampSet) if (ULocalLightCom
 void FRideCasino::Cheap(FPostProcessSettings& P)
 {
 	P.bOverride_LumenFrontLayerTranslucencyReflections = true; P.LumenFrontLayerTranslucencyReflections = false; P.bOverride_LumenMaxRoughnessToTraceReflections = true; P.LumenMaxRoughnessToTraceReflections = .3f;
+}
+
+// Where the card cannot keep up: fewer shadows, coarser mirrors and bounced light, step by step (Casino/Burns.h, Thrift). The engine draws fewer pixels first, at 13 ms; this begins where that is not enough.
+void FRideCasino::Save(float Seconds, bool bHere)
+{
+	if (!bHere || Trying != ETry::Not) return; const int Was = Saves.Is; if (CasinoThrift.GetValueOnGameThread() == 0) Saves = {}; else Saves.Step(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), double(Seconds), 14.5);
+	UPostProcessComponent* const C = Pupil.Get(); if (!C || (Was == Saves.Is && C->Settings.bOverride_LumenFinalGatherQuality)) return; FPostProcessSettings& P = C->Settings; P.bOverride_LumenFinalGatherQuality = P.bOverride_LumenReflectionQuality = true; P.LumenFinalGatherQuality = Saves.Bounce(); P.LumenReflectionQuality = Saves.Mirror(); P.LumenMaxRoughnessToTraceReflections = Saves.Rough();
+	if (Was != Saves.Is) UE_LOG(LogTemp, Display, TEXT("The casino saves: step %d of %d, the card took %.1f ms."), Saves.Is, Ride::Casino::Thrift::Most, Saves.Mean);
 }
 
 // ---- Ride.CasinoTest: the resolution is held where it is, or the engine would hide the difference by drawing fewer pixels.

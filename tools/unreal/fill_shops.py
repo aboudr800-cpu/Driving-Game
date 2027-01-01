@@ -28,15 +28,15 @@ def layout(half):
                         turn = R.normal() * 1.1 if SORT[n] not in ROUND else R.normal() * 16; put(n, front - look * (.006 + pull * R.random() * (j == gone) + d / 2 + j * (d + .003)), y + w / 2 + R.normal() * .0012, z + u * (h + .0005), (0 if look > 0 else 180) + turn)
                 y += w + gap
             y += .010; last = n
-    boards = [(.32, .36, .30), (.66, .32, .30), (1.0, .28, .29), (1.32, .24, .30)]                             # height, half its width, how tall things may be
+    boards = [(.32, .36, .30), (.66, .32, .30), (1.0, .28, .29)]                             # height, half its width, how tall things may be
     def island(cx, parts, left, right):
         for y0, y1 in parts:
             for look, sorts in ((-1, left), (1, right)):
                 for i, (z, w, clear) in enumerate(boards): run(cx + look * w, look, y0, y1, z + .001, w - .024, clear, sorts[min(i, len(sorts) - 1)])
     sweet, cakes, chips, brew = of('candy') + ['OrbitCup', 'Butterfinger'], of('cake', 'snack'), of('chips'), of('coffee')
-    island(-2.9, ((-4.4, -1.7), (1.7, 3.2), (4., 9.6)), [chips, cakes, sweet, sweet], [cakes, cakes, chips, sweet])
-    island(-1., ((-2.2, 3.2), (4., 9.6)), [chips, chips, cakes, sweet], [brew, brew, brew, of('food', 'coffee')])
-    island(.9, ((-3.6, 8.8),), [of('case'), of('food'), of('food', 'snack'), of('food', 'coffee')], [of('case'), of('home', 'health', 'food'), of('health', 'home'), of('health')])
+    whole = half > 10; far = 5.6 if whole else 5.4; more = ((7.2, 9.2),) if whole else ()                      # shop_inside.py's ROWS
+    island(-2.05, ((2., far),), [chips, cakes, sweet], [cakes, chips, sweet]); island(-2.05, more, [of('car', 'home'), brew, brew], [of('food'), of('food', 'snack'), of('food', 'coffee')])
+    island(.45, ((-3.2, -1.),), [of('case'), chips, sweet], [of('case'), cakes, sweet]); island(.45, ((1., far),), [chips, of('food', 'snack'), of('food', 'coffee')], [of('case'), of('food'), brew]); island(.45, more, [of('home', 'health', 'food'), of('health', 'home'), of('health')], [of('case'), of('home', 'food'), of('health')])
     for i in range(5): run(2.80, -1, -10.4, -5.6, .911 + .38 * i, .38, .34, (['MotorOil'], ['MotorOil', 'WheyJar'], of('car'), of('car', 'home'), of('health', 'home'))[i], .55, 2)
     drinks = [['Pepsi', 'Coke'], ['Sprite', 'Dew'], ['Monster', 'RedBull'], ['CokeBottle', 'PepsiLime'], ['Coke', 'Pepsi'], ['Monster'], ['CokeBottle'], ['Dew', 'Sprite', 'PepsiLime'], ['RedBull', 'Monster'], ['CokeBottle', 'PepsiLime']]
     for k in range(6, 16):                                                                                      # the cooler, from the seventh door on; the beer behind the first six is the game's own, bottle for bottle

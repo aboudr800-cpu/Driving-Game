@@ -12,6 +12,38 @@ What Claude can do through Remote Control is marked with a star. The rest needs 
 
 Taking over from another chat? [HANDOFF.md](HANDOFF.md) first.
 
+## Build it with one command (1 January 2027): start here
+
+For the player's PC and for a friend's. Everything further down explains single parts; `build.mjs` does their commands in the right order, and knows what is done already. Tried in the cloud with two pretended PCs; **never yet with the real Unreal**.
+
+Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `node tools/unreal/build.mjs check | build | pack "..." | send "..."`.
+
+**The PC that has the maps (last built at 5c17dad).**
+
+1. Close Unreal. `git status`: commit what is really one's own. Settings that Unreal changed by itself (`DefaultEngine.ini`, `DefaultInput.ini`, `package-lock.json`): copy them aside, then `git checkout -- <file>`; the three lines this PC needed are in git now. From the next time on `build` does this by itself. Then `git fetch origin` and `git checkout claude/focused-archimedes-cjxkjy`: it holds everything of `claude/dazzling-tesla-3mexac`, and from now on both PCs and the cloud use this one branch.
+2. Copy `unreal/Content/Maps` and `unreal/Data` somewhere safe.
+3. `check`, then `build`. It fetches the code, compiles, and does 19 steps; some hours, most of it without anybody. 69 changes have never been compiled in Unreal: the first red line goes to Claude, is mended and pushed, and `build` goes on where it stopped. It stops once after the ground of the big map, for a look; `build` again makes the rest. `build --plan` only lists what would be done, `--only cars,wheels` does those, `--from world-start` from there on. Each step's log: `unreal/Saved/Build`.
+4. Play, with "What to look at in this version" below. Then, if the version is to have only the big map: "The next pack" below (`pack_size.py`).
+5. `pack "What is new"`, play the packed game, `send "What is new"`. It goes where it went before (`GoliathsS/ride-game`). Four parts are uploaded at a time.
+
+**A friend's PC, once.** Windows, about 150 GB free, and a graphics card that runs the game.
+
+1. Install: Unreal Engine 5.8 from the Epic Games Launcher (not 5.9; "Engine source" ticked), Visual Studio 2022 with "Game development with C++". Then in PowerShell: `winget install Git.Git OpenJS.NodeJS.LTS Python.Python.3.13 GitHub.cli GoLang.Go`, a new window, `gh auth login`, `py -3.13 -m pip install numpy scipy numba pillow bpy`.
+2. `git clone https://github.com/aboudr800-cpu/driving-game.git C:\Dev\driving-game`, in it `git checkout claude/focused-archimedes-cjxkjy`. The friend's GitHub name must be invited to this project, and to the one the game is sent to.
+3. `check` says what is still missing.
+4. The finished maps, models and people (24 GB and more; not in git). Either a drive: copy `Content`, `Data` and `Import` out of `unreal` on the PC that has them, then `build.mjs join E:/thatfolder`. Or over the internet: "Building it together" below, then `build.mjs join <owner>/ride-files`. At 0.9 MB a second the first upload takes some eight hours, so a drive is far quicker if they can meet.
+5. `build`. What the other PC has made is not made again.
+
+**From then on, either PC**: `build`, play, `pack`, play, `send`; then `share "What is new"`, so that the other has the same models (the other: `join <owner>/ride-files` first). Only one person builds at a time: tell each other. Each `build` merges the other's code; commit and push one's own.
+
+### What to look at in this version (1 January 2027)
+
+- **Casino**: slot machines (polished frame, reels as a streak while they run), cash machine, chairs; cards, chips and the fan of money sharp while one moves; the waiter comes to the table, a drink stands before one while one plays, ashtray and smoke; roulette standing, walking over to the wheel. No rain to be heard inside, and none falling through the roof.
+- **Casino, speed**: the log says `The casino saves: step 2 of 4` when the card cannot keep up (`Ride.CasinoThrift 0` switches that off). `Ride.CasinoTest 1` measures what costs how much; send `unreal/Saved/CasinoTest.txt`.
+- **Gas stations**: two rows of low shelves, two metres clear from the door to the cold beer. Goods lie on the boards and not in the air (otherwise `unreal/Data/goods.txt` is the old one: `build --only prepare-goods`). No old shelf stands in the way (then the map was not made again: `--from world-all`).
+- **765LT**: both wipers wipe. **Buttons at 60 mph and more**: the screen's and the car's own, with the mouse held still and moving.
+- **Getting out**: a tap leaves the engine off, held it goes on running. **Small map**: friends as arrows in the colour of their car, at the rim when far away.
+
 ## First: the casino is rough and the picture is grainy (31 December 2026)
 
 Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was changed and why: "Speed" in PORT.md.
