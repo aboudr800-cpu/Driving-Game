@@ -24,6 +24,15 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 2. Copy `unreal/Content/Maps` and `unreal/Data` somewhere safe.
 3. `check`, then `build`. It fetches the code, compiles, and does 19 steps; some hours, most of it without anybody. 69 changes have never been compiled in Unreal: the first red line goes to Claude, is mended and pushed, and `build` goes on where it stopped. It stops once after the ground of the big map, for a look; `build` again makes the rest. `build --plan` only lists what would be done, `--only cars,wheels` does those, `--from world-start` from there on. Each step's log: `unreal/Saved/Build`.
 4. Play, with "What to look at in this version" below. Then, if the version is to have only the big map: "The next pack" below (`pack_size.py`).
+
+**The player's seven photos and the pool (2 January 2027, none of it tried in Unreal).** `build` runs what is needed by itself, because its scripts changed: the houses' models again, the big map's data and its ground again, the stops. Then look at:
+
+1. Glass house, pool: clear water, tiles and lights to be seen? If it is still black, look at the `Opacity` of `M_HomeWater` first: it must come from `Cover` = 0. Jump in at the deep end and walk at each side: one climbs out after a quarter of a second, or at once with the jump key. Not over the side above the cliff.
+2. Bedroom by day and by night, and the garage's stairs by night: neither murky nor glaring? To turn: `Ride.HomeEvLow` (4.5, smaller is brighter), `Ride.HomeEvHigh` (6.6, by night), `Ride.HomeEvDay` (4.5, larger is brighter by day). Write back the best numbers. Walk in and out: no jump in the light.
+3. Lounge chairs, plants, coffee tables, statues, rocks in the gardens: their own pictures on them, no scraps.
+4. Garage: tool board still, no flicker, with every choice of walls. The race simulators.
+5. Canyon: Bluff Point's wall all round, and the rail on Lookout Road half way up (world -10430, -9262): ground under all of it.
+
 5. `pack "What is new"`, play the packed game, `send "What is new"`. It goes where it went before (`GoliathsS/ride-game`). Three parts of 128 MB are uploaded at a time (one that breaks off starts again from nothing).
 
 **A friend's PC, once.** Windows, about 150 GB free, and a graphics card that runs the game.

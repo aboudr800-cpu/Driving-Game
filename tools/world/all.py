@@ -16,6 +16,7 @@ STEPS = [
     ('stops and views', py('tools/world/stops.py', step(0), step(1), f'{STOPS}/world_stops.json', LINES, f'{W}/stops/canyon_stops.json', f'{W}/stops/forest_stops.json')), ('the casino', py(f'{U}/casino_lot.py', step(1), step(2), f'{DATA}/casino_world.json')), ('house lots', py(f'{U}/home_lots.py', 'world', step(2), step(3))),
     ('models of the city', py(f'{U}/city_parts.py', 'src/scenery/kit.bin', CITY)), ('models of the neighborhoods', py(f'{U}/family_houses.py', CITY)), ('parked cars', py(f'{U}/traffic_parts.py', 'src/scenery/traffic.bin', CITY)), ('where the canyon\'s towns are', ['node', f'{U}/export_city.mjs', CITY]),
     ('where the city is', py('tools/world/city.py', step(3), LINES, f'{CITY}/canyon_lots.json', f'{CITY}/world_lots.json')), ('streets and houses', py(f'{U}/city_layout.py', step(3), f'{DATA}/world.ride', CITY, 'world')),
+    ('ground under walls and rails', py('tools/world/feet.py', f'{DATA}/world.ride', f'{STOPS}/world_stops.json')),
     ('countries, water, names', py('tools/world/regions.py', W, f'{DATA}/world.ride', f'{DATA}/world.lands', CITY)), ('signs and lamps', py('tools/world/roadside.py', f'{DATA}/world.ride', LINES, CITY))]
 for k, (what, cmd) in enumerate(STEPS, 1):
     if k < FROM: continue

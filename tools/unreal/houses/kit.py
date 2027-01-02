@@ -120,7 +120,16 @@ def disc(x, y, z, r, h, m, n=96, inner=0., name='disc'):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False); c, s = np.cos(a), np.sin(a)
     if inner: V = [(x + q * c[i], y + q * s[i], w) for w in (z, z + h) for q in (inner, r) for i in range(n)]; I = lambda w, q, i: (w * 2 + q) * n + i % n; F = [f for i in range(n) for f in ((I(1, 0, i), I(1, 1, i), I(1, 1, i + 1), I(1, 0, i + 1)), (I(0, 1, i), I(0, 1, i + 1), I(1, 1, i + 1), I(1, 1, i)), (I(0, 0, i + 1), I(0, 0, i), I(1, 0, i), I(1, 0, i + 1)), (I(0, 0, i), I(0, 0, i + 1), I(0, 1, i + 1), I(0, 1, i)))]
     else: V = [(x + r * c[i], y + r * s[i], w) for w in (z, z + h) for i in range(n)]; F = [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
-    return mesh(name, V, F, m)
+    o = mesh(name, V, F, m)
+    for p in o.data.polygons: p.use_smooth = abs(p.normal.z) < .5  # round at the side, sharp at the rim
+    return o
+def shade(x, y, z, r, h, top=.78, color=(1, .80, .56), power=3.2):
+    """A lamp shade of linen with the light behind it: open above and below, a hem at both rims, brightest at the height of the bulb."""
+    a = np.linspace(0, 2 * np.pi, 72, endpoint=False); n = len(a); K = np.linspace(0, 1, 7); cloth = [mat(f'Shade{i}', (.62, .55, .45), .95, glow=color, power=power * q) for i, q in enumerate((.62, .9, 1., .9, .7, .5))]
+    for i in range(6):  # a little of the light is caught before it reaches the rims
+        R_ = [r * (1 - (1 - top) * k) for k in K[i:i + 2]]; Z_ = [z + h * k for k in K[i:i + 2]]; V = [(x + (q - w) * math.cos(t), y + (q - w) * math.sin(t), u) for w in (0, .003) for q, u in zip(R_, Z_) for t in a]; F = [(j, (j + 1) % n, n + (j + 1) % n, n + j) for j in range(n)] + [(2 * n + (j + 1) % n, 2 * n + j, 3 * n + j, 3 * n + (j + 1) % n) for j in range(n)]; mesh('shade', V, F, cloth[i], True)
+    hem = mat('ShadeHem', (.30, .26, .21), .9); [pipe([(x + (r * (1 - (1 - top) * k) + .001) * math.cos(t), y + (r * (1 - (1 - top) * k) + .001) * math.sin(t), z + h * k) for t in a[::2]], .003, hem, 8, True) for k in (0, 1)]
+    disc(x, y, z + h * .30, .028, h * .34, mat('Bulb', (1, .9, .75), .5, glow=(1, .84, .62), power=9), 24); disc(x, y, z + h * .18, .016, h * .12, mat('ShadeBrass', (.6, .42, .2), .3, 1.), 24)
 def pipe(P, r, m, n=12, loop=False):
     cu = bpy.data.curves.new('pipe', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = n // 4; cu.use_fill_caps = True; s = cu.splines.new('POLY'); s.points.add(len(P) - 1); s.use_cyclic_u = loop
     for q, p in zip(s.points, P): q.co = (*p, 1)
@@ -202,6 +211,7 @@ def scanned(name):
         else:
             was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=path); new = [o for o in bpy.data.objects if o not in was]; bpy.context.view_layer.update(); PROPS[name] = [(o, o.matrix_world.copy(), [o.matrix_world @ Vector(c) for c in o.bound_box]) for o in new if o.type == 'MESH' and 'Icosphere' not in o.name]
             for o in new: o.hide_render = True
+            for o in new: [m.__setitem__('scan', True) for m in (o.data.materials if o.type == 'MESH' else ()) if m]  # its picture lies on it as it was photographed; without this mark the export lays it on flat, by the metre, and a chair wears scraps of its own leather
     return PROPS[name]
 def prop(name, x, y, z, turn=0, scale=1., part=None, tilt=(0, 0), sink=0.):
     """A scanned model, stood on its foot. `part`: only one of its pieces (a number), for models that hold several plants side by side."""

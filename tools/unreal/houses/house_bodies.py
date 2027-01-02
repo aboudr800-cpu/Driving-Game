@@ -16,6 +16,9 @@ def pool_(house, x0, x1, y0, y1, slope, deep, F, sides):
     """A pool one walks into: a long slope from its left end, eyes of light in the walls."""
     with part(f'{house}_body'):
         mesh('slope', [(x0, y0, F), (slope, y0, deep), (slope, y1, deep), (x0, y1, F)], [(0, 1, 2, 3)], TILES); box(slope, x1, y0, y1, deep - .1, deep, TILES, 0); [mesh('side', [(a, y, deep - .1), (b, y, deep - .1), (b, y, F - .02), (a, y, F - .02)], [f], TILES) for a, b, y, f in ((x0, x1, y1, (3, 2, 1, 0)), (x0, x1, y0, (0, 1, 2, 3)))]; box(x1, x1 + .02, y0, y1, deep, F - .02, TILES, 0); [box(*q, F - .1, F + .035, FRONT, .01) for q in sides]
+        for q in (x1 - 1.62, x1 - 1.16):  # a ladder at the deep end
+            a = np.linspace(0, math.pi, 13); pipe([(q, y1 + .42, F + .02), (q, y1 + .42, F + .5), *[(q, y1 + .17 + .25 * math.cos(t), F + .5 + .22 * math.sin(t)) for t in a], (q, y1 - .08, F + .3), (q, y1 - .08, deep + .35), (q, y1 - .01, deep + .30)], .019, steel, 20); disc(q, y1 + .42, F + .012, .05, .014, steel, 32)
+        for k in range(4): box(x1 - 1.62, x1 - 1.16, y1 - .12, y1 - .04, F - .28 - k * .26, F - .262 - k * .26, steel, .004)
         o = mesh('water', [(x0 + .12, y0, F - .035), (x1, y0, F - .035), (x1, y1, F - .035), (x0 + .12, y1, F - .035)], [(0, 1, 2, 3)], WATER)
     K = dict(clear=[(1, .90, .72)] * 4, blue=[(.03, .26, 1)] * 4, dark=[(1, .78, .5)] * 4, color=[(1, .06, .45), (.42, .10, 1), (.03, .45, 1), (.05, .9, .6)])
     for c, k in K.items():
@@ -67,7 +70,7 @@ def suite(z, top, walls, chairs, bench, chest):
     for along, at, u, v, s in walls:
         n = max(2, round((v - u) / 1.7)); [downlight(*((q, at - s * .55) if along == 'x' else (at - s * .55, q)), top, 60, 58, (0, .2 * s, -1) if along == 'x' else (.2 * s, 0, -1)) for q in np.linspace(u + .7, v - .7, n)]
         if along == 'x': box(u, v, at - .09 * s, at - .06 * s, top - .07, top - .04, warm, 0) if s < 0 else box(u, v, at - .09, at - .06, top - .07, top - .04, warm, 0); r_lamp((u + v) / 2, at - .08 * s, top - .06, (v - u) * .97, .05, 6 * (v - u), LAMPS['warm'], (0, .12 * s, -1))
-    x, y = chairs; prop('modern_coffee_table_02', x, y - .4, z + .012, 0, .62); y += .7; disc(x, y, z, .16, .02, bk, 40); pipe([(x, y, z), (x, y, z + 1.5)], .011, brass); disc(x, y, z + 1.36, .2, .3, mat('Shade', (.75, .7, .62), .9, glow=(1, .82, .6), power=1.3), 48); r_spot(x, y, z + 1.34, 40, angle=130); r_lamp(x, y, z + 1.68, .2, .2, 22, LAMPS['warm'], (0, 0, 1))
+    x, y = chairs; prop('modern_coffee_table_02', x, y - .4, z + .012, 0, .62); y += .7; disc(x, y, z, .16, .02, bk, 40); pipe([(x, y, z), (x, y, z + 1.5)], .011, brass); shade(x, y, z + 1.34, .21, .31); r_spot(x, y, z + 1.34, 40, angle=130); r_lamp(x, y, z + 1.68, .2, .2, 22, LAMPS['warm'], (0, 0, 1))
     x, y = bench; box(x, x + 1.8, y, y + .5, z + .1, z + .16, WOOD, .006); [box(x + q, x + q + .05, y + w, y + w + .05, z, z + .1, brass, .002) for q in (.08, 1.67) for w in (.04, .41)]; cushion(x, x + 1.8, y - .02, y + .52, z + .16, z + .46, SOFA, .07)
     x, y = chest
     for i in range(3): w = y + .02 + i * 1.1; box(x - .5, x, w + .004, w + 1.096, z + .14, z + .74, WOOD, .004); [box(x - .512, x - .5, w + .012, w + 1.088, z + q, z + q + .285, WOOD, .003) for q in (.15, .445)]; [box(x - .53, x - .512, w + .4, w + .7, z + q, z + q + .014, brass, .002) for q in (.40, .695)]

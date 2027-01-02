@@ -70,6 +70,11 @@ namespace Ride::Homes
 	{
 		if (Far(X, Z) > Round + Reach) return; const Vec P = ToHouse({X, Feet, Z}); const auto Hits = [&P](const Plan::Wall& W) { return W.Low < P.Y + 1.72 && W.High > P.Y + .36; };
 		for (const auto& W : Is.Walls) if (There(W) && Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const auto& W : Parked(true)) if (Hits(W)) Put(W, P.X, P.Z, Reach, Out); for (const Guest& G : Guests) if (std::abs(G.At.Y - Feet) < 1 && std::hypot(G.At.X - X, G.At.Z - Z) < Reach + .2) Out.push_back({G.At.X, G.At.Z, 1, 0, .17, .17});
+		if (Is.Pool && P.Y < -.35 && P.Y > -3 && Is.Pool->In(P.X, P.Z, Reach)) // its sides, for whoever is in it: without them one walked on under the terrace
+		{
+			const auto& Q = *Is.Pool; const double Mx = (Q.X0 + Q.X1) / 2, Mz = (Q.Z0 + Q.Z1) / 2, A = (Q.X1 - Q.X0) / 2 + .1, B = (Q.Z1 - Q.Z0) / 2 + .1; const auto Side = [&](double X_, double Z_, double Ux, double Long) { Plan::Wall W; W.X = X_; W.Z = Z_; W.Ux = Ux; W.Uz = 1 - Ux; W.A = Long; W.B = .05; Put(W, P.X, P.Z, Reach, Out); };
+			Side(Mx, Q.Z0 - .05, 1, A); Side(Mx, Q.Z1 + .05, 1, A); Side(Q.X0 - .05, Mz, 0, B); Side(Q.X1 + .05, Mz, 0, B);
+		}
 		for (size_t I = 0; I < Is.Doors.size(); I++)
 		{
 			const auto& D = Is.Doors[I]; if (!Hits(D)) continue; if (D.Is != Plan::Slides) { if (Open[I] < .75) Put(D, P.X, P.Z, Reach, Out); continue; }

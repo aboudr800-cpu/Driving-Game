@@ -180,6 +180,18 @@ namespace Ride
 		if (!Map.Sample(Pos.X, Pos.Z, Pos.Y).bPaved) return Ground ? Ground(Pos.X, Pos.Z) : Sole::Dirt;
 		const RoadSpot Q = Map.Road(Pos.X, Pos.Z, Pos.Y); return Q.Index >= 0 && Map.Points()[size_t(Q.Index)].Kind != RoadKind::Ground ? Sole::Concrete : Sole::Asphalt;
 	}
+	// Up onto a floor at the height of one's hips or chest: out of a pool at any place along its edge. The hands go on it, then a knee.
+	bool Walker::Onto(const Vec& Along)
+	{
+		if (!Floors) return false;
+		for (const double Turned : {0., .5, -.5, 1., -1., 1.35, -1.35}) // also where one walks at the edge at a slant
+		{
+			const double C = std::cos(Turned), S = std::sin(Turned); Vec P{Pos.X + (Along.X * C - Along.Z * S) * (2 * Wide + .4), 0, Pos.Z + (Along.X * S + Along.Z * C) * (2 * Wide + .4)}; double H = Pos.Y + 1; if (!Floors(P.X, P.Z, H) || H - Pos.Y < .56 || H - Pos.Y > 1.55) continue;
+			const double Was = Pos.Y; Pos.Y = H; Blocks(P.X, P.Z, Wide); Pos.Y = Was; if (!Walls.empty()) continue; // what stands up there, as one meets it up there
+			P.Y = H; State = Doing::Vaulting; Since = 0; From = Pos; To = P; Vel = {}; return true;
+		}
+		return false;
+	}
 	// Over a guard rail: a hand on it, one leg after the other. Only where it is low and the ground beyond is about as high.
 	bool Walker::Over(const Vec& Along)
 	{
@@ -255,7 +267,7 @@ namespace Ride
 		}
 		if (In.bDoor && bUp) { const NearCar* Of = nullptr; int Which = 0; double Least = 1.35; for (const NearCar& C : Cars) for (const int S : {-1, 1}) if (const DoorLeaf* L = LeafOf(C, S)) { const Vec D = OfCar(C, Carried(*L, C.D->At(S > 0), L->Hand)) - Pos; if (const double Far = std::hypot(D.X, D.Z); Far < Least) { Least = Far; Of = &C; Which = S; } } if (Of && Of->bStands) { if (Of->D->Wanted(Which > 0)) { Behind = Of->Id; BehindSide = Which; } else if (const double Swing = Room(*Of, Which, All); Swing > .2) { Of->D->Open(Which > 0, false, Swing); if (Behind == Of->Id) Behind = -1; } } }
 		double Ask = std::hypot(In.Along, In.Across); Vec Way = Fwd * In.Along + Right * In.Across; if (Ask > 1) { Way *= 1 / Ask; Ask = 1; } const Vec Unit = Ask > .01 ? Way * (1 / Ask) : Vec{};
-		if (bUp && In.bJump && !bAir) { if (Ask > .1 ? Over(Unit) : Over(Fwd)) return; if (Low < .4) { Vel.Y = 2.75; bAir = true; Top = Pos.Y; } }
+		if (bUp && In.bJump && !bAir) { if (Ask > .1 ? Over(Unit) || Onto(Unit) : Over(Fwd) || Onto(Fwd)) return; if (Low < .4) { Vel.Y = 2.75; bAir = true; Top = Pos.Y; } }
 
 		// How steep it is that way: uphill one is slower, a little downhill one is quickest (W. Tobler's measure of hikers), and what is too steep to stand on one slides down.
 		double Own = Pos.Y; const bool bFloor = Floors && Floors(Pos.X, Pos.Z, Own); const double E = .25, Gx = (Ahead(Pos.X + E, Pos.Z, bFloor) - Ahead(Pos.X - E, Pos.Z, bFloor)) / (2 * E), Gz = (Ahead(Pos.X, Pos.Z + E, bFloor) - Ahead(Pos.X, Pos.Z - E, bFloor)) / (2 * E), Steep = std::hypot(Gx, Gz), Climb = Clamp(Unit.X * Gx + Unit.Z * Gz, -1.2, 1.2);
@@ -272,6 +284,7 @@ namespace Ride
 		if (bAir) { Top = std::max(Top, Next.Y); if (Next.Y <= G) { const double Fell = Top - G; Next.Y = G; bAir = false; DipV -= std::min(3.4, .7 + std::sqrt(std::max(0.0, Fell)) * 1.5); Heard.push_back({Beneath(), std::min(1.6, .8 + Fell * .5), bLeftNext, true}); Vel.Y = 0; if (Fell > 3 && State == Doing::Walking) { State = Doing::Fallen; Since = 0; Fallen = std::min(2.4, .5 + Fell * .25); } else { Vel.X *= .8; Vel.Z *= .8; } } }
 		else if (G < Next.Y - .45) { bAir = true; Top = Next.Y; Vel.Y = 0; } // over an edge
 		else { Next.Y = G; Vel.Y = 0; }
+		Held = bUp && !bAir && Ask > .5 && std::hypot(Next.X - Pos.X, Next.Z - Pos.Z) < .35 * Pace * Ask * Dt ? Held + Dt : 0; if (Held > .25) { Held = 0; if (Onto(Unit)) return; } // whoever keeps walking at the edge of a pool gets out of it
 		Pos = Next; if (!bAir) Rise += WasY - Pos.Y;
 		Rise = Clamp(Rise, -.6, .45) * std::exp(-Dt * 14); // the eyes come after a kerb softly, up to the .55 a step may be high
 

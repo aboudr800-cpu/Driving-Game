@@ -391,7 +391,7 @@ void ARideCar::Mirror(const FVector& At, const FQuat& Turn, const FVector& Stand
 
 void ARideCar::Look(const FVector& At, const FQuat& Turn, const FVector& Stand, float Seconds)
 {
-	RideMood::Lift(GetWorld(), Camera->GetComponentLocation()); Foot.Casino.Adapt(Camera->GetComponentLocation()); Screen.SetLive(Foot.Live());
+	RideMood::Lift(GetWorld(), Camera->GetComponentLocation()); Foot.Casino.Adapt(Camera->GetComponentLocation()); Foot.Homes.Adapt(Camera->GetComponentLocation(), Seconds); Screen.SetLive(Foot.Live());
 	if (Spot.Num() == 6) { const FVector From = Ride::ToUnreal({Spot[0], Spot[2], Spot[1]}), To = Ride::ToUnreal({Spot[3], Spot[5], Spot[4]}); Camera->SetFieldOfView(65); Camera->SetWorldLocationAndRotation(From, (To - From).Rotation()); return; } // for checks only
 	const Ride::CarPhysics& C = *Physics; if (Screen.bPhoto) { if (const APlayerController* P = Cast<APlayerController>(GetController())) Foot.Photo(*P, Camera, C, Others, Seconds, !bWasPhoto); bWasPhoto = true; return; }
 	bWasPhoto = false; Adapt(false, Screen.Busy() ? Seconds : 0.f); if (Screen.Menu.Works()) { FTransform There; FVector Wheel = FVector(135, -80, 34); if (Foot.Homes.Bench(There, Wheel)) { Stage(There.GetLocation(), There.GetRotation(), FVector::ZeroVector, Seconds, &Wheel); return; } Screen.Menu.bOpen = false; /* somebody has just driven it away */ } if (bWorks) { bWorks = false; Foot.Homes.Leave(); Idle = 0; }

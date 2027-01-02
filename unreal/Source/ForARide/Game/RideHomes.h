@@ -10,13 +10,14 @@
 #include "Homes/Neighbors.h"
 #include "UObject/GCObject.h"
 
-class AActor; class APlayerController; class ARideCar; class UInstancedStaticMeshComponent; class ULocalLightComponent; class UMaterialInstanceDynamic; class UMaterialInterface; class UStaticMesh; class UStaticMeshComponent; struct FStreamableHandle;
+class AActor; class APlayerController; class UPostProcessComponent; struct FPostProcessSettings; class ARideCar; class UInstancedStaticMeshComponent; class ULocalLightComponent; class UMaterialInstanceDynamic; class UMaterialInterface; class UStaticMesh; class UStaticMeshComponent; struct FStreamableHandle;
 
 // The houses for one player. What stands where, who lives there and what they may do is Homes/ (plain C++); this gives it the keys, puts the models of tools/unreal/unreal_homes.py on the lots, moves doors, lifts and fish, and lets the lamps burn. RideCar owns one; on a map without lots it does nothing.
 // A house far away is its bare self; close by everything is put in, a piece with every picture, so that nothing stutters. The cars in a garage are ARideCar as on the casino's stage, the nearest ones only.
 class FRideHomes : public FGCObject
 {
 public:
+	void Adapt(const FVector& Eye, float Seconds); void Shot(FPostProcessSettings& P) const; // as in Game/RideCasino: the eye gets used to the rooms; Adapt once a picture, Shot for a photograph taken in one
 	void Open(AActor* Owner, const FString& Map, Ride::Homes::Estate& Mine, TSharedPtr<Ride::StepSound> Ears); void Close(); void Hook(Ride::Walker& Who); const Ride::BuiltHere* Ground() const { return Here ? Here.get() : nullptr; }
 	bool Within(const Ride::Vec& Eye, FRideRoof& R) const { if (!Here) return false; for (const auto& S : Here->All) if (S->Far(Eye.X, Eye.Z) < S->Round) if (const auto* const A = S->RoomAt(Eye)) { const Ride::Homes::Site* const At = S.get(); R = FRideRoof::Of([At](const Ride::Vec& P) { return At->ToWorld(P); }, {A->X0 - .25, A->Y - .5, A->Z0 - .25}, {A->X1 + .25, A->Y + 3.4, A->Z1 + .25}, .8); return true; } return false; }
 	Ride::Homes::Neighbors* Rules() { return Next.get(); } void Room(Ride::Party* Now);
@@ -33,6 +34,6 @@ private:
 	struct FLamp { TWeakObjectPtr<ULocalLightComponent> C; Ride::Homes::Bulb Is; }; struct FPart { FString Key; TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Meshes; TArray<FLamp> Lamps; }; struct FShoal { TWeakObjectPtr<UInstancedStaticMeshComponent> C; std::vector<Ride::Homes::Thing> Fish; int First = 0; };
 	struct FHouse { Site* Is = nullptr; TWeakObjectPtr<AActor> Root; FPart Parts[PartsOf]; TArray<TWeakObjectPtr<UStaticMeshComponent>> Moves; FString MovesKey; TArray<FShoal> Shoals; bool bNear = false, bLit = false; TMap<FString, TWeakObjectPtr<ARideCar>> Cars; TMap<FString, FString> Wears; struct FGuest { TUniquePtr<FRidePerson> Body; bool bTried = false; double Turns = 0; }; TArray<FGuest> Folk; TWeakObjectPtr<UInstancedStaticMeshComponent> Drinks; bool bWash = false; }; void Folk(FHouse& H, double Clock, const FVector& Eye); void Wash(FHouse& H, double Clock); double Brought = 0; Site::Offer Extra; TArray<FHouse> Houses;
 	bool Refresh(FHouse& H, int32 Part, bool bWant); void Empty(FHouse& H, int32 Part); void Burn(FHouse& H, const FVector& Eye); void Move(FHouse& H, double Clock, double Far); void Cars(FHouse& H, const FVector& Eye, float Seconds); UStaticMesh* Mesh(const std::string& Name); UMaterialInterface* Skin(const FString& Slot, const Ride::Homes::Look& L, bool bGarage); FString KeyOf(const FHouse& H, int32 Part) const; UInstancedStaticMeshComponent* Many(FHouse& H, const std::string& Name, const std::vector<Ride::Homes::Pose>& At, const Ride::Homes::Look& L, bool bGarage); static FTransform In(const Ride::Homes::Pose& P);
-	TMap<FString, TObjectPtr<UStaticMesh>> Models; TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> Glows; TSharedPtr<FStreamableHandle> Loading; bool bLoaded = false; TWeakObjectPtr<AActor> Mine_; TSharedPtr<Ride::StepSound> Ears_; FString MapOf;
+	TMap<FString, TObjectPtr<UStaticMesh>> Models; TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> Glows; TSharedPtr<FStreamableHandle> Loading; bool bLoaded = false; TWeakObjectPtr<AActor> Mine_; TWeakObjectPtr<UPostProcessComponent> Pupil; float Used = 0; static void Limits(FPostProcessSettings& P, float Share); TSharedPtr<Ride::StepSound> Ears_; FString MapOf;
 	std::unique_ptr<Ride::Homes::Places> Here; std::unique_ptr<Ride::Homes::Neighbors> Next; Ride::Homes::Parts Parts; Site::Offer Near; Site::Work Mends; Site* Bench_ = nullptr; int32 BenchNr = -1; bool bBenchUnder = false; std::vector<int> Hides; Site* At_ = nullptr; bool bUse = false, bHeld = false; double SinceCar = 0; uint32 Picture = 0; Ride::Party* Room_ = nullptr;
 };

@@ -1,3 +1,15 @@
+# 2027-01-02-pool
+* Out of the pool
+Walk at any edge, or press jump, and you climb out. There is a ladder at the deep end too.
+* Clear pool water
+You see the tiles and the lights under it.
+* Houses in the right light
+Your eyes adjust indoors: bright enough by day, no glare by night.
+* Chairs, plants and statues look right
+Their own leather, wood and leaves are back where they belong.
+* A real tool wall and better race simulators
+* Solid ground
+Walls and guard rails along the canyon no longer hang in the air.
 # 2027-01-02-backseat
 * Less graphics memory
 The game asked for more than a 10 GB card has.

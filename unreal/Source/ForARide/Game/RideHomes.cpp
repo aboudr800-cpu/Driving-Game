@@ -2,12 +2,14 @@
 #include "People/AtTable.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Game/RideCar.h"
+#include "Game/RideMood.h"
 #include "Game/RideUnits.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -30,7 +32,7 @@ void FRideHomes::Open(AActor* Owner, const FString& Map, H_::Estate& Mine, TShar
 }
 void FRideHomes::Close()
 {
-	Next.reset(); Here.reset(); At_ = Bench_ = nullptr; Mends = {}; Hides.clear(); Near = Extra = {}; Room_ = nullptr; for (FHouse& H : Houses) { for (auto& [K, C] : H.Cars) if (ARideCar* A = C.Get()) A->Destroy(); if (AActor* A = H.Root.Get()) A->Destroy(); } Houses.Reset(); if (Loading) Loading->CancelHandle(); Loading.Reset(); Models.Reset(); Glows.Reset(); bLoaded = false;
+	Next.reset(); Here.reset(); At_ = Bench_ = nullptr; Mends = {}; Hides.clear(); Near = Extra = {}; Room_ = nullptr; for (FHouse& H : Houses) { for (auto& [K, C] : H.Cars) if (ARideCar* A = C.Get()) A->Destroy(); if (AActor* A = H.Root.Get()) A->Destroy(); } Houses.Reset(); if (Loading) Loading->CancelHandle(); Loading.Reset(); Models.Reset(); Glows.Reset(); bLoaded = false; Used = 0; if (UPostProcessComponent* C = Pupil.Get()) C->bEnabled = false;
 }
 void FRideHomes::AddReferencedObjects(FReferenceCollector& C) { C.AddReferencedObjects(Models); C.AddReferencedObjects(Glows); }
 void FRideHomes::Room(Ride::Party* Now) { if (Next && Now != Room_) { Room_ = Now; Next->Enter(Now); } }
@@ -104,6 +106,19 @@ bool FRideHomes::Refresh(FHouse& H, int32 Part, bool bWant)
 		C->CastShadows = false; C->MaxDrawDistance = 6500; C->MaxDistanceFadeRange = 1500; C->VolumetricScatteringIntensity = .1f; const FVector Way(B.Way.X, B.Way.Y, B.Way.Z), Up(B.Up.X, B.Up.Y, B.Up.Z); C->SetRelativeLocationAndRotation(FVector(B.At.X, B.At.Y, B.At.Z) * 100, FRotationMatrix::MakeFromXY(Way, Up).ToQuat()); C->SetVisibility(false); C->RegisterComponent(); P.Lamps.Add({C, B});
 	}
 	return true;
+}
+// Rooms have a light of their own. With the limits of the day outside, a bedroom at noon was as good as black; with those of the night, white marble under the garage's lamps burned out. In here the camera may open as far as in the evening, and close as far as large windows need it.
+static TAutoConsoleVariable<float> HomeLow(TEXT("Ride.HomeEvLow"), 4.5f, TEXT("In a house: the camera's lower limit, smaller is brighter")), HomeHigh(TEXT("Ride.HomeEvHigh"), 6.6f, TEXT("In a house: its upper limit by night")), HomeDay(TEXT("Ride.HomeEvDay"), 4.5f, TEXT("In a house by day: how far its upper limit stays below the day outside"));
+void FRideHomes::Limits(FPostProcessSettings& P, float Share)
+{
+	const float Day = FMath::Log2(FMath::Max(.01f, RideMood::White() / 1.2f)), Low = HomeLow.GetValueOnGameThread(), High = FMath::Max(HomeHigh.GetValueOnGameThread(), Day - HomeDay.GetValueOnGameThread()); P.bOverride_AutoExposureMinBrightness = P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMinBrightness = FMath::Lerp(P.AutoExposureMinBrightness, Low, Share); P.AutoExposureMaxBrightness = FMath::Lerp(P.AutoExposureMaxBrightness, High, Share);
+}
+void FRideHomes::Shot(FPostProcessSettings& P) const { if (Used > 0) Limits(P, Used); }
+void FRideHomes::Adapt(const FVector& Eye, float Seconds)
+{
+	bool bRoom = false; if (Here) { const Ride::Vec E = Ride::FromUnreal(Eye); for (const auto& S : Here->All) if (S->Far(E.X, E.Z) < S->Round) if (const auto* const R = S->RoomAt(E)) bRoom |= R->Name != "terrace"; }
+	Used = FMath::FInterpConstantTo(Used, bRoom ? 1.f : 0.f, Seconds, 1.4f); UPostProcessComponent* C = Pupil.Get(); if (!C) { AActor* const A = Mine_.Get(); if (Used <= 0 || !A) return; C = NewObject<UPostProcessComponent>(A); C->bUnbound = true; C->Priority = 9; C->RegisterComponent(); Pupil = C; }
+	C->bEnabled = Used > 0; C->BlendWeight = Used; if (Used > 0) Limits(C->Settings, 1);
 }
 // The lamps of the house one is at: the four dozen that matter most where one stands, and the strongest eight of them throw shadows.
 void FRideHomes::Burn(FHouse& H, const FVector& Eye)
