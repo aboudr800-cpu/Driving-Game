@@ -7,6 +7,8 @@ You see the tiles and the lights under it.
 Your eyes adjust indoors: bright enough by day, no glare by night.
 * Chairs, plants and statues look right
 Their own leather, wood and leaves are back where they belong.
+* A speed test that drives itself
+Press F7 outside a room: nine minutes through city, highway, canyon and forest. It says what slows your game down.
 * A real tool wall and better race simulators
 * Solid ground
 Walls and guard rails along the canyon no longer hang in the air.
