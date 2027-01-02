@@ -13,6 +13,8 @@ PlayStation, Nintendo, 8BitDo and plain USB pads work, and the menu names their 
 Drops on the windows no longer take the colour of the car.
 * A clear view from Bluff Point
 The house that stood at the lookout has moved down the coast.
+* Wheels fit again
+Rim width, offset and ride height now use the right car's measurements on every car.
 * The jackpot starts at $100,000
 Every slot machine plays for the same pot. Bet $500 or more to be in it.
 # 2027-01-02-pool

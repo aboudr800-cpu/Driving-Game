@@ -40,6 +40,7 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 
 **The workshop: the update after the one sent on 2 January (written 3 January 2027, none of it compiled or tried in Unreal).** `build` runs what is needed: the C++, all cars (`car_parts.py` and `unreal_cars.py` changed, about 20 minutes), the menu's pictures, the map's data (a house moved, about 10 minutes) and only the squares of ground that came out different. Then look at:
 
+- **Wheels on eight cars (new, C++ only, no content to rebuild).** `Wheels/Fit.inc` listed the cars in another order than the garage, since the Huracan came in: Trackhawk, McLaren, GT2 RS, 400R, RX-7, NASCAR, GTD and Huracan used another car's measurements for rims, offset and ride height. Put other rims on each of them, push them out, lower the car: do they fill their arches? Sets saved earlier may sit a little differently. The slot machines' jackpot starts at $100,000, from a bet of $500.
 1. Any car but the GT3 R: Garage, Interior. Cards show that car's cabin. Choose a ready set, then single parts: do seats, dash, carpet, roof, belts and stitching change where they should, and nothing outside the car? Is leather leather and carbon carbon up close? "As it came" must look exactly as before. Too dark or too bright in there: `Ride.CabinLamp` (.6).
 2. The cameras inside: seats, dash, floor, roof. None of them in the seat's back or the headliner; if so, the numbers stand in `ARideCar::Peep`.
 3. The same at home on the lift, and seen by a friend from outside.
