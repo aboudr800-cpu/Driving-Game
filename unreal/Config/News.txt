@@ -1,6 +1,6 @@
 # 2027-01-02-backseat
-* Much less graphics memory
-The game asked for more than a 10 GB card has, and that made it crawl.
+* Less graphics memory
+The game asked for more than a 10 GB card has.
 * Ride in the back
 The M4, Trackhawk and 400R have four seats. Space moves you over to the next free one.
 * See your friend's dash
