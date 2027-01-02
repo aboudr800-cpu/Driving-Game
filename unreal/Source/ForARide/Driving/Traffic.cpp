@@ -120,6 +120,7 @@ namespace Ride
 			Crossers.reserve(Seats.size()); for (const Seen& P : Seats) if (Crossing(P)) { Seen O = P; O.Side = -P.Side; O.Lat = -P.Lat; O.V = 0; Crossers.push_back(O); Near[P.Side > 0 ? 0 : 1].push_back(&Crossers.back()); } // someone crossing over is seen from both sides
 			for (const auto& C : List) if (!C->Off) Think(*C); Populate();
 		}
+		if (bLed) for (const auto& C : List) if (std::max(C->Old, Silence) > .35) { C->Acc *= std::max(0., 1 - Dt * 5); C->V = std::min(C->V, 42.); } // nothing said of it for a while: it holds its speed. It went on gathering speed for as long as the host was busy, to hundreds of miles an hour
 		for (const auto& C : List) { C->Px = C->X; C->Pz = C->Z; C->Pyaw = C->Yaw; if (C->Off) Slide(*C, Dt); else Cruise(*C, Dt); if (bLed) Settle(*C, Dt); }
 		if (bLed) std::erase_if(List, [](const auto& C) { return C->Old > 1.5; });
 		if (bTouch) Contacts(Car); return Hit;
@@ -249,7 +250,7 @@ namespace Ride
 	void Traffic::Settle(Driver& C, double Dt)
 	{
 		const double K = std::min(1., Dt * 7); if (C.Off) { const double A = C.Fx * K, B = C.Fz * K, Y = C.Fy * K; C.X += A; C.Z += B; C.Yaw += Y; C.Fx -= A; C.Fz -= B; C.Fy -= Y; }
-		else { const double A = C.Fs * K, B = C.Fl * K; C.S = Norm(C.S + A); C.Lat += B; C.Fs -= A; C.Fl -= B; C.Fx -= C.Fx * K; C.Fz -= C.Fz * K; C.Fy -= C.Fy * K; if (std::abs(C.Fx) + std::abs(C.Fz) + std::abs(C.Fy) > 1e-3) { C.X += C.Fx; C.Z += C.Fz; C.Yaw += C.Fy; } }
+		else { const double Fastest = (4 + C.V * .2) * Dt, A = Clamp(C.Fs * K, -Fastest, Fastest), B = C.Fl * K; C.S = Norm(C.S + A); C.Lat += B; C.Fs -= A; C.Fl -= B; C.Fx -= C.Fx * K; C.Fz -= C.Fz * K; C.Fy -= C.Fy * K; if (std::abs(C.Fx) + std::abs(C.Fz) + std::abs(C.Fy) > 1e-3) { C.X += C.Fx; C.Z += C.Fz; C.Yaw += C.Fy; } }
 		C.Mine = std::max(0., C.Mine - Dt); if (Silence < .6) C.Old += Dt;
 	}
 	// A friend's car hit one of ours.

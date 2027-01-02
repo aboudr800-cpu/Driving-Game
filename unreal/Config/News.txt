@@ -13,6 +13,8 @@ PlayStation, Nintendo, 8BitDo and plain USB pads work, and the menu names their 
 Drops on the windows no longer take the colour of the car.
 * Steering wheels in one piece
 The Huracan's emblem and the 911 GT3 R's buttons turn with the wheel.
+* Traffic keeps its head
+With friends, cars no longer shoot past at hundreds of miles an hour when the host's computer pauses.
 * A clear view from Bluff Point
 The house that stood at the lookout has moved down the coast.
 * Wheels fit again

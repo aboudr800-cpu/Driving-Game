@@ -116,5 +116,10 @@ int main(int C, char** V)
 	// Rubbish and broken messages.
 	for (int K = 0; K < 200000; K++) { std::vector<uint8_t> X; if (K & 1) { X.resize(size_t(Luck() * 120)); for (uint8_t& b : X) b = uint8_t(Luck() * 256); if (!X.empty()) X[0] = uint8_t(Luck() * 16); } else { CarNow Q = CarNow::Of(All[1]->Car); Q.T = All[1]->Now(); X = Q.Pack(); X[size_t(Luck() * double(X.size()))] ^= uint8_t(1 << int(Luck() * 8)); if (K % 6 == 0) X.resize(size_t(Luck() * double(X.size()))); } if (!X.empty() && X[0] == uint8_t(Mail::Bye)) continue; All[2]->P->Heard(2, X, All[2]->Now()); } Run(1 / Long, [] {}); Must(std::isfinite(All[2]->Car.Pos.X + All[2]->P->Find(2)->Car->Pos.X), "still in one piece");
 	Must(CleanCode(" ab-c2o0 3xyz") == "ABC23X" && NewCode(12345).size() == 6 && CleanCode(NewCode(98765432)) == NewCode(98765432), "room codes"); Must(CleanName("  Jo\n  hn\x01  ") == "Jo hn", "names");
+	{ // the host's computer says nothing for eight seconds: with the others no car gathers speed without end, and none shoots to its place when it is heard of again
+		auto Host = Traffic::For(Map, Luck), Mine = Traffic::For(Map, Luck); Mine->Lead(false); CarPhysics Car(Cars()[0].Fitted({}), Map); Car.PutAt(Map.OnRoad(400, 1)); double Top = 0, Move = 0; std::map<int, std::pair<double, double>> Was;
+		for (int I = 0; I < 120 * 30; I++) { const double T = I / 120.; Host->Step(1 / 120., Car, false); if (I % 12 == 0 && (T < 12 || T > 20)) Mine->Hear(Host->Near_(Car.Pos.X, Car.Pos.Z, 900), .03); Mine->Step(1 / 120., Car, false); for (const auto& D : Mine->List) { Top = std::max(Top, D->V); if (const auto W = Was.find(D->Id); W != Was.end()) if (const double V_ = std::hypot(D->X - W->second.first, D->Z - W->second.second) * 120; V_ < 2400) Move = std::max(Move, V_); Was[D->Id] = {D->X, D->Z}; } }
+		Must(Mine->List.size() > 20, "traffic with a friend", double(Mine->List.size())); Must(Top < 43, "a car gathers speed while the host is silent", Top); Must(Move < 56, "a car shoots past to where the host has it", Move);
+	}
 	std::printf("%d checks, %d wrong\n", Checks, Wrong); return Wrong ? 1 : 0;
 }
