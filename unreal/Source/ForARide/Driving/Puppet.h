@@ -5,6 +5,9 @@
 
 namespace Ride
 {
+	// How much of a picture's time the game goes on by. Alone, one that took very long may be cut short: nobody notices but the clock. With friends every second has to count: a computer that stutters once dropped a third of them, so its car stood at 180 on the dial and came along at 115. .4 is what Unreal itself cuts off at.
+	constexpr double TimeThatCounts(double Seconds, bool bFriends) { return Seconds < 0 ? 0 : Seconds < (bFriends ? .4 : .1) ? Seconds : bFriends ? .4 : .1; }
+
 	struct Puppet
 	{
 		Vec At, Off, Vel, Ang; Quat Way, Turn; double Quiet = 0; bool bHeard = false; std::array<double, 4> Drops{}, Spins{}; double Steers = 0; // Quiet: seconds since anything was heard

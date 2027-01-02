@@ -63,11 +63,18 @@ static void Hands()
 	Poser P(Man()); Walk(P, {.3, 1.2, 0, 0}, 1); Frame3 B; B.At = {10, 2, 5}; const double Y = 1.1; B.Right = {std::cos(Y), 0, -std::sin(Y)}; B.Out = {std::sin(Y), 0, std::cos(Y)}; const Frame3 E = EyesIn(P, .3); const Gaze G = GazeOf(B, E); Must(std::abs(std::remainder(G.Yaw - Y, 2 * Pi)) < 1e-9 && std::abs(G.Pitch - .3) < 1e-9 && std::abs(G.Roll) < 1e-9, "their gaze", G.Pitch); const Frame3 W = InWorld(G, Mine.S.Bottle); Must((W.At - B.Of(E.Of(Mine.S.Bottle.At))).Length() < 1e-9, "one measure"); HandGoal R = HandOn({{.1, -.2, -.35}}, Holds::Bottle, true); ArmsUp(P, {}, R, E); Must((P.S.At[size_t(Joint::HandR)] - E.Of(R.Wrist)).Length() < .02, "the hand is there", (P.S.At[size_t(Joint::HandR)] - E.Of(R.Wrist)).Length());
 	for (int K = 0; K < 50000; K++) { auto X = Mine.Share(true); for (int J = 0; J < 3; J++) X[size_t(Luck() * double(X.size()))] = uint8_t(Luck() * 256); if (K % 5 == 0) X.resize(size_t(Luck() * double(X.size()))); if (Theirs.Follow(X)) Theirs.Step({}, Eyes, {}, Ground, {}); }
 }
+static double Comes(const RideMap& Map, bool bFriends) // how fast a friend's car comes along here, whose dial says 80 metres a second and whose computer stutters: five pictures of 50 ms, then one of 300
+{
+	CarPhysics C(*FindCar("gt2rs"), Map); Puppet P; double Drove = 0, There = 0, Here = 0, From = 0, At = 0; int K = 0;
+	while (Here < 20) { while (There <= Here) { const double Took = K++ % 6 == 5 ? .3 : .05; There += Took; Drove += 80 * TimeThatCounts(Took, bFriends); P.Take(C, {0, 0, -Drove}, {}, {0, 0, -80}, {}, .04, false); } for (int I = 0; I < 4; I++) P.Step(C, StepTime); Here += 4 * StepTime; if (From == 0 && Here > 5) { From = Here; At = C.Pos.Z; } }
+	return (At - C.Pos.Z) / (Here - From);
+}
 int main(int C, char** V)
 {
 	Hands();
 	Meshes();
 	std::ifstream F(V[1], std::ios::binary); std::vector<char> B((std::istreambuf_iterator<char>(F)), {}); RideMap Map; if (!Map.Read(reinterpret_cast<const uint8_t*>(B.data()), B.size())) return 2; const double Long = C > 2 ? std::atof(V[2]) : 1;
+	{ const double Was = Comes(Map, false), Is = Comes(Map, true); std::printf("a friend at 180 mph whose computer stutters comes along at %.0f mph, before %.0f\n", Is / 80 * 180, Was / 80 * 180); Must(std::abs(Is - 80) < 2, "as fast as it drives", Is); Must(Was < 60, "the test has the trouble in it", Was); }
 	Net_ N; std::vector<std::unique_ptr<Player>> All; const char* const Kinds[] = {"gt2rs", "m4", "trackhawk", "nismo"}; const char* Use[4]; for (int I = 0; I < 4; I++) { Use[I] = FindCar(Kinds[I]) ? Kinds[I] : "gt2rs"; All.push_back(std::make_unique<Player>(I + 1, N, Map, Use[I], 400 + (3 - I) * 5)); } bool bDrives[4] = {true, true, true, true};
 	const auto Run = [&](double Seconds, auto Each) { for (const double End = Real + Seconds * Long; Real < End;) { Real += 1 / 60.; std::vector<Net_::Letter> Now; for (size_t K = 0; K < N.Way.size();) if (N.Way[K].At <= Real) { Now.push_back(std::move(N.Way[K])); N.Way[K] = std::move(N.Way.back()); N.Way.pop_back(); } else K++; std::sort(Now.begin(), Now.end(), [](const auto& A, const auto& Z) { return A.At < Z.At; });
 		for (const auto& M : Now) if (Player& To = *All[M.To - 1]; To.P) To.P->Heard(M.From, M.B, To.Now()); for (size_t I = 0; I < All.size(); I++) All[I]->Frame(bDrives[I]); Each(); } };

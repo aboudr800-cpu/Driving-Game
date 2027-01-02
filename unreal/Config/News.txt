@@ -27,6 +27,10 @@ Your own letters on it, like on the other road cars.
 The Huracan's emblem and the 911 GT3 R's buttons turn with the wheel.
 * Traffic keeps its head
 With friends, cars no longer shoot past at hundreds of miles an hour when the host's computer pauses.
+* Friends are as fast as their dial says
+A friend whose computer stutters no longer crawls along at 115 while driving 180.
+* Fewer sudden drops
+Textures now make room before the graphics card's memory is full, not after.
 * A clear view from Bluff Point
 The house that stood at the lookout has moved down the coast.
 * Wheels fit again
