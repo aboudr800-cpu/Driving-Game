@@ -12,12 +12,12 @@ static TAutoConsoleVariable<int32> RoadThrift(TEXT("Ride.Thrift"), 1, TEXT("1: w
 FRideSpeed& FRideSpeed::Get() { static FRideSpeed One; return One; }
 void FRideSpeed::Write(const FString& Line) { FFileHelper::SaveStringToFile(FDateTime::Now().ToString() + TEXT("  ") + Line + LINE_TERMINATOR, *(FPaths::ProjectSavedDir() / TEXT("Speed.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append); }
 
-void FRideSpeed::Back() { for (const auto& [V, Was] : Before) V->Set(Was, ECVF_SetByConsole); Before.Reset(); Thrift = {}; Chosen = 0; if (const IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Streaming.PoolSize"))) Pool.Full = Pool.Is = V->GetInt(); }
+void FRideSpeed::Back() { for (const auto& [V, Was] : Before) V->Set(Was, ECVF_SetByConsole); Before.Reset(); Pool.bNoRays = false; Thrift = {}; Chosen = 0; if (const IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Streaming.PoolSize"))) Pool.Full = Pool.Is = V->GetInt(); }
 void FRideSpeed::Know(const char* What) { if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(UTF8_TO_TCHAR(What))) if (!Before.ContainsByPredicate([V](const TPair<IConsoleVariable*, float>& B) { return B.Key == V; })) Before.Add({V, V->GetFloat()}); }
 void FRideSpeed::Save(int32 Step)
 {
 	for (const Ride::Spares& S : Ride::RoadSpares) Know(S.What); for (const Ride::Level& L : Ride::Levels) Know(L.What);
-	const auto Put = [&](const char* What) { if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(UTF8_TO_TCHAR(What))) for (const auto& [Known, Was] : Before) if (Known == V) { const float To = float(Ride::Asked(What, double(Was), Chosen, Step)); if (!FMath::IsNearlyEqual(V->GetFloat(), To)) V->Set(To, ECVF_SetByConsole); } };
+	const auto Put = [&](const char* What) { if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(UTF8_TO_TCHAR(What))) for (const auto& [Known, Was] : Before) if (Known == V) { const float To = Pool.bNoRays && FCStringAnsi::Strcmp(What, "r.Lumen.HardwareRayTracing") == 0 ? 0.f : float(Ride::Asked(What, double(Was), Chosen, Step)); if (!FMath::IsNearlyEqual(V->GetFloat(), To)) V->Set(To, ECVF_SetByConsole); } };
 	for (const Ride::Spares& S : Ride::RoadSpares) Put(S.What); for (const Ride::Level& L : Ride::Levels) if (FCStringAnsi::Strcmp(L.What, "r.Streaming.PoolSize") != 0) Put(L.What); // the textures' share is the Pool's
 }
 void FRideSpeed::Choose(int32 Level)
@@ -40,6 +40,6 @@ void FRideSpeed::Step(float Seconds, bool bRoad, const FVector& Where, double Km
 	if (Dt > .04 && Dt < 5 && Told < 20) { Told++; Write(FString::Printf(TEXT("%s %.0f %.0f, %.0f km/h: one picture took %.0f ms; card %.1f, game %.1f (%s), drawing %.1f, memory %.1f of %.1f GB. %s%s"), *Map, Where.X / 100, Where.Y / 100, Kmh, Dt * 1000, CardMs, GameMs, *Says(Took), DrawMs, Is.Used, Is.Budget, bRoad ? TEXT("") : TEXT("menu, house or tunnel; "), *Doing)); }
 	if (Is.Time > 60) { Write(FString::Printf(TEXT("%s %.0f %.0f: %.0f fps over a minute, worst %.0f ms, %d of %d late. %s. Game: %s. Saving %d of %d, textures %d MB. %s"), *Map, Where.X / 100, Where.Y / 100, 1000 * Is.Pictures / FMath::Max(1., Is.Sum), Is.Worst, Is.Late, Is.Pictures, UTF8_TO_TCHAR(Is.Line().c_str()), *Says(Parts), Thrift.Is, Ride::Casino::Thrift::Most, Pool.Is, *Doing)); Is.Fresh(); Told = 0; }
 	for (double& T : Took) T = 0;
-	if (Pool.Step(Is, Dt)) if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Streaming.PoolSize"))) { Know("r.Streaming.PoolSize"); V->Set(Pool.Is, ECVF_SetByConsole); Write(FString::Printf(TEXT("the card's memory is %s (%.1f of %.1f GB): textures get %d MB"), Is.Tight() ? TEXT("full") : TEXT("free again"), Is.Used, Is.Budget, Pool.Is)); }
+	if (Pool.Step(Is, Dt)) if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Streaming.PoolSize"))) { Know("r.Streaming.PoolSize"); V->Set(Pool.Is, ECVF_SetByConsole); Save(Thrift.Is); Write(FString::Printf(TEXT("the card's memory is %s (%.1f of %.1f GB): textures get %d MB, ray tracing by the card %s"), Is.Tight() ? TEXT("full") : TEXT("free again"), Is.Used, Is.Budget, Pool.Is, Pool.bNoRays ? TEXT("off") : TEXT("as chosen"))); }
 	if (RoadThrift.GetValueOnGameThread() == 0) { if (Thrift.Is) { Thrift = {}; Save(0); } return; } if (bRoad && Thrift.Step(CardMs, Dt, 14.5)) { Save(Thrift.Is); Write(FString::Printf(TEXT("saving, step %d of %d: the card took %.1f ms"), Thrift.Is, Ride::Casino::Thrift::Most, Thrift.Mean)); }
 }

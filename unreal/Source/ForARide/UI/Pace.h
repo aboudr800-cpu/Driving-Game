@@ -50,8 +50,8 @@ namespace Ride
 	// Textures give way where the card's memory runs out: half a gigabyte at a time, or at once as much as is missing, and they do not come back before a minute with a lot to spare.
 	struct Pool
 	{
-		static constexpr int Least = 1500; int Full = 0, Is = 0; double Over = 0, Under = 0;
-		bool Step(const Pace& P, double Dt) { if (Full <= 0 || P.Budget <= .5) return false; Over = P.Tight() ? Over + Dt : 0; Under = P.Used < P.Budget * .78 ? Under + Dt : 0; if (Over > 2 && Is > Least) { Is = std::max(Least, Is - std::clamp(int((P.Used - P.Budget * .95) * 2 + .999) * 500, 500, 1500)); Over = Under = 0; return true; } if (Under > 60 && Is < Full) { Is = std::min(Full, Is + 500); Over = Under = 0; return true; } return false; }
+		static constexpr int Least = 1500, Plain = 2000; bool bNoRays = false; /* textures this small and still too full: the card's own ray tracing goes, until the game is started again. In the player's city it freed 1.4 GB, half the textures only .25 */ int Full = 0, Is = 0; double Over = 0, Under = 0;
+		bool Step(const Pace& P, double Dt) { if (Full <= 0 || P.Budget <= .5) return false; Over = P.Tight() ? Over + Dt : std::min(Over, 0.); Under = P.Used < P.Budget * .78 ? Under + Dt : 0; if (Over > 2 && Is <= Plain && !bNoRays) { bNoRays = true; Over = -4; Under = 0; return true; } if (Over > 2 && Is > Least) { Is = std::max(bNoRays ? Least : Plain, Is - std::clamp(int((P.Used - P.Budget * .95) * 2 + .999) * 500, 500, 1500)); Over = Under = 0; return true; } if (Under > 60 && Is < Full) { Is = std::min(Full, Is + 500); Over = Under = 0; return true; } return false; }
 	};
 	// Every how many pictures a mirror is drawn anew: always evenly, or the pictures in between would be quick and slow by turns.
 	inline int MirrorEvery(double FrameMs, int Most) { return Most <= 0 ? 0 : FrameMs > 25 ? 8 : FrameMs > 17.2 ? 4 : std::max(2, int(1000 / std::max(4., FrameMs) / Most + .999)); }
