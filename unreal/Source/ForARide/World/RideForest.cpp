@@ -39,7 +39,12 @@ static std::vector<Ride::Plot> Plots(const FString& Map)
 	const auto Lines = [](const FString& Name) { TArray<FString> L; FFileHelper::LoadFileToStringArray(L, *(FPaths::ProjectDir() / TEXT("Data") / Name)); return L; }; TMap<FString, Ride::Plot> Kinds; std::vector<Ride::Plot> Out;
 	for (const FString& Line : Lines(TEXT("homes.txt")))
 	{
-		TArray<FString> W; Line.ParseIntoArrayWS(W); if (W.Num() != 7 || !W[0].Equals(Map, ESearchCase::IgnoreCase) || !W[2].IsNumeric()) continue; Ride::Plot* Is = Kinds.Find(W[1]);
+		TArray<FString> W; Line.ParseIntoArrayWS(W);
+		if (W.Num() > 7 && W[0].Equals(Map, ESearchCase::IgnoreCase) && W[1] == TEXT("street")) // a street in front of them: x, z, its way, half as long and half as wide as it is
+		{
+			const double Dx = FCString::Atod(*W[4]), Dz = FCString::Atod(*W[5]), Long = FCString::Atod(*W[6]) + 1, Wide = FCString::Atod(*W[7]) + 1; Ride::Plot P; P.X = FCString::Atod(*W[2]); P.Z = FCString::Atod(*W[3]); P.Yaw = std::atan2(Dx, Dz); P.Lot = {-Wide, Wide, -Long, Long}; P.Built.push_back(P.Lot); P.Round = std::hypot(Wide, Long) + 1; Out.push_back(P); continue;
+		}
+		if (W.Num() != 7 || !W[0].Equals(Map, ESearchCase::IgnoreCase) || !W[2].IsNumeric()) continue; Ride::Plot* Is = Kinds.Find(W[1]);
 		if (!Is)
 		{
 			Is = &Kinds.Add(W[1]); for (const FString& Part : Lines(TEXT("home_") + W[1] + TEXT(".txt")))

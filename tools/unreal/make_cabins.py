@@ -71,7 +71,7 @@ def hides():
             t = (x * 9 + 0.0) % 1 - .5; u = (y * 16 + t * 1.2 + np.floor(x * 9) * .37) % 1 - .5; A[..., 0] = .5 + t * .8; A[..., 1] = .5 + u * .55; A[..., 2] = .5 - np.abs(u) ** 2 * .9 - np.abs(t) ** 3 * 2
         elif weave >= 0: s = np.asarray(Image.open(f'{ROOT}/unreal/Import/Weaves/T_Weave_{weave}_M.png')).astype('f4') / 255; i = (np.stack([y, x], 2) * across * 512).astype(int) % 512; A = s[i[..., 0], i[..., 1]]
         N = np.stack([(A[..., 0] * 2 - 1) * deep * 1.6, (A[..., 1] * 2 - 1) * deep * 1.6, np.ones((n, n))], 2); bow = np.stack([(x - .5) * .5, (y - .5) * .5, np.zeros((n, n))], 2); N = N + bow; N /= np.linalg.norm(N, axis=2, keepdims=True); l = np.array([-.5, -.62, .6]); l /= np.linalg.norm(l); h = l + [0, 0, 1]; h /= np.linalg.norm(h)
-        c = .30 + .62 * np.clip(N @ l, 0, 1) + (A[..., 2] - .5) * .5; gloss = np.clip(N @ h, 0, 1) ** (18 + shine * 60) * shine * .45
+        c = .30 + .62 * np.clip(N @ l, 0, 1) + (A[..., 2] - .5) * .5; c = np.clip(c / .84, 0, 1) ** .7; gloss = np.clip(N @ h, 0, 1) ** (18 + shine * 60) * shine * .45
         if weave == -1: gloss = .5 * np.exp(-((x + y - .7) / .10) ** 2) + .18 * np.exp(-((x + y - 1.05) / .04) ** 2)
         Image.fromarray(np.clip(c[..., None].repeat(3, 2) * 255, 0, 255).astype('u1')).resize((256, 256), Image.LANCZOS).save(f'{OUT}/T_Hide_{k}.png', optimize=True); Image.fromarray(np.concatenate([np.full((n, n, 3), 255), np.clip(gloss * 255, 0, 255)[..., None]], 2).astype('u1'), 'RGBA').resize((256, 256), Image.LANCZOS).save(f'{OUT}/T_Gleam_{k}.png', optimize=True)
 if __name__ == '__main__':
