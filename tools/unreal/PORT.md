@@ -166,6 +166,14 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 `Money/Skills` (plain C++, `unreal/Tests/Money.cpp`), `UI/MoneyView`; stepped and shown by `Game/RideCar`. Near misses, drifts and jumps fill a pot with a multiplier; three seconds without a new one pay it out, a crash loses it. Fast driving pays a little by itself. Getting away from the police pays 1,000, 2,500 or 6,000 dollars, an arrest costs 1,000 and a quarter of the rest of the cash; the bank is safe, and the cash machines take cash now. Every number stands in `Pays`. A robot that never crashes makes 5,000 to 11,000 dollars an hour, so that racing can pay more. Not compiled in Unreal yet. To look at there: is the pot readable at speed, does it stay clear of the names of friends, does a push by the police not cost it too easily.
 
+### The custom shop (agreed with the player on 2 January 2027; being built)
+
+Everybody can have one of their own, $75,000 to open, a real building in the city near the casino: glass showroom in front, lit workshop behind. It must look as real as the casino and the houses and cost next to no frames. Order of work: 1. customer jobs, 2. showroom and selling one's own builds, 3. staff, more bays, other businesses (gas station, car wash, parking garage).
+
+- **Done: the rules of customer jobs**, `Customs/Customs` (plain C++, `unreal/Tests/Customs.cpp`). `Comes` builds the finished car first and describes it afterwards, so every order can be done for less than its budget. `PartsCost` is what changes cost, `Judge` what the customer says and pays: each wish has its own worth, so half the work never pays better than all of it. `Customs_` is the shop: who waits, the car on the lift, crash repairs, stars, saving.
+- An ordinary job earns about $8,000 with one star and $25,000 with five; some 29 good cars make five stars.
+- **Not there yet:** the page with the customers, the building, the Unreal side, friends working along. Nothing in the game uses `Customs` so far.
+
 ## The engine bay and the dyno
 
 **The dyno is the only place where an engine is tuned (1 January 2027, not tried in Unreal).** The garage's four tunes (Standard, Street tune, Full build, Race tune) are gone from the menu, from the cars (`Look::Engine`) and from the rivals. `Mods::Engine` and `CarSpec::Tuning` stay in `Driving`, only so that `match_driving.mjs` can compare with the browser game and old saves can be read.
