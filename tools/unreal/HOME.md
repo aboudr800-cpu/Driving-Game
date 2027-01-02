@@ -36,7 +36,16 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 
 **From then on, either PC**: `build`, play, `pack`, play, `send`; then `share "What is new"`, so that the other has the same models (the other: `join <owner>/ride-files` first). Only one person builds at a time: tell each other. Each `build` merges the other's code; commit and push one's own.
 
-### What to look at in this version (1 January 2027)
+### What to look at in this version (2 January 2027)
+
+**Nine things the players reported (2 January 2027).** Plain C++ tested, nothing compiled or tried in Unreal. No Python needed for them.
+- Get out with the lights and the engine off: no tail lamp burns. Garage, Tail lights: red and clear look different, with the headlights on too.
+- Rain: wipers go by themselves; the key says the mode. Off lasts until the glass is dry.
+- Selfie, upright and across: no hand in the picture, in the preview and in the photo; a friend sees the arm reach the phone.
+- Turn a character with long hair quickly (`r.HairStrands.Simulation=0` in DefaultEngine.ini): the hair stays on the head.
+- Rims between 5 and 25 mph, SVJ first: spokes you can follow up to about 9 mph, smeared from 22.
+- Park on a turntable in a house, sit in it, get out: it goes round, once a minute, without shaking or sinking.
+- Two PCs: ride in the back of `m4`, `trackhawk`, `nismo` (both rear doors' sides, Space to change seats). Do knees or heads go through seats or roof? The friend's gauges and screen must work from there; look at the frame rate while riding along.
 
 **Frame rate on the road: do this first (1 January 2027).** The player reports very large drops while driving, with an overlay that shows the card at 0%. Nothing below was compiled or tried in Unreal. New files: `UI/Pace.h`, `Force/CardMemory.*` (links `dxgi.lib`), `Game/RideSpeed.*`.
 - Settings, Frame rate, On: a line at the top with fps, milliseconds of the card, the game and the drawing thread, the card's memory and `held up by`. Drive the big map for three minutes: from the seat, from outside, through the city, and fast. Then read `Saved/Speed.txt`: a line a minute, and one for every picture over 40 ms with the place. In the packed game it lies in the game's own `Saved` folder.

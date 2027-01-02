@@ -1,3 +1,15 @@
+# 2027-01-02-backseat
+* Ride in the back
+The M4, Trackhawk and 400R have four seats. Space moves you over to the next free one.
+* See your friend's dash
+Whoever rides along sees the gauges and the screen of that car work.
+* Turntables turn your car
+Drive onto one and stop: the car goes round with it.
+* Calmer gauges
+Numbers no longer jump sideways or flicker while the speed climbs.
+* Lights out when you get out
+Brake lights no longer burn on a parked car, and clear tail lights look clear in the garage.
+* Selfies without the giant hand
 # 2027-01-01-garage
 * No more lag when somebody changes their car
 Friends' cars, other cars and new wheels load in the background now, for everybody in the room.

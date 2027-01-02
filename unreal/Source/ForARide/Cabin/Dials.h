@@ -14,6 +14,6 @@ namespace Ride
 		enum Layer { Face_, Lit_, Live_ }; std::array<Pointer, 7> Needles{}; // Face: print, bezels, as daylight shows them. Lit: the same marks as they glow at night. Live: whatever changes, digits and whole screens
 		bool Step(const std::string& Car, const DialNow& D, double Dt); void Paint(Sheet& S, const std::string& Car, double Scale, Layer L); static bool Printed(const std::string& Car) { return Car == "gt2rs" || Car == "nismo" || Car == "rx7"; } // Step: true when the live picture would look different now. Printed: real dials and no screen
 	private:
-		DialNow Is; double Boost = 0, Split = 0, Oil = 60, Water = 200, Hot = 210, Shown_[2]{}; std::string Shown;
+		DialNow Is; double Boost = 0, Split = 0, Oil = 60, Water = 200, Hot = 210, Shown_[2]{}; Reading Fast; std::string Shown;
 	};
 }

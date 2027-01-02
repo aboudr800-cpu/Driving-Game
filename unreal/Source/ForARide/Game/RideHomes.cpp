@@ -52,6 +52,7 @@ void FRideHomes::Step(double Dt, double Clock, Ride::Walker& Who, Ride::CarPhysi
 {
 	if (!Here) return; const bool bFoot = Who.OnFoot() && !Who.Riding(); std::vector<H_::Neighbors::Person> All = Friends; if (bFoot) All.push_back({Next->Me(), Who.Pos, Who.Speed, false}); All.push_back({Next->Me(), Car.Pos, Car.Vel.Length(), true});
 	Next->Tick(All, Clock, Dt); for (const auto& S : Here->All) if (S->Rose != 0) { if (bFoot && S->OnDeck(Who.Pos)) Who.Pos.Y += S->Rose; if (S->OnDeck(Car.Pos)) Car.Pos.Y += S->Rose; }
+	double By = 0; for (const auto& S : Here->All) { if (Car.Vel.Length() < .35 && S->Swings(Car.Pos, By, 1.5)) Car.Rot = (Ride::Quat::About({0, 1, 0}, By) * Car.Rot).Unit(); if (bFoot && S->Swings(Who.Pos, By, 2.4)) { Who.Yaw += By; Who.Body += By; } } /* a car driven onto a turntable goes round with it, whether somebody sits in it or not; so does whoever stands there */
 	if (bUse) { bUse = false; if (At_) Next->Do(*At_, Near); }
 }
 

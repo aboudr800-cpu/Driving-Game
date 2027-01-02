@@ -196,7 +196,7 @@ bool FRideStore::Mine_(const Ride::Gaze& Eyes, const Ride::HandGoal& Left, const
 
 void FRideStore::Hands(const Ride::Gaze& Eyes, const Ride::Frame3* Phone, bool bHide)
 {
-	const auto& S = Habits.S; const auto World = [&](const Ride::Frame3& F) { return Ride::InWorld(bFace ? FaceNow : Eyes, F); }; Ride::HandGoal Left = S.Left, Right = S.Right; if (Phone) Ride::HandsOnPhone(*Phone, bSelf ? 0 : Sideways, Left, Right); const bool bArms = !Mine_(Eyes, Left, Right, bHide) && !bHide && (Left.bOn || Right.bOn);
+	const auto& S = Habits.S; const auto World = [&](const Ride::Frame3& F) { return Ride::InWorld(bFace ? FaceNow : Eyes, F); }; Ride::HandGoal Left = S.Left, Right = S.Right; if (Phone && bSelf && bHide) Right = Ride::SelfieArm(); else if (Phone) Ride::HandsOnPhone(*Phone, bSelf ? 0 : Sideways, Left, Right); const bool bArms = !Mine_(Eyes, Left, Right, bHide) && !bHide && (Left.bOn || Right.bOn);
 	if (Arms) { Arms->SetVisibility(bArms); if (bArms && ArmsMove) { const Ride::Body& B = ArmsMove->Bones.Rest; Ride::Poser P(B); Ride::ArmsOf(P, Left, Right, Eyes.Pitch); ArmsMove->Set(P.S); const Ride::Frame3 At = Ride::BodyIn(Ride::InWorld(Eyes, Ride::Frame3{}), B, Eyes.Pitch); Arms->SetWorldTransform(ArmsMove->Bones.InWorld(At)); } }
 	const bool bOn = !bHide; const Ride::Frame3 Bt = World(S.Bottle);
 	for (int32 K = 0; K < 6; K++) { Put(Bottle[K], bOn && S.bBottle && S.Brand == K, Bt); if (K < 3) Put(Cap[K], bOn && S.bCap && S.Brand == K, World(S.Cap)); if (Bottle[K].M) Bottle[K].M->SetScalarParameterValue(TEXT("Cold"), K < 3 ? float(Chill) : .12f); }

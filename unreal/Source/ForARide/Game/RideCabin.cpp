@@ -104,7 +104,7 @@ void FRideCabin::Show(const FNow& N)
 	{
 		bAimed = N.bSeat; for (int32 K = 0; K < 3; K++) if (MirrorM[K]) { const Ride::MirrorAt& M = At->Mirrors[size_t(K)]; const FVector Mid = On(M.At) * 100 - (M.Door && N.Doors && N.Doors->Of ? On(N.Doors->Of->Leaf[size_t(M.Door - 1)].Hinge) * 100 : FVector::ZeroVector); Ride::MirrorSet S{{0, 0, 1}, 0}; if (bAimed) S = Ride::SetMirror(Sat, K, Sat.Eye); const FVector Way = On(S.N); MirrorM[K]->SetVectorParameterValue(TEXT("N"), FLinearColor(float(Way.X), float(Way.Y), float(Way.Z), 0)); MirrorM[K]->SetVectorParameterValue(TEXT("Mid"), FLinearColor(float(Mid.X), float(Mid.Y), float(Mid.Z), 0)); MirrorM[K]->SetScalarParameterValue(TEXT("Bend"), float(S.Bend)); }
 	}
-	Behind(N); if (bWholeOne) Pictures(N);
+	Behind(N); if (bWholeOne || N.Dials) Pictures(N); // a friend's only while somebody is close enough to read them
 }
 
 // Some cars' own place for the eyes is only a hand's width behind the wheel, or low: one sat in the dash. The mirrors were still set for that place, and in the GT2 RS and the 765LT the middle one showed the road just behind the bumper.

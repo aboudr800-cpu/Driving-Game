@@ -65,7 +65,8 @@ namespace Ride
 
 	void Hud::Draw(Sheet& S, const HudState& H, const Choices& C, const RoadMap* Roads, double Dt)
 	{
-		const double Edge = S.High * .0185, K = std::min(S.Wide * .26, S.High * .462) / 1430 * C.Gauge; if (!H.bInside || C.bGaugeInside) Gauge(S, S.Wide - Edge, S.High - S.High * .013, K, H, C.Measure); // as large and where it is in the browser game
+		const double Edge = S.High * .0185, K = std::min(S.Wide * .26, S.High * .462) / 1430 * C.Gauge; if (Rpm_ < 0) { Rpm_ = H.Rpm; Speed_ = H.Speed; } Rpm_ += (H.Rpm - Rpm_) * (1 - std::exp(-Dt * 32)); Speed_ += (H.Speed - Speed_) * (1 - std::exp(-Dt * 18));
+		if (!H.bInside || C.bGaugeInside) { const double In = C.Measure == Units::Miles ? 2.23694 : 3.6; HudState Q = H; Q.Rpm = Rpm_; Q.Speed = Says_.Of(std::abs(Speed_) * In) / In; S.bEven = true; Gauge(S, S.Wide - Edge, S.High - S.High * .013, K, Q, C.Measure); S.bEven = false; } // as large and where it is in the browser game
 		bool bMate = false; for (const HudMate& M : H.Mates) bMate |= std::hypot(M.X - H.X, M.Z - H.Z) < 3000; const bool bMap = Roads && (C.Map == MapWhen::Always || (C.Map == MapWhen::Auto && (H.Time < 10 || !H.Police.empty() || bMate || Roads->ToMeeting(H.X, H.Z) < 260))); MapShown = Clamp(MapShown + (bMap ? 1 : -1) * Dt / .5, 0, 1); if (Roads && MapShown > 0) { const double R = S.High * .105; S.Fade = MapShown; Roads->Draw(S, {Edge + R, S.High - Edge - R}, R, 260, H); S.Fade = 1; }
 		const double Help = Clamp(H.Time / .4, 0, 1) * Clamp((9 - H.Time) / 1.2, 0, 1); if (Help <= 0) return;
 		S.Fade = Help; const std::vector<std::pair<const char*, const char*>> Keys = H.bPad ? std::vector<std::pair<const char*, const char*>>{{"RT LT", "Drive"}, {"A", "Handbrake"}, {"Y", "View"}, {"Menu", "Menu"}} : std::vector<std::pair<const char*, const char*>>{{"W A S D", "Drive"}, {"Space", "Handbrake"}, {"C", "View"}, {"L", "Lights"}, {"P", "Photo"}, {"Esc", "Menu"}};

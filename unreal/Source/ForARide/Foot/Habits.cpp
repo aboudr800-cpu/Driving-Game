@@ -34,6 +34,10 @@ namespace Ride
 		HandGoal G; G.bOn = true; G.F = {Back_({1, 0, 0}), Back_({0, 1, 0}), Back_({0, 0, 1})}; G.Wrist = Thing.At - G.F.X * L.At.X - G.F.Y * L.At.Y - G.F.Z * L.At.Z; G.Pole = {Sg * L.Pole.X, L.Pole.Y, L.Pole.Z}; G.Fingers = Grasp(What); return G;
 	}
 	std::array<double, 32> Trial = {.086, .098, .014, .72, .6, -1, .3, .05, .2, .2, .20, .45, .25, .55, 0, 0, 1, -1, .097, .036, .004, .45, -.30, .30, .45, .15, .35, .10, .5};
+	HandGoal SelfieArm()
+	{
+		HandGoal G; G.bOn = true; G.Wrist = {.34, -.10, -.37}; const Vec X = Vec{.14, .12, -.42}.Unit(), N = X.Cross({0, 1, 0}).Unit(); G.F = {X, N.Cross(X) * -1., N}; G.Pole = {.5, -1, .3}; G.Fingers = Grasp(Holds::Phone); return G;
+	}
 	void HandsOnPhone(const Frame3& Phone, double Sideways, HandGoal& Left, HandGoal& Right)
 	{
 		// Sideways the top of the phone is to the left: the right hand has its lower end, the left one, a mirror image, its upper.

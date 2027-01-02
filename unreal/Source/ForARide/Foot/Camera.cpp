@@ -66,12 +66,12 @@ namespace Ride
 	// Held up in the right hand a little below the eyes; for a picture of oneself at arm's length, higher, looking back and slightly down.
 	PhonePose Phone::Pose() const
 	{
-		const double Up_ = Eased(Raised), S = Eased(Turned), Swing = std::sin(Pi * S); PhonePose P; const Vec Rest{.26, -.62, .24}, Hold{Mix(.05, 0, std::max(Near, Eased(Tilted))), Mix(-.045, 0, Near), Mix(.36, .17, Near)}, Self{.13, .06, .60}; const Vec H = Hold + (Self - Hold) * S; P.At = Rest + (H - Rest) * Up_; P.At.X += .07 * Swing; P.At.Y -= .05 * Swing;
+		const double Up_ = Eased(Raised), S = Eased(Turned), Swing = std::sin(Pi * S); PhonePose P; const Vec Rest{.26, -.62, .24}, Hold{Mix(.05, 0, std::max(Near, Eased(Tilted))), Mix(-.045, 0, Near), Mix(.36, .17, Near)}, Self{.15, -.08, .38}; /* as far as an arm really reaches with the phone in the hand */ const Vec H = Hold + (Self - Hold) * S; P.At = Rest + (H - Rest) * Up_; P.At.X += .07 * Swing; P.At.Y -= .05 * Swing;
 		const double Tip = Mix(-1.2, Mix(-.1, .16, S), Up_) * (1 - Near); P.Right = {1, 0, 0}; P.Up = {0, std::cos(Tip), std::sin(Tip)}; P.Out = {0, std::sin(Tip), -std::cos(Tip)}; const double Roll = Mix(.5, 0, Up_) + .3 * Swing + Eased(Tilted) * Up_ * Pi / 2; const Vec R = P.Right, U = P.Up; P.Right = R * std::cos(Roll) + U * std::sin(Roll); P.Up = U * std::cos(Roll) - R * std::sin(Roll); P.Lit = Clamp((Raised - .25) * 3, 0, 1); return P;
 	}
 	Shot Phone::Picture(const Walker& Who) const
 	{
-		const Gaze G = Who.Eyes(.35); const Vec Fwd = WayOf(G.Yaw, G.Pitch), Right{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, Up = Right.Cross(Fwd); const PhonePose P = Pose(); Shot S; S.At = G.At + Right * P.At.X + Up * P.At.Y + Fwd * P.At.Z; S.Mm = Mm; S.Crop = bSelfie ? 6 : Nr == 1 ? 3.6 : 5.5; S.F = bSelfie ? 1.9 : Nr == 1 ? 1.8 : Nr == 3 ? 2.8 : 2.2; S.Focus = Focus; S.Look = Look; S.Shape = Tilted > .5 ? 3 : 8; S.bMirror = bSelfie;
+		const Gaze G = Who.Eyes(.35); const Vec Fwd = WayOf(G.Yaw, G.Pitch), Right{std::cos(G.Yaw), 0, -std::sin(G.Yaw)}, Up = Right.Cross(Fwd); const PhonePose P = Pose(); Shot S; const Vec Lens = Turned > .5 ? Vec{.13, .06, .60} : P.At; /* the picture itself is taken from a little further off than that, as on a stick, and the arm leads out of it beside the lens: Habits, SelfieArm */ S.At = G.At + Right * Lens.X + Up * Lens.Y + Fwd * Lens.Z; S.Mm = Mm; S.Crop = bSelfie ? 6 : Nr == 1 ? 3.6 : 5.5; S.F = bSelfie ? 1.9 : Nr == 1 ? 1.8 : Nr == 3 ? 2.8 : 2.2; S.Focus = Focus; S.Look = Look; S.Shape = Tilted > .5 ? 3 : 8; S.bMirror = bSelfie;
 		if (Turned > .5) { const Vec Face = G.At + Fwd * .09 - Up * .03 - Right * .10, D = Face - S.At; S.Yaw = std::atan2(-D.X, -D.Z); S.Pitch = std::atan2(D.Y, std::hypot(D.X, D.Z)); } // beside the face, so that there is room for what stands behind
 		else { S.Yaw = G.Yaw; S.Pitch = G.Pitch; }
 		S.Yaw += Shake.X; S.Pitch += Shake.Y; S.Roll = G.Roll * .5 + Shake.X * .4; return S;

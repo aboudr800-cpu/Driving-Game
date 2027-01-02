@@ -142,7 +142,7 @@ namespace Ride
 
 	// ---- for the game
 	Afoot Friend::Shown(double Now) const { const double T = Now + Skew - .1; return FeetT > FeetWasT && FeetT - FeetWasT < 1 ? Between(FeetWas, Feet, Clamp((T - FeetWasT) / (FeetT - FeetWasT), 0, 1.3)) : Feet; }
-	std::vector<NearCar> Party::Cars() { std::vector<NearCar> Out_; for (const auto& F : Crew) if (F->Visible()) { NearCar N = NearOf(*F->Car, &F->Door, F->Nr); N.bTaken = std::any_of(Crew.begin(), Crew.end(), [&F](const auto& O) { return O->bWalks && O->Rides == F->Id; }); if (F->bWalks) N.bStands = N.bStands && !F->Rides; Out_.push_back(N); } return Out_; }
+	std::vector<NearCar> Party::Cars() { std::vector<NearCar> Out_; for (const auto& F : Crew) if (F->Visible()) { NearCar N = NearOf(*F->Car, &F->Door, F->Nr); for (const auto& O : Crew) if (O->bWalks && O->Rides == F->Id) N.Taken |= uint8_t(1 << std::max<int>(1, O->Feet.Seat)); if (F->bWalks) N.bStands = N.bStands && !F->Rides; Out_.push_back(N); } return Out_; }
 	std::optional<Place> Party::Beside(const Friend& F, double& Speed) const
 	{
 		if (!F.Visible() || !On.Map) return std::nullopt; const CarPhysics& C = *F.Car; const auto Busy = [&](double X, double Z, double Room) { if (On.Road) for (const auto& O : On.Road->List) if (std::hypot(O->X - X, O->Z - Z) < Room + O->Length / 2) return true; return std::any_of(Crew.begin(), Crew.end(), [&](const auto& O) { return O->Visible() && std::hypot(O->Car->Pos.X - X, O->Car->Pos.Z - Z) < std::min(6., Room); }); };

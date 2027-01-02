@@ -64,6 +64,9 @@ namespace Ride
 
 	double Sheet::Width(Face F, double Size, const std::string& S, double Stretch, double Apart) { double W = 0; for (size_t K = 0; K < S.size();) W += Find(F, S, K).Advance * Stretch / 1000 + Apart; return S.empty() ? 0 : (W - Apart) * Size; }
 
+	static int Widest(Face F) { static std::array<int, 16> Of{}; int& Is = Of[size_t(F) % Of.size()]; if (!Is) for (char C = '0'; C <= '9'; C++) { size_t K = 0; Is = std::max(Is, Find(F, std::string(1, C), K).Advance); } return Is; }
+	double Sheet::LongOf(Face F, double Size, const std::string& S, double Stretch, double Apart) const { double W = Width(F, Size, S, Stretch, Apart); if (bEven) for (size_t K = 0; K < S.size(); K++) if (S[K] >= '0' && S[K] <= '9') { size_t At = K; W += (Widest(F) - Find(F, S, At).Advance) * Stretch / 1000 * Size; } return W; }
+
 	void Sheet::Shape(int Nr, double X, double Y, double Size, const Ink& C, double Stretch, double Heavy, double Sk)
 	{
 		const Glyph& G = Glyphs[Nr]; const double U = Size / 1000; std::vector<Spot2> P; std::vector<uint32_t> In, All; int Pt = G.Point;
@@ -72,8 +75,8 @@ namespace Ride
 	}
 	double Sheet::Text(Face F, double X, double Y, double Size, const std::string& S, const Ink& C, double Align, double Stretch, double Heavy, double Lean, double Apart)
 	{
-		const double Long = Width(F, Size, S, Stretch, Apart); double At = X - Long * Align; for (size_t K = 0; K < S.size();) { const Glyph& G = Find(F, S, K); Shape(int(&G - Glyphs), At, Y, Size, C, Stretch, Heavy, std::tan(Lean * Pi / 180)); At += (G.Advance * Stretch / 1000 + Apart) * Size; }
-		return Long;
+		const int Most = bEven ? Widest(F) : 0; const double All = LongOf(F, Size, S, Stretch, Apart); double At = X - All * Align; for (size_t K = 0; K < S.size();) { const bool bFigure = Most && S[K] >= '0' && S[K] <= '9'; const Glyph& G = Find(F, S, K); const double Is = bFigure ? Most : G.Advance; Shape(int(&G - Glyphs), At + (Is - G.Advance) / 2 * Stretch / 1000 * Size, Y, Size, C, Stretch, Heavy, std::tan(Lean * Pi / 180)); At += (Is * Stretch / 1000 + Apart) * Size; }
+		return All;
 	}
 
 	void Sheet::Shade(double X, double Y, double W, double H, const Ink& A, const Ink& B, const Ink& C, const Ink& D)

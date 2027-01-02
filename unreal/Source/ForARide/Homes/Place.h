@@ -39,7 +39,7 @@ namespace Ride::Homes
 
 		// One step. bRules: this computer decides (the owner's own, or everybody's for a house without one); otherwise Want is what the owner said last. Clock: the room's, in seconds, so that turntables stand alike for everybody.
 		void Step(const std::vector<Body>& About, double Clock, double Dt, bool bRules); Wanted Want;
-		std::vector<double> Open, Up, Turn; double Deck = 0; double Rose = 0; bool OnDeck(const Vec& World) const; // Open: each door, 0 to 1; Up: each lift, metres; Turn: each turntable; Deck: how high the elevator is; Rose: how much of that in the last step, which whoever is on it goes along with
+		std::vector<double> Open, Up, Turn; std::vector<double> Spun; bool Swings(Vec& World, double& By, double Reach) const; double Deck = 0; double Rose = 0; bool OnDeck(const Vec& World) const; // Open: each door, 0 to 1; Up: each lift, metres; Turn: each turntable; Spun: how far it turned in the last step; Swings: whoever stands within Reach of the middle of one that turns goes round with it by that much, a car as well as people; Deck: how high the elevator is; Rose: how much of that in the last step, which whoever is on it goes along with
 		enum class Hears : uint8_t { DoorSlides, GarageOpens, GarageShuts, LiftStarts, LiftStops, DeckStarts, DeckStops }; struct Noise { Hears What; Vec Where; }; std::vector<Noise> Heard; // since they were last taken away
 
 		// ---- what one can do where one stands

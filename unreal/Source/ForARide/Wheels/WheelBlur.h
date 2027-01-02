@@ -22,7 +22,7 @@ namespace Ride
 
 		// How far a wheel turns while the eye takes in one moment, in turns; and how much of the sheet is there: it comes in over the sharp spokes, and once it is whole they are taken away.
 		static double Arc(double Omega) { const double A = (Omega < 0 ? -Omega : Omega) * Moment / 6.283185307179586; return A > 1 ? 1 : A; }
-		static double Shows(double Arc_) { const double K = Clamp((Arc_ - .02) / .02, 0, 1); return K * K * (3 - 2 * K); }
+		static double Shows(double Arc_) { const double K = Clamp((Arc_ - .06) / .08, 0, 1); /* from a good 9 mph on, whole at 22: below that the eye follows each spoke, and no picture shows them jump */ return K * K * (3 - 2 * K); }
 		static constexpr double Moment = .03; // seconds
 	private:
 		static double Clamp(double X, double A, double B) { return X < A ? A : X > B ? B : X; }

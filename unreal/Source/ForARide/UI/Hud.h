@@ -24,5 +24,7 @@ namespace Ride
 		void Draw(Sheet& S, const HudState& H, const Choices& C, const RoadMap* Roads, double Dt);
 		static void Gauge(Sheet& S, double X, double Y, double Scale, const HudState& H, Units U); // X, Y: its lower right corner; at Scale 1 it is 1430 by 670
 		double MapShown = 0;
+	private:
+		double Rpm_ = -1, Speed_ = 0; Reading Says_; // what the gauge shows: the needle has a little weight, as a real one, and does not shiver with every slip of the tires
 	};
 }

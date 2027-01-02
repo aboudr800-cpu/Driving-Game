@@ -13,8 +13,9 @@ namespace Ride
 {
 	struct Round { double X = 0, Z = 0, R = 0; };                                                                            // a tree's trunk, a boulder, a post
 	CarShape ShapeOf(const CarPhysics& Car);
-	// A car with doors one can go up to: the player's own, or a friend's as it is drawn here. Seats: how many, the driver's first. bTaken: somebody else sits beside the driver, or is getting in there.
-	struct NearCar { Vec Pos, Right, Up, Fwd, Vel; double Spin = 0; const CarSpec* S = nullptr; Doors* D = nullptr; int Id = 0; bool bStands = true, bTaken = false; int Seats() const { return S->Id == "nascar" || S->Id == "gt3r" ? 1 : 2; } }; NearCar NearOf(const CarPhysics& Car, Doors* D, int Id = 0); CarShape ShapeOf(const NearCar& Car);
+	// A car with doors one can go up to: the player's own, or a friend's as it is drawn here. Seats: how many, the driver's first, then the one beside, then behind that one and behind the driver. Taken: a bit for each one somebody else sits in or is getting into.
+	int SeatsIn(const CarSpec& S); Vec SeatOf(const CarSpec& S, int Seat); // where the eyes are in it, in the car's own measure; the back seats are measured in the models (M4, Trackhawk, 400R: the others have none one could sit on)
+	struct NearCar { Vec Pos, Right, Up, Fwd, Vel; double Spin = 0; const CarSpec* S = nullptr; Doors* D = nullptr; int Id = 0; bool bStands = true; uint8_t Taken = 0; int Seats() const { return SeatsIn(*S); } bool IsFree(int Seat) const { return Seat > 0 && Seat < Seats() && !(Taken >> Seat & 1); } }; NearCar NearOf(const CarPhysics& Car, Doors* D, int Id = 0); CarShape ShapeOf(const NearCar& Car);
 
 	struct CellPlants; void TrunksOf(const CellPlants& Of, double X, double Z, double Far, std::vector<Round>& Out); // the trunks and boulders of one square of World/RidePlants
 
@@ -22,7 +23,7 @@ namespace Ride
 	struct Footfall { Sole On = Sole::Asphalt; double Loud = 1; bool bLeft = false, bLanding = false; };                      // for the ears
 	enum class Doing : uint8_t { Sitting, GettingOut, Walking, Vaulting, Fallen, GettingIn, AtTable }; // AtTable: on a chair of the casino (Net/House), only told to friends
 
-	struct WalkInput { double Along = 0, Across = 0, TurnBy = 0, LookBy = 0; bool bRun = false, bSlow = false, bCrouch = false, bJump = false, bUse = false, bDoor = false; }; // Along and Across from -1 to 1; TurnBy and LookBy in radians since the last step, right and up; bUse: get in or out, just pressed; bDoor: only open or shut the nearest door
+	struct WalkInput { double Along = 0, Across = 0, TurnBy = 0, LookBy = 0; bool bRun = false, bSlow = false, bCrouch = false, bJump = false, bUse = false, bDoor = false; }; // Along and Across from -1 to 1; TurnBy and LookBy in radians since the last step, right and up; bUse: get in or out, just pressed; bJump on a friend's seat: over to the next free one; bDoor: only open or shut the nearest door
 	struct Gaze { Vec At; double Yaw = 0, Pitch = 0, Roll = 0; };
 
 	class Walker
@@ -54,11 +55,11 @@ namespace Ride
 		struct Fence { double Off, Nx, Nz, Thick; bool bLow; }; void Fences(double X, double Z, std::vector<Fence>& Out) const; // Off: metres beyond it, below 0 on the road's side; N points away from the road
 		const RideMap& Map; Doing State = Doing::Sitting; double Since = 0, Dip = 0, DipV = 0, Fallen = 0, Idle = 0, Gait = 0, Top = 0, Bank = 0, Rise = 0; int Side = -1; bool bLeftNext = false; Vec From, To;
 		// At a door. In the car's own measure where it says so, so that everything goes along if the car rolls. Go: since the body began to move through the doorway, below 0 while the hand is still at the handle.
-		int Where = -1, Seat = 0; double Go = -1, Reach = 0, Open = 1; double SlipRoll = 0; Vec Slip, StandAt, Stand_, ReadyAt, SeatEye, HandAt, WasVel, Pull, Last; Vec CarRight, CarUp, CarFwd; double FromYaw = 0, FromPitch = 0, SeatYaw = 0, Head = 0, Nod = 0; int Behind = -1, BehindSide = 0;
+		int Where = -1, Seat = 0; double Go = -1, Reach = 0, Open = 1; double SlipRoll = 0; Vec Slip, StandAt, Stand_, ReadyAt, SeatEye, HandAt, WasVel, Pull, Last, Moved; Vec CarRight, CarUp, CarFwd; double FromYaw = 0, FromPitch = 0, SeatYaw = 0, Head = 0, Nod = 0; int Behind = -1, BehindSide = 0;
 		 mutable std::vector<Round> Rounds; mutable std::vector<Solid> Walls; mutable std::vector<Fence> Rails;
 	};
 
 	// Someone else's person, sent some ten to twenty times a second and drawn between two such moments.
-	struct Afoot { float X = 0, Y = 0, Z = 0, Yaw = 0, Pitch = 0, Body = 0, Speed = 0, Phase = 0, Low = 0; Doing What = Doing::Walking; uint8_t Hand = 0, Ride = 0; bool operator==(const Afoot&) const = default; }; // Hand: 0 nothing, 1 the phone, 2 the phone for a picture of themselves, from 3 on what Foot/Habits says, plus 2. Ride: 0, or 1 and the number of whose car they are in; sitting there, that car is where they are
+	struct Afoot { float X = 0, Y = 0, Z = 0, Yaw = 0, Pitch = 0, Body = 0, Speed = 0, Phase = 0, Low = 0; Doing What = Doing::Walking; uint8_t Hand = 0, Ride = 0, Seat = 0; bool operator==(const Afoot&) const = default; }; // Hand: 0 nothing, 1 the phone, 2 the phone for a picture of themselves, from 3 on what Foot/Habits says, plus 2. Ride: 0, or 1 and the number of whose car they are in; sitting there, that car is where they are. Seat: which one, as NearCar counts them
 	using AfootBytes = std::array<uint8_t, 20>; AfootBytes Pack(const Afoot& A); Afoot Unpack(const AfootBytes& B); Afoot Between(const Afoot& A, const Afoot& B, double T);
 }

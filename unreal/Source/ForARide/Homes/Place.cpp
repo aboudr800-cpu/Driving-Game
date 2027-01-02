@@ -31,7 +31,7 @@ namespace Ride::Homes
 		Leaf L; const double S = Nr * Tall + Clamp(Open, 0, 1) * High; double Up, In; On(S, L.Up, L.In); On(S + Tall, Up, In); L.Tip = std::atan2(In - L.In, Up - L.Up) / (Pi / 2); return L;
 	}
 
-	Site::Site(const Plan& P, Kind K, int Nr, Vec Where, double Turned_) : Is(P), Of(K), Lot(Nr), At(Where), Yaw(Turned_), Round(PlaceRound(P)), Open(P.Doors.size()), Up(P.Spots.size()), Turn(P.Spots.size()), Usual(Home::New(K).Done), U(PlaceTurned({1, 0, 0}, Turned_)), V(PlaceTurned({0, 0, 1}, Turned_)), Moves(P.Spots.size()), Shuts(P.Doors.size()) { if (P.Platform) Deck = P.Platform->Y; for (size_t I = 0; I < Turn.size(); I++) if (P.Spots[I].bCanTurn) Turn[I] = P.Spots[I].Yaw; }
+	Site::Site(const Plan& P, Kind K, int Nr, Vec Where, double Turned_) : Is(P), Of(K), Lot(Nr), At(Where), Yaw(Turned_), Round(PlaceRound(P)), Open(P.Doors.size()), Up(P.Spots.size()), Turn(P.Spots.size()), Spun(P.Spots.size()), Usual(Home::New(K).Done), U(PlaceTurned({1, 0, 0}, Turned_)), V(PlaceTurned({0, 0, 1}, Turned_)), Moves(P.Spots.size()), Shuts(P.Doors.size()) { if (P.Platform) Deck = P.Platform->Y; for (size_t I = 0; I < Turn.size(); I++) if (P.Spots[I].bCanTurn) Turn[I] = P.Spots[I].Yaw; }
 	Vec Site::ToWorld(const Vec& P) const { return {At.X + U.X * P.X + V.X * P.Z, At.Y + P.Y, At.Z + U.Z * P.X + V.Z * P.Z}; }
 	Vec Site::ToHouse(const Vec& W) const { const double X = W.X - At.X, Z = W.Z - At.Z; return {X * U.X + Z * U.Z, W.Y - At.Y, X * V.X + Z * V.Z}; }
 
@@ -85,6 +85,10 @@ namespace Ride::Homes
 	// ---- what moves
 	bool Site::Near_(const Plan::Door& D, const Vec& P, double Ahead, double Wider) const { const double Dx = P.X - D.X, Dz = P.Z - D.Z; return std::abs(Dx * D.Ux + Dz * D.Uz) < D.A + Wider && std::abs(Dz * D.Ux - Dx * D.Uz) < Ahead && P.Y > D.Low - 1.2 && P.Y < D.Low + 2; }
 	bool Site::OnDeck(const Vec& W) const { if (!Is.Platform) return false; const Vec P = ToHouse(W); return Is.Platform->In(P.X, P.Z, -.05) && P.Y > Deck - .6 && P.Y < Deck + 3; }
+	bool Site::Swings(Vec& W, double& By, double Reach) const
+	{
+		const Vec P = ToHouse(W); for (size_t I = 0; I < Is.Spots.size(); I++) if (const auto& S = Is.Spots[I]; Spun[I] != 0 && std::hypot(P.X - S.X, P.Z - S.Z) < Reach && std::abs(P.Y - GarageFloor(S)) < 1.5) { const Vec Mid{S.X, P.Y, S.Z}; By = Spun[I]; W = ToWorld(Mid + PlaceTurned(P - Mid, By)); return true; } return false;
+	}
 	void Site::Step(const std::vector<Body>& About, double Clock, double Dt, bool bRules)
 	{
 		std::vector<std::pair<Vec, const Body*>> Here; for (const Body& B : About) if (Far(B.At.X, B.At.Z) < Round + 12) Here.push_back({ToHouse(B.At), &B});
@@ -119,7 +123,7 @@ namespace Ride::Homes
 		for (size_t I = 0; I < Is.Spots.size(); I++)
 		{
 			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += Has && Had == Owner ? Clamp(Goal - Was, -.16 * Dt, .16 * Dt) : Goal - Was; /* whoever has just come finds it where it is */ const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
-			if (Is.Spots[I].bCanTurn) Turn[I] = Is.Spots[I].Yaw + (P && P->On == Stand::Turntable ? std::fmod(P->Turn / 60 * Clock, 1) * 2 * Pi : 0);
+			if (const double Before = Turn[I]; Is.Spots[I].bCanTurn) { Turn[I] = Is.Spots[I].Yaw + (P && P->On == Stand::Turntable ? std::fmod(P->Turn / 60 * Clock, 1) * 2 * Pi : 0); const double By = std::remainder(Turn[I] - Before, 2 * Pi); Spun[I] = std::abs(By) < .05 ? By : 0; /* a leap is the clock of a room one has just come into */ }
 		}
 		if (!Want.bParty) Guests.clear(); else if (const Look Now = Wearing(); Guests.empty() || Now.Of != Dressed.Of) { Dressed = Now; Guests = Invite(9); } // they make way when the furniture is changed
 		Had = Has ? Owner : 0;
