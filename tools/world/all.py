@@ -1,8 +1,9 @@
 """The whole big map from nothing, in one go: unreal/Data/world.ride, .lands, .names, .shops, casino_world.* and what stands on it (unreal/Import/City, StopParts). Ten minutes or so, and 8 GB of memory.
     python tools/world/all.py [work folder, else work/world] [from which step on]
-The maps there are now are made afresh in the work folder, without their towns; those in unreal/Data stay as they are. A step that fails can be tried again from its number."""
-import os, shutil, subprocess, sys, time
-W = sys.argv[1] if len(sys.argv) > 1 else 'work/world'; FROM = int(sys.argv[2]) if len(sys.argv) > 2 else 1; os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); U, CITY, STOPS, DATA = 'tools/unreal', 'unreal/Import/City', 'unreal/Import/StopParts', 'unreal/Data'; os.environ['PYTHONUTF8'] = '1'
+The maps there are now are made afresh in the work folder, without their towns; those in unreal/Data stay as they are. A step that fails can be tried again from its number.
+    python tools/world/all.py <work folder> --since <commit>: from the first step on whose script has changed since then; all of it if a script changed that is no step, or if the work folder no longer has what the earlier steps left."""
+import ast, os, re, shutil, subprocess, sys, time
+W = sys.argv[1] if len(sys.argv) > 1 else 'work/world'; FROM = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != '--since' else 1; os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); U, CITY, STOPS, DATA = 'tools/unreal', 'unreal/Import/City', 'unreal/Import/StopParts', 'unreal/Data'; os.environ['PYTHONUTF8'] = '1'
 for d in ('plain', 'forest', 'stops', 'old'): os.makedirs(f'{W}/{d}', exist_ok=True)
 for d in (CITY, STOPS, DATA): os.makedirs(d, exist_ok=True)
 def py(*a): return [sys.executable, *a]
@@ -18,6 +19,15 @@ STEPS = [
     ('where the city is', py('tools/world/city.py', step(3), LINES, f'{CITY}/canyon_lots.json', f'{CITY}/world_lots.json')), ('streets and houses', py(f'{U}/city_layout.py', step(3), f'{DATA}/world.ride', CITY, 'world')),
     ('ground under walls and rails', py('tools/world/feet.py', f'{DATA}/world.ride', f'{STOPS}/world_stops.json')),
     ('countries, water, names', py('tools/world/regions.py', W, f'{DATA}/world.ride', f'{DATA}/world.lands', CITY)), ('signs and lamps', py('tools/world/roadside.py', f'{DATA}/world.ride', LINES, CITY))]
+def since(commit):
+    git = lambda *a: subprocess.run(['git', *a], capture_output=True, encoding='utf-8'); new = git('diff', '--name-only', commit, 'HEAD', '--', 'tools', 'src'); before = git('show', f'{commit}:tools/world/all.py')
+    if new.returncode or before.returncode: return 1
+    lines = lambda t: [ast.dump(e) for q in ast.walk(ast.parse(t)) if isinstance(q, ast.Assign) and getattr(q.targets[0], 'id', '') == 'STEPS' for e in q.value.elts]; old, now = lines(before.stdout), lines(open(__file__, encoding='utf-8').read()); files = set(new.stdout.split()); known = {a.replace(os.sep, '/') for _, c in STEPS for a in c}
+    for f in files - known - {'tools/world/all.py', 'tools/world/changed.py'}:  # something that the steps read
+        if f.startswith('tools/world/') or f.endswith('.py') and any(re.search(rf'^\s*(from|import)\b.*\b{re.escape(os.path.basename(f)[:-3])}\b', open(q, encoding='utf-8').read(), re.M) for q in known if q.endswith('.py') and os.path.exists(q)): return 1
+    if [l for l in old if l not in now] or [l for l in now if l in old] != old: return 1  # a step is gone, or they come in another order
+    k = next((k for k, (_, c) in enumerate(STEPS, 1) if now[k - 1] not in old or files & set(c)), len(STEPS) + 1); town = next(k for k, v in enumerate(STEPS, 1) if v[0] == 'streets and houses'); return k if k > town and all(os.path.exists(f) for f in (LINES, step(1), step(3), f'{DATA}/world.ride', f'{STOPS}/world_stops.json')) else 1  # before the town nearly everything hangs on everything
+if sys.argv[2:3] == ['--since']: FROM = since(sys.argv[3]); print(f'from step {FROM} on')
 for k, (what, cmd) in enumerate(STEPS, 1):
     if k < FROM: continue
     t = time.time(); print(f'{k}/{len(STEPS)} {what} ...', end=' ', flush=True)

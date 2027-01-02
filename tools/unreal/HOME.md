@@ -38,7 +38,7 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 
 ### What to look at in this version (2 January 2027)
 
-**The player's seven photos and the pool (2 January 2027, none of it tried in Unreal).** `build` runs what is needed by itself, because its scripts changed: the houses' models again, the big map's data and its ground again, the stops. Then look at:
+**The player's seven photos and the pool (2 January 2027, none of it tried in Unreal).** `build` runs what is needed by itself, and since today only that ("Only what has changed" below): about 400 of 7000 squares of ground, not the map. Then look at:
 
 1. Glass house, pool: clear water, tiles and lights to be seen? If it is still black, look at the `Opacity` of `M_HomeWater` first: it must come from `Cover` = 0. Jump in at the deep end and walk at each side: one climbs out after a quarter of a second, or at once with the jump key. Not over the side above the cliff.
 2. Bedroom by day and by night, and the garage's stairs by night: neither murky nor glaring? To turn: `Ride.HomeEvLow` (4.5, smaller is brighter), `Ride.HomeEvHigh` (6.6, by night), `Ride.HomeEvDay` (4.5, larger is brighter by day). Write back the best numbers. Walk in and out: no jump in the light.
@@ -102,6 +102,18 @@ Only C++, `DefaultEngine.ini` and nothing to build again on the maps. What was c
 2. ★ `node tools/unreal/prepare.mjs wheels spins` (some ten minutes; the tires' pictures are made afresh because each now has a fast one).
 3. ★ In the Output Log (Cmd): `unreal_wheels.py`, `unreal_cars.py`, `unreal_traffic.py`. No map has to be built again.
 4. Look, on a sunny day from the side and from behind, with a rim of the workshop, a car's own, police and traffic: from standing to 100 mph the spokes should run together without a jump and never stand still or turn backwards; the brakes should show through. A sheet that is not there: is it facing the wrong way (`FRideSheet::Mesh`, the order of the corners)? Too bright in the shade of the fender: `r.TranslucencyLightingVolumeDim`, or darken `Color` in `M_RimSpin`.
+
+## Only what has changed (2 January 2027)
+
+The player: an update must never mean the whole map again. `build` now looks at what came out, not at what ran (tested with a pretended PC, `node tools/unreal/build_test.mjs`; not yet with Unreal):
+
+- **Cars**: only those whose own folder in `Import/CarParts` came out different. Only a change of `unreal_cars.py` itself makes all of them.
+- **Houses**: a model or picture that comes out as it was keeps its old date, and `unreal_homes.py` passes it over.
+- **The map's data**: from the first script on that has changed (`all.py --since`), if `work/world` is still there. Keep that folder.
+- **The map's ground**: `tools/world/changed.py` compares the new map with the one whose ground stands in Unreal (`Import/ground.ride`), and `unreal_ground.py` makes only the squares that differ. All of it only if roads, towns or meetings were added or taken away, or more than 2000 squares differ. A change in `World/RideMesh.cpp` is not noticed by this, as before.
+- **Stops, city, race park with casino**: each by itself, only if its own script or what it reads is different. New materials no longer make the map again.
+
+First time on this PC: `build --plan`. If it wants things that are made already ("not done yet", or a whole map), because steps were run by hand before: `build --have <commit>` with the commit that everything here was really made from (version 2: bb1fe0f), then `build --plan` again. **Never let it make the whole map without asking the player**: `world-start` in the list, or `world-land` with anything but "... of some 7000 squares", means that.
 
 ## Quick builds (31 December 2026)
 
