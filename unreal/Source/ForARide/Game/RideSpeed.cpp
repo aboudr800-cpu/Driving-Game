@@ -16,9 +16,9 @@ void FRideSpeed::Back() { for (const auto& [V, Was] : Before) V->Set(Was, ECVF_S
 void FRideSpeed::Know(const char* What) { if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(UTF8_TO_TCHAR(What))) if (!Before.ContainsByPredicate([V](const TPair<IConsoleVariable*, float>& B) { return B.Key == V; })) Before.Add({V, V->GetFloat()}); }
 void FRideSpeed::Save(int32 Step)
 {
-	for (const Ride::Spares& S : Ride::RoadSpares) Know(S.What); for (const Ride::Level& L : Ride::Levels) Know(L.What);
+	for (const Ride::Spares& S : Ride::RoadSpares) Know(S.What); for (const Ride::Level& L : Ride::CardLevels) Know(L.What);
 	const auto Put = [&](const char* What) { if (IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(UTF8_TO_TCHAR(What))) for (const auto& [Known, Was] : Before) if (Known == V) { const float To = Pool.bNoRays && FCStringAnsi::Strcmp(What, "r.Lumen.HardwareRayTracing") == 0 ? 0.f : float(Ride::Asked(What, double(Was), Chosen, Step)); if (!FMath::IsNearlyEqual(V->GetFloat(), To)) V->Set(To, ECVF_SetByConsole); } };
-	for (const Ride::Spares& S : Ride::RoadSpares) Put(S.What); for (const Ride::Level& L : Ride::Levels) if (FCStringAnsi::Strcmp(L.What, "r.Streaming.PoolSize") != 0) Put(L.What); // the textures' share is the Pool's
+	for (const Ride::Spares& S : Ride::RoadSpares) Put(S.What); for (const Ride::Level& L : Ride::CardLevels) if (FCStringAnsi::Strcmp(L.What, "r.Streaming.PoolSize") != 0) Put(L.What); // the textures' share is the Pool's
 }
 void FRideSpeed::Choose(int32 Level)
 {

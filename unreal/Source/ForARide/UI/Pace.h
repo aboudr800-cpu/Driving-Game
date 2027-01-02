@@ -39,12 +39,12 @@ namespace Ride
 
 	// The player's own choice, Settings, Graphics: 0 best looks (as the project has it), 1 balanced, 2 fast. Ray tracing by the card's own units is the dearest single thing there is, in time and with 2 GB of its memory.
 	struct Level { const char* What; double At[3]; };
-	constexpr Level Levels[] = {{"r.Lumen.HardwareRayTracing", {-1, -1, 0}}, {"r.RayTracing.ResidentGeometryMemoryPoolSizeInMB", {-1, 900, 400}}, {"r.Streaming.PoolSize", {-1, 2400, 1800}}, {"r.Shadow.Virtual.ResolutionLodBiasDirectional", {-1, 1, 1.5}}, {"r.VolumetricFog.GridPixelSize", {-1, 16, 20}}, {"r.Nanite.MaxPixelsPerEdge", {-1, -1, 2}}, {"r.Lumen.Reflections.DownsampleFactor", {-1, -1, 2}}, {"r.DynamicRes.MaxScreenPercentage", {-1, 77, 67}}, {"r.DynamicRes.MinScreenPercentage", {-1, 55, 50}}, {"r.DynamicRes.FrameTimeBudget", {-1, 11, 9}}};
+	constexpr Level CardLevels[] = {{"r.Lumen.HardwareRayTracing", {-1, -1, 0}}, {"r.RayTracing.ResidentGeometryMemoryPoolSizeInMB", {-1, 900, 400}}, {"r.Streaming.PoolSize", {-1, 2400, 1800}}, {"r.Shadow.Virtual.ResolutionLodBiasDirectional", {-1, 1, 1.5}}, {"r.VolumetricFog.GridPixelSize", {-1, 16, 20}}, {"r.Nanite.MaxPixelsPerEdge", {-1, -1, 2}}, {"r.Lumen.Reflections.DownsampleFactor", {-1, -1, 2}}, {"r.DynamicRes.MaxScreenPercentage", {-1, 77, 67}}, {"r.DynamicRes.MinScreenPercentage", {-1, 55, 50}}, {"r.DynamicRes.FrameTimeBudget", {-1, 11, 9}}};
 	constexpr bool MoreIsCheaper(std::string_view What) { return What != "r.Lumen.HardwareRayTracing" && What != "r.RayTracing.ResidentGeometryMemoryPoolSizeInMB" && What != "r.Streaming.PoolSize" && What.substr(0, 13) != "r.DynamicRes."; }
 	// What a setting is to be, from what the project has, what the player chose and what is being saved on the road: the cheapest of them, so that saving never makes anything dearer.
 	inline double Asked(std::string_view What, double Base, int Chosen, int Step)
 	{
-		double V = Base; const auto Take = [&](double To) { if (To >= 0) V = MoreIsCheaper(What) ? std::max(V, To) : std::min(V, To); }; for (const Level& L : Levels) if (What == L.What) Take(L.At[std::clamp(Chosen, 0, 2)]); for (const Spares& S : RoadSpares) if (What == S.What) Take(S.At[std::clamp(Step, 0, int(Casino::Thrift::Most))]); return V;
+		double V = Base; const auto Take = [&](double To) { if (To >= 0) V = MoreIsCheaper(What) ? std::max(V, To) : std::min(V, To); }; for (const Level& L : CardLevels) if (What == L.What) Take(L.At[std::clamp(Chosen, 0, 2)]); for (const Spares& S : RoadSpares) if (What == S.What) Take(S.At[std::clamp(Step, 0, int(Casino::Thrift::Most))]); return V;
 	}
 
 	// Textures give way where the card's memory runs out: half a gigabyte at a time, or at once as much as is missing, and they do not come back before a minute with a lot to spare.

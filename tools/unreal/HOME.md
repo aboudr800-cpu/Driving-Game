@@ -113,6 +113,8 @@ The player: an update must never mean the whole map again. `build` now looks at 
 - **The map's ground**: `tools/world/changed.py` compares the new map with the one whose ground stands in Unreal (`Import/ground.ride`), and `unreal_ground.py` makes only the squares that differ. All of it only if roads, towns or meetings were added or taken away, or more than 2000 squares differ. A change in `World/RideMesh.cpp` is not noticed by this, as before.
 - **Stops, city, race park with casino**: each by itself, only if its own script or what it reads is different. New materials no longer make the map again.
 
+`--have` and `--plan` only read and write notes: no fetching, compiling or settings files. Before code is pushed from anywhere: `python tools/unreal/check_names.py` (two things of one name, names that are gone; it finds both mistakes of 2 January).
+
 First time on this PC: `build --plan`. If it wants things that are made already ("not done yet", or a whole map), because steps were run by hand before: `build --have <commit>` with the commit that everything here was really made from (version 2: bb1fe0f), then `build --plan` again. **Never let it make the whole map without asking the player**: `world-start` in the list, or `world-land` with anything but "... of some 7000 squares", means that.
 
 ## Quick builds (31 December 2026)
