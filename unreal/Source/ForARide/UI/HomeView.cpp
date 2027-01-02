@@ -93,7 +93,7 @@ namespace Ride
 
 	void HomeView::Say(const Line& R, const Estate& E, std::string& Left, std::string& V, double& Share, std::string& Help) const
 	{
-		const Home* H = E.Find(Of); Share = -1; if (!H) return; const Parked& P = H->Garage[size_t(Spot)]; const Homes::Glow& G = R.Nr ? H->Done.Garage : H->Done.House; const auto NameOfCar = [&](const std::string& Id) { for (const Auto& A : Autos) if (A.Id == Id) return A.Name.substr(std::min(A.Name.size(), size_t(5))); return std::string("Empty"); };
+		const Home* H = E.Find(Of); Share = -1; if (!H) return; const Parked& P = H->Garage[size_t(Spot)]; const Homes::Glow& G = R.Nr ? H->Done.Garage : H->Done.House; const auto NameOfCar = [&](const std::string& Id) { if (Homes::bJob(Id)) return std::string("Customer's car"); for (const Auto& A : Autos) if (A.Id == Id) return A.Name.substr(std::min(A.Name.size(), size_t(5))); return std::string("Empty"); };
 		switch (R.Is)
 		{
 		case Job::Theme: { const int N = Chosen(R, E); Left = "Ready look"; V = N < 0 ? "Your own" : Themes()[size_t(N)].Name; Help = N < 0 ? "Six complete looks to begin with. Your own is kept, you can always go back to it" : Themes()[size_t(N)].Says; break; }

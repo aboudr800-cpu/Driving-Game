@@ -1,7 +1,7 @@
 """The three houses and the custom shop as models to walk through, built from plan.py: the bare house, everything one can choose as a model of its own, doors, lifts and the elevator as parts that move.
     pip install bpy numpy pillow, or run it inside Blender 5; after fetch.py
     python build_houses.py write FOLDER [glass tower estate shop choices looks things gather] [part=1/3] [small=4: pictures a quarter as fine, for a quick try]     .rmesh files (see car_parts.py), T_Ho*.png, and one home_*.json for each; no names: all of it, in this order
-    python build_houses.py paint PICTURE.jpg glass|tower|estate|shop VIEW[,VIEW] [look=coast] [Part=choice ...] [width=1280 rays=48]
+    python build_houses.py paint PICTURE.jpg glass|tower|estate|shop VIEW[,VIEW] [look=coast] [Part=choice ...] [width=1280 rays=48] [name=Night_Shift logo=3: what stands on the front]
 Instead of choices: movers and any of KINDS, each on its own, to run several at a time.
 In the game a slot called @walls wears whatever the owner has chosen for the walls: home_things.json says which look that is. Game axes in the .rmesh: -z ahead is x there, right is y, up is z."""
 import re, shutil; from house_bodies import *; from PIL import Image
@@ -11,7 +11,7 @@ nice = lambda n: re.sub(r'\W+', '_', n)
 # ================ pictures
 def paint(out, house, views):
     views = views.split(','); view = views[0]
-    theme = THEMES.get(OPT.get('look', 'coast'), {}); look = {p: theme.get(p, L_[0]) for p, L_ in PARTS.items()}; look.update({k: v for k, v in OPT.items() if k in PARTS}); [PARTS.__setitem__(k, [look[k]]) for k in PARTS]; p = HOUSES[house](); choices([k for k in KINDS if k != 'letters' and k != ('feature' if house == 'glass' else 'featurewide')]); movers()
+    theme = THEMES.get(OPT.get('look', 'coast'), {}); look = {p: theme.get(p, L_[0]) for p, L_ in PARTS.items()}; look.update({k: v for k, v in OPT.items() if k in PARTS}); [PARTS.__setitem__(k, [look[k]]) for k in PARTS]; p = HOUSES[house](); choices([k for k in KINDS if k not in ('letters', 'logos') and k != ('feature' if house == 'glass' else 'featurewide')]); movers(); OPT.get('name') and named(OPT['name'].replace('_', ' '), int(OPT.get('logo', 1)))
     cars = ['sp3', 'gt3r']; show = [(f'{house}_body', Matrix(), None)] + [(g, Matrix(), None) for g in GROUPS if (m := re.match(rf'{house}_(\w+?)_(\w+)$', g)) and m[1] in look and look[m[1]] == m[2] and m[1] != 'gdoor'] + [(m, X, None) for part_, c, m, X in THINGS[house] if look[part_] == c]
     z = {'glass': -5.4, 'tower': 100., 'estate': 0., 'shop': .02}[house]; mine = [q for q in p.spots]
     for i, (x, y, yaw, lift, turn) in enumerate(mine):

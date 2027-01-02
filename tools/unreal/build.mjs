@@ -33,7 +33,7 @@ const STEPS = [
   { name: 'prepare-spins', was: 'prepare-cars', says: 'How wheels look when they turn fast', node: ['prepare.mjs', '--again', 'spins'], from: ['wheel_spins.py'], eats: ['Import/CarParts', 'Import/Tires', 'Data/Rims'], needs: ['prepare-cars'] },
   { name: 'prepare-places', says: 'Casino and gas stations', node: ['prepare.mjs', '--again', 'casino', 'stops'], from: ['casino_parts.py', 'casino_surfaces.py', 'casino', 'shop_inside.py', 'more_parts.py', 'stop_parts.py', 'canyon_parts.py'], writes: ['Import/Casino', 'Import/StopParts'] },
   { name: 'prepare-goods', says: 'What lies on the shops\' shelves', python: ['fill_shops.py', 'unreal/Import/Store', 'unreal/Data/goods.txt'], from: ['fill_shops.py', 'goods.py'] },
-  { name: 'prepare-houses', says: 'The houses (fetches 1.8 GB the first time)', node: ['prepare.mjs', 'houses'], from: ['houses', 'ride_rooms.py'], writes: ['Import/Homes'] },
+  { name: 'prepare-houses', says: 'The houses (fetches 1.8 GB the first time)', node: ['prepare.mjs', 'houses'], from: ['houses', 'ride_rooms.py', 'plate/shop_logos.json'], writes: ['Import/Homes'] },
   { name: 'prepare-world', says: 'The big map, from the first step on that has changed (ten minutes at most)', python: ['../world/all.py', 'work/world'], since: true, from: ['../world', 'city_layout.py', 'city_parts.py', 'traffic_parts.py', 'road_layout.py', 'forest_stops.py', 'canyon_stops.py', 'home_lots.py', 'casino_lot.py', 'race_park.py', 'family_houses.py'], writes: ['Import/City', 'Import/StopParts'] },
   { name: 'materials', says: 'Materials', unreal: ['unreal_materials.py'], from: ['unreal_materials.py'] },
   { name: 'effects', says: 'Smoke and flames', unreal: ['unreal_effects.py'], from: ['unreal_effects.py', 'make_smoke.py'] },

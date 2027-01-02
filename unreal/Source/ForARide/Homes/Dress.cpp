@@ -47,13 +47,15 @@ namespace Ride::Homes
 		for (Bulb B : G->second.In.Bulbs) { B.At = At.Point(B.At); B.Way = DressTurned(At, B.Way); B.Up = DressTurned(At, B.Up); To.Bulbs.push_back(B); }
 	}
 	Set Parts::Bare(Kind K) const { Set S; Add(S, std::string(IdOf(K)) + "_body", {}); return S; }
-	Set Parts::Of(Kind K, Part P, const Look& L, const std::string& Name) const
+	Set Parts::Of(Kind K, Part P, const Look& L, const std::string& Name, int Logo) const
 	{
 		Set S; const auto& C = ChoicesOf(P); if (!Homes::Has(K, P) || L.Of[size_t(P)] >= C.size()) return S; const std::string Id = C[L.Of[size_t(P)]].Id; if (P != Part::GarageDoor) Add(S, std::string(IdOf(K)) + "_" + IdOf(P) + "_" + Id, {}); // the garage doors move
 		if (const auto R = Rows.find({int(K), int(P)}); R != Rows.end()) for (const Row& T : R->second) if (T.Choice == Id)
 		{
 			if (T.Mesh.rfind("letters_", 0) != 0) { Add(S, T.Mesh, T.At); continue; }
-			const bool bNeon = Id == "neon"; const double High = .75; const Pose At = T.At * DressAt(0, 0, 1.35); auto W = Write(Name, T.Mesh.substr(8), High, 5); if (W.empty()) continue; const double Half = std::abs(W.front().At.Y) + .2; for (Thing& Q : W) { Q.At = At * Q.At; S.Things.push_back(std::move(Q)); }
+			const bool bNeon = Id == "neon"; const double High = .75; const Pose At = T.At * DressAt(0, 0, 1.35); const std::string Style = T.Mesh.substr(8), Mark = "logo" + Style + std::to_string(Logo); const bool bLogo = Logo > 0 && All.count(Mark); auto W = Write(Name, Style, High, bLogo ? 4.2 : 5); if (W.empty()) continue; double Half = std::abs(W.front().At.Y) + .2;
+			if (bLogo) { const double Em = W.front().At.Sz, Size = Em * .95, Room = Size + Em * .22; for (Thing& Q : W) Q.At.Y += Room / 2; Thing M{Mark, DressAt(0, -Half + .2 + Room / 2 - Em * .22 - Size / 2, Em * .35)}; M.At.Sx = M.At.Sy = M.At.Sz = Size; W.push_back(std::move(M)); Half += Room / 2; } // a little higher than the letters, its middle at theirs
+			 for (Thing& Q : W) { Q.At = At * Q.At; S.Things.push_back(std::move(Q)); }
 			for (const double Up : {-.35, 1.}) { Bulb B; B.At = At.Point({-.35, 0, .28}); B.Way = DressTurned(At, {bNeon && Up < 0 ? -.9285 : 1., 0, bNeon && Up < 0 ? -.3714 : 0.}); B.Up = DressTurned(At, {0, 1, 0}); B.Sx = Half * 2; B.Sy = .4; B.Power = bNeon ? 26 : 15; B.Red = 1; B.Green = bNeon ? .25 : .72; B.Blue = bNeon ? .05 : .42; if (bNeon || Up > 0) S.Bulbs.push_back(B); }
 		}
 		return S;

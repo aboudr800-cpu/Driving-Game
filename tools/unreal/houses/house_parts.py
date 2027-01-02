@@ -235,7 +235,7 @@ def slider(name, half, H):
     with part(name): windows((-half / 2, 0), (half / 2, 0), .02, H - .03, 1, bk, glass('Pane'), .045, .05); s = half / 2 - .09; [pipe([(s, e * .05, .85), (s, e * .05, 1.35)], .011, brass) for e in (-1, 1)]
 
 # ---- things one chooses, the same in every house: the wall behind them at y = 0, the room towards -y
-KINDS = ('fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'cups', 'garden', 'sign', 'plants', 'rug', 'letters')
+KINDS = ('fire', 'chairs', 'feature', 'featurewide', 'art', 'bench', 'lounge', 'cups', 'garden', 'sign', 'plants', 'rug', 'letters', 'logos')
 def choices(only=None):
     """only: some of KINDS, so that several can be built at the same time."""
     on = lambda k: not only or k in only
@@ -286,6 +286,7 @@ def choices(only=None):
                 S.palm(0, 0, .38, 1.2 + .25 * k, 13, .95, .045, k + 2) if n == 'palm' else prop(n, 0, 0, up, 70 * k, s, 0 if n in ('pachira_aquatica_01', 'calathea_orbifolia_01', 'fern_02') else None)
     A_ = (-1.5, -1., 1.5, 1.); rm = {'wool': lambda: mat('Wool', (.6, .55, .48), 1, scan='curly_teddy_natural', size=.55, dull=.4, tint=(1.05, 1, .93), relief=1.4), 'silk': lambda: S.velvet('Silk', (.3, .31, .33)), 'persian': lambda: r_image('Persian', S.persian, .95, 0, A_), 'lines': lambda: r_image('Lines', S.stripes, .95, 0, A_), 'track': lambda: r_image('TrackRug', S.trackrug, .95, 0, A_)}
     if on('letters'): letters()
+    if on('logos'): logos()
     for c, f in rm.items() if on('rug') else ():
         with part(f'rug_{c}'): box(-1.5, 1.5, -1, 1, .001, .025 if c == 'wool' else .012, f(), .005)
 WIDTHS = {}  # how far one letter pushes on the next, for letters one metre in size
@@ -299,6 +300,25 @@ def letters(): # the name on the wall, in steel with a light behind it or as neo
         with part(f'steel{n}'): one(c, extrude=.027, bevel_depth=.004, m=steel).location = (0, -.13, 0); one(c, m=halo).location = (0, -.07, 0)
         with part(f'neon{n}'): one(c, fill_mode='NONE', bevel_depth=.028, m=tube).location = (0, -.08, 0)
         with part(f'ink{n}'): one(c, m=ink)
+def logos(only=None): # the shop's logo beside its name, a metre across, in the same steel and the same neon: tools/unreal/shop_logos.py draws them
+    halo = mat('Halo', (0, 0, 0), glow=(1, .72, .42), power=22); tube = mat('NeonSign', (0, 0, 0), glow=(1, .25, .05), power=7)
+    for k, L in enumerate(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plate', 'shop_logos.json'))), 1):
+        if only is not None and k != only: continue
+        def one(m, **q):
+            c = bpy.data.curves.new('n', 'CURVE'); c.dimensions = '2D'; c.fill_mode = 'BOTH'; [setattr(c, a, v) for a, v in q.items()]; c.materials.append(m)
+            for r in [r for p in L['pieces'] for r in p]: l = c.splines.new('POLY'); l.points.add(len(r) - 1); l.points.foreach_set('co', [v for x, y in r for v in (x, y, 0, 1)]); l.use_cyclic_u = True
+            o = bpy.data.objects.new('n', c); bpy.context.scene.collection.objects.link(o); o.rotation_euler = (R(90), 0, 0); return o
+        with part(f'logosteel{k}'): one(steel, extrude=.027, bevel_depth=.004).location = (0, -.13, 0); one(halo).location = (0, -.07, 0)
+        with part(f'logoneon{k}'): one(tube, fill_mode='NONE', bevel_depth=.016).location = (0, -.08, 0)
+def named(text, logo): # the same put together for a picture, as Homes/Dress.cpp does it: three quarters of a metre, no wider than five
+    letters(); logos(logo); g = lambda n: GROUPS[n]['objs']
+    for style in ('steel', 'neon'):
+        w = sum(WIDTHS[ord(c)] for c in text); room = 1.17 if logo else 0; s = min(.75, (4.2 if logo else 5) / w); at = (-w + room) / 2 * s
+        with part(f'letters_{style}'):
+            def put(name, x, z, k):
+                for o in g(name): c = o.copy(); bpy.context.scene.collection.objects.link(c); c.matrix_world = T(x, 0, 1.35 + z, 0, k) @ o.matrix_basis
+            if logo: put(f'logo{style}{logo}', at - .695 * s, .35 * s, .95 * s)
+            for c in text: c != ' ' and put(f'{style}{ord(c)}', at, 0, s); at += WIDTHS[ord(c)] * s
 def pick(name): # of a pair of chairs the one that ended up at 0
     g = GROUPS[name]; far = [o for o in g['objs'] if math.hypot(*o.matrix_world.translation.xy) > .5]; [(g['objs'].remove(o), bpy.data.objects.remove(o, do_unlink=True)) for o in far]; g['props'] = [q for q in g['props'] if math.hypot(*q['M'].translation.xy) < .5]
     turn = {'wire': -25, 'lounge': 25, 'shell': 25, 'bucket': 22}[name.split('_')[1]]; X = T(0, 0, 0, turn); [setattr(o, 'matrix_world', X @ o.matrix_world) for o in g['objs']]; [q.__setitem__('M', X @ q['M']) for q in g['props']]

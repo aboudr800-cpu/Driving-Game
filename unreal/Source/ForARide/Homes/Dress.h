@@ -19,7 +19,7 @@ namespace Ride::Homes
 	{
 	public:
 		bool Read(const std::string& Text); const std::set<std::string>& Meshes() const { return All; }                         // Meshes: every model there is, without SM_Ho before it
-		Set Bare(Kind K) const; Set Of(Kind K, Part P, const Look& L, const std::string& Name) const;                            // Bare: what is always there; Of: what is there because of one choice. Name: on the garage's wall
+		Set Bare(Kind K) const; Set Of(Kind K, Part P, const Look& L, const std::string& Name, int Logo = 0) const;              // Bare: what is always there; Of: what is there because of one choice. Name: on the garage's wall; Logo: of the shop, left of it
 		const std::string& Wears(const std::string& Slot, const Look& L) const;                                                // the material for a slot like @walls; any other slot wears what it is called
 		Set Place(Kind K, int Nr, const Parked& Is, const std::string& Line, const std::string& Under) const;                    // what stands with a car: posts, ring, stage, the plate with its name and its figures
 		Set Cups(Kind K, const Look& L, const Feats& Won) const;                                                                // what stands on the wall of trophies, if there is one: a plate at each of its 27 places, and whatever has been won

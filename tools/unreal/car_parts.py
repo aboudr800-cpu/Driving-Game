@@ -7,6 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tires
 LETTERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'world', 'fonts', 'Overpass-Bold.ttf')
 SRC, OUT = sys.argv[1:3]; TYPES = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; SIZES = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
 PAIRS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipers.json')))
+# Where the number plate sits: its middle (forward, right, up; metres), how it leans (back and up), and the dealer's own plate that it takes the place of. NASCAR and the two prize cars have none; the Huracan with two turbos has its back cut open
+PLATES = dict(gt2rs=((-2.2472, 0, .527), (.22, 1.), None), m4=((-2.3610, 0, .7745), (.262, 1.), 'ManufacturerPlate'), trackhawk=((-2.3710, 0, .9895), (.085, 1.), 'ManufacturerPlate'), gtd=((-2.4120, 0, .5805), (.270, 1.), 'Material_043'), huracan=((-2.0345, 0, .5560), (.096, 1.), 'ManufacturerPlate'), mclaren=((-2.1200, 0, .5050), (.245, 1.), 'ext_black_41'), rx7=((-2.2290, 0, .3800), (0., 1.), None), nismo=((-2.3000, 0, .4130), (.215, 1.), None), svj=((-2.1930, 0, .5780), (0., 1.), None))
 def shifted(P, cabin, to): # a wiper's arm, smaller and with its hub elsewhere, as far from the curved glass as it was
     g = cabin['glass']; U, Q = g['up'], g['curve']; own = cabin['wipers'][0]['pivot']; curve = lambda x, s: Q[0] + Q[1] * x * x + Q[2] * s + Q[3] * s * s + Q[4] * x * x * s + Q[5] * x ** 4; x, s = P[:, 0], P[:, 1] * U[0] + P[:, 2] * U[1]; h = P[:, 1] * U[1] - P[:, 2] * U[0] - curve(x, s); x = (x - own[0]) * to['size'] + to['hub'][0]; s = (s - own[1]) * to['size'] + to['hub'][1]; h = h + curve(x, s); return np.stack([x, U[0] * s + U[1] * h, U[1] * s - U[0] * h], 1).astype('f4')
 turn = lambda v: np.stack([-v[:, 2], v[:, 0], v[:, 1]], 1)  # the game's x right, y up, z back to Unreal's x forward, y right, z up
@@ -56,8 +58,9 @@ def car(path):
         return worn[m]
     # ---- the back of the GT2 RS: the model has the crest's picture on its badge, of which only a grey corner shows, nothing where the number plate goes, and exhaust tips of the bumper's plastic
     tail = {}
-    if cid == 'gt2rs':
+    if cid in PLATES:
         for key, more in dict(badge=dict(role='badge', rough=.34, colour=[.020, .021, .024]), tips=dict(metal=1., rough=.24, colour=[.36, .33, .31]), plate=dict(role='plate', kind='Plate', rough=.36), frame=dict(rough=.3, colour=[.012, .012, .013]), bolts=dict(metal=1., rough=.3, colour=[.55, .55, .56])).items():
+            if key in ('badge', 'tips') and cid != 'gt2rs': continue
             tail[key] = len(mats); mats.append({**dict(slot='tail_' + key, role='other', kind='Part', accent=None, lamp=None, colour=[1., 1., 1.], opacity=1., metal=0., rough=.3, coat=0, map=None, normal=None, worn=None), **more})
     def set_on(at, up, u, v, w):  # across, up along the surface and out of it, to where that is on the back of the car; up: how the surface leans, x and z
         up = np.array([up[0], 0, up[1]]) / np.hypot(*up); out = np.array([-up[2], 0, up[0]]); return (np.asarray(at) + np.outer(u, [0, 1, 0]) + np.outer(v, up) + np.outer(w, out)).astype('f4')
@@ -69,14 +72,16 @@ def car(path):
             (a, za, d), (b, zb, _) = loops[k], loops[k + 1]; n = len(a); run = ((b - a) * d).sum(1).mean(); rise = zb - za; f = np.array([rise, -run]) / np.hypot(rise, run) * (1 if rise > 0 or (rise == 0 and run < 0) else -1); f = f if f[1] >= 0 else -f; nn = np.concatenate([d * f[0], np.full((n, 1), f[1])], 1); P += [np.c_[a, np.full(n, za)], np.c_[b, np.full(n, zb)]]; N += [nn, nn]; i = np.arange(n); j = (i + 1) % n; T += [np.stack([i, j, j + n], 1) + base, np.stack([i, j + n, i + n], 1) + base]; base += 2 * n
         return np.concatenate(P), np.concatenate(N), np.concatenate(T)
     def plate():  # tin with round corners in a frame of black plastic, on two screws
-        at, up = (-2.2472, 0, .527), (.22, 1.); W, H = .3048, .1524; put = lambda q: set_on(at, up, q[:, 0], q[:, 1], q[:, 2]); way = lambda n: set_on((0, 0, 0), up, n[:, 0], n[:, 1], n[:, 2]); ring = lambda w, h, r, z: (lambda o: (o[0], z, o[1]))(outline(w, h, r)); out = []
+        at, up, _ = PLATES[cid]; W, H = .3048, .1524; put = lambda q: set_on(at, up, q[:, 0], q[:, 1], q[:, 2]); way = lambda n: set_on((0, 0, 0), up, n[:, 0], n[:, 1], n[:, 2]); ring = lambda w, h, r, z: (lambda o: (o[0], z, o[1]))(outline(w, h, r)); out = []
         a, d = outline(W, H, .0095); n = len(a); P = np.r_[np.zeros((1, 3)), np.c_[a, np.zeros(n)]]; i = np.arange(n); T = np.stack([0 * i, i + 1, (i + 1) % n + 1], 1); N = np.tile([0., 0., 1.], (n + 1, 1)); U = np.stack([P[:, 0] / W + .5, .5 - P[:, 1] / H], 1); out.append((tail['plate'], facing(put(P), way(N), U, T)))
         e = lambda o, z: ring(W + 2 * o, H + 2 * o, .0095 + o, z); P, N, T = band([e(.0055, -.004), e(.0055, .0022), e(.0045, .0032), e(-.0026, .0032), e(-.0034, .0024), e(-.0034, -.0002)]); out.append((tail['frame'], facing(put(P), way(N), np.zeros((len(P), 2)), T)))
         for x, y in ((-.0889, .0625), (.0889, .0625)):  # as far apart as they are on every American plate
             t = np.linspace(0, 2 * np.pi, 33)[:-1]; c = np.stack([np.cos(t), np.sin(t)], 1); prof = [(.0068, 0), (.0068, .0009), (.0060, .0019), (.0045, .0026), (.0026, .0030), (.0024, .0014), (0.00001, .0014)]; P, N, T = band([(c * r + [x, y], z, c) for r, z in prof]); out.append((tail['bolts'], facing(put(P), way(N), np.zeros((len(P), 2)), T)))
         return out
     def back_of(m, P, N, U, T):  # a piece of the body, and what takes the place of part of it: (material, piece) of each
-        if not tail or mats[m]['slot'] not in ('wire_141007058', 'Coloured'): return [(m, (P, N, U, T))]
+        if tail and PLATES[cid][2] and mats[m]['slot'].startswith(PLATES[cid][2]):  # the dealer's plate
+            at = PLATES[cid][0]; mine = (abs(P[T] - at) < (.06, .16, .09)).all(2).all(1); swapped[0] += int(mine.sum()); return [(m, (P, N, U, T[~mine]))] if (~mine).any() else []
+        if cid != 'gt2rs' or mats[m]['slot'] not in ('wire_141007058', 'Coloured'): return [(m, (P, N, U, T))]
         if mats[m]['slot'] == 'wire_141007058':  # there is a hole in the paint behind it; the crest on the nose stays
             mine = (P[T][:, :, 0].max(1) < -1.9) & (abs(P[T][:, :, 1]).max(1) < .12); b = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plate', 'badge_gt2rs.npz')); rim = [(-2.1988, y, z) for y, z in ((.1019, .7685), (.0815, .7685), (.0102, .769), (0, .7695), (-.0815, .7685), (-.1046, .7685))], [(-2.1969, .1019, .7705), (-2.177, .1017, .7898), (-2.177, .0812, .7898), (-2.1789, .0172, .7903), (-2.1789, 0, .7903), (-2.177, -.0812, .7898), (-2.177, -.1043, .7898), (-2.1969, -.1046, .7705)]
             slope = lambda y, up: np.array([-.7228 + .0321 * up, .29 * y, .691 + .0319 * up]); low, high = [np.array(z) for z in rim[0]], [np.array(z) for z in rim[1]]; q = np.array(low + high); f = np.array([slope(z[1], np.clip((z[2] - .7687) / .0213, 0, 1)) for z in q]); f /= np.linalg.norm(f, axis=1, keepdims=True); n = len(low); strips = []; a, c = 0, 0  # closed from edge to edge, with the points of the body round it

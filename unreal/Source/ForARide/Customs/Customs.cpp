@@ -15,8 +15,10 @@ namespace Ride::Customs
 	}
 	static Choices& Scratch() { static Choices C; return C; } // the page's own choices, only to work with
 	static Choices& With(const Piece& P) { Choices& C = Scratch(); PutOn(C, P); return C; }
-	Piece PieceOf(const Choices& C, int Car) { const size_t K = size_t(Car); return {Car, C.Looks[K], C.Bays[K], C.Under[K]}; }
-	void PutOn(Choices& C, const Piece& P) { const size_t K = size_t(P.Car); C.Looks[K] = P.Is; C.Bays[K] = P.Heart; C.Under[K] = P.Under; C.Car = P.Car; }
+	Piece PieceOf(const Choices& C, int Car) { const size_t K = size_t(Car); return {Car, C.Looks[K], C.Bays[K], C.Under[K], C.Cabins[K]}; }
+	std::string Wears(const Piece& P) { return WornText(With(P)); }
+	bool Framed(Choices& C, int But) { const Homes::Home* const H = C.Houses.Find(Homes::Kind::Shop); const std::string T = H && H->bFrames ? FrameText(*H) : ""; bool bNew = false; for (size_t K = 0; K < C.Looks.size(); K++) if (int(K) != But && Plated(int(K)) && C.Looks[K].Frame != T) { C.Looks[K].Frame = T; bNew = true; } return bNew; }
+	void PutOn(Choices& C, const Piece& P) { const size_t K = size_t(P.Car); C.Looks[K] = P.Is; C.Bays[K] = P.Heart; C.Under[K] = P.Under; C.Cabins[K] = P.Lights; C.Car = P.Car; }
 	Piece CameIn(int Car) { static const Choices Fresh_; Piece P = PieceOf(Fresh_, std::clamp(Car, 0, int(CarsMost) - 1)); if (CarCards()[size_t(P.Car)].Id == "gt2rs") P.Is.Of[0] = 0; return P; }
 	double PartsCost(const Piece& From, const Piece& To)
 	{
@@ -26,6 +28,7 @@ namespace Ride::Customs
 		if (B.Kit != A.Kit && B.Kit != Own.Kit && B.Kit) Sum += Prices::Kit; for (unsigned New = B.Parts & ~A.Parts; New; New &= New - 1) Sum += Prices::Part;
 		if (B.Rims && B.Rims != A.Rims) Sum += Prices::Rims; else if (B.Rims) for (size_t E = 0; E < 2; E++) { if (A.End[E].Size != B.End[E].Size || A.End[E].Width != B.End[E].Width || A.End[E].Concave != B.End[E].Concave) Sum += Prices::Widths; if (A.End[E].Kind != B.End[E].Kind) Sum += Prices::Rubber / 2; } if (B.Of[2] && At(2)) Sum += Prices::RimInk; if (A.Ride != B.Ride && B.Ride != Own.Ride) Sum += Prices::Springs; if (!(From.Under == To.Under) && !To.Under.bStock()) Sum += Prices::Dials;
 		for (size_t P = 0; P < TrimParts; P++) if (!(A.Cabin.Of[P] == B.Cabin.Of[P]) && B.Cabin.Of[P].Ink >= 0) Sum += Prices::Hide[P];
+		if (const CabinLook Mine = CameIn(To.Car).Lights; !(From.Lights == To.Lights) && !(To.Lights == Mine) && (To.Lights.bLeds || To.Lights.bStars)) Sum += Prices::Accent;
 		for (size_t S = 0; S < size_t(Bay::Slot::Many); S++) if (const size_t N = To.Heart.Parts[S]; N && N != From.Heart.Parts[S]) { const auto& L = Bay::PartsFor(Bay::Slot(S)); Sum += L[std::min(N, L.size() - 1)].Price; } return Sum;
 	}
 
@@ -124,13 +127,25 @@ namespace Ride::Customs
 	// ---- the shop
 	static constexpr double StepsUp[] = {0, 15, 45, 100, 200}; static constexpr double Comes_ = 180; // points for each star; seconds until somebody else comes in
 	int Customs_::Stars() const { int N = 1; while (N < 5 && Points >= StepsUp[N]) N++; return N; } double Customs_::Next() const { const int N = Stars(); return N > 4 ? 1 : std::clamp((Points - StepsUp[N - 1]) / (StepsUp[N] - StepsUp[N - 1]), 0., 1.); }
-	bool Customs_::Open(double& Cash, uint32_t Seed) { if (bOpen || !(Cash >= Opening)) return false; Cash -= Opening; bOpen = true; Since = 0; Asks = {Comes(Seed, 1)}; return true; }
-	void Customs_::Tick(double Dt, uint32_t Seed) { if (!bOpen || !(Dt > 0)) return; if (bBusy) Minutes += Dt / 60; if (int(Asks.size()) >= Waits) { Since = 0; return; } Since += Dt; if (Since < Comes_) return; Since = 0; Asks.push_back(Comes(Seed, Stars())); }
-	bool Customs_::Take(size_t Ask) { if (bBusy || Ask >= Asks.size()) return false; Job = Asks[Ask]; Asks.erase(Asks.begin() + long(Ask)); Work = Job.Car; bBusy = true; Paid = Hurt = Minutes = 0; return true; } void Customs_::Wave(size_t Ask) { if (Ask < Asks.size()) Asks.erase(Asks.begin() + long(Ask)); }
-	bool Customs_::Build(const Piece& To, double& Cash) { if (!bBusy || To.Car != Work.Car) return false; const double C = Costs(To); if (C > Cash) return false; Cash -= C; Paid += C; Work = To; return true; }
+	bool Customs_::Start(uint32_t Seed) { if (bOpen) return false; bOpen = true; Since = 0; Asks = {Comes(Seed, 1)}; return true; } bool Customs_::Open(double& Cash, uint32_t Seed) { if (bOpen || !(Cash >= Opening)) return false; Cash -= Opening; return Start(Seed); }
+	bool Girl(const std::string& Who) { for (const char* const G : {"Elena", "Sofia", "Priya", "Naomi", "Yuki", "Rosa", "Amara", "Mei", "Lena", "Tess", "Iris", "Camille"}) if (Who == G) return true; return false; }
+	std::string Customs_::JobCar() const { return bBusy ? "job-" + CarCards()[size_t(Work.Car)].Id : ""; }
+	bool Customs_::Keep(Homes::Estate& E, uint32_t Seed, uint32_t Taken)
+	{
+		Homes::Home* const H = E.Find(Homes::Kind::Shop); if (!H) return false; bool bNew = Start(Seed); Name = H->Name; if (const std::string T = FrameText(*H); T != Tag) { Tag = T; for (Piece* P : {&Work, Idea ? &*Idea : nullptr, Gone ? &*Gone : nullptr}) if (P && !P->Is.Frame.empty()) P->Is.Frame = Tag; Told.clear(); }
+		const std::string Id = JobCar(); for (Homes::Home& M : E.Mine) for (Homes::Parked& P : M.Garage) for (std::string* C : {&P.Car, &P.Under}) if (Homes::bJob(*C) && (*C != Id || M.Is != Homes::Kind::Shop)) { C->clear(); bNew = true; }
+		if (!Id.empty() && !E.Where(Id)) { int At = -1; for (const int Nr : {3, 4, 7, 5, 6}) if (At < 0 && size_t(Nr) < H->Garage.size() && H->Garage[size_t(Nr)].Car.empty()) At = Nr; bNew |= E.Put(Id, {Homes::Kind::Shop, At < 0 ? 3 : At, false}); } // a lift first. With a car of the player's own in every place, the one on the first lift goes home
+		std::string Now; for (const Ticket& T : Asks) Now += std::to_string(T.Seed) + " "; Now += Gone ? "gone " + std::to_string(GoneSeed) : ""; if (Now == Told && !H->Callers.empty() == !(Asks.empty() && !Gone)) return bNew; Told = Now;
+		const std::vector<Homes::Caller> Were = H->Callers; std::vector<Homes::Caller> L; const auto Add = [&](uint32_t S, const std::string& Who, const Piece& P, bool bDone) { Homes::Caller C; C.Seed = S; C.Who = Who; C.Car = CarCards()[size_t(P.Car)].Id; C.Wears = Wears(P); C.bGirl = Girl(Who); C.bDone = bDone; for (const Homes::Caller& W : Were) if (W.Seed == S && W.bDone == bDone) C.Place = W.Place; L.push_back(C); };
+		if (Gone) Add(GoneSeed, GoneWho, *Gone, true); for (const Ticket& T : Asks) Add(T.Seed, T.Who, T.Car, false); for (Homes::Caller& C : L) if (C.Place > 1) for (uint8_t P = 0; P < 2 && C.Place > 1; P++) if (!(Taken >> P & 1) && std::none_of(L.begin(), L.end(), [P](const Homes::Caller& O) { return O.Place == P; })) C.Place = P; // two stand before the shop, the third has come on foot; nobody moves their car while they wait
+		H->Callers = std::move(L); return true;
+	}
+	void Customs_::Tick(double Dt, uint32_t Seed) { if (!bOpen || !(Dt > 0)) return; if (Gone && (GoneFor -= Dt) <= 0) Gone.reset(); if (bBusy) Minutes += Dt / 60; if (int(Asks.size()) >= Waits) { Since = 0; return; } Since += Dt; if (Since < Comes_) return; Since = 0; Asks.push_back(Comes(Seed, Stars())); }
+	bool Customs_::Take(size_t Ask) { if (bBusy || Ask >= Asks.size()) return false; Job = Asks[Ask]; Asks.erase(Asks.begin() + long(Ask)); Work = Job.Car; bBusy = true; Idea.reset(); Paid = Hurt = Minutes = 0; return true; } void Customs_::Wave(size_t Ask) { if (Ask < Asks.size()) Asks.erase(Asks.begin() + long(Ask)); }
+	bool Customs_::Build(const Piece& To, double& Cash) { if (!bBusy || To.Car != Work.Car) return false; const double C = Costs(To); if (C > Cash) return false; Cash -= C; Paid += C; Work = To; if (Plated(Work.Car)) Work.Is.Frame = Tag; Idea.reset(); return true; }
 	void Customs_::Bang(double Speed) { if (bBusy && Speed > 2) Hurt = std::min(Hurt + std::round(90 * std::pow(Speed - 2, 1.35) / 10) * 10, 15000.); } double Customs_::Mend(double& Cash) { const double C = std::min(Hurt, std::max(0., Cash)); Hurt -= C; if (Hurt < .5) Hurt = 0; Cash -= C; Paid += C; return C; }
-	void Customs_::End() { bBusy = false; Job = {}; Work = {}; Paid = Hurt = Minutes = 0; }
-	Verdict Customs_::HandOver(double& Cash) { if (!Ready()) return {}; const Verdict V = Judge(Job, Work, Minutes); Cash += V.Total(); Made += V.Total() - Paid; Points = std::max(0., Points + V.Points); Done++; End(); return V; }
+	void Customs_::End() { bBusy = false; Idea.reset(); Job = {}; Work = {}; Paid = Hurt = Minutes = 0; }
+	Verdict Customs_::HandOver(double& Cash) { if (!Ready()) return {}; const Verdict V = Judge(Job, Work, Minutes); Cash += V.Total(); Made += V.Total() - Paid; Points = std::max(0., Points + V.Points); Done++; Gone = Work; GoneWho = Job.Who; GoneSeed = Job.Seed; GoneFor = 240; if (Plated(Gone->Car)) Gone->Is.Frame = Tag; End(); return V; }
 	void Customs_::GiveUp() { if (!bBusy) return; Made -= Paid; Points = std::max(0., Points - 2); End(); }
 
 	// ---- kept between games. One line each; a customer is kept with everything they said, so that an update never changes what has been agreed
