@@ -166,6 +166,10 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 `Money/Skills` (plain C++, `unreal/Tests/Money.cpp`), `UI/MoneyView`; stepped and shown by `Game/RideCar`. Near misses, drifts and jumps fill a pot with a multiplier; three seconds without a new one pay it out, a crash loses it. Fast driving pays a little by itself. Getting away from the police pays 1,000, 2,500 or 6,000 dollars, an arrest costs 1,000 and a quarter of the rest of the cash; the bank is safe, and the cash machines take cash now. Every number stands in `Pays`. A robot that never crashes makes 5,000 to 11,000 dollars an hour, so that racing can pay more. Not compiled in Unreal yet. To look at there: is the pot readable at speed, does it stay clear of the names of friends, does a push by the police not cost it too easily.
 
+### The player's music in the casino (2 January 2027, not tried in Unreal)
+
+The same songs, MP3s and YouTube links as in the car (`Sound/Jukebox`). The rule is `Sound/HouseBand.h` (tested by `unreal/Tests/Dash.cpp`): play pressed inside moves the music into the house; whoever started last is the one all hear; the house's own recording goes down to a fifth; it stops at the door. It uses the way of the house parties: `Party::Film` carries one more bit (`Friend::bHouse`), `FRideCasino::Booth` says where it comes from. At a table the controller's cross belongs to the cards, so music is chosen in the menu there. `UI/MusicView` is the menu's new page Music, for picking songs on foot; `Menu::Songs` stands before You, and the list of page names in `RideCar.cpp` has it too.
+
 ### The custom shop (agreed with the player on 2 January 2027; being built)
 
 Everybody can have one of their own, $50,000 to open (the player, 2 January 2027; before that $75,000), a real building in the city near the casino: glass showroom in front, lit workshop behind. It must look as real as the casino and the houses and cost next to no frames. Order of work: 1. customer jobs, 2. showroom and selling one's own builds, 3. staff, more bays, other businesses (gas station, car wash, parking garage).

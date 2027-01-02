@@ -51,6 +51,7 @@ def slots(out): return {s for f in glob.glob(f'{out}/home_*.json') if 'things' n
 CHOSEN = {}
 def everything(B):
     def away(): bpy.data.batch_remove([o for g in GROUPS.values() for o in g['objs']]); GROUPS.clear(); PROPS_.clear(); LAMPS_.clear() # only the materials are wanted; with everything standing about, each new thing takes longer
+    if 'house' in OPT: B.HOUSES[OPT['house']](); return  # only what stands in that one, with only=: a few new materials without building everything
     for f in [*B.HOUSES.values(), *[(lambda k=k: choices([k])) for k in KINDS], movers]: f(); away()
     for p in SLOTTED:
         for c in PARTS[p]: CHOSEN.setdefault(p, {})[c] = chosen(p, c).name

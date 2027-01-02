@@ -4,6 +4,7 @@
 #include "Sheet.h"
 #include "UI/DynoView.h"
 #include "UI/HomeView.h"
+#include "UI/MusicView.h"
 #include "UI/TrackView.h"
 #include "UI/Binds.h"
 #include "Cabin/CabinState.h"
@@ -63,7 +64,7 @@ namespace Ride
 	class Menu
 	{
 	public:
-		enum Page { Drive, Cars, Garage, House, Dyno, Suspension, Times, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
+		enum Page { Drive, Cars, Garage, House, Dyno, Suspension, Times, Songs, You, Crew, Settings, Binding, Desk, Pages }; int At = Drive, Row = 0; bool bOpen = false; double Shown = 0;
 		std::vector<std::string> Places{"Forest"}, Moods{"Damp"}; // what there is to choose from
 		enum class Asks : uint8_t { Nothing, Go, Car, Look, Wheels, Body, Mood, Place, Setting, Force, Learn, Skip, Check, Springs, Room, Join, Invite, Leave, Visit, Person, Control, Home, Bench, Blur }; /* Blur: only how much motion blur there is, while its slider is pulled; */ /* Bench: a car that stands in the player's garage has been changed, not the one they drive; Did says what */ // what the game has to do about it. Force: a slider of the steering wheel; Learn, Skip: set up its pedals and buttons, go on to the next; Check: find out again which way it pushes; Springs: only the suspension is set otherwise; Room, Join, Invite, Leave: open one's own, go into the one whose code was typed, ask a friend in, leave; Visit: to the friend who is Chosen_; Person: the player looks different now; Control: a key has another job
 		Asks Take(Press P, Choices& C); Asks Point(double X, double Y, bool bClick, Choices& C); Asks Slide(double X, Choices& C); Asks Slide_(double X, Choices& C); bool Let() { const bool Was_ = Held.bIs; Held.bIs = false; return Was_; } /* Slide: the mouse moves on with its button down after it took hold of a slider; Let: the button is up */ void Open() { bOpen = true; OnBench = -1; } void Work(int Car, bool bHigh); bool Works() const { return bOpen && OnBench >= 0; } int WorksOn() const { return OnBench; } Asks Did = Asks::Nothing; /* Work: opens only the pages that change a car, for one that stands at home; bHigh: it is up on a lift, so begin below */ // the mouse, in the sheet's measure
@@ -77,7 +78,7 @@ namespace Ride
 		int Column = 0; bool bListens = false; bool Caught(const std::string& Key, Choices& C); // the page of the keys: key or controller button, and whether the next one pressed becomes the new one. Caught: this one was
 		std::function<bool(int Car)> Shut; bool IsShut(int Car) const { return Shut && Shut(Car); } // the prize cars of the casino, as long as the player has not won them: one sees them among the cars, but cannot take them
 		const Rated& RatedNow(const Choices& C, int Car) const; // class and figures of a car as it is built now: for the menu, and for whoever is asked to race
-		DynoView Rollers; std::string KitOf; /* the page Dyno, and for which car and body kit it knows what the kit adds */ HomeView Mine; uint32_t Dice = 0; /* the page House, and its chance: begins with the clock, unless somebody sets it */ const Records* Board = nullptr; std::string Who; /* the page Times: the fastest at the race park, and which name is the player's */ int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
+		DynoView Rollers; std::string KitOf; /* the page Dyno, and for which car and body kit it knows what the kit adds */ HomeView Mine; MusicView Tapes; /* the page Music */ uint32_t Dice = 0; /* the page House, and its chance: begins with the clock, unless somebody sets it */ const Records* Board = nullptr; std::string Who; /* the page Times: the fastest at the race park, and which name is the player's */ int Dial = 0, Ends = 0, Piece = 0; bool bHold = false; // the workshop's dials: which one, front and rear together (0), front (1) or rear (2), and whether left and right turn it
 	private:
 		void Land(const Choices& C); void Enter(ShopTile To, const Choices& C); bool Elsewhere(int R, const Choices& C) const { return Gone(R, C) || (At == Garage && ShopOf(Bench(R)) != ShopOf(On())); } Asks Cover(Covered To, Choices& C); Asks Dressed(int Hide, Choices& C); std::array<double, 3> MixNow(const Choices& C) const; void Tiled(Sheet& S, const Choices& C, ShopTile Of, double X, double Foot, double On) const; std::string RowName(int R, const Choices& C) const; Trim OwnTrim; int MineOf = -1; /* the cabin the player put together, kept while they look at the ready ones */
 		mutable std::string Pads_; // the first row of the controls, with the controller that was found

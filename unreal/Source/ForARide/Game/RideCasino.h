@@ -41,6 +41,7 @@ public:
 	void Show(Ride::Party* Room, const Ride::Walker& Who, float Seconds, const FVector& Eye, const FVector& Right); void Draw(Ride::Sheet& S, bool bPad, double Seconds); // once a picture
 	virtual void AddReferencedObjects(FReferenceCollector& C) override; virtual FString GetReferencerName() const override { return TEXT("FRideCasino"); }
 
+	double Aside = 1; bool Booth(Ride::Vec& At, bool& bWith, const FVector& Eye) const { if (!House) return false; At = House->ToWorld({0, 4.6, -3}); bWith = House->Inside(Ride::FromUnreal(Eye)); return true; } // Aside: how much of the house's own music is left while somebody plays theirs (Sound/HouseBand); Booth: where theirs comes from
 	void CarIs(const Ride::CarPhysics& Own, const std::vector<Ride::NearCar>& Theirs, bool bWalks); bool Valets(Ride::Input& In, const Ride::CarPhysics& Own); bool Valeting() const { return Valet.Has(); } FRidePerson* ValetFor(bool bFriend, const Ride::Vec& Car); // Valets: true while the valet drives, In is then what the valet does. The car one came in: with every step where it is, what the valet does with it; the valet himself for the seat behind its wheel, ours or a friend's, or null
 
 private:

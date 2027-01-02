@@ -52,7 +52,7 @@ namespace Ride
 	bool Party::Near() const { for (const auto& F : Crew) if (Hears(*F)) return true; return false; }
 	void Party::Play(double Loud, std::span<const uint8_t> Piece) { if (Piece.size() > 390) return; Packer P(Mail::Music); P.Part(Loud / 1.5); P.B.insert(P.B.end(), Piece.begin(), Piece.end()); for (const auto& F : Crew) if (Hears(*F)) Post(F->Id, P.B, false); }
 	void Party::Talk(std::span<const uint8_t> Voice, double Now, uint8_t How) { if (Voice.size() > 1100 || !(How & 3)) return; Packer P(Mail::Voice); P.Exact(Now); P.Whole(How, 1); P.B.insert(P.B.end(), Voice.begin(), Voice.end()); for (const auto& F : Crew) if (F->bKnown && ((How & 2) || Hears(*F))) Post(F->Id, P.B, false); }
-	void Party::Film(const std::string& Id, double At, bool bPlays, double Loud) { Packer P(Mail::Film); P.Text(Id, 16); P.Num(At, .1, 3); P.Whole(bPlays, 1); P.Part(Loud / 1.5); for (const auto& F : Crew) if (F->bKnown) Post(F->Id, P.B, true); }
+	void Party::Film(const std::string& Id, double At, bool bPlays, double Loud, bool bHouse) { Packer P(Mail::Film); P.Text(Id, 16); P.Num(At, .1, 3); P.Whole(uint64_t(int(bPlays) | bHouse << 1), 1); P.Part(Loud / 1.5); for (const auto& F : Crew) if (F->bKnown) Post(F->Id, P.B, true); }
 
 	// ---- what comes in
 	void Party::Heard(PeerId From, std::span<const uint8_t> What, double Now)
@@ -69,7 +69,7 @@ namespace Ride
 		}
 		else if (Kind == Mail::Say) { const Said S = Said(R.Whole(1)); const int More = int(R.Whole(1)); if (!R.Done()) return; if (S == Said::Theft) { if (bHost && On.Police && F->bHere) On.Police->Begin(F->Nr); } else if (OnSay && (S != Said::Strike || bBoss)) OnSay(*F, S, More); }
 		else if (Kind == Mail::Voice) { const double T = R.Exact(); const uint8_t How = uint8_t(R.Whole(1)); if (R.bGood && T > F->SaidT - 5) { F->SaidT = std::max(F->SaidT, T); F->How = How; if (OnVoice) OnVoice(*F, What.subspan(10)); } }
-		else if (Kind == Mail::Film) { const std::string Id = R.Text(16); const double At = R.Num(.1, 3); const bool bOn = R.Whole(1) != 0; const double Loud = R.Part() * 1.5; if (!R.Done()) return; for (const char C : Id) if (!std::isalnum(static_cast<unsigned char>(C)) && C != '-' && C != '_') return; F->Film = Id; F->FilmAt = At; F->FilmT = Clock; F->bFilm = bOn && Id.size() == 11; F->FilmLoud = Loud; }
+		else if (Kind == Mail::Film) { const std::string Id = R.Text(16); const double At = R.Num(.1, 3); const uint64_t Bits = R.Whole(1); const bool bOn = Bits & 1; const double Loud = R.Part() * 1.5; if (!R.Done()) return; F->bHouse = Bits & 2; for (const char C : Id) if (!std::isalnum(static_cast<unsigned char>(C)) && C != '-' && C != '_') return; F->Film = Id; F->FilmAt = At; F->FilmT = Clock; F->bFilm = bOn && Id.size() == 11; F->FilmLoud = Loud; }
 		else if (Kind == Mail::Race) { if (OnRace && F->bHere) OnRace(*F, What); }
 		else if (Kind == Mail::Meet) { if (OnMeet && F->bHere) OnMeet(*F, What); }
 		else if (Kind == Mail::Times) { if (OnTimes) OnTimes(*F, What); } // whichever map they are on

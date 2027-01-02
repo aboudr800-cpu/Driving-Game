@@ -11,6 +11,8 @@ At the wheel, over the hood and behind the car. Speed and up and down are in Set
 PlayStation, Nintendo, 8BitDo and plain USB pads work, and the menu names their buttons.
 * Rain looks like water
 Drops on the windows no longer take the colour of the car.
+* Your music in the casino
+The menu has a page Music: radio, your MP3s, YouTube links and playlists. Press play in the casino and everybody in there hears it.
 * Your own custom shop
 Workshop Street, near the casino: showroom, lifts, dyno, paint booth and office. $50,000 opens it. Customers come next.
 * Steering wheels in one piece
