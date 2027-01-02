@@ -4,7 +4,7 @@
 //   ... build [--all] [--plan] [--from step] [--only step,step] [--skip step,step]      newest code, compile, and every step that is new since the last time; the same command goes on where it stopped. --all: does not stop for a look on the way
 //   ... pack "What is new"      packs without uploading; then play it        ... send "What is new"      uploads it for everybody        ... share "What is new"      gives maps and models to the other builders
 // What is done stands in unreal/Import/built.json, which travels with the models (share.mjs): what one PC has made, the other does not make again. A step is made again when a file it is made from has changed on GitHub, or a step before it was.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { prints } from './prints.mjs';
 import fs from 'node:fs';
@@ -24,6 +24,7 @@ const done = fs.existsSync(book) ? JSON.parse(fs.readFileSync(book, 'utf8')) : {
 const CARS = 'gt2rs m4 m4_apex mclaren mclaren_updraft mclaren_afterburner svj trackhawk nismo rx7 nascar gtd huracan huracan_twin sp3 gt3r charger explorer viper'.split(' '), u = s => `tools/unreal/${s}`;
 // name; what it does; how: node, python or unreal (inside the editor, which opens and closes by itself); the script with its words; from: files of the repository it is made from; look: what to look at before going on
 // eats: what it takes in from unreal/, or for each car its own folder (each). Only if that has come out different is the step done, and with "each" only for those cars. writes: what it makes there; a file that comes out as it was keeps its old date, so that nothing is brought into Unreal twice
+// big: brings in so much that no two of them share one Unreal; small steps go along with the one before. aside: runs beside the other preparations, which it has nothing to do with
 // needs: for books from before 2 January 2027, which do not say what a step had eaten; was: the step it was a part of then
 const STEPS = [
   { name: 'prepare-cars', says: 'Cars out of the browser game and the two prizes', node: ['prepare.mjs', '--again', 'cars', 'prize'], from: ['export_car.cjs', 'prize_cars.py', '../cars'], writes: ['Import/Cars', 'Import/CarParts'] },
@@ -33,20 +34,20 @@ const STEPS = [
   { name: 'prepare-spins', was: 'prepare-cars', says: 'How wheels look when they turn fast', node: ['prepare.mjs', '--again', 'spins'], from: ['wheel_spins.py'], eats: ['Import/CarParts', 'Import/Tires', 'Data/Rims'], needs: ['prepare-cars'] },
   { name: 'prepare-places', says: 'Casino and gas stations', node: ['prepare.mjs', '--again', 'casino', 'stops'], from: ['casino_parts.py', 'casino_surfaces.py', 'casino', 'shop_inside.py', 'more_parts.py', 'stop_parts.py', 'canyon_parts.py'], writes: ['Import/Casino', 'Import/StopParts'] },
   { name: 'prepare-goods', says: 'What lies on the shops\' shelves', python: ['fill_shops.py', 'unreal/Import/Store', 'unreal/Data/goods.txt'], from: ['fill_shops.py', 'goods.py'] },
-  { name: 'prepare-houses', says: 'The houses (fetches 1.8 GB the first time)', node: ['prepare.mjs', 'houses'], from: ['houses', 'ride_rooms.py', 'plate/shop_logos.json'], writes: ['Import/Homes'] },
   { name: 'prepare-world', says: 'The big map, from the first step on that has changed (ten minutes at most)', python: ['../world/all.py', 'work/world'], since: true, from: ['../world', 'city_layout.py', 'city_parts.py', 'traffic_parts.py', 'road_layout.py', 'forest_stops.py', 'canyon_stops.py', 'home_lots.py', 'casino_lot.py', 'race_park.py', 'family_houses.py'], writes: ['Import/City', 'Import/StopParts'] },
+  { name: 'prepare-houses', aside: true, says: 'The houses (fetches 1.8 GB the first time)', node: ['prepare.mjs', 'houses'], from: ['houses', 'ride_rooms.py', 'plate/shop_logos.json'], writes: ['Import/Homes'] },
   { name: 'materials', says: 'Materials', unreal: ['unreal_materials.py'], from: ['unreal_materials.py'] },
   { name: 'effects', says: 'Smoke and flames', unreal: ['unreal_effects.py'], from: ['unreal_effects.py', 'make_smoke.py'] },
   { name: 'weather', says: 'Rain and snow', unreal: ['unreal_weather.py'], from: ['unreal_weather.py'] },
   { name: 'wheels', says: 'Wheels and tires', unreal: ['unreal_wheels.py'], from: ['unreal_wheels.py'], eats: ['Import/Tires'], needs: ['prepare-cars'] },
-  { name: 'cars', says: 'Cars', unreal: ['unreal_cars.py'], from: ['unreal_cars.py'], each: CARS, eats: ['Import/CarParts'], needs: ['prepare-cars'] },
+  { name: 'cars', big: true, says: 'Cars', unreal: ['unreal_cars.py'], from: ['unreal_cars.py'], each: CARS, eats: ['Import/CarParts'], needs: ['prepare-cars'] },
   { name: 'store', says: 'Bottles, cigarettes and goods', unreal: ['unreal_store.py'], from: ['unreal_store.py', 'make_store.py'] },
   { name: 'menu', says: 'The menu\'s pictures', unreal: ['unreal_ui.py'], from: ['unreal_ui.py', 'pictures'] },
   { name: 'hair', says: 'The clerk\'s hair and its colors', unreal: ['unreal_humans.py', 'finish', 'Clerk'], from: ['humans.json'] },
-  { name: 'plants', says: 'Plants of the forest', unreal: ['unreal_plants.py'], from: ['unreal_plants.py', 'plant_parts.py'] },
-  { name: 'plants-canyon', says: 'Plants of the canyon', unreal: ['unreal_plants.py', 'canyon'], from: ['unreal_plants.py', 'plant_parts.py'] },
-  { name: 'traffic', says: 'Cars on the road', unreal: ['unreal_traffic.py'], from: ['unreal_traffic.py', 'traffic_parts.py'] },
-  { name: 'houses', says: 'The houses', unreal: ['unreal_homes.py'], from: ['unreal_homes.py', 'ride_rooms.py'], eats: ['Import/Homes'], needs: ['prepare-houses'] },
+  { name: 'plants', big: true, says: 'Plants of the forest', unreal: ['unreal_plants.py'], from: ['unreal_plants.py', 'plant_parts.py'] },
+  { name: 'plants-canyon', big: true, says: 'Plants of the canyon', unreal: ['unreal_plants.py', 'canyon'], from: ['unreal_plants.py', 'plant_parts.py'] },
+  { name: 'traffic', big: true, says: 'Cars on the road', unreal: ['unreal_traffic.py'], from: ['unreal_traffic.py', 'traffic_parts.py'] },
+  { name: 'houses', big: true, says: 'The houses', unreal: ['unreal_homes.py'], from: ['unreal_homes.py', 'ride_rooms.py'], eats: ['Import/Homes'], needs: ['prepare-houses'] },
   { name: 'world-start', says: 'The big map from nothing: the ground round the start', unreal: ['unreal_world.py', 'gt2rs', '1', '2'], from: ['unreal_scene.py', 'unreal_world.py'], look: 'Open unreal/ForARide.uproject, the map World, press Play: does one stand on the road, does the ground look right, do cars, rain and wheels look right? Close Unreal, then run this again: it goes on.' },
   // in three, each in an Unreal of its own: one that made all of it held on to 113 GB and ran out of memory
   { name: 'world-land', says: 'The big map: its ground, where it has changed (all of it: an hour or more)', unreal: ['unreal_world.py', 'gt2rs', '3', '3'], from: [], level: true },
@@ -74,12 +75,12 @@ function newest() {
 function compile() {
   say('\n== Compile'); const r = spawnSync('cmd.exe', ['/d', '/s', '/c', `""${path.join(engine, 'Engine/Build/BatchFiles/Build.bat')}" ForARideEditor Win64 Development -Project="${project}" -WaitMutex -NoHotReload"`], { stdio: 'inherit', windowsVerbatimArguments: true }); if (r.error || r.status) stop('The code does not compile. The first red line with "error" says where; give it to Claude, then run this again.');
 }
-function inside(name, [script, ...more]) { // build_step.py runs the script in the editor and writes down how it went
-  const told = path.join(own, name + '.json'), log = path.join(own, name + '.log'); fs.rmSync(told, { force: true }); const env = { ...process.env, RIDE_STEP: JSON.stringify({ script: path.join(root, 'tools/unreal', script), words: more, told }) }, step = path.join(root, 'tools/unreal/build_step.py').replaceAll('\\', '/');
-  const [f, a] = process.env.RIDE_EDITOR ? [process.env.RIDE_EDITOR, [step]] : [path.join(engine, 'Engine/Binaries/Win64/UnrealEditor.exe'), [project, `-ExecutePythonScript=${step}`, '-unattended', '-nosplash', `-abslog=${log}`]], r = spawnSync(f, a, { stdio: 'inherit', env }); const said = fs.existsSync(told) ? JSON.parse(fs.readFileSync(told, 'utf8')) : null;
-  return said?.ok ? null : said?.error ?? `Unreal closed before it was done (${r.error?.message ?? r.status}).\nIts log: ${log}`;
+function inside(team) { // build_step.py runs the scripts in the editor, one after the other, and writes down how each went. Together, because opening the project alone takes a minute or more
+  const name = team[0].name, log = path.join(own, name + '.log'), list = team.map(({ name, words: [script, ...more] }) => ({ script: path.join(root, 'tools/unreal', script), words: more, told: path.join(own, name + '.json') })); for (const s of list) fs.rmSync(s.told, { force: true }); const env = { ...process.env, RIDE_STEP: JSON.stringify(list) }, step = path.join(root, 'tools/unreal/build_step.py').replaceAll('\\', '/');
+  const [f, a] = process.env.RIDE_EDITOR ? [process.env.RIDE_EDITOR, [step]] : [path.join(engine, 'Engine/Binaries/Win64/UnrealEditor.exe'), [project, `-ExecutePythonScript=${step}`, '-unattended', '-nosplash', `-abslog=${log}`]], r = spawnSync(f, a, { stdio: 'inherit', env });
+  return list.map(s => { const said = fs.existsSync(s.told) ? JSON.parse(fs.readFileSync(s.told, 'utf8')) : null; return { bad: said?.ok ? null : said?.error ?? `Unreal closed before it was done (${r.error?.message ?? r.status}).\nIts log: ${log}`, took: said?.took }; });
 }
-function build() {
+async function build() {
   const names = STEPS.map(s => s.name), pick = f => { const l = after(f)?.split(',').filter(Boolean); for (const n of l ?? []) if (!names.includes(n)) stop(`There is no step ${n}. There are: ${names.join(', ')}`); return l; }, only = pick('--only'), skip = pick('--skip') ?? [], from = pick('--from')?.[0], plan = has('--plan');
   if (!plan && !has('--have')) { /* --have and --plan only read and write down */ if (!engine) stop('Unreal 5.8 was not found: build.mjs check'); if (!process.env.RIDE_EDITOR && !win) stop('This runs on Windows, where Unreal is. --plan works everywhere.'); if (open()) stop('Close Unreal first.'); if (!fs.existsSync('unreal/Content/World')) stop('There are no finished models on this PC yet: build.mjs join first (HOME.md, "Build it with one command").'); newest(); if (!has('--no-compile')) compile(); }
   const marks = new Map(git('ls-files', '-s', 'tools').split('\n').map(l => { const [a, p] = l.split('\t'); return [p, a.split(' ')[1]]; })), at = s => s.from.map(f => path.posix.normalize(u(f))), mark = s => { const all = [...marks].filter(([p]) => at(s).some(f => p === f || p.startsWith(f + '/'))); for (const f of at(s)) if (!all.some(([p]) => p === f || p.startsWith(f + '/'))) stop(`build.mjs: ${f} is not there (step ${s.name}).`); return createHash('sha256').update(all.join('\n')).digest('hex').slice(0, 16); };
@@ -98,10 +99,21 @@ function build() {
     if (s.name === 'world-start') { if (begun(done['world-land'])) return null; const g = ground(); return g.moved ? { why: g.why, words: all } : null; } if (s.name === 'world-land') { const g = ground(); return g.how === 'same' ? null : g.how === 'spots' ? { why: `${g.squares} of some 7000 squares are different`, words: ['unreal_ground.py'] } : { why: g.why, words: all }; }
     if (!s.eats) return null; const n = now(s), w = d.ate ?? {}, other = Object.keys({ ...n, ...w }).filter(k => n[k] !== w[k]); if (!other.length) return null; const ids = s.each?.filter(c => other.includes(c)); return !s.each ? { why: 'what it is made from came out different', words } : ids.length ? { why: `different: ${ids.join(', ')}`, words: [...words, ...ids] } : null; };
   const first = STEPS.map(s => [s, due(s)]).filter(p => p[1]); say(first.length ? `\n${first.length} of ${STEPS.length} steps to do:` : '\nEverything is made.'); for (const [s, d] of first) say(`  ${s.name.padEnd(15)} ${s.says}   (${d.why})`); if (first.length && !only && !from) say('After these, only what has come out different is done again.'); if (plan) return;
-  let k = 0; for (const s of STEPS) {
-    const d = due(s); if (!d) continue; say(`\n== ${++k}, ${s.name}: ${s.says} (${d.why})`); const t = Date.now(), before = s.writes && sums.look(s.writes), ate = s.eats && now(s); let bad = null; if (s.unreal) bad = inside(s.name, d.words); else { const [f, a] = s.node ? [process.execPath, [u(d.words[0]), ...d.words.slice(1)]] : py(u(d.words[0]), ...d.words.slice(1)), r = spawnSync(f, a, { stdio: 'inherit' }); if (r.error || r.status) bad = 'The reason is further up.'; }
-    if (before) { const n = sums.calm(before); say(`   ${n.other} files came out different, ${n.same} as they were.`); } sums.keep(); if (bad) stop(`"${s.name}" did not work.\n${bad}\n\nGive this to Claude. Once it is mended, the same command goes on from here.`);
-    if (s.name === 'world-land') fs.copyFileSync(MAP, BAKED); if (fs.existsSync(book)) Object.assign(done, JSON.parse(fs.readFileSync(book, 'utf8'))); /* another build beside this one may have written */ done[s.name] = { mark: s.mark, at: Date.now(), commit: head, ...(ate ? { ate } : {}), ...(s.name === 'world-start' ? { new: true } : {}) }; write(); say(`   ${((Date.now() - t) / 6e4).toFixed(1)} minutes.`); if (s.look && !has('--all') && !only) { say(`\nLOOK: ${s.look}`); return; }
+  let k = 0; const ran = new Set(), cmd = (s, d) => s.node ? [process.execPath, [u(d.words[0]), ...d.words.slice(1)]] : py(u(d.words[0]), ...d.words.slice(1)), broke = (s, bad) => stop(`"${s.name}" did not work.\n${bad}\n\nGive this to Claude. Once it is mended, the same command goes on from here.`);
+  const over = (s, t, ate) => { if (s.name === 'world-land') fs.copyFileSync(MAP, BAKED); if (fs.existsSync(book)) Object.assign(done, JSON.parse(fs.readFileSync(book, 'utf8'))); /* another build beside this one may have written */ done[s.name] = { mark: s.mark, at: Date.now(), commit: head, ...(ate ? { ate } : {}), ...(s.name === 'world-start' ? { new: true } : {}) }; ran.add(s.name); write(); say(`   ${(t / 6e4).toFixed(1)} minutes.`); };
+  const came = (s, before) => { if (before) { const n = sums.calm(before); say(`   ${n.other} files came out different, ${n.same} as they were.`); } sums.keep(); };
+  let aside = null; { const s = STEPS.find(s => s.aside), d = due(s); if (d && STEPS.some(o => !o.unreal && o !== s && due(o))) { // it has the longest way, so it sets out first
+    const log = path.join(own, s.name + '.log'), to = fs.openSync(log, 'w'), before = sums.look(s.writes), t = Date.now(), [f, a] = cmd(s, d), p = spawn(f, a, { stdio: ['ignore', to, to] }); aside = { s, before, log, end: new Promise(r => { p.on('error', e => r({ bad: e.message, took: 0 })); p.on('close', c => r({ bad: c ? `Its log: ${log}\n${fs.readFileSync(log, 'utf8').slice(-1500)}` : null, took: Date.now() - t })); }) }; let on = true; p.on('close', () => { on = false; }); process.on('exit', () => { if (on) win ? spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' }) : p.kill(); });
+    say(`\n== ${++k}, ${s.name}: ${s.says} (${d.why})\n   beside the next ones; what it says is in ${log}`); } }
+  for (const s of STEPS) {
+    if (ran.has(s.name)) continue; if (aside?.s === s) { say(`\n== ${s.name}: waiting for it`); const { bad, took } = await aside.end; came(s, aside.before); if (bad) broke(s, bad); over(s, took); continue; }
+    const d = due(s); if (!d) continue;
+    if (s.unreal) { // with it go the small ones behind it
+      const team = [[s, d]], alone = s => s.level || s.look || s.name === 'world-start'; let big = s.big; if (!alone(s)) for (const n of STEPS.slice(STEPS.indexOf(s) + 1)) { if (!n.unreal || alone(n)) break; const e = due(n); if (!e) continue; if (n.big && big) break; big ||= n.big; team.push([n, e]); }
+      for (const [s, d] of team) say(`\n== ${++k}, ${s.name}: ${s.says} (${d.why})`); const t = Date.now(), ate = team.map(([s]) => s.eats && now(s)), how = inside(team.map(([s, d]) => ({ name: s.name, words: d.words })));
+      for (const [i, { bad, took }] of how.entries()) { const s = team[i][0]; if (bad) broke(s, bad); if (team.length > 1) say(`   ${s.name}:`); over(s, took ?? Date.now() - t, ate[i]); }
+    } else { say(`\n== ${++k}, ${s.name}: ${s.says} (${d.why})`); const t = Date.now(), before = s.writes && sums.look(s.writes), ate = s.eats && now(s), [f, a] = cmd(s, d), r = spawnSync(f, a, { stdio: 'inherit' }); came(s, before); if (r.error || r.status) broke(s, 'The reason is further up.'); over(s, Date.now() - t, ate); }
+    if (s.look && !has('--all') && !only) { say(`\nLOOK: ${s.look}`); return; }
   }
   say('\nAll done. Next: play, then pack.');
 }
@@ -115,5 +127,5 @@ const DO = { check: () => { if (check().length) process.exitCode = 1; }, join: (
 if (args[0] && !DO[args[0]]) stop(`check, join, build, pack, send or share? Not "${args[0]}".`);
 if (args[0]) await DO[args[0]](); else {
   const ask = readline.createInterface({ input: process.stdin, output: process.stdout }), n = (await ask.question('\nFor a Ride\n\n  1  Check what this PC needs\n  2  New PC: get the finished maps and models\n  3  Build what is new\n  4  Pack it, without uploading\n  5  Send it to everybody\n  6  Give my maps and models to the other builders\n\nNumber: ')).trim(); let t = ''; if (n === '2') t = (await ask.question('From where (owner/ride-files, or a folder): ')).trim().replace(/^"|"$/g, ''); if (n === '4' || n === '5' || n === '6') t = (await ask.question('What is new, in a sentence: ')).trim(); if (n === '5' && !/^y/i.test(await ask.question('Everybody who has the game gets this. Have you played it? (y/n): '))) { ask.close(); process.exit(0); } ask.close();
-  const f = { 1: DO.check, 2: () => join(t), 3: build, 4: () => pack(t || 'New version'), 5: () => send(t || 'New version'), 6: () => node('share.mjs', 'push', t || 'New maps and models') }[n]; if (f) f(); else say('Nothing done.');
+  const f = { 1: DO.check, 2: () => join(t), 3: build, 4: () => pack(t || 'New version'), 5: () => send(t || 'New version'), 6: () => node('share.mjs', 'push', t || 'New maps and models') }[n]; if (f) await f(); else say('Nothing done.');
 }
