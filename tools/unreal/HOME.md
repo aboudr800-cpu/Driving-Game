@@ -38,6 +38,8 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 
 ### What to look at in this version (2 January 2027)
 
+**The cause of the 18 fps: the card's memory (2 January 2027).** `stat unit` on the RTX 3080 in the city, snow, night: GPU 54.7 ms at only 1152x648, game 15 ms, memory 9.82 of 8.79 GB. Textures now get 2.8 GB (was 4) and resident ray tracing geometry 1.2 (was 2), and the game gives up more at once when it is far over. Measure the same place again, first: `stat unit`, `stat streaming`, `rhi.DumpResourceMemory`, and `Saved/Speed.txt`. It has to stay below 8.3 GB. If it does and the card is still slow, the next suspect is `r.Lumen.HardwareRayTracing`.
+
 **Nine things the players reported (2 January 2027).** Plain C++ tested, nothing compiled or tried in Unreal. No Python needed for them.
 - Get out with the lights and the engine off: no tail lamp burns. Garage, Tail lights: red and clear look different, with the headlights on too.
 - Rain: wipers go by themselves; the key says the mode. Off lasts until the glass is dry.
