@@ -16,7 +16,7 @@ class FRideFoot : public FGCObject
 {
 public:
 	void Open(AActor* Owner, const Ride::RideMap& Map, URideSound* Ears); void Close();
-	bool OnFoot() const { return Who && Who->OnFoot(); } bool Walks() const { return OnFoot() && !Who->Riding(); } double InSeat(bool bSeatView) const { return Who ? Who->InSeat(bSeatView) : 1; } int DoorSide() const { return Who ? Who->DoorSide() : -1; } void SetCar(const FString& Id) { Doors = Ride::Doors(Ride::DoorsOf(TCHAR_TO_UTF8(*Id))); }
+	bool OnFoot() const { return Who && Who->OnFoot(); } bool Walks() const { return OnFoot() && !Who->Riding(); } bool Strolls() const { return Who && Who->HandsFree() && !Who->Riding(); } /* out of the car altogether, its door behind them */ double InSeat(bool bSeatView) const { return Who ? Who->InSeat(bSeatView) : 1; } int DoorSide() const { return Who ? Who->DoorSide() : -1; } void SetCar(const FString& Id) { Doors = Ride::Doors(Ride::DoorsOf(TCHAR_TO_UTF8(*Id))); }
 	void Read(const APlayerController& P, float Seconds, bool bMenu); // keys, once a picture
 	void Step(const Ride::CarPhysics& Car, const ARideTraffic* Others); // with every step of the driving model
 	bool Look(UCameraComponent* Camera, const Ride::CarPhysics& Car, float Seconds); // true when the view is from here and not from the car

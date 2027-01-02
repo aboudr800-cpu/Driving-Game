@@ -14,7 +14,8 @@
 namespace Ride::Homes
 {
 	using PeerId = uint64_t; // as in Net/Wire
-	enum class Kind : uint8_t { Glass, Tower, Estate, Count }; const char* NameOf(Kind K); // the glass house on the canyon's cliff, the penthouse in the city, the estate by the track
+	enum class Kind : uint8_t { Glass, Tower, Estate, Shop, Count }; const char* NameOf(Kind K); const char* IdOf(Kind K); // the glass house on the canyon's cliff, the penthouse in the city, the estate by the track, the custom car shop near the casino. New ones go to the end: friends are told their numbers
+	inline bool Lives(Kind K) { return K != Kind::Shop; } double PriceOf(Kind K); double GarageOf(Kind K); // Lives: one lives there; PriceOf: what it costs, 0 for free; GarageOf: how high its cars stand
 
 	// ---- what can be done up. New parts go to the end: the saved text names them, but friends are told their numbers.
 	enum class Part : uint8_t { Walls, Floor, Ceiling, Feature, Counter, Wood, Sofa, Chairs, Rug, Curtains, Art, Fire, Plants, Front, Garden, Pool,   // the house
@@ -35,9 +36,15 @@ namespace Ride::Homes
 	enum class May : uint8_t { Visit = 1, Touch = 2, Drive = 4 }; // Touch: lights, lifts, music, doors; Drive: take a car out
 	struct Rights { uint8_t All = uint8_t(May::Visit); std::map<PeerId, uint8_t> Of; bool Can(PeerId Who, May What) const; void Set(PeerId Who, May What, bool bYes); void SetAll(May What, bool bYes); uint8_t For(PeerId Who) const; }; // Of: only those who differ from All; whoever may not come in may do nothing
 
+	// ---- the custom shop: its sign, who is there, and the car that is being worked on
+	struct ShopLogo { const char* Name; }; const std::vector<ShopLogo>& Logos(); struct SignInk { const char* Name; uint32_t Is; }; const std::vector<SignInk>& SignInks(); // Logos: 0 is none, then as in tools/unreal/shop_logos.py
+	inline bool bJob(const std::string& Car) { return Car.rfind("job-", 0) == 0; } inline std::string RealCar(const std::string& Car) { return bJob(Car) ? Car.substr(4) : Car; } // a customer's car stands in the garage as "job-svj", beside the player's own svj. RealCar: what it is
+	struct Caller { uint32_t Seed = 0; std::string Who, Car, Wears; uint8_t Place = 255; bool bGirl = false, bDone = false; bool operator==(const Caller&) const = default; };                 // somebody who has come in. Place: where their car stands before the shop, 255 for nowhere; bDone: it is finished and about to be driven home
+
 	struct Home
 	{
 		Kind Is = Kind::Glass; int Lot = 0; std::string Name; Look Done; std::vector<Parked> Garage; std::array<std::string, 6> Photos; Rights Friends; Feats Won; /* what its owner has done, in every house of theirs */ // Photos: the owner's own pictures from the phone or the photo view, in the frames
+		int Logo = 1, LogoInk = 0; bool bFrames = true; std::vector<Caller> Callers; /* only for the shop. bFrames: its name round the license plates of the player's own cars; Callers: not kept, Customs/ says who they are */
 		static Home New(Kind K); void Set(Part P, int Choice); void Wear(const Theme& T); bool Fits(int SpotNr, Stand S) const;
 	};
 

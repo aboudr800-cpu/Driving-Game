@@ -152,6 +152,8 @@ def gt3r():
                     low = np.minimum(lo[:, 0] * side, hi[:, 0] * side); a = within(line, m[:, [2, 1]]) & (low > .6) & (hi[:, 2] < .58) & (lo[:, 2] > -.5) & (m[:, 0] * side > .655); a |= (low > .55) & (hi[:, 2] - lo[:, 2] > 1.2) & (hi[:, 1] - lo[:, 1] > .8); own = a[k]
                 else: own = np.zeros(len(T), bool)
                 part[own] = d
+        if nr in (56, 65, 182, 188):  # the buttons, knobs, paddles, letters and the crest on the steering wheel lie in the same pieces as the dashboard: whatever is wholly within the wheel turns with it
+            n = axis * np.sign(axis[2]); x = np.cross([0, 1, 0], n); x /= np.linalg.norm(x); q = P - o - at; h = q @ n; far = (abs(q @ x) > .19) | (abs(q @ np.cross(n, x)) > .14) | (h < -.07) | (h > .06); bad = np.zeros(len(lo), bool); np.logical_or.at(bad, k, far[T].any(1)); part[~bad[k]] = 'steering_wheel'
         for p in set(part): c.add(p, name, P, N, U, T[part == p])
     # The display behind the wheel, with the strip of shift lights along its top: a flat pane the game draws on.
     for P, N, T in flat:

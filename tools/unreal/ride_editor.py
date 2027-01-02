@@ -1,20 +1,31 @@
 """What the scripts that run inside Unreal share: bringing in pictures, the one number for the weather, and materials made of a few pictures and a block of sums from RideSurface.ush."""
-import json, os
+import hashlib, json, os, re
 import unreal
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); PICTURES = os.path.join(ROOT, 'unreal', 'Import', 'Surfaces'); MATS, TEXS = '/Game/World/Materials', '/Game/World/Textures'
 SUMS = open(os.path.join(ROOT, 'unreal', 'Shaders', 'RideSurface.ush'), encoding='utf-8').read()
-lib, assets, tools = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(); F1, F2, F3, F4 = (getattr(unreal.CustomMaterialOutputType, 'CMOT_FLOAT' + k) for k in '1234'); P = unreal.MaterialProperty; T = {}
+REAL, assets, tools = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(); F1, F2, F3, F4 = (getattr(unreal.CustomMaterialOutputType, 'CMOT_FLOAT' + k) for k in '1234'); P = unreal.MaterialProperty; T = {}
 
+def sha(data): return hashlib.sha256(data).hexdigest()[:24]
+def same_file(path, file):
+    """Was this asset brought in from just this file? Our own note on it says so; before there were any, Unreal's; where neither does, its date. To bring in the same picture again means packing it again, and all that wears it."""
+    if not assets.does_asset_exist(path): return False
+    raw = open(file, 'rb').read(); note = assets.get_metadata_tag(unreal.load_asset(path), 'RideFrom')
+    if note: return str(note) == sha(raw)
+    said = re.search(r'"?FileMD5"?\s*:\s*"?([0-9a-fA-F]{32})', ' '.join(str(v) for v in dict(assets.get_tag_values(path) or {}).values()))
+    if said and set(said[1]) != {'0'}: return said[1].lower() == hashlib.md5(raw).hexdigest()
+    a = os.path.join(ROOT, 'unreal', 'Content', *path.split('/')[2:]) + '.uasset'; return os.path.exists(a) and os.path.getmtime(a) > os.path.getmtime(file)
+def noted(asset, file): assets.set_metadata_tag(asset, 'RideFrom', sha(open(file, 'rb').read()))
 def pictures(folder, into, names):
-    """Imports <folder>/<name>.png. Names ending in _C are colours, in _N normal maps for lighting as they are, the rest plain numbers."""
-    tasks = []
+    """Imports <folder>/<name>.png where it is another one than last time. Names ending in _C are colours, in _N normal maps for lighting as they are, the rest plain numbers."""
+    tasks = []; names = list(names); new = [n for n in names if not same_file(f'{into}/{n}', os.path.join(folder, n + '.png'))]
     for n in names:
+        if n not in new: T[n] = unreal.load_asset(f'{into}/{n}'); continue
         t = unreal.AssetImportTask()
         for k, v in dict(filename=os.path.join(folder, n + '.png'), destination_path=into, destination_name=n, automated=True, replace_existing=True, save=True).items(): t.set_editor_property(k, v)
         tasks.append(t)
-    tools.import_asset_tasks(tasks)
-    for n in names:
-        T[n] = t = unreal.load_asset(f'{into}/{n}'); t.set_editor_property('srgb', n.endswith('_C')); t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7); assets.save_loaded_asset(t)
+    if new: tools.import_asset_tasks(tasks)
+    for n in new:
+        T[n] = t = unreal.load_asset(f'{into}/{n}'); noted(t, os.path.join(folder, n + '.png')); t.set_editor_property('srgb', n.endswith('_C')); t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7); assets.save_loaded_asset(t, False)
 def dress(mesh, made, slots):
     """Puts the materials on a mesh, and says whether any was another one before: to set even the same one builds the whole mesh again, a minute for a tree."""
     new = False
@@ -39,26 +50,58 @@ else:
 if 'Lamps' not in [str(w.get_editor_property('parameter_name')) for w in MPC.get_editor_property('scalar_parameters')]:  # how much brighter signs and tubes are than on a dull day
     w = unreal.CollectionScalarParameter(); w.set_editor_property('parameter_name', 'Lamps'); w.set_editor_property('default_value', 1.); MPC.set_editor_property('scalar_parameters', [*MPC.get_editor_property('scalar_parameters'), w]); assets.save_loaded_asset(MPC)
 
+# ---- materials are first written down and only then made: where the same stood there last time nothing is touched. To make one again, even the same, gives it a new number, and Unreal works out its shaders and packs everything that wears it once more.
+class Node:
+    """A part of a material that is still to be made."""
+    def __init__(self, mat, nr, kind): self.mat, self.nr, self.kind = mat, nr, kind
+    def set_editor_property(self, k, v): self.mat.steps.append(('set', self, k, v))
+    def get_name(self): return f'MaterialExpression{self.kind}_{self.nr}'
+class Later:
+    """Unreal's tools for materials; what joins parts that are still to be made is written down."""
+    def __getattr__(self, n): return getattr(REAL, n)
+    def connect_material_expressions(self, a, out, b, into): a.mat.steps.append(('link', a, out, b, into, False)); return True
+    def connect_material_property(self, a, out, place): a.mat.steps.append(('goes', a, out, place, False)); return True
+lib = Later()
+def text(v):
+    """What a value is, in words that are the same the next time."""
+    if isinstance(v, (Node, str, bool, int, float, type(None))): return v.get_name() if isinstance(v, Node) else repr(v)
+    if isinstance(v, (list, tuple)): return '[' + ', '.join(map(text, v)) + ']'
+    for of, kept in ((unreal.CustomInput, ('input_name',)), (unreal.CustomOutput, ('output_name', 'output_type')), (unreal.LinearColor, 'rgba')):
+        if isinstance(of, type) and isinstance(v, of): return of.__name__ + text([str(v.get_editor_property(k)) for k in kept])
+    if hasattr(v, 'get_path_name'): return v.get_path_name()
+    if hasattr(v, 'name') and hasattr(v, 'value'): return f'{type(v).__name__}.{v.name}'  # one of Unreal's lists of choices
+    return f'{v!r} {os.urandom(8).hex()}'  # nobody knows: rather made once too often
+
 LIES = ' Color = S.Lying(Color, Snow, Up.z, 0.5, Macro, Normal, Rough, Spec, Shade);'
 class Mat:
     """One material: a few pictures, one block of sums, and what comes out of it."""
     def __init__(self, name, world_normal=False, **props):
-        path = f'{MATS}/{name}'; self.name = name; self.row = 0
-        if assets.does_asset_exist(path): 
-            self.m = unreal.load_asset(path)
-            for _ in range(40):  # one call leaves some behind, and water may have only one set of its own
-                if not lib.get_num_material_expressions(self.m): break
-                lib.delete_all_material_expressions(self.m)
-            else: raise RuntimeError(f'{name}: old parts will not go away')
-        else: self.m = tools.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
-        for k, v in sorted({**dict(used_with_nanite=True, used_with_voxels=props.get('used_with_nanite', True), used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}.items(), key=lambda p: p[0] != 'blend_mode'): self.m.set_editor_property(k, v)  # the blend first: a decal or a cloud that is still opaque does not compile
-        self.ins = []
+        path = f'{MATS}/{name}'; self.name = name; self.row = self.many = 0; self.steps = []; self.old = bool(assets.does_asset_exist(path)); self.m = unreal.load_asset(path) if self.old else tools.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
+        self.props = {**dict(used_with_nanite=True, used_with_voxels=props.get('used_with_nanite', True), used_with_instanced_static_meshes=True, tangent_space_normal=not world_normal), **props}; self.ins = []
     def node(self, kind, **props):
-        e = lib.create_material_expression(self.m, getattr(unreal, 'MaterialExpression' + kind), -1400, self.row * 130); self.row += 1
+        e = Node(self, self.many, kind); self.many += 1; self.steps.append(('node', e, kind, self.row * 130)); self.row += 1
         for k, v in props.items(): e.set_editor_property(k, v)
         return e
-    def link(self, a, b, into='', out=''):
-        if not lib.connect_material_expressions(a, out, b, into): raise RuntimeError(f'{self.name}: cannot connect {a.get_name()}.{out} to {b.get_name()}.{into}')
+    def link(self, a, b, into='', out=''): self.steps.append(('link', a, out, b, into, True))
+    def varnish(self): self.steps.append(('varnish', self.block))  # a coat of lacquer with a smoothness of its own: Coat and CoatRough of the sums
+    def make(self):
+        """Makes what was written down, in the order it was written down."""
+        for _ in range(40 if self.old else 0):  # one call leaves some behind, and water may have only one set of its own
+            if not REAL.get_num_material_expressions(self.m): break
+            REAL.delete_all_material_expressions(self.m)
+        else:
+            if self.old: raise RuntimeError(f'{self.name}: old parts will not go away')
+        for k, v in sorted(self.props.items(), key=lambda p: p[0] != 'blend_mode'): self.m.set_editor_property(k, v)  # the blend first: a decal or a cloud that is still opaque does not compile
+        real = {}
+        for what, a, *q in self.steps:
+            if what == 'node': real[a] = REAL.create_material_expression(self.m, getattr(unreal, 'MaterialExpression' + q[0]), -1400, q[1]); continue
+            if what == 'set': real[a].set_editor_property(*q); continue
+            if what == 'varnish': unreal.RideEditor.varnish(self.m, real[a], 'Coat', 'CoatRough'); continue
+            join = (lambda out: REAL.connect_material_expressions(real[a], out, real[q[1]], q[2])) if what == 'link' else (lambda out: REAL.connect_material_property(real[a], out, q[1]))
+            if join(q[0]) or (q[0] == 'return' and join('')): continue
+            said = f"{self.name}: cannot connect {a.get_name()}.{q[0]} to {q[1].get_name() + '.' + q[2] if what == 'link' else q[1]}"
+            if q[-1]: raise RuntimeError(said)
+            unreal.log_warning(said)
     def uv(self, across, along=None, pair=0): return self.node('TextureCoordinate', coordinate_index=pair, u_tiling=1 / across, v_tiling=1 / (along or across))
     def world(self, axes, metres, flip=False):
         """The place in the world, two of its axes, as a picture's place; metres: how much it covers, or a pair, across and along. flip: the second one upside down, for walls."""
@@ -89,7 +132,7 @@ class Mat:
         for n, e, out in self.ins: self.link(e, c, n, out)
         for out, place in goes.items():
             if place is None: continue
-            if not lib.connect_material_property(c, 'return' if out == 'Color' else out, place) and not (out == 'Color' and lib.connect_material_property(c, '', place)): raise RuntimeError(f'{self.name}: {out} has no place')
+            self.steps.append(('goes', c, 'return' if out == 'Color' else out, place, True))
         self.block = c
         if done: self.done()
     def both(self, one, other, share, given):
@@ -101,8 +144,10 @@ class Mat:
         s.set_editor_property('inputs', ins); [self.link(e, s, n, out) for n, e, out in self.ins]
         for out, place in dict(Color=P.MP_BASE_COLOR, Normal=P.MP_NORMAL, Rough=P.MP_ROUGHNESS, Spec=P.MP_SPECULAR, Shade=P.MP_AMBIENT_OCCLUSION, Metal=P.MP_METALLIC).items():
             mix = self.node('LinearInterpolate'); self.link(s, mix, 'Alpha')
-            for b, into in zip(blocks, 'AB'):
-                if not lib.connect_material_expressions(b, 'return' if out == 'Color' else out, mix, into) and not (out == 'Color' and lib.connect_material_expressions(b, '', mix, into)): raise RuntimeError(f'{self.name}: {out} cannot be mixed')
-            if not lib.connect_material_property(mix, '', place): raise RuntimeError(f'{self.name}: {out} has no place')
+            for b, into in zip(blocks, 'AB'): self.link(b, mix, into, 'return' if out == 'Color' else out)
+            self.steps.append(('goes', mix, '', place, True))
         self.done()
-    def done(self): lib.recompile_material(self.m); assets.save_loaded_asset(self.m); unreal.log('made ' + self.name)
+    def done(self):
+        mark = sha('\n'.join([text([k, v]) for k, v in sorted(self.props.items())] + [text(list(s)) for s in self.steps]).encode())
+        if self.old and str(assets.get_metadata_tag(self.m, 'RideMade')) == mark: unreal.log(f'{self.name} is as it was'); return
+        self.make(); self.old = True; REAL.recompile_material(self.m); assets.set_metadata_tag(self.m, 'RideMade', mark); assets.save_loaded_asset(self.m, False); unreal.log('made ' + self.name)

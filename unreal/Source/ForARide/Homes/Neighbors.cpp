@@ -1,4 +1,5 @@
 #include "Homes/Neighbors.h"
+#include "Money/Skills.h"
 
 namespace Ride::Homes
 {
@@ -55,25 +56,25 @@ namespace Ride::Homes
 	}
 
 	// ---- what one does there oneself
-	bool Neighbors::Buy(Site& S) { if (S.Owner || Own.Find(S.Of)) return false; Home* const H = Own.Buy(S.Of); if (!H) return false; H->Lot = S.Lot; if (Host()) Grant(S.Of, S.Lot, Me()); else { Asked = Time; Post(Says::Ask, Boss, [&](Packer& P) { P.Whole(uint64_t(S.Of), 1); P.Whole(uint64_t(S.Lot), 1); }); } if (Changed) Changed(); Bind(); return true; }
+	bool Neighbors::Buy(Site& S) { if (S.Owner || Own.Find(S.Of)) return false; const double Cost = PriceOf(S.Of); if (Cost > 0 && (!Pays || !Pays(Cost, true))) return false; Home* const H = Own.Buy(S.Of); if (!H) return false; H->Lot = S.Lot; if (Host()) Grant(S.Of, S.Lot, Me()); else { Asked = Time; Post(Says::Ask, Boss, [&](Packer& P) { P.Whole(uint64_t(S.Of), 1); P.Whole(uint64_t(S.Lot), 1); }); } if (Changed) Changed(); Bind(); return true; }
 	void Neighbors::Driving(const std::string& C, PeerId Whose) { if (C == Car && Whose == CarOf) return; if (CarOf && Room) Post(Says::Back, CarOf, [this](Packer& P) { P.Text(Car, 40); }); Car = C; CarOf = Whose; Bind(); }
 	bool Neighbors::Park(const std::string& C, const Vec& Where) { if (!Here || C.empty()) return false; for (const auto& S : Here->All) if (S->Owner == Me()) if (const int Nr = S->SpotAt(Where); Nr >= 0) { if (!Own.Put(C, {S->Of, Nr, false})) return false; if (Home* const H = Own.Find(S->Of); H && H->Garage[size_t(Nr)].On == Stand::Lift && H->Garage[size_t(Nr)].Under.empty()) H->Garage[size_t(Nr)].Up = 0; if (Changed) Changed(); Bind(); return true; } return false; }
 	void Neighbors::Lend(PeerId To, Kind K, int Nr) // only the owner: the car leaves its place, if it is still there
 	{
-		Home* const H = Own.Find(K); if (!H || Nr < 0 || size_t(Nr) >= H->Garage.size()) { Post(Says::No, To); return; } const std::string C = H->Garage[size_t(Nr)].Car; const auto Out = Gone(); if (C.empty() || std::find(Out.begin(), Out.end(), C) != Out.end() || H->Garage[size_t(Nr)].Up > 0 || !H->Garage[size_t(Nr)].Under.empty()) { Post(Says::No, To); return; }
+		Home* const H = Own.Find(K); if (!H || Nr < 0 || size_t(Nr) >= H->Garage.size()) { Post(Says::No, To); return; } const std::string C = H->Garage[size_t(Nr)].Car; const auto Out = Gone(); if (C.empty() || bJob(C) || std::find(Out.begin(), Out.end(), C) != Out.end() || H->Garage[size_t(Nr)].Up > 0 || !H->Garage[size_t(Nr)].Under.empty()) { Post(Says::No, To); return; }
 		Lent[C] = To; Bind(); Post(Says::Yes, To, [&](Packer& P) { P.Whole(uint64_t(K), 1); P.Whole(uint64_t(Nr), 1); P.Text(C, 40); P.Text(WearsOf ? WearsOf(C) : C, 1500); });
 	}
 	void Neighbors::Serve(Site& S, const Site::Offer& O, PeerId Who)
 	{
 		if (O.What == Site::Does::Song) { if (S.Want.bParty && OnSong) OnSong(); return; } if (O.What == Site::Does::Party) { const bool bWas = S.Want.bParty; Ends(); S.Want.bParty = !bWas; Gone_ = 0; if (Tip) Tip(bWas ? "The party is over" : Room && !Room->Alone() ? "Everybody is invited" : "The party is on"); return; }
-		if (O.What == Site::Does::Lift) { if (Own.Raise(S.Of, O.Nr, O.bDown ? 0 : 1) && Changed) Changed(); return; } if (O.What != Site::Does::Take) { S.Do(O); return; } if (Who != Me()) { Lend(Who, S.Of, O.Nr); return; }
+		if (O.What == Site::Does::Desk) { if (OnDesk) OnDesk(O.Nr); return; } if (O.What == Site::Does::Lift) { if (Own.Raise(S.Of, O.Nr, O.bDown ? 0 : 1) && Changed) Changed(); return; } if (O.What != Site::Does::Take) { S.Do(O); return; } if (Who != Me()) { Lend(Who, S.Of, O.Nr); return; }
 		if (!S.Stands(O.Nr)) return; const std::string C = S.Has->Garage[size_t(O.Nr)].Car; const Drive D{C, WearsOf ? WearsOf(C) : C, S.SpotPlace(O.Nr), S.SpotYaw(O.Nr), 0}; Driving(C, 0); if (OnDrive) OnDrive(D);
 	}
 	const Site* Neighbors::Party_(PeerId Who) const { if (Here && Who) for (const auto& S : Here->All) if (S->Owner == Who && S->Want.bParty) return S.get(); return nullptr; }
 	void Neighbors::Ends() { if (Here) for (const auto& S : Here->All) if (S->Owner == Me()) S->Want.bParty = false; }
 	void Neighbors::Do(Site& S, const Site::Offer& O)
 	{
-		if (O.What == Site::Does::None) return; if (O.What == Site::Does::Buy) { if (!Buy(S) && Tip) Tip("You have one of these already"); return; } if (!S.Owner || S.Owner == Me()) { Serve(S, O, Me()); return; }
+		if (O.What == Site::Does::None) return; if (O.What == Site::Does::Buy) { const bool bHad = Own.Find(S.Of) != nullptr; if (!Buy(S)) { if (Tip) Tip(bHad ? "You have one of these already" : "It costs " + Dollars(PriceOf(S.Of)) + ", cash and bank together"); } else if (S.Of == Kind::Shop && Tip) Tip("The shop is yours"); return; } if (!S.Owner || S.Owner == Me()) { Serve(S, O, Me()); return; }
 		Post(Says::Please, S.Owner, [&](Packer& P) { P.Whole(uint64_t(S.Of), 1); P.Whole(uint64_t(O.What), 1); P.Whole(uint64_t(O.Nr), 1); P.Whole(O.bDown, 1); });
 	}
 
@@ -92,7 +93,7 @@ namespace Ride::Homes
 		case Says::Please:
 		{
 			const auto K = Which(); Site::Offer O; O.What = Site::Does(R.Whole(1)); O.Nr = int(R.Whole(1)); O.bDown = R.Whole(1) & 1; if (!K || !R.Done() || !Here) return; const Home* const H = Own.Find(*K); const int L = Table.Of(Me(), *K); Site* const S = L < 0 ? nullptr : Here->Find(*K, L); if (!H || !S) { if (O.What == Site::Does::Take) Post(Says::No, F.Id); return; }
-			const May Needs = O.What == Site::Does::Take ? May::Drive : O.What == Site::Does::Call || O.What == Site::Does::Ride ? May::Visit : May::Touch; if (O.What == Site::Does::Party) return; const bool bGuest = S->Want.bParty && Needs == May::Visit; if (O.What < Site::Does::Lift || O.What >= Site::Does::Count || !(H->Friends.Can(F.Id, Needs) || bGuest)) { if (O.What == Site::Does::Take) Post(Says::No, F.Id); return; } Serve(*S, O, F.Id); return;
+			const May Needs = O.What == Site::Does::Take ? May::Drive : O.What == Site::Does::Call || O.What == Site::Does::Ride ? May::Visit : May::Touch; if (O.What == Site::Does::Party || O.What == Site::Does::Desk) return; const bool bGuest = S->Want.bParty && Needs == May::Visit; if (O.What < Site::Does::Lift || O.What >= Site::Does::Count || !(H->Friends.Can(F.Id, Needs) || bGuest)) { if (O.What == Site::Does::Take) Post(Says::No, F.Id); return; } Serve(*S, O, F.Id); return;
 		}
 		case Says::Yes: { const auto K = Which(); const int Nr = int(R.Whole(1)); const std::string C = R.Text(40), W = R.Text(1500); if (!K || !R.Done() || !Here) return; const int L = Table.Of(F.Id, *K); Site* const S = L < 0 ? nullptr : Here->Find(*K, L); if (!S || size_t(Nr) >= S->Is.Spots.size()) { Post(Says::Back, F.Id, [&](Packer& P) { P.Text(C, 40); }); return; } const Drive D{C, W, S->SpotPlace(Nr), S->SpotYaw(Nr), F.Id}; Driving(C, F.Id); if (OnDrive) OnDrive(D); return; }
 		case Says::No: if (Tip) Tip("Not now"); return;

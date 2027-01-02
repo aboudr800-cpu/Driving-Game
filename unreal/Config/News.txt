@@ -11,8 +11,32 @@ At the wheel, over the hood and behind the car. Speed and up and down are in Set
 PlayStation, Nintendo, 8BitDo and plain USB pads work, and the menu names their buttons.
 * Rain looks like water
 Drops on the windows no longer take the colour of the car.
+* Your music in the casino
+The menu has a page Music: radio, your MP3s, YouTube links and playlists. Press play in the casino and everybody in there hears it.
+* The Huracan's torch burns clean
+No more blue needles in the air behind the flame: its end now tears off in scraps of fire.
+* Your own custom shop
+Workshop Street, near the casino: showroom, lifts, dyno, paint booth and office. $50,000 opens it.
+* Customers
+They come in with a wish and a budget. Put their car on the lift, build it in the garage and on the dyno, take it for a test drive and hand it over. Good work brings tips, stars and richer customers.
+* Your shop's own name and logo
+Twelve logos and ten colors: on the building, and as a frame round the license plates of your cars and every car you hand over. Friends see it too.
+* A plate for the Daytona SP3
+Your own letters on it, like on the other road cars.
+* Steering wheels in one piece
+The Huracan's emblem and the 911 GT3 R's buttons turn with the wheel.
+* Traffic keeps its head
+With friends, cars no longer shoot past at hundreds of miles an hour when the host's computer pauses.
+* Friends are as fast as their dial says
+A friend whose computer stutters no longer crawls along at 115 while driving 180.
+* Fewer sudden drops
+Textures now make room before the graphics card's memory is full, not after.
 * A clear view from Bluff Point
 The house that stood at the lookout has moved down the coast.
+* Wheels fit again
+Rim width, offset and ride height now use the right car's measurements on every car.
+* The jackpot starts at $100,000
+Every slot machine plays for the same pot. Bet $500 or more to be in it.
 # 2027-01-02-pool
 * Out of the pool
 Walk at any edge, or press jump, and you climb out. There is a ladder at the deep end too.

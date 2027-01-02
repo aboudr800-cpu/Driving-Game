@@ -64,7 +64,14 @@ namespace Ride::Homes
 			if (P.On == Stand::Lift) for (const double Sx : {-1.38, 1.38}) for (const double Sz : {-1.5, 1.5}) Box(Sx, Sz, .09, .09, Y, Y + 2.4); // four posts
 			if (Stands(int(I))) Box(0, 0, bTight ? 2.2 : 2.35, bTight ? .93 : 1, Y + Up[I], Y + Up[I] + 1.25); if (bUnder) Box(0, 0, bTight ? 2.2 : 2.35, bTight ? .93 : 1, Y, Y + 1.25);
 		}
-		return Out;
+		for (const Outer& W : Outside()) { const Vec P = ToHouse(W.At), D = PlaceTurned({0, 0, 1}, W.Yaw - Yaw); Plan::Wall B; B.X = P.X; B.Z = P.Z; B.Ux = D.X; B.Uz = D.Z; B.A = bTight ? 2.2 : 2.35; B.B = bTight ? .93 : 1; B.Low = P.Y; B.High = P.Y + 1.25; Out.push_back(B); } return Out;
+	}
+	std::vector<Site::Outer> Site::Outside() const { std::vector<Outer> L; if (Has && Of == Kind::Shop) for (const Caller& C : Has->Callers) if (!C.Car.empty() && C.Place < Is.Guests.size()) { const auto& S = Is.Guests[C.Place]; double H = 0; for (const auto& D : Is.Drives) if (D.In(S.X, S.Z) && !D.Along) H = D.Y; L.push_back({ToWorld({S.X, H, S.Z}), std::remainder(Yaw + S.Yaw, 2 * Pi), &C}); } return L; }
+	uint32_t Site::Taken(const std::vector<Vec>& Cars) const { uint32_t T = 0; if (Of == Kind::Shop) for (size_t K = 0; K < Is.Guests.size() && K < 32; K++) for (const Vec& C : Cars) if (const Vec P = ToHouse(C); std::hypot(P.X - Is.Guests[K].X, P.Z - Is.Guests[K].Z) < 6) T |= 1u << K; return T; }
+	// Those who wait stand before the reception desk; whoever's car is done has gone out to it.
+	void Site::Customers()
+	{
+		static constexpr double Stand_[3][3] = {{-16.7, 5.75, .15}, {-14.7, 5.9, -.35}, {-12.6, 7.1, -.95}}; Guests.clear(); if (!Has || Of != Kind::Shop) return; size_t K = 0; for (const Caller& C : Has->Callers) if (!C.bDone && K < 3) { const auto& S = Stand_[K++]; Guest G; G.At = ToWorld({S[0], .02, S[1]}); G.Yaw = std::remainder(Yaw + S[2], 2 * Pi); G.Seed = C.Seed; G.bGirl = C.bGirl; Guests.push_back(G); }
 	}
 	void Site::Walls(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const
 	{
@@ -130,7 +137,7 @@ namespace Ride::Homes
 			const Homes::Parked* P = Has && I < Has->Garage.size() ? &Has->Garage[I] : nullptr; const double Goal = P && P->On == Stand::Lift ? LiftHigh * Clamp(P->Up, 0, 1) : 0, Was = Up[I]; Up[I] += Has && Had == Owner ? Clamp(Goal - Was, -.16 * Dt, .16 * Dt) : Goal - Was; /* whoever has just come finds it where it is */ const bool bMoves = Up[I] != Goal; const Vec W{Is.Spots[I].X, GarageFloor(Is.Spots[I]) + 1, Is.Spots[I].Z}; if (bMoves != Moves[I]) { Moves[I] = bMoves; Say(bMoves ? Hears::LiftStarts : Hears::LiftStops, W); } // twelve seconds, as real ones take
 			if (const double Before = Turn[I]; Is.Spots[I].bCanTurn) { Turn[I] = Is.Spots[I].Yaw + (P && P->On == Stand::Turntable ? std::fmod(P->Turn / 60 * Clock, 1) * 2 * Pi : 0); const double By = std::remainder(Turn[I] - Before, 2 * Pi); Spun[I] = std::abs(By) < .05 ? By : 0; /* a leap is the clock of a room one has just come into */ }
 		}
-		if (!Want.bParty) Guests.clear(); else if (const Look Now = Wearing(); Guests.empty() || Now.Of != Dressed.Of) { Dressed = Now; Guests = Invite(9); } // they make way when the furniture is changed
+		if (!Want.bParty) Customers(); else if (const Look Now = Wearing(); Guests.empty() || Now.Of != Dressed.Of) { Dressed = Now; Guests = Invite(9); } // they make way when the furniture is changed
 		Had = Has ? Owner : 0;
 	}
 
@@ -172,10 +179,11 @@ namespace Ride::Homes
 		const int Best = Before(Feet, Look);
 		if (Best >= 0)
 		{
-			const Homes::Parked& C = Has->Garage[size_t(Best)]; const bool bDrives = Owner && (bMine || (MayDo & uint8_t(May::Drive))) && Up[size_t(Best)] < .02 && C.Under.empty() && Stands(Best); const Spot& S = Is.Spots[size_t(Best)]; const Vec D = PlaceTurned({0, 0, 1}, S.bCanTurn ? Turn[size_t(Best)] : S.Yaw); const double Along = std::abs((P.X - S.X) * D.X + (P.Z - S.Z) * D.Z);
+			const Homes::Parked& C = Has->Garage[size_t(Best)]; const bool bDrives = Owner && (bMine || ((MayDo & uint8_t(May::Drive)) && !bJob(C.Car))) && Up[size_t(Best)] < .02 && C.Under.empty() && Stands(Best); const Spot& S = Is.Spots[size_t(Best)]; const Vec D = PlaceTurned({0, 0, 1}, S.bCanTurn ? Turn[size_t(Best)] : S.Yaw); const double Along = std::abs((P.X - S.X) * D.X + (P.Z - S.Z) * D.Z);
 			if (C.On == Stand::Lift && bTouch && C.Under.empty() && (Along > 1.2 || !bDrives)) return {Does::Lift, Best, C.Up > .5}; if (bDrives) return {Does::Take, Best, false}; // at its doors one gets in, at its ends one works the lift
 		}
 		if (bTouch) for (size_t I = 0; I < Is.Doors.size(); I++) if (const auto& D = Is.Doors[I]; D.Is == Plan::Rolls && Near_(D, P, 2.4, .2) && Sees(D.X, D.Z, D.A + 2.4, .3)) return {Does::Garage, int(I), Open[I] > .5};
+		if (bMine && Owner && Of == Kind::Shop) { if (!Want.bParty) for (size_t K = 0; K < Guests.size(); K++) if (const Vec G = ToHouse(Guests[K].At); std::abs(G.Y - P.Y) < .6 && Sees(G.X, G.Z, 1.7, .6)) return {Does::Desk, int(K) + 1, false}; if (std::abs(P.Y) < .6 && Sees(Clamp(P.X, -17.8, -13.8), 4.35, 1.9, .3)) return {Does::Desk, 0, false}; }
 		if (bMine && Owner) if (const Plan::Room* const R = RoomAt(Feet); R && R->Name == "living") return {Does::Party, 0, Want.bParty};
 		if (!Owner && std::hypot(P.X - Is.Entry.X, P.Z - Is.Entry.Z) < 4) return {Does::Buy, 0, false}; return {};
 	}
@@ -201,18 +209,18 @@ namespace Ride::Homes
 	// ---- all of them
 	bool Places::Read(const std::string& Lots_, const std::string& Map, const std::function<std::string(const char*)>& PlanText)
 	{
-		All.clear(); Streets.clear(); static constexpr const char* const Names[] = {"glass", "tower", "estate"}; std::istringstream Lines(Lots_); std::string Line; X0 = Z0 = 1e9; X1 = Z1 = -1e9; const auto Reaches = [this](double X, double Z, double R) { X0 = std::min(X0, X - R); X1 = std::max(X1, X + R); Z0 = std::min(Z0, Z - R); Z1 = std::max(Z1, Z + R); };
+		All.clear(); Streets.clear(); Posts.clear(); std::istringstream Lines(Lots_); std::string Line; X0 = Z0 = 1e9; X1 = Z1 = -1e9; const auto Reaches = [this](double X, double Z, double R) { X0 = std::min(X0, X - R); X1 = std::max(X1, X + R); Z0 = std::min(Z0, Z - R); Z1 = std::max(Z1, Z + R); };
 		while (std::getline(Lines, Line))
 		{
-			std::istringstream In(Line); std::string M, K; In >> M >> K; if (M != Map) continue; if (K == "street") { Street T; In >> T.X >> T.Z >> T.Dx >> T.Dz >> T.Along >> T.Wide >> T.Y0 >> T.Y1; if (!In) return false; Streets.push_back(T); Reaches(T.X, T.Z, T.Along + T.Wide); continue; }
-			int Nr = -1; Vec P; double Yaw = 0; In >> Nr >> P.X >> P.Y >> P.Z >> Yaw; size_t I = 0; while (I < 3 && K != Names[I]) I++; if (!In || I == 3 || Nr < 0 || Nr >= Lots::Each) return false; if (!Plans[I]) Plans[I] = Plan::Read(PlanText(Names[I])); if (!Plans[I]) return false; All.push_back(std::make_unique<Site>(*Plans[I], Kind(I), Nr, P, Yaw)); Reaches(P.X, P.Z, All.back()->Round);
+			std::istringstream In(Line); std::string M, K; In >> M >> K; if (M != Map) continue; if (K == "street") { Street T; In >> T.X >> T.Z >> T.Dx >> T.Dz >> T.Along >> T.Wide >> T.Y0 >> T.Y1; if (!In) return false; Streets.push_back(T); Reaches(T.X, T.Z, T.Along + T.Wide); continue; } if (K == "post") { Solid P; In >> P.X >> P.Z; if (!In) return false; P.Ux = 1; P.A = P.B = .12; Posts.push_back(P); continue; }
+			int Nr = -1; Vec P; double Yaw = 0; In >> Nr >> P.X >> P.Y >> P.Z >> Yaw; size_t I = 0; while (I < size_t(Kind::Count) && K != IdOf(Kind(I))) I++; if (!In || I == size_t(Kind::Count) || Nr < 0 || Nr >= Lots::Each) return false; if (!Plans[I]) Plans[I] = Plan::Read(PlanText(IdOf(Kind(I)))); if (!Plans[I]) return false; All.push_back(std::make_unique<Site>(*Plans[I], Kind(I), Nr, P, Yaw)); Reaches(P.X, P.Z, All.back()->Round);
 		}
 		return true;
 	}
 	Site* Places::Find(Kind K, int Lot) { for (const auto& S : All) if (S->Of == K && S->Lot == Lot) return S.get(); return nullptr; }
 	Site* Places::Nearest(const Vec& P, double Far) { Site* Best = nullptr; for (const auto& S : All) if (const double D = S->Far(P.X, P.Z); D < Far) { Far = D; Best = S.get(); } return Best; }
 	bool Places::Level(double X, double Z, double& H) const { if (X < X0 || X > X1 || Z < Z0 || Z > Z1) return false; for (const auto& S : All) if (S->Far(X, Z) < S->Round && S->Level(X, Z, H)) return true; for (const Street& T : Streets) { const double A = (X - T.X) * T.Dx + (Z - T.Z) * T.Dz, B = (Z - T.Z) * T.Dx - (X - T.X) * T.Dz; if (std::abs(A) < T.Along && std::abs(B) < T.Wide) { H = Mix(T.Y0, T.Y1, A / (2 * T.Along) + .5); return true; } } return false; }
-	void Places::Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const { if (X < X0 - Reach || X > X1 + Reach || Z < Z0 - Reach || Z > Z1 + Reach) return; for (const auto& S : All) S->CarWalls(X, Z, Reach, Out); }
+	void Places::Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const { if (X < X0 - Reach || X > X1 + Reach || Z < Z0 - Reach || Z > Z1 + Reach) return; for (const auto& S : All) S->CarWalls(X, Z, Reach, Out); for (const Solid& P : Posts) if (std::abs(P.X - X) < Reach + .2 && std::abs(P.Z - Z) < Reach + .2) Out.push_back(P); }
 	bool Places::Under(double X, double Z, double& H) const { if (X < X0 || X > X1 || Z < Z0 || Z > Z1) return false; for (const auto& S : All) if (S->Far(X, Z) < S->Round && S->Under(X, Z, H)) return true; return false; }
 	void Places::Rooms(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const { for (const auto& S : All) S->Walls(X, Z, Reach, Feet, Out); }
 }

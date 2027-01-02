@@ -36,5 +36,5 @@ export function plan(was, now, there) {
   if (!was || !there) return { how: 'full', why: 'there is no earlier build to go on from' }; for (const k in WHY) if (was[k] !== now[k]) return { how: 'full', why: WHY[k] };
   return was.content === now.content ? { how: 'skip', why: 'only code or data changed' } : { how: 'some', why: 'maps, models or materials changed' };
 }
-export const FLAGS = { full: '-cook -CookAll', some: '-cook -CookAll -cookincremental', skip: '-skipcook' }; // a word Unreal does not know is passed over, and then it is a full one: slow, never wrong
+export const FLAGS = { full: '-cook -CookAll', some: '-cook -CookAll -cookincremental', skip: '-skipcook -nocompileeditor' }; // a word Unreal does not know is passed over, and then it is a full one: slow, never wrong
 export const cooked = root => { const d = path.join(root, 'unreal/Saved/Cooked/Windows'); return fs.existsSync(d) && fs.readdirSync(d).length > 0; };

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
+#include "Money/Skills.h"
 #include "Driving/RideMath.h"
 #include "UI/Menu.h"
 
@@ -24,7 +25,7 @@ namespace Ride
 	}
 
 	static constexpr Part RoomParts[] = {Part::Walls, Part::Floor, Part::Ceiling, Part::Feature, Part::Counter, Part::Wood, Part::Fire, Part::Curtains}, DecorParts[] = {Part::Sofa, Part::Chairs, Part::Rug, Part::Plants, Part::Front, Part::Garden, Part::Pool, Part::Art}, GarageParts[] = {Part::GarageFloor, Part::GarageWalls, Part::GarageLights, Part::GarageDoor, Part::Bench, Part::Lounge, Part::Sign};
-	static constexpr const char* const KindIds[] = {"glass", "tower", "estate"}; static constexpr const char* const TabNames[] = {"Style", "Rooms", "Decor", "Garage", "Cars", "Friends"}; static constexpr const char* const Where_[] = {"On the cliff above the sea", "High above the bay city", "Beside the race track"};
+	static constexpr const char* const TabNames[] = {"Style", "Rooms", "Decor", "Garage", "Cars", "Friends"}; static constexpr const char* const Where_[] = {"On the cliff above the sea", "High above the bay city", "Beside the race track", "On Workshop Street, near the casino"};
 	static constexpr May Steps[] = {May::Visit, May::Touch, May::Drive}; static int StepOf(uint8_t R) { return !(R & uint8_t(May::Visit)) ? 0 : R & uint8_t(May::Drive) ? 3 : R & uint8_t(May::Touch) ? 2 : 1; } static constexpr const char* const StepSays[] = {"Stays out", "May come in", "May use lights and lifts", "May drive my cars"};
 	static bool Same(const Homes::Look& A, const Homes::Look& B) { const auto Eq = [](const Homes::Glow& P, const Homes::Glow& Q) { return std::abs(P.Warm - Q.Warm) < 1e-6 && std::abs(P.Bright - Q.Bright) < 1e-6 && P.Tint == Q.Tint; }; return A.Of == B.Of && Eq(A.House, B.House) && Eq(A.Garage, B.Garage); }
 
@@ -44,7 +45,7 @@ namespace Ride
 
 	std::vector<HomeView::Shown> HomeView::CardsOf(const Line& R, const Estate& E) const
 	{
-		std::vector<Shown> A; if (R.Is == Job::House) for (int K = 0; K < int(Kind::Count); K++) A.push_back({NameOf(Kind(K)), E.Find(Kind(K)) ? "Yours" : "Free", PictureOf(std::string("House_") + KindIds[K])});
+		std::vector<Shown> A; if (R.Is == Job::House) for (int K = 0; K < int(Kind::Count); K++) A.push_back({NameOf(Kind(K)), E.Find(Kind(K)) ? "Yours" : PriceOf(Kind(K)) > 0 ? Dollars(PriceOf(Kind(K))) : std::string("Free"), PictureOf(std::string("House_") + IdOf(Kind(K)))});
 		else if (R.Is == Job::Theme) for (const Theme& T : Themes()) A.push_back({T.Name, "", PictureOf(std::string("Look_") + T.Id)});
 		else if (R.Is == Job::Part) for (const Choice& C : ChoicesOf(Part(R.Nr))) A.push_back({C.Name, "", PictureOf(std::string("Home_") + IdOf(Part(R.Nr)) + "_" + C.Id)});
 		else if (R.Is == Job::Car || R.Is == Job::Under) { A.push_back({"Empty", "", -1}); for (const Auto& C : Autos) { const auto At = E.Where(C.Id); A.push_back({C.Name.substr(std::min(C.Name.size(), size_t(5))), !At ? "" : At->Is != Of ? NameOf(At->Is) : "Place " + std::to_string(At->Spot + 1), PictureOf("Card_" + C.Id), C.Paint, true}); } }
@@ -61,7 +62,7 @@ namespace Ride
 		if (Row < 0 || Row >= int(L.size())) return false; const Line R = L[size_t(Row)]; const bool bCard = By >= Card && By < Place; const int Nr = By - Card, Go = By == Enter ? 1 : By, Now = Chosen(R, E); Note.clear(); if (R.Is != Job::Name) Named(E); if (Seen != Row) { Pick = std::max(0, Now); Seen = Row; }
 		const auto Round = [&](int At, int N) { return bCard ? std::clamp(Nr, 0, N - 1) : (At + Go + N) % N; }; const auto Done = [&](bool bIs) { List(E); return bIs; };
 		if (By >= Place) { Spot = By - Place; Seen = -1; return Done(false); } if (R.Is == Job::House) { Of = Kind(Round(int(Of), int(Kind::Count))); Spot = 0; Seen = -1; return Done(false); } if (R.Is == Job::Tabs) { On = Tab(Round(int(On), int(Tab::Count))); return Done(false); }
-		if (R.Is == Job::Get) return By == Enter && Done(E.Buy(Of) != nullptr); Home* const H = E.Find(Of); if (!H) return false; Parked& P = H->Garage[size_t(Spot)]; const auto Keep = [&] { for (const Theme& T : Themes()) if (Same(T.Is, H->Done)) return; if (!Rolled || !Same(*Rolled, H->Done)) Kept[size_t(Of)] = H->Done; }; // only what is the player's own is worth keeping
+		if (R.Is == Job::Get && PriceOf(Of) > 0) return false; if (R.Is == Job::Get) return By == Enter && Done(E.Buy(Of) != nullptr); Home* const H = E.Find(Of); if (!H) return false; Parked& P = H->Garage[size_t(Spot)]; const auto Keep = [&] { for (const Theme& T : Themes()) if (Same(T.Is, H->Done)) return; if (!Rolled || !Same(*Rolled, H->Done)) Kept[size_t(Of)] = H->Done; }; // only what is the player's own is worth keeping
 		const auto Slide = [&](double& V, double Low) { const double Was_ = V; V = Clamp(std::round(V * 20) / 20 + Go * .05, Low, 1); return std::abs(V - Was_) > 1e-9; }; const auto Turn = [&](int& D, int Step) { D = D < 0 ? (Go > 0 ? 0 : 360 - Step) : D + Go * Step; if (D < 0 || D >= 360) D = -1; return true; };
 		switch (R.Is)
 		{
@@ -92,7 +93,7 @@ namespace Ride
 
 	void HomeView::Say(const Line& R, const Estate& E, std::string& Left, std::string& V, double& Share, std::string& Help) const
 	{
-		const Home* H = E.Find(Of); Share = -1; if (!H) return; const Parked& P = H->Garage[size_t(Spot)]; const Homes::Glow& G = R.Nr ? H->Done.Garage : H->Done.House; const auto NameOfCar = [&](const std::string& Id) { for (const Auto& A : Autos) if (A.Id == Id) return A.Name.substr(std::min(A.Name.size(), size_t(5))); return std::string("Empty"); };
+		const Home* H = E.Find(Of); Share = -1; if (!H) return; const Parked& P = H->Garage[size_t(Spot)]; const Homes::Glow& G = R.Nr ? H->Done.Garage : H->Done.House; const auto NameOfCar = [&](const std::string& Id) { if (Homes::bJob(Id)) return std::string("Customer's car"); for (const Auto& A : Autos) if (A.Id == Id) return A.Name.substr(std::min(A.Name.size(), size_t(5))); return std::string("Empty"); };
 		switch (R.Is)
 		{
 		case Job::Theme: { const int N = Chosen(R, E); Left = "Ready look"; V = N < 0 ? "Your own" : Themes()[size_t(N)].Name; Help = N < 0 ? "Six complete looks to begin with. Your own is kept, you can always go back to it" : Themes()[size_t(N)].Says; break; }
@@ -138,7 +139,7 @@ namespace Ride
 
 		// Behind it all: the house, or its garage, in the light that was set.
 		{
-			const int Pic = PictureOf(std::string(bStalls ? "Stalls_" : H && (On == Tab::Rooms || On == Tab::Decor) ? "Rooms_" : "House_") + KindIds[size_t(Of)]); const double Aspect = S.Wide / S.High, Of_ = 16. / 9; Spot2 A{0, 0}, B{1, 1}; if (Aspect > Of_) { const double C = (1 - Of_ / Aspect) / 2; A.Y = C; B.Y = 1 - C; } else { const double C = (1 - Aspect / Of_) / 2; A.X = C; B.X = 1 - C; }
+			const int Pic = PictureOf(std::string(bStalls ? "Stalls_" : H && (On == Tab::Rooms || On == Tab::Decor) ? "Rooms_" : "House_") + IdOf(Of)); const double Aspect = S.Wide / S.High, Of_ = 16. / 9; Spot2 A{0, 0}, B{1, 1}; if (Aspect > Of_) { const double C = (1 - Of_ / Aspect) / 2; A.Y = C; B.Y = 1 - C; } else { const double C = (1 - Aspect / Of_) / 2; A.X = C; B.X = 1 - C; }
 			Ink C = White; if (H && (bStalls || On == Tab::Rooms || On == Tab::Decor)) { const Homes::Glow& G = bStalls ? H->Done.Garage : H->Done.House; C = Toward(LightOf(G), White, G.Tint < 0 ? .45 : .12); const double Lit = Mix(.30, 1, G.Bright); C = {C.R * Lit, C.G * Lit, C.B * Lit, 1}; } S.Box(0, 0, S.Wide, S.High, Dark); S.Picture(Pic, 0, 0, S.Wide, S.High, C, A, B); const Ink None = Dark.Faded(0), Heavy = Dark.Faded(.90), Top = Dark.Faded(.78); S.Shade(0, 0, S.Wide, 18 * U, Top, Top, None, None); S.Shade(0, 0, X + W + 1.5 * U, S.High, Heavy, Dark.Faded(.80), Heavy, Dark.Faded(.80)); S.Shade(X + W + 1.5 * U, 0, 34 * U, S.High, Dark.Faded(.80), None, Dark.Faded(.80), None);
 			if (bPlan) S.Box(X + W + 1.5 * U, 0, S.Wide - X - W - 1.5 * U, S.High, Dark.Faded(.55)); S.Shade(0, 58 * U, S.Wide, 42 * U, None, None, Heavy, Heavy);
 		}
@@ -150,7 +151,7 @@ namespace Ride
 		{
 			const Line& R = L[size_t(I)]; const bool bOn = I == Row; const double In = Ease((Since - I * .012) / .26), Px = X - (1 - In) * 3 * U, Y = Head + I * High, Mid = Y + High * .5 + Big * .36; S.Fade = Whole * In; if (bOn) { S.Shade(Px, Y, W, High, White.Faded(.17), White.Faded(.10), White.Faded(.17), White.Faded(.10)); S.Box(Px, Y, .34 * U, High, Orange); } S.Box(Px, Y + High - .04 * U, W, .07 * U, White.Faded(.12));
 			if (R.Is == Job::Tabs) { const int N = int(Tab::Count); const double Tw = (W - 1.4 * U) / N; for (int T = 0; T < N; T++) { const bool bIs = T == int(On); const double Tx = Px + 1 * U + T * Tw; S.Box(Tx, Y + High * .12, Tw - .5 * U, High * .76, bIs ? Orange : White.Faded(.12), .35 * U); S.Text(Face::Strong, Tx + Tw / 2 - .25 * U, Mid, Big * .95, TabNames[T], bIs ? Dark : White.Faded(.86), .5); Target(Tx, Y, Tx + Tw - .5 * U, Y + High, I, Card + T); } continue; }
-			if (R.Is == Job::Get) { S.Text(Face::Plain, Px + 1.6 * U, Mid, Big, "Get this house", White.Faded(bOn ? 1 : .8)); const double Bw = 9 * U, Bx = Px + W - 1.3 * U - Bw; S.Box(Bx, Y + High * .16, Bw, High * .68, Orange, .35 * U); S.Text(Face::Strong, Bx + Bw / 2, Mid, Big * .92, "Get it, free", Dark, .5); Target(X, Y, X + W, Y + High, I, Enter); if (bOn) Help = "One of each kind may be yours. They are free for now"; continue; }
+			if (R.Is == Job::Get) { S.Text(Face::Plain, Px + 1.6 * U, Mid, Big, PriceOf(Of) > 0 ? "Opens for " + Dollars(PriceOf(Of)) + ", at its door" : "Get this house", White.Faded(bOn ? 1 : .8)); if (PriceOf(Of) > 0) { if (bOn) Help = "Walk up to a free one and open it there"; Target(X, Y, X + W, Y + High, I, Enter); continue; } const double Bw = 9 * U, Bx = Px + W - 1.3 * U - Bw; S.Box(Bx, Y + High * .16, Bw, High * .68, Orange, .35 * U); S.Text(Face::Strong, Bx + Bw / 2, Mid, Big * .92, "Get it, free", Dark, .5); Target(X, Y, X + W, Y + High, I, Enter); if (bOn) Help = "One of each kind may be yours. They are free for now"; continue; }
 			std::string Left, V, Tip; double Share = -1; if (R.Is == Job::House) { Left = "House"; V = NameOf(Of); Tip = std::to_string(SpotsOf(Of).size()) + " places for cars, and " + std::to_string(std::count_if(SpotsOf(Of).begin(), SpotsOf(Of).end(), [](const Homes::Spot& P) { return P.bCanLift; })) + " of them can have a lift for two"; } else Say(R, E, Left, V, Share, Tip); if (bOn) Help = Tip;
 			const bool bButton = V == "Enter"; const double Vw = 18.5 * U, Vx = Px + W - 1.6 * U - Vw / 2 - 1 * U; S.Text(Face::Plain, Px + 1.6 * U, Mid, Fits(Face::Plain, Big, Left, bButton ? W - 12 * U : W - Vw - 6.5 * U), Left, White.Faded(bOn ? 1 : .78));
 			if (bButton) { const double Bw = 6.4 * U, Bx = Px + W - 1.3 * U - Bw; S.Box(Bx, Y + High * .16, Bw, High * .68, bOn ? Orange : White.Faded(.14), .35 * U); S.Text(Face::Strong, Bx + Bw / 2, Mid, Big * .92, R.Is == Job::Luck ? "Roll" : R.Is == Job::Fill ? "Bring" : "Back", bOn ? Dark : White.Faded(.86), .5); Target(X, Y, X + W, Y + High, I, 0); Target(Bx, Y, Bx + Bw, Y + High, I, Enter); continue; }

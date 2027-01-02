@@ -1,5 +1,5 @@
-"""The plans of the three houses: every floor, wall, stair, door and place for a car. The game's rules (Homes/Place) and the models (house_parts.py) both go by them, so that what one sees is what one walks into.
-    python tools/unreal/houses/plan.py [unreal/Data]        writes home_glass.txt, home_tower.txt and home_estate.txt
+"""The plans of the three houses and the custom car shop: every floor, wall, stair, door and place for a car. The game's rules (Homes/Place) and the models (house_parts.py) both go by them, so that what one sees is what one walks into.
+    python tools/unreal/houses/plan.py [unreal/Data]        writes home_glass.txt, home_tower.txt, home_estate.txt and home_shop.txt
 Here as in the models: metres, x right, y away from the sea, z up. In the files, as everywhere in the game: x, z = -y, height y; the ground floor lies at 0.
 Lines of a file: floor X0 X1 Z0 Z1 Y | steps X0 X1 Z0 Z1 Y To Along (1: x, 2: z) | wall X Z Ux Uz A B Low High | door Kind X Z Ux Uz Half Low High (0 slides open for people, 1 garage door, 2 the car elevator's upper door, 3 its lower one)
 drive X0 X1 Z0 Z1 Y To Along (cars: level, or a ramp with soft ends) | platform X0 X1 Z0 Z1 Low High | spot X Z Yaw Lift Turn | room Name X0 X1 Z0 Z1 Y | entry X Z Turn (where a guest arrives) | park X Z Turn (cars of guests) | keep X0 X1 Z0 Z1 (the lot) | dig X0 X1 Z0 Z1 Y (the land is no higher here) | garden X0 X1 Z0 Z1 Y | when Part Choice ... (the walls after it stand there only then) ... when none"""
@@ -56,7 +56,7 @@ class Plan:
         s.put('when', 'none')
     def things(s, few):
         """Everything one can choose that one would bump into; few: where the plants stand."""
-        r = lambda x, y, q, h: (x - q, x + q, y - q, y + q, h); F = s.solid; w = s.anchor['feature'][4] / 2
+        r = lambda x, y, q, h: (x - q, x + q, y - q, y + q, h); F = lambda part, *q: part in s.anchor and s.solid(part, *q); w = s.anchor.get('feature', [0] * 5)[4] / 2
         F('fire', ['long'], (-1.9, 1.9, -.34, 0, 2.8)); F('fire', ['hanging'], r(0, -1.1, .42, 2)); F('fire', ['stone'], (-1.7, 1.7, -.75, 0, 2.8)); F('feature', ['bookshelf'], (-w, w, -.34, 0, 2.8)); F('feature', ['aquarium'], (-w, w, -.62, 0, 2.8))
         F('bench', ['steel', 'black', 'red', 'engine'], (-2.62, 2.62, -.7, 0, .95)); F('bench', ['engine'], r(s.anchor['bench'][4], -1.75, .45, 1.2))
         F('lounge', ['leather'], (-1.9, .5, -1.75, -.8, .8), r(-.5, -2.6, .4, .4), (1.1, 3.5, -1.3, -.65, 1.1), (1.1, 3.5, -.28, 0, 2.2)); F('lounge', ['simulator'], (-1.6, -.7, -3, -1.2, 1.4), (.7, 1.6, -3, -1.2, 1.4)); F('lounge', ['pool'], (-1.41, 1.41, -2.74, -1.16, .84)); F('lounge', ['arcade'], (-2.1, 2.05, -1.15, -.4, 1.9)); F('lounge', ['trophies'], (-2.6, 2.6, -.38, 0, 2.2), r(-1.2, -1.7, .35, .7), r(1.1, -1.7, .35, .7))
@@ -137,7 +137,31 @@ def estate():
     # walls and hedges round the lot, open where the drive comes in
     p.wall(-34, -33.6, -34, 9, -2, 1.6); p.wall(-34, 38, -34, -33.6, -2, 1.1); p.wall(45, 45.4, -34, 22, -2, 1.6); p.wall(2, 21, -27, -23, 0, .45); p.put('garden', 22.5, 39, 7.4, 19.6, 0)
     p.room('garage', X0, X1, Y0, Y1, 0); p.room('living', a, b, c, d, F); p.room('bedroom', A, B, C, D, U); return p
-KINDS = dict(glass=glass, tower=tower, estate=estate)
+def shop():
+    """The player's custom car shop. The street lies towards -y: behind it a forecourt, the showroom all in glass, and behind a second wall of glass the workshop, with an office on a balcony over its parts store."""
+    p = Plan(1); X0, X1, Y0, M, Y1, H, W = -20, 18, -13, -1.5, 16, 5.0, 6.2; U = 3.2
+    p.put('keep', -26, 29, -19, 34); p.put('entry', -10, 16.5, 180.); p.put('park', -17.6, 22.6, 90.); p.put('park', -4.5, 22.6, 90.)
+    p.drive(-23.5, 26.5, -27, Y0 - .1, 0); p.drive(-22, -14.5, -37, -27, 0); p.drive(18, 25.5, -37, -27, 0); p.drive(X1 + .3, 26.5, Y0 - .1, 12, 0); p.drive(X0, X1 + .3, Y0 - .1, Y1, .02)
+    # the walls; in front and between the rooms glass with a door for cars and one for people
+    p.wall(X0 - .3, X1 + .3, Y1, Y1 + .3, 0, 7); p.wall(X0 - .3, X0, Y0, Y1, 0, 7); p.run(Y0, Y1, X1 + .15, 'y', [(.4, 5.8)], 0, 7, .3, 4); p.door(1, X1 + .15, 3.1, 'y', 2.7, 0, 4)
+    p.run(X0, X1, Y0, 'x', [(-11.2, -8.8), (11.9, 17.3)], 0, H, .14, 4); p.door(0, -10, Y0, 'x', 1.2, .02, 3); p.door(1, 14.6, Y0, 'x', 2.7, 0, 4)
+    p.run(X0, X1, M, 'x', [(-11, -9), (2.9, 8.3)], 0, W, .12, 4); p.door(0, -10, M, 'x', 1., .02, 2.6); p.door(1, 5.6, M, 'x', 2.7, 0, 4)
+    # where cars stand: the turntable and two more before the glass; in the workshop two lifts, the dyno, the booth, and the bay where a car is finished
+    p.spot(-2.2, -7.2, .6, False, True); [p.spot(x, -9.6, 2.79, False) for x in (4.6, 8.9)]; [p.spot(x, 11.4, 3.1416, True) for x in (-6.0, -1.6)]; [p.spot(x, 11.4, 3.1416, False) for x in (2.95, 8.4, 14.5)]
+    p.at('bench', X0, 1.9, 90, .02, 1.9); p.at('lounge', X0, -8.7, 90, .02); p.at('sign', -15.9, M - .36, 0, .5); p.at('art', -14.6, Y1, 0, U)
+    p.wall(-20, -12, M - .35, M - .06, 0, 3.6); p.wall(-18, -13.6, -4.8, -3.9, 0, 1.1)  # the wall with the name, the counter before it
+    p.wall(5.78, 5.9, 8.2, Y1, 0, 3.6); p.wall(10.9, 11.02, 8.2, Y1, 0, 3.6); p.wall(4.6, 5.5, 8.4, 9.0, 0, 1.5)  # the paint booth, the dyno's desk
+    p.wall(-5.4, 1.35, -1.38, -.68, 0, .95); p.wall(9.5, 16.7, -1.38, -.68, 0, .95); p.wall(-6.95, -6.05, -1.1, -.3, 0, 1.3)  # tool cabinets along the glass, an engine on its stand
+    # the balcony and its stair; the parts store below it
+    a, b = -20, -9; p.floor(a, b, 6.5, Y1, U); p.floor(-16.2, -14.8, 5.2, 6.5, U); p.stair(-14.8, -8.9, 5.2, 6.4, .02, U, '-x'); p.rail((-16.2, 6.5), (-16.2, 5.2), (-14.8, 5.2), z=U); p.rail((a, 6.5), (-16.2, 6.5), z=U); p.rail((-14.8, 6.5), (b, 6.5), (b, Y1), z=U)
+    p.wall(-20, -9.6, 15.3, Y1, 0, 2.8); p.wall(-20, -19.3, 8.6, 15.3, 0, 2.6); p.wall(-9.15, -8.95, 6.4, 6.6, 0, U - .3); p.wall(-15.1, -14.9, 6.5, 6.7, 0, U - .3)
+    p.wall(-18.9, -16.7, 11.2, 12.0, U, U + .78); p.wall(-13.4, -10.2, 14.2, 15.2, U, U + .8); p.wall(-12.3, -11.1, 12.1, 13.0, U, U + .42)  # desk, sofa, table
+    p.things([(-12.6, -12.2, .02), (16.9, -2.4, .02), (-19.4, 15.4, U), (-12.9, -2.6, .02), (-9.6, 7.1, U)])
+    p.wall(17.2, 18, -11.6, -4.0, 0, 2.6)  # wheels and colors on the wall
+    # outside: the bed along the street, and the two lamps at the ways in
+    p.wall(-13.8, 17.3, -31.6, -28.6, -1, .45); p.wall(-26, -25.7, -31, 18, -1, 1.8); p.wall(28.7, 29, -31, 18, -1, 1.8); p.wall(-26, 29, 18.7, 19, -1, 1.8)
+    p.room('garage', X0, X1, M, Y1, 0); p.room('showroom', X0, X1, Y0, M, 0); p.room('living', a, b, 6.5, Y1, U); return p
+KINDS = dict(glass=glass, tower=tower, estate=estate, shop=shop)
 if __name__ == '__main__':
     to = sys.argv[1] if len(sys.argv) > 1 else 'unreal/Data'
     for n, f in KINDS.items(): p = f(); p.write(os.path.join(to, f'home_{n}.txt')); print(n, len(p.walls), 'walls', len(p.floors), 'floors', len(p.stairs), 'stairs', len(p.doors), 'doors', len(p.spots), 'places')

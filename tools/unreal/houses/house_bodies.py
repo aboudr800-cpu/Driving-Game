@@ -6,7 +6,7 @@ def place(house, p, wide=False):
     L_ = THINGS.setdefault(house, []); at = lambda k: T(*[p.anchor[k][i] for i in (0, 1, 2, 3)])
     for k in ('fire', 'art', 'bench', 'lounge', 'garden'):
         if k in p.anchor: L_ += [(k, c, f'{k}_{c}', at(k)) for c in PARTS[k] if c != 'none']
-    L_ += [('feature', c, f"feature{'wide' * wide}_{c}", at('feature')) for c in PARTS['feature']] + [('sign', 'route', 'sign_route', at('sign')), ('sign', 'name', 'letters_steel', at('sign')), ('sign', 'neon', 'letters_neon', at('sign'))]; L_.append(('bench', 'engine', 'engine', at('bench') @ T(p.anchor['bench'][4], -1.75, 0, 0)))
+    L_ += [('feature', c, f"feature{'wide' * wide}_{c}", at('feature')) for c in PARTS['feature'] if 'feature' in p.anchor] + [('sign', 'route', 'sign_route', at('sign')), ('sign', 'name', 'letters_steel', at('sign')), ('sign', 'neon', 'letters_neon', at('sign'))]; L_.append(('bench', 'engine', 'engine', at('bench') @ T(p.anchor['bench'][4], -1.75, 0, 0)))
     L_ += [('plants', c, f'plants_{c}{k}', T(*q)) for k, q in enumerate(p.few) for c, n in (('few', 2), ('many', 5), ('olive', 3), ('palms', 3)) if k < n]
 def seats(house, L_, rug):
     """L_: x y z turn of the chairs; rug: x0 x1 y0 y1 z, 3 to 2."""
@@ -162,4 +162,149 @@ def estate_house():
     garage_walls(H_, [((X0, Y1), (X0, Y0 + .3)), ((X1, Y1), (X0, Y1)), ((X1, Y0 + .3), (X1, -2.4)), ((X1, -.4), (X1, Y1))], H - .1, .02)
     garage_lights(H_, (X0 + .2, X1 - .2, Y0 + .4, Y1 - .2), .02, H - .1, [(q[0], q[1], True) for q in p.spots if not q[4]], [(q[0], q[1]) for q in p.spots if q[4]]); garage_door(H_, w / 2 - .16, H); slider(f'{H_}_slider12', 1.2, Z - F); slider(f'{H_}_slider10', 1.0, 2.5 - F)
     ceilings(H_, [(a, b, c, d - .3, Z, [up]), (A_, B_, C_, D_, 7.0, ())]); curtains(H_, [(((a + .1, c + .1), (b - .1, c + .1)), F, Z, [(6.6, 9.0)], 1), (((b - .1, c + .1), (b - .1, d - .4)), F, Z, [(5.7, 8.1)], 1), (((A_ + .1, C_ + .1), (B_ - .1, C_ + .1)), U, 7.0, (), 1)]); place(H_, p); seats(H_, [(27.1, -6, F + .012, 60), (34.2, -6.4, F + .012, -60)], (27.5, 33.5, -7.6, -3.6, F)); seats(H_, [(25.3, -.35, U, 28), (27.2, -.35, U, -28)], (29.5, 34.7, -7.15, -3.45, U)); THINGS[H_] += [('art', c, f'art_{c}', T(25.7, D_ - .02, U)) for c in PARTS['art'] if c != 'none']; return p
-HOUSES = dict(glass=glass_house, tower=tower_house, estate=estate_house)
+
+# ---- the custom car shop
+RAINBOW = ((.55, .01, .01), (.8, .16, .01), (.85, .5, .02), (.25, .42, .03), (.01, .25, .12), (.01, .3, .38), (.01, .09, .45), (.07, .02, .3), (.4, .02, .22), (.75, .74, .7), (.3, .31, .32), (.02, .02, .022), (.33, .2, .09), (.5, .53, .55))
+rubber = lambda: mat('Rubber', (.016, .016, .017), .75)
+def tires(x0, x1, y, z, rows, r_=.34):
+    """Tires side by side on a rack of steel tube, their tread towards -y."""
+    prof = [(-.125, .70), (-.13, .86), (-.118, .96), (-.095, 1.), (.095, 1.), (.118, .96), (.13, .86), (.125, .70)]; n = 40; V, F = [], []
+    for k in range(rows):
+        h = z + .12 + r_ + k * .86; [pipe([(x0, y + e * .2, h - r_ * .82), (x1, y + e * .2, h - r_ * .82)], .02, dark, 8) for e in (-1, 1)]
+        for i in range(int((x1 - x0) / .285)):
+            x = x0 + .16 + i * .285; j = len(V); V += [(x + a, y + r_ * b * math.cos(q), h + r_ * b * math.sin(q)) for a, b in prof for q in np.linspace(0, 6.2832, n, endpoint=False)]; F += [(j + u * n + v, j + (u + 1) * n + v, j + (u + 1) * n + (v + 1) % n, j + u * n + (v + 1) % n) for u in range(len(prof) - 1) for v in range(n)]
+    mesh('tires', V, F, rubber(), True); V, F = [], []
+    for k in range(rows):  # the grooves of the tread: thin dark rings just off it
+        h = z + .12 + r_ + k * .86
+        for i in range(int((x1 - x0) / .285)):
+            for g in (-.055, 0, .055): x = x0 + .16 + i * .285 + g; j = len(V); V += [(x + a, y + (r_ + .0008) * math.cos(q), h + (r_ + .0008) * math.sin(q)) for a in (-.006, .006) for q in np.linspace(0, 6.2832, n, endpoint=False)]; F += [(j + v, j + n + v, j + n + (v + 1) % n, j + (v + 1) % n) for v in range(n)]
+    mesh('grooves', V, F, mat('PegHole', (.004, .004, .004), .9)); [box(x - .03, x + .03, y + e * .22 - .02, y + e * .22 + .02, z, z + .1 + rows * .86, dark, .004) for x in (x0 - .03, x1 + .03) for e in (-1, 1)]
+def shelf(x0, x1, y, z, levels, seed=1, deep=.6):
+    """Steel shelves with boxes of parts, the back at y."""
+    r = random.Random(seed); [box(x - .02, x + .02, y - deep + .0 + e * (deep - .04), y - deep + .04 + e * (deep - .04), z, z + levels * .56 + .1, mat('RackBlue', (.015, .05, .16), .4), .003) for x in (x0, x1) for e in (0, 1)]; kraft = [mat(f'Carton{k}', c, .9) for k, c in enumerate(((.42, .29, .17), (.36, .25, .15), (.5, .48, .45), (.03, .03, .035), (.4, .02, .02)))]
+    for k in range(levels):
+        h = z + .12 + k * .56; box(x0, x1, y - deep, y, h - .04, h, mat('Shelf', (.45, .45, .46), .4, .8), .002); x = x0 + .05
+        while x < x1 - .25:
+            w, d, e = .2 + .32 * r.random(), .3 + .2 * r.random(), .14 + .28 * r.random(); w = min(w, x1 - .04 - x); q = r.choice((0, 0, 1, 1, 2, 3, 4)); box(x, x + w, y - .05 - d, y - .05, h, h + e, kraft[q], .004); box(x + w * .44, x + w * .56, y - .051 - d, y - .05 - d + .002, h, h + e, mat('Tape', (.5, .4, .28), .3), 0) if q < 2 else None; box(x + w * .1, x + w * .1 + .09, y - .0515 - d, y - .05 - d, h + e * .5, h + e * .5 + .05, white, 0); x += w + .02 + .08 * r.random()
+def rolls(x0, x1, y, z, rows):
+    """Rolls of wrapping film on pegs, one color beside the other, their ends towards -y."""
+    n = int((x1 - x0) / .17); box(x0 - .05, x1 + .05, y - .03, y, z, z + rows * .24 + .1, dark, .004)
+    for k in range(rows):
+        for i in range(n):
+            c = RAINBOW[(i * 1 + k * 5) % len(RAINBOW)]; x, h = x0 + .085 + i * .17, z + .16 + k * .24; f = mat(f'Film{RAINBOW.index(c)}', c, .22, .25 if k % 2 else 0, coat=1.)
+            for a, b_, r_, m in ((.03, .52, .062, f), (.025, .525, .038, mat('Carton0'))): o = disc(0, 0, 0, r_, b_ - a, m, 24); o.matrix_world = Matrix.Translation((x, y - a, h)) @ Matrix.Rotation(R(90), 4, 'X')
+def cans(x0, x1, y, z, levels):
+    """The paint mixer's shelf: tins with a stripe of their color, lit from behind the boards."""
+    for k in range(levels):
+        h = z + k * .34; box(x0, x1, y - .22, y, h - .025, h, steel, .003); box(x0, x1, y - .225, y - .22, h - .02, h - .01, led, 0)
+        for i in range(int((x1 - x0) / .15)): x = x0 + .08 + i * .15; r_ = .058; disc(x, y - .11, h, r_, .16, mat('Tin', (.6, .6, .6), .3, 1.), 24); disc(x, y - .11, h + .03, r_ + .001, .09, mat(f'Film{(i * 3 + k * 5) % len(RAINBOW)}', RAINBOW[(i * 3 + k * 5) % len(RAINBOW)], .22, 0, coat=1.), 24)
+def swatches(x0, x1, y, z, nx, nz):
+    """What a customer picks a color from: little hoods of every paint, in rows."""
+    w, h = (x1 - x0) / nx, .3
+    for i in range(nx):
+        for k in range(nz):
+            q = (i + k * 4) % len(RAINBOW); c = RAINBOW[q]; m = mat(f'Film{q}', c, .22, 0 if k % 2 else .25, coat=1.); a, b = x0 + i * w + .02, x0 + (i + 1) * w - .02; u = np.linspace(0, 1, 9); V = [(a + (b - a) * s, y - .02 - .05 * math.sin(math.pi * s), z + k * h + v) for v in (.02, h - .02) for s in u]; mesh('chip', V, [(j, j + 1, 10 + j, 9 + j) for j in range(8)], m, True); box(a, b, y - .02, y, z + k * h + .02, z + k * h + h - .02, bk, 0)
+def dyno(x, y, z):
+    """Rollers in the floor, a plate round them, straps, the desk with the curve on its screen and the big fan that cools the car."""
+    plate_ = mat('Plate', (.2, .2, .21), .4, 1., bump=.1, bumpsize=40); box(x - 1.45, x + 1.45, y - 2.6, y + 2.6, z + .001, z + .02, plate_, .004); roll = mat('Knurl', (.35, .35, .36), .35, 1., bump=.4, bumpsize=300)
+    for e in (-1.38, 1.38): [(box(x + s * .8 - .38, x + s * .8 + .38, y + e - .34, y + e + .34, z + .02, z + .024, bk, 0), [pipe([(x + s * .8 - .36, y + e + q, z + .0), (x + s * .8 + .36, y + e + q, z + .0)], .075, roll, 24) for q in (-.17, .17)]) for s in (-1, 1)]
+    [box(x + s * 1.45 - .03, x + s * 1.45 + .03, y - 2.6, y + 2.6, z + .02, z + .024, mat('Yellow', (.75, .45, .02), .5), 0) for s in (-1, 1)]
+    a, b, c, d = x + 1.65, x + 2.5, y - 3., y - 2.45; box(a, b, c, d, z + .1, z + .95, dark, .02); box(a - .02, b + .02, c - .02, d + .04, z + .95, z + .98, steel, .004); pipe([(a + .42, d - .1, z + .98), (a + .42, d - .1, z + 1.12)], .02, bk); A = (a + .04, z + 1.1, b - .04, z + 1.52, 1); m = S.image('DynoScreen', dyno_screen, .2, 2.6, A); mesh('scr', [(A[0], d - .14, A[1]), (A[2], d - .14, A[1]), (A[2], d - .14, A[3]), (A[0], d - .14, A[3])], [(0, 1, 2, 3)], m); box(A[0] - .015, A[2] + .015, d - .135, d - .1, A[1] - .015, A[3] + .015, bk, .006); r_lamp((a + b) / 2, d - .2, z + 1.3, .6, .4, 4, (.5, .8, 1), (0, -1, -.2))
+    f = (x - 1.0, y + 3.3); g = f[1]; [pipe([(x + .0 + .62 * math.cos(t), g + e, z + .85 + .62 * math.sin(t)) for t in np.linspace(0, 6.283, 48)[:-1]], .02, mat('ToolRed', (.42, .012, .01), .25, coat=.8), 10, True) for e in (-.18, .18)]; [pipe([(x + k * math.cos(t), g - .18, z + .85 + k * math.sin(t)) for t in np.linspace(0, 6.283, 40)[:-1]], .004, steel, 6, True) for k in (.1, .2, .3, .4, .5)]; disc_ = disc(0, 0, 0, .12, .2, bk, 24); disc_.matrix_world = Matrix.Translation((x, g + .1, z + .85)) @ Matrix.Rotation(R(90), 4, 'X')
+    for k in range(6): q = R(60 * k); p_ = [(x + r_ * math.cos(q + s), g + e, z + .85 + r_ * math.sin(q + s)) for r_, s, e in ((.1, -.3, -.06), (.58, -.1, -.08), (.58, .35, .06), (.1, .4, .06))]; mesh('blade', p_ + p_[::-1], [(0, 1, 2, 3), (4, 5, 6, 7)], dark)
+    [box(x + s * .5 - .03, x + s * .5 + .03, g - .25, g + .25, z, z + .32, bk, .004) for s in (-1, 1)]
+def dyno_screen():
+    from PIL import Image, ImageDraw
+    w, h = 760, 420; i = Image.new('RGB', (w, h), (6, 9, 14)); d = ImageDraw.Draw(i); [d.line([60, y, w - 30, y], fill=(28, 36, 46)) for y in range(40, 380, 48)]; [d.line([x, 30, x, 376], fill=(28, 36, 46)) for x in range(60, w - 20, 80)]; P = [(60 + 670 * t, 370 - 300 * (t ** .8 * (1.18 - .28 * t ** 3))) for t in np.linspace(0, .98, 60)]; Q = [(60 + 670 * t, 370 - 235 * (1 - math.exp(-6 * t)) * (1 - .42 * max(0, t - .55) ** 1.4 * 2)) for t in np.linspace(.0, .98, 60)]; d.line(P, fill=(255, 70, 50), width=5); d.line(Q, fill=(70, 170, 255), width=5); return i
+def honeycomb(x0, x1, y0, y1, z, r_=.62):
+    """Hexagons of light side by side under a ceiling, as in the halls where cars are polished: each edge one thin tube."""
+    tube = mat('Tube', (0, 0, 0), glow=(1, .97, .94), power=11); seen = set(); w = r_ * math.sqrt(3)
+    for j in range(int((y1 - y0) / (r_ * 1.5)) + 1):
+        for i in range(int((x1 - x0) / w) + 1):
+            x, y = x0 + w * (i + .5 * (j % 2)), y0 + j * r_ * 1.5
+            if x > x1 + .01 or y > y1 + .01: continue
+            c = [(round(x + r_ * math.sin(R(60 * k)), 3), round(y + r_ * math.cos(R(60 * k)), 3)) for k in range(7)]
+            for a, b in zip(c[:-1], c[1:]):
+                k = tuple(sorted(((round(a[0], 1), round(a[1], 1)), (round(b[0], 1), round(b[1], 1)))))
+                if k not in seen: seen.add(k); pipe([(*a, z), (*b, z)], .016, tube, 6); pipe([(*a, z + .022), (*b, z + .022)], .024, bk, 6)
+def numeral(x, y, z, n, h, m):
+    """A bay's number on the floor, as if sprayed through a stencil, to be read from -y."""
+    w, b = h * .5, h * .15; on = {1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 0: 'abcdef'}; at = dict(a=(0, w, h - b, h), g=(0, w, (h - b) / 2, (h + b) / 2), d=(0, w, 0, b), b=(w - b, w, h / 2 + .02, h), c=(w - b, w, 0, h / 2 - .02), f=(0, b, h / 2 + .02, h), e=(0, b, 0, h / 2 - .02))
+    for i, q in enumerate((n // 10, n % 10)): [box(x + i * w * 1.3 + at[k][0], x + i * w * 1.3 + at[k][1], y + at[k][2], y + at[k][3], z, z + .0025 + .0002 * j, m, 0) for j, k in enumerate(on[q])]
+def cabinets(x0, x1, y, z, body):
+    """A row of low tool cabinets with a top of oak, their drawers towards +y."""
+    n = round((x1 - x0) / .95); w = (x1 - x0) / n; box(x0, x1, y + .03, y + .62, z + .0, z + .1, bk, 0)
+    for i in range(n):
+        a = x0 + i * w; box(a + .004, a + w - .004, y, y + .66, z + .1, z + .88, body, .008); k = (5, 3, 2)[i % 3]; h = .74 / k
+        [(box(a + .03, a + w - .03, y + .655, y + .675, z + .12 + j * h, z + .105 + (j + 1) * h, body, .005), box(a + .14, a + w - .14, y + .68, y + .7, z + .08 + (j + 1) * h, z + .094 + (j + 1) * h, steel, .003)) for j in range(k)]
+    box(x0 - .01, x1 + .01, y - .01, y + .7, z + .88, z + .925, WOOD, .005)
+def planter(x0, x1, y0, y1, z0, z1):
+    for q in ((x0, x1, y0, y0 + .08), (x0, x1, y1 - .08, y1), (x0, x0 + .08, y0, y1), (x1 - .08, x1, y0, y1)): box(*q, z0, z1, conc, .012)
+    box(x0 + .08, x1 - .08, y0 + .08, y1 - .08, z0, z1 - .05, S.SOIL(), 0); box(x0 + .03, x1 - .03, y0 - .012, y0 - .002, z0 + .04, z0 + .055, warm, 0); box(x0 + .03, x1 - .03, y1 + .002, y1 + .012, z0 + .04, z0 + .055, warm, 0)
+def shop_house():
+    H_ = 'shop'; p = plan.shop(); X0, X1, Y0, M_, Y1, H, W, U, z = -20, 18, -13, -1.5, 16, 5.0, 6.2, 3.2, .02; r = random.Random(7); paving = mat('Paving', (.3, .3, .29), .6, scan='concrete_tiles_02', size=2.4, dull=.5, tint=(.62, .62, .63)); line = mat('LineWhite', (.72, .72, .7), .7); black_ = mat('BlackSteel', (.018, .018, .02), .35, .6); yellow = mat('Yellow', (.75, .45, .02), .5); tube = mat('Tube', (0, 0, 0), glow=(1, .97, .94), power=11); day = LAMPS['day']
+    with part(f'{H_}_body'):
+        # ---- shell: a dark box of glass in front, the taller workshop behind it
+        box(X0, X1 + .3, Y0 - .1, Y1, -.4, z, GFLOOR, 0); box(X0 - .3, X1 + .3, Y1 + .02, Y1 + .3, 0, 7.3, FRONT, 0); box(X0 - .3, X0 - .02, M_ - .3, Y1 + .02, 0, 7.3, FRONT, 0); box(X0 - .3, X0 - .02, Y0 - .1, M_ - .3, 0, 5.9, FRONT, 0); [box(X1 + .02, X1 + .3, a, b, c, d, FRONT, 0) for a, b, c, d in ((Y0 - .1, M_ - .3, 0, 5.9), (M_ - .3, .4, 0, 7.3), (5.8, Y1 + .02, 0, 7.3), (.4, 5.8, 4, 7.3))]
+        box(X0 - .3, X1 + .3, M_ - .3, M_, H + .7, 7.3, FRONT, 0); box(X0 - .35, X1 + .35, M_ - .35, Y1 + .35, 7.3, 7.36, black_, .01); box(X0, X1, M_, Y1, W + .6, W + .7, dark, 0); box(X0 - .1, X1 + .1, Y0, M_ - .3, H + .55, H + .62, dark, 0)
+        [box(x, x + .03, M_ - .34, M_ - .3, H + .7, 7.3, black_, 0) for x in np.arange(X0 - .3, X1 + .3, .4)]; [(box(X1 + .3, X1 + .34, y, y + .03, 4.02 if .4 < y < 5.8 else .1, 7.3, black_, 0), box(X0 - .34, X0 - .3, y, y + .03, .1, 7.3, black_, 0)) for y in np.arange(M_, Y1, .4)]  # standing seams
+        # the canopy: black steel, wood below it, a line of light along its edge
+        box(X0 - .6, X1 + .6, Y0 - 2.6, Y0 + .1, H + .12, H + .78, black_, .015); box(X0 - .5, X1 + .5, Y0 - 2.5, Y0 - .02, H + .09, H + .12, ceilwood(), 0); box(X0 - .6, X1 + .6, Y0 - 2.625, Y0 - 2.6, H + .14, H + .17, led, 0); [box(X0 - .6 if e < 0 else X1 + .6, X0 - .625 if e < 0 else X1 + .625, Y0 - 2.6, Y0 + .1, H + .14, H + .17, led, 0) for e in (-1, 1)]; [downlight(X0 + 2.2 + i * 4.2, Y0 - 1.3, H + .09, 55, 78) for i in range(9)]; [box(x - .12, x + .12, Y0 - 2.4, Y0 - 2.16, 0, H + .1, black_, .01) for x in (X0 - .35, X1 + .35)]
+        glazed(X0, X1, Y0, 'x', z, H, [(-11.2, -8.8), (11.9, 17.3)], 2.9); windows((-11.2, Y0), (-8.8, Y0), 3.0, H, 1, bk, PANE, .05, .1); windows((11.9, Y0), (17.3, Y0), 4.06, H, 2, bk, PANE, .05, .1); box(X0, X1, Y0 - .08, Y0 + .08, H, H + .1, bk, 0); [box(x - .09, x + .09, Y0 - .1, Y0 + .14, 0, 4.1, bk, .006) for x in (11.81, 17.39)]; [box(x - .06, x + .06, Y0 - .09, Y0 + .09, 0, 3.0, bk, .006) for x in (-11.26, -8.74)]
+        # the wall of glass to the workshop
+        glazed(X0 + 8, X1, M_, 'x', z, H, [(-11, -9), (2.9, 8.3)], 2.25); windows((-11, M_), (-9, M_), 2.6, H, 1, bk, PANE, .05, .1); windows((2.9, M_), (8.3, M_), 4.06, H, 2, bk, PANE, .05, .1); [box(x - .08, x + .08, M_ - .14, M_ + .1, 0, 4.1, bk, .006) for x in (2.82, 8.38)]; box(X0, X1, M_ - .1, M_ + .1, H, W + .6, dark, 0); [box(.3 + .04, .3 + .08, 0, 1, 0, 1, bk, 0) for _ in ()]
+        [box(X1 + .0, X1 + .34, *q, black_, .008) for q in ((.26, .4, 0, 4.12), (5.8, 5.94, 0, 4.12), (.26, 5.94, 4.0, 4.14))]; box(X1 + .3, X1 + 1.5, .1, 6.1, 4.25, 4.35, black_, .01); box(X1 + 1.5, X1 + 1.52, .1, 6.1, 4.27, 4.3, led, 0); [downlight(X1 + .9, y, 4.25, 45, 80) for y in (1.6, 4.6)]
+        # ---- the showroom: counter, the wall with the name, colors and wheels
+        box(X0, -12, M_ - .34, M_ - .06, 0, H, WALLS, 0); box(-12.02, -11.98, M_ - .36, M_ - .04, 0, H, bk, 0); box(X0 + .1, -12.1, M_ - .37, M_ - .35, 3.62, 3.65, warm, 0); r_lamp(-16, M_ - .5, 3.6, 7.4, .06, 90, LAMPS['warm'], (0, .25, -1)); box(X0, X0 + .02, Y0, M_ - .35, 0, H, WALLS, 0)
+        box(-18, -13.6, -4.72, -3.95, .1, 1.02, WOOD, .004); box(-18.06, -13.54, -4.86, -3.9, 1.02, 1.07, COUNTER, .004); box(-18.06, -18, -4.86, -3.9, z, 1.02, COUNTER, .004); box(-17.9, -13.7, -4.74, -4.72, .1, .115, warm, 0); [(box(x - .26, x + .26, -4.28, -4.26, 1.2, 1.53, bk, .006), pipe([(x, -4.25, 1.07), (x, -4.25, 1.25)], .014, steel), box(x - .245, x + .245, -4.262, -4.258, 1.215, 1.515, mat('ScreenOn', (.01, .03, .05), .2, glow=(.1, .5, .9), power=1.5), 0)) for x in (-16.8, -14.9)]; prop('ceramic_vase_03', -17.6, -4.4, 1.07, 30, .8); [pendant(x, -4.38, 2.35, H) for x in (-17, -15.8, -14.6)]
+        with moved(T(X1 - .02, -7.8, z, -90)):  # seen from the room: the wall lies along x, the room towards -y
+            box(-4.6, 4.9, -.03, 0, 0, H, dark, 0); box(-4.5, 4.8, -.06, -.03, 3.3, 3.33, led, 0); r_lamp(.1, -.35, 3.5, 8.6, .08, 150, day, (0, .35, -1)); [(S.wheel(-3.7 + i * .95, -.2, .75 + j * .86, .36, (steel, mat('Bronze', (.25, .15, .08), .3, 1.), mat('GlossBlack', (.007, .007, .008), .05, coat=1.), mat('Gold', (.75, .5, .16), .25, 1.))[(i + j * 3) % 4])) for i in range(4) for j in range(3)]; [box(-4.2, .2, -.08, -.03, .34 + j * .86, .36 + j * .86, led, 0) for j in range(3)]
+            swatches(.75, 4.3, -.04, .9, 10, 7); box(.7, 4.35, -.26, -.03, .78, .84, WOOD, .004)
+        [downlight(x, y, H, 42, 62) for x in (-18.4, -14.6, -11, -6.2, 2., 6.4, 11.6, 16.2) for y in (-11.9, -4.4)]
+        # ---- the workshop: roof of steel, windows in it, lines on the floor
+        for x in np.arange(X0 + 1.9, X1, 3.8): box(x - .09, x + .09, M_, Y1, W - .02, W + .02, black_, .003); box(x - .09, x + .09, M_, Y1, W + .44, W + .48, black_, .003); [pipe([(x, M_ + k * 2.1, W + (.02 if k % 2 else .44)), (x, min(Y1, M_ + (k + 1) * 2.1), W + (.44 if k % 2 else .02))], .03, black_, 8) for k in range(9)]
+        for x in (-13.3, -5.7, 1.9, 9.5): box(x + .3, x + 3.5, 2., 11., W + .585, W + .6, mat('SkyPane', (.5, .6, .7), .15, glow=(.55, .7, .9), power=.9), 0); box(x + .2, x + 3.6, 1.9, 11.1, 7.36, 7.6, black_, .01); box(x + .3, x + 3.5, 2., 11., 7.6, 7.62, glass('Pane'), 0); [box(x + 1.1 + .8 * k, x + 1.14 + .8 * k, 2, 11, W + .56, W + .585, black_, 0) for k in range(3)]
+        [pipe([(X0 + .3, y, W - .28), (X1 - .3, y, W - .28)], r_, m, 20) for y, r_, m in ((Y1 - .7, .2, mat('Duct', (.5, .5, .5), .35, 1., bump=.1, bumpsize=30)), (Y1 - 1.15, .03, mat('PipeRed', (.45, .02, .015), .4)), (M_ + .6, .03, mat('PipeBlue', (.02, .1, .35), .4)))]
+        [box(*q, z, z + .003, yellow, 0) for q in ((-8.2, X1 - .2, 8.06, 8.12), (-8.25, -8.17, 8.06, Y1 - .3), (-3.84, -3.76, 8.06, Y1 - .3), (.42, .5, 8.06, Y1 - .3), (11.2, 11.28, 8.06, Y1 - .3), (X1 - 3.4, X1 - .1, .3, .36), (X1 - 3.4, X1 - .1, 5.84, 5.9))]
+        box(X0, X1, M_ + .02, Y1, z, z + .004, mat('ShopFloor', (.30, .31, .32), .2, mix=(.14, .3), coat=.7), 0); box(-8.17, X1 - .2, 7.0, 7.06, z + .004, z + .0065, yellow, 0); box(X0 + .02, X1, -1.4, .2, z + .004, z + .006, mat('ShopFloorDark', (.035, .036, .04), .22, coat=.7), 0)
+        for k, x in enumerate((-6., -1.6, 2.95, 8.4, 14.5)): numeral(x - .42, 7.22 if k != 3 else 7.25, z + .004, k + 1, .62, yellow)
+        honeycomb(12.4, 16.9, 8.6, 14.9, W - .5); honeycomb(-7.5, -.3, 8.9, 14.6, W - .5, .72)
+        cabinets(-5.4, 1.35, -1.38, z, dark); cabinets(9.5, 16.9, -1.38, z, dark); S.engine(-6.5, -.72, z)
+        prop('metal_toolbox', -4.6, -1.05, z + .925, 190); prop('bench_vice_01', .7, -1.0, z + .925, 180); prop('Drill_01', -2.2, -1.05, z + .925, 40); prop('metal_toolbox', 15.8, -1.05, z + .925, 170); [S.wheel(10.5 + i * .82, -1.0, z + .925 + .36, .35, (steel, mat('Bronze', (.25, .15, .08), .3, 1.), mat('GlossBlack', (.007, .007, .008), .05, coat=1.))[i % 3]) for i in range(5)]
+        for q, c_ in (((3.72, 4.02), mat('StripeRed', (.5, .012, .01), .4)), ((4.12, 4.9), mat('StripeBlack', (.012, .012, .014), .4)), ((5.0, 5.12), mat('StripeRed'))): box(-8.9, 5.7, Y1 - .034, Y1 - .03, *q, c_, 0)
+        dyno(2.95, 11.4, z); [(pipe([(x, 14.9, W - .4), (x, 14.9, 4.2)], .012, bk), pipe([(x + .0, 14.9, 4.2), (x + .1, 14.7, 2.2), (x + .04, 14.75, 1.7)], .016, mat('HoseYellow', (.7, .42, .02), .5), 8), (lambda o: setattr(o, 'matrix_world', Matrix.Translation((x + .09, 14.9, 4.3)) @ Matrix.Rotation(R(90), 4, 'Y')))(disc(0, 0, 0, .2, .18, mat('ToolRed', (.42, .012, .01), .25, coat=.8), 32))) for x in (-3.8, .3)]
+        for x in (-8.0, -3.8): prop('metal_tool_chest', x + .05, 15.5, z, 0, 1.0)
+        prop('korean_fire_extinguisher_01', 11.25, 15.6, z, 0); prop('korean_fire_extinguisher_01', 17.6, 6.5, z, 90)
+        # the paint booth: white inside, its whole ceiling a light, folding doors of glass standing open
+        a, b, c, d = 5.9, 10.9, 8.2, Y1; bw = mat('BoothWhite', (.82, .83, .84), .35); pan = mat('Panel', (0, 0, 0), glow=(1, .97, .94), power=4); [box(*q, z, 3.6, bw, .004) for q in ((a - .12, a, c, d), (b, b + .12, c, d), (a, b, d - .14, d - .02))]; box(a - .12, b + .12, c, d, 3.6, 3.9, bw, .01); [box(x - .05, x + .05, c - .04, c + .04, z, 3.66, black_, .004) for x in (a - .07, b + .07)]; box(a - .12, b + .12, c - .04, c + .04, 3.6, 3.92, black_, .004)
+        [box(a + .35 + i * 1.12, a + 1.3 + i * 1.12, c + .3 + j * 1.85, c + 1.95 + j * 1.85, 3.585, 3.6, pan, 0) for i in range(4) for j in range(4)]; [r_lamp((a + b) / 2, y, 3.55, 4, 3, 300, (.96, .98, 1)) for y in (c + 1.9, c + 5.5)]; [box(x, x + .03, c + .7 + k * 1.75, c + 1.9 + k * 1.75, 1.0, 2.5, pan, .0) for x in (a + .002, b - .032) for k in range(4)]; box(a + .5, b - .5, d - .17, d - .14, .4, 3.1, mat('Filter', (.55, .56, .5), 1, bump=.5, bumpsize=70), 0); [box(a + .5 + k * 1., a + .53 + k * 1., d - .18, d - .17, .4, 3.1, steel, 0) for k in range(5)]; [box(x, x + .3, c + .4, d - .4, z, z + .012, mat('Grate', (.1, .1, .1), .5, .8, bump=.6, bumpsize=120), 0) for x in (a + .25, b - .55)]
+        for x0_, x1_ in ((a - .13, a - .12), (b + .12, b + .13)):  # its outside: joints between the panels, a kick plate, a window in every second panel
+            [box(x0_, x1_, y, y + .025, z + .32, 3.6, mat('BoothJoint', (.32, .33, .34), .5), 0) for y in np.arange(c + 1.3, d - .1, 1.3)]; box(x0_ - .01, x1_ + .01, c, d, z, z + .32, black_, 0); box(x0_ - .01, x1_ + .01, c, d, 3.38, 3.46, mat('StripeRed', (.5, .012, .01), .4), 0)
+            for k in (1, 3): y = c + 1.3 * k; box(x0_ - .02, x1_ + .02, y + .16, y + 1.16, 1.15, 2.35, black_, .006); box(x0_ - .024, x1_ + .024, y + .22, y + 1.1, 1.21, 2.29, mat('BoothPane', (.6, .64, .66), .08, glow=(.95, .98, 1), power=.9), 0)
+        for s, x in ((-1, a), (1, b)): windows((x, c - .1), (x - s * .25, c - 1.25), z, 3.5, 1, black_, glass('Pane'), .04, .05)
+        box(a + 1, b - 1, c - .06, c - .04, 3.68, 3.84, mat('BoothSign', (0, 0, 0), glow=(.1, 1, .25), power=3), 0)
+        # the bay where a car is finished: arches of light it stands under, for every scratch to show
+        for y in (9.3, 10.7, 12.1, 13.5): pipe([(14.5 + 2.15 * s, y, h) for s, h in ((-1, .15), (-1, 2.1), (-.72, 2.55), (.72, 2.55), (1, 2.1), (1, .15))], .022, tube, 8); pipe([(14.5 + 2.2 * s, y, h) for s, h in ((-1, .02), (-1, 2.14), (-.74, 2.61), (.74, 2.61), (1, 2.14), (1, .02))], .03, black_, 8)
+        [r_lamp(14.5 + 2. * s, 11.4, 1.3, 4.6, 1.8, 60, (1, .98, .95), (-s, 0, -.1)) for s in (-1, 1)]; shelf(11.3, 13.2, Y1 - .05, z, 3, 5, .5); cans(15.6, 17.8, Y1 - .05, 1., 4)
+        # ---- under the balcony: tires, parts, film and paint
+        tires(-19.6, -15.6, 15.55, z, 3); shelf(-15.3, -12.6, Y1 - .05, z, 4, 2); rolls(-12.3, -9.9, Y1 - .04, .9, 7); [S.wheel(-12.0 + k * .78, 15.75, .42, .34, (steel, mat('GlossBlack', (.007, .007, .008), .05, coat=1.), mat('Bronze', (.25, .15, .08), .3, 1.))[k]) for k in range(3)]
+        with moved(T(X0, 11.9, z, 90)): shelf(-3.2, -.1, -.03, 0, 4, 8); shelf(.1, 3.2, -.03, 0, 4, 9)
+        box(-20, -9, 6.5, Y1, U - .24, U - .02, dark, 0); box(-20, -9, 6.5, Y1, U - .02, U, FLOOR, 0); box(-16.2, -14.8, 5.2, 6.5, U - .2, U, FLOOR, 0); box(-20, -9, 6.44, 6.5, U - .3, U + .02, black_, .006); box(-9, -8.94, 6.44, Y1, U - .3, U + .02, black_, .006); box(-20, -9, 6.43, 6.44, U - .2, U - .17, led, 0); [box(x - .1, x + .1, y - .1, y + .1, 0, U - .2, black_, .006) for x, y in ((-9.05, 6.5), (-15, 6.6))]; [box(x - .6, x + .6, 10.9, 11., U - .3, U - .25, tube, 0) for x in (-18, -14.5, -11)]; [r_lamp(x, 11, U - .32, 1.4, 4, 70, day) for x in (-17, -12)]
+        stairs(p); rails(p)
+        # ---- the office on it
+        box(-18.9, -16.7, 11.2, 12.0, U + .73, U + .78, WOOD, .006); [box(x, x + .05, 11.25, 11.95, U, U + .73, bk, .004) for x in (-18.85, -16.8)]; [(box(x - .33, x + .33, 11.72, 11.74, U + .92, U + 1.32, bk, .006), box(x - .315, x + .315, 11.716, 11.722, U + .935, U + 1.305, mat('ScreenOn'), 0), pipe([(x, 11.75, U + .78), (x, 11.75, U + 1.0)], .014, steel)) for x in (-18.15, -17.4)]; box(-18.1, -17.5, 11.35, 11.5, U + .78, U + .795, dark, .004); prop('dining_chair_02', -17.8, 10.9, U, 0)
+        sofa_(-11.8, 15.1, U, 3.0, 0); prop('modern_coffee_table_02', -11.7, 12.55, U + .012, 0, .9); box(X0, -9, Y1 - .0, Y1 + .02, U, W, WALLS, 0); box(X0 - .0, X0 + .02, 6.5, Y1, U, W, WALLS, 0); box(X0 + .05, -9.05, Y1 - .05, Y1 - .02, W - .4, W - .37, warm, 0); r_lamp(-14.5, Y1 - .1, W - .42, 10, .06, 60, LAMPS['warm'], (0, .1, -1)); r_lamp(-14.5, 11, W - .1, 8, 7, 130, LAMPS['warm'])
+        # ---- outside
+        ground(p, paving, (4,)); box(X0 - 3.5, X1 + .3, Y0 - 2.4, Y0 - .1, -.1, .012, mat('Entry', (.3, .3, .3), .5, scan='granite_tile', size=1.2, dull=.3, tint=(.5, .5, .52)), 0)
+        [box(x - .05, x + .05, -25.2, -20.4, .004, .009, line, 0) for x in np.arange(-22.2, 15, 2.9)]; [box(x - .95, x + .95, -20.75, -20.6, .0, .11, conc, .02) for x in np.arange(-20.75, 12, 2.9)]
+        planter(-13.8, 17.3, -31.6, -28.6, 0, .45); box(-13.79, 17.29, -31.59, -28.61, -.7, .0, conc, 0); [(prop('island_tree_0%d' % (1 + i % 2), x, -30.1, .4, 70 * i, .95 + .2 * (i % 3)), [r_spot(x + e, -30.1 + e * .6, .52, 70, (-e, -.5 * e, 2.4), 80, (1, .8, .56)) for e in (-1.1, 1.1)]) for i, x in enumerate((-10.5, -2.5, 6., 14.))]; [prop('grass_medium_0%d' % r.choice((1, 2)), -13.5 + 30.5 * r.random(), -31.3 + 2.4 * r.random(), .42, 360 * r.random(), .6 + .5 * r.random(), r.randrange(17)) for _ in range(300)]
+        for q in ((-26, -25.7, -31, 18.7, -1, 1.8), (28.7, 29, -31, 18.7, -1, 1.8), (-26, 29, 18.7, 19, -1, 1.8)): box(*q, conc, .01)
+        for x in (-13.2, 16.7): box(x - .09, x + .09, -27.4, -27.22, -.7, 5.2, black_, .01); box(x - .25, x + .25, -27.56, -27.06, -.7, .05, conc, .01); box(x - .09, x + .09, -27.4, -25.9, 5.15, 5.22, black_, .006); box(x - .06, x + .06, -26.6, -25.95, 5.14, 5.15, led, 0); r_spot(x, -26.2, 5.1, 260, (0, .25, -1), 120, (1, .93, .84))
+        [(box(x, x + 1.8, 12.2, 14.4, 7.36, 8.5, mat('ACUnit', (.5, .5, .49), .6), .03), disc(x + .9, 13.3, 8.5, .62, .05, bk, 32), [box(x + .1 + .2 * k, x + .2 + .2 * k, 12.17, 12.2, 7.6, 8.3, bk, 0) for k in range(8)]) for x in (-4, 3)]; pipe([(8.4, 14.5, 7.3), (8.4, 14.5, 9.4)], .32, mat('Duct'), 24)
+        # bins in the yard
+        for k, c_ in enumerate(((.02, .1, .35), (.03, .16, .05), (.05, .05, .055))): box(23.0 + k * 1.15, 24.0 + k * 1.15, 11.4, 12.1, .08, 1.15, mat(f'Bin{k}', c_, .5), .05); box(22.98 + k * 1.15, 24.02 + k * 1.15, 11.35, 12.12, 1.15, 1.22, mat(f'Bin{k}'), .03)
+    G_ = [((X0, Y1), (X0, M_ + .1)), ((X1, Y1), (X0, Y1)), ((X1, M_ + .1), (X1, .26)), ((X1, 5.94), (X1, Y1))]; garage_walls(H_, G_, W - .1, z)
+    sp = [(q[0], q[1], True) for q in p.spots if not q[4]]; garage_lights(H_, (X0 + .3, X1 - .3, Y0 + .6, M_ - .6), z, H - .02, [q for q in sp if q[1] < 0], [(q[0], q[1]) for q in p.spots if q[4]]); garage_lights(H_, (-8.6, X1 - .3, M_ + .6, 8.0), z, W - .05, [(x, 3.4, False) for x in (-4.6, 3.4, 11.4)], []); garage_lights(H_, (-8.6, 4.9, 8.2, Y1 - .3), z, W - .05, [q for q in sp if q[1] > 0 and q[0] < 4], [])
+    garage_door(H_, 2.7, 4.0); slider(f'{H_}_slider12', 1.2, 2.98); slider(f'{H_}_slider10', 1.0, 2.58); ceilings(H_, [(X0, X1, Y0, M_ - .1, H, ())]); place(H_, p); seats(H_, [(-13.9, 12.2, U, 60)], (-13.2, -10.2, 11.5, 13.5, U))
+    THINGS[H_] += [('sign', c, f'letters_{n}', T(-10, Y0 - 2.3, H + .8 - 1.35 * 1.7, 0, 1.7)) for c, n in (('name', 'steel'), ('neon', 'neon'))]; return p
+HOUSES = dict(glass=glass_house, tower=tower_house, estate=estate_house, shop=shop_house)

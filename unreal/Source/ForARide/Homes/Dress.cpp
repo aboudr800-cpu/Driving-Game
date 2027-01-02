@@ -25,7 +25,7 @@ namespace Ride::Homes
 	static bool DressPose(std::istream& In, Pose& P) { In >> P.X >> P.Y >> P.Z >> P.Qx >> P.Qy >> P.Qz >> P.Qw >> P.Sx >> P.Sy >> P.Sz; const double Q = std::hypot(std::hypot(P.Qx, P.Qy), std::hypot(P.Qz, P.Qw)); if (!In || !(Q > .5) || !(std::abs(P.X) + std::abs(P.Y) + std::abs(P.Z) < 1e4) || !(std::abs(P.Sx) + std::abs(P.Sy) + std::abs(P.Sz) < 1e3)) return false; P.Qx /= Q; P.Qy /= Q; P.Qz /= Q; P.Qw /= Q; return true; }
 	bool Parts::Read(const std::string& Text)
 	{
-		*this = Parts(); std::istringstream Lines(Text); std::string L, W; Group* On = nullptr; static constexpr const char* const Kinds[] = {"glass", "tower", "estate"};
+		*this = Parts(); std::istringstream Lines(Text); std::string L, W; Group* On = nullptr;
 		while (std::getline(Lines, L))
 		{
 			std::istringstream In(L); if (!(In >> W) || W[0] == '#') continue;
@@ -33,11 +33,11 @@ namespace Ride::Homes
 			else if (W == "group") { std::string N; int B = 0; if (!(In >> N >> B)) return false; On = &Groups[N]; On->bMesh = B != 0; if (B) All.insert(N); }
 			else if (W == "prop") { Thing T; if (!On || !(In >> T.Mesh) || !DressPose(In, T.At)) return false; All.insert(T.Mesh); On->In.Things.push_back(std::move(T)); }
 			else if (W == "lamp") { Bulb B; std::string K; if (!On || !(In >> K >> B.At.X >> B.At.Y >> B.At.Z >> B.Way.X >> B.Way.Y >> B.Way.Z >> B.Up.X >> B.Up.Y >> B.Up.Z >> B.Sx >> B.Sy >> B.Power >> B.Red >> B.Green >> B.Blue >> B.Angle)) return false; B.bSpot = K == "spot"; On->In.Bulbs.push_back(B); }
-			else if (W == "thing") { std::string H, P; Row R; if (!(In >> H >> P >> R.Choice >> R.Mesh) || !DressPose(In, R.At)) return false; int K = 0, Q = 0; while (K < 3 && H != Kinds[K]) K++; while (Q < int(Part::Count) && P != IdOf(Part(Q))) Q++; if (K == 3 || Q == int(Part::Count)) return false; Rows[{K, Q}].push_back(std::move(R)); }
+			else if (W == "thing") { std::string H, P; Row R; if (!(In >> H >> P >> R.Choice >> R.Mesh) || !DressPose(In, R.At)) return false; int K = 0, Q = 0; while (K < int(Kind::Count) && H != IdOf(Kind(K))) K++; while (Q < int(Part::Count) && P != IdOf(Part(Q))) Q++; if (K == int(Kind::Count) || Q == int(Part::Count)) return false; Rows[{K, Q}].push_back(std::move(R)); }
 			else if (W == "letter") { int C = 0; double A = 0; if (!(In >> C >> A)) return false; if (C >= 0 && C < 128) Wide[size_t(C)] = Clamp(A, 0, 3); }
 			else return false;
 		}
-		return Groups.count("glass_body") && Groups.count("tower_body") && Groups.count("estate_body");
+		return Groups.count("glass_body") && Groups.count("tower_body") && Groups.count("estate_body") && Groups.count("shop_body");
 	}
 
 	// ---- what stands where
@@ -46,15 +46,16 @@ namespace Ride::Homes
 		const auto G = Groups.find(Name); if (G == Groups.end()) return; if (G->second.bMesh) To.Things.push_back({Name, At}); for (const Thing& T : G->second.In.Things) To.Things.push_back({T.Mesh, At * T.At});
 		for (Bulb B : G->second.In.Bulbs) { B.At = At.Point(B.At); B.Way = DressTurned(At, B.Way); B.Up = DressTurned(At, B.Up); To.Bulbs.push_back(B); }
 	}
-	static const char* DressHouse(Kind K) { return K == Kind::Glass ? "glass" : K == Kind::Tower ? "tower" : "estate"; }
-	Set Parts::Bare(Kind K) const { Set S; Add(S, std::string(DressHouse(K)) + "_body", {}); return S; }
-	Set Parts::Of(Kind K, Part P, const Look& L, const std::string& Name) const
+	Set Parts::Bare(Kind K) const { Set S; Add(S, std::string(IdOf(K)) + "_body", {}); return S; }
+	Set Parts::Of(Kind K, Part P, const Look& L, const std::string& Name, int Logo) const
 	{
-		Set S; const auto& C = ChoicesOf(P); if (!Homes::Has(K, P) || L.Of[size_t(P)] >= C.size()) return S; const std::string Id = C[L.Of[size_t(P)]].Id; if (P != Part::GarageDoor) Add(S, std::string(DressHouse(K)) + "_" + IdOf(P) + "_" + Id, {}); // the garage doors move
+		Set S; const auto& C = ChoicesOf(P); if (!Homes::Has(K, P) || L.Of[size_t(P)] >= C.size()) return S; const std::string Id = C[L.Of[size_t(P)]].Id; if (P != Part::GarageDoor) Add(S, std::string(IdOf(K)) + "_" + IdOf(P) + "_" + Id, {}); // the garage doors move
 		if (const auto R = Rows.find({int(K), int(P)}); R != Rows.end()) for (const Row& T : R->second) if (T.Choice == Id)
 		{
 			if (T.Mesh.rfind("letters_", 0) != 0) { Add(S, T.Mesh, T.At); continue; }
-			const bool bNeon = Id == "neon"; const double High = .75; const Pose At = T.At * DressAt(0, 0, 1.35); auto W = Write(Name, T.Mesh.substr(8), High, 5); if (W.empty()) continue; const double Half = std::abs(W.front().At.Y) + .2; for (Thing& Q : W) { Q.At = At * Q.At; S.Things.push_back(std::move(Q)); }
+			const bool bNeon = Id == "neon"; const double High = .75; const Pose At = T.At * DressAt(0, 0, 1.35); const std::string Style = T.Mesh.substr(8), Mark = "logo" + Style + std::to_string(Logo); const bool bLogo = Logo > 0 && All.count(Mark); auto W = Write(Name, Style, High, bLogo ? 4.2 : 5); if (W.empty()) continue; double Half = std::abs(W.front().At.Y) + .2;
+			if (bLogo) { const double Em = W.front().At.Sz, Size = Em * .95, Room = Size + Em * .22; for (Thing& Q : W) Q.At.Y += Room / 2; Thing M{Mark, DressAt(0, -Half + .2 + Room / 2 - Em * .22 - Size / 2, Em * .35)}; M.At.Sx = M.At.Sy = M.At.Sz = Size; W.push_back(std::move(M)); Half += Room / 2; } // a little higher than the letters, its middle at theirs
+			 for (Thing& Q : W) { Q.At = At * Q.At; S.Things.push_back(std::move(Q)); }
 			for (const double Up : {-.35, 1.}) { Bulb B; B.At = At.Point({-.35, 0, .28}); B.Way = DressTurned(At, {bNeon && Up < 0 ? -.9285 : 1., 0, bNeon && Up < 0 ? -.3714 : 0.}); B.Up = DressTurned(At, {0, 1, 0}); B.Sx = Half * 2; B.Sy = .4; B.Power = bNeon ? 26 : 15; B.Red = 1; B.Green = bNeon ? .25 : .72; B.Blue = bNeon ? .05 : .42; if (bNeon || Up > 0) S.Bulbs.push_back(B); }
 		}
 		return S;
@@ -82,7 +83,7 @@ namespace Ride::Homes
 	}
 	Set Parts::Place(Kind K, int Nr, const Parked& Is, const std::string& Line, const std::string& Under) const
 	{
-		Set S; const auto& A = SpotsOf(K); if (Nr < 0 || Nr >= int(A.size())) return S; const Spot& P = A[size_t(Nr)]; const double Y = K == Kind::Glass ? -5.4 : K == Kind::Tower ? 100 : .02; const Pose At = Standing(P.X, P.Z, Y, P.Yaw);
+		Set S; const auto& A = SpotsOf(K); if (Nr < 0 || Nr >= int(A.size())) return S; const Spot& P = A[size_t(Nr)]; const double Y = GarageOf(K); const Pose At = Standing(P.X, P.Z, Y, P.Yaw);
 		if (P.bCanTurn) Add(S, "TurntableRing", At); else if (Is.On == Stand::Lift) Add(S, "LiftPosts", At); else if (Is.On == Stand::Plinth) Add(S, "Stage", At);
 		if (!Is.bPlate || Is.Car.empty() || Line.empty()) return S;
 		const double Out = P.bCanTurn ? 3.35 : 1.62, Ahead = P.bCanTurn ? 0 : 2.05; const Pose Stand_ = Standing(P.X, P.Z, Y, P.bCanTurn ? 0 : P.Yaw) * (P.bCanTurn ? DressAt(-Out, 0, 0) : DressAt(-Ahead, -Out, 0)); Add(S, "PlateStand", Stand_); // before the turntable, at the nose of the others
@@ -94,7 +95,7 @@ namespace Ride::Homes
 	// ---- what moves
 	std::vector<Thing> Parts::Moving(const Site& S, const Home* H) const
 	{
-		std::vector<Thing> R; const Look& L = H ? H->Done : S.Wearing(); const std::string House = DressHouse(S.Of); const auto Put = [&](const std::string& M, const Pose& At) { if (All.count(M)) R.push_back({M, At}); };
+		std::vector<Thing> R; const Look& L = H ? H->Done : S.Wearing(); const std::string House = IdOf(S.Of); const auto Put = [&](const std::string& M, const Pose& At) { if (All.count(M)) R.push_back({M, At}); };
 		for (size_t I = 0; I < S.Is.Doors.size(); I++)
 		{
 			const auto& D = S.Is.Doors[I]; const double Open = S.Open[I]; const Pose At = Standing(D.X, D.Z, D.Low, D.Uz != 0 ? Pi / 2 : 0); // along Y the door's own way
@@ -109,7 +110,7 @@ namespace Ride::Homes
 		if (S.Is.Platform) { const auto& P = *S.Is.Platform; Put("Elevator", Standing((P.X0 + P.X1) / 2, (P.Z0 + P.Z1) / 2, S.Deck, 0)); }
 		for (size_t I = 0; I < S.Is.Spots.size(); I++)
 		{
-			const Spot& P = S.Is.Spots[I]; const double Y = S.Of == Kind::Glass ? -5.4 : S.Of == Kind::Tower ? 100 : .02;
+			const Spot& P = S.Is.Spots[I]; const double Y = GarageOf(S.Of);
 			if (P.bCanTurn) Put("Turntable", Standing(P.X, P.Z, Y, S.Turn[I])); else if (H && I < H->Garage.size() && H->Garage[I].On == Stand::Lift) Put("LiftDeck", Standing(P.X, P.Z, Y + .012 + S.Up[I], P.Yaw));
 		}
 		return R;
