@@ -104,6 +104,9 @@ int main(int C, char** V)
 	// Next to a friend.
 	{ double Speed = 0; const auto S = All[2]->P->Beside(*All[2]->P->Find(1), Speed); Must(S.has_value(), "a place beside a friend"); if (S) { const double D = std::hypot(S->X - All[0]->Car.Pos.X, S->Z - All[0]->Car.Pos.Z); Must(D > 3 && D < 140, "how far from them", D); } }
 
+	// A song played in the casino is known as such, and as the car's own again afterwards.
+	for (const bool bHouse : {true, false}) { All[0]->P->Film("", 0, false, .6, bHouse); Run(.5 / Long, [] {}); const Friend* F = All[2]->P->Find(1); Must(F && F->bHouse == bHouse && !F->bFilm, "music in the casino", bHouse); } All[0]->P->Film("dQw4w9WgXcQ", 12, true, .6, true); Run(.5 / Long, [] {}); { const Friend* F = All[2]->P->Find(1); Must(F && F->bHouse && F->bFilm && F->Film == "dQw4w9WgXcQ", "a video in the casino"); }
+
 	// The host closes the game: player 2 has been here longest of the rest, and goes on with the same cars on the road.
 	for (bool& b : bDrives) b = true; for (const auto& P : All) { P->Self = std::make_unique<AutoDrive>(Map.Road(P->Car.Pos.X, P->Car.Pos.Z).Index, 1, 1); P->Self->Fastest = 34; } Run(4 / Long, [] {}); std::vector<int> Had; for (const auto& D : All[1]->Road->List) if (std::hypot(D->X - All[1]->Car.Pos.X, D->Z - All[1]->Car.Pos.Z) < 400) Had.push_back(D->Id);
 	All[0]->P.reset(); N.bCut[1] = true; Run(1.5 / Long, [] {}); size_t Still = 0; for (int Id : Had) Still += std::any_of(All[1]->Road->List.begin(), All[1]->Road->List.end(), [Id](const auto& D) { return D->Id == Id; }); Must(All[1]->P->Host() && All[2]->P->HostId() == 2 && All[3]->P->HostId() == 2, "the next host"); Must(Had.size() > 2 && Still * 10 >= Had.size() * 8, "the same cars", double(Still)); std::printf("the host left: %zu of %zu vehicles stayed\n", Still, Had.size());
