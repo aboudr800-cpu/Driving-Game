@@ -13,6 +13,8 @@ PlayStation, Nintendo, 8BitDo and plain USB pads work, and the menu names their 
 Drops on the windows no longer take the colour of the car.
 * Your music in the casino
 The menu has a page Music: radio, your MP3s, YouTube links and playlists. Press play in the casino and everybody in there hears it.
+* The Huracan's torch burns clean
+No more blue needles in the air behind the flame: its end now tears off in scraps of fire.
 * Your own custom shop
 Workshop Street, near the casino: showroom, lifts, dyno, paint booth and office. $50,000 opens it.
 * Customers

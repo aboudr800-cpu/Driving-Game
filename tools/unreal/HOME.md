@@ -65,6 +65,7 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
    - F in the driver's seat of their car: test drive. Crash it: repairs on the page. Park it on a free place inside and get out: after a moment your own car is back where you left it, and theirs stays. Does anything blink or jump there?
    - Hand it over: they say something, pay, and their car stands outside for four minutes. With a friend: do they see customers, cars, the car on the lift and the test drive?
    - Page Shop, tab Name and logo: steel or neon sign with the logo on the building (`Sign` in the page House), frames on the plates of nine cars (gt2rs, m4, trackhawk, gtd, huracan, mclaren, rx7, nismo, svj), which all have a real plate now. Plate straight, nothing through the bumper?
+11. Huracan with the turbo kit, lift off above 6000 rpm: the long flame ends in torn orange scraps, no upright blue lines behind it. Needs: C++ and `effects`.
 8. Traffic with a friend: when the host pauses or loads, nobody shoots past. It was reproduced in a test (432 mph seen by the friend, now 108 at most).
 5. Canyon: Bluff Point's wall all round, and the rail on Lookout Road half way up (world -10430, -9262): ground under all of it.
 

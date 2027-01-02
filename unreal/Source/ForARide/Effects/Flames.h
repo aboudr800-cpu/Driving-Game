@@ -11,7 +11,7 @@ namespace Ride
 	// Listens to a car's engine without making a sound. Give it what CarMixer::Tell gets, and it finds the same bangs.
 	class PipeEar { public: explicit PipeEar(const CarSpec& Spec) : Sound(Spec) {} void Hear(double Dt, const EngineState& Car, std::vector<PipeBang>& Out); static PipeBang Of(const Voice& V) { return {Clamp((V.Level - .2) * 1.2, 0, 1), V.Length}; } static constexpr double Least = .34; CarSound Sound; };
 
-	enum class FireKind : uint8_t { Tongue, Flash, Jet, Ball, Spark, Haze };
+	enum class FireKind : uint8_t { Tongue, Flash, Jet, Ball, Spark, Haze, Rag }; /* Rag: a scrap of orange fire torn off a long flame */
 	struct FireCard { Vec At, Go; double Wide = .1, Age = 0, Loud = 1, Seed = 0; FireKind Kind = FireKind::Tongue; }; // from At along Go, Wide to each side; a Flash, a Ball and the Haze face the eye instead, Wide in each direction. Age: 0 to 1
 	struct FireLight { Vec At; double R = 1, G = .5, B = .16, Power = 0; }; // Power: 0 to about 1.5
 	class PipeFire // of one car

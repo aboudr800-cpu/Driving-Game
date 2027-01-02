@@ -43,7 +43,7 @@ namespace Ride
 					}
 					if (Body > .3) for (int N = 0; N < 3; N++) // rags torn off its end
 					{
-						const double T = F.Age / .16 + N / 3., G = T - std::floor(T), S = std::fmod(F.Seed * 57.1 + N * .618 + std::floor(T) * .7549, 1.); Vec C = P + Way * ((1.45 + .85 * G + .2 * S) * Size * Body); C += Side * ((S - .5) * .22); C.Y += .05 + .16 * G * S; Out.push_back({C, Way * .01, (.14 + .12 * G) * Size, .2 + .8 * G, .8, S, FireKind::Ball});
+						const double T = F.Age / .16 + N / 3., G = T - std::floor(T), S = std::fmod(F.Seed * 57.1 + N * .618 + std::floor(T) * .7549, 1.); Vec C = P + Way * ((1.12 + .62 * G + .2 * S) * Size * Body); C += Side * ((S - .5) * .22); C.Y += .05 + .16 * G * S; const double Long = (.40 + .22 * S + .16 * G) * Size * Body; Out.push_back({C, Way * Long, Long * .21, G, .8, S, FireKind::Rag});
 					}
 				}
 				Power = (F.Age < .16 ? .35 : 1.2 * Body) * Flick * (A <= 1 ? 1 : 0); White += F.Age < .16 ? Power : 0; if (Body > .1) { Sum += (P + D * 1.1) * (Power * .8); Weight += Power * .8; }
