@@ -1,4 +1,5 @@
 #include "Game/RideHomes.h"
+#include "Money/Skills.h"
 #include "People/AtTable.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/RectLightComponent.h"
@@ -204,5 +205,5 @@ double FRideHomes::Free(const FVector& From, const FVector& To) { if (!Bench_) r
 void FRideHomes::Leave() { Bench_ = nullptr; BenchNr = -1; Hides.clear(); }
 std::string FRideHomes::Says() const
 {
-	if (!At_ || !Takes()) return {}; using D = Site::Does; switch (Near.What) { case D::Buy: return std::string("Move in: ") + H_::NameOf(At_->Of); case D::Lift: return Near.bDown ? "Lower the lift" : "Raise the lift"; case D::Garage: return Near.bDown ? "Close the garage" : "Open the garage"; case D::Call: return "Call the elevator"; case D::Ride: return Near.bDown ? "Ride down" : "Ride up"; case D::Take: return "Drive this car"; case D::Party: return Near.bDown ? "End the party" : "Start a party"; default: return {}; }
+	if (!At_ || !Takes()) return {}; using D = Site::Does; switch (Near.What) { case D::Buy: return H_::PriceOf(At_->Of) > 0 ? std::string("Open your custom shop: ") + Ride::Dollars(H_::PriceOf(At_->Of)) : std::string("Move in: ") + H_::NameOf(At_->Of); case D::Lift: return Near.bDown ? "Lower the lift" : "Raise the lift"; case D::Garage: return Near.bDown ? "Close the garage" : "Open the garage"; case D::Call: return "Call the elevator"; case D::Ride: return Near.bDown ? "Ride down" : "Ride up"; case D::Take: return "Drive this car"; case D::Party: return Near.bDown ? "End the party" : "Start a party"; default: return {}; }
 }

@@ -61,7 +61,7 @@ namespace Ride::Homes
 	class Places final : public BuiltHere
 	{
 	public:
-		bool Read(const std::string& Lots, const std::string& Map, const std::function<std::string(const char*)>& PlanText); std::vector<std::unique_ptr<Site>> All; struct Street { double X = 0, Z = 0, Dx = 1, Dz = 0, Along = 0, Wide = 0, Y0 = 0, Y1 = 0; }; std::vector<Street> Streets; Site* Find(Kind K, int Lot); Site* Nearest(const Vec& P, double Far); // PlanText: of "glass", "tower", "estate"
+		bool Read(const std::string& Lots, const std::string& Map, const std::function<std::string(const char*)>& PlanText); std::vector<std::unique_ptr<Site>> All; struct Street { double X = 0, Z = 0, Dx = 1, Dz = 0, Along = 0, Wide = 0, Y0 = 0, Y1 = 0; }; std::vector<Street> Streets; std::vector<Solid> Posts; Site* Find(Kind K, int Lot); Site* Nearest(const Vec& P, double Far); // PlanText: of IdOf(Kind)
 		bool Level(double X, double Z, double& H) const override; void Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const override; bool Under(double X, double Z, double& H) const; void Rooms(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const;
 	private:
 		std::array<std::optional<Plan>, size_t(Kind::Count)> Plans; double X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;

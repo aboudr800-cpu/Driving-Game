@@ -8,7 +8,7 @@
 
 namespace Ride::Customs
 {
-	constexpr double Opening = 75000; constexpr int Waits = 3; // what the building costs; how many customers wait for an answer at most
+	constexpr double Opening = 50000; constexpr int Waits = 3; // what the building costs; how many customers wait for an answer at most
 	struct Piece { int Car = 0; Look Is; Bay::Build Heart; Chassis Under; bool operator==(const Piece&) const = default; std::string Text() const; void Read(const std::string& From); }; // one car as it stands on the lift: how it looks, its engine, its springs
 	Piece CameIn(int Car); Piece PieceOf(const Choices& C, int Car); void PutOn(Choices& C, const Piece& P); // as the factory made it; out of the garage's choices and back into them. The player's own car of that kind has to be kept with PieceOf and put back afterwards
 	double PartsCost(const Piece& From, const Piece& To); // everything that is not as it was. What goes back to how the factory had it costs nothing

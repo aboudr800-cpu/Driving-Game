@@ -201,18 +201,18 @@ namespace Ride::Homes
 	// ---- all of them
 	bool Places::Read(const std::string& Lots_, const std::string& Map, const std::function<std::string(const char*)>& PlanText)
 	{
-		All.clear(); Streets.clear(); static constexpr const char* const Names[] = {"glass", "tower", "estate"}; std::istringstream Lines(Lots_); std::string Line; X0 = Z0 = 1e9; X1 = Z1 = -1e9; const auto Reaches = [this](double X, double Z, double R) { X0 = std::min(X0, X - R); X1 = std::max(X1, X + R); Z0 = std::min(Z0, Z - R); Z1 = std::max(Z1, Z + R); };
+		All.clear(); Streets.clear(); Posts.clear(); std::istringstream Lines(Lots_); std::string Line; X0 = Z0 = 1e9; X1 = Z1 = -1e9; const auto Reaches = [this](double X, double Z, double R) { X0 = std::min(X0, X - R); X1 = std::max(X1, X + R); Z0 = std::min(Z0, Z - R); Z1 = std::max(Z1, Z + R); };
 		while (std::getline(Lines, Line))
 		{
-			std::istringstream In(Line); std::string M, K; In >> M >> K; if (M != Map) continue; if (K == "street") { Street T; In >> T.X >> T.Z >> T.Dx >> T.Dz >> T.Along >> T.Wide >> T.Y0 >> T.Y1; if (!In) return false; Streets.push_back(T); Reaches(T.X, T.Z, T.Along + T.Wide); continue; }
-			int Nr = -1; Vec P; double Yaw = 0; In >> Nr >> P.X >> P.Y >> P.Z >> Yaw; size_t I = 0; while (I < 3 && K != Names[I]) I++; if (!In || I == 3 || Nr < 0 || Nr >= Lots::Each) return false; if (!Plans[I]) Plans[I] = Plan::Read(PlanText(Names[I])); if (!Plans[I]) return false; All.push_back(std::make_unique<Site>(*Plans[I], Kind(I), Nr, P, Yaw)); Reaches(P.X, P.Z, All.back()->Round);
+			std::istringstream In(Line); std::string M, K; In >> M >> K; if (M != Map) continue; if (K == "street") { Street T; In >> T.X >> T.Z >> T.Dx >> T.Dz >> T.Along >> T.Wide >> T.Y0 >> T.Y1; if (!In) return false; Streets.push_back(T); Reaches(T.X, T.Z, T.Along + T.Wide); continue; } if (K == "post") { Solid P; In >> P.X >> P.Z; if (!In) return false; P.Ux = 1; P.A = P.B = .12; Posts.push_back(P); continue; }
+			int Nr = -1; Vec P; double Yaw = 0; In >> Nr >> P.X >> P.Y >> P.Z >> Yaw; size_t I = 0; while (I < size_t(Kind::Count) && K != IdOf(Kind(I))) I++; if (!In || I == size_t(Kind::Count) || Nr < 0 || Nr >= Lots::Each) return false; if (!Plans[I]) Plans[I] = Plan::Read(PlanText(IdOf(Kind(I)))); if (!Plans[I]) return false; All.push_back(std::make_unique<Site>(*Plans[I], Kind(I), Nr, P, Yaw)); Reaches(P.X, P.Z, All.back()->Round);
 		}
 		return true;
 	}
 	Site* Places::Find(Kind K, int Lot) { for (const auto& S : All) if (S->Of == K && S->Lot == Lot) return S.get(); return nullptr; }
 	Site* Places::Nearest(const Vec& P, double Far) { Site* Best = nullptr; for (const auto& S : All) if (const double D = S->Far(P.X, P.Z); D < Far) { Far = D; Best = S.get(); } return Best; }
 	bool Places::Level(double X, double Z, double& H) const { if (X < X0 || X > X1 || Z < Z0 || Z > Z1) return false; for (const auto& S : All) if (S->Far(X, Z) < S->Round && S->Level(X, Z, H)) return true; for (const Street& T : Streets) { const double A = (X - T.X) * T.Dx + (Z - T.Z) * T.Dz, B = (Z - T.Z) * T.Dx - (X - T.X) * T.Dz; if (std::abs(A) < T.Along && std::abs(B) < T.Wide) { H = Mix(T.Y0, T.Y1, A / (2 * T.Along) + .5); return true; } } return false; }
-	void Places::Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const { if (X < X0 - Reach || X > X1 + Reach || Z < Z0 - Reach || Z > Z1 + Reach) return; for (const auto& S : All) S->CarWalls(X, Z, Reach, Out); }
+	void Places::Walls(double X, double Z, double Reach, std::vector<Solid>& Out) const { if (X < X0 - Reach || X > X1 + Reach || Z < Z0 - Reach || Z > Z1 + Reach) return; for (const auto& S : All) S->CarWalls(X, Z, Reach, Out); for (const Solid& P : Posts) if (std::abs(P.X - X) < Reach + .2 && std::abs(P.Z - Z) < Reach + .2) Out.push_back(P); }
 	bool Places::Under(double X, double Z, double& H) const { if (X < X0 || X > X1 || Z < Z0 || Z > Z1) return false; for (const auto& S : All) if (S->Far(X, Z) < S->Round && S->Under(X, Z, H)) return true; return false; }
 	void Places::Rooms(double X, double Z, double Reach, double Feet, std::vector<Solid>& Out) const { for (const auto& S : All) S->Walls(X, Z, Reach, Feet, Out); }
 }

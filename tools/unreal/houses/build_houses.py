@@ -1,7 +1,7 @@
-"""The three houses as models to walk through, built from plan.py: the bare house, everything one can choose as a model of its own, doors, lifts and the elevator as parts that move.
+"""The three houses and the custom shop as models to walk through, built from plan.py: the bare house, everything one can choose as a model of its own, doors, lifts and the elevator as parts that move.
     pip install bpy numpy pillow, or run it inside Blender 5; after fetch.py
-    python build_houses.py write FOLDER [glass tower estate choices looks things gather] [part=1/3] [small=4: pictures a quarter as fine, for a quick try]     .rmesh files (see car_parts.py), T_Ho*.png, and one home_*.json for each; no names: all of it, in this order
-    python build_houses.py paint PICTURE.jpg glass|tower|estate VIEW[,VIEW] [look=coast] [Part=choice ...] [width=1280 rays=48]
+    python build_houses.py write FOLDER [glass tower estate shop choices looks things gather] [part=1/3] [small=4: pictures a quarter as fine, for a quick try]     .rmesh files (see car_parts.py), T_Ho*.png, and one home_*.json for each; no names: all of it, in this order
+    python build_houses.py paint PICTURE.jpg glass|tower|estate|shop VIEW[,VIEW] [look=coast] [Part=choice ...] [width=1280 rays=48]
 Instead of choices: movers and any of KINDS, each on its own, to run several at a time.
 In the game a slot called @walls wears whatever the owner has chosen for the walls: home_things.json says which look that is. Game axes in the .rmesh: -z ahead is x there, right is y, up is z."""
 import re, shutil; from house_bodies import *; from PIL import Image
@@ -13,7 +13,7 @@ def paint(out, house, views):
     views = views.split(','); view = views[0]
     theme = THEMES.get(OPT.get('look', 'coast'), {}); look = {p: theme.get(p, L_[0]) for p, L_ in PARTS.items()}; look.update({k: v for k, v in OPT.items() if k in PARTS}); [PARTS.__setitem__(k, [look[k]]) for k in PARTS]; p = HOUSES[house](); choices([k for k in KINDS if k != 'letters' and k != ('feature' if house == 'glass' else 'featurewide')]); movers()
     cars = ['sp3', 'gt3r']; show = [(f'{house}_body', Matrix(), None)] + [(g, Matrix(), None) for g in GROUPS if (m := re.match(rf'{house}_(\w+?)_(\w+)$', g)) and m[1] in look and look[m[1]] == m[2] and m[1] != 'gdoor'] + [(m, X, None) for part_, c, m, X in THINGS[house] if look[part_] == c]
-    z = {'glass': -5.4, 'tower': 100., 'estate': 0.}[house]; mine = [q for q in p.spots]
+    z = {'glass': -5.4, 'tower': 100., 'estate': 0., 'shop': .02}[house]; mine = [q for q in p.spots]
     for i, (x, y, yaw, lift, turn) in enumerate(mine):
         X = T(x, y, z, math.degrees(yaw)); up = 0.
         if turn: show += [('Turntable', X, None), ('TurntableRing', X, None)]
@@ -45,15 +45,16 @@ def paint(out, house, views):
             else: real['spot'](*at, q['power'], way, q['angle'], q['color'], q['sx'])
     print(n, 'scanned things', len(seen), 'pieces'); at, to, lens, ex = VIEWS[house][view]; indoors = view not in ('outside', 'street', 'garden', 'pool', 'drive')
     if house == 'tower': kit.lamp, kit.spot = real['lamp'], real['spot']; city(low=0., near=60) if view != 'x' else None
-    else: box(-600, 600, -600, 600, -.35, -.3, S.UNDER(), 0) if house == 'estate' else [box(*q, -40, -.12, mat('Rock', (.36, .27, .19), .95, scan='rock_face_03', size=7, dull=.42, tint=(.6, .59, .53)), 0) for q in ((-140, -57, -14, 200), (-57, 100, 7.4, 200), (27.3, 100, -14, 7.4), (-57, -20.4, -14, -6))]
+    else: box(-600, 600, -600, 600, -.35, -.3, S.UNDER(), 0) if house in ('estate', 'shop') else [box(*q, -40, -.12, mat('Rock', (.36, .27, .19), .95, scan='rock_face_03', size=7, dull=.42, tint=(.6, .59, .53)), 0) for q in ((-140, -57, -14, 200), (-57, 100, 7.4, 200), (27.3, 100, -14, 7.4), (-57, -20.4, -14, -6))]
     if house == 'glass': box(-900, 900, -1500, -14, -40.2, -40, water('Sea', (.01, .04, .055), .3, 3.), 0)
-    sky(*dict(glass=('belfast_sunset_puresky.hdr',), tower=('qwantani_dusk_1_puresky.hdr',), estate=('belfast_sunset_puresky.hdr',))[house], strength=float(OPT.get('sky', .14 if house == 'tower' else .3)), turn=float(OPT.get('turn', dict(glass=114, tower=60, estate=-62)[house])))
+    sky(*dict(glass=('belfast_sunset_puresky.hdr',), tower=('qwantani_dusk_1_puresky.hdr',), estate=('belfast_sunset_puresky.hdr',), shop=('qwantani_dusk_1_puresky.hdr',))[house], strength=float(OPT.get('sky', .14 if house in ('tower', 'shop') else .3)), turn=float(OPT.get('turn', dict(glass=114, tower=60, estate=-62, shop=60)[house])))
     w = int(OPT.get('width', 1280))
     for view in views: at, to, lens, ex = VIEWS[house][view]; picture(out if len(views) == 1 else out.replace('.jpg', f'_{view}.jpg'), at, to, lens, (w, w * 9 // 16), int(OPT.get('rays', 48)), float(OPT.get('expo', ex)), texture=1024)
 F_, G5 = .07, -5.4
 VIEWS = dict(glass=dict(living=((3.2, -6.3, 1.65), (-10.5, 3.4, 1.35), 21, .75), wall=((-15.2, -6.2, 1.7), (3.2, 0., 1.4), 21, .75), hall=((9.6, -4.6, 1.75), (5.8, 5.5, 2.2), 19, .8), garage=((9.0, 5.6, -3.9), (-10, -4, -4.4), 19, .4), corner=((-6, 5.4, -3.8), (8.6, -8, -4.5), 21, .4), bedroom=((6.9, -4.1, 6.3), (14, 3.6, 5.3), 19, .8), pool=((15.5, -12.6, 1.75), (23.5, -8.6, -.5), 24, .9), bed=((9.2, .6, 6.2), (12.9, 4.9, 5.35), 24, .8), stairs=((7.4, -5.0, -3.9), (9.3, 2.5, -3.0), 20, .4), terrace=((26, -13, 2.3), (0, -3, 2.2), 20, .9), garden=((18.6, -8, 1.8), (18.6, 3, 1.), 22, .9), outside=((-46, -10, 9), (0, 0, 1), 26, .9), drive=((-55.5, -2, .8), (-20, -2, -4.2), 24, .9)),
     tower=dict(living=((-.6, -8.2, 101.65), (-12.5, 4.5, 101.4), 20, .8), garage=((21.4, 4.8, 101.6), (3, -4, 100.9), 19, .4), corner=((1, 3, 101.7), (19, 7.6, 101), 20, .4), street=((-14, 48, 3), (8, 10, 34), 22, 1.)),
-    estate=dict(living=((37.2, -8.9, 1.65), (24, 1, 1.4), 20, .75), garage=((-25.4, -8.2, 1.7), (12, 6, 1.3), 19, .4), corner=((-3, 0, 1.6), (12, 9, 1.4), 21, .4), bedroom=((24.6, 3.2, 5.6), (32.5, -7, 4.7), 20, .8), garden=((30.6, 5.6 + 1.0, 1.75), (30.8, 17, 1.), 22, .9), outside=((-30, -40, 9), (10, -4, 2.4), 24, .9)))
+    estate=dict(living=((37.2, -8.9, 1.65), (24, 1, 1.4), 20, .75), garage=((-25.4, -8.2, 1.7), (12, 6, 1.3), 19, .4), corner=((-3, 0, 1.6), (12, 9, 1.4), 21, .4), bedroom=((24.6, 3.2, 5.6), (32.5, -7, 4.7), 20, .8), garden=((30.6, 5.6 + 1.0, 1.75), (30.8, 17, 1.), 22, .9), outside=((-30, -40, 9), (10, -4, 2.4), 24, .9)),
+    shop=dict(outside=((-19, -36, 2.2), (1, -8, 2.9), 23, .6), showroom=((-18.6, -12.2, 1.7), (4, -4, 1.5), 19, .5), workshop=((-7.6, -.6, 1.7), (9, 12, 1.7), 19, .3), booth=((17, 1.2, 1.7), (-2, 13, 1.7), 19, .3), office=((-19, 7.4, 4.9), (2, 11, 2.0), 20, .4), desk=((-7.5, -12.4, 1.65), (-17, -3, 1.6), 22, .5)))
 MADE = {}
 def piece(name, part):
     """The meshes of a scanned thing, or of a small piece of ground, as they stand on their foot."""
@@ -118,4 +119,4 @@ if __name__ == '__main__':
     WORDS = [a for a in ARGS if '=' not in a]
     if PAINT: paint(*WORDS[1:4])
     else:
-        import house_looks; [getattr(house_looks, w)(WORDS[1], sys.modules[__name__]) if w in ('looks', 'things', 'gather') else write(WORDS[1], w) for w in WORDS[2:] or ('glass', 'tower', 'estate', 'choices', 'looks', 'things', 'gather')]
+        import house_looks; [getattr(house_looks, w)(WORDS[1], sys.modules[__name__]) if w in ('looks', 'things', 'gather') else write(WORDS[1], w) for w in WORDS[2:] or ('glass', 'tower', 'estate', 'shop', 'choices', 'looks', 'things', 'gather')]

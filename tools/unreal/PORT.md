@@ -168,11 +168,13 @@ The target is 60 frames a second at 1440p on the RTX 3080 with DLSS Quality or B
 
 ### The custom shop (agreed with the player on 2 January 2027; being built)
 
-Everybody can have one of their own, $75,000 to open, a real building in the city near the casino: glass showroom in front, lit workshop behind. It must look as real as the casino and the houses and cost next to no frames. Order of work: 1. customer jobs, 2. showroom and selling one's own builds, 3. staff, more bays, other businesses (gas station, car wash, parking garage).
+Everybody can have one of their own, $50,000 to open (the player, 2 January 2027; before that $75,000), a real building in the city near the casino: glass showroom in front, lit workshop behind. It must look as real as the casino and the houses and cost next to no frames. Order of work: 1. customer jobs, 2. showroom and selling one's own builds, 3. staff, more bays, other businesses (gas station, car wash, parking garage).
 
 - **Done: the rules of customer jobs**, `Customs/Customs` (plain C++, `unreal/Tests/Customs.cpp`). `Comes` builds the finished car first and describes it afterwards, so every order can be done for less than its budget. `PartsCost` is what changes cost, `Judge` what the customer says and pays: each wish has its own worth, so half the work never pays better than all of it. `Customs_` is the shop: who waits, the car on the lift, crash repairs, stars, saving.
 - An ordinary job earns about $8,000 with one star and $25,000 with five; some 29 good cars make five stars.
-- **Not there yet:** the page with the customers, the building, the Unreal side, friends working along. Nothing in the game uses `Customs` so far.
+- **Done: the building** (not tried in Unreal). It is a fourth kind of house, `Kind::Shop`, so lots, doors, lifts, parking, guests, colors and loading only when somebody is near all come from `Homes/`. `houses/plan.py` `shop()` is its plan, `house_bodies.py` `shop_house()` its model: showroom with turntable, reception and a wall of colors; workshop with two lifts, dyno, paint booth, light bay, parts store; office on the balcony. About 223,000 triangles of its own and 51 lamps. At its door it is bought for `Customs::Opening`, cash first, then bank.
+- **Where**: twelve lots on Workshop Street, behind and 5.4 m below the towers, with a road to it from both ends of Tower Street (`home_lots.py`, lines `street` and `post` in `Data/homes.txt`). `city_layout.py` draws both streets, their pavements, lines and lamps.
+- **Not there yet:** the page with the customers, its Unreal side, friends working along. Nothing in the game uses the rules of `Customs` so far but the price.
 
 ## The engine bay and the dyno
 

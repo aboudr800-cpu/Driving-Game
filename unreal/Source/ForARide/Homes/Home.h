@@ -14,7 +14,8 @@
 namespace Ride::Homes
 {
 	using PeerId = uint64_t; // as in Net/Wire
-	enum class Kind : uint8_t { Glass, Tower, Estate, Count }; const char* NameOf(Kind K); // the glass house on the canyon's cliff, the penthouse in the city, the estate by the track
+	enum class Kind : uint8_t { Glass, Tower, Estate, Shop, Count }; const char* NameOf(Kind K); const char* IdOf(Kind K); // the glass house on the canyon's cliff, the penthouse in the city, the estate by the track, the custom car shop near the casino. New ones go to the end: friends are told their numbers
+	inline bool Lives(Kind K) { return K != Kind::Shop; } double PriceOf(Kind K); double GarageOf(Kind K); // Lives: one lives there; PriceOf: what it costs, 0 for free; GarageOf: how high its cars stand
 
 	// ---- what can be done up. New parts go to the end: the saved text names them, but friends are told their numbers.
 	enum class Part : uint8_t { Walls, Floor, Ceiling, Feature, Counter, Wood, Sofa, Chairs, Rug, Curtains, Art, Fire, Plants, Front, Garden, Pool,   // the house

@@ -4,11 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include "Customs/Customs.h"
 #include "Net/Wire.h"
 
 namespace Ride::Homes
 {
-	const char* NameOf(Kind K) { static constexpr const char* N[] = {"Glass house", "Penthouse", "Track estate"}; return N[size_t(K) % 3]; }
+	const char* NameOf(Kind K) { static constexpr const char* N[] = {"Glass house", "Penthouse", "Track estate", "Custom shop"}; return N[size_t(K) % 4]; }
+	const char* IdOf(Kind K) { static constexpr const char* N[] = {"glass", "tower", "estate", "shop"}; return N[size_t(K) % 4]; } double PriceOf(Kind K) { return K == Kind::Shop ? Customs::Opening : 0; } double GarageOf(Kind K) { return K == Kind::Glass ? -5.4 : K == Kind::Tower ? 100 : .02; }
 	const char* NameOf(Stand S) { static constexpr const char* N[] = {"On the floor", "Lift", "Turntable", "Lit stage"}; return N[size_t(S) % 4]; }
 
 	struct PartIs { const char *Id, *Name; std::vector<Choice> All; };
@@ -42,7 +44,7 @@ namespace Ride::Homes
 		return P;
 	}
 	const char* NameOf(Part P) { return Parts()[size_t(P)].Name; } const char* IdOf(Part P) { return Parts()[size_t(P)].Id; } bool InGarage(Part P) { return P >= Part::GarageFloor; } const std::vector<Choice>& ChoicesOf(Part P) { return Parts()[size_t(P)].All; }
-	bool Has(Kind K, Part P) { return K != Kind::Tower || (P != Part::Garden && P != Part::Front && P != Part::GarageDoor); } // up in a tower: the terrace has a pool, the cars come by elevator
+	bool Has(Kind K, Part P) { if (K == Kind::Shop) return P != Part::Feature && P != Part::Curtains && P != Part::Fire && P != Part::Garden && P != Part::Pool; return K != Kind::Tower || (P != Part::Garden && P != Part::Front && P != Part::GarageDoor); } // up in a tower: the terrace has a pool, the cars come by elevator
 	static int Find(Part P, const std::string& Id) { const auto& A = ChoicesOf(P); for (size_t I = 0; I < A.size(); I++) if (Id == A[I].Id) return int(I); return -1; }
 
 	// ---- looks
@@ -73,16 +75,17 @@ namespace Ride::Homes
 	const std::vector<Spot>& SpotsOf(Kind K)
 	{
 		static const auto Row = [](std::vector<Spot>& To, double X, double Z, double Step, int Many, double Yaw, bool bLift) { for (int I = 0; I < Many; I++) To.push_back({X + I * Step, Z, Yaw, bLift, false}); };
-		static const std::array<std::vector<Spot>, 3> All = [] {
-			std::array<std::vector<Spot>, 3> A; std::vector<Spot>& G = A[0]; G.push_back({3.4, 1.6, .6, false, true}); Row(G, -17.4, -3.9, 4, 3, 3.1416, true); Row(G, -17.4, 8.9, 4, 5, 0, true); // the glass house: the turntable first. As in tools/unreal/houses/plan.py, which Tests/Places holds against this
+		static const std::array<std::vector<Spot>, 4> All = [] {
+			std::array<std::vector<Spot>, 4> A; std::vector<Spot>& G = A[0]; G.push_back({3.4, 1.6, .6, false, true}); Row(G, -17.4, -3.9, 4, 3, 3.1416, true); Row(G, -17.4, 8.9, 4, 5, 0, true); // the glass house: the turntable first. As in tools/unreal/houses/plan.py, which Tests/Places holds against this
 			std::vector<Spot>& T = A[1]; T.push_back({18, -1.6, .6, false, true}); Row(T, 2.6, 6.1, 4, 5, 0, true); T.push_back({3.4, 1.2, -1.5708, false, false}); T.push_back({3.4, -5.6, -1.5708, false, false});
-			std::vector<Spot>& E = A[2]; const auto Bay = [](int I) { return -25.75 + (I + .5) * 5.9375; }; E.push_back({Bay(2), 5.2, .6, false, true}); E.push_back({Bay(6), 5.2, -.6, false, true}); for (const int I : {0, 1, 7, 5}) E.push_back({Bay(I), 5.7, 3.1416, false, false}); Row(E, -23.6, -5.6, 3.6, 7, 3.1416, true); Row(E, 9.4, -4.6, 5, 2, 3.1416, true); E.push_back({18.9, -4.4, 3.1416, false, false}); return A; }();
-		return All[size_t(K) % 3];
+			std::vector<Spot>& E = A[2]; const auto Bay = [](int I) { return -25.75 + (I + .5) * 5.9375; }; E.push_back({Bay(2), 5.2, .6, false, true}); E.push_back({Bay(6), 5.2, -.6, false, true}); for (const int I : {0, 1, 7, 5}) E.push_back({Bay(I), 5.7, 3.1416, false, false}); Row(E, -23.6, -5.6, 3.6, 7, 3.1416, true); Row(E, 9.4, -4.6, 5, 2, 3.1416, true); E.push_back({18.9, -4.4, 3.1416, false, false});
+			std::vector<Spot>& S = A[3]; S.push_back({-2.2, 7.2, .6, false, true}); Row(S, 4.6, 9.6, 4.3, 2, 2.79, false); Row(S, -6, -11.4, 4.4, 2, 3.1416, true); for (const double X : {2.95, 8.4, 14.5}) S.push_back({X, -11.4, 3.1416, false, false}); return A; }(); // the shop: the turntable and two more in the showroom, two lifts, the dyno, the paint booth, the bay with the lights
+		return All[size_t(K) % 4];
 	}
 	bool Home::Fits(int Nr, Stand S) const { const auto& A = SpotsOf(Is); return Nr >= 0 && Nr < int(A.size()) && (S == Stand::Lift ? A[size_t(Nr)].bCanLift : S == Stand::Turntable ? A[size_t(Nr)].bCanTurn : S < Stand::Count); }
 	Home Home::New(Kind K)
 	{
-		Home H; H.Is = K; H.Name = NameOf(K); H.Done = Themes()[K == Kind::Glass ? 0 : K == Kind::Tower ? 2 : 1].Is; H.Garage.resize(SpotsOf(K).size()); for (size_t I = 0; I < H.Garage.size(); I++) if (SpotsOf(K)[I].bCanTurn) { H.Garage[I].On = Stand::Turntable; H.Garage[I].Turn = 1; } return H;
+		Home H; H.Is = K; H.Name = NameOf(K); H.Done = Themes()[K == Kind::Glass ? 0 : K == Kind::Tower ? 2 : K == Kind::Shop ? 4 : 1].Is; H.Garage.resize(SpotsOf(K).size()); for (size_t I = 0; I < H.Garage.size(); I++) if (SpotsOf(K)[I].bCanTurn) { H.Garage[I].On = Stand::Turntable; H.Garage[I].Turn = 1; } return H;
 	}
 	void Home::Set(Part P, int C) { if (P < Part::Count && Has(Is, P) && C >= 0 && C < int(ChoicesOf(P).size())) Done.Of[size_t(P)] = uint8_t(C); }
 	void Home::Wear(const Theme& T) { Done = T.Is; }

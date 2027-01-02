@@ -27,7 +27,7 @@ if H[13] and os.path.exists('unreal/Data/homes.txt'):  # nor where the players' 
     for l in (l.split() for l in open('unreal/Data/homes.txt')):
         if l[0] != MAP: continue
         if l[1] == 'street': x_, z_, dx, dz, A_, B_ = map(float, l[2:8]); u_, v_ = (X_ - x_) * dx + (Z_2 - z_) * dz, (Z_2 - z_) * dx - (X_ - x_) * dz; on &= np.hypot(np.maximum(np.abs(u_) - A_, 0), np.maximum(np.abs(v_) - B_, 0)) > 34
-        else: x_, _, z_, yaw = map(float, l[3:7]); q = [float(t) for t in next(o for o in KINDS[l[1]]().out if o.startswith('keep')).split()[1:]]; u_, v_ = (X_ - x_) * np.cos(yaw) - (Z_2 - z_) * np.sin(yaw), (X_ - x_) * np.sin(yaw) + (Z_2 - z_) * np.cos(yaw); on &= np.hypot(np.maximum(np.maximum(q[0] - u_, u_ - q[1]), 0), np.maximum(np.maximum(q[2] - v_, v_ - q[3]), 0)) > 34
+        elif l[1] != 'post': x_, _, z_, yaw = map(float, l[3:7]); q = [float(t) for t in next(o for o in KINDS[l[1]]().out if o.startswith('keep')).split()[1:]]; u_, v_ = (X_ - x_) * np.cos(yaw) - (Z_2 - z_) * np.sin(yaw), (X_ - x_) * np.sin(yaw) + (Z_2 - z_) * np.cos(yaw); on &= np.hypot(np.maximum(np.maximum(q[0] - u_, u_ - q[1]), 0), np.maximum(np.maximum(q[2] - v_, v_ - q[3]), 0)) > 34
 centre = lambda i, j: (x0 + i * G, z0 + j * G); print(MAP, int(on.sum()), 'squares of town')
 
 # ---- the ground: streets, kerbs, pavements and yards, a sheet of quads that follows the land
@@ -60,6 +60,15 @@ for s in ('Street', 'Walk', 'Grass', 'Lot'): m = (name == s) & ~bent[a, c]; quad
 full = np.full((use.shape[0] + 2, use.shape[1] + 2), -.55); full[1:-1, 1:-1] = np.where(use & ~bent, LIFT[ST], -.55)  # steps: kerbs, and an apron where the sheet ends
 for ax in (0, 1):
     lo, hi = (full[:-1, 1:-1], full[1:, 1:-1]) if ax == 0 else (full[1:-1, :-1], full[1:-1, 1:]); i, j = np.nonzero(np.abs(lo - hi) > .05); d0, d1 = lo[i, j], hi[i, j]; m0, m1 = np.minimum(d0, d1), np.maximum(d0, d1); i2, j2 = (i, j + 1) if ax == 0 else (i + 1, j); q = np.stack([pt(i, j, m0), pt(i2, j2, m0), pt(i2, j2, m1), pt(i, j, m1)], 1); w = np.where(d0 > d1, 1., -1.); nr = np.zeros((len(i), 3)); nr[:, ax] = w; along = np.linalg.norm(q[:, 1] - q[:, 0], axis=1); z_ = np.zeros(len(i)); quads('Kerb', q, nr, np.stack([np.stack([z_, z_], -1), np.stack([along, z_], -1), np.stack([along, m0 - m1], -1), np.stack([z_, m0 - m1], -1)], 1))
+# The streets in front of the players' towers and shops (home_lots.py): asphalt, pavements flush with it where a drive may cross, a yellow double line, lamps. The lots' own drives lie a little higher
+OWN = [l.split() for l in open('unreal/Data/homes.txt')] if H[13] and os.path.exists('unreal/Data/homes.txt') else []; own = [tuple(map(float, l[2:])) for l in OWN if l[:2] == [MAP, 'street']]; own_posts = [tuple(map(float, l[2:])) for l in OWN if l[:2] == [MAP, 'post']]
+for i, (x_, z_, dx, dz, A_, B_, h0, h1) in enumerate(own):
+    m = max(1, int(np.ceil(2 * A_ / 3))); cut = np.linspace(-A_, A_, m + 1); edge = B_ - 1.8 if B_ > 6 else B_; strips = [('Lot', -edge, edge, -.02)] + ([('Walk', s * edge, s * B_, -.018) for s in (-1, 1)] if B_ > 6 else []) + [('Yellow', s * .1, s * .22, -.014) for s in (-1, 1)]
+    for a0, a1 in zip(cut[:-1], cut[1:]):
+        mid = (a0 + a1) / 2; hit = lambda w, more: any(j != i and abs((x_ + dx * mid - dz * w - q[0]) * q[2] + (z_ + dz * mid + dx * w - q[1]) * q[3]) < q[4] + more and abs((z_ + dz * mid + dx * w - q[1]) * q[2] - (x_ + dx * mid - dz * w - q[0]) * q[3]) < min(q[5], 5.4) + more for j, q in enumerate(own))
+        for slot, w0, w1, up_ in strips:
+            if slot != 'Lot' and hit((w0 + w1) / 2, 1.5 if slot == 'Yellow' else .8): continue
+            h_ = lambda a: h0 + (h1 - h0) * (a / (2 * A_) + .5) + up_ - (.0015 * (i % 4) if slot == 'Lot' else 0); quads(slot, [[(x_ + dx * a - dz * w, z_ + dz * a + dx * w, h_(a)) for a, w in ((a0, w0), (a1, w0), (a1, w1), (a0, w1))]], (0, 0, 1), [[(a, w) for a, w in ((a0, w0), (a1, w0), (a1, w1), (a0, w1))]])
 # What stands on the pavements. The lines and crossings are in the streets' material, which knows where they run.
 isn = lambda x, z: on[np.clip(((np.asarray(x) - x0 + 23) // G).astype(int), 0, W - 1), np.clip(((np.asarray(z) - z0 + 23) // G).astype(int), 0, Z_ - 1)]
 xs, zs = x0 + np.nonzero(A == 0)[0] * G, z0 + np.nonzero(B == 0)[0] * G; props = []; cross = [(x, z) for x in xs for z in zs if isn(x, z) and outside(x, z)[0] > 26]
@@ -148,6 +157,7 @@ for lineof, along, ax in ((xs, Z, 0), (zs, X, 1)):
                 k = str(rng.choice(body, p=odds)); L_, W_ = CARS[k]['length'], CARS[k]['width']; yaw = ((270 if s > 0 else 90) if ax == 0 else (0 if s > 0 else 180)) + rng.normal(0, .8); a = np.radians(yaw); d, r_ = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]); w = L_ * .3; h = land(px + np.array([d[0], -d[0], 0, 0]) * w + np.array([0, 0, r_[0], -r_[0]]) * .8, pz + np.array([d[1], -d[1], 0, 0]) * w + np.array([0, 0, r_[1], -r_[1]]) * .8)
                 parked.append([k, round(float(px), 3), round(float(h.mean()), 3), round(float(pz), 3), round(yaw, 2), round(float(np.degrees(np.arctan2(h[0] - h[1], 2 * w))), 2), round(float(-np.degrees(np.arctan2(h[2] - h[3], 1.6))), 2)]); solids.append((px, pz, d[0], d[1], L_ / 2, W_ / 2))
 if BIG: props = [p for p in props if outside(p[1], p[2])[0] < 420]
+props += [('StreetLamp', x, z, float(np.degrees(np.arctan2(lz, lx))), y) for x, z, y, lx, lz in own_posts]
 # ---- the highway's rest area: a shop with a lit terrace, rows of bays, tall lamps, and people's cars. u runs along the road, v away from it, from the middle of the paving
 photos, lights = {}, []
 def rest(q, name='Bayside', second=None):

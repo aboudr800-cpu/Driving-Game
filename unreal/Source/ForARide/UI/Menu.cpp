@@ -33,7 +33,7 @@ namespace Ride
 			for (const TireKind& K : TireKinds()) N.push_back("Tire_" + K.Id);
 			for (const BodyKit& K : Kits()) N.push_back("Kit_" + K.Id);
 			for (const char* K : {"factory", "street", "track", "drift", "drag", "show"}) N.push_back(std::string("Stance_") + K);
-			for (const char* W : {"House_", "Rooms_", "Stalls_"}) for (const char* K : {"glass", "tower", "estate"}) N.push_back(std::string(W) + K);
+			for (const char* W : {"House_", "Rooms_", "Stalls_"}) for (const char* K : {"glass", "tower", "estate", "shop"}) N.push_back(std::string(W) + K);
 			for (const Homes::Theme& T : Homes::Themes()) N.push_back(std::string("Look_") + T.Id);
 			for (size_t P = 0; P < size_t(Homes::Part::Count); P++) for (const Homes::Choice& K : Homes::ChoicesOf(Homes::Part(P))) N.push_back(std::string("Home_") + Homes::IdOf(Homes::Part(P)) + "_" + K.Id);
 			for (const CarCard& C : CarCards()) if (HasTrim(C.Id)) for (size_t K = 0; K <= TrimParts; K++) N.push_back("Cabin_" + C.Id + "_" + std::to_string(K)); for (const char* K : {"Hide_", "Gleam_"}) for (size_t I = 0; I < Hides().size(); I++) N.push_back(K + std::to_string(I)); // tools/unreal/make_cabins.py

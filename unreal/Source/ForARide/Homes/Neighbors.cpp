@@ -1,4 +1,5 @@
 #include "Homes/Neighbors.h"
+#include "Money/Skills.h"
 
 namespace Ride::Homes
 {
@@ -55,7 +56,7 @@ namespace Ride::Homes
 	}
 
 	// ---- what one does there oneself
-	bool Neighbors::Buy(Site& S) { if (S.Owner || Own.Find(S.Of)) return false; Home* const H = Own.Buy(S.Of); if (!H) return false; H->Lot = S.Lot; if (Host()) Grant(S.Of, S.Lot, Me()); else { Asked = Time; Post(Says::Ask, Boss, [&](Packer& P) { P.Whole(uint64_t(S.Of), 1); P.Whole(uint64_t(S.Lot), 1); }); } if (Changed) Changed(); Bind(); return true; }
+	bool Neighbors::Buy(Site& S) { if (S.Owner || Own.Find(S.Of)) return false; const double Cost = PriceOf(S.Of); if (Cost > 0 && (!Pays || !Pays(Cost, true))) return false; Home* const H = Own.Buy(S.Of); if (!H) return false; H->Lot = S.Lot; if (Host()) Grant(S.Of, S.Lot, Me()); else { Asked = Time; Post(Says::Ask, Boss, [&](Packer& P) { P.Whole(uint64_t(S.Of), 1); P.Whole(uint64_t(S.Lot), 1); }); } if (Changed) Changed(); Bind(); return true; }
 	void Neighbors::Driving(const std::string& C, PeerId Whose) { if (C == Car && Whose == CarOf) return; if (CarOf && Room) Post(Says::Back, CarOf, [this](Packer& P) { P.Text(Car, 40); }); Car = C; CarOf = Whose; Bind(); }
 	bool Neighbors::Park(const std::string& C, const Vec& Where) { if (!Here || C.empty()) return false; for (const auto& S : Here->All) if (S->Owner == Me()) if (const int Nr = S->SpotAt(Where); Nr >= 0) { if (!Own.Put(C, {S->Of, Nr, false})) return false; if (Home* const H = Own.Find(S->Of); H && H->Garage[size_t(Nr)].On == Stand::Lift && H->Garage[size_t(Nr)].Under.empty()) H->Garage[size_t(Nr)].Up = 0; if (Changed) Changed(); Bind(); return true; } return false; }
 	void Neighbors::Lend(PeerId To, Kind K, int Nr) // only the owner: the car leaves its place, if it is still there
@@ -73,7 +74,7 @@ namespace Ride::Homes
 	void Neighbors::Ends() { if (Here) for (const auto& S : Here->All) if (S->Owner == Me()) S->Want.bParty = false; }
 	void Neighbors::Do(Site& S, const Site::Offer& O)
 	{
-		if (O.What == Site::Does::None) return; if (O.What == Site::Does::Buy) { if (!Buy(S) && Tip) Tip("You have one of these already"); return; } if (!S.Owner || S.Owner == Me()) { Serve(S, O, Me()); return; }
+		if (O.What == Site::Does::None) return; if (O.What == Site::Does::Buy) { const bool bHad = Own.Find(S.Of) != nullptr; if (!Buy(S)) { if (Tip) Tip(bHad ? "You have one of these already" : "It costs " + Dollars(PriceOf(S.Of)) + ", cash and bank together"); } else if (S.Of == Kind::Shop && Tip) Tip("The shop is yours"); return; } if (!S.Owner || S.Owner == Me()) { Serve(S, O, Me()); return; }
 		Post(Says::Please, S.Owner, [&](Packer& P) { P.Whole(uint64_t(S.Of), 1); P.Whole(uint64_t(O.What), 1); P.Whole(uint64_t(O.Nr), 1); P.Whole(O.bDown, 1); });
 	}
 
