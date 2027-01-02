@@ -1,7 +1,7 @@
 """Gives everything that stands beside a road or round a parking place ground under its feet. Where two pieces of land made by different scripts met, some of it had fallen away: the wall of Bluff Point hung five metres up in the air, and the rail of Lookout Road stood over a hole of eight.
     python tools/world/feet.py <world.ride, read and written again> <world_stops.json, the same>
 Only ever raises land, and never over a road. What is in order already is left as it is, to the centimetre, so it may run twice."""
-import json, struct, sys, numpy as np
+import json, os, struct, sys, numpy as np
 from scipy.spatial import cKDTree
 FILE, LIST = sys.argv[1:3]; b = bytearray(open(FILE, 'rb').read()); H = struct.unpack('<16i', b[:64]); F = struct.unpack('<8f', b[64:96]); n, L, N, Tn, Sq = H[2:7]; o = 96 + 32 * L; e = Sq + 1; SIZE = F[0]; g = F[3] / Sq
 P = np.frombuffer(bytes(b), dtype=[('f', '<f4', 9), ('b', 'u1', 4)], count=n, offset=o); f = P['f'].astype(float); kind, guard = P['b'][:, 0], P['b'][:, 1:3]; o += n * 40; o += H[7] * 24
@@ -31,6 +31,17 @@ for q in Y:
     x, z, dx, dz, h, along, deep = q[:7]; d = np.hypot(W[w0:, 0] - x, W[w0:, 1] - z)
     if len(d) and (d < along + 4).sum() > 3: u, v = np.meshgrid(np.arange(-along, along + .1, 2.), np.arange(-deep, deep + .1, 2.)); ok = np.hypot(np.maximum(abs(u) - (along - deep), 0), v) <= deep + .1; u, v = u[ok], v[ok]; W = np.vstack([W, np.c_[x + dx * u - dz * v, z + dz * u + dx * v, np.full(len(u), h - .12), np.full(len(u), 2.2), np.full(len(u), .75)]]); print('a whole parking place at %.0f %.0f' % (x, z))
 on = kind != 2; road = cKDTree(f[on][:, [0, 2]]); G = f[on]; tree = cKDTree(W[:, :2]); REACH = 46.
+# the lots of the houses stay as home_lots.py has shaped them: land raised there filled the garages, which lie below it
+lots, HERE = [], os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'unreal', 'Data')
+for r in (r.split() for r in open(f'{HERE}/homes.txt', encoding='utf-8')) if os.path.exists(f'{HERE}/homes.txt') else ():
+    if len(r) < 7 or r[0] != 'world' or not os.path.exists(f'{HERE}/home_{r[1]}.txt'): continue
+    lots += [(float(r[3]), float(r[5]), float(r[6]), *map(float, k.split()[1:5])) for k in open(f'{HERE}/home_{r[1]}.txt', encoding='utf-8') if k.startswith('keep ')]
+def outside(q):
+    """How far from the nearest house's lot, in metres; 0 on it."""
+    far = np.full(len(q), 1e3)
+    for x, z, a, x0, x1, z0, z1 in lots:
+        dx, dz = q[:, 0] - x, q[:, 1] - z; u, v = dx * np.cos(a) - dz * np.sin(a), dx * np.sin(a) + dz * np.cos(a); far = np.minimum(far, np.hypot(np.maximum(np.maximum(x0 - u, u - x1), 0), np.maximum(np.maximum(z0 - v, v - z1), 0)))
+    return far
 def raised(X, Z, old):
     """Level round each foot and sloping away from it; beside a road never higher than the road."""
     q = np.stack([X.ravel(), Z.ravel()], -1); H_ = old.ravel().copy()
@@ -38,7 +49,7 @@ def raised(X, Z, old):
         if near: w = W[near]; d = np.hypot(w[:, 0] - q[i, 0], w[:, 1] - q[i, 1]); H_[i] = max(H_[i], (w[:, 2] - w[:, 4] * np.maximum(d - w[:, 3], 0)).max())
     more = np.nonzero(H_ > old.ravel() + 1e-6)[0]
     if len(more): d, k = road.query(q[more], k=24, distance_upper_bound=40); fine = np.isfinite(d); k = np.where(fine, k, 0); R = G[k]; lat = (q[more][:, None, 0] - R[..., 0]) * -R[..., 4] + (q[more][:, None, 1] - R[..., 2]) * R[..., 3]; edge = np.minimum(np.where(lat < 0, R[..., 7], R[..., 8]), R[..., 6] + 1.4); top = np.where(fine, R[..., 1] + np.clip(lat, -edge, edge) * R[..., 5] - .1 + 1.3 * np.maximum(np.where(fine, d, 99) - edge - .4, 0), 1e9).min(1); H_[more] = np.maximum(old.ravel()[more], np.minimum(H_[more], top))
-    return H_.reshape(old.shape)
+    return np.minimum(H_, old.ravel() + 1.2 * outside(q)).reshape(old.shape)
 cells = {(int(np.floor((x + a) / F[3])), int(np.floor((z + c) / F[3]))) for x, z in W[:, :2] for a in (-REACH, 0, REACH) for c in (-REACH, 0, REACH)}; gone = 0
 for k in cells:
     i = at.get(k)

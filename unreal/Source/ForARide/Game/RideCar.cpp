@@ -280,7 +280,7 @@ bool ARideCar::Tested(float Seconds, Ride::Input& In)
 	const APlayerController* P = Cast<APlayerController>(GetController()); const bool bKey = P && P->WasInputKeyJustPressed(EKeys::F7);
 	if (Test.On()) { if (bKey) { Test.Stop(); return false; } } else if (bKey || Test.bAsked)
 	{
-		if (Veil > 0) return false; if (const URideParty* R = Room_(); R && R->Room()) { Test.bAsked = false; Racing.Tip = "The speed test drives alone: leave the room first"; return false; }
+		if (Veil > 0) return false; if (URideParty* R = Room_(); R && R->Room()) { Test.bAsked = false; Racing.Tip = "The speed test drives alone: leave the room first"; return false; }
 		Test.Put = [this](int32 Point, double Fast) { Physics->PutAt(Road->OnRoad(Point, 1)); Physics->Start(); Driver = MakeUnique<Ride::AutoDrive>(Point, 1, 1); Driver->Fastest = Fast; Steer = 0; bFreshView = true; if (Others) Others->Clear(Physics->Pos); };
 		Test.Show = [this](double Hour, int32 Weather, bool bSeat) { Ride::Choices& K = Screen.Kept; K.Hour = Hour; K.Weather = Weather; K.Mood() = int(Screen.Menu.Moods.size()) - 1; View = bSeat ? Seat : Behind; Answer(Ride::Menu::Asks::Mood); Answer(Ride::Menu::Asks::Setting); };
 		Test.Cars = [this](bool bOn) { if (Others) Others->SetAmount(bOn ? Crowd() : 0); };
