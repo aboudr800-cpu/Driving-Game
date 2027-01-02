@@ -135,6 +135,7 @@ def car(path):
         if len(T): keep, back = np.unique(T, return_inverse=True); P, N, U, T = P[keep], N[keep], U[keep], back.reshape(-1, 3)
         return P, N, U, T
     nodes = [{**n_, 'name': f'wiper{k}', 'to': to} for n_ in g['nodes'] if n_.get('name') == 'wiper0' for k, to in enumerate(PAIRS.get(cid, []))]; swapped[0] -= (len(nodes) - bool(nodes)) * sum(g['accessors'][p['indices']]['count'] // 3 for n_ in nodes[:1] for p in g['meshes'][n_['mesh']]['primitives'])
+    emblem = []
     for node in [n_ for n_ in g['nodes'] if not (nodes and n_.get('name') == 'wiper0')] + nodes:
         if 'mesh' not in node: continue
         name = node['name']; solid, glass, bins = [], [], {}
@@ -143,6 +144,8 @@ def car(path):
             if cid.startswith('nismo') and mats[m]['slot'] == 'Meshesbodytex1Mtl' and (name == 'body' or name in doors): P = P + N / np.linalg.norm(N, axis=1, keepdims=True).clip(1e-6) * .0026  # the stripe with its letters lies in the paint and not on it: they fought for every spot, and it came out torn
             area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) / 2; ok = area > 1e-10; T, area = T[ok], area[ok]
             if not len(T): continue
+            if name == 'body' and cid.startswith('huracan') and mats[m]['slot'].startswith('Badge'):  # the bull in the middle of its steering wheel was left behind in the body and stood still while the wheel turned
+                hub = turn(np.array([info['steering']['at']], 'f'))[0]; on = (np.linalg.norm(P[T].mean(1) - hub, axis=1) < .06); own, back = np.unique(T[on], return_inverse=True); emblem.append((m, (P[own] - hub, N[own], U[own], back.reshape(-1, 3)))) if on.any() else None; T = T[~on]; keep, back = np.unique(T, return_inverse=True); P, N, U, T = P[keep], N[keep], U[keep], back.reshape(-1, 3); print(f"  {cid}: {on.sum()} triangles of the emblem go with the steering wheel")
             if name.startswith('wiper'): m = wiped(m)
             if mats[m]['slot'] == 'kit_carbon': U = U / .0084 # metres to repeats of the weave
             if mats[m]['kind'] == 'Shift': U, mats[m]['long'], n = lamps_of(P, N, U, T); print(f"  {cid}: {n} shift lights, {mats[m]['long']:.2f} times as long as wide")
@@ -153,6 +156,7 @@ def car(path):
                 mid = P[T].mean(1)
                 for side, k in (('L', mid[:, 1] < -.3), ('R', mid[:, 1] > .3)):
                     if k.any(): s = lamps.setdefault(side, [0, np.zeros(3)]); s[0] += area[k].sum(); s[1] += (mid[k] * area[k, None]).sum(0)
+        if name == 'steering_wheel': solid += emblem
         if solid and name.startswith('wheel_') and cid.split('_')[0] in tires.STOCK: hung[name] = solid; continue
         if solid: parts.append(write(name, solid))
         if glass: parts.append(write('glass' if name == 'body' else name + '_glass', glass))
