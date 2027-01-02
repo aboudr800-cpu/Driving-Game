@@ -30,11 +30,23 @@ void FRideScreen::Pictures()
 }
 void FRideScreen::Close(UWorld* World) { if (UGameViewportClient* V = World->GetGameViewport(); V && Overlay) V->RemoveViewportWidgetContent(Overlay.ToSharedRef()); Overlay.Reset(); }
 
+// Turning the car by hand on the pages that change it: the right stick, the right mouse button anywhere or the left one where there is nothing to click; triggers or the mouse wheel for closer and further.
+void FRideScreen::Looks(const APlayerController& P)
+{
+	if (!Menu.bFree()) { bDrags = false; Turns.Reset(); return; } Ride::Orbit::Hand H; const auto Axis = [&P](const FKey& K) { return double(P.GetInputAnalogKeyState(K)); }; H.Stick = Ride::Thumb(Axis(EKeys::Gamepad_RightX), Axis(EKeys::Gamepad_RightY)); const auto Pull = [&](const FKey& K) { return FMath::Max(0., (Axis(K) - .08) / .92); }; H.Zoom = Pull(EKeys::Gamepad_RightTriggerAxis) - Pull(EKeys::Gamepad_LeftTriggerAxis);
+	float X = 0, Y = 0; const bool bThere = P.GetMousePosition(X, Y); const FVector2D At(X, Y); const double High = FMath::Max(1., Overlay ? double(Overlay->Dots.Y) : 1080.); if (bThere && (P.WasInputKeyJustPressed(EKeys::RightMouseButton) || (P.WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Menu.Over(double(X), double(Y))))) { bDrags = true; DragAt = At; }
+	if (bDrags && !P.IsInputKeyDown(EKeys::RightMouseButton) && !P.IsInputKeyDown(EKeys::LeftMouseButton)) bDrags = false; if (bDrags && bThere) { H.Dx = (At.X - DragAt.X) / High * 85; H.Dy = (At.Y - DragAt.Y) / High * 85; DragAt = At; }
+	if (bThere && !Rolls(double(X), double(Y))) H.Notches = (P.WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1 : 0) - (P.WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1 : 0);
+	H.bHome = P.WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick) || P.WasInputKeyJustPressed(EKeys::MiddleMouseButton); const bool bIn = Menu.bInside(); if (bIn) H.Dy *= -1; else H.Dx *= -1; /* inside the head turns the way the mouse goes; outside one takes hold of the car */ Turns.Step(P.GetWorld()->GetDeltaSeconds(), H, bIn, int(Menu.Where()) + Menu.At * 100, Kept.LookSpeed, Kept.bLookFlip);
+}
+// Whether the mouse wheel goes through the menu there rather than closer to the car.
+bool FRideScreen::Rolls(double X, double Y) const { return !Menu.bFree() || (Menu.At == Ride::Menu::Dyno || Menu.At == Ride::Menu::Suspension ? Menu.Over(X, Y) : !Overlay || Y > double(Overlay->Dots.Y) * .66); }
+
 Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector<Ride::Press>& Wheel)
 {
 	using Ride::Press; using Asks = Ride::Menu::Asks; const auto Hit = [&P](const FKey& K) { return P.WasInputKeyJustPressed(K); };
-	for (const FKey& K : {EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_RightTrigger, EKeys::Gamepad_Special_Right, EKeys::Gamepad_FaceButton_Top}) if (Hit(K)) bPad = true;
-	for (const FKey& K : {EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Escape, EKeys::Up}) if (Hit(K)) bPad = false;
+	for (const FKey& K : {EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top, EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftTrigger, EKeys::Gamepad_RightTrigger, EKeys::Gamepad_Special_Left, EKeys::Gamepad_Special_Right, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_LeftStick_Up, EKeys::Gamepad_LeftStick_Down, EKeys::Gamepad_LeftStick_Left, EKeys::Gamepad_LeftStick_Right}) if (Hit(K)) bPad = true;
+	for (const FKey& K : {EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Escape, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right, EKeys::Enter, EKeys::LeftMouseButton, EKeys::RightMouseButton}) if (Hit(K)) bPad = false; Menu.Pad = bPad ? PadKind : 0; Looks(P);
 	if (Hit(EKeys::P) && !Menu.bOpen) { bPhoto = !bPhoto; return Asks::Nothing; }
 	if (bPhoto) { if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right)) bPhoto = false; return Asks::Nothing; }
 	if (Fresh.bOpen) { if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::Escape) || Hit(EKeys::LeftMouseButton) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_FaceButton_Bottom) || Hit(EKeys::Gamepad_FaceButton_Right)) Fresh.Page(1); else if (Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left) || Hit(EKeys::Gamepad_LeftStick_Left)) Fresh.Page(-1); return Asks::Nothing; }
@@ -59,11 +71,12 @@ Ride::Menu::Asks FRideScreen::Keys(const APlayerController& P, const std::vector
 		if (Said != Asks::Nothing) Unsaved = .7f; return Said;
 	}
 	if (P.IsInputKeyDown(EKeys::LeftMouseButton) && !Hit(EKeys::LeftMouseButton)) { float X = 0, Y = 0; if (P.GetMousePosition(X, Y)) if (const Asks A = Menu.Slide(X, Kept); A != Asks::Nothing) return A; } else if (!Hit(EKeys::LeftMouseButton) && Menu.Let()) Unsaved = .7f; // a slider that is pulled along; written down once it is let go
-	const bool bCards = Menu.At == Ride::Menu::Drive || Menu.At == Ride::Menu::Cars || Menu.At == Ride::Menu::Garage; const auto Rolls = [&](const FKey& K, bool bThere) { return bCards == bThere && Hit(K); }; // the mouse wheel goes along the cards, and up and down where there is a list
+	const bool bCards = Menu.At == Ride::Menu::Drive || Menu.At == Ride::Menu::Cars || Menu.At == Ride::Menu::Garage; float Mx = 0, My = 0; const bool bRolls = !P.GetMousePosition(Mx, My) || this->Rolls(double(Mx), double(My)); const auto Turned = [&](const FKey& K, bool bThere) { return bCards == bThere && bRolls && Hit(K); }; // the mouse wheel goes along the cards, and up and down where there is a list
 	if (bToggle || Hit(EKeys::Gamepad_FaceButton_Right)) Do(Press::Back); else if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::Gamepad_FaceButton_Bottom)) Do(Press::Accept);
+	else if (Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Left)) Do(Press::More);
 	else if (Hit(EKeys::Q) || Hit(EKeys::Gamepad_LeftShoulder)) Do(Press::LastPage); else if (Hit(EKeys::E) || Hit(EKeys::Gamepad_RightShoulder)) Do(Press::NextPage);
-	else if (Hit(EKeys::W) || Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up) || Hit(EKeys::Gamepad_LeftStick_Up) || Rolls(EKeys::MouseScrollUp, false)) Do(Press::Up); else if (Hit(EKeys::S) || Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down) || Hit(EKeys::Gamepad_LeftStick_Down) || Rolls(EKeys::MouseScrollDown, false)) Do(Press::Down);
-	else if (Hit(EKeys::A) || Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left) || Hit(EKeys::Gamepad_LeftStick_Left) || Rolls(EKeys::MouseScrollUp, true)) Do(Press::Left); else if (Hit(EKeys::D) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_DPad_Right) || Hit(EKeys::Gamepad_LeftStick_Right) || Rolls(EKeys::MouseScrollDown, true)) Do(Press::Right);
+	else if (Hit(EKeys::W) || Hit(EKeys::Up) || Hit(EKeys::Gamepad_DPad_Up) || Hit(EKeys::Gamepad_LeftStick_Up) || Turned(EKeys::MouseScrollUp, false)) Do(Press::Up); else if (Hit(EKeys::S) || Hit(EKeys::Down) || Hit(EKeys::Gamepad_DPad_Down) || Hit(EKeys::Gamepad_LeftStick_Down) || Turned(EKeys::MouseScrollDown, false)) Do(Press::Down);
+	else if (Hit(EKeys::A) || Hit(EKeys::Left) || Hit(EKeys::Gamepad_DPad_Left) || Hit(EKeys::Gamepad_LeftStick_Left) || Turned(EKeys::MouseScrollUp, true)) Do(Press::Left); else if (Hit(EKeys::D) || Hit(EKeys::Right) || Hit(EKeys::Gamepad_DPad_Right) || Hit(EKeys::Gamepad_LeftStick_Right) || Turned(EKeys::MouseScrollDown, true)) Do(Press::Right);
 	else if (float X = 0, Y = 0; Hit(EKeys::LeftMouseButton) && P.GetMousePosition(X, Y)) Said = Menu.Point(X, Y, true, Kept);
 	for (const Press K : Wheel) if (Menu.bOpen) Do(K); // the buttons on the steering wheel
 	if (Said != Asks::Nothing) Unsaved = .7f;

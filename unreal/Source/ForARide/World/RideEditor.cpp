@@ -66,6 +66,7 @@ UStaticMesh* URideEditor::ImportParts(const FString& File, const FString& Path, 
 	for (int32 K = 0; K < Sections; K++) { ANSICHAR Name[65] = {}; Take(Name, 64); int32 N; Take(&N, 4); S.Parts.Add({FName(ANSI_TO_TCHAR(Name))}); Counts.Add(N); }
 	S.At.Reserve(Points); S.Normal.Reserve(Points); S.Uvs[0].Reserve(Points); for (int32 K = 0; K < Points; K++) { float V[8]; Take(V, 32); S.At.Add(FVector3f(V[0], V[1], V[2]) * 100.f); S.Normal.Add(FVector3f(V[3], V[4], V[5])); S.Uvs[0].Add(FVector2f(V[6], V[7])); }
 	for (int32 K = 0; K < Sections; K++) { S.Parts[K].Corners.SetNumUninitialized(Counts[K]); Take(S.Parts[K].Corners.GetData(), int64(Counts[K]) * 4); }
+	if (Raw.Num() - At >= int64(Points) * 8) { S.Uvs.AddDefaulted(); S.Uvs[1].SetNumUninitialized(Points); Take(S.Uvs[1].GetData(), int64(Points) * 8); } // which part of the cabin it is (cabin_zones.py)
 	Raw.Empty(); return Save(Path, S, bPlant || bBuilt ? 4 : -1, bPlant); // cars are few and always close: without Nanite, which cannot draw their glass
 }
 

@@ -38,6 +38,17 @@ Double-click `Build For a Ride.cmd` in the project's folder, or in PowerShell: `
 
 ### What to look at in this version (2 January 2027)
 
+**The workshop: the update after the one sent on 2 January (written 3 January 2027, none of it compiled or tried in Unreal).** `build` runs what is needed: the C++, all cars (`car_parts.py` and `unreal_cars.py` changed, about 20 minutes), the menu's pictures, the map's data (a house moved, about 10 minutes) and only the squares of ground that came out different. Then look at:
+
+1. Any car but the GT3 R: Garage, Interior. Cards show that car's cabin. Choose a ready set, then single parts: do seats, dash, carpet, roof, belts and stitching change where they should, and nothing outside the car? Is leather leather and carbon carbon up close? "As it came" must look exactly as before. Too dark or too bright in there: `Ride.CabinLamp` (.6).
+2. The cameras inside: seats, dash, floor, roof. None of them in the seat's back or the headliner; if so, the numbers stand in `ARideCar::Peep`.
+3. The same at home on the lift, and seen by a friend from outside.
+4. Free camera on Cars, Garage, Dyno, Suspension: right stick and triggers; right mouse button and wheel; R3 or the middle button goes back. Never into the car or under the ground. The mouse wheel over the cards still goes along them.
+5. Driving: the right stick looks around in all three views. With an Xbox, a PlayStation and, if there is one, another pad: each button once, and no button counted twice. The menu names the pad's own buttons.
+6. Rain on a red and on a white car, from outside, by day and by night: drops like water, without the paint's colour.
+7. Canyon, Bluff Point: no house in the view. The glass house now at world (-8405, 5107): does it stand well, road and drive without a step?
+8. Frames per second with a trimmed cabin from the seat against "As it came": `M_CarCabin` must cost next to nothing.
+
 **The player's seven photos and the pool (2 January 2027, none of it tried in Unreal).** `build` runs what is needed by itself, and since today only that ("Only what has changed" below): about 400 of 7000 squares of ground, not the map. Then look at:
 
 1. Glass house, pool: clear water, tiles and lights to be seen? If it is still black, look at the `Opacity` of `M_HomeWater` first: it must come from `Cover` = 0. Jump in at the deep end and walk at each side: one climbs out after a quarter of a second, or at once with the jump key. Not over the side above the cliff.

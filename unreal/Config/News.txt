@@ -1,3 +1,18 @@
+# 2027-01-03-workshop
+* A new garage
+Seven tiles: paint, body, wheels, stance, lights, interior, plate. The car turns to what you change.
+* Interiors, done properly
+Seats, dash, wheel, carpet, roof, belts and stitching, each in its own colour and material. Every card shows your own cabin.
+* Look at your car from anywhere
+Right stick or right mouse button turns it, triggers or mouse wheel go closer. On every page that changes a car, inside too.
+* Look around with the right stick
+At the wheel, over the hood and behind the car. Speed and up and down are in Settings.
+* Every controller
+PlayStation, Nintendo, 8BitDo and plain USB pads work, and the menu names their buttons.
+* Rain looks like water
+Drops on the windows no longer take the colour of the car.
+* A clear view from Bluff Point
+The house that stood at the lookout has moved down the coast.
 # 2027-01-02-pool
 * Out of the pool
 Walk at any edge, or press jump, and you climb out. There is a ladder at the deep end too.

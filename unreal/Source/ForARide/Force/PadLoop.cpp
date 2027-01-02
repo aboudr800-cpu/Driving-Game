@@ -13,14 +13,24 @@ namespace Ride
 	const std::array<const char*, 6>& PadAxes() { static const std::array<const char*, 6> N = {"Gamepad_LeftX", "Gamepad_LeftY", "Gamepad_RightX", "Gamepad_RightY", "Gamepad_LeftTriggerAxis", "Gamepad_RightTriggerAxis"}; return N; }
 	bool IsSonyPad(unsigned Vendor, unsigned Product) { if (Vendor != 0x054c) return false; for (const unsigned P : {0x05c4u, 0x09ccu, 0x0ba0u, 0x0ce6u, 0x0df2u}) if (P == Product) return true; return false; } // DualShock 4, its second make, its wireless adapter, DualSense, DualSense Edge
 
-	PadState FromSony(const std::array<float, 6>& A, const bool* B, int HatX, int HatY, const PadState& Was)
+	PadMake MakeOf(unsigned Vendor, unsigned Product, bool bGamepad, const std::string& Name)
 	{
-		PadState S; const auto Even = [](float V) { return std::fabs(V) < .02f ? 0.f : std::clamp(V, -1.f, 1.f); }; const auto Pull = [](float V) { const float P = std::clamp((V + 1) / 2, 0.f, 1.f); return P < .02f ? 0.f : P; };
-		S.Axes = {Even(A[0]), Even(-A[1]), Even(A[2]), Even(-A[5]), Pull(A[3]), Pull(A[4])}; const auto Set = [&S](int K, bool bIs) { if (bIs) S.Buttons |= 1u << K; }; const auto Past = [&Was](int K, float V, float On) { return V > (Was.Buttons >> K & 1 ? On * .7f : On); };
-		static constexpr int Of[] = {West, South, East, North, ShoulderL, ShoulderR, -1, -1, Create, Options, ThumbL, ThumbR, -1, Create}; for (int K = 0; K < 14; K++) if (Of[K] >= 0) Set(Of[K], B[K]); // square, cross, circle, triangle, L1, R1, L2, R2, create, options, L3, R3, PS, the touchpad pressed
-		Set(TriggerL, Past(TriggerL, S.Axes[4], .12f)); Set(TriggerR, Past(TriggerR, S.Axes[5], .12f)); Set(Up, HatY < 0); Set(Down, HatY > 0); Set(Left, HatX < 0); Set(Right, HatX > 0);
+		if (Vendor == 0x045e) return PadMake::None; /* Microsoft's are heard by Unreal */ if (IsSonyPad(Vendor, Product)) return PadMake::Sony; if (Vendor == 0x054c) return bGamepad ? PadMake::Plain : PadMake::None;
+		if (Vendor == 0x057e) return Product == 0x2009 || Product == 0x2069 || Product == 0x200e || Product == 0x2017 ? PadMake::Nintendo : PadMake::None; /* half a pair of Joy-Cons is no controller to drive with */ std::string Low = Name; for (char& C : Low) if (C >= 'A' && C <= 'Z') C = char(C + 32); const auto Says = [&Low](const char* W) { return Low.find(W) != std::string::npos; };
+		for (const char* const Not : {"wheel", "pedal", "shifter", "handbrake", "throttle", "flight", "joystick", "rudder", "yoke"}) if (Says(Not) && !Says("pad")) return PadMake::None; if (!bGamepad && !Says("pad") && !Says("controller")) return PadMake::None;
+		if (Vendor == 0x2dc8 || Vendor == 0x18d1 || Vendor == 0x0955 || Vendor == 0x1949) return PadMake::Android; if (Says("pro controller")) return PadMake::Nintendo; return PadMake::Plain; // 8BitDo, Google, Nvidia, Amazon
+	}
+	PadState FromPad(PadMake Make, const std::array<float, 6>& A, const std::array<bool, 16>& B, int HatX, int HatY, const PadState& Was)
+	{
+		// square, cross, circle, triangle, L1, R1, L2, R2, create, options, L3, R3, PS, the touchpad pressed. Faces go by where they are, not by what is printed on them: Nintendo has A and B the other way round
+		static constexpr int8_t Sony[16] = {West, South, East, North, ShoulderL, ShoulderR, -1, -1, Create, Options, ThumbL, ThumbR, -1, Create, -1, -1}, Plain[16] = {West, South, East, North, ShoulderL, ShoulderR, TriggerL, TriggerR, Create, Options, ThumbL, ThumbR, -1, -1, -1, -1}, Nintendo[16] = {South, East, West, North, ShoulderL, ShoulderR, TriggerL, TriggerR, Create, Options, ThumbL, ThumbR, -1, -1, -1, -1}, Android[16] = {South, East, -1, West, North, -1, ShoulderL, ShoulderR, TriggerL, TriggerR, Create, Options, -1, ThumbL, ThumbR, -1};
+		PadState S; if (Make == PadMake::None) return S; const int8_t* const Of = Make == PadMake::Sony ? Sony : Make == PadMake::Nintendo ? Nintendo : Make == PadMake::Android ? Android : Plain; const auto Even = [](float V) { return std::fabs(V) < .02f ? 0.f : std::clamp(V, -1.f, 1.f); }; const auto Pull = [](float V) { const float P = std::clamp((V + 1) / 2, 0.f, 1.f); return P < .02f ? 0.f : P; }; const auto Set = [&S](int K, bool bIs) { if (bIs) S.Buttons |= 1u << K; }; const auto Past = [&Was](int K, float V, float On) { return V > (Was.Buttons >> K & 1 ? On * .7f : On); };
+		const bool bNext = Make == PadMake::Nintendo; S.Axes = {Even(A[0]), Even(-A[1]), Even(bNext ? A[3] : A[2]), Even(bNext ? -A[4] : -A[5]), 0, 0}; for (size_t K = 0; K < 16; K++) if (Of[K] >= 0) Set(Of[K], B[K]);
+		if (Make == PadMake::Sony) { S.Axes[4] = Pull(A[3]); S.Axes[5] = Pull(A[4]); Set(TriggerL, Past(TriggerL, S.Axes[4], .12f)); Set(TriggerR, Past(TriggerR, S.Axes[5], .12f)); } else { S.Axes[4] = S.Buttons >> TriggerL & 1 ? 1.f : 0.f; S.Axes[5] = S.Buttons >> TriggerR & 1 ? 1.f : 0.f; } // the others' triggers are switches
+		Set(Up, HatY < 0); Set(Down, HatY > 0); Set(Left, HatX < 0); Set(Right, HatX > 0);
 		Set(LUp, Past(LUp, S.Axes[1], .5f)); Set(LDown, Past(LDown, -S.Axes[1], .5f)); Set(LLeft, Past(LLeft, -S.Axes[0], .5f)); Set(LRight, Past(LRight, S.Axes[0], .5f)); Set(RUp, Past(RUp, S.Axes[3], .5f)); Set(RDown, Past(RDown, -S.Axes[3], .5f)); Set(RLeft, Past(RLeft, -S.Axes[2], .5f)); Set(RRight, Past(RRight, S.Axes[2], .5f)); return S;
 	}
+	PadState FromSony(const std::array<float, 6>& A, const bool* B, int HatX, int HatY, const PadState& Was) { std::array<bool, 16> All{}; for (size_t K = 0; K < 14; K++) All[K] = B[K]; return FromPad(PadMake::Sony, A, All, HatX, HatY, Was); }
 	std::vector<PadChange> PadChanges(const PadState& A, const PadState& B)
 	{
 		std::vector<PadChange> Out; for (size_t K = 0; K < 6; K++) if (A.Axes[K] != B.Axes[K]) Out.push_back({PadAxes()[K], true, false, B.Axes[K]});
@@ -61,21 +71,32 @@ namespace Ride
 		IDirectInput8W* Input8 = nullptr; HWND Window = nullptr; IDirectInputDevice8W* Dev = nullptr; std::string Name; PadState Now; bool bAwake = false;
 		struct XPad { DWORD Packet; WORD Buttons; BYTE Lt, Rt; SHORT X[4]; }; using XGet = DWORD(WINAPI*)(DWORD, XPad*); XGet Ask = nullptr; bool bThere[4] = {}; WORD Held[4] = {}; double Looked = -9; // the same layout as XINPUT_STATE, asked without its library
 
-		static BOOL CALLBACK OnDevice(const DIDEVICEINSTANCEW* D, void* Out) { if (!IsSonyPad(LOWORD(D->guidProduct.Data1), HIWORD(D->guidProduct.Data1))) return DIENUM_CONTINUE; *static_cast<DIDEVICEINSTANCEW*>(Out) = *D; return DIENUM_STOP; }
-		void Drop() { if (Dev) { Dev->Unacquire(); Dev->Release(); Dev = nullptr; } Now = PadState(); bAwake = false; Name.clear(); }
+		PadMake Make = PadMake::None; struct Found { DIDEVICEINSTANCEW Is = {}; PadMake Make = PadMake::None; std::vector<DWORD> Heard; }; // Heard: what Windows also shows as an Xbox controller, and Unreal therefore reads by itself
+		static std::string Plainly(const wchar_t* W) { std::string S; for (; *W && S.size() < 40; W++) S += *W > 31 && *W < 127 ? char(*W) : ' '; return S; }
+		static std::vector<DWORD> XboxLike() // Windows puts "IG_" into the name of every device that XInput serves too
+		{
+			std::vector<DWORD> Out; UINT N = 0; if (GetRawInputDeviceList(nullptr, &N, sizeof(RAWINPUTDEVICELIST)) != 0 || !N) return Out; std::vector<RAWINPUTDEVICELIST> L(N + 8); N = UINT(L.size()); const UINT Got = GetRawInputDeviceList(L.data(), &N, sizeof(RAWINPUTDEVICELIST)); if (Got == UINT(-1)) return Out;
+			for (UINT K = 0; K < Got; K++) { if (L[K].dwType != RIM_TYPEHID) continue; RID_DEVICE_INFO I = {}; I.cbSize = sizeof I; UINT Size = sizeof I; if (GetRawInputDeviceInfoW(L[K].hDevice, RIDI_DEVICEINFO, &I, &Size) == UINT(-1)) continue; wchar_t Called[512] = {}; Size = 511; if (GetRawInputDeviceInfoW(L[K].hDevice, RIDI_DEVICENAME, Called, &Size) == UINT(-1)) continue; if (wcsstr(Called, L"IG_")) Out.push_back(DWORD(MAKELONG(I.hid.dwVendorId, I.hid.dwProductId))); } return Out;
+		}
+		static BOOL CALLBACK OnDevice(const DIDEVICEINSTANCEW* D, void* Out)
+		{
+			Found& F = *static_cast<Found*>(Out); if (std::find(F.Heard.begin(), F.Heard.end(), D->guidProduct.Data1) != F.Heard.end()) return DIENUM_CONTINUE; const PadMake M = MakeOf(LOWORD(D->guidProduct.Data1), HIWORD(D->guidProduct.Data1), GET_DIDEVICE_TYPE(D->dwDevType) == DI8DEVTYPE_GAMEPAD, Plainly(D->tszProductName)); if (M == PadMake::None) return DIENUM_CONTINUE;
+			if (F.Make == PadMake::None || (M != PadMake::Plain && F.Make == PadMake::Plain)) { F.Is = *D; F.Make = M; } return F.Make == PadMake::Plain ? DIENUM_CONTINUE : DIENUM_STOP; // one with a name rather than one without
+		}
+		void Drop() { if (Dev) { Dev->Unacquire(); Dev->Release(); Dev = nullptr; } Now = PadState(); bAwake = false; Name.clear(); Make = PadMake::None; }
 		void Find()
 		{
-			Drop(); DIDEVICEINSTANCEW Is = {}; Input8->EnumDevices(DI8DEVCLASS_GAMECTRL, OnDevice, &Is, DIEDFL_ATTACHEDONLY); if (!Is.dwSize || FAILED(Input8->CreateDevice(Is.guidInstance, &Dev, nullptr))) { Dev = nullptr; return; }
+			Drop(); Found F; F.Heard = XboxLike(); Input8->EnumDevices(DI8DEVCLASS_GAMECTRL, OnDevice, &F, DIEDFL_ATTACHEDONLY); const DIDEVICEINSTANCEW& Is = F.Is; if (F.Make == PadMake::None || FAILED(Input8->CreateDevice(Is.guidInstance, &Dev, nullptr))) { Dev = nullptr; return; }
 			if (FAILED(Dev->SetDataFormat(&c_dfDIJoystick2)) || FAILED(Dev->SetCooperativeLevel(Window, DISCL_BACKGROUND | DISCL_NONEXCLUSIVE))) { Drop(); return; }
 			for (const DWORD Of : {DWORD(DIJOFS_X), DWORD(DIJOFS_Y), DWORD(DIJOFS_Z), DWORD(DIJOFS_RX), DWORD(DIJOFS_RY), DWORD(DIJOFS_RZ)}) { DIPROPRANGE S = {{sizeof(DIPROPRANGE), sizeof(DIPROPHEADER), Of, DIPH_BYOFFSET}, -32767, 32767}; Dev->SetProperty(DIPROP_RANGE, &S.diph); DIPROPDWORD W = {{sizeof(DIPROPDWORD), sizeof(DIPROPHEADER), Of, DIPH_BYOFFSET}, 0}; Dev->SetProperty(DIPROP_DEADZONE, &W.diph); W.dwData = 10000; Dev->SetProperty(DIPROP_SATURATION, &W.diph); }
-			Dev->Acquire(); Name = HIWORD(Is.guidProduct.Data1) == 0x0ce6 || HIWORD(Is.guidProduct.Data1) == 0x0df2 ? "PS5 controller" : "PS4 controller";
+			Dev->Acquire(); Make = F.Make; Name = Make == PadMake::Sony ? HIWORD(Is.guidProduct.Data1) == 0x0ce6 || HIWORD(Is.guidProduct.Data1) == 0x0df2 ? "PS5 controller" : "PS4 controller" : Make == PadMake::Nintendo ? "Switch controller" : Plainly(Is.tszProductName);
 		}
 		bool Read()
 		{
 			Dev->Poll(); DIJOYSTATE2 J; HRESULT R = Dev->GetDeviceState(sizeof J, &J); if (FAILED(R)) { Dev->Acquire(); R = Dev->GetDeviceState(sizeof J, &J); } if (FAILED(R)) return false;
-			if (!bAwake) { if (!J.lRx || !J.lRy) return true; bAwake = true; } // until its first word Windows says 0 for everything, and that would be both triggers half pulled
-			const auto Of = [](LONG V) { return float(double(V) / 32767); }; bool B[14]; for (int K = 0; K < 14; K++) B[K] = (J.rgbButtons[K] & 128) != 0; int X = 0, Y = 0; if (LOWORD(J.rgdwPOV[0]) != 0xFFFF) { const double T = double(J.rgdwPOV[0]) / 18000 * 3.14159265358979; X = int(std::lround(std::sin(T) * 1.2)); Y = -int(std::lround(std::cos(T) * 1.2)); }
-			Now = FromSony({Of(J.lX), Of(J.lY), Of(J.lZ), Of(J.lRx), Of(J.lRy), Of(J.lRz)}, B, X, Y, Now); return true;
+			if (!bAwake) { if (Make == PadMake::Sony && (!J.lRx || !J.lRy)) return true; bAwake = true; } // until its first word Windows says 0 for everything, and that would be both triggers half pulled
+			const auto Of = [](LONG V) { return float(double(V) / 32767); }; std::array<bool, 16> B{}; for (size_t K = 0; K < 16; K++) B[K] = (J.rgbButtons[K] & 128) != 0; int X = 0, Y = 0; if (LOWORD(J.rgdwPOV[0]) != 0xFFFF) { const double T = double(J.rgdwPOV[0]) / 18000 * 3.14159265358979; X = int(std::lround(std::sin(T) * 1.2)); Y = -int(std::lround(std::cos(T) * 1.2)); }
+			Now = FromPad(Make, {Of(J.lX), Of(J.lY), Of(J.lZ), Of(J.lRx), Of(J.lRy), Of(J.lRz)}, B, X, Y, Now); return true;
 		}
 		bool Others(double T, bool& bPressed) // is there an Xbox controller, and has one of its buttons just gone down? An empty place takes Windows long to answer for, so those are asked every two seconds
 		{
@@ -92,7 +113,7 @@ namespace Ride
 				Sleep(4); MSG M; while (PeekMessageW(&M, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&M); const double T = double(GetTickCount64() - From) / 1000; const uint32_t Was = Now.Buttons;
 				if (!Dev && T >= Again) { Find(); Again = T + 3; } if (Dev && !Read()) { Drop(); Again = T + 1; }
 				bool bTheirs = false; const bool bXbox = Others(T, bTheirs); Twin.Step((Now.Buttons & 0xFF3F & ~Was) != 0, bXbox, bTheirs, T); // the buttons both kinds have, without triggers and sticks
-				const std::lock_guard<std::mutex> G(Lock); Told = {Dev != nullptr, Dev && Twin.Is(), bXbox, Name}; Seen = Told.bTwin ? PadState() : Now;
+				const std::lock_guard<std::mutex> G(Lock); Told = {Dev != nullptr, Dev && Twin.Is(), bXbox, Make, Name}; Seen = Told.bTwin ? PadState() : Now;
 			}
 			Drop(); Input8->Release(); Input8 = nullptr; if (Lib) FreeLibrary(Lib); if (Window) DestroyWindow(Window);
 		}

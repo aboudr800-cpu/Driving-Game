@@ -13,8 +13,8 @@ def coarse(x, z, M=C0): u, v = np.clip((x + SIZE / 2) / cell - .5, 0, N - 1.001)
 
 # ---- where. Each: x, y, z, yaw; the drive meets the road at road point `at`, on side s
 sites, streets, open_, away = [], [], [], []
-if MAP == 'canyon':  # road point and side: found by going along the whole coast for level ground above the sea, with a hundred metres between two houses
-    for i in (73, 235, 955, 1567, 1669, 1963, 2061, 2171, 2227, 2261 + 32, 2307 + 36, 2543): sites.append(i)
+if MAP == 'canyon':  # road point and side: found by going along the whole coast for level ground above the sea, with a hundred metres between two houses and none near a lookout: 2543 stood in the view of Bluff Point, and at 73 the road climbs five metres beside the house, over its drive
+    for i in (1036, 235, 955, 1567, 1669, 1963, 2061, 2171, 2227, 2261 + 32, 2307 + 36, 372): sites.append(i)
     found = []
     for i in sites:
         x, y, z, dx, dz = f[i, :5]; m = np.array([dz, -dx]); u = np.array([m[1], -m[0]]); at = np.array([x, z]) + m * (f[i, 6] + 14.6) + u * 62; found.append((*at, y, np.arctan2(m[0], m[1]))); open_.append((i, 2, -1))

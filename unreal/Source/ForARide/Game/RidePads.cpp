@@ -19,4 +19,5 @@ void FRidePads::Tick()
 	for (const Ride::PadChange& C : Sony.Take(FApp::HasFocus())) Tell(FName(UTF8_TO_TCHAR(C.Key)), C.bAxis, C.bDown, C.Value);
 }
 
-std::string FRidePads::Says() const { const Ride::PadNews N = Sony.News(); return N.bSony ? N.Name + " connected" : N.bXbox ? "Xbox controller connected" : "no controller found"; }
+std::string FRidePads::Says() const { const Ride::PadNews N = Sony.News(); return N.bOwn ? N.Name + " connected" : N.bXbox ? "Xbox controller connected" : "no controller found"; }
+int32 FRidePads::Kind() const { const Ride::PadNews N = Sony.News(); return N.Make == Ride::PadMake::Sony ? 2 : N.Make == Ride::PadMake::Nintendo ? 3 : 1; }
