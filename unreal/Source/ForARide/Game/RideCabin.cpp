@@ -8,6 +8,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Game/RideMood.h"
 #include "Game/RidePaint.h"
 #include "Game/RideSpeed.h"
 #include "GameFramework/Actor.h"
