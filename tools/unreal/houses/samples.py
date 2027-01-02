@@ -6,7 +6,7 @@ import re, sys, tempfile, time; from kit import *; import kit
 OUT = sys.argv[1]; HOME = open(ROOT + '/unreal/Source/ForARide/Homes/Home.cpp').read(); SIZE = (480, 320); FONT = os.environ.get('BARLOW')
 if not FONT: # the game's own lettering, as Blender can read it
     try: from fontTools.ttLib import TTFont; import tempfile; FONT = os.path.join(tempfile.gettempdir(), 'ride_barlow.ttf'); _f = TTFont(ROOT + '/src/fonts/barlow-600.woff2'); _f.flavor = None; _f.save(FONT)
-    except ImportError: FONT = None
+    except ImportError: FONT = FONT if FONT and os.path.exists(FONT) else None  # without brotli: the one unpacked before
 PARTS = {m[1]: re.findall(r'\{"(\w+)", "[^"]+"\}', m[2]) for m in re.finditer(r'\{"(\w+)", "[^"]+", \{((?:\{"\w+", "[^"]+"\},? ?)+)\}\}', HOME)}
 LOOKS = {m[1]: dict(w.split('=') for w in m[2].split()) for m in re.finditer(r'\{"(\w+)", "[^"]+", "[^"]+", Made\("([^"]*)"', HOME)}
 CUPS = True; LAMPS = dict(warm=(1, .72, .44), soft=(1, .9, .78), day=(1, .96, .92))
